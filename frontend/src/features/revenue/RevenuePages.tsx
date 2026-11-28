@@ -1,3 +1,4 @@
+import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { RecognitionForm } from './RevenueDetailPage';
 import { MonthMultiSelect, MultiSelect } from '../../shared/ui/MultiSelect';
@@ -79,7 +80,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
     };
   }, [query, reload]);
   return (
-    <>
+    <LedgerListPage>
       <div className="page-heading revenue-list-heading">
         <div>
           <p>按费用账期查看来源明细与认定结果，金额单位：元。</p>
@@ -386,7 +387,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
       ) : (
         !error && <Loading />
       )}
-    </>
+    </LedgerListPage>
   );
 }
 export function NewRevenuePage() {

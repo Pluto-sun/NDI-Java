@@ -1,3 +1,4 @@
+import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { downloadBlob } from '../../shared/util/downloadAttachment';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
@@ -24,7 +25,6 @@ const productShortNames: Record<string, string> = {
 
 const emptyAdvanced = {
   responsiblePersonName: '',
-  keyword: '',
   opportunityDateStart: '',
   opportunityDateEnd: '',
 };
@@ -40,22 +40,6 @@ export function ProjectsPage({
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
-  const pageRef = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const element = pageRef.current;
-    if (!element) return;
-    const measure = () => {
-      element.style.setProperty('--project-list-top', element.getBoundingClientRect().top + 'px');
-    };
-    const observer = new ResizeObserver(measure);
-    if (element.parentElement) observer.observe(element.parentElement);
-    window.addEventListener('resize', measure);
-    measure();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, []);
   const draftKey = `ndi.project-list-draft:${userId}:/projects${location.search}`;
   const [savedDraft] = useState<Record<string, unknown> | null>(() => {
     try {
@@ -147,12 +131,6 @@ export function ProjectsPage({
     ),
   });
   const lastAppliedQuery = useRef(query);
-  const [advancedOpen, setAdvancedOpen] = useState(
-    savedDraft?.advancedOpen === true ||
-      !!projectCode ||
-      industryCodes.length > 0 ||
-      Object.values(advanced).some(Boolean),
-  );
   const invalidDateRange =
     !!advanced.opportunityDateStart &&
     !!advanced.opportunityDateEnd &&
@@ -211,7 +189,6 @@ export function ProjectsPage({
         'productCodes',
         'signingSubjectCode',
         'responsiblePersonName',
-        'keyword',
         'opportunityDateStart',
         'opportunityDateEnd',
       ],
@@ -317,7 +294,7 @@ export function ProjectsPage({
   const label = (code: string) =>
     reference.stages.find((item) => item.code === code)?.label ?? code;
   return (
-    <section ref={pageRef} className="project-list-page">
+    <LedgerListPage className="project-list-page">
       <form
         className="filter-bar project-list-filters"
         aria-label="项目筛选"
@@ -397,6 +374,70 @@ export function ProjectsPage({
           options={reference.categories.map(({ code, label }) => ({ value: code, label }))}
           onChange={setProductCodes}
         />
+        <label>
+          项目编号
+          <input
+            value={projectCode}
+            onChange={(event) => setProjectCode(event.target.value)}
+            placeholder="输入项目编号"
+          />
+        </label>
+        <label>
+          项目日期起
+          <input
+            type="date"
+            min="1000-01-01"
+            max="9999-12-31"
+            aria-invalid={invalidDateRange}
+            aria-describedby="project-date-hint"
+            value={advanced.opportunityDateStart}
+            onChange={(event) =>
+              setAdvanced({ ...advanced, opportunityDateStart: event.target.value })
+            }
+          />
+        </label>
+        <label>
+          项目日期止
+          <input
+            type="date"
+            name="opportunityDateEnd"
+            min="1000-01-01"
+            max="9999-12-31"
+            aria-invalid={invalidDateRange}
+            aria-describedby="project-date-hint"
+            value={advanced.opportunityDateEnd}
+            onChange={(event) =>
+              setAdvanced({ ...advanced, opportunityDateEnd: event.target.value })
+            }
+          />
+        </label>
+        <p
+          id="project-date-hint"
+          className={invalidDateRange ? 'project-date-error' : 'sr-only'}
+          role={invalidDateRange ? 'alert' : undefined}
+        >
+          {invalidDateRange
+            ? '项目日期起不得晚于项目日期止。'
+            : '按 Asia/Shanghai 自然日筛选；项目日期只在创建、导入或审批通过时更新，旧日期未恢复的项目不纳入日期范围查询。'}
+        </p>
+        <MultiSelect
+          label="所属行业"
+          values={industryCodes}
+          options={reference.industries.map(({ code, label }) => ({ value: code, label }))}
+          onChange={setIndustryCodes}
+        />
+        <label>
+          项目负责人
+          <input
+            maxLength={100}
+            value={advanced.responsiblePersonName}
+            onChange={(event) =>
+              setAdvanced({ ...advanced, responsiblePersonName: event.target.value })
+            }
+            placeholder="按负责人姓名查找，不区分职责"
+          />
+        </label>
+
         <div className="inline-actions project-filter-actions">
           <button type="submit" className="primary-button">
             查询
@@ -432,86 +473,6 @@ export function ProjectsPage({
             重置筛选
           </button>
         </div>
-        <details
-          className="project-advanced-filters"
-          open={advancedOpen}
-          onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
-        >
-          <summary>更多筛选条件</summary>
-          <div className="form-grid">
-            <label>
-              项目编号
-              <input
-                value={projectCode}
-                onChange={(event) => setProjectCode(event.target.value)}
-                placeholder="输入项目编号"
-              />
-            </label>
-            <label>
-              项目日期起
-              <input
-                type="date"
-                min="1000-01-01"
-                max="9999-12-31"
-                aria-invalid={invalidDateRange}
-                aria-describedby="project-date-hint"
-                value={advanced.opportunityDateStart}
-                onChange={(event) =>
-                  setAdvanced({ ...advanced, opportunityDateStart: event.target.value })
-                }
-              />
-            </label>
-            <label>
-              项目日期止
-              <input
-                type="date"
-                name="opportunityDateEnd"
-                min="1000-01-01"
-                max="9999-12-31"
-                aria-invalid={invalidDateRange}
-                aria-describedby="project-date-hint"
-                value={advanced.opportunityDateEnd}
-                onChange={(event) =>
-                  setAdvanced({ ...advanced, opportunityDateEnd: event.target.value })
-                }
-              />
-            </label>
-            <p
-              id="project-date-hint"
-              className={invalidDateRange ? 'project-date-error' : 'sr-only'}
-              role={invalidDateRange ? 'alert' : undefined}
-            >
-              {invalidDateRange
-                ? '项目日期起不得晚于项目日期止。'
-                : '按 Asia/Shanghai 自然日筛选；项目日期只在创建、导入或审批通过时更新，旧日期未恢复的项目不纳入日期范围查询。'}
-            </p>
-            <label>
-              编号或名称关键字
-              <input
-                maxLength={200}
-                value={advanced.keyword}
-                onChange={(event) => setAdvanced({ ...advanced, keyword: event.target.value })}
-              />
-            </label>
-            <MultiSelect
-              label="所属行业"
-              values={industryCodes}
-              options={reference.industries.map(({ code, label }) => ({ value: code, label }))}
-              onChange={setIndustryCodes}
-            />
-            <label>
-              项目负责人
-              <input
-                maxLength={100}
-                value={advanced.responsiblePersonName}
-                onChange={(event) =>
-                  setAdvanced({ ...advanced, responsiblePersonName: event.target.value })
-                }
-                placeholder="按负责人姓名查找，不区分职责"
-              />
-            </label>
-          </div>
-        </details>
       </form>
       {exportOpen && (
         <Modal title="配置项目导出" busy={exportBusy} onClose={() => setExportOpen(false)}>
@@ -707,7 +668,6 @@ export function ProjectsPage({
                       provinceIds,
                       cityIds: selectedCityIds,
                       ...advanced,
-                      advancedOpen,
                     }),
                   );
                 }}
@@ -726,6 +686,6 @@ export function ProjectsPage({
           />
         </div>
       )}
-    </section>
+    </LedgerListPage>
   );
 }

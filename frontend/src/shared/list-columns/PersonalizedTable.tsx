@@ -79,7 +79,6 @@ function ColumnTable<Row extends { id: string }>({
   const { data, error, refresh } = useLiveQuery(load, '无法加载固定列配置');
   const ownScroll = useRef<HTMLDivElement>(null);
   const container = scrollRef ?? ownScroll;
-  const [horizontal, setHorizontal] = useState(0);
   const [viewport, setViewport] = useState(0);
   const [guideAnchor, setGuideAnchor] = useState<{
     x: number;
@@ -197,10 +196,6 @@ function ColumnTable<Row extends { id: string }>({
   }
   const width =
     leftWidth + visible.reduce((sum, column) => sum + column.getSize(), 0) + actionWidth;
-  useLayoutEffect(() => {
-    setHorizontal(container.current?.scrollLeft ?? 0);
-  }, [container, width, viewport]);
-  const maxScroll = Math.max(0, width - viewport);
   const resizeInfo = table.getState().columnSizingInfo;
   const resizing = resizeInfo.isResizingColumn
     ? table.getColumn(resizeInfo.isResizingColumn)
@@ -250,7 +245,6 @@ function ColumnTable<Row extends { id: string }>({
       </div>
       <div
         ref={container}
-        onScroll={(event) => setHorizontal(event.currentTarget.scrollLeft)}
         className={`table-scroll sticky-actions-scroll ledger-table-scroll ${scrollClassName ?? ''}`}
         role="region"
         tabIndex={0}
@@ -361,21 +355,6 @@ function ColumnTable<Row extends { id: string }>({
           </tbody>
         </table>
       </div>
-      {viewport > 0 && maxScroll > 0 && (
-        <div className="ledger-horizontal-scroll">
-          <input
-            type="range"
-            aria-label="横向滚动表格"
-            min={0}
-            max={maxScroll}
-            value={Math.min(horizontal, maxScroll)}
-            onChange={(event) => {
-              if (container.current)
-                container.current.scrollLeft = event.currentTarget.valueAsNumber;
-            }}
-          />
-        </div>
-      )}
       {resizing &&
         guideAnchor &&
         createPortal(

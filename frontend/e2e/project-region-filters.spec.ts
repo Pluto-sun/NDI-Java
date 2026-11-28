@@ -8,8 +8,6 @@ test('项目筛选支持多省单省多市，清空无效地市并恢复 URL', a
   const province = page.getByRole('button', { name: '归属省分', exact: true });
   const city = page.getByRole('button', { name: '归属地市／区县', exact: true });
   await expect(city).toBeDisabled();
-  await expect(page.getByPlaceholder('输入项目编号')).toBeHidden();
-  await page.getByText('更多筛选条件', { exact: true }).click();
   await expect(page.getByPlaceholder('输入项目编号')).toBeVisible();
 
   await province.click();

@@ -2292,67 +2292,76 @@ select:disabled {
   width: 86px;
 }
 
-/* 项目列表将筛选和分页留在视口内，剩余高度交给表格滚动。 */
-.content:has(> .project-list-page) {
+/* 各业务列表将筛选、汇总和分页留在视口中。 */
+.content:has(.ledger-list-page) {
   padding-top: 16px;
   padding-bottom: 12px;
 }
-.project-list-page {
+.ledger-list-page {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - var(--project-list-top, 90px) - 12px);
+  height: calc(100dvh - var(--ledger-list-top, 90px) - 12px);
   min-height: 0;
   gap: 8px;
 }
-.project-list-page > :not(.project-list-panel) {
+.ledger-list-page > :not(.panel:has(.personalized-table)) {
   flex-shrink: 0;
 }
-.project-list-page > .filter-bar {
+.ledger-list-page > :is(.filter-bar, .page-heading, .revenue-summary) {
   margin-bottom: 0;
 }
-.project-list-page > .subtle {
+.ledger-list-page > .subtle {
   margin: 0;
   font-size: 12px;
 }
-.project-list-panel {
+.ledger-list-page > .panel:has(.personalized-table) {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
+  overflow: hidden;
 }
-.project-list-panel > :not(.ledger-table-scroll) {
+.ledger-list-page > .panel:has(.personalized-table) > :not(.ledger-table-scroll) {
   flex-shrink: 0;
 }
-.project-list-panel .ledger-table-scroll {
+.ledger-list-page .ledger-table-scroll {
   flex: 1 1 0;
   min-height: 0;
   max-height: none;
 }
-.project-list-panel .panel-top {
+.ledger-list-page .panel-top {
   padding-block: 10px;
 }
-.project-list-panel .column-table-tools {
+.ledger-list-page .column-table-tools {
   padding-block: 5px;
 }
-.project-advanced-filters > .form-grid {
+.filter-bar.project-list-filters {
   display: grid;
-  grid-template-columns: repeat(6, minmax(125px, 1fr));
-  align-items: end;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(150px, 1fr);
   gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
 }
-.project-list-filters .project-advanced-filters .form-grid > label,
-.project-advanced-filters .form-grid > .multi-select-field {
+.filter-bar.project-list-filters > :is(label, .multi-select-field) {
   min-width: 0;
 }
-.project-advanced-filters .form-grid input {
-  min-width: 0;
-  width: 100%;
+.project-list-filters .project-filter-actions {
+  flex-wrap: nowrap;
+  grid-column: 6;
+  grid-row: 2;
+  margin: 0;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.project-filter-actions button {
+  padding-inline: 9px;
+  white-space: nowrap;
 }
 .project-date-error {
   grid-column: 1 / -1;
-  grid-row: 2;
+  grid-row: 3;
   margin: 0;
   color: var(--red-dark);
+}
+.project-list-filters > label > input {
+  min-width: 0;
+  width: 100%;
 }

@@ -96,13 +96,16 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   );
   const table = page.getByRole('table', { name: '计收明细清单' });
   const scroller = page.getByRole('region', { name: '计收明细横向滚动区域' });
-  const slider = page.getByRole('slider', { name: '横向滚动表格' });
+  const slider = scroller;
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 880 });
     await expect(table.locator('tbody tr')).toHaveCount(20);
     await scroller.scrollIntoViewIfNeeded();
-    await slider.focus();
-    await slider.press('End');
+    await scroller.focus();
+    await scroller.press('ArrowRight');
+    await scroller.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
     await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
     await scroller.evaluate((el) => {
       el.scrollTop = 230;

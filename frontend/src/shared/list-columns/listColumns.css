@@ -158,9 +158,6 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.ledger-table-scroll::-webkit-scrollbar:horizontal {
-  height: 0;
-}
 .ledger-table-scroll .personalized-table {
   border-collapse: separate;
   border-spacing: 0;
@@ -174,24 +171,6 @@
 .ledger-table-scroll .personalized-table thead :is(.sticky-business-column, .sticky-list-action),
 .ledger-table-scroll .personalized-selection thead th:first-child {
   z-index: 7;
-}
-.ledger-horizontal-scroll {
-  display: flex;
-  align-items: center;
-  padding: 2px 14px;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-.ledger-horizontal-scroll input[type='range'] {
-  width: 100%;
-  height: 20px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  accent-color: var(--red);
-  cursor: ew-resize;
 }
 .personalized-table th .column-heading {
   padding-inline-end: 17px;
@@ -211,34 +190,20 @@
   box-shadow: inset -2px 0 var(--red);
 }
 
-.ledger-horizontal-scroll input[type='range'] {
-  appearance: none;
+/* 单一灰色原生横轴与表体共享滚动位置。 */
+.ledger-table-scroll {
+  scrollbar-color: #a5a5a5 #f1f1f1;
+  scrollbar-width: auto;
 }
-.ledger-horizontal-scroll input[type='range']::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 4px;
-  background: #ede1e4;
+.ledger-table-scroll::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
 }
-.ledger-horizontal-scroll input[type='range']::-webkit-slider-thumb {
-  appearance: none;
-  width: 40px;
-  height: 10px;
-  margin-top: -2px;
-  border-radius: 5px;
-  background: #a95565;
+.ledger-table-scroll::-webkit-scrollbar-track {
+  background: #f1f1f1;
 }
-.ledger-horizontal-scroll input[type='range']::-moz-range-track {
-  height: 6px;
-  border-radius: 4px;
-  background: #ede1e4;
-}
-.ledger-horizontal-scroll input[type='range']::-moz-range-thumb {
-  width: 40px;
-  height: 10px;
-  border: 0;
-  border-radius: 5px;
-  background: #a95565;
-}
-.ledger-horizontal-scroll input[type='range']:is(:hover, :focus-visible)::-webkit-slider-thumb {
-  background: var(--red-dark);
+.ledger-table-scroll::-webkit-scrollbar-thumb {
+  background: #a5a5a5;
+  border: 2px solid #f1f1f1;
+  border-radius: 6px;
 }

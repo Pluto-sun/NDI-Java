@@ -1,3 +1,4 @@
+import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft } from '../../shared/ui/ledgerFilters';
 import {
@@ -170,7 +171,7 @@ function RecordList({
   );
   const listFields = reference.fields.filter((field) => field !== '智能体功能简述');
   return (
-    <>
+    <LedgerListPage>
       <div className="page-heading gewu-page-heading">
         <div>
           <p>
@@ -329,7 +330,7 @@ function RecordList({
           }}
         />
       )}
-    </>
+    </LedgerListPage>
   );
 }
 

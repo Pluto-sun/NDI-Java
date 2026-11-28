@@ -1,3 +1,4 @@
+import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft, locationOptions } from '../../shared/ui/ledgerFilters';
 import {
@@ -157,7 +158,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
   }
 
   return (
-    <>
+    <LedgerListPage>
       <div className="page-heading gewu-page-heading">
         <div>
           <p>查看各地部署版本、设备接入情况和工具包状态。</p>
@@ -349,7 +350,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
           </div>
         </Modal>
       )}
-    </>
+    </LedgerListPage>
   );
 }
 

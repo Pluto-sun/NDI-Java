@@ -1,3 +1,4 @@
+import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { MonthMultiSelect, MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft, locationOptions } from '../../shared/ui/ledgerFilters';
 import {
@@ -88,7 +89,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
     }
   }
   return (
-    <>
+    <LedgerListPage>
       <div className="page-heading production-list-heading">
         <div>
           <p>按月份维护产品排产，金额单位：万元。</p>
@@ -328,7 +329,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
           </div>
         </Modal>
       )}
-    </>
+    </LedgerListPage>
   );
 }
 function useProductionListReturn() {

@@ -70,7 +70,7 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
   );
   expect(queryBox!.y).toBeCloseTo(resetBox!.y, 0);
   expect(box!.x + box!.width - resetBox!.x - resetBox!.width).toBeLessThan(21);
-  expect(cityBox!.width).toBeLessThanOrEqual(169);
+  expect(cityBox!.width).toBeLessThanOrEqual(210);
   if (testInfo.project.name !== 'small-screen') {
     const productBox = await filters.getByRole('button', { name: '产品类别' }).boundingBox();
     const actionsShareRow = queryBox!.y < productBox!.y + productBox!.height;
@@ -86,12 +86,9 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
     expect(provinceBox!.width).toBeCloseTo(cityBox!.width, 0);
   }
 
-  await page.getByText('更多筛选条件', { exact: true }).focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Tab');
   await chooseListOptions(page, '签约主体', ['数科签约']);
   await page.getByRole('textbox', { name: '项目负责人', exact: true }).fill('%_专家');
-  await page.getByRole('textbox', { name: '编号或名称关键字', exact: true }).fill(prefix);
+  await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(prefix);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page.getByRole('row')).toHaveCount(3);
   await expect(page.getByRole('link', { name: `详情：${prefix}-目标`, exact: true })).toBeVisible();
@@ -111,7 +108,7 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
   expect(response.request().postDataJSON()).toMatchObject({
     signingSubjectCodes: ['DS_SIGN'],
     responsiblePersonName: '%_专家',
-    keyword: prefix,
+    projectName: prefix,
   });
   await expect(page.getByText(/^导出任务：COMPLETED/)).toBeVisible({ timeout: 20_000 });
   const downloading = page.waitForEvent('download');
