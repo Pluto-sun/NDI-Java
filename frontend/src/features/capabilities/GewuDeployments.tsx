@@ -230,14 +230,13 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
       {!data && listing.busy && <Loading />}
       {data && (
         <section className="panel gewu-register" aria-busy={listing.busy} aria-label="格物部署记录">
-          <div className="gewu-register-heading">
-            <h2>
-              部署记录 <small>{data.totalElements} 条</small>
-            </h2>
-            <span>左右滚动查看设备和工具包信息</span>
-          </div>
           {batch.toolbar}
           <PersonalizedTable
+            heading={
+              <h2>
+                部署记录 <span>{data.totalElements} 条</span>
+              </h2>
+            }
             list="GEWU"
             accountId={accountId}
             label={title}

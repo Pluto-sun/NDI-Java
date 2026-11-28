@@ -17,6 +17,17 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
     ]) {
       await page.goto(path);
       await expect(page.locator('table.personalized-table')).toBeVisible();
+      const heading = page.locator('.column-table-heading');
+      const settings = page.getByRole('button', { name: '列设置', exact: true });
+      const headingBox = (await heading.boundingBox())!;
+      const settingsBox = (await settings.boundingBox())!;
+      expect(settingsBox.y).toBeGreaterThanOrEqual(headingBox.y);
+      expect(settingsBox.y + settingsBox.height).toBeLessThanOrEqual(
+        headingBox.y + headingBox.height,
+      );
+      expect(headingBox.height).toBeLessThanOrEqual(44);
+      const th = page.locator('table.personalized-table thead th').first();
+      expect((await th.boundingBox())!.height).toBeLessThanOrEqual(36);
       const filter = page.locator('.ledger-list-page .filter-bar');
       const top = (await filter.boundingBox())!.y;
       if (path === '/projects') {

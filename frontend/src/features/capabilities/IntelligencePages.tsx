@@ -254,14 +254,13 @@ function RecordList({
       {!data && listing.busy && <Loading />}
       {data && (
         <section className="panel gewu-register" aria-busy={listing.busy}>
-          <div className="gewu-register-heading">
-            <h2>
-              {kind === 'wangwu' ? '部署记录' : '智能体记录'} <small>{data.totalElements} 条</small>
-            </h2>
-            <span>左右滚动查看完整字段</span>
-          </div>
           {batch.toolbar}
           <PersonalizedTable
+            heading={
+              <h2>
+                {kind === 'wangwu' ? '部署记录' : '智能体记录'} <span>{data.totalElements} 条</span>
+              </h2>
+            }
             list={register[kind]}
             accountId={accountId}
             label={intelligenceTitles[kind]}

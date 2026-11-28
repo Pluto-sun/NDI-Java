@@ -2365,3 +2365,27 @@ select:disabled {
   min-width: 0;
   width: 100%;
 }
+.project-list-page > .action-row {
+  margin: 0;
+}
+.ledger-list-page .batch-delete-toolbar {
+  min-height: 0;
+  padding: 4px 12px;
+}
+.ledger-list-page > .page-heading:empty {
+  display: none;
+}
+.ledger-list-page > .panel:has(.personalized-table) {
+  padding: 0;
+}
+.project-list-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.project-list-tools > .action-row,
+.project-list-tools .batch-delete-toolbar {
+  margin: 0;
+  padding: 0;
+}

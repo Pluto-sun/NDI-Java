@@ -1,3 +1,4 @@
+import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { RecognitionForm } from './RevenueDetailPage';
@@ -82,9 +83,6 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   return (
     <LedgerListPage>
       <div className="page-heading revenue-list-heading">
-        <div>
-          <p>按费用账期查看来源明细与认定结果，金额单位：元。</p>
-        </div>
         {reference?.canCreate && (
           <div className="inline-actions">
             <Link className="secondary-button" to="/revenue/import">
@@ -219,16 +217,13 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
             aria-labelledby="revenue-list-title"
             aria-busy={loading}
           >
-            <div className="revenue-list-toolbar">
-              <h2 id="revenue-list-title">
-                计收明细 <span>{data.totalElements} 条</span>
-              </h2>
-              <span className="subtle" role="status">
-                {loading ? '正在更新…' : '左右滚动查看全部字段（金额单位：元）'}
-              </span>
-            </div>
             {batch.toolbar}
             <PersonalizedTable
+              heading={
+                <h2 id="revenue-list-title">
+                  计收明细 <span>{data.totalElements} 条 · 元</span>
+                </h2>
+              }
               list="REVENUE"
               accountId={accountId}
               label="计收明细清单"
@@ -244,51 +239,55 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                   id: 'fee-month',
                   label: '费用账期',
                   width: 90,
-                  cell: (e) => revenueText(e.feeMonth),
+                  cell: (e) => <TruncatedText text={revenueText(e.feeMonth)} />,
                 },
                 {
                   id: 'province',
                   label: '省份',
                   width: 90,
-                  cell: (e) => revenueText(e.source['省份名称']),
+                  cell: (e) => <TruncatedText text={revenueText(e.source['省份名称'])} />,
                   title: (e) => (!e.source['省份名称'] ? '未归属' : undefined),
                 },
                 {
                   id: 'city',
                   label: '地市／组织',
                   width: 150,
-                  cell: (e) => revenueText(e.source['地市/组织名称']),
+                  cell: (e) => <TruncatedText text={revenueText(e.source['地市/组织名称'])} />,
                 },
                 {
                   id: 'source-project',
                   label: '来源项目',
                   width: 240,
                   cellClassName: 'revenue-project-name',
-                  cell: (e) => revenueText(e.source['项目名称']),
+                  cell: (e) => <TruncatedText text={revenueText(e.source['项目名称'])} />,
                 },
                 {
                   id: 'category',
                   label: '三化分类',
                   width: 88,
-                  cell: (e) => revenueText(e.source['三化分类']),
+                  cell: (e) => <TruncatedText text={revenueText(e.source['三化分类'])} />,
                 },
                 {
                   id: 'customer',
                   label: '客户',
                   width: 160,
-                  cell: (e) => revenueText(e.source['客户名称'] || e.source['自然客户名称']),
+                  cell: (e) => (
+                    <TruncatedText
+                      text={revenueText(e.source['客户名称'] || e.source['自然客户名称'])}
+                    />
+                  ),
                 },
                 {
                   id: 'contract',
                   label: '合同编号',
                   width: 150,
-                  cell: (e) => revenueText(e.contractNo),
+                  cell: (e) => <TruncatedText text={revenueText(e.contractNo)} />,
                 },
                 {
                   id: 'clause',
                   label: '条款编号',
                   width: 72,
-                  cell: (e) => revenueText(e.clauseNo),
+                  cell: (e) => <TruncatedText text={revenueText(e.clauseNo)} />,
                 },
                 {
                   id: 'clause-amount',
@@ -316,13 +315,19 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                   id: 'reported-project',
                   label: '通报项目名称',
                   width: 220,
-                  cell: (e) => revenueText(e.recognition?.reportedProjectName),
+                  cell: (e) => (
+                    <TruncatedText text={revenueText(e.recognition?.reportedProjectName)} />
+                  ),
                 },
                 {
                   id: 'integrated-province',
                   label: '对应省分（集成）',
                   width: 135,
-                  cell: (e) => revenueText(integratedAreaName(e.recognition, reference)),
+                  cell: (e) => (
+                    <TruncatedText
+                      text={revenueText(integratedAreaName(e.recognition, reference))}
+                    />
+                  ),
                 },
                 {
                   id: 'state',
@@ -379,9 +384,6 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                 setParams(filterPage(params, page));
               }}
             />
-            <p className="revenue-list-note">
-              未认定与已认定均包含各自的待审记录，待审核不单独累加。计收认定由有办理权限的接口人发起，指定集团审核人审核。
-            </p>
           </section>
         </>
       ) : (

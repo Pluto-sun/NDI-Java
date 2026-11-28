@@ -503,44 +503,46 @@ export function ProjectsPage({
           </div>
         </Modal>
       )}
-      <div className="action-row">
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => {
-            setError('');
-            setExportReady(false);
-            setExportOpen(true);
-          }}
-          disabled={exportBusy}
-        >
-          {exportBusy ? '提交中…' : '按当前条件导出 CSV'}
-        </button>
-        {exportTask && (
-          <span role="status">
-            导出任务：{exportTask.status}
-            {exportTask.status === 'COMPLETED' ? ` · ${exportTask.rowCount} 条` : ''}
-            {exportTask.errorMessage ? ` · ${exportTask.errorMessage}` : ''}
-          </span>
-        )}
-        {exportTask?.status === 'COMPLETED' && (
-          <button type="button" className="primary-button" onClick={() => void download()}>
-            下载 CSV
+      <div className="project-list-tools">
+        <div className="action-row">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              setError('');
+              setExportReady(false);
+              setExportOpen(true);
+            }}
+            disabled={exportBusy}
+          >
+            {exportBusy ? '提交中…' : '按当前条件导出 CSV'}
           </button>
-        )}
+          {exportTask && (
+            <span role="status">
+              导出任务：{exportTask.status}
+              {exportTask.status === 'COMPLETED' ? ` · ${exportTask.rowCount} 条` : ''}
+              {exportTask.errorMessage ? ` · ${exportTask.errorMessage}` : ''}
+            </span>
+          )}
+          {exportTask?.status === 'COMPLETED' && (
+            <button type="button" className="primary-button" onClick={() => void download()}>
+              下载 CSV
+            </button>
+          )}
+        </div>
+        {batch.toolbar}
       </div>
-      {batch.toolbar}
-      <p className="subtle">导出使用已查询的条件；修改筛选后请先点击“查询”。</p>
       {error && <Feedback tone="error">{error}</Feedback>}
       {busy ? (
         <Loading />
       ) : (
         <div className="panel table-panel project-list-panel">
-          <div className="panel-top">
-            <strong>项目清单</strong>
-            <span>共 {data?.totalElements ?? 0} 个项目</span>
-          </div>
           <PersonalizedTable
+            heading={
+              <h2>
+                项目清单 <span>共 {data?.totalElements ?? 0} 个项目</span>
+              </h2>
+            }
             list="PROJECTS"
             accountId={userId}
             label="项目清单"

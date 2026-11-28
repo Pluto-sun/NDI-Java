@@ -172,14 +172,13 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
         <section
           className={`panel table-panel production-list-panel ${reference?.writable ? 'production-list-writable' : ''}`}
         >
-          <div className="production-list-toolbar">
-            <h2>
-              排产明细 <span>{result?.totalElements ?? 0} 条</span>
-            </h2>
-            <span>左右滚动查看全部字段（金额单位：万元）</span>
-          </div>
           {batch.toolbar}
           <PersonalizedTable
+            heading={
+              <h2>
+                排产明细 <span>{result?.totalElements ?? 0} 条 · 万元</span>
+              </h2>
+            }
             list="PRODUCTION"
             accountId={accountId}
             label="排产计划清单"
@@ -240,12 +239,6 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
                 label: c.label,
                 width: 140,
                 className: 'numeric',
-                heading: (
-                  <>
-                    {c.label}
-                    <small>总排产金额（万元）</small>
-                  </>
-                ),
                 cell: (plan) => plainAmount(plan[c.amount] ?? '—'),
               })),
               {

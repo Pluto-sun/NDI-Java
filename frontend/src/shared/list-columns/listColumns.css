@@ -207,3 +207,68 @@
   border: 2px solid #f1f1f1;
   border-radius: 6px;
 }
+
+.ledger-list-page .column-table-heading {
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 6px 14px;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ledger-list-page .column-table-heading h2 {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.ledger-list-page .column-table-heading h2 span {
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.column-table-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ledger-list-page .personalized-table thead th {
+  height: 34px;
+  padding: 6px 10px;
+  line-height: 20px;
+  vertical-align: middle;
+}
+.ledger-list-page .personalized-table tbody td {
+  padding: 5px 10px;
+  vertical-align: middle;
+  line-height: 20px;
+}
+.ledger-list-page .project-list-table tbody tr,
+.ledger-list-page .revenue-list-table tbody tr {
+  height: 36px;
+}
+.ledger-list-page .revenue-list-table tbody td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ledger-list-page .two-line-register tbody tr {
+  height: 50px;
+}
+.ledger-list-page .two-line-register .cell-text-two {
+  height: 36px;
+  line-height: 18px;
+}
+.ledger-list-page .revenue-list-table .admin-row-actions {
+  flex-wrap: nowrap;
+}
+.ledger-list-page .personalized-table :is(th, td) input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.ledger-list-page .personalized-table .column-heading {
+  white-space: nowrap;
+}

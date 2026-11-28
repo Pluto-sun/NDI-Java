@@ -51,6 +51,7 @@ type TableProps<Row> = {
   selection?: { head: ReactNode; cell: (row: Row) => ReactNode };
   actions: (row: Row) => ReactNode;
   actionWidth?: number;
+  heading?: ReactNode;
 };
 
 export function PersonalizedTable<Row extends { id: string }>(props: TableProps<Row>) {
@@ -71,6 +72,7 @@ function ColumnTable<Row extends { id: string }>({
   selection,
   actions,
   actionWidth = 76,
+  heading,
 }: TableProps<Row> & { storageKey: string }) {
   const [preferences, setPreferences] = useState(() => readPreferences(storageKey));
   const [draft, setDraft] = useState<Preferences | null>(null);
@@ -216,32 +218,35 @@ function ColumnTable<Row extends { id: string }>({
 
   return (
     <>
-      <div className="column-table-tools">
-        {(error || storageError) && <Feedback tone="error">{error || storageError}</Feedback>}
-        {error && (
+      {(error || storageError) && <Feedback tone="error">{error || storageError}</Feedback>}
+      <div className="column-table-tools column-table-heading">
+        {heading}
+        <div className="column-table-actions">
+          {error && (
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => void refresh()}
+            >
+              重试
+            </button>
+          )}
           <button
             type="button"
             className="secondary-button compact-button"
-            onClick={() => void refresh()}
+            disabled={!data}
+            onClick={() => {
+              setDraft({
+                ...preferences,
+                hidden: shown
+                  ? preferences.hidden
+                  : preferences.hidden.filter((id) => id !== movable[0]),
+              });
+            }}
           >
-            重试
+            列设置
           </button>
-        )}
-        <button
-          type="button"
-          className="secondary-button compact-button"
-          disabled={!data}
-          onClick={() => {
-            setDraft({
-              ...preferences,
-              hidden: shown
-                ? preferences.hidden
-                : preferences.hidden.filter((id) => id !== movable[0]),
-            });
-          }}
-        >
-          列设置
-        </button>
+        </div>
       </div>
       <div
         ref={container}
