@@ -83,13 +83,13 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
     await chooseActor(management, ids.admin);
     const options = management.getByRole('region', { name: '可固定的业务列' });
     const fixedOrder = management.getByRole('region', { name: '固定列顺序' });
-    const save = management.getByRole('button', { name: '保存', exact: true });
+    const save = management.getByRole('button', { name: '保存当前列表', exact: true });
     await options.getByRole('checkbox', { name: '费用账期', exact: true }).click();
     await expect(fixedOrder.getByRole('checkbox', { name: '费用账期', exact: true })).toBeChecked();
     await options.getByRole('checkbox', { name: '来源项目', exact: true }).click();
     await expect(fixedOrder.getByRole('checkbox', { name: '来源项目', exact: true })).toBeChecked();
     await save.click();
-    await expect(management.getByText('固定列配置已保存。')).toBeVisible();
+    await expect(management.getByText(/的列配置已保存/)).toBeVisible();
     await management.screenshot({ path: info.outputPath('list-columns-admin.png') });
     await management.goto(route);
     await expect(management.getByRole('checkbox', { name: '选择本页全部记录' })).toBeVisible();
@@ -151,15 +151,17 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
     await listItems.first().locator('.column-drag').dragTo(listItems.nth(1));
     await expect(listItems.first()).toContainText('来源项目');
     await save.click();
-    await expect(management.getByText('固定列配置已保存。')).toBeVisible();
+    await expect(management.getByText(/的列配置已保存/)).toBeVisible();
     await page.reload();
     await expect
       .poll(async () => (await columns(table)).slice(0, 2))
       .toEqual(['source-project', 'fee-month']);
 
-    await management.getByRole('button', { name: '清空固定列', exact: true }).click();
+    await fixedOrder.getByRole('checkbox', { name: '来源项目', exact: true }).click();
+    await fixedOrder.getByRole('checkbox', { name: '费用账期', exact: true }).click();
+    await expect(fixedOrder.getByRole('checkbox')).toHaveCount(0);
     await save.click();
-    await expect(management.getByText('固定列配置已保存。')).toBeVisible();
+    await expect(management.getByText(/的列配置已保存/)).toBeVisible();
     await page.reload();
     await expect(settings).toBeEnabled();
     await expect(table.locator('th[data-column-id="source-project"]')).toHaveCount(0);

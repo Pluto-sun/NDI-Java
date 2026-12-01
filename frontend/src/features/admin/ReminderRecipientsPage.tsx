@@ -177,7 +177,12 @@ export default function ReminderRecipientsPage() {
         </>
       )}
       {editing && (
-        <Modal title="配置督办接收人" busy={busy} onClose={() => setEditing(null)}>
+        <Modal
+          title="配置督办接收人"
+          className="reminder-recipient-modal"
+          busy={busy}
+          onClose={() => setEditing(null)}
+        >
           {error && <Feedback tone="error">{error}</Feedback>}
           <p>已选 {selected.length} 个账号。配置不授予项目权限。</p>
           <div className="reminder-selected">

@@ -138,7 +138,10 @@ class ProjectInactivityIT {
     void configurationValidatesCandidatesConcurrentVersionAndSortingWhitelist() {
         var key = provinceId.toString();
         var previous = reminderConfiguration.read(administrator, key);
-        var extra = addUser("PROVINCE_DIGITAL_LEADER", null, null);
+        var outside = addUser("PROVINCE_DIGITAL_LEADER", null, null);
+        assertThat(reminderConfiguration.candidates(administrator, key, "", 0, 100)).noneMatch(user -> user.id().equals(outside));
+        assertThat(catchThrowable(() -> reminderConfiguration.save(administrator, key, previous.version(), List.of(outside)))).isInstanceOf(BusinessException.class);
+        var extra = addUser("PROVINCE_DIGITAL_LEADER", provinceId, null);
         var saved = reminderConfiguration.save(administrator, key, previous.version(), List.of(leader, extra));
         assertThat(saved.recipients()).hasSize(2).allMatch(com.pluto.ndi.identity.service.ReminderConfigurationService.Candidate::valid);
         assertThat(catchThrowable(() -> reminderConfiguration.save(administrator, key, previous.version(), List.of(leader)))).isInstanceOf(BusinessException.class);

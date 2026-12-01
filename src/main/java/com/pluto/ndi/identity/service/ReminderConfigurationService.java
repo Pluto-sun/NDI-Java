@@ -34,7 +34,7 @@ public class ReminderConfigurationService {
     }
     public boolean eligible(ProjectUser user, String key) {
         return !user.roleCodes().contains("SYSTEM_ADMIN") && (key.equals("GROUP")
-                ? user.roleCodes().contains("GROUP_REVIEWER") : user.roleCodes().stream().anyMatch(PROVINCE::contains));
+                ? user.roleCodes().contains("GROUP_REVIEWER") : key.equals(String.valueOf(user.provinceId())) && user.roleCodes().stream().anyMatch(PROVINCE::contains));
     }
     private Candidate candidate(UUID id, String key) {
         var account = jdbc.query("SELECT a.login_name,a.display_name,p.province_name FROM identity_user_account a LEFT JOIN organization_province p ON p.id=a.province_id WHERE a.id=UUID_TO_BIN(?)",
@@ -51,11 +51,15 @@ public class ReminderConfigurationService {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         String roles = key.equals("GROUP") ? "'GROUP_REVIEWER'" : "'PROVINCE_REPORTER','PROVINCE_DIGITAL_LEADER','PROVINCE_INTELLIGENT_LEADER'";
         var pattern = "%" + search.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        var arguments = new ArrayList<Object>();
+        if (!key.equals("GROUP")) arguments.add(key);
+        arguments.addAll(List.of(pattern, pattern, size, page * size));
         var ids = jdbc.query("SELECT BIN_TO_UUID(a.id) FROM identity_user_account a WHERE a.enabled=TRUE"
                 + " AND EXISTS(SELECT 1 FROM identity_user_role r WHERE r.user_id=a.id AND r.role_code IN (" + roles + "))"
                 + " AND NOT EXISTS(SELECT 1 FROM identity_user_role r WHERE r.user_id=a.id AND r.role_code='SYSTEM_ADMIN')"
+                + (key.equals("GROUP") ? "" : " AND a.province_id=UUID_TO_BIN(?)")
                 + " AND (a.login_name LIKE ? ESCAPE '!' OR a.display_name LIKE ? ESCAPE '!') ORDER BY a.login_name,a.id LIMIT ? OFFSET ?",
-                (rs, row) -> UUID.fromString(rs.getString(1)), pattern, pattern, size, page * size);
+                (rs, row) -> UUID.fromString(rs.getString(1)), arguments.toArray());
         return ids.stream().map(id -> candidate(id, key)).toList();
     }
     public Configuration read(UUID actor, String key) { requireAdmin(actor); validateKey(key); return read(key); }

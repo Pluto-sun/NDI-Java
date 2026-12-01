@@ -2500,3 +2500,28 @@ select:disabled {
   min-height: 0;
   overflow: auto;
 }
+
+.app-modal.reminder-recipient-modal {
+  width: min(760px, calc(100vw - 48px));
+  height: min(720px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
+}
+.reminder-recipient-modal .modal-content {
+  height: calc(100% - 58px);
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  gap: 10px;
+}
+.reminder-recipient-modal .reminder-candidates {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: none;
+}
+.reminder-recipient-modal .reminder-selected {
+  flex-shrink: 0;
+}
+.reminder-recipient-modal .dialog-actions {
+  flex: 0 0 auto;
+  margin-top: auto;
+}

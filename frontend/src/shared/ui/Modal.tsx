@@ -4,12 +4,14 @@ import { createPortal } from 'react-dom';
 /** 原生对话框负责焦点约束与背景隔离；关闭后焦点回到触发按钮。 */
 export function Modal({
   title,
+  className,
   children,
   renderHeading,
   onClose,
   busy = false,
 }: {
   title: string;
+  className?: string;
   children: ReactNode;
   renderHeading?: (busy: boolean) => ReactNode;
   onClose: () => void;
@@ -30,7 +32,7 @@ export function Modal({
   return createPortal(
     <dialog
       ref={ref}
-      className="app-modal"
+      className={['app-modal', className].filter(Boolean).join(' ')}
       aria-label={title}
       onCancel={(event) => {
         event.preventDefault();

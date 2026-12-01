@@ -314,3 +314,49 @@
   max-height: 180px;
   overflow: auto;
 }
+
+.admin-workspace > .list-column-admin {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 0;
+}
+.column-admin-header {
+  flex: 0 0 auto;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.column-admin-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 14px 8px 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.admin-workspace .list-column-admin .column-choices {
+  max-height: none;
+  overflow: visible;
+}
+.list-column-admin .column-admin-footer {
+  position: static;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 12px 0 0;
+}
+.column-admin-save-context {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.column-admin-save-context > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.column-admin-footer > button {
+  flex-shrink: 0;
+}

@@ -90,6 +90,14 @@ test('督办配置支持集团和省分多人候选、保存和非管理员拦�
   const dialog = page.getByRole('dialog', { name: '配置督办接收人' });
   await dialog.getByLabel('搜索账号或姓名').fill('e2e_group');
   await expect(dialog.getByRole('checkbox')).toHaveCount(1);
+  const initialBounds = (await dialog.boundingBox())!;
+  await dialog.getByLabel('搜索账号或姓名').fill('no-match-for-modal-size');
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  const filteredBounds = (await dialog.boundingBox())!;
+  expect(filteredBounds.height).toBe(initialBounds.height);
+  expect(filteredBounds.width).toBe(initialBounds.width);
+  await dialog.getByLabel('搜索账号或姓名').fill('e2e_group');
+  await expect(dialog.getByRole('checkbox')).toHaveCount(1);
   await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', { name: '保存接收人' }).click();
   await expect(group).toContainText('验收集团用户');
@@ -229,11 +237,29 @@ test('管理员五类工作区在两种 PC 宽度下保持标题与配置操作�
       const main = page.locator('#main-content');
       await expect(main).toHaveClass(/admin-workspace/);
       if (path === '/admin/list-columns') {
-        await expect(main.getByRole('button', { name: '保存', exact: true })).toBeVisible();
+        await expect(main.getByRole('button', { name: '保存当前列表', exact: true })).toBeVisible();
       } else {
         await expect(main.getByRole('table').first()).toBeVisible();
       }
       await expect(main.getByText('正在加载…', { exact: true })).toHaveCount(0);
+      if (path === '/admin/list-columns') {
+        await expect(main.getByRole('button', { name: '清空固定列' })).toHaveCount(0);
+        const header = main.locator('.column-admin-header');
+        const footer = main.locator('.column-admin-footer');
+        const body = main.locator('.column-admin-body');
+        const before = (await header.boundingBox())!;
+        const bottom = (await footer.boundingBox())!;
+        await body.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        expect((await header.boundingBox())!.y).toBe(before.y);
+        expect((await footer.boundingBox())!.y).toBe(bottom.y);
+        const scroll = (await body.boundingBox())!;
+        expect(scroll.y + scroll.height).toBeLessThanOrEqual(bottom.y + 1);
+        await expect(
+          main.getByRole('button', { name: '保存当前列表', exact: true }),
+        ).toBeInViewport();
+      }
       const heading = page.getByRole('banner').locator('h1');
       await expect(heading).toBeVisible();
       const box = (await heading.boundingBox())!;
