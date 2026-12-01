@@ -51,6 +51,7 @@ public class ProductionAccessService implements ProductionListAccess {
                 Set.of(
                         "SYSTEM_ADMIN",
                         "GROUP_REVIEWER",
+                        "DS_TECH",
                         "INTERFACE_REVIEWER",
                         "PROVINCE_REPORTER",
                         "PROVINCE_DIGITAL_LEADER",

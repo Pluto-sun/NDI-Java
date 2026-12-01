@@ -8,7 +8,7 @@ public enum AccountRole {
     CITY_REPORTER("地市三化负责人", Scope.CITY),
     INTERFACE_REVIEWER("接口人", Scope.REVIEWER),
     GROUP_REVIEWER("集团", Scope.NATIONAL),
-    DS_TECH("数科", Scope.NATIONAL),
+    DS_TECH("数科-交付", Scope.NATIONAL),
     DS_INTELLIGENCE("数智", Scope.NATIONAL),
     GD_DPASS("广东 DPASS", Scope.NATIONAL),
     SYSTEM_ADMIN("系统管理员", Scope.NATIONAL);

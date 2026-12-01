@@ -197,7 +197,7 @@ class IdentityPermissionService implements IdentityDirectory {
                 provinceId.equals(actor.provinceId())
                         && cityId.equals(actor.cityId())
                         && roleCodes.contains(CITY_PROJECT_CREATOR_ROLE);
-        return roleCodes.contains("GROUP_REVIEWER") || provinceCreator || cityCreator
+        return roleCodes.contains("GROUP_REVIEWER") || roleCodes.contains("DS_TECH") || provinceCreator || cityCreator
                 || roleCodes.contains(INTERFACE_PROJECT_READER_ROLE)
                         && reviewers.provinces(actor.id()).contains(provinceId);
     }
@@ -207,7 +207,7 @@ class IdentityPermissionService implements IdentityDirectory {
         if (!actor.enabled()) return false;
         var roles = roleCodes(actor.id());
         if (roles.contains(SYSTEM_ADMIN_ROLE)) return false;
-        return roles.contains("GROUP_REVIEWER") || roles.contains(CITY_PROJECT_CREATOR_ROLE)
+        return roles.contains("GROUP_REVIEWER") || roles.contains("DS_TECH") || roles.contains(CITY_PROJECT_CREATOR_ROLE)
                 || roles.stream().anyMatch(PROVINCE_PROJECT_CREATOR_ROLES::contains)
                 || roles.contains(INTERFACE_PROJECT_READER_ROLE) && !reviewers.provinces(actor.id()).isEmpty();
     }
@@ -290,7 +290,7 @@ class IdentityPermissionService implements IdentityDirectory {
         var actor = findProjectActor(actorId).filter(ProjectActor::enabled).orElse(null);
         if (actor == null) return false;
         var roles = roleCodes(actorId);
-        return roles.contains(SYSTEM_ADMIN_ROLE) || roles.contains("GROUP_REVIEWER")
+        return roles.contains(SYSTEM_ADMIN_ROLE) || roles.contains("GROUP_REVIEWER") || roles.contains("DS_TECH")
                 || roles.contains(INTERFACE_PROJECT_READER_ROLE)
                         && !reviewers.provinces(actorId).isEmpty()
                 || actor.provinceId() != null
@@ -305,7 +305,7 @@ class IdentityPermissionService implements IdentityDirectory {
             return false;
         }
         var roles = roleCodes(actor.id());
-        if (roles.contains(SYSTEM_ADMIN_ROLE) || roles.contains("GROUP_REVIEWER")) {
+        if (roles.contains(SYSTEM_ADMIN_ROLE) || roles.contains("GROUP_REVIEWER") || roles.contains("DS_TECH")) {
             return true;
         }
         if (roles.contains(INTERFACE_PROJECT_READER_ROLE)

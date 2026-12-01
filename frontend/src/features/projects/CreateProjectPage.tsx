@@ -57,7 +57,7 @@ export function CreateProjectPage({
   const [confirmNew, setConfirmNew] = useState(false);
   const [duplicateReason, setDuplicateReason] = useState('');
   const checkRevision = useRef(0);
-  const isGroup = me.roleCodes.includes('GROUP_REVIEWER');
+  const isGroup = me.roleCodes.some((role) => ['GROUP_REVIEWER', 'DS_TECH'].includes(role));
   const isReviewer = me.roleCodes.includes('INTERFACE_REVIEWER');
   const [selectedProvince, setSelectedProvince] = useState(
     isGroup ? '' : (me.reviewerProvinceIds[0] ?? ''),

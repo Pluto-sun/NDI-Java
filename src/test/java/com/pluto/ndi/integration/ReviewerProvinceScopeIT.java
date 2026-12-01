@@ -438,6 +438,22 @@ class ReviewerProvinceScopeIT {
     }
 
     @Test
+    void deliveryRoleCreatesAndImportsNationalProjectsWithoutReviewerOrAdministratorRights() {
+        var delivery = administrators.update(admin, reviewer.id(), reviewer.version(),
+                new AdminAccountCommand(reviewer.loginName(), reviewer.displayName(), null,
+                        List.of("DS_TECH"), null, null));
+        var actor = identities.findProjectActor(delivery.id()).orElseThrow();
+        for (var region : List.of(a, b, c)) {
+            assertThat(identities.canCreateProject(actor, region.province(), region.city())).isTrue();
+            assertThat(identities.canImportProject(actor, region.province(), region.city())).isTrue();
+        }
+        assertThat(identities.canSaveProjectDraft(actor)).isTrue();
+        assertThat(identities.canUseProjectImport(delivery.id())).isTrue();
+        assertThat(identities.isSystemAdministrator(delivery.id())).isFalse();
+        assertThat(identities.findEligibleStageApprovers(a.province())).noneMatch(user -> user.id().equals(delivery.id()));
+    }
+
+    @Test
     void nationalReadOnlyAndAdministratorRolesDoNotInheritActionableApprovalTasks() {
         var pending = change(a);
         assertThat(approvals.findApproval(reviewer.id(), pending.id()).canReview()).isTrue();

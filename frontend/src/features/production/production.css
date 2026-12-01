@@ -240,3 +240,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.production-table tbody tr {
+  height: 48px;
+}
+.production-table tbody td {
+  height: 48px;
+  padding-block: 8px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.production-table .production-remark {
+  white-space: nowrap;
+}

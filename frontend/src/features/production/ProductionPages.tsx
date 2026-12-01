@@ -1,3 +1,4 @@
+import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { MonthMultiSelect, MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft, locationOptions } from '../../shared/ui/ledgerFilters';
@@ -190,7 +191,12 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
             actionWidth={reference?.writable ? 128 : 72}
             selection={admin ? batch : undefined}
             columns={[
-              { id: 'reviewer', label: '接口人', width: 96, cell: (plan) => plan.reviewerName },
+              {
+                id: 'reviewer',
+                label: '接口人',
+                width: 96,
+                cell: (plan) => <TruncatedText text={plan.reviewerName || '—'} />,
+              },
               {
                 id: 'month',
                 label: '排产月份',
@@ -202,36 +208,36 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
                 id: 'location',
                 label: '省份 / 地市',
                 width: 120,
-                cell: (plan) => (
-                  <>
-                    {plan.provinceName}
-                    <small>{plan.cityName}</small>
-                  </>
-                ),
+                cell: (plan) => <TruncatedText text={plan.provinceName + ' / ' + plan.cityName} />,
               },
               {
                 id: 'project',
-                label: '项目名称 / 客户名称',
-                width: 300,
-                cell: (plan) => (
-                  <>
-                    <strong>{plan.projectName}</strong>
-                    {plan.customerName && <small>{plan.customerName}</small>}
-                  </>
-                ),
+                label: '项目名称',
+                width: 250,
+                cell: (plan) => <TruncatedText text={plan.projectName} />,
+              },
+              {
+                id: 'customer',
+                label: '客户名称',
+                width: 180,
+                cell: (plan) => <TruncatedText text={plan.customerName || '—'} />,
               },
               {
                 id: 'category',
                 label: '三化类别',
                 width: 112,
                 cell: (plan) => (
-                  <div className="production-tags">
-                    {categories
-                      .filter((c) => plan.categories.includes(c.code))
-                      .map((c) => (
-                        <span key={c.code}>{c.label}</span>
-                      ))}
-                  </div>
+                  <TruncatedText
+                    text={categories
+                      .filter((item) => plan.categories.includes(item.code))
+                      .map(
+                        (item) =>
+                          ({ NETWORK: '5G', GEWU: '格物', BIG_DATA: '大数据', WANGWU: '万悟' })[
+                            item.code
+                          ],
+                      )
+                      .join('；')}
+                  />
                 ),
               },
               ...categories.map<BusinessColumn<Plan>>((c) => ({
@@ -245,21 +251,21 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
                 id: 'state',
                 label: '项目状态',
                 width: 100,
-                cell: (plan) => plan.projectStatus || '—',
+                cell: (plan) => <TruncatedText text={plan.projectStatus || '—'} />,
               },
               {
                 id: 'introduction',
                 label: '产品简介',
                 width: 240,
                 cellClassName: 'production-remark',
-                cell: (plan) => plan.productIntroduction || '—',
+                cell: (plan) => <TruncatedText text={plan.productIntroduction || '—'} />,
               },
               {
                 id: 'remark',
                 label: '备注',
                 width: 200,
                 cellClassName: 'production-remark',
-                cell: (plan) => plan.remark || '—',
+                cell: (plan) => <TruncatedText text={plan.remark || '—'} />,
               },
             ]}
             actions={(plan) => (

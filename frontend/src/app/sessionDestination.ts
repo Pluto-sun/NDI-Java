@@ -33,6 +33,7 @@ export function projectEntryPermissions(user: ProjectUser) {
       [
         'CITY_REPORTER',
         'GROUP_REVIEWER',
+        'DS_TECH',
         'INTERFACE_REVIEWER',
         'PROVINCE_REPORTER',
         'PROVINCE_DIGITAL_LEADER',

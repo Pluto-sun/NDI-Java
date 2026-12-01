@@ -193,6 +193,17 @@ class ProductionPlanIT {
     }
 
     @Test
+    void deliveryRoleMaintainsNationalPlansWithoutAdministratorPrivileges() {
+        var delivery = user("DS_TECH", null, null);
+        var created = plans.create(delivery, command("交付验收" + UUID.randomUUID(), "2026-12", BigDecimal.ONE));
+        var updated = plans.update(delivery, created.id(), created.version(),
+                command(created.projectName(), "2026-12", new BigDecimal("2")));
+        assertThat(updated.networkAmount()).isEqualByComparingTo("2");
+        assertThat(plans.detail(delivery, updated.id()).writable()).isTrue();
+        plans.delete(delivery, updated.id(), updated.version());
+    }
+
+    @Test
     void sumsSplitAmountsExactlyAndRevalidatesEveryProduct() {
         String name = "分项验收" + UUID.randomUUID();
         var initial = new ProductionPlan.Command("接口", "2026-10", province, city,

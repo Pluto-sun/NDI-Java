@@ -9,7 +9,7 @@ public enum ListColumnCatalog {
     PROJECTS("项目列表", columns(
             "name:项目名称|location:归属|customer:客户|stage:阶段|category:类别|signing-subject:签约主体|total:预计总金额|owners:项目负责人|month:项目所属月份|industry:行业")),
     PRODUCTION("排产计划", columns(
-            "reviewer:接口人|month:排产月份|location:省份 / 地市|project:项目名称 / 客户名称|category:三化类别|NETWORK:5G工业专网|GEWU:格物工业互联网平台|BIG_DATA:工业大数据平台|WANGWU:万悟工业智能体平台|state:项目状态|introduction:产品简介|remark:备注")),
+            "reviewer:接口人|month:排产月份|location:省份 / 地市|project:项目名称|customer:客户名称|category:三化类别|NETWORK:5G工业专网|GEWU:格物工业互联网平台|BIG_DATA:工业大数据平台|WANGWU:万悟工业智能体平台|state:项目状态|introduction:产品简介|remark:备注")),
     GEWU("已部署格物项目清单", columns(
             "项目名称|客户名称|省份|地市|接口人|制造类型|国民经济行业分类|所属行业|部署版本|上一周期是否已接设备|物模型总数|接入设备总数量|协议数量|日均上报数据量|设备接入日期|是否最新工具包|是否可升级工具包|备注")),
     WANGWU("万悟部署情况", columns(

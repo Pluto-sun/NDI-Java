@@ -61,8 +61,19 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(row).toContainText('新增备注');
+  const planTable = page.getByRole('table', { name: '排产计划清单', exact: true });
+  await expect(
+    planTable.getByRole('columnheader', { name: '客户名称', exact: true }),
+  ).toBeVisible();
+  await expect(row.locator('td[data-column-id="location"]')).toHaveText('本地演示省 / 本地演示市');
+  for (const width of [1440, 1120]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await row.boundingBox())!.height).toBeLessThanOrEqual(50);
+    await expect(row.getByRole('link', { name: '编辑', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('production-single-row-' + width + '.png') });
+  }
   await expect(row).toContainText('产品简介验收');
-  await expect(row.locator('.production-tags span')).toHaveText(['格物工业互联网平台']);
+  await expect(row.locator('td[data-column-id="category"]')).toHaveText('格物');
   await expect(row.locator('td.numeric')).toHaveText(['0', '28', '—', '—']);
   await page.getByLabel('项目 / 客户 / 接口人', { exact: true }).fill(name);
   const queried = page.waitForResponse((result) => {
