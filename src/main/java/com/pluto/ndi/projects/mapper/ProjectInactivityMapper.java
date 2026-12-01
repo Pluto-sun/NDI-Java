@@ -141,6 +141,22 @@ public class ProjectInactivityMapper {
                 .addValue("kind", kind).addValue("at", utc(at)));
     }
 
+    public void deliverNotice(UUID caseId, UUID recipientId, String kind, Instant at) {
+        jdbc.getJdbcTemplate().execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
+            var savepoint = connection.setSavepoint();
+            try {
+                notice(caseId, recipientId, kind, at, false);
+            } catch (RuntimeException failure) {
+                // 单个账号写入失败不回滚此前成功的接收人，尝试记录仍由外层事务提交。
+                connection.rollback(savepoint);
+                throw failure;
+            } finally {
+                try { connection.releaseSavepoint(savepoint); } catch (SQLException ignored) { }
+            }
+            return null;
+        });
+    }
+
     public void escalated(UUID id, ProjectReminderAudience audience, Instant at) {
         var column = switch (audience) {
             case PROVINCE -> "province_sent_at";

@@ -31,12 +31,24 @@ import org.springframework.transaction.annotation.Transactional;
 /** 督办周期与项目变更共用项目行锁，避免升级、转发和闭环互相穿透。 */
 @Service
 public class ProjectInactivityService {
+    private com.pluto.ndi.identity.service.ReminderConfigurationService reminderConfiguration;
+    private com.pluto.ndi.projects.mapper.ProjectReminderAttemptMapper attempts;
     private final ProjectRepository projects;
     private final ProjectInactivityMapper mapper;
     private final ProjectAccessService access;
     private final IdentityDirectory identities;
     private final Clock clock;
     private final ProjectResponsiblePersonStore people;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProjectInactivityService(ProjectRepository projects, ProjectInactivityMapper mapper,
+            ProjectAccessService access, IdentityDirectory identities, Clock clock,ProjectResponsiblePersonStore people,
+            com.pluto.ndi.identity.service.ReminderConfigurationService reminderConfiguration,
+            com.pluto.ndi.projects.mapper.ProjectReminderAttemptMapper attempts) {
+        this(projects, mapper, access, identities, clock, people);
+        this.reminderConfiguration = reminderConfiguration;
+        this.attempts = attempts;
+    }
 
     public ProjectInactivityService(ProjectRepository projects, ProjectInactivityMapper mapper,
             ProjectAccessService access, IdentityDirectory identities, Clock clock,ProjectResponsiblePersonStore people) {
@@ -87,33 +99,74 @@ public class ProjectInactivityService {
         var caseId = existing.map(ProjectInactivityCase::id).orElseGet(() -> mapper.open(project, activity, now));
         var audience = days >= 36 ? ProjectReminderAudience.GROUP
                 : days >= 33 ? ProjectReminderAudience.INTERFACE : ProjectReminderAudience.PROVINCE;
-        UUID assigned=people.provinceAccount(project.id());
-        var recipients=identities.findProjectReminderRecipients(project.provinceId(),assigned,audience);
-        boolean redirected=audience==ProjectReminderAudience.PROVINCE && recipients.isEmpty();
-        if (redirected) {
-            audience=ProjectReminderAudience.INTERFACE;
-            recipients=identities.findProjectReminderRecipients(project.provinceId(),assigned,audience);
-        }
-        final var targetAudience=audience;
-        var sentAt = existing.map(item -> switch (targetAudience) {
-            case PROVINCE -> item.provinceSentAt();
-            case INTERFACE -> item.interfaceSentAt();
-            case GROUP -> item.groupSentAt();
-        }).orElse(null);
-        if (sentAt != null || existing.filter(item -> !"OPEN".equals(item.status())).isPresent()) {
+        if (existing.filter(item -> !"OPEN".equals(item.status())).isPresent())
             return new ScanResult(caseId, audience.name(), 0, false, "ALREADY_HANDLED");
+        if (audience == ProjectReminderAudience.INTERFACE && existing.map(ProjectInactivityCase::interfaceSentAt).orElse(null) != null
+                || audience == ProjectReminderAudience.GROUP && (existing.map(ProjectInactivityCase::groupSentAt).orElse(null) != null || attempts.attempted(caseId, "GROUP"))
+                || audience == ProjectReminderAudience.PROVINCE && (existing.map(ProjectInactivityCase::provinceSentAt).orElse(null) != null || attempts.attempted(caseId, "PROVINCE")))
+            return new ScanResult(caseId, audience.name(), 0, false, "ALREADY_HANDLED");
+        return deliver(project, caseId, audience, null, now);
+    }
+
+    private ScanResult deliver(ProjectEntity project, UUID caseId, ProjectReminderAudience audience, UUID actor, Instant now) {
+        var configured = audience == ProjectReminderAudience.INTERFACE ? null
+                : reminderConfiguration.read(audience == ProjectReminderAudience.GROUP ? "GROUP" : project.provinceId().toString());
+        var targets = configured == null
+                ? identities.findProjectReminderRecipients(project.provinceId(), null, audience).stream().map(ProjectUser::id).toList()
+                : configured.recipients().stream().map(com.pluto.ndi.identity.service.ReminderConfigurationService.Candidate::id).toList();
+        var valid = configured == null ? targets : configured.recipients().stream()
+                .filter(com.pluto.ndi.identity.service.ReminderConfigurationService.Candidate::valid)
+                .map(com.pluto.ndi.identity.service.ReminderConfigurationService.Candidate::id).toList();
+        var sent = new ArrayList<UUID>();
+        var failures = new ArrayList<String>();
+        if (valid.isEmpty()) failures.add("未配置有效督办接收人");
+        if (valid.size() < targets.size()) failures.add("部分配置账号已停用或失去所需角色");
+        for (var recipient : valid) {
+            try {
+                mapper.deliverNotice(caseId, recipient, audience.name(), now);
+                sent.add(recipient);
+            } catch (org.springframework.dao.DataAccessException failure) {
+                failures.add("账号 " + recipient + " 通知写入失败");
+            }
         }
-        if (recipients.isEmpty()) {
-            mapper.audit(project.id(),caseId,null,"INACTIVITY_NO_RECIPIENTS","省分及负责接口人无可用接收账号，需检查配置",now);
-            return new ScanResult(caseId, audience.name(), 0, false, "NO_RECIPIENTS");
+        String reason = failures.isEmpty() ? null : String.join("；", failures);
+        attempts.record(caseId, audience.name(), actor, targets, sent, reason, now);
+        if (!sent.isEmpty()) mapper.escalated(caseId, audience, now);
+        mapper.audit(project.id(), caseId, actor, "INACTIVITY_REMINDER_" + audience.name(),
+                "配置目标=" + targets + "；实际接收=" + sent + (reason == null ? "" : "；失败=" + reason), now);
+        if (sent.isEmpty() && audience == ProjectReminderAudience.PROVINCE) {
+            // 转交成功单独记接口人层级，省分失败仍留在尝试记录中。
+            return deliver(project, caseId, ProjectReminderAudience.INTERFACE, actor, now);
         }
-        for (var recipient : recipients) mapper.notice(caseId, recipient.id(), audience.name(), now, false);
-        mapper.escalated(caseId, audience, now);
-        if (redirected) mapper.escalated(caseId,ProjectReminderAudience.PROVINCE,now);
-        mapper.audit(project.id(), caseId, null, "INACTIVITY_REMINDER_" + audience.name(),
-                "连续" + days + "天未变动，接收账号=" + recipients.stream().map(user -> user.id().toString()).toList()
-                + (redirected ? "；省分无合格接收人，立即转交负责接口人" : ""), now);
-        return new ScanResult(caseId, audience.name(), recipients.size(), true, "DELIVERED");
+        if (reason != null && audience == ProjectReminderAudience.GROUP) {
+            for (var administrator : identities.findEnabledProjectUsers().stream()
+                    .filter(user -> user.roleCodes().contains("SYSTEM_ADMIN")).toList()) {
+                mapper.notice(caseId, administrator.id(), "ADMIN_ALERT", now, false);
+            }
+        }
+        return new ScanResult(caseId, audience.name(), sent.size(), !sent.isEmpty(),
+                reason == null ? "DELIVERED" : sent.isEmpty() ? "NO_RECIPIENTS" : "PARTIAL_FAILURE");
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ScanResult retryGroup(UUID actor, UUID caseId) {
+        reminderConfiguration.requireAdmin(actor);
+        var reference = findCase(caseId);
+        var project = projects.findLockedById(reference.projectId())
+                .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
+        var item = mapper.findLocked(caseId).orElseThrow();
+        if (!"OPEN".equals(item.status()) || item.activityRevision() != mapper.activity(project.id(), true).revision()
+                || ProjectStage.TERMINATED.name().equals(project.currentStageCode()))
+            throw new BusinessException(ProjectErrorCode.INACTIVITY_NOT_ACTIONABLE);
+        if (!attempts.failed(caseId, "GROUP"))
+            throw new BusinessException(ProjectErrorCode.INACTIVITY_NOT_ACTIONABLE);
+        return deliver(project, caseId, ProjectReminderAudience.GROUP, actor, Instant.now(clock));
+    }
+
+    @Transactional(readOnly = true)
+    public List<com.pluto.ndi.projects.mapper.ProjectReminderAttemptMapper.Failure> failures(UUID actor) {
+        reminderConfiguration.requireAdmin(actor);
+        return attempts.failures();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -139,6 +192,12 @@ public class ProjectInactivityService {
         var dispatches = mapper.dispatchEvents(cases.stream().map(ProjectInactivityCase::id).toList());
         return cases.map(item -> {
             var events = new ArrayList<>(dispatches.getOrDefault(item.id(), List.of()));
+            if (identities.isSystemAdministrator(actorId)) {
+                attempts.history(item.id()).stream()
+                        .forEach(failure -> events.add(new ProjectInactivityEvent("DELIVERY_FAILED",
+                                failure.audience() + "督办通知失败：" + failure.reason(),
+                                java.time.LocalDateTime.parse(failure.attemptedAt().replace(' ', 'T')).toInstant(java.time.ZoneOffset.UTC))));
+            }
             if (item.provinceSentAt() != null) events.add(new ProjectInactivityEvent("PROVINCE",
                     "系统发起30天未变动省分督办", item.provinceSentAt()));
             if (item.interfaceSentAt() != null) events.add(new ProjectInactivityEvent("INTERFACE",

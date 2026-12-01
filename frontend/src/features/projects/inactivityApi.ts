@@ -28,7 +28,7 @@ export interface InactivityTriggerResult {
   audience: 'PROVINCE' | 'INTERFACE' | 'GROUP';
   recipients: number;
   delivered: boolean;
-  status: 'DELIVERED' | 'ALREADY_HANDLED' | 'NO_RECIPIENTS';
+  status: 'DELIVERED' | 'ALREADY_HANDLED' | 'NO_RECIPIENTS' | 'PARTIAL_FAILURE';
 }
 
 export const inactivityApi = {

@@ -2389,3 +2389,114 @@ select:disabled {
   margin: 0;
   padding: 0;
 }
+
+.admin-workspace {
+  height: calc(100dvh - 70px);
+  overflow: auto;
+  padding-bottom: 16px;
+  scrollbar-gutter: stable;
+}
+.admin-workspace > .page-heading,
+.admin-workspace > .filter-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--surface);
+}
+.admin-workspace .table-scroll,
+.admin-workspace .admin-inner-scroll {
+  max-height: min(54dvh, 560px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.admin-workspace table {
+  width: 100%;
+  table-layout: fixed;
+}
+.admin-workspace table :is(td, th) {
+  overflow-wrap: anywhere;
+}
+.admin-workspace table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+.admin-workspace .column-settings-actions {
+  bottom: 0;
+  z-index: 6;
+}
+.reminder-config-page {
+  display: grid;
+  gap: 12px;
+}
+.reminder-config-page .panel {
+  padding: 12px;
+}
+.reminder-config-page h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.reminder-candidates {
+  max-height: 310px;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+}
+.reminder-candidates label {
+  display: flex;
+  gap: 9px;
+  padding: 7px;
+}
+.reminder-candidates input[type='checkbox'] {
+  width: 16px;
+}
+.reminder-candidates small {
+  display: block;
+  color: var(--muted);
+}
+.reminder-selected {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-height: 110px;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+
+.admin-workspace {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  gap: 10px;
+}
+.admin-workspace > * {
+  flex: 0 0 auto;
+}
+.admin-workspace > .table-panel,
+.admin-workspace > .admin-table-panel,
+.admin-workspace > .revenue-organization-panel,
+.admin-workspace > .list-column-admin,
+.admin-workspace > .reminder-config-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.admin-workspace .table-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.admin-workspace .table-panel > .table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+.admin-workspace .reminder-config-page {
+  grid-template-rows: auto auto auto minmax(100px, 1fr) auto;
+}
+.admin-workspace .reminder-province-list {
+  min-height: 0;
+  overflow: auto;
+}

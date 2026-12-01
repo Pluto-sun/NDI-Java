@@ -39,6 +39,8 @@ import type {
 
 export interface ProjectQuery {
   page: number;
+  sortField?: string;
+  sortDirection?: string;
   projectName?: string;
   stage?: string;
   stages?: string[];

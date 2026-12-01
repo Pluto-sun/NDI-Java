@@ -45,6 +45,8 @@ public class RevenueController {
     @GetMapping
     public ApiResponse<RevenueMapper.Listing> list(
             Authentication auth,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortDirection,
             @RequestParam(required = false) List<String> month,
             @RequestParam(required = false) List<String> feeMonth,
             @RequestParam(required = false) List<String> province,
@@ -57,7 +59,7 @@ public class RevenueController {
         return responses.success(
                 service.list(
                         actor(auth),
-                        new RevenueMapper.Filter(month, province, search, state, page, size, organization, category, feeMonth)));
+                        new RevenueMapper.Filter(month, province, search, state, page, size, organization, category, feeMonth, sortField, sortDirection)));
     }
 
     @GetMapping("/reference-data")

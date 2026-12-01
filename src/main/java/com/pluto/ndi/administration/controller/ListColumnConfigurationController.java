@@ -24,7 +24,7 @@ public class ListColumnConfigurationController {
         this.responses = responses;
     }
 
-    public record Request(List<String> fixedFields) {}
+    public record Request(List<String> fixedFields, List<String> defaultOrder, List<String> sortableFields, Long version) {}
 
     @GetMapping("/list-columns/{list}")
     public ApiResponse<ListColumnConfigurationService.Fixed> read(Authentication auth, @PathVariable ListColumnCatalog list) {
@@ -39,7 +39,12 @@ public class ListColumnConfigurationController {
     @PutMapping("/admin/list-columns/{list}")
     public ApiResponse<ListColumnConfigurationService.Fixed> save(Authentication auth, @PathVariable ListColumnCatalog list,
             @RequestBody Request request) {
-        return responses.success(configs.save(actor(auth), list, request.fixedFields()));
+        if (request.version() == null) {
+            configs.manage(actor(auth));
+            throw new BusinessException(com.pluto.ndi.shared.web.CommonErrorCode.INVALID_ARGUMENT);
+        }
+        return responses.success(configs.saveAll(actor(auth), list, request.fixedFields(),
+                request.defaultOrder(), request.sortableFields(), request.version()));
     }
 
     private UUID actor(Authentication auth) {

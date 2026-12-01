@@ -35,8 +35,38 @@ public record ProjectQuery(
         List<String> productCodes,
         List<ProjectStage> stages,
         List<String> industryCodes,
-        List<String> signingSubjectCodes
+        List<String> signingSubjectCodes,
+        String sortField, String sortDirection
 ) {
+
+    public ProjectQuery(
+        String projectCode,
+        String projectName,
+        ProjectStage stage,
+        String industryCode,
+        UUID provinceId,
+        UUID cityId,
+        boolean includeTerminated,
+        String signingSubjectCode,
+        String provinceLeaderName,
+        String cityAccountManagerName,
+        String productSupportExpertName,
+        String keyword,
+        LocalDate opportunityDateStart,
+        LocalDate opportunityDateEnd,
+        String responsiblePersonName,
+        List<UUID> provinceIds,
+        List<UUID> cityIds,
+        List<String> productCodes,
+        List<ProjectStage> stages,
+        List<String> industryCodes,
+        List<String> signingSubjectCodes) {
+        this(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, null, null);
+    }
+
+    public ProjectQuery sorted(String field, String direction) {
+        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, field, direction);
+    }
 
     public ProjectQuery {
         productCodes = productCodes == null ? List.of() : productCodes;

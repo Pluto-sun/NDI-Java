@@ -46,6 +46,8 @@ public abstract class IntelligenceController extends ImportControllerBase {
     @GetMapping
     public ApiResponse<IntelligenceService.Listing> list(
             Authentication auth,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortDirection,
             @RequestParam(required = false) List<String> provinceId,
             @RequestParam(defaultValue = "") String reviewer,
             @RequestParam(defaultValue = "") String place,
@@ -53,7 +55,7 @@ public abstract class IntelligenceController extends ImportControllerBase {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return responses.success(
-                service.list(actor(auth), kind, ListFilters.ids(provinceId), reviewer, place, progress, page, size));
+                service.list(actor(auth), kind, ListFilters.ids(provinceId), reviewer, place, progress, page, size, sortField, sortDirection));
     }
 
     @GetMapping("/reference-data")

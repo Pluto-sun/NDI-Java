@@ -1,3 +1,4 @@
+import { loginOrderKey } from './loginOrder';
 import type { ColumnSizingState } from '@tanstack/react-table';
 
 export type Preferences = { order: string[]; hidden: string[]; widths: ColumnSizingState };
@@ -15,7 +16,9 @@ function stringIds(value: unknown): string[] {
 export function readPreferences(key: string): Preferences {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (!data || typeof data !== 'object') return defaultPreferences;
+    const temporary = JSON.parse(localStorage.getItem(loginOrderKey(key)) ?? '[]');
+    if (!data || typeof data !== 'object')
+      return { ...defaultPreferences, order: stringIds(temporary) };
     const widths = Object.fromEntries(
       Object.entries(data.widths ?? {}).flatMap(([id, width]) =>
         typeof width === 'number' && Number.isFinite(width)
@@ -23,7 +26,7 @@ export function readPreferences(key: string): Preferences {
           : [],
       ),
     );
-    return { order: stringIds(data.order), hidden: stringIds(data.hidden), widths };
+    return { order: stringIds(temporary), hidden: stringIds(data.hidden), widths };
   } catch {
     return defaultPreferences;
   }

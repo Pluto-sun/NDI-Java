@@ -43,6 +43,7 @@ class IdentityAdministrationIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired com.pluto.ndi.administration.service.ListColumnConfigurationService columnConfiguration;
     UUID administrator;
     UUID province;
     UUID city;
@@ -97,6 +98,15 @@ class IdentityAdministrationIT {
         assertThat(admin.list(administrator, other.loginName(), null, 0, 20).getContent().getFirst().displayName()).isEqualTo("测试负责人");
     }
 
+    private String columnBody(List<String> fixed) throws Exception {
+        var list = com.pluto.ndi.administration.domain.ListColumnCatalog.REVENUE;
+        var before = columnConfiguration.read(administrator, list);
+        var order = new java.util.ArrayList<>(fixed);
+        before.defaultOrder().stream().filter(id -> !fixed.contains(id)).forEach(order::add);
+        return json.writeValueAsString(Map.of("fixedFields", fixed, "defaultOrder", order,
+                "sortableFields", List.of(), "version", before.version()));
+    }
+
     @Test void fixedListColumnsAreOrderedAuditedAndRestrictedToAdministrators() throws Exception {
         admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
         var reader = loginCookie(phone, password);
@@ -116,7 +126,7 @@ class IdentityAdministrationIT {
         mvc.perform(csrf(put(manage + "/REVENUE")).cookie(manager).contentType("application/json")
                 .content("{\"fixedFields\":[\"fee-month\",\"fee-month\"]}")).andExpect(status().isBadRequest());
         mvc.perform(csrf(put(manage + "/REVENUE")).cookie(manager).contentType("application/json")
-                .content("{\"fixedFields\":[\"fee-month\",\"source-project\"]}")).andExpect(status().isOk());
+                .content(columnBody(List.of("fee-month", "source-project")))).andExpect(status().isOk());
         mvc.perform(get(list).cookie(reader)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fixedFields[0]").value("fee-month"))
                 .andExpect(jsonPath("$.data.fixedFields[1]").value("source-project"))
@@ -124,18 +134,18 @@ class IdentityAdministrationIT {
         mvc.perform(get("/api/v1/list-columns/PROJECTS").cookie(reader)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fixedFields.length()").value(0));
         mvc.perform(csrf(put(manage + "/REVENUE")).cookie(manager).contentType("application/json")
-                .content("{\"fixedFields\":[\"source-project\",\"fee-month\"]}")).andExpect(status().isOk());
+                .content(columnBody(List.of("source-project", "fee-month")))).andExpect(status().isOk());
         mvc.perform(get(list).cookie(reader)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fixedFields[0]").value("source-project"));
         jdbc.update("UPDATE list_column_configuration SET fixed_fields=JSON_ARRAY('source-project','old-field','fee-month') WHERE list_id='REVENUE'");
         mvc.perform(get(list).cookie(reader)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fixedFields.length()").value(2));
         mvc.perform(csrf(put(manage + "/REVENUE")).cookie(manager).contentType("application/json")
-                .content("{\"fixedFields\":[]}")).andExpect(status().isOk());
+                .content(columnBody(List.of()))).andExpect(status().isOk());
         mvc.perform(get(list).cookie(reader)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fixedFields.length()").value(0));
         assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM system_audit_event WHERE event_type='LIST_FIXED_COLUMNS_UPDATED'
+                SELECT COUNT(*) FROM system_audit_event WHERE event_type='LIST_CONFIGURATION_UPDATED'
                     AND actor_id=UUID_TO_BIN(?) AND JSON_VALUE(detail,'$.listId')='REVENUE'
                 """, Integer.class, administrator.toString())).isEqualTo(3);
     }

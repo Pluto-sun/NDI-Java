@@ -352,3 +352,29 @@
     width: 100%;
   }
 }
+
+@media (min-width: 900px) {
+  .topbar-main {
+    flex: 1 1 auto;
+  }
+  .topbar-breadcrumb {
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .topbar-breadcrumb h1 {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-breadcrumb .topbar-title {
+    flex: 0 0 auto;
+  }
+}
+.account-display-name {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

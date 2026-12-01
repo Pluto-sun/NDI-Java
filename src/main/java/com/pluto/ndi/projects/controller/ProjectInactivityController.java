@@ -89,6 +89,15 @@ public class ProjectInactivityController {
         return responses.success(service.trigger(actorId(authentication), request.projectId(), request.days()));
     }
 
+    @GetMapping("/admin/inactivity-reminders/failures")
+    public ApiResponse<List<com.pluto.ndi.projects.mapper.ProjectReminderAttemptMapper.Failure>> failures(Authentication auth) {
+        return responses.success(service.failures(actorId(auth)));
+    }
+    @PostMapping("/admin/inactivity-reminders/{caseId}/retry-group")
+    public ApiResponse<ProjectInactivityService.ScanResult> retry(Authentication auth, @PathVariable UUID caseId) {
+        return responses.success(service.retryGroup(actorId(auth), caseId));
+    }
+
     private UUID actorId(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof ActorPrincipal principal)) {
             throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);

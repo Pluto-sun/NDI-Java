@@ -32,13 +32,13 @@ public record ProjectExportRequest(
         @Size(max = 4) List<String> productCodes,
         List<ProjectStage> stages,
         List<String> industryCodes,
-        List<String> signingSubjectCodes
+        List<String> signingSubjectCodes, String sortField, String sortDirection
 ) {
     public ProjectQuery toQuery() {
         return new ProjectQuery(projectCode, projectName, stage, industryCode,
                 provinceId, cityId, includeTerminated == null || includeTerminated,
                 signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword,
                 opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes,
-                stages, industryCodes, signingSubjectCodes);
+                stages, industryCodes, signingSubjectCodes).sorted(sortField, sortDirection);
     }
 }

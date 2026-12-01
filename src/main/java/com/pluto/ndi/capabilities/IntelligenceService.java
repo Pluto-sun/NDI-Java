@@ -28,6 +28,8 @@ import java.util.*;
 @Transactional
 public class IntelligenceService {
     private static final String SCREENSHOT = "AGENT_TOKEN_SCREENSHOT";
+    private com.pluto.ndi.shared.filter.ListSorting sorting;
+
     private final GewuDeploymentService permissions;
     private final OrganizationDirectory organizations;
     private final NamedParameterJdbcTemplate jdbc;
@@ -35,6 +37,19 @@ public class IntelligenceService {
     private final DocumentDirectory documents;
     private final Clock clock;
     private final com.pluto.ndi.shared.audit.AuditWriter audit;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public IntelligenceService(
+            GewuDeploymentService permissions,
+            OrganizationDirectory organizations,
+            NamedParameterJdbcTemplate jdbc,
+            ObjectMapper json,
+            DocumentDirectory documents,
+            Clock clock,
+            com.pluto.ndi.shared.audit.AuditWriter audit, com.pluto.ndi.shared.filter.ListSorting sorting) {
+        this(permissions, organizations, jdbc, json, documents, clock, audit);
+        this.sorting = sorting;
+    }
 
     public IntelligenceService(
             GewuDeploymentService permissions,
@@ -241,6 +256,18 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
             List<String> progress,
             int page,
             int size) {
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, null, null);
+    }
+
+    public Listing list(
+            UUID actor,
+            IntelligenceKind kind,
+            List<UUID> provinces,
+            String reviewer,
+            String place,
+            List<String> progress,
+            int page,
+            int size, String sortField, String sortDirection) {
         if (page < 0
                 || page > 100000
                 || size < 1
@@ -284,7 +311,7 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                 jdbc.query(
                         SELECT
                                 + where
-                                + " ORDER BY e.updated_at DESC,e.id LIMIT :size OFFSET :offset",
+                                + " ORDER BY " + sorting.sql(switch (kind) { case WANGWU -> "WANGWU"; case AGENTS_LIVE -> "AGENTS_LIVE"; case AGENTS_DEVELOPMENT -> "AGENTS_DEVELOPMENT"; }, sortField, sortDirection, "e.updated_at DESC,e.id", "e.id") + " LIMIT :size OFFSET :offset",
                         args.addValue("size", size).addValue("offset", (long) page * size),
                         this::row);
         return new Listing(items, count, (int) ((count + size - 1) / size), page, size);

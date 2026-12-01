@@ -47,6 +47,7 @@ class ProjectResponsiblePersonIT {
     @Autowired ProjectPeopleService people;
     @Autowired ProjectProfileService profiles;
     @Autowired ProjectInactivityService inactivity;
+    @Autowired com.pluto.ndi.identity.service.ReminderConfigurationService reminders;
     @Autowired JdbcTemplate jdbc;
 
     private record Fixture(
@@ -283,7 +284,7 @@ class ProjectResponsiblePersonIT {
     }
 
     @Test
-    void reminderSelectsBoundAccountThenFirstCandidateAndImmediatelyRoutesToReviewer() {
+    void reminderUsesConfiguredRecipientsAndImmediatelyRoutesToReviewerWhenInvalid() {
         var f = fixture();
         var created = create(f);
         var detail = projects.findDetail(f.reporter(), created.id());
@@ -296,6 +297,7 @@ class ProjectResponsiblePersonIT {
                         List.of(
                                 person(original.get(0), "PROVINCE_LEADER", f.leaderB()),
                                 original.get(1)));
+        reminders.save(f.admin(), f.province().toString(), 0, List.of(f.leaderB()));
         var direct = inactivity.trigger(f.admin(), created.id(), 30);
         assertThat(direct.recipients()).isEqualTo(1);
         assertRecipient(direct.caseId(), f.leaderB());
@@ -305,6 +307,7 @@ class ProjectResponsiblePersonIT {
                         created.id(),
                         bound.versionNo(),
                         List.of(person(original.get(0), null, null), original.get(1)));
+        reminders.save(f.admin(), f.province().toString(), 1, List.of(f.leaderA()));
         var fallback = inactivity.trigger(f.admin(), created.id(), 30);
         assertThat(fallback.recipients()).isEqualTo(1);
         assertRecipient(fallback.caseId(), f.leaderA());
@@ -334,7 +337,7 @@ class ProjectResponsiblePersonIT {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT COUNT(*) FROM system_audit_event WHERE"
-                                    + " resource_id=UUID_TO_BIN(?) AND detail LIKE '%立即转交%'",
+                                    + " resource_id=UUID_TO_BIN(?) AND detail LIKE '%未配置有效督办接收人%'",
                                 Integer.class, created.id().toString()))
                 .isGreaterThan(0);
     }

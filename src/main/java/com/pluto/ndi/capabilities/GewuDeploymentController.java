@@ -45,6 +45,8 @@ public class GewuDeploymentController extends ImportControllerBase {
     @GetMapping
     public ApiResponse<Listing> list(
             Authentication auth,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortDirection,
             @RequestParam(required = false) List<String> provinceId,
             @RequestParam(required = false) List<String> cityId,
             @RequestParam(defaultValue = "") String search,
@@ -61,7 +63,7 @@ public class GewuDeploymentController extends ImportControllerBase {
                         deploymentVersion,
                         connected,
                         page,
-                        size));
+                        size, sortField, sortDirection));
     }
 
     @GetMapping("/reference-data")

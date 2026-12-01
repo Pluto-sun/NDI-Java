@@ -175,9 +175,16 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
     });
     expect(forbidden.status()).toBe(403);
   } finally {
+    const latest = (
+      await (await request.get(api + '/admin/list-columns', { headers: admin })).json()
+    ).data.lists.find((item: { id: string }) => item.id === 'REVENUE');
     await request.put(api + '/admin/list-columns/REVENUE', {
       headers: admin,
-      data: { fixedFields: [] },
+      data: {
+        ...latest,
+        fixedFields: [],
+        defaultOrder: latest.fields.map((field: { id: string }) => field.id),
+      },
     });
   }
 });
@@ -216,7 +223,7 @@ test('七张表使用独立的列偏好，已有偏好容忍失效字段并显�
   const table = page.locator('table.personalized-table');
   await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
     'data-column-id',
-    'contract',
+    'fee-month',
   );
   await expect(table.locator('th[data-column-id="source-project"]')).toHaveCount(0);
   await expect(table.locator('th[data-column-id="fee-month"]')).toBeVisible();
@@ -232,7 +239,20 @@ test('较窄 PC 窗口有四列固定时保留滚动区域及两侧功能列', a
   await page.setViewportSize({ width: 1100, height: 820 });
   const fields = ['source-project', 'reported-project', 'source-amount', 'recognized-amount'];
   const url = api + '/admin/list-columns/REVENUE';
-  const saved = await request.put(url, { headers: admin, data: { fixedFields: fields } });
+  const previous = (
+    await (await request.get(api + '/admin/list-columns', { headers: admin })).json()
+  ).data.lists.find((item: { id: string }) => item.id === 'REVENUE');
+  const saved = await request.put(url, {
+    headers: admin,
+    data: {
+      ...previous,
+      fixedFields: fields,
+      defaultOrder: [
+        ...fields,
+        ...previous.defaultOrder.filter((id: string) => !fields.includes(id)),
+      ],
+    },
+  });
   expect(saved.ok(), await saved.text()).toBe(true);
   try {
     await page.addInitScript(
@@ -271,6 +291,16 @@ test('较窄 PC 窗口有四列固定时保留滚动区域及两侧功能列', a
     expect(actions.x - edge).toBeGreaterThan(100);
     await page.screenshot({ path: info.outputPath('list-columns-1100px.png') });
   } finally {
-    await request.put(url, { headers: admin, data: { fixedFields: [] } });
+    const latest = (
+      await (await request.get(api + '/admin/list-columns', { headers: admin })).json()
+    ).data.lists.find((item: { id: string }) => item.id === 'REVENUE');
+    await request.put(url, {
+      headers: admin,
+      data: {
+        ...latest,
+        fixedFields: [],
+        defaultOrder: latest.fields.map((field: { id: string }) => field.id),
+      },
+    });
   }
 });

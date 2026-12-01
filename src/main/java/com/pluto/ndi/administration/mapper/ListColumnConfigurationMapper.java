@@ -48,6 +48,22 @@ public class ListColumnConfigurationMapper {
         }
     }
 
+    public record Settings(List<String> order, List<String> sortable, long version) {}
+    public Settings settings(ListColumnCatalog list) {
+        var values = jdbc.query("SELECT default_order,sortable_fields,version FROM list_column_configuration WHERE list_id=?",
+                (rs, index) -> new Settings(rs.getString(1) == null ? List.of() : decode(rs.getString(1)),
+                        rs.getString(2) == null ? List.of() : decode(rs.getString(2)), rs.getLong(3)), list.name());
+        return values.isEmpty() ? new Settings(List.of(), List.of(), 0) : values.getFirst();
+    }
+    public void settings(ListColumnCatalog list, List<String> order, List<String> sortable) {
+        try {
+            jdbc.update("UPDATE list_column_configuration SET default_order=CAST(? AS JSON),sortable_fields=CAST(? AS JSON),version=version+1 WHERE list_id=?",
+                    json.writeValueAsString(order), json.writeValueAsString(sortable), list.name());
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("列表配置无法序列化", failure);
+        }
+    }
+
     private List<String> decode(String value) {
         try {
             return json.readValue(value, new TypeReference<List<String>>() {});

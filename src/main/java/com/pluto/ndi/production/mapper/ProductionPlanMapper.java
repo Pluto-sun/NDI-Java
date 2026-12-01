@@ -22,8 +22,16 @@ import java.util.*;
 
 @Repository
 public class ProductionPlanMapper {
+    private com.pluto.ndi.shared.filter.ListSorting sorting;
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper json;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProductionPlanMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json, com.pluto.ndi.shared.filter.ListSorting sorting) {
+        this(jdbc, json);
+        this.sorting = sorting;
+    }
 
     public ProductionPlanMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
@@ -31,7 +39,11 @@ public class ProductionPlanMapper {
     }
 
     public record Filter(String search, int page, int size, List<String> months,
-                         List<UUID> provinces, List<UUID> cities, List<String> categories) {
+                         List<UUID> provinces, List<UUID> cities, List<String> categories, String sortField, String sortDirection) {
+        public Filter(String search, int page, int size, List<String> months, List<UUID> provinces,
+                List<UUID> cities, List<String> categories) {
+            this(search, page, size, months, provinces, cities, categories, null, null);
+        }
         public Filter {
             months = ListFilters.months(months);
             categories = ListFilters.choices(categories, Set.of("NETWORK", "GEWU", "BIG_DATA", "WANGWU"));
@@ -39,7 +51,7 @@ public class ProductionPlanMapper {
 
         public Filter(String month, UUID province, UUID city, String search, String category, int page, int size) {
             this(search, page, size, ListFilters.one(month), ListFilters.oneId(province),
-                    ListFilters.oneId(city), ListFilters.one(category));
+                    ListFilters.oneId(city), ListFilters.one(category), null, null);
         }
     }
 
@@ -183,7 +195,7 @@ SELECT BIN_TO_UUID(p.id) id,p.*,BIN_TO_UUID(p.province_id) province,BIN_TO_UUID(
                 jdbc.query(
                         SELECT
                                 + where
-                                + " ORDER BY p.plan_month DESC,p.created_at DESC,p.id LIMIT :limit"
+                                + " ORDER BY " + sorting.sql("PRODUCTION", filter.sortField(), filter.sortDirection(), "p.plan_month DESC,p.created_at DESC,p.id", "p.id") + " LIMIT :limit"
                                 + " OFFSET :offset",
                         args,
                         (rs, n) -> row(rs, access.writable()));

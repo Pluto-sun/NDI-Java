@@ -22,6 +22,20 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '督办管理', exact: true })).toBeVisible();
   const request = page.context().request;
+  const csrf = (await (await request.get('/api/v1/auth/csrf')).json()).data.token;
+  for (const [key, target] of [
+    [ids.province, ids.leader],
+    ['GROUP', '77777777-7777-4777-8777-777777777777'],
+  ]) {
+    const config = (await (await request.get('/api/v1/admin/reminder-recipients/' + key)).json())
+      .data;
+    const saved = await request.put('/api/v1/admin/reminder-recipients/' + key, {
+      headers: { 'X-XSRF-TOKEN': csrf },
+      data: { version: config.version, recipientIds: [target] },
+    });
+    expect(saved.ok(), await saved.text()).toBe(true);
+  }
+
   const phone = `139${randomInt(10000000, 99999999)}`;
   const password = 'Inactivity-E2e-Password!';
   await mutate(request, '/admin/users', {

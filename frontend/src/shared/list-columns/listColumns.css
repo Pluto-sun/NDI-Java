@@ -272,3 +272,45 @@
 .ledger-list-page .personalized-table .column-heading {
   white-space: nowrap;
 }
+
+.column-table-tools {
+  flex-wrap: wrap;
+}
+.admin-workspace .list-column-admin {
+  max-height: 100%;
+  overflow: auto;
+}
+.admin-workspace .list-column-admin .column-choices {
+  max-height: 34dvh;
+  overflow: auto;
+}
+
+.list-sorting-panel {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow: auto;
+  z-index: 10000;
+}
+.list-sorting-panel fieldset {
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+}
+.list-sorting-panel fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px;
+}
+.list-sorting-panel input[type='radio'] {
+  width: 16px;
+  min-height: 16px;
+}
+.sort-field-choices {
+  max-height: 180px;
+  overflow: auto;
+}

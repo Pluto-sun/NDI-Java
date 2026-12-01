@@ -69,6 +69,8 @@ export function ProjectsPage({
     const cityIds = selected('cityIds', 'cityId');
     if (!provinceIds.length && legacyProvinceId) provinceIds.push(legacyProvinceId);
     return {
+      sortField: searchParams.get('sortField') ?? '',
+      sortDirection: searchParams.get('sortDirection') ?? '',
       productCodes: searchParams.getAll('productCodes'),
       page: Math.max(0, Math.min(100000, Number(searchParams.get('page')) || 0)),
       projectName: searchParams.get('projectName') ?? '',
@@ -307,6 +309,8 @@ export function ProjectsPage({
             return;
           }
           setQuery({
+            sortField: query.sortField,
+            sortDirection: query.sortDirection,
             page: 0,
             projectName: name,
             stages,
@@ -457,6 +461,8 @@ export function ProjectsPage({
               setCityIds([]);
               setAdvanced(emptyAdvanced);
               setQuery({
+                sortField: '',
+                sortDirection: '',
                 page: 0,
                 projectName: '',
                 stages: [],

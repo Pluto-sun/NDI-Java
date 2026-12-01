@@ -10,6 +10,8 @@ export default function ListColumnAdministrationPage() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [listId, setListId] = useState<ListId>('REVENUE');
   const [draft, setDraft] = useState<string[]>([]);
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [sortable, setSortable] = useState<string[] | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,13 +37,20 @@ export default function ListColumnAdministrationPage() {
   if (!list) return null;
   const fixed = draft.flatMap((id) => list.fields.find((field) => field.id === id) ?? []);
   const remaining = list.fields.filter(({ id }) => !draft.includes(id));
-  const changed = draft.join('|') !== list.fixedFields.join('|');
+  const currentOrder = order ?? list.defaultOrder ?? list.fields.map(({ id }) => id);
+  const currentSortable = sortable ?? list.sortableFields ?? [];
+  const changed =
+    draft.join('|') !== list.fixedFields.join('|') || order !== null || sortable !== null;
   async function submit() {
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const result = await listColumnsApi.save(listId, draft);
+      const result = await listColumnsApi.save(listId, draft, {
+        defaultOrder: [...draft, ...currentOrder.filter((id) => !draft.includes(id))],
+        sortableFields: currentSortable,
+        version: list?.version ?? 0,
+      });
       setCatalog(
         (current) =>
           current && {
@@ -52,6 +61,8 @@ export default function ListColumnAdministrationPage() {
           },
       );
       setDraft(result.fixedFields);
+      setOrder(null);
+      setSortable(null);
       setNotice('固定列配置已保存。');
     } catch (cause) {
       setError((cause as Error).message);
@@ -70,6 +81,8 @@ export default function ListColumnAdministrationPage() {
           onChange={(event) => {
             const id = event.target.value as ListId;
             setListId(id);
+            setOrder(null);
+            setSortable(null);
             setDraft(catalog.lists.find((item) => item.id === id)?.fixedFields ?? []);
             setNotice('');
             setError('');
@@ -126,6 +139,29 @@ export default function ListColumnAdministrationPage() {
           )}
         </section>
       </div>
+      <section aria-label="默认业务列顺序">
+        <h2 className="column-section-title">每次登录的默认列顺序</h2>
+        <ColumnChoices
+          fields={currentOrder.flatMap((id) => list.fields.find((field) => field.id === id) ?? [])}
+          selected={() => true}
+          move={(from, to) => setOrder(moveColumn(currentOrder, from, to))}
+        />
+      </section>
+      <section aria-label="允许排序字段">
+        <h2 className="column-section-title">允许用户排序的字段</h2>
+        <ColumnChoices
+          fields={list.fields.filter(({ id }) => list.sortCandidates?.includes(id))}
+          selected={(id) => currentSortable.includes(id)}
+          toggle={(id) =>
+            setSortable(
+              currentSortable.includes(id)
+                ? currentSortable.filter((value) => value !== id)
+                : [...currentSortable, id],
+            )
+          }
+        />
+        {!list.sortCandidates?.length && <p>当前没有可排序字段。</p>}
+      </section>
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       <div className="column-settings-actions">

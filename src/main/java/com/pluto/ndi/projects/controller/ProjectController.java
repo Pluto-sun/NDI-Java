@@ -78,6 +78,8 @@ public class ProjectController {
     @GetMapping
     public ApiResponse<PageResponse<ProjectSummary>> findProjects(
             Authentication authentication,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortDirection,
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "页码不得小于0") int page,
             @RequestParam(defaultValue = "20") @Min(value = 1, message = "每页数量不得小于1")
             @Max(value = 100, message = "每页数量不得超过100") int size,
@@ -106,7 +108,7 @@ public class ProjectController {
         var query = new ProjectQuery(projectCode, projectName, null, null,
                 provinceId, cityId, includeTerminated, null, provinceLeaderName,
                 cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd,
-                responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCode, signingSubjectCode);
+                responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCode, signingSubjectCode).sorted(sortField, sortDirection);
         return responseFactory.success(PageResponse.from(projectService.findProjects(actorId(authentication), query, pageable)));
     }
 

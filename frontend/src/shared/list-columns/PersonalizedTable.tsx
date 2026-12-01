@@ -1,3 +1,5 @@
+import { ListSortingControl } from './ListSortingControl';
+import { loginOrderKey, orderChanged } from './loginOrder';
 import {
   flexRender,
   functionalUpdate,
@@ -8,6 +10,7 @@ import {
 } from '@tanstack/react-table';
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -123,10 +126,28 @@ function ColumnTable<Row extends { id: string }>({
     };
   }, [container]);
 
+  useEffect(() => {
+    const update = () => setPreferences(readPreferences(storageKey));
+    window.addEventListener(orderChanged, update);
+    const storage = (event: StorageEvent) => {
+      if (event.key === 'ndi.column-order-login' || event.key === loginOrderKey(storageKey))
+        update();
+    };
+    window.addEventListener('storage', storage);
+    return () => {
+      window.removeEventListener(orderChanged, update);
+      window.removeEventListener('storage', storage);
+    };
+  }, [storageKey]);
+
   function save(next: Preferences) {
     setPreferences(next);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ hidden: next.hidden, widths: next.widths }),
+      );
+      localStorage.setItem(loginOrderKey(storageKey), JSON.stringify(next.order));
       setStorageError('');
     } catch {
       setStorageError('浏览器无法保存列设置。本次设置在离开页面后可能丢失。');
@@ -135,7 +156,10 @@ function ColumnTable<Row extends { id: string }>({
 
   const ids = columns.map(({ id }) => id);
   const fixed = (data?.fixedFields ?? []).filter((id) => ids.includes(id));
-  const movable = orderedIds(ids, preferences).filter((id) => !fixed.includes(id));
+  const movable = orderedIds(ids, {
+    ...preferences,
+    order: preferences.order.length ? preferences.order : (data?.defaultOrder ?? []),
+  }).filter((id) => !fixed.includes(id));
   const shown = fixed.length || movable.some((id) => !preferences.hidden.includes(id));
   const leftWidth = selection ? 44 : 0;
   // 固定区最多使用可用业务宽度的 55%，为滚动列和操作留出空间。
@@ -211,7 +235,12 @@ function ColumnTable<Row extends { id: string }>({
         ),
       ) - resizing.getSize()
     : 0;
-  const draftOrder = draft ? orderedIds(ids, draft) : [];
+  const draftOrder = draft
+    ? orderedIds(ids, {
+        ...draft,
+        order: draft.order.length ? draft.order : (data?.defaultOrder ?? []),
+      })
+    : [];
   const draftMovable = draftOrder.filter((id) => !fixed.includes(id));
   const canApply = fixed.length > 0 || draftMovable.some((id) => !draft?.hidden.includes(id));
   const fields = (keys: string[]) => keys.flatMap((key) => lookup.get(key) ?? []);
@@ -222,6 +251,7 @@ function ColumnTable<Row extends { id: string }>({
       <div className="column-table-tools column-table-heading">
         {heading}
         <div className="column-table-actions">
+          {data && <ListSortingControl fields={columns} config={data} list={list} />}
           {error && (
             <button
               type="button"
@@ -379,6 +409,9 @@ function ColumnTable<Row extends { id: string }>({
         )}
       {draft && (
         <Modal title="列设置" onClose={() => setDraft(null)}>
+          <p className="subtle">
+            调整顺序仅在本次登录有效。恢复默认会按管理员默认顺序显示全部字段，并重置列宽。
+          </p>
           <p className="column-settings-help">选择要显示的列。拖动或使用上移、下移调整顺序。</p>
           {fixed.length > 0 && (
             <section aria-label="管理员固定列">

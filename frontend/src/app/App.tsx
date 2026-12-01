@@ -1,3 +1,5 @@
+import ReminderRecipientsPage from '../features/admin/ReminderRecipientsPage';
+import { resetLoginOrder } from '../shared/list-columns/loginOrder';
 import { IntelligencePages, intelligenceTitles } from '../features/capabilities/IntelligencePages';
 import {
   HistoricalSnapshotsPage,
@@ -164,6 +166,7 @@ export function App() {
   const [logoutError, setLogoutError] = useState('');
 
   function clearAccount(notice = '') {
+    resetLoginOrder();
     setActorId(null);
     setMe(null);
     setProfile(null);
@@ -264,6 +267,7 @@ export function App() {
           connectionError={error}
           onLogin={async (login, password) => {
             await authApi.login(login, password);
+            resetLoginOrder();
             await loadSession(async (user) => {
               const saved = takeLogoutDestination();
               if (saved)
@@ -384,7 +388,9 @@ export function App() {
             )}
           </div>
           <div className="account">
-            <span>{me.displayName}</span>
+            <span className="account-display-name" title={me.displayName}>
+              {me.displayName}
+            </span>
             <button
               type="button"
               className="text-button"
@@ -423,7 +429,20 @@ export function App() {
             </div>
           </Modal>
         )}
-        <main className="content" id="main-content">
+        <main
+          className={
+            [
+              '/admin/list-columns',
+              '/admin/accounts',
+              '/admin/reviewer-provinces',
+              '/revenue/organizations',
+              '/admin/reminder-recipients',
+            ].includes(location.pathname)
+              ? 'content admin-workspace'
+              : 'content'
+          }
+          id="main-content"
+        >
           {error && <Feedback tone="error">{error}</Feedback>}
           <Suspense fallback={<Loading />}>
             <Routes>
@@ -436,6 +455,16 @@ export function App() {
                   />
                 </>
               )}
+              <Route
+                path="/admin/reminder-recipients"
+                element={
+                  me.roleCodes.includes('SYSTEM_ADMIN') ? (
+                    <ReminderRecipientsPage />
+                  ) : (
+                    <Navigate to="/workbench" replace />
+                  )
+                }
+              />
               <Route
                 path="/admin/list-columns"
                 element={

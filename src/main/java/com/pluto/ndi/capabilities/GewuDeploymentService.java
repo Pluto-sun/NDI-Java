@@ -83,12 +83,26 @@ public class GewuDeploymentService {
     public record Listing(
             List<Deployment> items, long totalElements, int totalPages, int page, int size) {}
 
+    private com.pluto.ndi.shared.filter.ListSorting sorting;
+
     private final IdentityDirectory identities;
     private final OrganizationDirectory organizations;
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper json;
     private final AuditWriter audit;
     private final Clock clock;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public GewuDeploymentService(
+            IdentityDirectory identities,
+            OrganizationDirectory organizations,
+            NamedParameterJdbcTemplate jdbc,
+            ObjectMapper json,
+            AuditWriter audit,
+            Clock clock, com.pluto.ndi.shared.filter.ListSorting sorting) {
+        this(identities, organizations, jdbc, json, audit, clock);
+        this.sorting = sorting;
+    }
 
     public GewuDeploymentService(
             IdentityDirectory identities,
@@ -175,6 +189,18 @@ public class GewuDeploymentService {
             List<String> connected,
             int page,
             int size) {
+        return list(actor, provinces, cities, search, version, connected, page, size, null, null);
+    }
+
+    public Listing list(
+            UUID actor,
+            List<UUID> provinces,
+            List<UUID> cities,
+            String search,
+            String version,
+            List<String> connected,
+            int page,
+            int size, String sortField, String sortDirection) {
         if (page < 0
                 || page > 100000
                 || size < 1
@@ -233,7 +259,7 @@ public class GewuDeploymentService {
                 jdbc.query(
                         SELECT
                                 + where
-                                + " ORDER BY d.updated_at DESC, d.id LIMIT :size OFFSET :offset",
+                                + " ORDER BY " + sorting.sql("GEWU", sortField, sortDirection, "d.updated_at DESC, d.id", "d.id") + " LIMIT :size OFFSET :offset",
                         args,
                         row());
         return new Listing(items, count, (int) ((count + size - 1) / size), page, size);

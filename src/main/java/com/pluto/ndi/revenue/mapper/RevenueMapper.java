@@ -25,8 +25,16 @@ import java.util.*;
 /** 计收持久化边界，条目先加锁，审批及交接随后按同一顺序处理。 */
 @Repository
 public class RevenueMapper {
+    private com.pluto.ndi.shared.filter.ListSorting sorting;
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper json;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RevenueMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json, com.pluto.ndi.shared.filter.ListSorting sorting) {
+        this(jdbc, json);
+        this.sorting = sorting;
+    }
 
     public RevenueMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
@@ -43,7 +51,11 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
 
     public record Filter(
             List<String> months, List<String> provinces, String search, List<String> states,
-            int page, int size, String organization, List<String> categories, List<String> feeMonths) {
+            int page, int size, String organization, List<String> categories, List<String> feeMonths, String sortField, String sortDirection) {
+        public Filter(List<String> months, List<String> provinces, String search, List<String> states,
+                int page, int size, String organization, List<String> categories, List<String> feeMonths) {
+            this(months, provinces, search, states, page, size, organization, categories, feeMonths, null, null);
+        }
         public Filter {
             months = ListFilters.months(months);
             feeMonths = ListFilters.months(feeMonths);
@@ -315,7 +327,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
                 jdbc.query(
                         SELECT.formatted(reviewerScope(a, w.args()), "TRUE")
                                 + w.sql()
-                                + " ORDER BY e.account_month DESC,e.created_at DESC,e.id LIMIT"
+                                + " ORDER BY " + sorting.sql("REVENUE", f.sortField(), f.sortDirection(), "e.account_month DESC,e.created_at DESC,e.id", "e.id") + " LIMIT"
                                 + " :limit OFFSET :offset",
                         w.args(),
                         (r, n) -> entry(r));

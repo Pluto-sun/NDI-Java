@@ -53,6 +53,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProjectService {
 
+    private com.pluto.ndi.shared.filter.ListSorting sorting;
+
     private final IdentityDirectory identityDirectory;
     private final OrganizationDirectory organizationDirectory;
     private final ProjectIndustryReferenceRepository industryReferenceRepository;
@@ -72,6 +74,31 @@ public class ProjectService {
     private final Clock clock;
     private final ProjectInactivityService inactivity;
     private final ProjectResponsiblePersonStore people;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProjectService(
+            IdentityDirectory identityDirectory,
+            OrganizationDirectory organizationDirectory,
+            ProjectIndustryReferenceRepository industryReferenceRepository,
+            ProjectRepository projectRepository,
+            ProjectCategoryAmountRepository categoryAmountRepository,
+            ProjectStageMilestoneRepository stageMilestoneRepository,
+            ProjectProgressRepository progressRepository,
+            ProjectDraftRepository draftRepository,
+            ProjectDuplicateService duplicates,
+            ProjectCityWriteLock cityWriteLock,
+            ProjectChangeEventRepository changeEventRepository,
+            ProjectNumberGenerator projectNumberGenerator,
+            ProjectMapper projectMapper,
+            ProjectAccessService projectAccessService,
+            ProjectMonthlySnapshotService monthlySnapshots,
+            ObjectMapper objectMapper,
+            Clock clock,
+            ProjectInactivityService inactivity, ProjectResponsiblePersonStore people
+    , com.pluto.ndi.shared.filter.ListSorting sorting) {
+        this(identityDirectory, organizationDirectory, industryReferenceRepository, projectRepository, categoryAmountRepository, stageMilestoneRepository, progressRepository, draftRepository, duplicates, cityWriteLock, changeEventRepository, projectNumberGenerator, projectMapper, projectAccessService, monthlySnapshots, objectMapper, clock, inactivity, people);
+        this.sorting = sorting;
+    }
 
     public ProjectService(
             IdentityDirectory identityDirectory,
@@ -201,6 +228,8 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public Page<ProjectSummary> findProjects(UUID actorId, ProjectQuery query, Pageable pageable) {
         var scope = readableScope(actorId);
+        var expression = sorting == null ? null : sorting.expression("PROJECTS", query.sortField(), query.sortDirection());
+        if (expression != null) pageable = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         var projects = projectRepository.findAll(specification(scope, query), pageable);
         var amountsByProjectId = categoryAmountsByProjectId(projects.getContent().stream()
                 .map(ProjectEntity::id)
@@ -312,6 +341,7 @@ public class ProjectService {
         query.industryCodes().forEach(this::verifyIndustry);
         var leaderIds = query.provinceLeaderName() == null ? null
                 : identityDirectory.findUserIdsByDisplayNameContaining(query.provinceLeaderName());
+        var sortExpression = sorting == null ? null : sorting.expression("PROJECTS", query.sortField(), query.sortDirection());
         return (root, criteria, builder) -> {
             var conditions = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
             if (scope.level() == ProjectDataScope.Level.PROVINCE) conditions.add(root.get("provinceId").in(scope.provinceIds()));
@@ -387,6 +417,12 @@ public class ProjectService {
                 // DATETIME(6) 的日末精度为微秒，避免最大年份加一天越界。
                 var end = query.opportunityDateEnd().atTime(23, 59, 59, 999_999_000).atZone(zone).toInstant();
                 conditions.add(builder.lessThanOrEqualTo(root.get("opportunityDate"), end));
+            }
+            if (sortExpression != null && criteria.getResultType() != Long.class) {
+                var field = root.get(sortExpression);
+                criteria.orderBy(builder.asc(builder.selectCase().when(builder.isNull(field), 1).otherwise(0)),
+                        "ASC".equals(query.sortDirection()) ? builder.asc(field) : builder.desc(field),
+                        builder.asc(root.get("id")));
             }
             return builder.and(conditions.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };

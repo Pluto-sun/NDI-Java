@@ -46,6 +46,8 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
     @GetMapping
     public ApiResponse<ProductionPlanMapper.Result> list(
             Authentication auth,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortDirection,
             @RequestParam(required = false) java.util.List<String> month,
             @RequestParam(required = false) java.util.List<String> provinceId,
             @RequestParam(required = false) java.util.List<String> cityId,
@@ -57,7 +59,7 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
                 plans.list(
                         actor(auth),
                         new ProductionPlanMapper.Filter(
-                                search, page, size, month, ListFilters.ids(provinceId), ListFilters.ids(cityId), category)));
+                                search, page, size, month, ListFilters.ids(provinceId), ListFilters.ids(cityId), category, sortField, sortDirection)));
     }
 
     @GetMapping("/reference-data")

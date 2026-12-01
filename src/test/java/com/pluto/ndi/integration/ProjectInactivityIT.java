@@ -73,6 +73,9 @@ class ProjectInactivityIT {
     @Autowired private ProjectRepository projectRepository;
     @Autowired private ProjectInactivityService inactivity;
     @Autowired private ProjectInactivityMapper mapper;
+    @Autowired private com.pluto.ndi.identity.service.ReminderConfigurationService reminderConfiguration;
+    @Autowired private com.pluto.ndi.administration.service.ListColumnConfigurationService columns;
+    @Autowired private com.pluto.ndi.shared.filter.ListSorting sorting;
     @Autowired private ProjectProgressService progresses;
     @Autowired private ProjectApprovalService approvals;
     @Autowired private ProjectProfileService profiles;
@@ -105,6 +108,51 @@ class ProjectInactivityIT {
         secondReviewer = addUser("INTERFACE_REVIEWER", null, null);
         group = addUser("GROUP_REVIEWER", null, null);
         administrator = addUser("SYSTEM_ADMIN", null, null);
+        jdbc.update("INSERT INTO identity_reminder_configuration(scope_key,recipient_ids) VALUES(?,JSON_ARRAY(?)) ON DUPLICATE KEY UPDATE recipient_ids=VALUES(recipient_ids)",
+                provinceId.toString(), leader.toString());
+        jdbc.update("INSERT INTO identity_reminder_configuration(scope_key,recipient_ids) VALUES('GROUP',JSON_ARRAY(?)) ON DUPLICATE KEY UPDATE recipient_ids=VALUES(recipient_ids)",
+                group.toString());
+    }
+
+    @Test
+    void groupFailuresAlertOnceAndRetryUsesLatestConfigurationAndRejectsClosedCycle() {
+        var project = create();
+        var configured = reminderConfiguration.read(administrator, "GROUP");
+        reminderConfiguration.save(administrator, "GROUP", configured.version(), List.of());
+        var failure = inactivity.trigger(administrator, project, 36);
+        assertThat(failure.delivered()).isFalse();
+        assertThat(count("project_inactivity_notice", "case_id", failure.caseId(), "AND kind='ADMIN_ALERT'")).isEqualTo(1);
+        assertThat(inactivity.trigger(administrator, project, 36).delivered()).isFalse();
+        assertThat(count("project_inactivity_notice", "case_id", failure.caseId(), "AND kind='ADMIN_ALERT'")).isEqualTo(1);
+        assertThat(catchThrowable(() -> inactivity.retryGroup(leader, failure.caseId()))).isInstanceOf(BusinessException.class);
+        var empty = reminderConfiguration.read(administrator, "GROUP");
+        reminderConfiguration.save(administrator, "GROUP", empty.version(), List.of(group));
+        assertThat(inactivity.retryGroup(administrator, failure.caseId()).delivered()).isTrue();
+        assertThat(count("project_inactivity_notice", "case_id", failure.caseId(), "AND kind='GROUP'")).isEqualTo(1);
+        assertThat(catchThrowable(() -> inactivity.retryGroup(administrator, failure.caseId()))).isInstanceOf(BusinessException.class);
+        progresses.append(cityUser, project, new AppendProgressCommand("重新活动", "跟进客户", null));
+        assertThat(catchThrowable(() -> inactivity.retryGroup(administrator, failure.caseId()))).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void configurationValidatesCandidatesConcurrentVersionAndSortingWhitelist() {
+        var key = provinceId.toString();
+        var previous = reminderConfiguration.read(administrator, key);
+        var extra = addUser("PROVINCE_DIGITAL_LEADER", null, null);
+        var saved = reminderConfiguration.save(administrator, key, previous.version(), List.of(leader, extra));
+        assertThat(saved.recipients()).hasSize(2).allMatch(com.pluto.ndi.identity.service.ReminderConfigurationService.Candidate::valid);
+        assertThat(catchThrowable(() -> reminderConfiguration.save(administrator, key, previous.version(), List.of(leader)))).isInstanceOf(BusinessException.class);
+        assertThat(catchThrowable(() -> reminderConfiguration.save(administrator, key, saved.version(), List.of(group)))).isInstanceOf(BusinessException.class);
+        var list = com.pluto.ndi.administration.domain.ListColumnCatalog.PRODUCTION;
+        var config = columns.read(administrator, list);
+        columns.saveAll(administrator, list, List.of("project"), config.defaultOrder(), List.of("GEWU"), config.version());
+        assertThat(sorting.sql("PRODUCTION", "GEWU", "ASC", "fallback", "p.id")).contains("COALESCE", "IS NULL", "p.id ASC");
+        assertThat(catchThrowable(() -> sorting.sql("PRODUCTION", "p.id DESC", "ASC", "fallback", "p.id"))).isInstanceOf(BusinessException.class);
+        assertThat(catchThrowable(() -> sorting.sql("PRODUCTION", "GEWU", null, "fallback", "p.id"))).isInstanceOf(BusinessException.class);
+        var current = columns.read(administrator, list);
+        columns.saveAll(administrator, list, List.of(), current.defaultOrder(), List.of(), current.version());
+        assertThat(sorting.sql("PRODUCTION", "GEWU", "DESC", "fallback", "p.id")).isEqualTo("fallback");
+        assertThat(catchThrowable(() -> columns.manage(leader))).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -272,7 +320,7 @@ class ProjectInactivityIT {
         var missing = inactivity.recordIfDue(project, lastAt.plus(30, ChronoUnit.DAYS)).orElseThrow();
         assertThat(missing.delivered()).isTrue();
         assertThat(missing.audience()).isEqualTo("INTERFACE");
-        assertThat(mapper.find(missing.caseId()).orElseThrow().provinceSentAt()).isNotNull();
+        assertThat(mapper.find(missing.caseId()).orElseThrow().provinceSentAt()).isNull();
         jdbc.update("UPDATE identity_user_account SET enabled = true WHERE id = UUID_TO_BIN(?)", leader.toString());
         assertThat(inactivity.recordIfDue(project, lastAt.plus(30, ChronoUnit.DAYS)).orElseThrow().delivered()).isFalse();
         var request = approvals.submitMajorChange(cityUser, project, new MajorChangeCommand(

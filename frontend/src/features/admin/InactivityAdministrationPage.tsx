@@ -1,3 +1,4 @@
+import { ReminderFailuresPanel } from './ReminderFailuresPanel';
 import { Select } from '../../shared/ui/Select';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -256,12 +257,16 @@ export function InactivityAdministrationPage() {
         </section>
       )}
       {result && (
-        <Feedback tone={result.delivered ? 'success' : 'muted'}>
-          {result.delivered
-            ? `督办已发送，接收人数：${result.recipients}。`
-            : result.status === 'NO_RECIPIENTS'
-              ? '本次未发送：未找到符合条件的接收人。请检查项目省分负责人、接口人范围或集团账号。'
-              : '本次未发送：同一周期的该层级提醒已发送，或督办已处理。'}
+        <Feedback
+          tone={result.delivered && result.status !== 'PARTIAL_FAILURE' ? 'success' : 'muted'}
+        >
+          {result.status === 'PARTIAL_FAILURE'
+            ? '部分督办已发送，失效账号及失败原因请查看下方记录。'
+            : result.delivered
+              ? `督办已发送，接收人数：${result.recipients}。`
+              : result.status === 'NO_RECIPIENTS'
+                ? '本次未发送：未找到符合条件的接收人。请检查督办接收人配置和接口人范围。'
+                : '本次未发送：同一周期的该层级提醒已发送，或督办已处理。'}
         </Feedback>
       )}
       {selected && (
@@ -278,6 +283,7 @@ export function InactivityAdministrationPage() {
           />
         </>
       )}
+      <ReminderFailuresPanel />
     </section>
   );
 }

@@ -7,11 +7,16 @@ backend_pid=""
 boundary_pid=""
 compose_started=false
 backup_directory=""
+runtime_directory=""
 
 cleanup() {
   if [[ -n "${backend_pid}" ]] && kill -0 "${backend_pid}" 2>/dev/null; then
     kill "${backend_pid}"
     wait "${backend_pid}" 2>/dev/null || true
+  fi
+  if [[ -n "${runtime_directory}" && "${runtime_directory}" == /tmp/ndi-java-e2e-runtime.* ]]; then
+    rm -f "${runtime_directory}/ndi.jar"
+    rmdir "${runtime_directory}"
   fi
   if [[ -n "${boundary_pid}" ]] && kill -0 "${boundary_pid}" 2>/dev/null; then
     kill "${boundary_pid}"
@@ -42,6 +47,8 @@ cd "${PROJECT_DIR}"
 if [[ "${NDI_E2E_SKIP_BUILD:-0}" != 1 ]]; then
   ./mvnw -q -DskipTests package
 fi
+runtime_directory="$(mktemp -d /tmp/ndi-java-e2e-runtime.XXXXXXXX)"
+cp target/ndi-0.1.0-SNAPSHOT.jar "${runtime_directory}/ndi.jar"
 mkdir -p "${PROJECT_DIR}/tmp/e2e-logs"
 node scripts/e2e-map-boundary-server.mjs > "${PROJECT_DIR}/tmp/e2e-logs/map-boundary.log" 2>&1 &
 boundary_pid=$!
@@ -77,7 +84,7 @@ NDI_MINIO_ACCESS_KEY=ndi_e2e_admin NDI_MINIO_SECRET_KEY=ndi_e2e_minio_password \
 NDI_APPROVAL_REMINDERS_ENABLED=false NDI_PROJECT_INACTIVITY_ENABLED=false \
 NDI_BACKUP_ENABLED=true NDI_BACKUP_DIRECTORY="${backup_directory}" \
 NDI_AUTH_MODE=${NDI_E2E_AUTH_MODE:-LOCAL_ACTOR} \
-java -jar target/ndi-0.1.0-SNAPSHOT.jar --spring.profiles.active=local --server.port=18080 \
+java -jar "${runtime_directory}/ndi.jar" --spring.profiles.active=local --server.port=18080 \
   --ndi.projects.map.boundary-base-url="${boundary_base_url}" \
   > "${PROJECT_DIR}/tmp/e2e-logs/backend.log" 2>&1 &
 backend_pid=$!

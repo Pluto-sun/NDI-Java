@@ -30,6 +30,7 @@ const pageTitles: Record<string, string> = {
   '/admin/list-columns': '列表列配置',
   '/admin/backups': '备份管理',
   '/admin/inactivity': '督办管理',
+  '/admin/reminder-recipients': '督办接收人配置',
   '/admin/reviewer-provinces': '接口人范围',
   '/admin/historical-snapshots': '历史快照导入',
   '/admin/historical-snapshots/import': '历史快照导入',
