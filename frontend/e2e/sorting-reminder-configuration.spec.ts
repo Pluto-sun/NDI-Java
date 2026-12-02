@@ -124,7 +124,7 @@ test('七张列表所有可配置字段均在服务端执行，并验证撤销�
     AGENTS_LIVE: '/capability/agents-live',
     AGENTS_DEVELOPMENT: '/capability/agents-development',
   };
-  for (const list of lists) {
+  for (const list of lists.filter((item: { id: string }) => item.id in paths)) {
     const enabled = await request.put(root + '/admin/list-columns/' + list.id, {
       headers,
       data: { ...list, sortableFields: list.sortCandidates },

@@ -9,6 +9,7 @@ public final class ListSortFields {
     public static Map<String, String> fields(String list) {
         var fields = new LinkedHashMap<String, String>();
         switch (list) {
+            case "AGENT_REVIEWS" -> { }
             case "PROJECTS" -> {
                 fields.put("name", "projectName"); fields.put("customer", "customerName");
                 fields.put("total", "totalAmount"); fields.put("month", "attributionMonth");

@@ -1,3 +1,4 @@
+import { AgentReviewPages, canReadAgentReviews } from '../features/capabilities/AgentReviewPages';
 import ReminderRecipientsPage from '../features/admin/ReminderRecipientsPage';
 import { resetLoginOrder } from '../shared/list-columns/loginOrder';
 import { IntelligencePages, intelligenceTitles } from '../features/capabilities/IntelligencePages';
@@ -346,6 +347,7 @@ export function App() {
           canCreate={canCreate}
           canImport={canImport}
           admin={me.roleCodes.includes('SYSTEM_ADMIN')}
+          reviewAccess={canReadAgentReviews(me.roleCodes)}
         />
       </aside>
       <div className="main-shell">
@@ -581,6 +583,25 @@ export function App() {
               <Route path="/scheduling/new" element={<NewProductionPage />} />
               <Route path="/scheduling/import" element={<ImportProductionPage />} />
               <Route path="/scheduling/:id" element={<ProductionDetailPage />} />
+              {['list', 'import', 'detail'].map((mode) => (
+                <Route
+                  key={'review-' + mode}
+                  path={
+                    '/capability/agent-reviews' +
+                    (mode === 'list' ? '' : mode === 'import' ? '/import' : '/:id')
+                  }
+                  element={
+                    canReadAgentReviews(me.roleCodes) ? (
+                      <AgentReviewPages
+                        mode={mode as 'list' | 'import' | 'detail'}
+                        accountId={me.id}
+                      />
+                    ) : (
+                      <Navigate to="/workbench" replace />
+                    )
+                  }
+                />
+              ))}
               <Route path="/capability" element={<Navigate replace to="/capability/gewu" />} />
               <Route
                 path="/capability/gewu"
@@ -674,8 +695,19 @@ export function App() {
                 path="/login"
                 element={<Navigate to={loginTarget ?? location.state?.returnTo ?? home} replace />}
               />
-              <Route path="/approvals" element={<ApprovalsPage reference={reference} />} />
-              <Route path="/notifications" element={<NotificationsPage />} />
+              <Route
+                path="/approvals"
+                element={
+                  <ApprovalsPage
+                    reviewAccess={canReadAgentReviews(me.roleCodes)}
+                    reference={reference}
+                  />
+                }
+              />
+              <Route
+                path="/notifications"
+                element={<NotificationsPage reviewAccess={canReadAgentReviews(me.roleCodes)} />}
+              />
               <Route
                 path="/approvals/:id"
                 element={<ApprovalDetailPage me={me} reference={reference} />}

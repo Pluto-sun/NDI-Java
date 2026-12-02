@@ -23,13 +23,15 @@ public abstract class ImportControllerBase {
         this.responses = responses;
     }
 
+    protected TabularImportEngine<?> imports(UUID actor) { return imports; }
+
     protected abstract UUID actor(Authentication auth);
 
     protected abstract byte[] templateBytes(UUID actor) throws java.io.IOException;
 
     @GetMapping("/imports/task")
     public ApiResponse<Task> current(Authentication auth) {
-        return responses.success(imports.current(actor(auth)));
+        return responses.success(imports(actor(auth)).current(actor(auth)));
     }
 
     @PostMapping("/imports/task")
@@ -40,7 +42,7 @@ public abstract class ImportControllerBase {
             @RequestParam(required = false) UUID expectedTaskId)
             throws java.io.IOException {
         return responses.success(
-                imports.upload(
+                imports(actor(auth)).upload(
                         actor(auth),
                         file.getOriginalFilename(),
                         file.getBytes(),
@@ -58,7 +60,7 @@ public abstract class ImportControllerBase {
     @PutMapping("/imports/task")
     public ApiResponse<Task> save(Authentication auth, @Valid @RequestBody Save body) {
         return responses.success(
-                imports.save(
+                imports(actor(auth)).save(
                         actor(auth),
                         body.expectedTaskId(),
                         body.expectedVersion(),
@@ -72,7 +74,7 @@ public abstract class ImportControllerBase {
             Authentication auth,
             @RequestParam UUID expectedTaskId,
             @RequestParam long expectedVersion) {
-        imports.discard(actor(auth), expectedTaskId, expectedVersion);
+        imports(actor(auth)).discard(actor(auth), expectedTaskId, expectedVersion);
         return responses.success(null);
     }
 
@@ -84,7 +86,7 @@ public abstract class ImportControllerBase {
     @GetMapping("/imports/{id}/failed-rows/original")
     public ResponseEntity<byte[]> originalFailedRows(Authentication auth, @PathVariable UUID id)
             throws java.io.IOException {
-        return workbook(imports.originalFailedRows(actor(auth), id));
+        return workbook(imports(actor(auth)).originalFailedRows(actor(auth), id));
     }
 
     private ResponseEntity<byte[]> workbook(byte[] content) {
@@ -97,7 +99,7 @@ public abstract class ImportControllerBase {
 
     @GetMapping("/imports/{id}")
     public ApiResponse<Batch> batch(Authentication auth, @PathVariable UUID id) {
-        return responses.success(imports.batch(actor(auth), id));
+        return responses.success(imports(actor(auth)).batch(actor(auth), id));
     }
 
     public record Revise(long expectedRevision, @NotNull Map<String, String> changes) {}
@@ -109,7 +111,7 @@ public abstract class ImportControllerBase {
             @PathVariable int row,
             @Valid @RequestBody Revise body) {
         return responses.success(
-                imports.revise(actor(auth), id, row, body.expectedRevision(), body.changes()));
+                imports(actor(auth)).revise(actor(auth), id, row, body.expectedRevision(), body.changes()));
     }
 
     public record Confirm(@NotEmpty List<Integer> selectedRowNumbers) {}
@@ -117,6 +119,6 @@ public abstract class ImportControllerBase {
     @PostMapping("/imports/{id}/confirm")
     public ApiResponse<Batch> confirm(
             Authentication auth, @PathVariable UUID id, @Valid @RequestBody Confirm body) {
-        return responses.success(imports.confirm(actor(auth), id, body.selectedRowNumbers()));
+        return responses.success(imports(actor(auth)).confirm(actor(auth), id, body.selectedRowNumbers()));
     }
 }

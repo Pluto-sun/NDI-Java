@@ -1,3 +1,4 @@
+import { GewuDeviceDetails } from './GewuDeviceDetails';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft, locationOptions } from '../../shared/ui/ledgerFilters';
@@ -53,6 +54,7 @@ interface Input {
   fields: Record<string, string>;
 }
 interface Deployment extends Input {
+  canMaintainDevices?: boolean;
   id: string;
   version: number;
 }
@@ -245,7 +247,6 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
             scrollClassName="gewu-scroll"
             scrollLabel="格物部署明细横向滚动区域"
             rows={data.items}
-            actionWidth={admin ? 128 : 76}
             selection={admin ? batch : undefined}
             columns={columns.map<BusinessColumn<Deployment>>((field) => ({
               id: field,
@@ -261,6 +262,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
               className: counters.includes(field) ? 'gewu-numeric' : undefined,
               cell: (item) => <TruncatedText twoLines text={item.fields[field] || '—'} />,
             }))}
+            actionWidth={admin ? 240 : 180}
             actions={(item) => (
               <div className="gewu-actions">
                 <Link
@@ -274,6 +276,16 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                 >
                   详情
                 </Link>
+                {item.canMaintainDevices && (
+                  <Link
+                    className="secondary-button compact-button"
+                    to={`/capability/gewu/${item.id}?${new URLSearchParams({ device: 'new', from: query })}`}
+                    state={listScroll.state}
+                    onClick={listScroll.remember}
+                  >
+                    新增明细
+                  </Link>
+                )}
                 {admin && (
                   <button
                     type="button"
@@ -416,6 +428,7 @@ export function GewuDeploymentDetailPage() {
             )}
           </section>
         )}
+        {item && <GewuDeviceDetails parent={item.id} />}
       </div>
     </section>
   );

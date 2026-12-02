@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public enum ListColumnCatalog {
+    AGENT_REVIEWS("智能体评审结果", columns("接口人|省分|合同编号|智能体应用项目名称|最终客户名称|项目状态|申请认定金额（万元）|评审材料是否提交|是否通过评阅|智能体状态|评审说明|认定金额（万元）|状态|更新时间")),
     REVENUE("计收列表", columns(
             "fee-month:费用账期|province:省份|city:地市／组织|source-project:来源项目|category:三化分类|customer:客户|contract:合同编号|clause:条款编号|clause-amount:条款金额（元）|source-amount:来源本月计收（元）|recognized-amount:认定金额（元）|reported-project:通报项目名称|integrated-province:对应省分（集成）|state:办理状态")),
     PROJECTS("项目列表", columns(

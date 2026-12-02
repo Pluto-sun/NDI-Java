@@ -1,3 +1,4 @@
+import { requestAt } from '../../shared/api/http';
 import { revenueApi } from '../revenue/api';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -23,15 +24,21 @@ export function useNotificationCounts(actorId: string) {
       }
       inFlight = true;
       try {
-        const [project, revenue] = await Promise.all([
+        const [project, revenue, agentReview] = await Promise.all([
           projectsApi.notificationCounts(controller.signal),
           revenueApi.counts(controller.signal),
+          requestAt<{ unread: number; pending: number }>(
+            '/api/v1/capability/agent-reviews',
+            '/counts',
+            { signal: controller.signal },
+          ),
         ]);
         const counts = {
           ...project,
-          count: project.count + revenue.unread,
-          approvalUnreadCount: project.approvalUnreadCount + revenue.unread,
-          pendingApprovalCount: project.pendingApprovalCount + revenue.pending,
+          count: project.count + revenue.unread + agentReview.unread,
+          approvalUnreadCount: project.approvalUnreadCount + revenue.unread + agentReview.unread,
+          pendingApprovalCount:
+            project.pendingApprovalCount + revenue.pending + agentReview.pending,
         };
         if (active) setSnapshot({ actorId, counts, failed: false });
       } catch {

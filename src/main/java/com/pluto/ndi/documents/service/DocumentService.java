@@ -175,6 +175,33 @@ class DocumentService implements DocumentDirectory {
             throw new BusinessException(DocumentErrorCode.NOT_FOUND);
         }
         document.markDeleted();
+        if (scopeType.startsWith("GEWU_DEVICE_") || scopeType.equals("AGENT_REVIEW_MATERIAL")) cleanupAfterCommit(document);
+    }
+
+    @Override
+    @Transactional
+    public void deleteScope(String scopeType, UUID scopeId) {
+        for (var document : repository.findByScopeTypeAndScopeId(scopeType, scopeId)) {
+            if (document.status() != DocumentStatus.DELETED) {
+                document.markDeleted();
+                cleanupAfterCommit(document);
+            }
+        }
+    }
+
+    private void cleanupAfterCommit(DocumentEntity document) {
+        // 数据库提交前不删除对象，避免业务回滚后仍有效的附件丢失。
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() {
+                        for (var key : List.of(document.stagingObjectKey(), document.objectKey())) {
+                            try { storage.remove(document.bucketName(), key); }
+                            catch (RuntimeException failure) {
+                                org.slf4j.LoggerFactory.getLogger(DocumentService.class).warn("附件已失效，对象清理失败：{}", document.id());
+                            }
+                        }
+                    }
+                });
     }
 
     private void validate(String scopeType, UUID scopeId, UUID actorId, UploadCommand command) {

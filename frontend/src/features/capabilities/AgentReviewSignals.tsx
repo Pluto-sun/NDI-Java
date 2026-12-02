@@ -1,0 +1,120 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
+import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { requestAt } from '../../shared/api/http';
+import { useLiveQuery } from '../../shared/api/useLiveQuery';
+import { Feedback, Loading } from '../../shared/ui/Feedback';
+const root = '/api/v1/capability/agent-reviews';
+const load = (signal: AbortSignal) =>
+  requestAt<
+    { id: string; reviewId: string; kind: string; read_at: string | null; created_at: string }[]
+  >(root, '/notices', { signal });
+export function AgentReviewNotices() {
+  const [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  const result = useLiveQuery(useCallback(load, []), '评审通知加载失败');
+  return (
+    <section className="panel">
+      <h2>智能体评审通知</h2>
+      {error && <Feedback tone="error">{error}</Feedback>}
+      {result.error && <Feedback tone="error">{result.error}</Feedback>}
+      {!result.data && result.busy && <Loading />}
+      <ul className="capability-file-list">
+        {result.data?.map((n) => (
+          <li key={n.id}>
+            <span>
+              {
+                (
+                  {
+                    SUBMITTED: '有新的智能体待评审',
+                    RETURNED: '评审申请已退回',
+                    REVIEWED: '评审结果已生效',
+                  } as Record<string, string>
+                )[n.kind]
+              }
+            </span>
+            <div className="inline-actions">
+              <Link
+                className="secondary-button compact-button"
+                to={'/capability/agent-reviews/' + n.reviewId}
+              >
+                查看记录
+              </Link>
+              {!n.read_at && (
+                <button
+                  className="text-button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError('');
+                    try {
+                      await requestAt(root, '/notices/' + n.id + '/read', { method: 'POST' });
+                      refreshNotificationCounts();
+                      await result.refresh();
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : '标记失败，请重试');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  标记已读
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {result.data?.length === 0 && <p className="subtle">暂无评审通知。</p>}
+    </section>
+  );
+}
+export function AgentReviewPending() {
+  const [page, setPage] = useState(0);
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      requestAt<{
+        items: { id: string; fields: Record<string, string> }[];
+        totalElements: number;
+        totalPages: number;
+      }>(root, '?view=PENDING_REVIEW&page=' + page, { signal }),
+    [page],
+  );
+  const result = useLiveQuery(load, '待评审队列加载失败');
+  return (
+    <section className="panel message-section">
+      <h2>智能体评审待办</h2>
+      <p className="subtle">数智办理全国队列；接口人查看负责省份内申请。提交人不能评审本人申请。</p>
+      {result.error && <Feedback tone="error">{result.error}</Feedback>}
+      {!result.data && result.busy && <Loading />}
+      <ul className="capability-file-list">
+        {result.data?.items.map((e) => (
+          <li key={e.id}>
+            <span>
+              {e.fields['智能体应用项目名称']}
+              <br />
+              <small>{e.fields['合同编号']}</small>
+            </span>
+            <Link
+              className="secondary-button compact-button"
+              to={'/capability/agent-reviews/' + e.id}
+            >
+              查看／办理
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {result.data?.totalElements === 0 && <p>暂无待评审记录。</p>}
+      {result.data && (
+        <ListPagination
+          label="智能体待评审"
+          page={page}
+          totalPages={result.data.totalPages}
+          totalElements={result.data.totalElements}
+          onPageChange={setPage}
+        />
+      )}
+    </section>
+  );
+}

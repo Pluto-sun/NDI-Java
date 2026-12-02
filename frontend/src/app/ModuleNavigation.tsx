@@ -29,11 +29,13 @@ function MenuGroup({
 }
 export function ModuleNavigation({
   actorId,
+  reviewAccess,
   canCreate,
   canImport,
   admin,
 }: {
   actorId: string;
+  reviewAccess: boolean;
   canCreate: boolean;
   canImport: boolean;
   admin: boolean;
@@ -75,6 +77,7 @@ export function ModuleNavigation({
         </NavLink>
       </MenuGroup>
       <MenuGroup title="能力指标管理" active={pathname.startsWith('/capability')}>
+        {reviewAccess && <NavLink to="/capability/agent-reviews">智能体评审结果</NavLink>}
         <NavLink to="/capability/gewu">已部署格物项目清单</NavLink>
         <NavLink to="/capability/wangwu">万悟部署情况</NavLink>
         <NavLink to="/capability/agents-live">已上线智能体指标追踪</NavLink>

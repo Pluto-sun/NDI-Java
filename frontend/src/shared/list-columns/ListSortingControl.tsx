@@ -45,6 +45,7 @@ export function ListSortingControl({
   }, [revoked]);
   const selected = allowed.find(({ id }) => id === applied);
   const defaults: Record<ListId, string> = {
+    AGENT_REVIEWS: '更新时间 ↓',
     PROJECTS: '创建时间 ↓',
     REVENUE: '月账期 ↓',
     PRODUCTION: '排产月份 ↓',

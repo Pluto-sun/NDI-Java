@@ -1,0 +1,577 @@
+package com.pluto.ndi.capabilities.review.service;
+
+import static com.pluto.ndi.capabilities.util.CapabilityErrors.*;
+
+import com.pluto.ndi.capabilities.review.domain.AgentReviewFields;
+import com.pluto.ndi.capabilities.review.domain.AgentReviewFields.*;
+import com.pluto.ndi.capabilities.review.mapper.AgentReviewMapper;
+import com.pluto.ndi.capabilities.review.mapper.AgentReviewMapper.Entry;
+import com.pluto.ndi.documents.service.*;
+import com.pluto.ndi.organization.service.*;
+import com.pluto.ndi.shared.audit.AuditWriter;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+public class AgentReviewService {
+  private static final String SCOPE = "AGENT_REVIEW_MATERIAL";
+  private final AgentReviewMapper store;
+  private final AgentReviewAccess access;
+  private final OrganizationDirectory organizations;
+  private final DocumentDirectory documents;
+  private final AuditWriter audit;
+  private final Clock clock;
+
+  public AgentReviewService(
+      AgentReviewMapper store,
+      AgentReviewAccess access,
+      OrganizationDirectory organizations,
+      DocumentDirectory documents,
+      AuditWriter audit,
+      Clock clock) {
+    this.store = store;
+    this.access = access;
+    this.organizations = organizations;
+    this.documents = documents;
+    this.audit = audit;
+    this.clock = clock;
+  }
+
+  public record View(
+      Entry entry,
+      boolean materialSubmitted,
+      boolean canEdit,
+      boolean canReview,
+      List<DocumentSummary> materials,
+      List<Map<String, Object>> history) {}
+
+  private boolean editable(UUID actor, Entry e) {
+    return access.role(actor, "INTERFACE_REVIEWER")
+        && (e.status().equals("DRAFT") || e.status().equals("RETURNED"))
+        && (e.provinceId() == null
+            ? e.createdBy().equals(actor)
+            : access.responsible(actor, e.provinceId()));
+  }
+
+  private boolean reviewable(UUID actor, Entry e) {
+    return access.role(actor, "DS_INTELLIGENCE")
+        && e.status().equals("PENDING_REVIEW")
+        && !actor.equals(e.submittedBy());
+  }
+
+  private Entry find(UUID actor, UUID id, boolean lock) {
+    var e = store.find(id, lock).orElseThrow(() -> missing());
+    access.read(actor, e);
+    return e;
+  }
+
+  public View detail(UUID actor, UUID id) {
+    var e = find(actor, id, false);
+    var files = documents.listAvailable(SCOPE, id);
+    return new View(
+        e,
+        !files.isEmpty(),
+        editable(actor, e),
+        reviewable(actor, e),
+        files,
+        store
+            .jdbc()
+            .queryForList(
+                "SELECT BIN_TO_UUID(actor_id) actor,action,detail,created_at FROM"
+                    + " capability_review_event WHERE review_id=UUID_TO_BIN(?) ORDER BY"
+                    + " created_at,id",
+                id.toString()));
+  }
+
+  public Map<String, Object> reference(UUID actor) {
+    access.require(actor);
+    return Map.of(
+        "provinces",
+        organizations.findEnabledProvinces().stream()
+            .filter(
+                p ->
+                    access.role(actor, "SYSTEM_ADMIN")
+                        || access.role(actor, "DS_INTELLIGENCE")
+                        || access.role(actor, "INTERFACE_REVIEWER")
+                            && access.responsible(actor, p.id())
+                        || Objects.equals(p.id(), ownProvince(actor)))
+            .toList(),
+        "canCreate",
+        access.role(actor, "INTERFACE_REVIEWER"),
+        "canImport",
+        access.role(actor, "SYSTEM_ADMIN") || access.role(actor, "INTERFACE_REVIEWER"),
+        "applicationFields",
+        AgentReviewFields.APPLICATION,
+        "reviewFields",
+        AgentReviewFields.REVIEW,
+        "options",
+        AgentReviewFields.OPTIONS);
+  }
+
+  private UUID ownProvince(UUID actor) {
+    var rows =
+        store
+            .jdbc()
+            .queryForList(
+                "SELECT BIN_TO_UUID(province_id) p FROM identity_user_account WHERE"
+                    + " id=UUID_TO_BIN(?)",
+                actor.toString());
+    return rows.isEmpty() ? null : AgentReviewMapper.uuid((String) rows.getFirst().get("p"));
+  }
+
+  public record Listing(
+      List<Entry> items, long totalElements, int totalPages, int page, int size) {}
+
+  public Listing list(UUID actor, String view, UUID province, String search, int page, int size) {
+    if (page < 0 || page > 100000 || size < 1 || size > 100 || search.length() > 500)
+      throw invalid("查询参数无效");
+    var args = new ArrayList<Object>();
+    String where = " WHERE " + access.predicate(actor, args);
+    where +=
+        switch (view) {
+          case "REVIEWED" -> " AND status='REVIEWED'";
+          case "DRAFT" -> " AND status IN ('DRAFT','RETURNED')";
+          case "PENDING_REVIEW" -> " AND status='PENDING_REVIEW'";
+          default -> throw invalid("视图无效");
+        };
+    if (province != null) {
+      where += " AND province_id=UUID_TO_BIN(?)";
+      args.add(province.toString());
+    }
+    if (!search.isBlank()) {
+      where +=
+          " AND (contract_no LIKE ? ESCAPE '!' OR"
+              + " JSON_UNQUOTE(JSON_EXTRACT(application,'$.\"智能体应用项目名称\"')) LIKE ? ESCAPE '!')";
+      String pattern =
+          "%" + search.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+      args.add(pattern);
+      args.add(pattern);
+    }
+    long total =
+        store
+            .jdbc()
+            .queryForObject(
+                "SELECT COUNT(*) FROM capability_agent_review" + where, Long.class, args.toArray());
+    args.add(size);
+    args.add(page * size);
+    return new Listing(
+        store
+            .jdbc()
+            .query(
+                AgentReviewMapper.SELECT + where + " ORDER BY updated_at DESC,id LIMIT ? OFFSET ?",
+                store::row,
+                args.toArray()),
+        total,
+        (int) ((total + size - 1) / size),
+        page,
+        size);
+  }
+
+  public Map<String, String> validateApplication(
+      UUID actor, Input input, boolean complete, boolean importing) {
+    if (input == null
+        || input.fields() == null
+        || !AgentReviewFields.APPLICATION.containsAll(input.fields().keySet()))
+      throw invalid("申请字段无效，不能填写评审结果或材料状态");
+    if (importing) access.importAccess(actor);
+    else access.application(actor, input.provinceId());
+    if (importing && !access.role(actor, "SYSTEM_ADMIN"))
+      access.application(actor, input.provinceId());
+    if (input.provinceId() != null
+        && !organizations.findEnabledProvinces().stream()
+            .anyMatch(p -> p.id().equals(input.provinceId()))) throw invalid("省分未启用");
+    if (complete && input.provinceId() == null) throw invalid("省分必填");
+    var fields = new LinkedHashMap<String, String>();
+    for (var key : AgentReviewFields.APPLICATION) {
+      if (key.equals("省分")) continue;
+      String v = Objects.toString(input.fields().get(key), "").strip();
+      int max = key.equals("合同编号") ? 255 : 500;
+      if (v.length() > max) throw invalid(key + "最多" + max + "字");
+      if (complete && v.isBlank()) throw invalid(key + "必填");
+      if (key.equals("项目状态") && !v.isBlank() && !AgentReviewFields.OPTIONS.get(key).contains(v))
+        throw invalid("项目状态无效");
+      if (key.equals("申请认定金额（万元）") && !v.isBlank()) v = money(v, key).toPlainString();
+      fields.put(key, v);
+    }
+    return fields;
+  }
+
+  private BigDecimal money(String value, String label) {
+    try {
+      if (value == null || !value.matches("[0-9]+(?:\\.[0-9]{1,2})?"))
+        throw new IllegalArgumentException();
+      var amount = new BigDecimal(value);
+      if (amount.signum() <= 0 || amount.precision() - amount.scale() > 16)
+        throw new IllegalArgumentException();
+      return amount;
+    } catch (RuntimeException e) {
+      throw invalid(label + "须大于 0，最多两位小数、16 位整数");
+    }
+  }
+
+  public Map<String, String> validateResult(Conclusion body, Map<String, String> app) {
+    if (body == null
+        || !List.of("是", "否").contains(Objects.toString(body.passed(), ""))
+        || !List.of("待开发", "开发中", "已上线").contains(Objects.toString(body.agentStatus(), "")))
+      throw invalid("评阅结果与智能体状态必填且须为有效选项");
+    String explanation = Objects.toString(body.explanation(), "").strip();
+    if (explanation.isBlank() || explanation.length() > 2000) throw invalid("评审说明必填，最多 2000 字");
+    String value = Objects.toString(body.amount(), "").strip();
+    if (body.passed().equals("否") && !value.isEmpty()) throw invalid("未通过时认定金额必须为空");
+    if (body.passed().equals("是")
+        && money(value, "认定金额").compareTo(money(app.get("申请认定金额（万元）"), "申请认定金额")) > 0)
+      throw invalid("认定金额不能超过申请认定金额");
+    return Map.of(
+        "是否通过评阅",
+        body.passed(),
+        "智能体状态",
+        body.agentStatus(),
+        "评审说明",
+        explanation,
+        "认定金额（万元）",
+        value);
+  }
+
+  public boolean duplicate(String contract, UUID except) {
+    return store.duplicate(
+        contract == null || contract.isBlank() ? null : contract.strip(), except);
+  }
+
+  public View save(UUID actor, UUID id, Long version, Input input) {
+    Entry old = id == null ? null : find(actor, id, true);
+    if (old != null && (!editable(actor, old))) throw forbidden();
+    if (old != null && (version == null || version != old.version())) throw conflict();
+    var fields = validateApplication(actor, input, false, false);
+    var key = id == null ? UUID.randomUUID() : id;
+    persist(
+        actor,
+        key,
+        old,
+        input.provinceId(),
+        fields,
+        Map.of(),
+        old == null ? "DRAFT" : old.status(),
+        false,
+        null);
+    return detail(actor, key);
+  }
+
+  private void persist(
+      UUID actor,
+      UUID id,
+      Entry old,
+      UUID province,
+      Map<String, String> app,
+      Map<String, String> result,
+      String status,
+      boolean historical,
+      UUID task) {
+    String contract = app.get("合同编号");
+    if (contract != null && contract.isBlank()) contract = null;
+    if (duplicate(contract, id)) throw invalid("合同编号已存在");
+    var now = java.sql.Timestamp.from(clock.instant());
+    try {
+      if (old == null)
+        store
+            .jdbc()
+            .update(
+                "INSERT INTO"
+                    + " capability_agent_review(id,province_id,contract_no,status,application,review_result,created_by,created_at,updated_at,historical_import,import_task_id)"
+                    + " VALUES(UUID_TO_BIN(?),UUID_TO_BIN(?),?,?,CAST(? AS JSON),CAST(? AS"
+                    + " JSON),UUID_TO_BIN(?),?,?,?,UUID_TO_BIN(?))",
+                id.toString(),
+                province == null ? null : province.toString(),
+                contract,
+                status,
+                store.encode(app),
+                store.encode(result),
+                actor.toString(),
+                now,
+                now,
+                historical,
+                task == null ? null : task.toString());
+      else
+        store
+            .jdbc()
+            .update(
+                "UPDATE capability_agent_review SET"
+                    + " province_id=UUID_TO_BIN(?),contract_no=?,application=CAST(? AS"
+                    + " JSON),updated_at=?,version_no=version_no+1 WHERE id=UUID_TO_BIN(?)",
+                province == null ? null : province.toString(),
+                contract,
+                store.encode(app),
+                now,
+                id.toString());
+    } catch (org.springframework.dao.DuplicateKeyException e) {
+      throw invalid("合同编号已存在");
+    }
+    store
+        .jdbc()
+        .update(
+            "UPDATE capability_agent_review SET application_amount=?,recognized_amount=? WHERE"
+                + " id=UUID_TO_BIN(?)",
+            app.get("申请认定金额（万元）").isBlank() ? null : new BigDecimal(app.get("申请认定金额（万元）")),
+            result.get("认定金额（万元）") == null || result.get("认定金额（万元）").isBlank()
+                ? null
+                : new BigDecimal(result.get("认定金额（万元）")),
+            id.toString());
+    event(
+        actor,
+        id,
+        old == null
+            ? (historical ? "HISTORICAL_IMPORTED" : "DRAFT_CREATED")
+            : "APPLICATION_UPDATED",
+        Map.of(
+            "application",
+            app,
+            "result",
+            result,
+            "historical",
+            historical,
+            "importTask",
+            Objects.toString(task, "")));
+  }
+
+  private void event(UUID actor, UUID id, String action, Object data) {
+    store.event(id, actor, action, data, clock.instant());
+    audit.record(actor, "AGENT_REVIEW", id, action, Map.of("detail", data));
+  }
+
+  private Entry versioned(UUID actor, UUID id, long version) {
+    var e = find(actor, id, true);
+    if (e.version() != version) throw conflict();
+    return e;
+  }
+
+  public View submit(UUID actor, UUID id, long version) {
+    var e = versioned(actor, id, version);
+    if (!editable(actor, e)) throw forbidden();
+    validateApplication(actor, new Input(e.provinceId(), e.fields()), true, false);
+    store
+        .jdbc()
+        .update(
+            "UPDATE capability_agent_review SET"
+                + " status='PENDING_REVIEW',submitted_by=UUID_TO_BIN(?),version_no=version_no+1,updated_at=?"
+                + " WHERE id=UUID_TO_BIN(?)",
+            actor.toString(),
+            java.sql.Timestamp.from(clock.instant()),
+            id.toString());
+    event(actor, id, "SUBMITTED", e.fields());
+    for (var user : access.reviewers())
+      if (!user.id().equals(actor)) store.notice(id, user.id(), "SUBMITTED", clock.instant());
+    return detail(actor, id);
+  }
+
+  public View finish(UUID actor, UUID id, long version, Conclusion body) {
+    var e = versioned(actor, id, version);
+    if (!reviewable(actor, e)) throw forbidden();
+    var result = validateResult(body, e.fields());
+    store
+        .jdbc()
+        .update(
+            "UPDATE capability_agent_review SET status='REVIEWED',review_result=CAST(? AS"
+                + " JSON),version_no=version_no+1,updated_at=? WHERE id=UUID_TO_BIN(?)",
+            store.encode(result),
+            java.sql.Timestamp.from(clock.instant()),
+            id.toString());
+    store
+        .jdbc()
+        .update(
+            "UPDATE capability_agent_review SET recognized_amount=? WHERE id=UUID_TO_BIN(?)",
+            result.get("认定金额（万元）").isBlank() ? null : new BigDecimal(result.get("认定金额（万元）")),
+            id.toString());
+    event(actor, id, "REVIEWED", result);
+    store.notice(id, e.submittedBy(), "REVIEWED", clock.instant());
+    return detail(actor, id);
+  }
+
+  public View returnToApplicant(UUID actor, UUID id, long version, String reason) {
+    var e = versioned(actor, id, version);
+    if (!reviewable(actor, e)) throw forbidden();
+    if (reason == null || reason.isBlank() || reason.strip().length() > 2000)
+      throw invalid("退回意见必填，最多 2000 字");
+    store
+        .jdbc()
+        .update(
+            "UPDATE capability_agent_review SET"
+                + " status='RETURNED',version_no=version_no+1,updated_at=? WHERE id=UUID_TO_BIN(?)",
+            java.sql.Timestamp.from(clock.instant()),
+            id.toString());
+    event(actor, id, "RETURNED", Map.of("reason", reason.strip()));
+    store.notice(id, e.submittedBy(), "RETURNED", clock.instant());
+    return detail(actor, id);
+  }
+
+  public record ImportValue(
+      Input input,
+      Map<String, String> application,
+      Map<String, String> result,
+      boolean historical) {}
+
+  @Transactional(noRollbackFor = com.pluto.ndi.shared.web.BusinessException.class)
+  public ImportValue validateImport(UUID actor, Map<String, String> cells, boolean admin) {
+    access.importAccess(actor);
+    if (admin && !access.role(actor, "SYSTEM_ADMIN")) throw forbidden();
+    String province = cells.get("省分");
+    var p =
+        organizations.findEnabledProvinces().stream()
+            .filter(v -> v.name().equals(Objects.toString(province, "").strip()))
+            .findFirst()
+            .orElseThrow(() -> invalid("省分无法匹配"));
+    var app = new LinkedHashMap<String, String>();
+    AgentReviewFields.APPLICATION.forEach(
+        k -> {
+          if (!k.equals("省分")) app.put(k, Objects.toString(cells.get(k), ""));
+        });
+    var input = new Input(p.id(), app);
+    var normalized = validateApplication(actor, input, true, true);
+    boolean has =
+        AgentReviewFields.REVIEW.stream()
+            .anyMatch(k -> !Objects.toString(cells.get(k), "").isBlank());
+    if (has && !admin) throw forbidden();
+    var result =
+        has
+            ? validateResult(
+                new Conclusion(
+                    cells.get("是否通过评阅"),
+                    cells.get("智能体状态"),
+                    cells.get("评审说明"),
+                    cells.get("认定金额（万元）")),
+                normalized)
+            : Map.<String, String>of();
+    return new ImportValue(input, normalized, result, has);
+  }
+
+  public UUID imported(UUID actor, ImportValue value, UUID task) {
+    var id = UUID.randomUUID();
+    persist(
+        actor,
+        id,
+        null,
+        value.input().provinceId(),
+        value.application(),
+        value.result(),
+        value.historical() ? "REVIEWED" : "DRAFT",
+        value.historical(),
+        task);
+    return id;
+  }
+
+  private Entry materialEdit(UUID actor, UUID id) {
+    var e = find(actor, id, true);
+    if (!editable(actor, e)) throw forbidden();
+    return e;
+  }
+
+  public UploadIntent upload(UUID actor, UUID id, UploadCommand input) {
+    materialEdit(actor, id);
+    return documents.beginUpload(
+        SCOPE,
+        id,
+        actor,
+        new UploadCommand(
+            SCOPE, input.originalName(), input.mediaType(), input.byteSize(), input.sha256Hex()));
+  }
+
+  public View complete(UUID actor, UUID id, UUID document) {
+    materialEdit(actor, id);
+    documents.completeUpload(SCOPE, id, actor, document);
+    touch(id);
+    event(actor, id, "MATERIAL_UPLOADED", Map.of("documentId", document));
+    return detail(actor, id);
+  }
+
+  public void remove(UUID actor, UUID id, UUID document) {
+    materialEdit(actor, id);
+    documents.delete(SCOPE, id, document);
+    touch(id);
+    event(actor, id, "MATERIAL_REMOVED", Map.of("documentId", document));
+  }
+
+  private void touch(UUID id) {
+    store
+        .jdbc()
+        .update(
+            "UPDATE capability_agent_review SET updated_at=?,version_no=version_no+1 WHERE"
+                + " id=UUID_TO_BIN(?)",
+            java.sql.Timestamp.from(clock.instant()),
+            id.toString());
+  }
+
+  public DownloadIntent download(UUID actor, UUID id, UUID document) {
+    find(actor, id, false);
+    return documents.download(SCOPE, id, document);
+  }
+
+  public List<Map<String, Object>> notices(UUID actor) {
+    var args = new ArrayList<Object>();
+    String scope = access.predicate(actor, args);
+    args.add(0, actor.toString());
+    return store
+        .jdbc()
+        .queryForList(
+            "SELECT BIN_TO_UUID(n.id) id,BIN_TO_UUID(n.review_id)"
+                + " reviewId,n.kind,n.created_at,n.read_at FROM capability_review_notice n WHERE"
+                + " n.recipient_id=UUID_TO_BIN(?) AND n.review_id IN (SELECT id FROM"
+                + " capability_agent_review WHERE "
+                + scope
+                + ") ORDER BY n.created_at DESC,n.id LIMIT 100",
+            args.toArray());
+  }
+
+  public Map<String, Long> counts(UUID actor) {
+    if (!access.hasAccess(actor)) return Map.of("unread", 0L, "pending", 0L);
+    var args = new ArrayList<Object>();
+    String scope = access.predicate(actor, args);
+    var noticeArgs = new ArrayList<Object>();
+    noticeArgs.add(actor.toString());
+    noticeArgs.addAll(args);
+    long unread =
+        store
+            .jdbc()
+            .queryForObject(
+                "SELECT COUNT(*) FROM capability_review_notice n WHERE"
+                    + " n.recipient_id=UUID_TO_BIN(?) AND n.read_at IS NULL AND n.review_id IN"
+                    + " (SELECT id FROM capability_agent_review WHERE "
+                    + scope
+                    + ")",
+                Long.class,
+                noticeArgs.toArray());
+    long pending =
+        access.role(actor, "DS_INTELLIGENCE")
+            ? store
+                .jdbc()
+                .queryForObject(
+                    "SELECT COUNT(*) FROM capability_agent_review WHERE status='PENDING_REVIEW' AND"
+                        + " submitted_by<>UUID_TO_BIN(?)",
+                    Long.class,
+                    actor.toString())
+            : 0;
+    return Map.of("unread", unread, "pending", pending);
+  }
+
+  public void readNotice(UUID actor, UUID notice) {
+    var ids =
+        store
+            .jdbc()
+            .query(
+                "SELECT BIN_TO_UUID(review_id) FROM capability_review_notice WHERE"
+                    + " id=UUID_TO_BIN(?) AND recipient_id=UUID_TO_BIN(?)",
+                (rs, n) -> UUID.fromString(rs.getString(1)),
+                notice.toString(),
+                actor.toString());
+    if (ids.isEmpty()) throw missing();
+    find(actor, ids.getFirst(), false);
+    store
+        .jdbc()
+        .update(
+            "UPDATE capability_review_notice SET read_at=COALESCE(read_at,?) WHERE"
+                + " id=UUID_TO_BIN(?)",
+            java.sql.Timestamp.from(clock.instant()),
+            notice.toString());
+  }
+}

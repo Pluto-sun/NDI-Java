@@ -46,6 +46,10 @@ public class ListColumnConfigurationService {
     @Transactional(readOnly = true)
     public Fixed read(UUID actor, ListColumnCatalog list) {
         switch (list) {
+            case AGENT_REVIEWS -> {
+                if(identity.findProjectActor(actor).filter(a -> a.enabled()).isEmpty() || identity.findProjectUser(actor).filter(u -> u.roleCodes().stream().anyMatch(r -> java.util.Set.of("SYSTEM_ADMIN","DS_INTELLIGENCE","INTERFACE_REVIEWER","PROVINCE_REPORTER","PROVINCE_DIGITAL_LEADER","PROVINCE_INTELLIGENT_LEADER").contains(r))).isEmpty())
+                    throw new BusinessException(SecurityErrorCode.FORBIDDEN);
+            }
             case REVENUE -> revenue.requireListRead(actor);
             case PRODUCTION -> production.requireListRead(actor);
             default -> identity.findProjectActor(actor)

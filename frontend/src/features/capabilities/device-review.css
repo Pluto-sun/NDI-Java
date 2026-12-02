@@ -1,0 +1,146 @@
+.device-detail-panel {
+  margin-top: 16px;
+}
+.device-detail-panel .panel-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.device-detail-panel h2 {
+  margin: 0;
+}
+.device-table {
+  max-height: 440px;
+  overflow: auto;
+}
+.device-table table {
+  min-width: 1550px;
+  width: 100%;
+  table-layout: fixed;
+}
+.device-table th,
+.device-table td {
+  width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  height: 44px;
+}
+.device-table th:last-child,
+.device-table td:last-child {
+  position: sticky;
+  right: 0;
+  width: 190px;
+  background: var(--surface);
+  z-index: 2;
+}
+.device-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 3;
+}
+.device-table thead th:last-child {
+  z-index: 4;
+}
+.device-editor .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.capability-files {
+  min-width: 0;
+}
+.capability-files h3 {
+  margin: 0 0 10px;
+}
+.file-upload-label {
+  display: block;
+  border: 1px dashed var(--line);
+  padding: 12px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+.file-upload-label input {
+  display: block;
+  margin-top: 8px;
+  max-width: 100%;
+}
+.capability-file-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.capability-file-list li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.capability-file-list li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.capability-file-list .inline-actions {
+  flex-shrink: 0;
+}
+.capability-preview {
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+}
+.capability-document-preview {
+  width: 100%;
+  height: 60vh;
+  border: 0;
+}
+.review-detail-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.review-history {
+  padding-left: 20px;
+}
+.review-history li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.review-history time {
+  margin-left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.agent-review-detail .ledger-detail-body > .panel {
+  margin-bottom: 16px;
+}
+@media (max-width: 1150px) {
+  .device-editor .form-grid {
+    gap: 12px;
+  }
+  .agent-review-detail .ledger-detail-actions {
+    flex-wrap: wrap;
+  }
+}
+.agent-review-list .action-row button[aria-pressed='true'] {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red-dark);
+  font-weight: 650;
+}
+.agent-review-detail .status-tag {
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 5px 10px;
+  color: var(--red-dark);
+  background: var(--red-soft);
+  font-size: 13px;
+}
+.agent-review-table .review-money {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

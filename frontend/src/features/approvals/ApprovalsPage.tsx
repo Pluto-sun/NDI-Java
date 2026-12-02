@@ -1,3 +1,4 @@
+import { AgentReviewPending } from '../capabilities/AgentReviewSignals';
 import './message-center.css';
 import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
 import { RevenuePending } from '../revenue/RevenueSignals';
@@ -45,9 +46,20 @@ function title(request: ApprovalSummary, reference: ReferenceData) {
   return `${label(request.fromStageCode)} → ${label(request.targetStageCode ?? '')}`;
 }
 
-export function ApprovalsPage({ reference }: { reference: ReferenceData }) {
+export function ApprovalsPage({
+  reference,
+  reviewAccess = false,
+}: {
+  reference: ReferenceData;
+  reviewAccess?: boolean;
+}) {
   const [params, setParams] = useSearchParams();
-  const business = params.get('business') === 'revenue' ? 'revenue' : 'project';
+  const business =
+    reviewAccess && params.get('business') === 'agent-review'
+      ? 'agent-review'
+      : params.get('business') === 'revenue'
+        ? 'revenue'
+        : 'project';
   const [items, setItems] = useState<ApprovalTask[]>([]);
   const [summaries, setSummaries] = useState<ApprovalSummary[]>([]);
   const [view, setView] = useState<'inbox' | 'submitted' | 'records'>('inbox');
@@ -109,11 +121,16 @@ export function ApprovalsPage({ reference }: { reference: ReferenceData }) {
           setParams(next);
         }}
         options={[
+          ...(reviewAccess
+            ? [{ value: 'agent-review', label: '智能体评审', description: '数智评审与退回修改' }]
+            : []),
           { value: 'project', label: '项目审批', description: '阶段推进与重大变更' },
           { value: 'revenue', label: '计收审核', description: '计收认定与调整申请' },
         ]}
       />
-      {business === 'revenue' ? (
+      {business === 'agent-review' ? (
+        <AgentReviewPending />
+      ) : business === 'revenue' ? (
         <RevenuePending />
       ) : (
         <section className="message-section" aria-label="项目审批列表">

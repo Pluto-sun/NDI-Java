@@ -27,13 +27,15 @@ import java.util.stream.Collectors;
 public class GewuDeploymentController extends ImportControllerBase {
     private final GewuDeploymentService deployments;
     private final ApiResponseFactory responses;
+    private final com.pluto.ndi.capabilities.device.service.GewuDeviceService devices;
 
     public GewuDeploymentController(
             GewuDeploymentService deployments,
             GewuImportService imports,
-            ApiResponseFactory responses) {
+            ApiResponseFactory responses, com.pluto.ndi.capabilities.device.service.GewuDeviceService devices) {
         super(imports, responses);
         this.deployments = deployments;
+        this.devices = devices;
         this.responses = responses;
     }
 
@@ -43,7 +45,7 @@ public class GewuDeploymentController extends ImportControllerBase {
     }
 
     @GetMapping
-    public ApiResponse<Listing> list(
+    public ApiResponse<?> list(
             Authentication auth,
             @RequestParam(required = false) String sortField,
             @RequestParam(required = false) String sortDirection,
@@ -54,8 +56,7 @@ public class GewuDeploymentController extends ImportControllerBase {
             @RequestParam(required = false) List<String> connected,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return responses.success(
-                deployments.list(
+        var listing = deployments.list(
                         actor(auth),
                         ListFilters.ids(provinceId),
                         ListFilters.ids(cityId),
@@ -63,8 +64,13 @@ public class GewuDeploymentController extends ImportControllerBase {
                         deploymentVersion,
                         connected,
                         page,
-                        size, sortField, sortDirection));
+                        size, sortField, sortDirection);
+        var permissions=devices.permissions(actor(auth),listing.items());
+        return responses.success(new DeviceListing(listing.items().stream().map(d -> new DeviceDeployment(d.id(),d.version(),d.provinceId(),d.cityId(),d.fields(),permissions.get(d.id()))).toList(),listing.totalElements(),listing.totalPages(),listing.page(),listing.size()));
     }
+
+    public record DeviceDeployment(UUID id,long version,UUID provinceId,UUID cityId,java.util.Map<String,String> fields,boolean canMaintainDevices){}
+    public record DeviceListing(List<DeviceDeployment> items,long totalElements,int totalPages,int page,int size){}
 
     @GetMapping("/reference-data")
     public ApiResponse<Reference> reference(Authentication auth) {

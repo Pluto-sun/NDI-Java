@@ -17,6 +17,8 @@ public interface DocumentRepository extends JpaRepository<DocumentEntity, UUID> 
     @Query("select document from DocumentEntity document where document.id = :id")
     Optional<DocumentEntity> findLockedById(UUID id);
 
+    List<DocumentEntity> findByScopeTypeAndScopeId(String scopeType, UUID scopeId);
+
     List<DocumentEntity> findByScopeTypeAndScopeIdAndStatusOrderByCreatedAtDesc(
             String scopeType, UUID scopeId, DocumentStatus status);
 }

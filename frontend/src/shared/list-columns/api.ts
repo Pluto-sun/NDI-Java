@@ -1,7 +1,14 @@
 import { jsonBody, requestAt } from '../api/http';
 
 export type ListId =
-  'REVENUE' | 'PROJECTS' | 'PRODUCTION' | 'GEWU' | 'WANGWU' | 'AGENTS_LIVE' | 'AGENTS_DEVELOPMENT';
+  | 'REVENUE'
+  | 'PROJECTS'
+  | 'PRODUCTION'
+  | 'GEWU'
+  | 'WANGWU'
+  | 'AGENTS_LIVE'
+  | 'AGENTS_DEVELOPMENT'
+  | 'AGENT_REVIEWS';
 
 export type Field = { id: string; label: string };
 export type Fixed = {

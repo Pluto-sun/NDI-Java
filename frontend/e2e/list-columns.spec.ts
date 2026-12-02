@@ -7,6 +7,7 @@ const api = 'http://127.0.0.1:18080/api/v1';
 const admin = { 'X-NDI-Actor-Id': ids.admin };
 const reader = { 'X-NDI-Actor-Id': ids.reporter };
 const paths = {
+  AGENT_REVIEWS: '/capability/agent-reviews',
   REVENUE: '/revenue',
   PROJECTS: '/projects',
   PRODUCTION: '/scheduling',
@@ -191,7 +192,7 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
   }
 });
 
-test('七张表使用独立的列偏好，已有偏好容忍失效字段并显示新增列', async ({ page, request }) => {
+test('八张表使用独立的列偏好，已有偏好容忍失效字段并显示新增列', async ({ page, request }) => {
   test.setTimeout(90_000);
   const response = await request.get(api + '/admin/list-columns', { headers: admin });
   expect(response.ok(), await response.text()).toBe(true);

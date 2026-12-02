@@ -26,6 +26,20 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   }
   const leader = await account('PROVINCE_REPORTER');
   const reporter = await account('CITY_REPORTER');
+  // 省分督办按管理员配置发送，不再自动选择项目责任人。
+  const configurationRoot =
+    'http://127.0.0.1:18080/api/v1/admin/reminder-recipients/' + ids.province;
+  const configuration = await request.get(configurationRoot, {
+    headers: { 'X-NDI-Actor-Id': ids.admin },
+  });
+  expect(configuration.ok()).toBeTruthy();
+  const current = (await configuration.json()).data;
+  const saved = await request.put(configurationRoot, {
+    headers: { 'X-NDI-Actor-Id': ids.admin },
+    data: { version: current.version, recipientIds: [leader] },
+  });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+
   const project = await post<{ id: string }>(request, reporter, '', {
     provinceId: ids.province,
     cityId: ids.city,

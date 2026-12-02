@@ -1,0 +1,566 @@
+package com.pluto.ndi.integration;
+
+import static org.assertj.core.api.Assertions.*;
+
+import com.pluto.ndi.capabilities.device.domain.DeviceFields;
+import com.pluto.ndi.capabilities.device.service.GewuDeviceService;
+import com.pluto.ndi.capabilities.review.domain.AgentReviewFields;
+import com.pluto.ndi.capabilities.review.domain.AgentReviewFields.*;
+import com.pluto.ndi.capabilities.review.service.*;
+import com.pluto.ndi.documents.service.*;
+import com.pluto.ndi.shared.imports.ImportModels.*;
+import com.pluto.ndi.shared.web.BusinessException;
+import java.net.*;
+import java.net.http.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.*;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.*;
+
+@SpringBootTest
+@Testcontainers(disabledWithoutDocker = true)
+class GewuDevicesAndAgentReviewsIT {
+  @Container
+  static final MySQLContainer<?> MYSQL =
+      new MySQLContainer<>("mysql:8.4")
+          .withDatabaseName("ndi")
+          .withUsername("ndi")
+          .withPassword("ndi_test_password");
+
+  @Container
+  static final GenericContainer<?> MINIO =
+      new GenericContainer<>("netiedge/minio:RELEASE.2025-01-20T14-49-07Z")
+          .withEnv("MINIO_ROOT_USER", "ndi_test_admin")
+          .withEnv("MINIO_ROOT_PASSWORD", "ndi_test_password")
+          .withCommand("server /data")
+          .withExposedPorts(9000)
+          .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
+
+  @DynamicPropertySource
+  static void properties(DynamicPropertyRegistry r) {
+    r.add("spring.datasource.url", MYSQL::getJdbcUrl);
+    r.add("spring.datasource.username", MYSQL::getUsername);
+    r.add("spring.datasource.password", MYSQL::getPassword);
+    r.add(
+        "ndi.storage.endpoint",
+        () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
+    r.add(
+        "ndi.storage.public-endpoint",
+        () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
+    r.add("ndi.storage.access-key", () -> "ndi_test_admin");
+    r.add("ndi.storage.secret-key", () -> "ndi_test_password");
+    r.add("ndi.storage.auto-create-bucket", () -> "true");
+  }
+
+  @Autowired JdbcTemplate jdbc;
+  @Autowired GewuDeviceService devices;
+  @Autowired AgentReviewService reviews;
+  @Autowired AgentReviewAccess access;
+
+  @Autowired
+  @Qualifier("agentReviewApplicantImport")
+  AgentReviewImport applicantImport;
+
+  @Autowired
+  @Qualifier("agentReviewAdminImport")
+  AgentReviewImport adminImport;
+
+  UUID province, otherProvince, city, otherCity, admin, reporter, leader, inter, ds, group, parent;
+
+  @BeforeEach
+  void setup() {
+    province = province("440000");
+    otherProvince = province("360000");
+    city = city(province);
+    otherCity = city(otherProvince);
+    admin = user("SYSTEM_ADMIN", null, null);
+    reporter = user("CITY_REPORTER", province, city);
+    leader = user("PROVINCE_REPORTER", province, null);
+    inter = user("INTERFACE_REVIEWER", null, null);
+    ds = user("DS_INTELLIGENCE", null, null);
+    group = user("GROUP_REVIEWER", null, null);
+    jdbc.update(
+        "DELETE FROM identity_reviewer_province WHERE province_id=UUID_TO_BIN(?)",
+        province.toString());
+    jdbc.update(
+        "INSERT INTO identity_reviewer_province(reviewer_id,province_id)"
+            + " VALUES(UUID_TO_BIN(?),UUID_TO_BIN(?))",
+        inter.toString(),
+        province.toString());
+    parent = parent(province, city);
+  }
+
+  UUID province(String code) {
+    return UUID.fromString(
+        jdbc.queryForObject(
+            "SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code=?",
+            String.class,
+            code));
+  }
+
+  UUID city(UUID p) {
+    return UUID.fromString(
+        jdbc.queryForObject(
+            "SELECT BIN_TO_UUID(id) FROM organization_city WHERE province_id=UUID_TO_BIN(?) AND"
+                + " enabled=TRUE ORDER BY id LIMIT 1",
+            String.class,
+            p.toString()));
+  }
+
+  UUID parent(UUID p, UUID c) {
+    var id = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO capability_gewu_deployment(id,province_id,city_id,details,updated_at)"
+            + " VALUES(UUID_TO_BIN(?),UUID_TO_BIN(?),UUID_TO_BIN(?),JSON_OBJECT('项目名称',?,'接入设备总数量','99'),NOW(6))",
+        id.toString(),
+        p.toString(),
+        c.toString(),
+        "设备测试" + id);
+    return id;
+  }
+
+  UUID user(String role, UUID p, UUID c) {
+    var id = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO identity_user_account(id,login_name,display_name,enabled,province_id,city_id)"
+            + " VALUES(UUID_TO_BIN(?),?,'测试人员',TRUE,UUID_TO_BIN(?),UUID_TO_BIN(?))",
+        id.toString(),
+        "review-" + id,
+        p == null ? null : p.toString(),
+        c == null ? null : c.toString());
+    jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),?)", id.toString(), role);
+    return id;
+  }
+
+  DeviceFields.Input device(String month) {
+    var fields = new HashMap<String, String>();
+    DeviceFields.REQUIRED.forEach(k -> fields.put(k, "设备测试"));
+    fields.put("当月新增接入设备数量", "2");
+    fields.put("日均数据采集量（条）", "100");
+    fields.put("设备是否可直接连网", "是");
+    return new DeviceFields.Input(month, fields);
+  }
+
+  Input application(String contract) {
+    return new Input(
+        province,
+        Map.of(
+            "接口人",
+            "张三",
+            "合同编号",
+            contract,
+            "智能体应用项目名称",
+            "合同一致项目",
+            "最终客户名称",
+            "最终客户全称",
+            "项目状态",
+            "已立项",
+            "申请认定金额（万元）",
+            "20.50"));
+  }
+
+  @Test
+  void deviceDuplicatesMonthlyAndSummariesUnchanged() {
+    var first = devices.save(reporter, parent, null, null, device("2026-09"));
+    devices.save(inter, parent, null, null, device("2026-09"));
+    devices.save(leader, parent, null, null, device("2026-10"));
+    assertThat(devices.list(admin, parent, "2026-09", 0, 10).totalElements()).isEqualTo(2);
+    var updated = devices.save(admin, parent, first.id(), 0L, device("2026-11"));
+    assertThat(updated.version()).isEqualTo(1);
+    assertThatThrownBy(() -> devices.save(admin, parent, first.id(), 0L, device("2026-12")))
+        .isInstanceOf(BusinessException.class);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT JSON_UNQUOTE(JSON_EXTRACT(details,'$.\"接入设备总数量\"')) FROM"
+                    + " capability_gewu_deployment WHERE id=UUID_TO_BIN(?)",
+                String.class,
+                parent.toString()))
+        .isEqualTo("99");
+    devices.delete(admin, parent, first.id(), updated.version());
+    assertThatThrownBy(() -> devices.detail(admin, parent, first.id()))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void deviceValidationAndRoleUnion() {
+    for (var n : List.of("0", "-1", "1.5", "2147483648", " ")) {
+      var d = device("2026-09");
+      d.fields().put("当月新增接入设备数量", n);
+      assertThatThrownBy(() -> devices.save(admin, parent, null, null, d))
+          .isInstanceOf(BusinessException.class);
+    }
+    for (var m : List.of("7月", "2026-13", "2026-2", "0000-01"))
+      assertThatThrownBy(() -> devices.save(admin, parent, null, null, device(m)))
+          .isInstanceOf(BusinessException.class);
+    assertThat(devices.canMaintain(group, parent)).isFalse();
+    assertThatThrownBy(() -> devices.save(group, parent, null, null, device("2026-09")))
+        .isInstanceOf(BusinessException.class);
+    var siblingCity =
+        UUID.fromString(
+            jdbc.queryForObject(
+                "SELECT BIN_TO_UUID(id) FROM organization_city WHERE province_id=UUID_TO_BIN(?) AND"
+                    + " id<>UUID_TO_BIN(?) AND enabled=TRUE LIMIT 1",
+                String.class,
+                province.toString(),
+                city.toString()));
+    var sibling = parent(province, siblingCity);
+    assertThatThrownBy(() -> devices.save(reporter, sibling, null, null, device("2026-09")))
+        .isInstanceOf(BusinessException.class);
+    var far = parent(otherProvince, otherCity);
+    assertThatThrownBy(() -> devices.save(inter, far, null, null, device("2026-09")))
+        .isInstanceOf(BusinessException.class);
+    var d = devices.save(admin, parent, null, null, device("2026-09"));
+    assertThatThrownBy(() -> devices.detail(admin, far, d.id()))
+        .isInstanceOf(BusinessException.class);
+    for (var r : List.of("PROVINCE_DIGITAL_LEADER", "PROVINCE_INTELLIGENT_LEADER"))
+      assertThat(devices.canMaintain(user(r, province, null), parent)).isTrue();
+    jdbc.update(
+        "DELETE FROM identity_reviewer_province WHERE reviewer_id=UUID_TO_BIN(?)",
+        inter.toString());
+    assertThatThrownBy(() -> devices.save(inter, parent, null, null, device("2026-09")))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  UploadCommand command(String name, String type, byte[] data) throws Exception {
+    return new UploadCommand(
+        "ignored",
+        name,
+        type,
+        data.length,
+        HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(data)));
+  }
+
+  void put(UploadIntent upload, byte[] data) throws Exception {
+    var req =
+        HttpRequest.newBuilder(URI.create(upload.uploadUrl()))
+            .header("Content-Type", upload.requiredHeaders().get("Content-Type"))
+            .PUT(HttpRequest.BodyPublishers.ofByteArray(data))
+            .build();
+    assertThat(
+            HttpClient.newHttpClient()
+                .send(req, HttpResponse.BodyHandlers.discarding())
+                .statusCode())
+        .isBetween(200, 299);
+  }
+
+  @Test
+  void deviceFilesScopeLimitsAndDirectDownload() throws Exception {
+    var d = devices.save(admin, parent, null, null, device("2026-09"));
+    var png = HexFormat.of().parseHex("89504e470d0a1a0a00000000");
+    var upload =
+        devices.upload(admin, parent, d.id(), "PHOTO", command("设备照片.png", "image/png", png));
+    put(upload, png);
+    devices.complete(admin, parent, d.id(), "PHOTO", upload.documentId());
+    assertThat(devices.files(group, parent, d.id(), "PHOTO")).hasSize(1);
+    var download = devices.download(admin, parent, d.id(), "PHOTO", upload.documentId());
+    assertThat(download.attachmentUrl()).contains("response-content-disposition");
+    var other = devices.save(admin, parent, null, null, device("2026-10"));
+    assertThatThrownBy(
+            () -> devices.download(admin, parent, other.id(), "PHOTO", upload.documentId()))
+        .isInstanceOf(BusinessException.class);
+    byte[] max = new byte[10 * 1024 * 1024];
+    System.arraycopy(png, 0, max, 0, png.length);
+    var maxUpload =
+        devices.upload(admin, parent, d.id(), "PHOTO", command("边界.png", "image/png", max));
+    put(maxUpload, max);
+    devices.complete(admin, parent, d.id(), "PHOTO", maxUpload.documentId());
+    assertThatThrownBy(
+            () ->
+                devices.upload(
+                    admin,
+                    parent,
+                    d.id(),
+                    "MATERIAL",
+                    new UploadCommand(
+                        "x", "超限.pdf", "application/pdf", 10 * 1024 * 1024 + 1, "0".repeat(64))))
+        .isInstanceOf(BusinessException.class);
+    var pending =
+        devices.upload(admin, parent, d.id(), "PHOTO", command("未完成.png", "image/png", png));
+    devices.delete(admin, parent, d.id(), d.version());
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM document_object WHERE id=UUID_TO_BIN(?)",
+                String.class,
+                pending.documentId().toString()))
+        .isEqualTo("DELETED");
+    assertThatThrownBy(() -> devices.download(admin, parent, d.id(), "PHOTO", upload.documentId()))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void reviewDraftSubmissionReturnAndFinalRejection() {
+    var draft = reviews.save(inter, null, null, new Input(null, Map.of()));
+    assertThat(draft.entry().status()).isEqualTo("DRAFT");
+    assertThatThrownBy(() -> reviews.submit(inter, draft.entry().id(), 0))
+        .isInstanceOf(BusinessException.class);
+    var saved =
+        reviews.save(inter, draft.entry().id(), 0L, application(UUID.randomUUID().toString()));
+    var pending = reviews.submit(inter, saved.entry().id(), saved.entry().version());
+    assertThat(pending.materialSubmitted()).isFalse();
+    assertThatThrownBy(
+            () ->
+                reviews.save(
+                    inter, pending.entry().id(), pending.entry().version(), application("changed")))
+        .isInstanceOf(BusinessException.class);
+    var returned =
+        reviews.returnToApplicant(ds, pending.entry().id(), pending.entry().version(), "请完善客户信息");
+    assertThat(returned.canEdit()).isFalse();
+    var resub = reviews.submit(inter, returned.entry().id(), returned.entry().version());
+    var result =
+        reviews.finish(
+            ds,
+            resub.entry().id(),
+            resub.entry().version(),
+            new Conclusion("否", "开发中", "不符合要求", null));
+    assertThat(result.entry().status()).isEqualTo("REVIEWED");
+    assertThat(result.entry().result().get("认定金额（万元）")).isEmpty();
+    assertThat(reviews.list(leader, "REVIEWED", null, "", 0, 20).items())
+        .extracting(e -> e.id())
+        .contains(result.entry().id());
+    assertThatThrownBy(() -> reviews.detail(reporter, result.entry().id()))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(
+            () ->
+                reviews.finish(
+                    group,
+                    result.entry().id(),
+                    result.entry().version(),
+                    new Conclusion("是", "已上线", "非法", "1")))
+        .isInstanceOf(BusinessException.class);
+    assertThat(reviews.notices(inter)).isNotEmpty();
+  }
+
+  @Test
+  void reviewAmountsGlobalContractAndSelfReview() {
+    String contract = "  " + UUID.randomUUID() + "  ";
+    var v = reviews.save(inter, null, null, application(contract));
+    var another = user("INTERFACE_REVIEWER", null, null);
+    jdbc.update(
+        "INSERT INTO identity_reviewer_province VALUES(UUID_TO_BIN(?),UUID_TO_BIN(?))",
+        another.toString(),
+        otherProvince.toString());
+    assertThatThrownBy(
+            () ->
+                reviews.save(
+                    another,
+                    null,
+                    null,
+                    new Input(otherProvince, application(contract.strip()).fields())))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("已存在");
+    assertThat(
+            reviews
+                .save(inter, v.entry().id(), v.entry().version(), application(contract))
+                .entry()
+                .contractNo())
+        .isEqualTo(contract.strip());
+    for (var amount : List.of("0", "-1", "1.234", " ")) {
+      var fields = new HashMap<>(application(UUID.randomUUID().toString()).fields());
+      fields.put("申请认定金额（万元）", amount);
+      if (amount.isBlank()) {
+        var empty = reviews.save(inter, null, null, new Input(province, fields));
+        assertThatThrownBy(() -> reviews.submit(inter, empty.entry().id(), empty.entry().version()))
+            .isInstanceOf(BusinessException.class);
+      } else
+        assertThatThrownBy(() -> reviews.save(inter, null, null, new Input(province, fields)))
+            .isInstanceOf(BusinessException.class);
+    }
+    var p = reviews.submit(inter, v.entry().id(), v.entry().version() + 1);
+    for (var body :
+        List.of(
+            new Conclusion("是", "已上线", "通过", "21"),
+            new Conclusion("是", "已上线", "通过", "1.001"),
+            new Conclusion("否", "已上线", "不通过", "1")))
+      assertThatThrownBy(() -> reviews.finish(ds, p.entry().id(), p.entry().version(), body))
+          .isInstanceOf(BusinessException.class);
+    jdbc.update(
+        "INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'DS_INTELLIGENCE')",
+        inter.toString());
+    assertThatThrownBy(
+            () ->
+                reviews.finish(
+                    inter,
+                    p.entry().id(),
+                    p.entry().version(),
+                    new Conclusion("是", "已上线", "自审", "1")))
+        .isInstanceOf(BusinessException.class);
+    var completed =
+        reviews.finish(
+            ds, p.entry().id(), p.entry().version(), new Conclusion("是", "已上线", "通过", "20.50"));
+    assertThat(completed.entry().result().get("认定金额（万元）")).isEqualTo("20.50");
+    assertThatThrownBy(
+            () -> reviews.returnToApplicant(ds, p.entry().id(), p.entry().version(), "重复办理"))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void reviewPermissionsAndMaterialsLock() throws Exception {
+    var v = reviews.save(inter, null, null, application(UUID.randomUUID().toString()));
+    var bytes = "%PDF-1.4\n".getBytes();
+    var intent = reviews.upload(inter, v.entry().id(), command("评审.pdf", "application/pdf", bytes));
+    put(intent, bytes);
+    v = reviews.complete(inter, v.entry().id(), intent.documentId());
+    assertThat(v.materialSubmitted()).isTrue();
+    reviews.remove(inter, v.entry().id(), intent.documentId());
+    v = reviews.detail(inter, v.entry().id());
+    assertThat(v.materialSubmitted()).isFalse();
+    v = reviews.submit(inter, v.entry().id(), v.entry().version());
+    UUID id = v.entry().id();
+    assertThatThrownBy(() -> reviews.upload(inter, id, command("锁定.pdf", "application/pdf", bytes)))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> reviews.detail(user("PROVINCE_REPORTER", otherProvince, null), id))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> reviews.detail(group, id)).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> reviews.detail(leader, id)).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> access.importAccess(ds)).isInstanceOf(BusinessException.class);
+    var finalResult =
+        reviews.finish(ds, id, v.entry().version(), new Conclusion("是", "已上线", "通过", "1"));
+    assertThatThrownBy(
+            () -> reviews.upload(inter, id, command("已评审.pdf", "application/pdf", bytes)))
+        .isInstanceOf(BusinessException.class);
+    jdbc.update(
+        "DELETE FROM identity_reviewer_province WHERE reviewer_id=UUID_TO_BIN(?)",
+        inter.toString());
+    assertThatThrownBy(() -> reviews.detail(inter, id)).isInstanceOf(BusinessException.class);
+    assertThat(reviews.notices(inter)).isEmpty();
+    assertThat(reviews.detail(admin, id).entry().status()).isEqualTo("REVIEWED");
+  }
+
+  byte[] workbook(List<String> fields, List<List<String>> rows) throws Exception {
+    try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+        var out = new java.io.ByteArrayOutputStream()) {
+      var sheet = wb.createSheet("导入");
+      for (int i = 0; i < fields.size(); i++) sheet.createRow(0);
+      var header = sheet.getRow(0);
+      for (int i = 0; i < fields.size(); i++) header.createCell(i).setCellValue(fields.get(i));
+      for (int r = 0; r < rows.size(); r++) {
+        var row = sheet.createRow(r + 1);
+        for (int i = 0; i < rows.get(r).size(); i++)
+          row.createCell(i).setCellValue(rows.get(r).get(i));
+      }
+      wb.write(out);
+      return out.toByteArray();
+    }
+  }
+
+  Task preview(AgentReviewImport engine, UUID actor, List<String> headers, List<List<String>> rows)
+      throws Exception {
+    var task = engine.upload(actor, "评审.xlsx", workbook(headers, rows), null, null);
+    var mapping = new LinkedHashMap<String, String>();
+    headers.forEach(k -> mapping.put(k, k));
+    var config = new Configuration("导入", 1, mapping);
+    task = engine.save(actor, task.id(), task.version(), 2, config, null);
+    return engine.save(actor, task.id(), task.version(), 3, config, null);
+  }
+
+  @Test
+  void importsDraftHistoryFailuresAndLatestScope() throws Exception {
+    var base =
+        new ArrayList<>(
+            List.of("张三", "广东省", UUID.randomUUID().toString(), "合同项目", "客户全称", "已立项", "10"));
+    var app = preview(applicantImport, inter, AgentReviewFields.APPLICATION, List.of(base));
+    assertThat(app.batch().validRows()).isEqualTo(1);
+    var done = applicantImport.confirm(inter, app.batch().batchId(), List.of(2));
+    assertThat(reviews.detail(inter, done.rows().getFirst().recordId()).entry().status())
+        .isEqualTo("DRAFT");
+    var full = new ArrayList<>(base);
+    full.set(2, UUID.randomUUID().toString());
+    full.addAll(List.of("否", "开发中", "历史未通过", ""));
+    var partial = new ArrayList<>(full);
+    partial.set(2, UUID.randomUUID().toString());
+    partial.set(9, "");
+    var history = preview(adminImport, admin, AgentReviewFields.ALL, List.of(full, partial, full));
+    assertThat(history.batch().validRows()).isEqualTo(1);
+    assertThat(history.batch().failedRows()).isEqualTo(2);
+    assertThat(adminImport.originalFailedRows(admin, history.batch().batchId())).isNotEmpty();
+    var result = adminImport.confirm(admin, history.batch().batchId(), List.of(2));
+    var record = reviews.detail(admin, result.rows().getFirst().recordId()).entry();
+    assertThat(record.historicalImport()).isTrue();
+    assertThat(record.importTaskId()).isEqualTo(history.id());
+    assertThat(record.status()).isEqualTo("REVIEWED");
+    base.set(2, UUID.randomUUID().toString());
+    var pending = preview(applicantImport, inter, AgentReviewFields.APPLICATION, List.of(base));
+    jdbc.update(
+        "DELETE FROM identity_reviewer_province WHERE reviewer_id=UUID_TO_BIN(?)",
+        inter.toString());
+    assertThatThrownBy(() -> applicantImport.confirm(inter, pending.batch().batchId(), List.of(2)))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void concurrentContractAndReviewHaveSingleWinner() throws Exception {
+    var contract = UUID.randomUUID().toString();
+    try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var start = new java.util.concurrent.CountDownLatch(1);
+      var tasks = new ArrayList<java.util.concurrent.Future<Boolean>>();
+      for (int i = 0; i < 2; i++)
+        tasks.add(
+            workers.submit(
+                () -> {
+                  start.await();
+                  try {
+                    reviews.save(inter, null, null, application(contract));
+                    return true;
+                  } catch (BusinessException e) {
+                    return false;
+                  }
+                }));
+      start.countDown();
+      int successes = 0;
+      for (var task : tasks) if (task.get()) successes++;
+      assertThat(successes).isEqualTo(1);
+    }
+    var draft = reviews.save(inter, null, null, application(UUID.randomUUID().toString()));
+    var pending = reviews.submit(inter, draft.entry().id(), draft.entry().version());
+    try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var start = new java.util.concurrent.CountDownLatch(1);
+      var tasks = new ArrayList<java.util.concurrent.Future<Boolean>>();
+      for (int i = 0; i < 2; i++)
+        tasks.add(
+            workers.submit(
+                () -> {
+                  start.await();
+                  try {
+                    reviews.finish(
+                        ds,
+                        pending.entry().id(),
+                        pending.entry().version(),
+                        new Conclusion("是", "已上线", "并发评审", "1"));
+                    return true;
+                  } catch (BusinessException e) {
+                    return false;
+                  }
+                }));
+      start.countDown();
+      int successes = 0;
+      for (var task : tasks) if (task.get()) successes++;
+      assertThat(successes).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void applicantCannotWriteReviewFieldsOrForgeMaterialStatus() {
+    var fields = new HashMap<>(application(UUID.randomUUID().toString()).fields());
+    fields.put("是否通过评阅", "是");
+    assertThatThrownBy(() -> reviews.save(inter, null, null, new Input(province, fields)))
+        .isInstanceOf(BusinessException.class);
+    fields.remove("是否通过评阅");
+    fields.put("评审材料是否提交", "是");
+    assertThatThrownBy(() -> reviews.save(inter, null, null, new Input(province, fields)))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(
+            () ->
+                reviews.save(
+                    inter,
+                    null,
+                    null,
+                    new Input(otherProvince, application(UUID.randomUUID().toString()).fields())))
+        .isInstanceOf(BusinessException.class);
+  }
+}

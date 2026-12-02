@@ -1,3 +1,4 @@
+import { AgentReviewNotices } from '../capabilities/AgentReviewSignals';
 import './message-center.css';
 import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
 import { ListPagination } from '../../shared/ui/ListPagination';
@@ -21,10 +22,12 @@ const labels: Record<string, string> = {
   CONFLICT: '申请发生冲突',
 };
 
-export function NotificationsPage() {
+export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boolean }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const category = ['inactivity', 'revenue'].includes(params.get('category') ?? '')
+  const category = ['inactivity', 'revenue', ...(reviewAccess ? ['agent-review'] : [])].includes(
+    params.get('category') ?? '',
+  )
     ? params.get('category')!
     : 'approval';
   const [total, setTotal] = useState(0);
@@ -94,12 +97,17 @@ export function NotificationsPage() {
           setParams(next);
         }}
         options={[
+          ...(reviewAccess
+            ? [{ value: 'agent-review', label: '智能体评审', description: '评审申请与结果动态' }]
+            : []),
           { value: 'approval', label: '审批通知', description: '申请结果与逾期提醒' },
           { value: 'inactivity', label: '项目督办', description: '超时跟进与处理记录' },
           { value: 'revenue', label: '计收通知', description: '计收认定审核动态' },
         ]}
       />
-      {category === 'revenue' ? (
+      {category === 'agent-review' ? (
+        <AgentReviewNotices />
+      ) : category === 'revenue' ? (
         <RevenueNotices />
       ) : category === 'inactivity' ? (
         <ProjectInactivityNotices />

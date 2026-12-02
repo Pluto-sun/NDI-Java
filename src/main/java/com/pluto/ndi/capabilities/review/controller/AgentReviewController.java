@@ -1,0 +1,148 @@
+package com.pluto.ndi.capabilities.review.controller;
+
+import com.pluto.ndi.capabilities.review.domain.AgentReviewFields.*;
+import com.pluto.ndi.capabilities.review.service.*;
+import com.pluto.ndi.documents.service.UploadCommand;
+import com.pluto.ndi.shared.imports.*;
+import com.pluto.ndi.shared.security.ActorPrincipal;
+import com.pluto.ndi.shared.web.*;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/capability/agent-reviews")
+public class AgentReviewController extends ImportControllerBase {
+  private final AgentReviewService service;
+  private final AgentReviewAccess access;
+  private final AgentReviewImport applicant, administrator;
+  private final ApiResponseFactory responses;
+
+  public AgentReviewController(
+      AgentReviewService service,
+      AgentReviewAccess access,
+      @Qualifier("agentReviewApplicantImport") AgentReviewImport applicant,
+      @Qualifier("agentReviewAdminImport") AgentReviewImport administrator,
+      ApiResponseFactory responses) {
+    super(applicant, responses);
+    this.service = service;
+    this.access = access;
+    this.applicant = applicant;
+    this.administrator = administrator;
+    this.responses = responses;
+  }
+
+  protected UUID actor(Authentication a) {
+    return ((ActorPrincipal) a.getPrincipal()).userId();
+  }
+
+  protected TabularImportEngine<?> imports(UUID actor) {
+    return access.role(actor, "SYSTEM_ADMIN") ? administrator : applicant;
+  }
+
+  @SuppressWarnings("unchecked")
+  protected byte[] templateBytes(UUID actor) throws java.io.IOException {
+    access.importAccess(actor);
+    return com.pluto.ndi.capabilities.review.util.AgentReviewTemplate.build(
+        access.role(actor, "SYSTEM_ADMIN"),
+        ((List<com.pluto.ndi.organization.service.ProvinceOption>)
+                service.reference(actor).get("provinces"))
+            .stream().map(p -> p.name()).toList());
+  }
+
+  @GetMapping("/reference-data")
+  public ApiResponse<?> reference(Authentication a) {
+    return responses.success(service.reference(actor(a)));
+  }
+
+  @GetMapping
+  public ApiResponse<?> list(
+      Authentication a,
+      @RequestParam(defaultValue = "REVIEWED") String view,
+      @RequestParam(required = false) UUID provinceId,
+      @RequestParam(defaultValue = "") String search,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "20") int size) {
+    return responses.success(service.list(actor(a), view, provinceId, search, page, size));
+  }
+
+  @GetMapping("/{id}")
+  public ApiResponse<?> detail(Authentication a, @PathVariable UUID id) {
+    return responses.success(service.detail(actor(a), id));
+  }
+
+  @PostMapping
+  public ApiResponse<?> create(Authentication a, @RequestBody Input input) {
+    return responses.success(service.save(actor(a), null, null, input));
+  }
+
+  public record Update(long version, Input application) {}
+
+  @PutMapping("/{id}")
+  public ApiResponse<?> update(Authentication a, @PathVariable UUID id, @RequestBody Update input) {
+    return responses.success(service.save(actor(a), id, input.version(), input.application()));
+  }
+
+  public record Version(long version) {}
+
+  @PostMapping("/{id}/submit")
+  public ApiResponse<?> submit(
+      Authentication a, @PathVariable UUID id, @RequestBody Version input) {
+    return responses.success(service.submit(actor(a), id, input.version()));
+  }
+
+  public record Review(long version, Conclusion conclusion) {}
+
+  @PostMapping("/{id}/review")
+  public ApiResponse<?> finish(Authentication a, @PathVariable UUID id, @RequestBody Review input) {
+    return responses.success(service.finish(actor(a), id, input.version(), input.conclusion()));
+  }
+
+  public record Return(long version, String reason) {}
+
+  @PostMapping("/{id}/return")
+  public ApiResponse<?> returned(
+      Authentication a, @PathVariable UUID id, @RequestBody Return input) {
+    return responses.success(
+        service.returnToApplicant(actor(a), id, input.version(), input.reason()));
+  }
+
+  @PostMapping("/{id}/materials")
+  public ApiResponse<?> upload(
+      Authentication a, @PathVariable UUID id, @RequestBody UploadCommand input) {
+    return responses.success(service.upload(actor(a), id, input));
+  }
+
+  @PostMapping("/{id}/materials/{doc}")
+  public ApiResponse<?> complete(Authentication a, @PathVariable UUID id, @PathVariable UUID doc) {
+    return responses.success(service.complete(actor(a), id, doc));
+  }
+
+  @GetMapping("/{id}/materials/{doc}")
+  public ApiResponse<?> download(Authentication a, @PathVariable UUID id, @PathVariable UUID doc) {
+    return responses.success(service.download(actor(a), id, doc));
+  }
+
+  @DeleteMapping("/{id}/materials/{doc}")
+  public ApiResponse<?> remove(Authentication a, @PathVariable UUID id, @PathVariable UUID doc) {
+    service.remove(actor(a), id, doc);
+    return responses.success(null);
+  }
+
+  @GetMapping("/counts")
+  public ApiResponse<?> counts(Authentication a) {
+    return responses.success(service.counts(actor(a)));
+  }
+
+  @GetMapping("/notices")
+  public ApiResponse<?> notices(Authentication a) {
+    return responses.success(service.notices(actor(a)));
+  }
+
+  @PostMapping("/notices/{id}/read")
+  public ApiResponse<?> read(Authentication a, @PathVariable UUID id) {
+    service.readNotice(actor(a), id);
+    return responses.success(null);
+  }
+}
