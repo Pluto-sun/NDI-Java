@@ -84,6 +84,13 @@ public class AgentReviewController extends ImportControllerBase {
     return responses.success(service.save(actor(a), id, input.version(), input.application()));
   }
 
+  @DeleteMapping("/{id}")
+  public ApiResponse<?> deleteDraft(
+      Authentication a, @PathVariable UUID id, @RequestParam long version) {
+    service.deleteDraft(actor(a), id, version);
+    return responses.success(null);
+  }
+
   public record Version(long version) {}
 
   @PostMapping("/{id}/submit")

@@ -381,6 +381,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
     }
 
     public Set<Source> existingDuplicates(List<Source> sources) {
+        sources = sources.stream().filter(source -> !Revenue.NETWORK.equals(source.fields().get(Revenue.CATEGORY_FIELD))).toList();
         var duplicates = new HashSet<Source>();
         // 将判重参数按块发给 MySQL，限制 JSON_TABLE 单次读取的键数量。
         for (int offset = 0; offset < sources.size(); offset += 500) {
@@ -404,7 +405,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
                     product_code VARCHAR(2000) PATH '$[5]',
                     fee_month VARCHAR(7) PATH '$[6]'
                 )) k
-                JOIN revenue_entry e ON e.active_key=1 AND e.account_month=CAST(CONCAT(k.account_month, '-01') AS DATE)
+                JOIN revenue_entry e ON e.business_unique_active_key=1 AND e.account_month=CAST(CONCAT(k.account_month, '-01') AS DATE)
                     AND e.contract_number_key=CONVERT(k.contract_no USING utf8mb4) COLLATE utf8mb4_bin
                     AND e.clause_number_key=CONVERT(k.clause_no USING utf8mb4) COLLATE utf8mb4_bin
                     AND e.business_number_hash=UNHEX(SHA2(CONVERT(k.business_no USING utf8mb4),256))

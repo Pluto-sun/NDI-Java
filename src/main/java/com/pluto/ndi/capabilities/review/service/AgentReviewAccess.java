@@ -76,6 +76,10 @@ public class AgentReviewAccess {
 
   /** SQL 在分页和聚合前统一限定读取范围，角色授权按并集计算。 */
   public String predicate(UUID actor, List<Object> args) {
+    return "(deleted_at IS NULL AND (" + visiblePredicate(actor, args) + "))";
+  }
+
+  private String visiblePredicate(UUID actor, List<Object> args) {
     require(actor);
     if (role(actor, "SYSTEM_ADMIN") || role(actor, "DS_INTELLIGENCE")) return "1=1";
     var parts = new ArrayList<String>();

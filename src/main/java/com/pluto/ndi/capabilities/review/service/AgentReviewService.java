@@ -66,7 +66,11 @@ public class AgentReviewService {
   private Entry find(UUID actor, UUID id, boolean lock) {
     var e = store.find(id, lock).orElseThrow(() -> missing());
     access.read(actor, e);
-    return e;
+    return deletionPermission(actor, e);
+  }
+
+  private Entry deletionPermission(UUID actor, Entry e) {
+    return e.withCanDeleteDraft(e.status().equals("DRAFT") && editable(actor, e));
   }
 
   public View detail(UUID actor, UUID id) {
@@ -163,7 +167,7 @@ public class AgentReviewService {
             .jdbc()
             .query(
                 AgentReviewMapper.SELECT + where + " ORDER BY updated_at DESC,id LIMIT ? OFFSET ?",
-                store::row,
+                (rs, n) -> deletionPermission(actor, store.row(rs, n)),
                 args.toArray()),
         total,
         (int) ((total + size - 1) / size),
@@ -258,6 +262,19 @@ public class AgentReviewService {
         false,
         null);
     return detail(actor, key);
+  }
+
+  public void deleteDraft(UUID actor, UUID id, long version) {
+    var entry = versioned(actor, id, version);
+    if (!editable(actor, entry)) throw forbidden();
+    if (!entry.status().equals("DRAFT")) throw conflict();
+    documents.deleteScope(SCOPE, id);
+    store.deleteDraft(id, actor, clock.instant());
+    event(
+        actor,
+        id,
+        "DRAFT_DELETED",
+        Map.of("application", entry.fields(), "previousVersion", entry.version()));
   }
 
   private void persist(
@@ -546,8 +563,8 @@ public class AgentReviewService {
             ? store
                 .jdbc()
                 .queryForObject(
-                    "SELECT COUNT(*) FROM capability_agent_review WHERE status='PENDING_REVIEW' AND"
-                        + " submitted_by<>UUID_TO_BIN(?)",
+                    "SELECT COUNT(*) FROM capability_agent_review WHERE deleted_at IS NULL AND"
+                        + " status='PENDING_REVIEW' AND submitted_by<>UUID_TO_BIN(?)",
                     Long.class,
                     actor.toString())
             : 0;

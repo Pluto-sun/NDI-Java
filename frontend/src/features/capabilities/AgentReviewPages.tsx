@@ -63,6 +63,7 @@ interface Entry {
   updatedAt: string;
   historicalImport: boolean;
   materialSubmitted: boolean;
+  canDeleteDraft: boolean;
 }
 interface Reference {
   provinces: { id: string; name: string }[];
@@ -137,7 +138,9 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
     page = Number(params.get('page') ?? 0);
   const [search, setSearch] = useState(params.get('search') ?? ''),
     [province, setProvince] = useState(params.get('provinceId') ?? ''),
-    [creating, setCreating] = useState(false);
+    [creating, setCreating] = useState(false),
+    [deleting, setDeleting] = useState<Entry | null>(null),
+    [notice, setNotice] = useState('');
   const load = useCallback(
     (signal: AbortSignal) =>
       api<{ items: Entry[]; totalElements: number; totalPages: number }>('?' + query, { signal }),
@@ -249,6 +252,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
         </button>
       </form>
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
+      {notice && <Feedback tone="success">{notice}</Feedback>}
       <section className="panel table-panel">
         {result.busy && !result.data ? (
           <Loading />
@@ -268,15 +272,27 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
               width: k.includes('项目名称') ? 240 : k === '评审说明' ? 260 : 160,
               cell: (e: Entry) => <TruncatedText twoLines text={fieldValue(e, k)} />,
             }))}
+            actionWidth={180}
             actions={(e) => (
-              <Link
-                className="secondary-button compact-button"
-                to={base + '/' + e.id + '?' + new URLSearchParams({ from: query })}
-                state={scroll.state}
-                onClick={scroll.remember}
-              >
-                详情
-              </Link>
+              <div className="inline-actions">
+                <Link
+                  className="secondary-button compact-button"
+                  to={base + '/' + e.id + '?' + new URLSearchParams({ from: query })}
+                  state={scroll.state}
+                  onClick={scroll.remember}
+                >
+                  详情
+                </Link>
+                {e.canDeleteDraft && (
+                  <button
+                    type="button"
+                    className="text-button danger"
+                    onClick={() => setDeleting(e)}
+                  >
+                    删除草稿
+                  </button>
+                )}
+              </div>
             )}
           />
         )}
@@ -303,6 +319,21 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
             }}
           />
         </Modal>
+      )}
+      {deleting && (
+        <DraftDeleteDialog
+          entry={deleting}
+          close={() => setDeleting(null)}
+          deleted={async () => {
+            setDeleting(null);
+            setNotice('草稿已删除');
+            if (page > 0 && result.data?.items.length === 1) {
+              const next = new URLSearchParams(params);
+              next.set('page', String(page - 1));
+              setParams(next);
+            } else await result.refresh();
+          }}
+        />
       )}
     </LedgerListPage>
   );
@@ -394,6 +425,8 @@ function ApplicationForm({
 function ReviewDetail({ reference }: { reference: Reference }) {
   const { id = '' } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [deleting, setDeleting] = useState(false);
   const load = useCallback((signal: AbortSignal) => api<View>('/' + id, { signal }), [id]);
   const result = useLiveQuery(load, '评审记录加载失败');
   const [editing, setEditing] = useState(false),
@@ -423,6 +456,15 @@ function ReviewDetail({ reference }: { reference: Reference }) {
               提交评审
             </button>
           </>
+        )}
+        {e?.canDeleteDraft && !editing && (
+          <button
+            type="button"
+            className="secondary-button danger"
+            onClick={() => setDeleting(true)}
+          >
+            删除草稿
+          </button>
         )}
         {v?.canReview && (
           <>
@@ -546,6 +588,16 @@ function ReviewDetail({ reference }: { reference: Reference }) {
           </>
         )}
       </div>
+      {deleting && e && (
+        <DraftDeleteDialog
+          entry={e}
+          close={() => setDeleting(false)}
+          deleted={() => {
+            refreshNotificationCounts();
+            void navigate({ pathname: base, search: back || '?view=DRAFT' }, { replace: true });
+          }}
+        />
+      )}
       {action &&
         v &&
         (action === 'submit' ? (
@@ -706,6 +758,53 @@ function DecisionForm({
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+function DraftDeleteDialog({
+  entry,
+  close,
+  deleted,
+}: {
+  entry: Entry;
+  close: () => void;
+  deleted: () => Promise<void> | void;
+}) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  return (
+    <Modal title="确认删除草稿" busy={busy} onClose={close}>
+      <p>
+        确认删除“{entry.fields['智能体应用项目名称'] || '未命名申请'}
+        ”？删除后将从草稿列表移除，合同编号可重新使用。
+      </p>
+      <CapabilityFormError message={error} />
+      <div className="dialog-actions">
+        <button type="button" className="secondary-button" disabled={busy} onClick={close}>
+          取消
+        </button>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={busy}
+          onClick={async () => {
+            if (busy) return;
+            setBusy(true);
+            setError('');
+            try {
+              await api('/' + entry.id + '?version=' + entry.version, { method: 'DELETE' });
+              await deleted();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : '删除失败，请重试');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? '删除中…' : '确认删除'}
+        </button>
+      </div>
     </Modal>
   );
 }

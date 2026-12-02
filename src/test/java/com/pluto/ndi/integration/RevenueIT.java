@@ -465,7 +465,7 @@ class RevenueIT {
         imported.put("合同编号", "--");
         var duplicate = service.validateImport(admin, imported).source();
         assertThat(duplicate.contractNo()).isEmpty();
-        assertThat(service.duplicate(duplicate)).isTrue();
+        assertThat(service.duplicate(duplicate)).isFalse();
         assertThat(service.detail(reviewer, entry.id()).canRecognize()).isFalse();
         assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), entry.version(), value("1"), group))
                 .isInstanceOf(BusinessException.class);
@@ -1163,4 +1163,26 @@ class RevenueIT {
                     .isEqualTo("条款编号");
         }
     }
+    @Test void networkDuplicateImportsBypassFileAndDatabaseKeysOnlyForNetwork() throws Exception {
+        var network=source();network.put("三化分类","网络化");network.put(RevenueImport.AMOUNT,"20");network.put(RevenueImport.PROVINCE,province.toString());
+        service.importEntry(admin,network);
+        assertThat(service.duplicate(service.validateImport(admin,network).source())).isFalse();
+        var digital=new LinkedHashMap<>(network);digital.put("三化分类","数字化");digital.remove(RevenueImport.AMOUNT);digital.remove(RevenueImport.PROVINCE);
+        service.importEntry(admin,digital);
+        var smart=new LinkedHashMap<>(digital);smart.put("三化分类","智能化");
+        assertThatThrownBy(()->service.importEntry(admin,smart)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(()->service.importEntry(group,network)).isInstanceOf(BusinessException.class);
+        var bytes=recognitionWorkbook(network,network,digital,smart);
+        var task=imports.upload(admin,"分类判重.xlsx",bytes,null,null);var mapping=new LinkedHashMap<String,String>();RevenueImport.fields().forEach(field->mapping.put(field,field));var config=new Configuration("来源数据",1,mapping);
+        task=imports.save(admin,task.id(),task.version(),2,config,null);task=imports.save(admin,task.id(),task.version(),3,config,null);
+        assertThat(task.batch().validRows()).isEqualTo(2);assertThat(task.batch().failedRows()).isEqualTo(2);
+        assertThat(imports.revise(admin,task.batch().batchId(),2,0,Map.of("项目名称","修正后同键网络化")).validRows()).isEqualTo(2);
+        // 预检后再产生相同网络化记录，确认导入仍须全部放行。
+        service.importEntry(admin,network);
+        var done=imports.confirm(admin,task.batch().batchId(),List.of(2,3));assertThat(done.importedRows()).isEqualTo(2);
+        assertThat(done.rows().subList(0,2)).allMatch(row->service.detail(admin,row.recordId()).recognition()!=null);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM revenue_entry WHERE contract_no=? AND JSON_UNQUOTE(JSON_EXTRACT(source_fields,'$.\"三化分类\"'))='网络化'",Long.class,network.get("合同编号"))).isEqualTo(4);
+        var invalid=new LinkedHashMap<>(network);invalid.put("费用账期","");assertThatThrownBy(()->service.importEntry(admin,invalid)).isInstanceOf(BusinessException.class);
+    }
+
 }

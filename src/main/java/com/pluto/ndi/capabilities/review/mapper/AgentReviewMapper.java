@@ -36,7 +36,27 @@ public class AgentReviewMapper {
       Instant updatedAt,
       boolean historicalImport,
       UUID importTaskId,
-      boolean materialSubmitted) {}
+      boolean materialSubmitted,
+      boolean canDeleteDraft) {
+    public Entry withCanDeleteDraft(boolean allowed) {
+      return new Entry(
+          id,
+          provinceId,
+          contractNo,
+          status,
+          fields,
+          result,
+          version,
+          createdBy,
+          submittedBy,
+          createdAt,
+          updatedAt,
+          historicalImport,
+          importTaskId,
+          materialSubmitted,
+          allowed);
+    }
+  }
 
   public static final String SELECT =
       "SELECT BIN_TO_UUID(id) id,BIN_TO_UUID(province_id)"
@@ -82,13 +102,16 @@ public class AgentReviewMapper {
         rs.getTimestamp("updated_at").toInstant(),
         rs.getBoolean("historical_import"),
         uuid(rs.getString("task")),
-        rs.getBoolean("material_submitted"));
+        rs.getBoolean("material_submitted"),
+        false);
   }
 
   public Optional<Entry> find(UUID id, boolean lock) {
     return jdbc
         .query(
-            SELECT + " WHERE id=UUID_TO_BIN(?)" + (lock ? " FOR UPDATE" : ""),
+            SELECT
+                + " WHERE deleted_at IS NULL AND id=UUID_TO_BIN(?)"
+                + (lock ? " FOR UPDATE" : ""),
             this::row,
             id.toString())
         .stream()
@@ -98,13 +121,24 @@ public class AgentReviewMapper {
   public boolean duplicate(String contract, UUID except) {
     return contract != null
         && jdbc.queryForObject(
-                "SELECT COUNT(*) FROM capability_agent_review WHERE contract_no=? AND (? IS NULL OR"
-                    + " id<>UUID_TO_BIN(?))",
+                "SELECT COUNT(*) FROM capability_agent_review WHERE deleted_at IS NULL AND"
+                    + " contract_no=? AND (? IS NULL OR id<>UUID_TO_BIN(?))",
                 Long.class,
                 contract,
                 except == null ? null : except.toString(),
                 except == null ? null : except.toString())
             > 0;
+  }
+
+  public void deleteDraft(UUID id, UUID actor, Instant at) {
+    jdbc.update(
+        "UPDATE capability_agent_review SET"
+            + " deleted_at=?,deleted_by=UUID_TO_BIN(?),updated_at=?,version_no=version_no+1 WHERE"
+            + " id=UUID_TO_BIN(?)",
+        java.sql.Timestamp.from(at),
+        actor.toString(),
+        java.sql.Timestamp.from(at),
+        id.toString());
   }
 
   public void event(UUID id, UUID actor, String action, Object detail, Instant at) {

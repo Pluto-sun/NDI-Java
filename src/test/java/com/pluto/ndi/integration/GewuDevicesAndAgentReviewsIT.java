@@ -563,4 +563,104 @@ class GewuDevicesAndAgentReviewsIT {
                     new Input(otherProvince, application(UUID.randomUUID().toString()).fields())))
         .isInstanceOf(BusinessException.class);
   }
+
+  @Test
+  void deletesOnlyAuthorizedDraftsAndReleasesContractWithAudit() throws Exception {
+    var input = application(UUID.randomUUID().toString());
+    var draft = reviews.save(inter, null, null, input);
+    UUID id = draft.entry().id();
+    assertThat(draft.entry().canDeleteDraft()).isTrue();
+    assertThat(reviews.detail(admin, id).entry().canDeleteDraft()).isFalse();
+    assertThatThrownBy(() -> reviews.deleteDraft(admin, id, 0))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> reviews.deleteDraft(ds, id, 0)).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> reviews.deleteDraft(inter, id, 1))
+        .isInstanceOf(BusinessException.class);
+    var bytes = "%PDF-1.4\n".getBytes();
+    var intent = reviews.upload(inter, id, command("草稿材料.pdf", "application/pdf", bytes));
+    put(intent, bytes);
+    draft = reviews.complete(inter, id, intent.documentId());
+    var pending = reviews.upload(inter, id, command("未完成.pdf", "application/pdf", bytes));
+    reviews.deleteDraft(inter, id, draft.entry().version());
+    assertThatThrownBy(() -> reviews.detail(inter, id)).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> reviews.download(admin, id, intent.documentId()))
+        .isInstanceOf(BusinessException.class);
+    assertThat(
+            reviews.list(admin, "DRAFT", null, input.fields().get("合同编号"), 0, 20).totalElements())
+        .isZero();
+    assertThat(reviews.duplicate(input.fields().get("合同编号"), null)).isFalse();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM capability_review_event WHERE review_id=UUID_TO_BIN(?) AND"
+                    + " action='DRAFT_DELETED'",
+                Long.class,
+                id.toString()))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM document_object WHERE id=UUID_TO_BIN(?)",
+                String.class,
+                pending.documentId().toString()))
+        .isEqualTo("DELETED");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT contract_no FROM capability_agent_review WHERE id=UUID_TO_BIN(?)",
+                String.class,
+                id.toString()))
+        .isEqualTo(input.fields().get("合同编号"));
+    assertThat(reviews.save(inter, null, null, input).entry().id()).isNotEqualTo(id);
+    var second = reviews.save(inter, null, null, application(UUID.randomUUID().toString()));
+    var submitted = reviews.submit(inter, second.entry().id(), second.entry().version());
+    assertThatThrownBy(
+            () -> reviews.deleteDraft(inter, submitted.entry().id(), submitted.entry().version()))
+        .isInstanceOf(BusinessException.class);
+    var returned =
+        reviews.returnToApplicant(ds, submitted.entry().id(), submitted.entry().version(), "退回意见");
+    assertThat(returned.entry().canDeleteDraft()).isFalse();
+    assertThatThrownBy(
+            () -> reviews.deleteDraft(inter, returned.entry().id(), returned.entry().version()))
+        .isInstanceOf(BusinessException.class);
+    var again = reviews.submit(inter, returned.entry().id(), returned.entry().version());
+    var finished =
+        reviews.finish(
+            ds,
+            again.entry().id(),
+            again.entry().version(),
+            new Conclusion("否", "开发中", "未通过", null));
+    assertThatThrownBy(
+            () -> reviews.deleteDraft(inter, finished.entry().id(), finished.entry().version()))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void draftDeletionAndSubmissionAreMutuallyExclusive() throws Exception {
+    var draft = reviews.save(inter, null, null, application(UUID.randomUUID().toString()));
+    try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var start = new java.util.concurrent.CountDownLatch(1);
+      var deletion =
+          workers.submit(
+              () -> {
+                start.await();
+                try {
+                  reviews.deleteDraft(inter, draft.entry().id(), draft.entry().version());
+                  return true;
+                } catch (BusinessException e) {
+                  return false;
+                }
+              });
+      var submit =
+          workers.submit(
+              () -> {
+                start.await();
+                try {
+                  reviews.submit(inter, draft.entry().id(), draft.entry().version());
+                  return true;
+                } catch (BusinessException e) {
+                  return false;
+                }
+              });
+      start.countDown();
+      assertThat((deletion.get() ? 1 : 0) + (submit.get() ? 1 : 0)).isEqualTo(1);
+    }
+  }
 }
