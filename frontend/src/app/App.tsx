@@ -25,7 +25,7 @@ import { authApi, type AccountProfile, type AuthenticationMode } from '../featur
 import { LoginPage } from '../features/auth/LoginPage';
 import { AccountSettingsPage } from '../features/auth/AccountSettingsPage';
 import { ModuleNavigation } from './ModuleNavigation';
-import { schedulingCockpitPath, revenueCockpitPath } from './CockpitLink';
+import { schedulingCockpitPath, revenueCockpitPath, wangwuCockpitPath } from './CockpitLink';
 import { pageTitle } from './pageTitle';
 import { ProjectStageTabs } from '../shared/ui/ProjectStageTabs';
 import { Modal } from '../shared/ui/Modal';
@@ -77,6 +77,7 @@ const ImportProductionPage = lazy(() =>
   })),
 );
 
+const WangwuCockpit = lazy(() => import('../features/wangwu-cockpit/WangwuCockpit'));
 const RevenueCockpit = lazy(() => import('../features/revenue-cockpit/RevenueCockpit'));
 const SchedulingCockpit = lazy(() => import('../features/scheduling-cockpit/SchedulingCockpit'));
 const WorkbenchPage = lazy(() =>
@@ -298,7 +299,9 @@ export function App() {
       ? SchedulingCockpit
       : cockpitPath === revenueCockpitPath
         ? RevenueCockpit
-        : null;
+        : cockpitPath === wangwuCockpitPath
+          ? WangwuCockpit
+          : null;
   if (Cockpit) {
     return (
       <Suspense fallback={<Loading />}>

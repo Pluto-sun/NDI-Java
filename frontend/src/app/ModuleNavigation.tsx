@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   CockpitLink,
   gewuCockpitPath,
+  wangwuCockpitPath,
   revenueCockpitPath,
   schedulingCockpitPath,
 } from './CockpitLink';
@@ -66,6 +67,11 @@ export function ModuleNavigation({
           path={gewuCockpitPath}
           windowName="ndi-gewu-capability-cockpit"
           label="格物能力指标驾驶舱"
+        />
+        <CockpitLink
+          path={wangwuCockpitPath}
+          windowName="ndi-wangwu-capability-cockpit"
+          label="万悟能力指标驾驶舱"
         />
         <NavLink to="/workbench/capability">能力指标驾驶舱</NavLink>
       </MenuGroup>

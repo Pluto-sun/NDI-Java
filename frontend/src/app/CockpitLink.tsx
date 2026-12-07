@@ -3,6 +3,7 @@ import { useState, type MouseEvent } from 'react';
 export const schedulingCockpitPath = '/workbench/scheduling';
 export const gewuCockpitPath = '/external/gewu/';
 export const revenueCockpitPath = '/workbench/revenue';
+export const wangwuCockpitPath = '/workbench/wangwu';
 const windows = new Map<string, Window>();
 
 export function CockpitLink({

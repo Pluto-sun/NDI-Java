@@ -1,0 +1,9 @@
+2026-12-07 万悟能力指标驾驶舱
+基准：7703a4c，仅带入本功能补丁，在独立工作树验收。
+./mvnw --batch-mode verify: BUILD SUCCESS，单元 105、集成 214，失败 0、错误 0、跳过 0。
+npm ci: 通过。
+npm run build: 通过。
+Prettier（本次修改的前端文件）: 通过。
+隔离 PC 浏览器回归: 3 passed (20.6s)。
+视口：1680×960、1120×760。
+检查：frontend-design、ui-ux-pro-max、web-design-guidelines。
