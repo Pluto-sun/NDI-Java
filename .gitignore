@@ -25,3 +25,7 @@ deploy/*.env
 .env.*
 !.env.example
 __pycache__/
+
+# 外部驾驶舱访问链接及浏览器原始网络记录不得提交。
+deploy/gewu/*.url
+*.har

@@ -14,6 +14,7 @@ make_mock() { printf '%s\n' '#!/bin/bash' 'set -eu' "$2" > "/test-bin/$1"; chmod
 make_mock java 'echo '\''openjdk version "21.0.1"'\'' >&2'
 make_mock sleep 'exit 0'
 make_mock nginx '
+if [[ "${1:-}" == -V ]]; then echo "configure arguments: --with-http_auth_request_module --with-http_ssl_module" >&2; exit 0; fi
 if [[ "${1:-}" == -T ]]; then echo "# configuration file /etc/nginx/conf.d/ndi.conf:"; exit 0; fi
 [[ ! -f /test-control/fail-nginx ]]
 '
@@ -54,6 +55,7 @@ new_bundle() {
   revision=$((revision+1))
   cp /source/deploy.sh /bundle/deploy.sh
   cp -R /source/templates /bundle/
+  cp -R /source/gewu /bundle/
   cp /source/*.example /bundle/
   mkdir -p /bundle/backend /bundle/frontend/assets
   printf 'fake JAR %s\n' "$revision" > /bundle/backend/app.jar
@@ -201,3 +203,35 @@ expect_failure --deploy '健康检查超时'
 [[ -f /opt/ndi/releases/$release_id/previous.txt ]]
 ! grep -Eq 'private_test_password|private_test_secret' /test-control/output
 echo '通过：运行中更新、后端失败时前端不切换、不自动回滚、敏感值不打印。'
+
+# 新增代理配置预检；任何失败都不能停止服务或输出链接参数。
+new_bundle
+rm -f /test-control/fail-health
+printf '%s\n' 'https://studio-dmp.cuiot.cn:18085/studio/publish-app/index.html?token=fixture-private-token&saKey=fixture-private-key' > /etc/ndi/gewu.url
+printf '/studio/publish-app/\n' > /etc/ndi/gewu.routes
+chmod 600 /etc/ndi/gewu.url /etc/ndi/gewu.routes
+printf '%s\n' 'GEWU_ENABLED=yes' 'GEWU_ROUTES_CONFIRMED=no' 'GEWU_TARGET_FILE=/etc/ndi/gewu.url' 'GEWU_ROUTES_FILE=/etc/ndi/gewu.routes' 'GEWU_CA_FILE=/certs/app.pem' >> /etc/ndi/deploy.conf
+before="$(stop_count)"
+expect_failure --check '须先完成隔离整站验证'
+assert_no_new_stop
+printf 'GEWU_ROUTES_CONFIRMED=yes\n' >> /etc/ndi/deploy.conf
+run_deploy --check
+assert_no_new_stop
+! grep -q 'fixture-private-' /test-control/output
+printf '/api/\n' > /etc/ndi/gewu.routes
+expect_failure --check '路径与 NDI 保留路由冲突'
+assert_no_new_stop
+printf '/studio/publish-app/\n' > /etc/ndi/gewu.routes
+chmod 644 /etc/ndi/gewu.url
+expect_failure --check '格物链接文件须为 0600'
+assert_no_new_stop
+chmod 600 /etc/ndi/gewu.url
+run_deploy --deploy
+[[ "$(stat -c %a /etc/nginx/conf.d/ndi.conf)" == 600 ]]
+grep -Fq '?token=fixture-private-token&saKey=fixture-private-key' /etc/nginx/conf.d/ndi.conf
+! grep -q 'fixture-private-' /test-control/output
+printf 'GEWU_ENABLED=no\n' >> /etc/ndi/deploy.conf
+run_deploy --check
+run_deploy --deploy
+! grep -q 'fixture-private-' /etc/nginx/conf.d/ndi.conf
+echo '通过：格物启用确认、路由冲突、私有文件权限及脱敏预检，不停止运行服务。'

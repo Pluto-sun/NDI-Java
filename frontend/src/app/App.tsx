@@ -1,3 +1,4 @@
+import { GewuUnavailablePage } from './GewuUnavailablePage';
 import { AgentReviewPages, canReadAgentReviews } from '../features/capabilities/AgentReviewPages';
 import ReminderRecipientsPage from '../features/admin/ReminderRecipientsPage';
 import { resetLoginOrder } from '../shared/list-columns/loginOrder';
@@ -602,6 +603,7 @@ export function App() {
                   }
                 />
               ))}
+              <Route path="/external/gewu/" element={<GewuUnavailablePage />} />
               <Route path="/capability" element={<Navigate replace to="/capability/gewu" />} />
               <Route
                 path="/capability/gewu"

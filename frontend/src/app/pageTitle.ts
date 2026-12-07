@@ -2,6 +2,7 @@ import { matchPath } from 'react-router-dom';
 import { intelligenceTitles } from '../features/capabilities/IntelligencePages';
 
 const pageTitles: Record<string, string> = {
+  '/external/gewu/': '格物能力指标驾驶舱',
   '/workbench': '项目管理驾驶舱',
   '/workbench/revenue': '计收驾驶舱',
   '/workbench/scheduling': '排产驾驶舱',

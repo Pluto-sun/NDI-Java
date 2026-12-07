@@ -6,6 +6,8 @@ mkdir -p /test-nginx /opt/ndi/frontend-current /opt/ndi/shared/assets /var/log/n
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout /test-nginx/key.pem -out /test-nginx/cert.pem \
   -subj /CN=app.example.test -addext 'subjectAltName=DNS:app.example.test,DNS:files.example.test' >/dev/null 2>&1
 content="$(< /source/templates/ndi.nginx.conf.template)"
+content=${content//@@GEWU_HTTP_CONFIG@@/}
+content=${content//@@GEWU_SERVER_CONFIG@@/}
 for key in APP_CERT APP_KEY FILES_CERT FILES_KEY; do
   if [[ "$key" == *_KEY ]]; then value=/test-nginx/key.pem; else value=/test-nginx/cert.pem; fi
   content=${content//@@$key@@/$value}
@@ -16,6 +18,11 @@ content=${content//@@APP_PORT@@/8080}
 content=${content//@@MINIO_UPSTREAM@@/127.0.0.1:9000}
 printf '%s\n' "$content" > /test-nginx/ndi.conf
 http_content="$(< /source/templates/ndi.nginx.http.conf.template)"
+http_content=${http_content//@@GEWU_HTTP_CONFIG@@/}
+http_content=${http_content//@@GEWU_SERVER_CONFIG@@/}
+http_content=${http_content//@@MINIO_WEB_ROUTE@@/}
+file_server="$(< /source/templates/ndi.nginx.http.files.template)"
+http_content=${http_content//@@MINIO_FILE_SERVER@@/$file_server}
 http_content=${http_content//@@PUBLIC_IP@@/127.0.0.1}
 http_content=${http_content//@@WEB_PORT@@/8088}
 http_content=${http_content//@@FILES_PORT@@/9002}

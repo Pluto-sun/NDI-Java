@@ -19,3 +19,12 @@ START_TIMEOUT=180
 # 确认目标是新空库，或已有可恢复备份后改为 yes；部署会执行 Flyway。
 DATABASE_BACKUP_CONFIRMED=no
 # 若已启用 SELinux，需管理员预先授权静态目录标签及 Nginx 代理连接。
+
+# 格物代理默认关闭；路径须来自成功页面的整站验证，不是仅首页探测。
+GEWU_ENABLED=no
+GEWU_ROUTES_CONFIRMED=no
+GEWU_TARGET_FILE=/etc/ndi/gewu.url
+GEWU_ROUTES_FILE=/etc/ndi/gewu.routes
+GEWU_CA_FILE=/etc/pki/tls/certs/ca-bundle.crt
+# 仅登记目标自己的 Cookie 名，空格分隔；不得填写 ndi_session、XSRF-TOKEN。
+GEWU_COOKIE_NAMES=''

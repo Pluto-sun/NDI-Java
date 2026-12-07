@@ -85,6 +85,8 @@ check_owned_config "$app_env"
 APP_HOST='' FILES_HOST='' APP_CERT='' APP_KEY='' FILES_CERT='' FILES_KEY=''
 JAVA_BIN=/usr/bin/java APP_PORT=8080 MINIO_UPSTREAM=127.0.0.1:9000 START_TIMEOUT=180
 DATABASE_BACKUP_CONFIRMED=no
+GEWU_ENABLED=no GEWU_ROUTES_CONFIRMED=no GEWU_TARGET_FILE=/etc/ndi/gewu.url GEWU_ROUTES_FILE=/etc/ndi/gewu.routes GEWU_CA_FILE=/etc/pki/tls/certs/ca-bundle.crt GEWU_COOKIE_NAMES=''
+GEWU_HTTP_CONFIG='' GEWU_SERVER_CONFIG='location = /external/gewu/ { default_type text/plain; charset utf-8; return 503 "格物驾驶舱暂不可用，请联系管理员。"; }'
 DEPLOY_MODE=https PUBLIC_IP='' WEB_PORT=8088 FILES_PORT=9002
 shared_http_port=false
 MINIO_WEB_ROUTE='' MINIO_FILE_SERVER='' MINIO_BUCKET_PATTERN=''
@@ -204,7 +206,7 @@ while IFS= read -r file; do
 done < <(find "$bundle_dir" -type f)
 release_id="$(awk -F= '$1=="RELEASE_ID" {print $2}' "$bundle_dir/release.txt")"
 [[ "$release_id" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{7,40}$ ]] || fail '发布版本号无效。'
-required_files=(backend/app.jar frontend/index.html templates/ndi.service.template deploy.sh release.txt)
+required_files=(gewu/render.sh backend/app.jar frontend/index.html templates/ndi.service.template deploy.sh release.txt)
 if [[ "$DEPLOY_MODE" == https ]]; then
   required_files+=(templates/ndi.nginx.conf.template)
 elif [[ "$shared_http_port" == true ]]; then
@@ -249,15 +251,31 @@ if [[ "$DEPLOY_MODE" == http ]]; then
   done
 fi
 curl --noproxy '*' -fsS --connect-timeout 3 --max-time 10 "http://$MINIO_UPSTREAM/minio/health/ready" >/dev/null || fail '内网 MinIO 未就绪。'
-nginx -t || fail '现有 Nginx 配置无效，不能部署。'
+nginx -t >/dev/null 2>&1 || fail '现有 Nginx 配置无效，不能部署。'
 
 stage_dir="$(mktemp -d /var/tmp/ndi-deploy.XXXXXX)"
 touch "$stage_dir/.ndi-owned"
+[[ "$GEWU_ENABLED" == no || "$GEWU_ENABLED" == yes ]] || fail 'GEWU_ENABLED 仅支持 yes/no。'
+if [[ "$GEWU_ENABLED" == yes ]]; then
+  [[ "$GEWU_ROUTES_CONFIRMED" == yes ]] || fail '须先完成隔离整站验证并确认路径清单。'
+  for path in "$GEWU_TARGET_FILE" "$GEWU_ROUTES_FILE" "$GEWU_CA_FILE"; do
+    [[ "$path" =~ ^/[A-Za-z0-9._/-]+$ && "$path" != *..* ]] || fail '格物配置须使用安全的绝对文件路径。'
+  done
+  check_owned_config "$GEWU_TARGET_FILE"
+  check_owned_config "$GEWU_ROUTES_FILE"
+  [[ "$(stat -c %a "$GEWU_TARGET_FILE")" == 600 ]] || fail '格物链接文件须为 0600。'
+  nginx -V 2>&1 | grep -q -- --with-http_auth_request_module || fail 'Nginx 缺少 auth_request 模块。'
+  GEWU_RESERVED_PREFIX="/$(env_value NDI_MINIO_BUCKET)/"
+  export GEWU_COOKIE_NAMES GEWU_RESERVED_PREFIX
+  bash "$bundle_dir/gewu/render.sh" "$stage_dir/gewu" "$app_origin" "http://127.0.0.1:$APP_PORT" "$GEWU_TARGET_FILE" "$GEWU_ROUTES_FILE" "$GEWU_CA_FILE"
+  GEWU_HTTP_CONFIG="$(< "$stage_dir/gewu/http.conf")"
+  GEWU_SERVER_CONFIG="$(< "$stage_dir/gewu/server.conf")"
+fi
 render() {
   local content key
   content="$(< "$1")"
-  for key in MINIO_WEB_ROUTE MINIO_FILE_SERVER APP_HOST FILES_HOST APP_CERT APP_KEY FILES_CERT FILES_KEY JAVA_BIN APP_PORT MINIO_UPSTREAM PUBLIC_IP WEB_PORT FILES_PORT MINIO_BUCKET_PATTERN; do
-    content=${content//@@$key@@/${!key}}
+  for key in GEWU_HTTP_CONFIG GEWU_SERVER_CONFIG MINIO_WEB_ROUTE MINIO_FILE_SERVER APP_HOST FILES_HOST APP_CERT APP_KEY FILES_CERT FILES_KEY JAVA_BIN APP_PORT MINIO_UPSTREAM PUBLIC_IP WEB_PORT FILES_PORT MINIO_BUCKET_PATTERN; do
+    content=${content//@@$key@@/"${!key}"}
   done
   [[ "$content" != *'@@'* ]] || fail '存在未替换的模板变量。'
   printf '%s\n' "$content" > "$2"
@@ -274,7 +292,7 @@ if [[ "$DEPLOY_MODE" == http ]]; then
 fi
 render "$bundle_dir/templates/$nginx_template" "$stage_dir/ndi.conf"
 printf 'events {}\nhttp { include /etc/nginx/mime.types; include %s; }\n' "$stage_dir/ndi.conf" > "$stage_dir/preflight.conf"
-nginx -t -c "$stage_dir/preflight.conf" || fail '候选站点配置或证书无效。'
+nginx -t -c "$stage_dir/preflight.conf" > "$stage_dir/preflight-result" 2>&1 || fail '候选站点配置或证书无效。'
 systemd-analyze verify "$stage_dir/ndi.service" || fail '候选 systemd 配置无效。'
 if [[ "$mode" == --check ]]; then
   echo "检查通过：$release_id。未停止服务、未修改站点或版本指针。"
@@ -325,16 +343,15 @@ if [[ -f "$site_file" ]]; then
   cp -p "$site_file" "$stage_dir/previous-site.conf"
   site_existed=true
 fi
-install -m 0644 "$stage_dir/ndi.conf" "$site_file"
+install -m 0600 "$stage_dir/ndi.conf" "$site_file"
 restore_site() {
   if [[ "$site_existed" == true ]]; then
-    install -m 0644 "$stage_dir/previous-site.conf" "$site_file"
+    install -m 0600 "$stage_dir/previous-site.conf" "$site_file"
   else
     rm -- "$site_file"
   fi
 }
 if ! nginx -t > "$stage_dir/merged-check" 2>&1 || grep -qi 'conflicting server name' "$stage_dir/merged-check"; then
-  cat "$stage_dir/merged-check" >&2
   restore_site
   fail '合并现有站点后 Nginx 检查失败，已恢复站点文件，未停止 Java。'
 fi

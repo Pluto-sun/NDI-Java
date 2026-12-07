@@ -1,5 +1,6 @@
 # Managed by NDI deployment
 # 使用不含查询字符串的日志格式，避免记录对象预签名凭据。
+@@GEWU_HTTP_CONFIG@@
 log_format ndi_safe '$remote_addr - $host [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent';
 
 server {
@@ -12,6 +13,7 @@ server {
     access_log /var/log/nginx/ndi-access.log ndi_safe;
     error_log /var/log/nginx/ndi-error.log warn;
 
+@@GEWU_SERVER_CONFIG@@
     location ^~ /api/ {
         proxy_pass http://127.0.0.1:@@APP_PORT@@;
         proxy_http_version 1.1;

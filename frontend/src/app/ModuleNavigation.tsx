@@ -1,6 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { CockpitLink, revenueCockpitPath, schedulingCockpitPath } from './CockpitLink';
+import {
+  CockpitLink,
+  gewuCockpitPath,
+  revenueCockpitPath,
+  schedulingCockpitPath,
+} from './CockpitLink';
 import { NotificationNavLinks } from '../features/approvals/NotificationNavLinks';
 
 function MenuGroup({
@@ -56,6 +61,11 @@ export function ModuleNavigation({
           path={schedulingCockpitPath}
           windowName="ndi-scheduling-cockpit"
           label="排产驾驶舱"
+        />
+        <CockpitLink
+          path={gewuCockpitPath}
+          windowName="ndi-gewu-capability-cockpit"
+          label="格物能力指标驾驶舱"
         />
         <NavLink to="/workbench/capability">能力指标驾驶舱</NavLink>
       </MenuGroup>

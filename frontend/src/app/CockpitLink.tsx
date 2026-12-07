@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from 'react';
 
 export const schedulingCockpitPath = '/workbench/scheduling';
+export const gewuCockpitPath = '/external/gewu/';
 export const revenueCockpitPath = '/workbench/revenue';
 const windows = new Map<string, Window>();
 
@@ -52,8 +53,8 @@ export function CockpitLink({
       {blocked && (
         <div className="nav-popup-fallback" role="status">
           浏览器阻止了新标签页。
-          <a href={path} target={windowName}>
-            打开{label}
+          <a href={path} target={windowName} aria-label={`打开${label}`}>
+            打开驾驶舱
           </a>
         </div>
       )}

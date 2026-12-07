@@ -63,6 +63,8 @@ cp "$workspace/source/target/ndi-0.1.0-SNAPSHOT.jar" "$release_dir/backend/app.j
 cp -R "$workspace/source/frontend/dist/." "$release_dir/frontend/"
 cp "$repo_dir/deploy/deploy.sh" "$release_dir/deploy.sh"
 cp "$repo_dir/scripts/check-server-env.sh" "$release_dir/check-env.sh"
+mkdir -p "$release_dir/gewu"
+for file in render.sh isolated.sh inspect.sh routes.example README.md; do cp "$repo_dir/deploy/gewu/$file" "$release_dir/gewu/"; done
 cp -R "$repo_dir/deploy/templates" "$release_dir/templates"
 cp "$repo_dir/deploy/deploy.conf.example" "$repo_dir/deploy/application.env.example" "$repo_dir/deploy/minio-cors.xml.example" "$release_dir/"
 cp "$repo_dir/deploy/minio-app-policy.json.example" "$release_dir/"
