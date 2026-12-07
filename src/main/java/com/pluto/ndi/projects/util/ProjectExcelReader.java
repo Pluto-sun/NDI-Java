@@ -33,10 +33,10 @@ public class ProjectExcelReader {
     private static final String SHEET = "导入数据";
     private static final List<String> REQUIRED =
             List.of(
-                    "省分", "地市", "项目名称", "项目负责人",
+                    "省分", "项目名称", "项目负责人",
                     "客户需求", "项目阶段", "项目总金额（万）");
     private static final List<String> OPTIONAL =
-            List.of("客户名称", "客户所属行业", "协作省份", "签约主体", "拟招标月份", "应用场景", "备注", "合同编号", "签约金额（万）");
+            List.of("地市", "客户名称", "客户所属行业", "协作省份", "签约主体", "拟招标月份", "应用场景", "备注", "合同编号", "签约金额（万）");
     private static final Map<String, String> FIELD_ALIASES =
             Map.of("项目建设内容", "客户需求", "拟招标日期", "拟招标月份",
                     "项目进展", "首条项目进展", "是否数科总投总签", "签约主体",
@@ -56,6 +56,7 @@ public class ProjectExcelReader {
         fields.addAll(List.of("首条项目进展", "下一步动作"));
         fields.addAll(ProjectImportAmounts.fields());
         fields.addAll(OPTIONAL);
+        fields.remove("地市"); fields.add(1,"地市");
         return List.copyOf(fields);
     }
 
@@ -151,7 +152,9 @@ public class ProjectExcelReader {
             boolean signingFlag = false;
             for (var required : mappableHeaders()) {
                 var source =
-                        fieldMapping.getOrDefault(required, defaultSource(required, sourceHeaders));
+                        required.equals("地市") && !fieldMapping.isEmpty()
+                                ? fieldMapping.getOrDefault(required, "")
+                                : fieldMapping.getOrDefault(required, defaultSource(required, sourceHeaders));
                 if (fieldMapping.containsKey(required) && !source.isBlank()
                         && !sourceHeaders.containsKey(source)) {
                     throw new IllegalArgumentException("映射来源列不存在：" + source);

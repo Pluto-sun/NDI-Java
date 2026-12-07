@@ -404,7 +404,7 @@ class RevenueIT {
     void networkImportAndCategorySummaryEnforceTheSameRules() throws Exception {
         var network = source();
         network.put("三化分类", "网络化");
-        assertThatThrownBy(() -> service.create(admin, network)).hasMessageContaining("仅允许系统管理员通过 Excel");
+        assertThatThrownBy(() -> service.create(admin, network)).hasMessageContaining("仅允许系统管理员或集团通过 Excel");
         assertThatThrownBy(() -> service.validateImport(admin, network)).hasMessageContaining("非零");
         var imported = new LinkedHashMap<>(network);
         imported.put("认定金额", "33");
@@ -424,7 +424,7 @@ class RevenueIT {
         intelligentWithoutName.put(RevenueImport.PROJECT, "  ");
         var incomplete = new LinkedHashMap<>(intelligent);
         incomplete.remove(RevenueImport.PROVINCE);
-        assertThat(service.validateImport(admin, incomplete).recognition()).isNull();
+        assertThatThrownBy(() -> service.validateImport(admin, incomplete)).hasMessageContaining("对应省分（集成）必填");
         intelligent.put(RevenueImport.AMOUNT, "0");
         assertThat(service.validateImport(admin, intelligent).recognition()).isNull();
         var mapping = new LinkedHashMap<String, String>();
@@ -434,11 +434,11 @@ class RevenueIT {
         var groupFile = imports.upload(group, "混合.xlsx", recognitionWorkbook(imported, digital, digitalWithoutName, intelligentWithoutName), null, null);
         var groupMapping = imports.save(group, groupFile.id(), groupFile.version(), 2, config, null);
         var groupPreview = imports.save(group, groupFile.id(), groupMapping.version(), 3, config, null);
-        assertThat(groupPreview.batch().rows().getFirst().errorsJson()).contains("仅允许系统管理员导入");
-        assertThat(groupPreview.batch().validRows()).isEqualTo(1);
+        assertThat(groupPreview.batch().rows().getFirst().status()).isEqualTo("READY");
+        assertThat(groupPreview.batch().validRows()).isEqualTo(2);
         assertThat(groupPreview.batch().rows().get(2).errorsJson()).contains("通报项目名称必填");
         assertThat(groupPreview.batch().rows().get(3).errorsJson()).contains("通报项目名称必填");
-        assertThatThrownBy(() -> imports.confirm(group, groupPreview.batch().batchId(), List.of(2)))
+        assertThatThrownBy(() -> imports.confirm(group, groupPreview.batch().batchId(), List.of(4)))
                 .isInstanceOf(BusinessException.class);
         var groupDone = imports.confirm(group, groupPreview.batch().batchId(), List.of(3));
         var digitalEntry = service.detail(group, groupDone.rows().stream().filter(row -> row.recordId() != null).findFirst().orElseThrow().recordId());
@@ -465,7 +465,7 @@ class RevenueIT {
         imported.put("合同编号", "--");
         var duplicate = service.validateImport(admin, imported).source();
         assertThat(duplicate.contractNo()).isEmpty();
-        assertThat(service.duplicate(duplicate)).isFalse();
+        assertThat(service.duplicate(duplicate)).isTrue();
         assertThat(service.detail(reviewer, entry.id()).canRecognize()).isFalse();
         assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), entry.version(), value("1"), group))
                 .isInstanceOf(BusinessException.class);
@@ -498,6 +498,7 @@ class RevenueIT {
         credit.put(RevenueImport.AMOUNT, "50.005");
         credit.put(RevenueImport.PROJECT, "正向验收");
         credit.put(RevenueImport.PROVINCE, provinceName);
+        credit.put(RevenueImport.STATUS,"实施中");
 
         var mixedOffset = new LinkedHashMap<>(offset);
         mixedOffset.put("费用账期", "2097-01");
@@ -524,8 +525,8 @@ class RevenueIT {
         var task = imports.upload(admin, "冲减.xlsx", bytes, null, null);
         var mapped = imports.save(admin, task.id(), task.version(), 2, config, null);
         var preview = imports.save(admin, task.id(), mapped.version(), 3, config, null);
-        assertThat(preview.batch().validRows()).isEqualTo(2);
-        assertThat(preview.batch().rows().get(1).errorsJson()).contains("地市/组织名称必填");
+        assertThat(preview.batch().validRows()).isEqualTo(3);
+        assertThat(preview.batch().rows().get(1).status()).isEqualTo("READY");
         assertThat(preview.batch().rows().get(3).errorsJson()).contains("非零");
 
         unmappedConfig.put("地市/组织名称", "地市/组织名称");
@@ -588,6 +589,8 @@ class RevenueIT {
         assertThat(e.source().get("业务号码/项目编号")).isEqualTo("000042");
         assertThatThrownBy(() -> service.create(ds, s)).isInstanceOf(BusinessException.class);
         s.put("月账期", "202611");
+        assertThatThrownBy(() -> service.create(ds, s)).isInstanceOf(BusinessException.class);
+        s.put("产品编码", "另一个产品");
         var otherAccountMonth = service.create(ds, s);
         assertThat(otherAccountMonth.id()).isNotEqualTo(e.id());
         var otherFeeMonth = source();
@@ -600,7 +603,7 @@ class RevenueIT {
         assertThat(listed.totalElements()).isEqualTo(2);
         assertThat(listed.totalPages()).isEqualTo(2);
         assertThat(listed.summary().total()).isEqualTo(2);
-        for (var actor : List.of(reviewer, reporter, cityReporter))
+        for (var actor : List.of(reporter, cityReporter))
             assertThatThrownBy(() -> service.create(actor, source()))
                     .isInstanceOf(BusinessException.class);
         var bad = source();
@@ -934,7 +937,7 @@ class RevenueIT {
         assertThat(recognized.recognition().amount()).isEqualByComparingTo("0.01");
         var missing = source();
         missing.put(RevenueFields.SOURCE_AMOUNT, "--");
-        assertThatThrownBy(() -> service.create(admin, missing)).hasMessageContaining("必填");
+        assertThat(service.create(admin, missing).sourceAmount()).isNull();
         var injected = source();
         injected.put("认定金额", "50");
         assertThatThrownBy(() -> service.create(admin, injected)).hasMessageContaining("来源字段");
@@ -1017,6 +1020,7 @@ class RevenueIT {
             values.put("三化分类", "网络化");
             values.put(RevenueImport.AMOUNT, "20");
             values.put(RevenueImport.PROJECT, "通报项目");
+            values.put(RevenueImport.STATUS,"实施中");
             values.put(RevenueImport.PROVINCE, "内蒙古");
             var record = service.importEntry(admin, values);
             assertThat(record.source()).containsEntry("省份名称", names.get(2))
@@ -1024,7 +1028,7 @@ class RevenueIT {
             assertThat(record.recognition().integratedProvinceId()).isEqualTo(
                     jdbc.queryForObject("SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code='150000'",
                             (rs, row) -> UUID.fromString(rs.getString(1))));
-            assertThat(record.recognition().projectStatus()).isEmpty();
+            assertThat(record.recognition().projectStatus()).isEqualTo("实施中");
         }
         var organization = source();
         organization.put("省份名称", "广东");
@@ -1087,10 +1091,10 @@ class RevenueIT {
         var s = source();
         var bad = new LinkedHashMap<>(s);
         bad.put("条款编号", "");
-        bad.put("条款金额", "");
+        bad.put("条款金额", "非法金额");
         var bytes = workbook(List.of(s, s, bad), true);
-        assertThatThrownBy(() -> imports.upload(reviewer, "来源.xlsx", bytes, null, null))
-                .isInstanceOf(BusinessException.class);
+        var interfaceTask = imports.upload(reviewer, "来源.xlsx", bytes, null, null);
+        imports.discard(reviewer,interfaceTask.id(),interfaceTask.version());
         var task = imports.upload(admin, "来源.xlsx", bytes, null, null);
         assertThatThrownBy(() -> imports.save(admin, task.id(), 0, 3, task.configuration(), null))
                 .isInstanceOf(BusinessException.class);
@@ -1099,7 +1103,7 @@ class RevenueIT {
         var full = new Configuration("来源数据", 1, mapping);
         var second = imports.save(admin, task.id(), 0, 2, full, null);
         var missing = new LinkedHashMap<>(mapping);
-        missing.put("条款金额", "");
+        missing.put("产品名称", "");
         assertThatThrownBy(
                         () ->
                                 imports.save(
@@ -1109,7 +1113,7 @@ class RevenueIT {
                                         3,
                                         new Configuration("来源数据", 1, missing),
                                         null))
-                .hasMessageContaining("条款金额");
+                .hasMessageContaining("产品名称");
         var preview = imports.save(admin, task.id(), second.version(), 3, full, null);
         assertThat(preview.batch().validRows()).isEqualTo(1);
         assertThat(preview.batch().failedRows()).isEqualTo(2);
@@ -1163,26 +1167,76 @@ class RevenueIT {
                     .isEqualTo("条款编号");
         }
     }
-    @Test void networkDuplicateImportsBypassFileAndDatabaseKeysOnlyForNetwork() throws Exception {
-        var network=source();network.put("三化分类","网络化");network.put(RevenueImport.AMOUNT,"20");network.put(RevenueImport.PROVINCE,province.toString());
-        service.importEntry(admin,network);
-        assertThat(service.duplicate(service.validateImport(admin,network).source())).isFalse();
-        var digital=new LinkedHashMap<>(network);digital.put("三化分类","数字化");digital.remove(RevenueImport.AMOUNT);digital.remove(RevenueImport.PROVINCE);
-        service.importEntry(admin,digital);
-        var smart=new LinkedHashMap<>(digital);smart.put("三化分类","智能化");
-        assertThatThrownBy(()->service.importEntry(admin,smart)).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(()->service.importEntry(group,network)).isInstanceOf(BusinessException.class);
-        var bytes=recognitionWorkbook(network,network,digital,smart);
-        var task=imports.upload(admin,"分类判重.xlsx",bytes,null,null);var mapping=new LinkedHashMap<String,String>();RevenueImport.fields().forEach(field->mapping.put(field,field));var config=new Configuration("来源数据",1,mapping);
-        task=imports.save(admin,task.id(),task.version(),2,config,null);task=imports.save(admin,task.id(),task.version(),3,config,null);
-        assertThat(task.batch().validRows()).isEqualTo(2);assertThat(task.batch().failedRows()).isEqualTo(2);
-        assertThat(imports.revise(admin,task.batch().batchId(),2,0,Map.of("项目名称","修正后同键网络化")).validRows()).isEqualTo(2);
-        // 预检后再产生相同网络化记录，确认导入仍须全部放行。
-        service.importEntry(admin,network);
-        var done=imports.confirm(admin,task.batch().batchId(),List.of(2,3));assertThat(done.importedRows()).isEqualTo(2);
-        assertThat(done.rows().subList(0,2)).allMatch(row->service.detail(admin,row.recordId()).recognition()!=null);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM revenue_entry WHERE contract_no=? AND JSON_UNQUOTE(JSON_EXTRACT(source_fields,'$.\"三化分类\"'))='网络化'",Long.class,network.get("合同编号"))).isEqualTo(4);
-        var invalid=new LinkedHashMap<>(network);invalid.put("费用账期","");assertThatThrownBy(()->service.importEntry(admin,invalid)).isInstanceOf(BusinessException.class);
+    @Test
+    void networkSharesSixFieldUniquenessAndGroupImportAuthorization() throws Exception {
+        var network=source(); network.put("三化分类","网络化"); network.put(RevenueImport.AMOUNT,"20"); network.put(RevenueImport.PROVINCE,province.toString());
+        var first=service.importEntry(group,network);
+        assertThat(first.recognition().amount()).isEqualByComparingTo("20");
+        assertThat(service.duplicate(service.validateImport(admin,network).source())).isTrue();
+        assertThatThrownBy(()->service.importEntry(admin,network)).isInstanceOf(BusinessException.class);
+        var digital=new LinkedHashMap<>(network); digital.put("三化分类","数字化"); digital.remove(RevenueImport.AMOUNT); digital.remove(RevenueImport.PROVINCE);
+        assertThatThrownBy(()->service.importEntry(admin,digital)).isInstanceOf(BusinessException.class);
+        var bytes=recognitionWorkbook(network,network);
+        var task=imports.upload(group,"六字段重复.xlsx",bytes,null,null);
+        var mapping=new LinkedHashMap<String,String>(); RevenueImport.fields().forEach(field->mapping.put(field,field));
+        var config=new Configuration("来源数据",1,mapping);
+        task=imports.save(group,task.id(),task.version(),2,config,null); task=imports.save(group,task.id(),task.version(),3,config,null);
+        assertThat(task.batch().failedRows()).isEqualTo(2);
+        assertThat(task.batch().rows().get(1).errorsJson()).contains("文件内前序记录重复").contains("系统内已存在");
+        assertThatThrownBy(()->service.importEntry(reviewer,network,group)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void minimalSourceAndSixFieldIdentityIgnoreAccountMonthButNotFeeMonth() {
+        var values = new LinkedHashMap<String,String>();
+        values.put("费用账期","208812"); values.put("省份名称",provinceName);
+        values.put("产品名称","最小来源"); values.put("三化分类","数字化");
+        values.put("合同编号","minimal-"+UUID.randomUUID());
+        var entry=service.create(admin,values,null,null);
+        assertThat(entry.month()).isNull(); assertThat(entry.clauseAmount()).isNull();
+        assertThat(entry.sourceAmount()).isNull(); assertThat(entry.recognition()).isNull();
+        var duplicate=new LinkedHashMap<>(values); duplicate.put("月账期","2089-01");
+        assertThatThrownBy(()->service.create(admin,duplicate,null,null)).isInstanceOf(BusinessException.class);
+        duplicate.put("费用账期","2089-01");
+        assertThat(service.create(admin,duplicate,null,null).feeMonth()).isEqualTo("2089-01");
+        var invalid=new LinkedHashMap<>(values); invalid.put("条款金额","坏金额"); invalid.put("月账期","12月");
+        invalid.put("产品名称",""); invalid.put("三化分类","非法");
+        assertThatThrownBy(()->service.validateImport(admin,invalid)).hasMessageContaining("条款金额").hasMessageContaining("月账期").hasMessageContaining("产品名称").hasMessageContaining("三化分类");
+    }
+
+    @Test
+    void interfaceCreatesPendingImportedNegativeRecognitionWithDesignatedGroupApproval() {
+        var values=source(); values.remove("月账期"); values.remove("地市/组织名称");
+        values.remove("条款金额"); values.remove(RevenueFields.SOURCE_AMOUNT);
+        values.put(RevenueImport.AMOUNT,"-12.345"); values.put(RevenueImport.PROJECT,"负向调整");
+        values.put(RevenueImport.STATUS,"实施中"); values.put(RevenueImport.PROVINCE,provinceName);
+        assertThat(service.reference(reviewer).canCreate()).isTrue();
+        assertThatThrownBy(()->service.importEntry(otherReviewer,values,group)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(()->service.importEntry(reviewer,values,null)).hasMessageContaining("集团审核人");
+        var pending=service.importEntry(reviewer,values,group);
+        assertThat(pending.recognition()).isNull(); assertThat(pending.state()).isEqualTo("PENDING");
+        var request=service.requests(reviewer,pending.id()).getFirst();
+        assertThat(request.proposed().amount()).isEqualByComparingTo("-12.35");
+        var effective=service.decide(group,request.id(),pending.version(),request.version(),"APPROVED","");
+        assertThat(effective.recognition().amount()).isEqualByComparingTo("-12.35");
+        assertThat(service.history(group,pending.id())).hasSize(1);
+        assertThatThrownBy(()->service.recognize(reviewer,effective.id(),effective.version(),request.proposed(),group)).hasMessageContaining("大于零");
+    }
+
+    @Test
+    void directRolesCanCreateRecognizedDigitalAndGroupCanImportNetwork() {
+        for(var actor:List.of(admin,group)) {
+            var recognition=new Recognition(new BigDecimal("30"),"通报名称","实施中",province);
+            var entry=service.create(actor,source(),recognition,null);
+            assertThat(entry.recognition().amount()).isEqualByComparingTo("30");
+            assertThat(service.requests(actor,entry.id())).isEmpty();
+            var network=source(); network.put("三化分类","网络化"); network.remove("合同编号"); network.remove("地市/组织名称");
+            network.put("产品编码",UUID.randomUUID().toString());
+            network.put(RevenueImport.AMOUNT,"-0.005"); network.put(RevenueImport.PROVINCE,provinceName);
+            assertThat(service.importEntry(actor,network).recognition().amount()).isEqualByComparingTo("-0.01");
+            assertThatThrownBy(()->service.create(actor,network)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(()->service.importEntry(reviewer,network,group)).isInstanceOf(BusinessException.class);
+        }
     }
 
 }

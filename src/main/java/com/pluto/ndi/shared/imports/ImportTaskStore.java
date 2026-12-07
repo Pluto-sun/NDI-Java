@@ -14,7 +14,7 @@ public class ImportTaskStore {
     private final String module;
 
     public ImportTaskStore(NamedParameterJdbcTemplate jdbc, ObjectMapper json, String module) {
-        if (!Set.of("production", "revenue", "capability", "snapshot", "wangwu", "agents_live", "agents_development", "agent_review").contains(module))
+        if (!Set.of("production", "revenue", "capability", "snapshot", "wangwu", "agents_live", "agents_development", "agent_review", "gewu_device").contains(module))
             throw new IllegalArgumentException("导入模块无效");
         this.module = module;
         this.jdbc = jdbc;

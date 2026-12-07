@@ -815,7 +815,7 @@ class ProjectImportIT {
                         mappedFile,
                         "外部台账",
                         2,
-                        Map.of("省分", "省份", "项目名称", "商机名称"));
+                        Map.of("省分", "省份", "地市", "地市", "项目名称", "商机名称"));
         assertThat(mappedPreview.validRows()).isEqualTo(1);
         assertThat(mappedPreview.rows().getFirst().rowNumber()).isEqualTo(3);
         assertThat(

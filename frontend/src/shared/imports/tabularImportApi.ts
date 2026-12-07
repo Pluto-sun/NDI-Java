@@ -3,7 +3,10 @@ import { jsonBody, requestAt, requestBlobAt } from '../api/http';
 import type { ImportWizardApi } from './context';
 import type { ImportTask, ImportBatch } from './types';
 
-export function tabularImportApi(root: string): ImportWizardApi {
+export function tabularImportApi(
+  root: string,
+  confirmation: () => Record<string, unknown> = () => ({}),
+): ImportWizardApi {
   const request = <T>(path: string, init?: RequestInit) => requestAt<T>(root, path, init);
   return {
     importTask: () => request<ImportTask | null>('/imports/task'),
@@ -45,7 +48,7 @@ export function tabularImportApi(root: string): ImportWizardApi {
       request<ImportBatch>(`/imports/${id}/confirm`, {
         method: 'POST',
         signal,
-        ...jsonBody({ selectedRowNumbers }),
+        ...jsonBody({ selectedRowNumbers, ...confirmation() }),
       }),
     importTemplate: () => requestBlobAt(root, '/imports/template'),
     originalFailedImportRows: (id) => requestBlobAt(root, `/imports/${id}/failed-rows/original`),

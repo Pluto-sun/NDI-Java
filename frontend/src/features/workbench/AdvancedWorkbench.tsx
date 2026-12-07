@@ -178,7 +178,7 @@ export function AdvancedWorkbench({ reference }: { reference: ReferenceData }) {
             <h2>地市分布</h2>
             <MetricBars
               items={breakdown.cities.map((item) => ({
-                key: item.cityId,
+                key: item.cityId ?? 'province-only',
                 label: item.cityName,
                 count: item.projectCount,
                 expectedAmount: item.expectedAmount,
@@ -332,7 +332,7 @@ export function AdvancedWorkbench({ reference }: { reference: ReferenceData }) {
                     <h3>当月地市分布</h3>
                     <MetricBars
                       items={history.cities.map((item) => ({
-                        key: item.cityId,
+                        key: item.cityId ?? 'province-only',
                         label: item.cityName,
                         count: item.projectCount,
                         expectedAmount: item.expectedAmount,

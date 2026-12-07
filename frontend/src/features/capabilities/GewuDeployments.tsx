@@ -1,3 +1,4 @@
+import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { GewuDeviceDetails } from './GewuDeviceDetails';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
@@ -11,7 +12,7 @@ import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { jsonBody, requestAt, type Page } from '../../shared/api/http';
+import { jsonBody, requestAt, requestBlobAt, type Page } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
@@ -117,6 +118,8 @@ function LocationFields({
 }
 
 export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; accountId: string }) {
+  const [exporting, setExporting] = useState(false),
+    [exportError, setExportError] = useState('');
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const draft = useLedgerFilterDraft(query);
@@ -166,6 +169,26 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
           <p>查看各地部署版本、设备接入情况和工具包状态。</p>
         </div>
         <div className="gewu-actions">
+          <button
+            className="secondary-button"
+            disabled={exporting}
+            onClick={async () => {
+              setExporting(true);
+              setExportError('');
+              try {
+                downloadWorkbook(
+                  await requestBlobAt(root, '/export?' + params.toString()),
+                  '已部署格物项目清单.xlsx',
+                );
+              } catch (e) {
+                setExportError(e instanceof Error ? e.message : '导出失败');
+              } finally {
+                setExporting(false);
+              }
+            }}
+          >
+            导出当前筛选
+          </button>
           <Link className="secondary-button" to="/capability/gewu/import">
             Excel 导入
           </Link>
@@ -174,6 +197,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
           </button>
         </div>
       </div>
+      {exportError && <Feedback tone="error">{exportError}</Feedback>}
       {reference.error && <Feedback tone="error">{reference.error}</Feedback>}
       {listing.error && <Feedback tone="error">{listing.error}</Feedback>}
       {ref && (

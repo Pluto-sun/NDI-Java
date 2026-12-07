@@ -1,0 +1,82 @@
+package com.pluto.ndi.capabilities.device.controller;
+
+import com.pluto.ndi.capabilities.device.service.*;
+import com.pluto.ndi.shared.imports.ImportControllerBase;
+import com.pluto.ndi.shared.security.ActorPrincipal;
+import com.pluto.ndi.shared.web.*;
+import java.util.*;
+import org.springframework.http.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/capability/gewu-devices")
+public class GewuDeviceLedgerController extends ImportControllerBase {
+  private final GewuDeviceLedgerService ledger;
+  private final ApiResponseFactory responses;
+
+  public GewuDeviceLedgerController(
+      GewuDeviceLedgerService ledger,
+      GewuDeviceImportService imports,
+      ApiResponseFactory responses) {
+    super(imports, responses);
+    this.ledger = ledger;
+    this.responses = responses;
+  }
+
+  protected UUID actor(Authentication auth) {
+    return ((ActorPrincipal) auth.getPrincipal()).userId();
+  }
+
+  protected byte[] templateBytes(UUID actor) throws java.io.IOException {
+    return ledger.template(actor);
+  }
+
+  @GetMapping
+  public ApiResponse<?> list(
+      Authentication a,
+      @RequestParam(required = false) String from,
+      @RequestParam(required = false) String to,
+      @RequestParam(required = false) UUID provinceId,
+      @RequestParam(defaultValue = "") String project,
+      @RequestParam(defaultValue = "") String customer,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "20") int size) {
+    return responses.success(
+        ledger.list(
+            actor(a),
+            new GewuDeviceLedgerService.Filter(
+                from, to, provinceId, project, customer, page, size)));
+  }
+
+  @GetMapping("/reference-data")
+  public ApiResponse<?> reference(Authentication a) {
+    return responses.success(ledger.reference(actor(a)));
+  }
+
+  @GetMapping("/{id}")
+  public ApiResponse<?> detail(Authentication a, @PathVariable UUID id) {
+    return responses.success(ledger.view(actor(a), id));
+  }
+
+  @GetMapping("/export")
+  public ResponseEntity<byte[]> export(
+      Authentication a,
+      @RequestParam(required = false) String from,
+      @RequestParam(required = false) String to,
+      @RequestParam(required = false) UUID provinceId,
+      @RequestParam(defaultValue = "") String project,
+      @RequestParam(defaultValue = "") String customer)
+      throws java.io.IOException {
+    return ResponseEntity.ok()
+        .contentType(
+            MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=gewu-devices.xlsx")
+        .body(
+            ledger.export(
+                actor(a),
+                new GewuDeviceLedgerService.Filter(
+                    from, to, provinceId, project, customer, 0, 100)));
+  }
+}

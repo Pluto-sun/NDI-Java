@@ -1,0 +1,2 @@
+CREATE TABLE gewu_device_import_lock LIKE revenue_import_lock;
+CREATE TABLE gewu_device_import_task LIKE revenue_import_task;

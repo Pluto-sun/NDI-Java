@@ -57,6 +57,15 @@ public abstract class TabularImportEngine<C> {
         return create(actor, cells);
     }
 
+    /** 仅恢复已完整解析的唯一键，不补造失败的业务值。 */
+    protected C duplicateCandidate(UUID actor, Map<String, String> cells) { return null; }
+
+    protected List<String> independentErrors(UUID actor, Map<String, String> cells) {
+        return rules().stream().filter(rule -> "REQUIRED".equals(rule.requirement())
+                && Objects.toString(cells.get(rule.name()), "").isBlank())
+                .map(rule -> rule.name() + "必填").toList();
+    }
+
     protected abstract Object duplicateKey(C value);
 
     protected boolean duplicate(C value) {
@@ -296,7 +305,15 @@ public abstract class TabularImportEngine<C> {
         return nextBatch;
     }
 
+    protected UUID createValidated(UUID actor, Map<String, String> cells, C command, UUID approver) {
+        return createValidated(actor, cells, command);
+    }
+
     public Batch confirm(UUID actor, UUID batch, List<Integer> selection) {
+        return confirm(actor, batch, selection, null);
+    }
+
+    public Batch confirm(UUID actor, UUID batch, List<Integer> selection, UUID approver) {
         authorize(actor);
         tasks.lock(actor);
         var stored = batchTask(actor, batch);
@@ -304,6 +321,7 @@ public abstract class TabularImportEngine<C> {
         if (old.step() != 3
                 || selection == null
                 || selection.isEmpty()
+                || selection.size() > com.pluto.ndi.shared.excel.ExcelImportLimits.MAX_ROWS
                 || new HashSet<>(selection).size() != selection.size())
             throw invalid("请至少选择一条通过预检的记录");
         // 确认时重查范围和库内重复；所有选中行在同一事务完成，避免一项任务产生可续导的半成品。
@@ -319,7 +337,7 @@ public abstract class TabularImportEngine<C> {
         var result = new ArrayList<Row>();
         for (var row : fresh.rows()) {
             if (selectedRows.contains(row.rowNumber())) {
-                var recordId = createValidated(actor, cells(row), checked.commands().get(row.rowNumber()));
+                var recordId = createValidated(actor, cells(row), checked.commands().get(row.rowNumber()), approver);
                 result.add(
                         new Row(
                                 row.rowNumber(),
@@ -389,15 +407,22 @@ public abstract class TabularImportEngine<C> {
         var commands = new HashMap<Integer, C>();
         var validationErrors = new HashMap<Integer, List<String>>();
         for (var row : source) {
-            var errors = new ArrayList<String>();
+            var errors = new ArrayList<String>(independentErrors(actor, cells(row)));
             try {
                 var command = validator.apply(cells(row));
                 var key = duplicateKey(command);
                 if (key != null && !seen.add(key)) errors.add("与文件内前序记录重复：业务唯一键相同");
                 commands.put(row.rowNumber(), command);
             } catch (BusinessException | IllegalArgumentException e) {
-                errors.add(e.getMessage());
+                errors.addAll(Arrays.asList(e.getMessage().split("；")));
+                var candidate = duplicateCandidate(actor, cells(row));
+                if (candidate != null) {
+                    var key = duplicateKey(candidate);
+                    if (key != null && !seen.add(key)) errors.add("与文件内前序记录重复：业务唯一键相同");
+                    commands.put(row.rowNumber(), candidate);
+                }
             }
+            errors = new ArrayList<>(new LinkedHashSet<>(errors));
             validationErrors.put(row.rowNumber(), errors);
         }
         var duplicates = existingDuplicates(List.copyOf(commands.values()));

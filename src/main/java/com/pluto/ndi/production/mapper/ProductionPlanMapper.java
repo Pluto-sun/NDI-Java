@@ -62,7 +62,7 @@ public class ProductionPlanMapper {
             """
 SELECT BIN_TO_UUID(p.id) id,p.*,BIN_TO_UUID(p.province_id) province,BIN_TO_UUID(p.city_id) city,
   v.province_name province_name,c.city_name city_name FROM production_plan p
-  JOIN organization_province v ON v.id=p.province_id JOIN organization_city c ON c.id=p.city_id
+  JOIN organization_province v ON v.id=p.province_id LEFT JOIN organization_city c ON c.id=p.city_id
 """;
 
     private static final String PRODUCT_TOTALS = """
@@ -226,11 +226,11 @@ SELECT BIN_TO_UUID(p.id) id,p.*,BIN_TO_UUID(p.province_id) province,BIN_TO_UUID(
         return jdbc.queryForObject(
                         """
 SELECT COUNT(*) FROM production_plan WHERE deleted_at IS NULL AND plan_month=:month AND province_id=UUID_TO_BIN(:province)
- AND city_id=UUID_TO_BIN(:city) AND normalized_project=:project AND normalized_customer=:customer AND id<>UUID_TO_BIN(:id)
+ AND city_id <=> UUID_TO_BIN(:city) AND normalized_project=:project AND normalized_customer=:customer AND id<>UUID_TO_BIN(:id)
 """,
                         new MapSqlParameterSource("month", c.planMonth() + "-01")
                                 .addValue("province", c.provinceId().toString())
-                                .addValue("city", c.cityId().toString())
+                                .addValue("city", c.cityId() == null ? null : c.cityId().toString())
                                 .addValue("project", ProductionRules.normalize(c.projectName()))
                                 .addValue("customer", ProductionRules.normalize(c.customerName()))
                                 .addValue("id", except.toString()),
@@ -242,8 +242,8 @@ SELECT COUNT(*) FROM production_plan WHERE deleted_at IS NULL AND plan_month=:mo
         var result = new HashSet<ProductionPlan.Command>();
         for (int start = 0; start < commands.size(); start += 500) {
             var block = commands.subList(start, Math.min(start + 500, commands.size()));
-            var keys = block.stream().map(c -> List.of(c.planMonth() + "-01",
-                    c.provinceId().toString(), c.cityId().toString(),
+            var keys = block.stream().map(c -> Arrays.asList(c.planMonth() + "-01",
+                    c.provinceId().toString(), c.cityId() == null ? null : c.cityId().toString(),
                     ProductionRules.normalize(c.projectName()), ProductionRules.normalize(c.customerName()))).toList();
             String encoded;
             try {
@@ -258,7 +258,7 @@ SELECT COUNT(*) FROM production_plan WHERE deleted_at IS NULL AND plan_month=:mo
                         project_name VARCHAR(300) PATH '$[3]', customer_name VARCHAR(300) PATH '$[4]'
                     )) k
                     JOIN production_plan p ON p.active_slot=1 AND p.plan_month=k.plan_month
-                        AND p.province_id=UUID_TO_BIN(k.province) AND p.city_id=UUID_TO_BIN(k.city)
+                        AND p.province_id=UUID_TO_BIN(k.province) AND p.city_id <=> UUID_TO_BIN(k.city)
                         AND p.normalized_project=CONVERT(k.project_name USING utf8mb4) COLLATE utf8mb4_bin
                         AND p.normalized_customer=CONVERT(k.customer_name USING utf8mb4) COLLATE utf8mb4_bin
                     """, Map.of("keys", encoded), Integer.class);
@@ -274,7 +274,7 @@ SELECT COUNT(*) FROM production_plan WHERE deleted_at IS NULL AND plan_month=:mo
                         .addValue("reviewer", c.reviewerName())
                         .addValue("month", c.planMonth() + "-01")
                         .addValue("province", c.provinceId().toString())
-                        .addValue("city", c.cityId().toString())
+                        .addValue("city", c.cityId() == null ? null : c.cityId().toString())
                         .addValue("project", c.projectName())
                         .addValue("customer", c.customerName())
                         .addValue("np", ProductionRules.normalize(c.projectName()))
@@ -334,7 +334,7 @@ UPDATE production_plan SET version_no=version_no+1,reviewer_name=:reviewer,plan_
                 rs.getString("reviewer_name"),
                 rs.getDate("plan_month").toLocalDate().toString().substring(0, 7),
                 UUID.fromString(rs.getString("province")),
-                UUID.fromString(rs.getString("city")),
+                rs.getString("city") == null ? null : UUID.fromString(rs.getString("city")),
                 rs.getString("province_name"),
                 rs.getString("city_name"),
                 rs.getString("project_name"),

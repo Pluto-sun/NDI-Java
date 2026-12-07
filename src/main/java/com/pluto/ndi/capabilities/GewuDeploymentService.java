@@ -66,7 +66,7 @@ public class GewuDeploymentService {
             """
             SELECT BIN_TO_UUID(d.id) id, BIN_TO_UUID(d.province_id) province,
                 BIN_TO_UUID(d.city_id) city, d.version_no, d.details,
-                p.province_name, c.city_name
+                p.province_name, c.city_name, d.updated_at
             FROM capability_gewu_deployment d
             JOIN organization_province p ON p.id=d.province_id
             JOIN organization_city c ON c.id=d.city_id
@@ -265,31 +265,44 @@ public class GewuDeploymentService {
         return new Listing(items, count, (int) ((count + size - 1) / size), page, size);
     }
 
+    @Transactional(readOnly = true)
+    public byte[] export(UUID actor, List<UUID> provinces, List<UUID> cities, String search, String version, List<String> connected) throws java.io.IOException {
+        var rows = new ArrayList<Map<String,String>>();
+        for (int page=0;;page++) {
+            var result = list(actor,provinces,cities,search,version,connected,page,100);
+            result.items().forEach(item -> rows.add(item.fields()));
+            if (page+1>=result.totalPages()) break;
+        }
+        var fields = new ArrayList<>(FIELDS); fields.add("更新时间");
+        audit.record(actor,"GEWU_DEPLOYMENT",null,"EXPORTED",Map.of("count",rows.size()));
+        return com.pluto.ndi.shared.excel.TabularWorkbook.write(fields,rows);
+    }
+
     // 省市匹配失败由导入流程记录为行错误，预检事务仍须保存结果。
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     Input fromExcel(Map<String, String> fields) {
         var location =
                 organizations
                         .findEnabledLocationByNames(fields.get("省份"), fields.get("地市"))
-                        .orElseThrow(() -> invalid("省份和地市须匹配启用的组织"));
-        return new Input(location.provinceId(), location.cityId(), fields);
+                        .orElse(null);
+        return new Input(location == null ? null : location.provinceId(), location == null ? null : location.cityId(), fields);
     }
 
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public Input validate(UUID actor, Input input) {
-        if (input == null
-                || input.provinceId() == null
-                || input.cityId() == null
-                || input.fields() == null) throw invalid("请选择省份和地市并填写部署信息");
-        requireScope(actor, input.provinceId(), input.cityId());
-        if (organizations.findEnabledLocation(input.provinceId(), input.cityId()).isEmpty())
-            throw invalid("省份和地市须匹配启用的组织");
+        if (input == null || input.fields() == null) throw invalid("请填写部署信息");
+        var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
+        if (input.provinceId() == null || input.cityId() == null) errors.add("省份和地市", "须匹配启用的组织");
+        else {
+            errors.get("省份/地市权限", () -> { requireScope(actor, input.provinceId(), input.cityId()); return true; });
+            if (organizations.findEnabledLocation(input.provinceId(), input.cityId()).isEmpty()) errors.add("省份和地市", "须匹配启用的组织");
+        }
         var fields = new LinkedHashMap<String, String>();
         for (String field : FIELDS) {
             if (field.equals("省份") || field.equals("地市")) continue;
             String value = Objects.toString(input.fields().get(field), "").strip();
-            if (REQUIRED.contains(field) && value.isEmpty()) throw invalid(field + "不能为空");
-            if (value.length() > (field.equals("备注") ? 2000 : 300)) throw invalid(field + "超出字数限制");
+            if (REQUIRED.contains(field) && value.isEmpty()) errors.add(field, "不能为空");
+            if (value.length() > (field.equals("备注") ? 2000 : 300)) errors.add(field, "超出字数限制");
             if (!value.isEmpty()) fields.put(field, value);
         }
         for (String field : List.of("物模型总数", "接入设备总数量", "协议数量", "日均上报数据量")) {
@@ -300,13 +313,13 @@ public class GewuDeploymentService {
                 if (number < 0) throw new NumberFormatException();
                 fields.put(field, Long.toString(number));
             } catch (NumberFormatException failure) {
-                throw invalid(field + "须为非负整数");
+                errors.add(field, "须为非负整数");
             }
         }
         for (var option : OPTIONS.entrySet()) {
             String value = fields.get(option.getKey());
             if (value != null && !option.getValue().contains(value))
-                throw invalid(option.getKey() + "取值无效");
+                errors.add(option.getKey(), "取值无效");
         }
         if (fields.containsKey("设备接入日期")) {
             try {
@@ -314,11 +327,14 @@ public class GewuDeploymentService {
                         "设备接入日期",
                         LocalDate.parse(fields.get("设备接入日期").replace('/', '-'), DATE).toString());
             } catch (DateTimeException failure) {
-                throw invalid("设备接入日期须为有效日期");
+                errors.add("设备接入日期", "须为有效日期");
             }
         }
+        errors.throwIfAny(GewuDeploymentService::invalid);
         return new Input(input.provinceId(), input.cityId(), fields);
     }
+
+    java.util.Set<Input> existingDuplicates(java.util.List<Input> inputs) { return CapabilityBusinessKey.existing(jdbc,null,inputs,CapabilityBusinessKey::gewu); }
 
     boolean duplicate(Input input, UUID exceptId) {
         return CapabilityBusinessKey.exists(jdbc, null, CapabilityBusinessKey.gewu(input), exceptId);
@@ -418,6 +434,7 @@ VALUES(UUID_TO_BIN(:id),UUID_TO_BIN(:province),UUID_TO_BIN(:city),CAST(:fields A
                         json.readValue(rs.getString("details"), new TypeReference<>() {});
                 fields.put("省份", rs.getString("province_name"));
                 fields.put("地市", rs.getString("city_name"));
+                fields.put("更新时间", java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.of("Asia/Shanghai")).format(rs.getTimestamp("updated_at").toInstant()));
                 return new Deployment(
                         UUID.fromString(rs.getString("id")),
                         rs.getLong("version_no"),

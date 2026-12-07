@@ -57,7 +57,7 @@ public class ProjectDashboardRepository {
                 + " GROUP BY " + month + ", project.current_stage_code, project.province_id, project.city_id";
         return jdbc.query(sql, parameters, (rs, index) -> new Bucket(
                 YearMonth.from(rs.getDate("metric_month").toLocalDate()), rs.getString("stage"),
-                UUID.fromString(rs.getString("province")), UUID.fromString(rs.getString("city")), rs.getLong("project_count"), rs.getBigDecimal("total_amount"),
+                UUID.fromString(rs.getString("province")), rs.getString("city") == null ? null : UUID.fromString(rs.getString("city")), rs.getLong("project_count"), rs.getBigDecimal("total_amount"),
                 rs.getLong("network_count"), rs.getLong("digital_count"), rs.getLong("intelligent_count"), rs.getLong("gewu_count"),
                 rs.getLong("big_data_count"), rs.getLong("wangwu_count"),
                 rs.getBigDecimal("network_amount"), rs.getBigDecimal("gewu_amount"),

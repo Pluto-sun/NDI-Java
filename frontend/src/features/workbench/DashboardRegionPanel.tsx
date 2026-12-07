@@ -18,15 +18,13 @@ export function DashboardRegionPanel({
   metric: 'amount' | 'count';
   stageLabel: string;
 }) {
-  const [provinceId, setProvinceId] = useState<string | null>(null);
+  const [provinceId] = useState<string | null>(null);
   const province = data.provinces.find((region) => region.id === provinceId);
   const boundaryCode = province ? province.adcode : '100000';
   const distributionLabel = province ? '地市分布' : '省分分布';
+  // 暂停地域钻取，保留组件状态和省级数据能力便于以后恢复。
   const openProvince = (id: string | null) => {
-    setProvinceId(id);
-    setActiveCode(null);
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+    setActiveCode(data.provinces.find((item) => item.id === id)?.adcode ?? null);
   };
   const [geoJson, setGeoJson] = useState<unknown>(null);
   const [error, setError] = useState('');
@@ -137,7 +135,7 @@ export function DashboardRegionPanel({
                 <span>{activeValue}</span>
               </>
             ) : (
-              <span>{province ? '选择地市查看数据' : '选择省份查看地市分布'}</span>
+              <span>{province ? '选择地市查看数据' : '选择省份查看省级数据'}</span>
             )}
           </div>
           <div
@@ -209,10 +207,10 @@ export function DashboardRegionPanel({
                     }}
                     role={!province && row ? 'button' : undefined}
                     tabIndex={!province && row ? 0 : undefined}
-                    aria-label={!province && row ? `${row.name}地市分布` : undefined}
+                    aria-label={!province && row ? `${row.name}省级数据` : undefined}
                     onClick={() => {
                       if (dragged.current) return;
-                      if (!province && row) openProvince(row.id);
+                      if (!province && row) setActiveCode(shape.adcode);
                       else setActiveCode(shape.adcode);
                     }}
                     onKeyDown={(event) => {
@@ -336,7 +334,7 @@ export function DashboardRegionPanel({
                       <button
                         type="button"
                         className="text-button"
-                        onClick={() => openProvince(row.id)}
+                        onClick={() => setActiveCode(row.adcode ?? null)}
                       >
                         {row.name}
                       </button>

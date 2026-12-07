@@ -88,7 +88,7 @@ public class ProjectWorkbenchService {
                 .map(ProjectIndustryAggregate::getIndustryCode).toList()).stream()
                 .collect(Collectors.toMap(ProjectIndustryReferenceEntity::industryCode,
                         ProjectIndustryReferenceEntity::industryName));
-        var cities = cityAggregates.stream()
+        var cities = cityAggregates.stream().filter(item -> item.getCityId() != null)
                 .map(item -> new ProjectWorkbenchBreakdown.CityTotal(item.getCityId(),
                         cityNames.getOrDefault(item.getCityId(), item.getCityId().toString()),
                         item.getProjectCount(), item.getExpectedAmount()))

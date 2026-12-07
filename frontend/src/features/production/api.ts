@@ -28,7 +28,7 @@ export interface PlanValues extends Record<AmountField, string | null> {
   reviewerName: string;
   planMonth: string;
   provinceId: string;
-  cityId: string;
+  cityId: string | null;
   projectName: string;
   customerName: string;
   projectStatus: string | null;
@@ -44,11 +44,13 @@ export interface Plan extends PlanValues, Record<ProductTotal, string | null> {
   createdAt: string;
   updatedAt: string;
   writable: boolean;
+  cityRequired?: boolean;
 }
 export interface Reference {
   provinces: { id: string; name: string }[];
   cities: { id: string; provinceId: string; name: string }[];
   writable: boolean;
+  cityRequired?: boolean;
 }
 const root = '/api/v1/production/plans';
 const request = <T>(path: string, init?: RequestInit) => requestAt<T>(root, path, init);

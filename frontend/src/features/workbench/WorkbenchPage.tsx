@@ -350,7 +350,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
           aria-expanded={advanced}
           onClick={() => setAdvanced((value) => !value)}
         >
-          {advanced ? '收起高级分析' : '展开高级分析：历史月报、地图下钻与行业分析'}
+          {advanced ? '收起高级分析' : '展开高级分析：历史月报、省级地图与行业分析'}
         </button>
         {advanced && (
           <Suspense fallback={<Loading />}>

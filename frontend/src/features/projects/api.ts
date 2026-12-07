@@ -186,7 +186,7 @@ export const projectsApi = {
     includeTerminated: boolean;
     stages: string[];
     provinceId: string;
-    cityId: string;
+    cityId: string | null;
   }) => {
     const query = new URLSearchParams({
       from: filter.from,
@@ -206,8 +206,12 @@ export const projectsApi = {
     stages: string[] = [],
     month?: string,
     attribution?: { from: string; to: string },
+    provinceOnly = false,
   ) => {
-    const query = new URLSearchParams({ includeTerminated: String(includeTerminated) });
+    const query = new URLSearchParams({
+      includeTerminated: String(includeTerminated),
+      provinceOnly: String(provinceOnly),
+    });
     if (provinceId) query.set('provinceId', provinceId);
     for (const stage of stages) query.append('stage', stage);
     if (month) query.set('month', month);

@@ -34,6 +34,7 @@ export interface Reference {
   fields: string[];
   required: string[];
   canCreate: boolean;
+  directRecognition: boolean;
   filterProvinces?: { id: string; name: string }[];
   specialSources?: boolean;
 }
@@ -102,8 +103,9 @@ export const revenueApi = {
     return request<Listing>(`?${replaceFilter(filters, 'feeMonth', months)}`);
   },
   detail: (id: string) => request<Entry>(`/${id}`),
-  create: (source: Record<string, string>) =>
-    request<Entry>('', { method: 'POST', ...jsonBody({ source }) }),
+  creationApprovers: () => request<{ id: string; displayName: string }[]>('/creation-approvers'),
+  create: (source: Record<string, string>, recognition?: Recognition | null, approverId?: string) =>
+    request<Entry>('', { method: 'POST', ...jsonBody({ source, recognition, approverId }) }),
   approvers: (id: string, version: number) =>
     request<{ id: string; displayName: string }[]>(
       `/${id}/recognition-approvers?version=${version}`,

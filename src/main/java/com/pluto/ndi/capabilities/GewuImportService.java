@@ -72,9 +72,15 @@ public class GewuImportService extends TabularImportEngine<GewuDeploymentService
                 Set.of("设备接入日期"));
     }
 
+    protected GewuDeploymentService.Input duplicateCandidate(UUID actor, Map<String,String> cells) {
+        return cells.getOrDefault("项目名称", "").isBlank() ? null : deployments.fromExcel(cells);
+    }
+
     protected Object duplicateKey(GewuDeploymentService.Input input) {
         return CapabilityBusinessKey.gewu(input);
     }
+
+    protected Set<GewuDeploymentService.Input> existingDuplicates(List<GewuDeploymentService.Input> inputs) { return deployments.existingDuplicates(inputs); }
 
     protected boolean duplicate(GewuDeploymentService.Input input) {
         return deployments.duplicate(input, null);

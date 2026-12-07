@@ -133,7 +133,7 @@ class RevenueBusinessKeyIT {
         assertThat(service.create(admin, withBusiness(source, prefix + "甲")).id())
                 .isNotEqualTo(service.create(admin, withBusiness(source, prefix + "乙")).id());
         var empty = withBusiness(source, "");
-        assertThatThrownBy(() -> service.create(admin, empty)).hasMessageContaining("业务号码/项目编号必填");
+        assertThat(service.create(admin, empty).source()).containsEntry("业务号码/项目编号", "");
         var omitted = new LinkedHashMap<>(source);
         omitted.remove("业务号码/项目编号");
         assertThatThrownBy(() -> service.create(admin, omitted))
@@ -173,11 +173,11 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
         var config = new Configuration("来源数据", 1, mapping);
         var second = imports.save(admin, task.id(), task.version(), 2, config, null);
         var preview = imports.save(admin, task.id(), second.version(), 3, config, null);
-        assertThat(preview.batch().validRows()).isEqualTo(3);
-        assertThat(preview.batch().failedRows()).isEqualTo(3);
+        assertThat(preview.batch().validRows()).isEqualTo(4);
+        assertThat(preview.batch().failedRows()).isEqualTo(2);
         assertThat(preview.batch().rows().get(2).errorsJson()).contains("文件内前序记录重复");
         assertThat(preview.batch().rows().get(3).errorsJson()).contains("系统内已存在");
-        assertThat(preview.batch().rows().get(5).errorsJson()).contains("业务号码/项目编号必填");
+        assertThat(preview.batch().rows().get(5).status()).isEqualTo("READY");
         // 预检后发生外部写入，最终确认仍重新检查，不能重复落库。
         service.create(admin, source);
         assertThatThrownBy(
@@ -187,7 +187,7 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
         var revised =
                 imports.revise(
                         admin, refreshed.batch().batchId(), 2, 0, Map.of("业务号码/项目编号", "000003"));
-        assertThat(revised.validRows()).isEqualTo(3);
+        assertThat(revised.validRows()).isEqualTo(4);
         var completed = imports.confirm(admin, preview.batch().batchId(), List.of(2, 3, 6));
         assertThat(completed.importedRows()).isEqualTo(3);
         assertThat(imports.current(admin)).isNull();
@@ -361,7 +361,10 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
         assertThat(service.detail(admin, saved.id()).source()).containsEntry("条款编号", "");
         var first = new LinkedHashMap<>(base);
         first.put("月账期", "202701");
+        assertThat(service.duplicate(service.validate(admin,first))).isTrue();
+        first.put("费用账期", "202701");
         placeholders.put("月账期", "202701");
+        placeholders.put("费用账期", "202701");
         var named = new LinkedHashMap<>(first);
         named.put("自然客户名称", "另一客户");
         var task = imports.upload(admin, "空标识.xlsx", workbook(List.of(first, placeholders, named)), null, null);
@@ -374,7 +377,9 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
         assertThat(preview.batch().rows().get(1).errorsJson()).contains("文件内前序记录重复");
         assertThat(imports.confirm(admin, preview.batch().batchId(), List.of(2, 4)).importedRows()).isEqualTo(2);
         first.put("月账期", "202702");
+        first.put("费用账期", "202702");
         placeholders.put("月账期", "202702");
+        placeholders.put("费用账期", "202702");
         assertThat(concurrent(first, placeholders)).containsExactlyInAnyOrder(true, false);
     }
 

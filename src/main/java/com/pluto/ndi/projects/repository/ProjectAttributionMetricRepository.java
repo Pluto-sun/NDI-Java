@@ -38,7 +38,7 @@ public class ProjectAttributionMetricRepository {
                 + " GROUP BY " + month + ", project.current_stage_code, project.province_id, project.city_id";
         return jdbc.query(sql, parameters, (rs, index) -> new Metric(
                 YearMonth.from(rs.getDate("attribution_month").toLocalDate()), rs.getString("stage_code"),
-                UUID.fromString(rs.getString("province_id")), UUID.fromString(rs.getString("city_id")),
+                UUID.fromString(rs.getString("province_id")), rs.getString("city_id") == null ? null : UUID.fromString(rs.getString("city_id")),
                 rs.getLong("project_count"), rs.getBigDecimal("total_amount"),
                 new ProjectCategoryTotals(rs.getBigDecimal("network_amount"), rs.getBigDecimal("gewu_amount"),
                         rs.getBigDecimal("big_data_amount"), rs.getBigDecimal("wangwu_amount"))));

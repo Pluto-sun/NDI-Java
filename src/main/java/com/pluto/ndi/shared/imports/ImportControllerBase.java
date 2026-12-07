@@ -114,11 +114,11 @@ public abstract class ImportControllerBase {
                 imports(actor(auth)).revise(actor(auth), id, row, body.expectedRevision(), body.changes()));
     }
 
-    public record Confirm(@NotEmpty List<Integer> selectedRowNumbers) {}
+    public record Confirm(@NotEmpty List<Integer> selectedRowNumbers, UUID approverId) {}
 
     @PostMapping("/imports/{id}/confirm")
     public ApiResponse<Batch> confirm(
             Authentication auth, @PathVariable UUID id, @Valid @RequestBody Confirm body) {
-        return responses.success(imports(actor(auth)).confirm(actor(auth), id, body.selectedRowNumbers()));
+        return responses.success(imports(actor(auth)).confirm(actor(auth), id, body.selectedRowNumbers(), body.approverId()));
     }
 }

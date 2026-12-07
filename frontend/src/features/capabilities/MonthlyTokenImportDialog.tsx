@@ -146,7 +146,7 @@ export function MonthlyTokenImportDialog({ onSwitch }: { onSwitch: (monthly: boo
         <p className="subtle">
           上传原有横表，文件最大 20
           MB。填写统计年份。按省分、智能体名称和应用项目名称匹配已有记录，也可在 Excel
-          中填写「系统ID」。
+          中填写「系统ID」。导入只读取文字和用量，忽略内嵌图片、截图链接及图片公式；截图可在明细中手动补录。
         </p>
         {error && <Feedback tone="error">{error}</Feedback>}
         {imported !== undefined && (

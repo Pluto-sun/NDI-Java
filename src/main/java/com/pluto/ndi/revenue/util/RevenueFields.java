@@ -50,9 +50,7 @@ public class RevenueFields {
                     "税率",
                     "产品本月计收不含税额/标品含税收入");
     public static final String SOURCE_AMOUNT = "产品本月计收不含税额/标品含税收入";
-    public static final Set<String> REQUIRED = Set.of(
-            "月账期", "费用账期", "省份名称", "地市/组织名称", "业务号码/项目编号", "合同编号",
-            "产品名称", "条款金额", SOURCE_AMOUNT, "三化分类");
+    public static final Set<String> REQUIRED = Set.of("费用账期", "省份名称", "产品名称", "三化分类");
     private final OrganizationDirectory organizations;
 
     public RevenueFields(OrganizationDirectory organizations) {
@@ -69,11 +67,10 @@ public class RevenueFields {
             BigDecimal clauseAmount,
             BigDecimal sourceAmount) {
         public List<String> businessKey() {
-            return List.of(month, contractNo, clauseNo,
+            return List.of(fields.getOrDefault("费用账期", ""), contractNo, clauseNo,
                     fields.getOrDefault("业务号码/项目编号", ""),
                     fields.getOrDefault("自然客户名称", ""),
-                    fields.getOrDefault("产品编码", ""),
-                    fields.getOrDefault("费用账期", ""));
+                    fields.getOrDefault("产品编码", ""));
         }
     }
 
@@ -88,76 +85,67 @@ public class RevenueFields {
     private Source normalize(Map<String, String> input, boolean importing) {
         if (input == null || !FIELDS.containsAll(input.keySet()))
             throw invalid("来源字段无效，不允许创建时写入认定字段");
+        var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
         var values = new LinkedHashMap<String, String>();
         for (var field : FIELDS) {
             var value = Objects.toString(input.get(field), "").strip();
-            if (value.length() > 2000) throw invalid(field + "不得超过2000字");
-            // 业务标识的缺失占位符统一为空，省份的旧占位符仍表示具体组织。
-            values.put(field, value.equals("--") && !field.equals("省份名称") ? "" : value);
+            if (value.length() > 2000) errors.add(field, "不得超过2000字");
+            values.put(field, missingRequired(field, value) ? "" : value);
         }
         String province = values.get("省份名称");
         String cityField = "地市/组织名称";
         var fixedOrganization = RevenueSourceOptions.FIXED_ORGANIZATIONS.get(province);
         boolean organization = Set.of("--", "具体组织").contains(province) || fixedOrganization != null;
-        if (fixedOrganization != null && values.get(cityField).isBlank())
-            values.put(cityField, fixedOrganization);
-        boolean networkImport = importing && Revenue.NETWORK.equals(values.get(Revenue.CATEGORY_FIELD));
-        var optional = networkImport
-                ? (organization ? Set.of("合同编号") : Set.of("合同编号", cityField))
-                : Set.<String>of();
-        for (var field : FIELDS) {
-            if (!REQUIRED.contains(field) || !missingRequired(field, values.get(field))) continue;
-            if (optional.contains(field)) values.put(field, "");
-            else if (importing && field.equals(cityField) && organization && fixedOrganization == null)
-                throw invalid("地市/组织名称必填，请填写具体组织全称");
-            else throw invalid(field + "必填");
+        if (fixedOrganization != null && values.get(cityField).isBlank()) values.put(cityField, fixedOrganization);
+        for (var field : FIELDS)
+            if (REQUIRED.contains(field) && values.get(field).isBlank()) errors.add(field, "必填");
+        var category = values.get(Revenue.CATEGORY_FIELD);
+        if (!category.isBlank() && !Revenue.CATEGORIES.contains(category)) errors.add("三化分类", "须为网络化、数字化或智能化");
+        if (Revenue.REVIEWED_CATEGORIES.contains(category) && values.get("合同编号").isBlank()) errors.add("合同编号", "必填");
+        String month = values.get("月账期").isBlank() ? null : errors.get("月账期", () -> month(values.get("月账期")));
+        if (month != null) values.put("月账期", month);
+        if (!values.get("费用账期").isBlank()) {
+            var fee = errors.get("费用账期", () -> month(values.get("费用账期")));
+            if (fee != null) values.put("费用账期", fee);
         }
-        if (!Revenue.CATEGORIES.contains(values.get(Revenue.CATEGORY_FIELD)))
-            throw invalid("三化分类须为网络化、数字化或智能化");
-        String month = month(values.get("月账期"));
-        values.put("月账期", month);
-        values.put("费用账期", month(values.get("费用账期")));
         UUID provinceId = null;
         if (organization) {
             if (fixedOrganization != null) {
-                String provided = values.get("地市/组织名称");
-                if (!provided.isBlank() && !provided.equals(fixedOrganization))
-                    throw invalid(province + "的组织名称仅允许选择" + fixedOrganization);
-                values.put("地市/组织名称", fixedOrganization);
+                if (!values.get(cityField).equals(fixedOrganization)) errors.add(cityField, province + "仅允许选择" + fixedOrganization);
+                values.put(cityField, fixedOrganization);
             } else {
                 values.put("省份名称", "具体组织");
+                if (values.get(cityField).isBlank()) errors.add(cityField, "具体组织须填写组织全称");
             }
         } else if (!province.isBlank()) {
-            var found = organizations.findEnabledProvinceByName(province)
-                    .orElseThrow(() -> invalid("省份名称未匹配启用的标准省份"));
-            provinceId = found.id();
-            values.put("省份名称", found.name());
-            var city = values.get("地市/组织名称");
-            if (!city.isBlank()) {
-                // 来源列也可能是组织名称，只规范化能够唯一匹配的行政地市。
-                organizations.findEnabledCityName(provinceId, city)
-                        .ifPresent(name -> values.put("地市/组织名称", name));
+            var found = organizations.findEnabledProvinceByName(province);
+            if (found.isEmpty()) errors.add("省份名称", "未匹配启用的标准省份");
+            else {
+                provinceId = found.get().id();
+                values.put("省份名称", found.get().name());
+                var city = values.get(cityField);
+                if (!city.isBlank()) organizations.findEnabledCityName(provinceId, city).ifPresent(name -> values.put(cityField, name));
             }
         }
         for (var field : List.of("合同编号", "条款编号"))
-            if (values.get(field).length() > 200) throw invalid(field + "不得超过200字");
-        values.put("条款编号", RevenueSourceNormalizer.clauseNumber(values.get("条款编号")));
-        var clause = importing ? importAmount(values.get("条款金额"), "条款金额")
-                : amount(values.get("条款金额"), "条款金额", true);
-        var source = importing ? importAmount(values.get(SOURCE_AMOUNT), SOURCE_AMOUNT)
-                : amount(values.get(SOURCE_AMOUNT), SOURCE_AMOUNT, false);
-        values.put("条款金额", clause.toPlainString());
-        values.put(SOURCE_AMOUNT, source.toPlainString());
-        values.put("审签日期", RevenueSourceNormalizer.signatureDate(values.get("审签日期")));
-        return new Source(
-                Collections.unmodifiableMap(values),
-                month,
-                provinceId,
-                organization,
-                values.get("合同编号"),
-                values.get("条款编号"),
-                clause,
-                source);
+            if (values.get(field).length() > 200) errors.add(field, "不得超过200字");
+        var clauseNo = errors.get("条款编号", () -> RevenueSourceNormalizer.clauseNumber(values.get("条款编号")));
+        if (clauseNo != null) values.put("条款编号", clauseNo);
+        var clause = optionalAmount(values, "条款金额", importing, true, errors);
+        var source = optionalAmount(values, SOURCE_AMOUNT, importing, false, errors);
+        var date = errors.get("审签日期", () -> RevenueSourceNormalizer.signatureDate(values.get("审签日期")));
+        if (date != null) values.put("审签日期", date);
+        errors.throwIfAny(RevenueFields::invalid);
+        return new Source(Collections.unmodifiableMap(values), month, provinceId, organization,
+                values.get("合同编号"), values.get("条款编号"), clause, source);
+    }
+
+    private BigDecimal optionalAmount(Map<String, String> values, String field, boolean importing,
+            boolean nonnegative, com.pluto.ndi.shared.imports.ValidationErrors errors) {
+        if (values.get(field).isBlank()) return null;
+        var value = errors.get(field, () -> importing ? importAmount(values.get(field), field) : amount(values.get(field), field, nonnegative));
+        if (value != null) values.put(field, value.toPlainString());
+        return value;
     }
 
     private static boolean missingRequired(String field, String value) {

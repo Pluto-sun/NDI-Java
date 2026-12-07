@@ -95,7 +95,7 @@ export function CreateProjectPage({
 
   function formData(): ProjectDraftData {
     return {
-      cityId,
+      cityId: cityId || null,
       collaborationProvinceId,
       leaderId: '',
       responsiblePersonNames: responsibleText
@@ -231,7 +231,11 @@ export function CreateProjectPage({
       setError('项目名称至少需要 2 个字符。');
       return;
     }
-    if (!provinceId || !cities.some((item) => item.id === cityId) || !responsibleText.trim()) {
+    if (
+      !provinceId ||
+      (cityId ? !cities.some((item) => item.id === cityId) : isCity) ||
+      !responsibleText.trim()
+    ) {
       setError(`请选择${province?.municipality ? '区县' : '地市'}并填写至少一位项目负责人。`);
       return;
     }
@@ -273,7 +277,7 @@ export function CreateProjectPage({
         .filter(Boolean);
       const created = await projectsApi.create({
         provinceId,
-        cityId,
+        cityId: cityId || null,
         collaborationProvinceId: collaborationProvinceId || null,
         projectName,
         customerName,
@@ -416,7 +420,7 @@ export function CreateProjectPage({
           <label>
             {province?.municipality ? '归属区县' : '归属地市'}
             <Select
-              required
+              required={isCity}
               value={cityId}
               onChange={(event) => {
                 setCityId(event.target.value);

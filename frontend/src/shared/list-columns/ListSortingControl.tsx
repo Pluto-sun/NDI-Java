@@ -49,6 +49,7 @@ export function ListSortingControl({
     PROJECTS: '创建时间 ↓',
     REVENUE: '月账期 ↓',
     PRODUCTION: '排产月份 ↓',
+    GEWU_DEVICE: '统计月份 ↓',
     GEWU: '更新时间 ↓',
     WANGWU: '更新时间 ↓',
     AGENTS_LIVE: '更新时间 ↓',

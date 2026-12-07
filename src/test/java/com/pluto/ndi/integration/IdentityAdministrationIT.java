@@ -115,7 +115,7 @@ class IdentityAdministrationIT {
         String list = "/api/v1/list-columns/REVENUE";
         mvc.perform(get(manage).cookie(reader)).andExpect(status().isForbidden());
         mvc.perform(get(manage).cookie(manager)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.lists.length()").value(8));
+                .andExpect(jsonPath("$.data.lists.length()").value(9));
         mvc.perform(get(list)).andExpect(status().isUnauthorized());
         mvc.perform(csrf(put(manage + "/REVENUE")).cookie(reader).contentType("application/json")
                 .content("{\"fixedFields\":[\"fee-month\"]}")).andExpect(status().isForbidden());

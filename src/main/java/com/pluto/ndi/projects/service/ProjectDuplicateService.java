@@ -58,13 +58,17 @@ public class ProjectDuplicateService {
 
     public ProjectDuplicateCheck candidates(
             UUID cityId, String projectName, UUID excludedProjectId) {
+        return candidates(null, cityId, projectName, excludedProjectId);
+    }
+
+    public ProjectDuplicateCheck candidates(UUID provinceId, UUID cityId, String projectName, UUID excludedProjectId) {
         if (projectName == null || projectName.isBlank() || projectName.length() > 200) {
             throw new BusinessException(ProjectErrorCode.INVALID_PROJECT_NAME);
         }
         var standard = ProjectNameMatcher.standard(projectName);
         if (standard.isEmpty()) throw new BusinessException(ProjectErrorCode.INVALID_PROJECT_NAME);
         var matches =
-                projects.findNamesByCityId(cityId).stream()
+                (cityId == null ? projects.findProvinceOnlyNames(provinceId) : projects.findNamesByCityId(cityId)).stream()
                         .filter(item -> !item.projectId().equals(excludedProjectId))
                         .map(
                                 item ->

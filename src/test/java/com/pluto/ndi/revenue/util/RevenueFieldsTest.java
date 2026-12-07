@@ -48,8 +48,7 @@ class RevenueFieldsTest {
         assertThat(result.clauseNo()).isEmpty();
         assertThat(result.fields()).containsEntry("条款编号", "");
         assertThat(RevenueImport.REQUIRED)
-                .containsExactlyInAnyOrder("月账期", "费用账期", "省份名称",
-                        "业务号码/项目编号", "产品名称", "条款金额", RevenueFields.SOURCE_AMOUNT, "三化分类");
+                .containsExactlyInAnyOrder("费用账期", "省份名称", "产品名称", "三化分类");
         assertThat(RevenueImport.rules().stream().filter(r -> r.name().equals("条款编号")).findFirst())
                 .isPresent();
         for (String blank : new String[] {"", "   "}) {
@@ -84,7 +83,7 @@ class RevenueFieldsTest {
         });
         var missingAmount = source();
         missingAmount.put("条款金额", "--");
-        assertThatThrownBy(() -> fields.normalize(missingAmount)).hasMessageContaining("条款金额必填");
+        assertThat(fields.normalize(missingAmount).clauseAmount()).isNull();
     }
 
     @Test
@@ -117,7 +116,7 @@ class RevenueFieldsTest {
         for (var field : new String[] {"条款金额", RevenueFields.SOURCE_AMOUNT}) {
             var input = source();
             input.put(field, "");
-            assertThatThrownBy(() -> fields.normalizeImport(input)).hasMessageContaining(field + "必填");
+            assertThat(fields.normalizeImport(input).fields()).containsEntry(field, "");
             input.put(field, "-12.345");
             assertThat(fields.normalizeImport(input).fields()).containsEntry(field, "-12.35");
             assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("最多两位小数");

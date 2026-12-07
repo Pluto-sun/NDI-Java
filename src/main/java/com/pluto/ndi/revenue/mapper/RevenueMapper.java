@@ -361,7 +361,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
         return new Entry(
                 uuid(r.getString("eid")),
                 r.getLong("version_no"),
-                r.getDate("account_month").toLocalDate().toString().substring(0, 7),
+                r.getDate("account_month") == null ? null : r.getDate("account_month").toLocalDate().toString().substring(0, 7),
                 r.getString("fee_month_key"),
                 province,
                 org,
@@ -381,7 +381,6 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
     }
 
     public Set<Source> existingDuplicates(List<Source> sources) {
-        sources = sources.stream().filter(source -> !Revenue.NETWORK.equals(source.fields().get(Revenue.CATEGORY_FIELD))).toList();
         var duplicates = new HashSet<Source>();
         // 将判重参数按块发给 MySQL，限制 JSON_TABLE 单次读取的键数量。
         for (int offset = 0; offset < sources.size(); offset += 500) {
@@ -397,15 +396,14 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
                 SELECT k.row_no
                 FROM JSON_TABLE(:keys, '$[*]' COLUMNS (
                     row_no FOR ORDINALITY,
-                    account_month VARCHAR(7) PATH '$[0]',
+                    fee_month VARCHAR(7) PATH '$[0]',
                     contract_no VARCHAR(200) PATH '$[1]',
                     clause_no VARCHAR(200) PATH '$[2]',
                     business_no VARCHAR(2000) PATH '$[3]',
                     customer_name VARCHAR(2000) PATH '$[4]',
-                    product_code VARCHAR(2000) PATH '$[5]',
-                    fee_month VARCHAR(7) PATH '$[6]'
+                    product_code VARCHAR(2000) PATH '$[5]'
                 )) k
-                JOIN revenue_entry e ON e.business_unique_active_key=1 AND e.account_month=CAST(CONCAT(k.account_month, '-01') AS DATE)
+                JOIN revenue_entry e ON e.active_key=1
                     AND e.contract_number_key=CONVERT(k.contract_no USING utf8mb4) COLLATE utf8mb4_bin
                     AND e.clause_number_key=CONVERT(k.clause_no USING utf8mb4) COLLATE utf8mb4_bin
                     AND e.business_number_hash=UNHEX(SHA2(CONVERT(k.business_no USING utf8mb4),256))
@@ -416,6 +414,29 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
         matched.forEach(index -> duplicates.add(sources.get(index - 1)));
     }
 
+    public boolean canCreateInScope(Access access, Source source) {
+        if (!access.reviewer()) return false;
+        if (!source.organization()) return source.provinceId() == null || access.user().reviewerProvinceIds().contains(source.provinceId());
+        if (!"具体组织".equals(source.fields().get("省份名称"))) return true;
+        var key = RevenueOrganizationNames.key(source.fields().get("地市/组织名称"));
+        var mapped = jdbc.query("SELECT BIN_TO_UUID(province_id) FROM revenue_organization_province WHERE organization_key=:key AND province_id IS NOT NULL",
+                new MapSqlParameterSource().addValue("key", key, Types.BINARY), (rs,n) -> UUID.fromString(rs.getString(1)));
+        return mapped.isEmpty() || access.user().reviewerProvinceIds().contains(mapped.getFirst());
+    }
+
+    public boolean canProcess(Access access, UUID id) {
+        var args = new MapSqlParameterSource("id", str(id));
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT (" + reviewerScope(access, args) + ") FROM revenue_entry e WHERE e.id=UUID_TO_BIN(:id) AND e.active_key=1", args, Boolean.class));
+    }
+
+    public void markImportedRequest(UUID id) {
+        jdbc.update("UPDATE revenue_recognition_request SET imported_recognition=TRUE WHERE id=UUID_TO_BIN(:id)", Map.of("id", str(id)));
+    }
+
+    public boolean importedRequest(UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT imported_recognition FROM revenue_recognition_request WHERE id=UUID_TO_BIN(:id)", Map.of("id", str(id)), Boolean.class));
+    }
+
     public void insert(UUID id, UUID actor, Source c, Instant at) {
         jdbc.update(
                 """
@@ -423,7 +444,7 @@ INSERT INTO revenue_entry(id,account_month,province_id,specific_organization,con
 VALUES(UUID_TO_BIN(:id),:month,UUID_TO_BIN(:province),:org,:contract,:clause,:amount,:sourceAmount,CAST(:source AS JSON),:orgKey,UUID_TO_BIN(:actor),:at,:at)
 """,
                 new MapSqlParameterSource("id", str(id))
-                        .addValue("month", c.month() + "-01")
+                        .addValue("month", c.month() == null ? null : c.month() + "-01")
                         .addValue("province", str(c.provinceId()))
                         .addValue("org", c.organization())
                         .addValue("contract", c.contractNo())

@@ -246,7 +246,7 @@ class ProductionPlanIT {
         try (var workbook = new XSSFWorkbook(new java.io.ByteArrayInputStream(response.getBody()))) {
             var header = workbook.getSheetAt(0).getRow(0);
             var amountHeaders = new ArrayList<String>();
-            int firstAmount = ProductionImport.REQUIRED.size() + 1; // 客户名称为选填，仍在金额列前。
+            int firstAmount = ProductionImport.templateFields().indexOf(ProductionImport.fieldLabel(ProductionImport.AMOUNTS.getFirst())); // 客户名称为选填，仍在金额列前。
             for (int column = firstAmount; column < header.getLastCellNum() - 3; column++)
                 amountHeaders.add(header.getCell(column).getStringCellValue());
             assertThat(amountHeaders).containsExactly(
@@ -280,6 +280,7 @@ class ProductionPlanIT {
         var uploaded = imports.upload(actor, "排产.xlsx", bytes, null, null);
         var mapping = new java.util.HashMap<String, String>();
         ProductionImport.REQUIRED.forEach(field -> mapping.put(field, field));
+        mapping.put("地市", "地市");
         var order = ProductionImport.AMOUNTS.getFirst();
         mapping.put(order, ProductionImport.fieldLabel(order));
         var configuration = new Configuration("排产数据", 1, mapping);
@@ -384,4 +385,18 @@ class ProductionPlanIT {
         imports.discard(actor, again.id(), again.version());
         assertThat(imports.current(actor)).isNull();
     }
+    @Test
+    void provinceOnlyPlansAreVisibleToProvinceButNotCityAndNullCityStillUnique() {
+        var leader=user("PROVINCE_REPORTER",province,null);
+        var c=command("省级排产"+UUID.randomUUID(),"2098-02",BigDecimal.ONE);
+        var provinceOnly=new ProductionPlan.Command(c.reviewerName(),c.planMonth(),c.provinceId(),null,c.projectName(),c.customerName(),c.categories(),c.networkOrderAmount(),c.gewuOrderAmount(),c.gewuRevenueAmount(),c.bigDataOrderAmount(),c.bigDataRevenueAmount(),c.wangwuOrderAmount(),c.wangwuRevenueAmount(),c.projectStatus(),c.remark(),c.productIntroduction());
+        var saved=plans.create(leader,provinceOnly);
+        assertThat(saved.cityId()).isNull(); assertThat(saved.cityName()).isNull();
+        assertThat(plans.detail(reader,saved.id()).provinceId()).isEqualTo(province);
+        assertThatThrownBy(()->plans.detail(actor,saved.id())).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(()->plans.create(actor,provinceOnly)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(()->plans.create(leader,provinceOnly)).isInstanceOf(BusinessException.class);
+        assertThat(plans.list(leader,new ProductionPlanMapper.Filter("2098-02",province,null,c.projectName(),null,0,20)).items()).extracting(ProductionPlan::id).contains(saved.id());
+    }
+
 }

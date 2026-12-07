@@ -204,7 +204,7 @@ class GewuImportIT {
                             .isEqualTo("无效省分");
                     var sheetOut = exported.getSheetAt(0);
                     var reason = sheetOut.getRow(1).getCell(sheetOut.getRow(0).getLastCellNum() - 1);
-                    assertThat(preview.batch().rows().getFirst().errorsJson()).contains(reason.getStringCellValue());
+                    assertThat(String.join("；", new com.fasterxml.jackson.databind.ObjectMapper().readValue(preview.batch().rows().getFirst().errorsJson(), new com.fasterxml.jackson.core.type.TypeReference<java.util.List<String>>(){}))).isEqualTo(reason.getStringCellValue());
                 }
             }
         }

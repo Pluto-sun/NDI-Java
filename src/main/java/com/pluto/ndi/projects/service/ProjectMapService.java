@@ -62,23 +62,30 @@ public class ProjectMapService {
     @Transactional(readOnly = true)
     public ProjectMapView viewStages(UUID actorId, UUID requestedProvinceId, YearMonth month,
             boolean includeTerminated, List<ProjectStage> stages) {
-        return viewInternal(actorId, requestedProvinceId, month, includeTerminated, stages, null);
+        return viewInternal(actorId, requestedProvinceId, month, includeTerminated, stages, null, false);
     }
 
     @Transactional(readOnly = true)
     public ProjectMapView attribution(UUID actorId, UUID requestedProvinceId, ProjectAttributionFilter filter) {
-        return viewInternal(actorId, requestedProvinceId, null, filter.includeTerminated(), filter.stages(), filter);
+        return viewInternal(actorId, requestedProvinceId, null, filter.includeTerminated(), filter.stages(), filter, false);
+    }
+
+    /** 省级展示只改变聚合维度，查询仍与原有省市权限取交集。 */
+    @Transactional(readOnly = true)
+    public ProjectMapView provinceOverview(UUID actor, YearMonth month, boolean includeTerminated,
+            List<ProjectStage> stages, ProjectAttributionFilter attribution) {
+        return viewInternal(actor, null, month, includeTerminated, stages, attribution, true);
     }
 
     private ProjectMapView viewInternal(UUID actorId, UUID requestedProvinceId, YearMonth month,
-            boolean includeTerminated, List<ProjectStage> stages, ProjectAttributionFilter attribution) {
+            boolean includeTerminated, List<ProjectStage> stages, ProjectAttributionFilter attribution, boolean provinceOnly) {
         var selected = stages == null ? List.<ProjectStage>of() : stages;
         if (selected.size() > ProjectStage.values().length || selected.stream().anyMatch(java.util.Objects::isNull)
                 || selected.stream().distinct().count() != selected.size()) {
             throw new BusinessException(ProjectErrorCode.INVALID_SNAPSHOT_FILTER);
         }
         var scope = scope(actorId);
-        var provinceId = switch (scope.level()) {
+        var scopedProvince = switch (scope.level()) {
             case NATIONAL -> requestedProvinceId;
             case PROVINCE -> {
                 if (requestedProvinceId != null && !scope.provinceIds().contains(requestedProvinceId)) {
@@ -88,6 +95,7 @@ public class ProjectMapService {
             }
             case CITY -> requireOwnProvince(cityProvinceId(scope.organizationId()), requestedProvinceId);
         };
+        var provinceId = provinceOnly ? null : scopedProvince;
         if (month != null) monthlySnapshots.requireCompleted(month);
         if (selected.contains(ProjectStage.TERMINATED) && !includeTerminated) {
             throw new BusinessException(ProjectErrorCode.INVALID_SNAPSHOT_FILTER);
@@ -98,7 +106,8 @@ public class ProjectMapService {
             var byProvince = aggregate(month, null, includeTerminated, stageCodes, scope, attribution).stream()
                     .collect(Collectors.toMap(ProjectMapMetric::regionId, Function.identity()));
             var regions = organizations.findEnabledProvinces().stream()
-                    .filter(province -> scope.level() == ProjectDataScope.Level.NATIONAL || scope.provinceIds().contains(province.id()))
+                    .filter(province -> scope.level() == ProjectDataScope.Level.NATIONAL || scope.provinceIds().contains(province.id())
+                            || scope.level() == ProjectDataScope.Level.CITY && province.id().equals(cityProvinceId(scope.organizationId())))
                     .map(province -> {
                         var item = byProvince.get(province.id());
                         return new ProjectMapView.Region(province.id(), province.name(),

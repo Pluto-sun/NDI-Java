@@ -64,6 +64,11 @@ public class AgentReviewImport extends TabularImportEngine<AgentReviewService.Im
     return service.validateImport(actor, cells, admin);
   }
 
+  protected AgentReviewService.ImportValue duplicateCandidate(UUID actor, Map<String,String> cells) {
+    var contract = Objects.toString(cells.get("合同编号"), "").strip();
+    return contract.isBlank() ? null : new AgentReviewService.ImportValue(null, Map.of("合同编号",contract),Map.of(),false);
+  }
+
   protected Object duplicateKey(AgentReviewService.ImportValue v) {
     return v.application().get("合同编号");
   }

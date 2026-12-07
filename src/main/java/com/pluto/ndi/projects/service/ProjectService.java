@@ -160,8 +160,9 @@ public class ProjectService {
         var draft = normalized.draftId() == null ? null
                 : draftRepository.findByIdAndOwnerId(normalized.draftId(), actorId)
                         .orElseThrow(() -> new BusinessException(ProjectErrorCode.DRAFT_NOT_FOUND));
-        cityWriteLock.lock(normalized.cityId());
-        var duplicate = duplicates.candidates(normalized.cityId(), normalized.projectName());
+        if (normalized.cityId() == null) cityWriteLock.lockProvince(normalized.provinceId());
+        else cityWriteLock.lock(normalized.cityId());
+        var duplicate = duplicates.candidates(normalized.provinceId(), normalized.cityId(), normalized.projectName(), null);
         if ("STRONG_DUPLICATE".equals(duplicate.status())) {
             throw new BusinessException(ProjectErrorCode.DUPLICATE_PROJECT);
         }
@@ -271,7 +272,7 @@ public class ProjectService {
     }
 
     private void verifyLocation(CreateProjectCommand command) {
-        var location = organizationDirectory.findEnabledLocation(command.provinceId(), command.cityId())
+        var location = organizationDirectory.findOptionalCityLocation(command.provinceId(), command.cityId())
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.INVALID_ORGANIZATION));
         if (location.legacyMunicipalityCity()) {
             throw new BusinessException(ProjectErrorCode.MUNICIPALITY_DISTRICT_REQUIRED);
@@ -516,7 +517,7 @@ public class ProjectService {
             var values = new LinkedHashMap<String, Object>();
             values.put("projectCode", project.projectCode());
             values.put("provinceId", project.provinceId().toString());
-            values.put("cityId", project.cityId().toString());
+            values.put("cityId", Objects.toString(project.cityId(), ""));
             values.put("currentStageCode", project.currentStageCode());
             values.put("totalAmount", project.totalAmount());
             values.put("signingSubjectCode", project.signingSubjectCode());

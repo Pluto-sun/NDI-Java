@@ -10,7 +10,7 @@ import { Select } from '../../shared/ui/Select';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { CapabilityAttachments, type CapabilityFile } from './CapabilityAttachments';
 import './device-review.css';
-const fields = [
+export const deviceFields = [
   '接入设备名称',
   '当月新增接入设备数量',
   '设备厂商名称',
@@ -214,7 +214,7 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
               <dt>统计月份</dt>
               <dd>{viewing.month}</dd>
             </div>
-            {fields.map((f) => (
+            {deviceFields.map((f) => (
               <div key={f}>
                 <dt>{f}</dt>
                 <dd>{viewing.fields[f] || '—'}</dd>
@@ -255,7 +255,7 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
     </section>
   );
 }
-function DeviceFiles({ endpoint, editable }: { endpoint: string; editable: boolean }) {
+export function DeviceFiles({ endpoint, editable }: { endpoint: string; editable: boolean }) {
   const load = useCallback(
     async (signal: AbortSignal) =>
       Promise.all(
@@ -285,7 +285,7 @@ function DeviceFiles({ endpoint, editable }: { endpoint: string; editable: boole
     </>
   );
 }
-function DeviceEditor({
+export function DeviceEditor({
   item,
   onClose,
   save,
@@ -331,7 +331,7 @@ function DeviceEditor({
             统计月份 *
             <MonthPicker value={month} onChange={setMonth} required aria-label="统计月份" />
           </label>
-          {fields.map((k) => (
+          {deviceFields.map((k) => (
             <label key={k}>
               {k}
               {required.has(k) ? ' *' : '（选填）'}

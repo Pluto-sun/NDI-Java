@@ -60,6 +60,8 @@ class GewuDevicesAndAgentReviewsIT {
 
   @Autowired JdbcTemplate jdbc;
   @Autowired GewuDeviceService devices;
+  @Autowired com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService ledger;
+  @Autowired com.pluto.ndi.capabilities.device.service.GewuDeviceImportService deviceImports;
   @Autowired AgentReviewService reviews;
   @Autowired AgentReviewAccess access;
 
@@ -198,9 +200,8 @@ class GewuDevicesAndAgentReviewsIT {
     for (var m : List.of("7月", "2026-13", "2026-2", "0000-01"))
       assertThatThrownBy(() -> devices.save(admin, parent, null, null, device(m)))
           .isInstanceOf(BusinessException.class);
-    assertThat(devices.canMaintain(group, parent)).isFalse();
-    assertThatThrownBy(() -> devices.save(group, parent, null, null, device("2026-09")))
-        .isInstanceOf(BusinessException.class);
+    assertThat(devices.canMaintain(group, parent)).isTrue();
+    assertThat(devices.save(group, parent, null, null, device("2026-09")).deploymentId()).isEqualTo(parent);
     var siblingCity =
         UUID.fromString(
             jdbc.queryForObject(
@@ -663,4 +664,42 @@ class GewuDevicesAndAgentReviewsIT {
       assertThat((deletion.get() ? 1 : 0) + (submit.get() ? 1 : 0)).isEqualTo(1);
     }
   }
+  @Test
+  void independentDeviceLedgerMatchesExistingParentAndPreservesScopeAndRepeatedDetails() throws Exception {
+    jdbc.update("UPDATE capability_gewu_deployment SET details=JSON_SET(details,'$.\"客户名称\"','设备独立页客户') WHERE id=UUID_TO_BIN(?)",parent.toString());
+    var p=jdbc.queryForMap("SELECT details, (SELECT province_name FROM organization_province WHERE id=province_id) province, (SELECT city_name FROM organization_city WHERE id=city_id) city FROM capability_gewu_deployment WHERE id=UUID_TO_BIN(?)",parent.toString());
+    var details=new com.fasterxml.jackson.databind.ObjectMapper().readValue((String)p.get("details"),new com.fasterxml.jackson.core.type.TypeReference<Map<String,String>>(){});
+    var values=new LinkedHashMap<String,String>();
+    DeviceFields.REQUIRED.forEach(f -> values.put(f, DeviceFields.COUNTS.contains(f)?"2":f.equals("设备是否可直接连网")?"是":"设备验收"));
+    values.put("统计月份","2098-01"); values.put("所属省分",p.get("province").toString()); values.put("所属地市",p.get("city").toString());
+    values.put("客户名称",details.get("客户名称")); values.put("项目名称",details.get("项目名称")); values.put("物模型 TDL","{标识:00001}");
+    var first=ledger.create(group,values); var second=ledger.create(group,values);
+    assertThat(second).isNotEqualTo(first);
+    assertThat(devices.detail(group,parent,first).fields()).containsEntry("物模型 TDL","{标识:00001}");
+    var filter=new com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.Filter("2098-01","2098-01",province,details.get("项目名称"),details.get("客户名称"),0,20);
+    assertThat(ledger.list(inter,filter).items()).extracting(com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.Row::id).contains(first,second);
+    var outsider=user("CITY_REPORTER",otherProvince,otherCity);
+    assertThat(ledger.list(outsider,filter).items()).isEmpty();
+    assertThatThrownBy(()->ledger.detail(outsider,first)).isInstanceOf(BusinessException.class);
+    byte[] file;
+    try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(ledger.template(group)));var output=new java.io.ByteArrayOutputStream()) {
+      var sheet=book.getSheetAt(0);var header=sheet.getRow(0);
+      for(int index=1;index<=2;index++) { var row=sheet.createRow(index);for(int c=0;c<header.getLastCellNum();c++) row.createCell(c).setCellValue(values.getOrDefault(header.getCell(c).getStringCellValue(),"")); }
+      book.write(output); file=output.toByteArray();
+    }
+    var task=deviceImports.upload(group,"设备明细.xlsx",file,null,null);
+    var mapping=new LinkedHashMap<String,String>();com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.FIELDS.forEach(f->mapping.put(f,f));
+    var config=new com.pluto.ndi.shared.imports.ImportModels.Configuration("导入数据",1,mapping);
+    task=deviceImports.save(group,task.id(),task.version(),2,config,null);task=deviceImports.save(group,task.id(),task.version(),3,config,null);
+    var batch=task.batch().batchId();assertThat(task.batch().validRows()).isEqualTo(2);
+    assertThat(deviceImports.confirm(group,batch,List.of(2,3)).importedRows()).isEqualTo(2);
+    assertThatThrownBy(()->deviceImports.confirm(group,batch,List.of(2,3))).isInstanceOf(BusinessException.class);
+    var invalid=new LinkedHashMap<>(values); invalid.put("统计月份","9月"); invalid.put("当月新增接入设备数量","-1"); invalid.put("设备是否可直接连网","未知");
+    assertThatThrownBy(()->ledger.validate(group,invalid)).hasMessageContaining("统计月份").hasMessageContaining("当月新增接入设备数量").hasMessageContaining("设备是否可直接连网");
+    try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(ledger.export(inter,filter)))) {
+      assertThat(book.getSheetAt(0).getLastRowNum()).isGreaterThanOrEqualTo(2);
+      assertThat(book.getSheetAt(0).getRow(0).getLastCellNum()).isEqualTo((short)com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.FIELDS.size());
+    }
+  }
+
 }

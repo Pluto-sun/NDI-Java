@@ -1,0 +1,420 @@
+package com.pluto.ndi.capabilities.device.service;
+
+import com.pluto.ndi.capabilities.device.domain.DeviceFields;
+import com.pluto.ndi.capabilities.device.mapper.GewuDeviceMapper;
+import com.pluto.ndi.identity.service.*;
+import com.pluto.ndi.organization.service.*;
+import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.shared.excel.TabularWorkbook;
+import com.pluto.ndi.shared.imports.ValidationErrors;
+import com.pluto.ndi.shared.web.*;
+import java.util.*;
+import org.springframework.jdbc.core.namedparam.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 设备独立台账与父项目共用真实设备记录，不复制项目及附件。 */
+@Service
+@Transactional
+public class GewuDeviceLedgerService {
+  public static final List<String> MATCH = List.of("所属省分", "所属地市", "客户名称", "项目名称");
+  public static final List<String> FIELDS =
+      java.util.stream.Stream.concat(
+              java.util.stream.Stream.concat(java.util.stream.Stream.of("统计月份"), MATCH.stream()),
+              DeviceFields.FIELDS.stream())
+          .toList();
+  private final NamedParameterJdbcTemplate jdbc;
+  private final IdentityDirectory identity;
+  private final OrganizationDirectory organizations;
+  private final GewuDeviceService devices;
+  private final AuditWriter audit;
+  private final com.fasterxml.jackson.databind.ObjectMapper json;
+
+  public GewuDeviceLedgerService(
+      NamedParameterJdbcTemplate jdbc,
+      IdentityDirectory identity,
+      OrganizationDirectory organizations,
+      GewuDeviceService devices,
+      AuditWriter audit,
+      com.fasterxml.jackson.databind.ObjectMapper json) {
+    this.jdbc = jdbc;
+    this.identity = identity;
+    this.organizations = organizations;
+    this.devices = devices;
+    this.audit = audit;
+    this.json = json;
+  }
+
+  private static BusinessException invalid(String message) {
+    return com.pluto.ndi.capabilities.util.CapabilityErrors.invalid(message);
+  }
+
+  public ProjectDataScope scope(UUID actor) {
+    var a =
+        identity
+            .findProjectActor(actor)
+            .filter(ProjectActor::enabled)
+            .orElseThrow(
+                () ->
+                    new BusinessException(
+                        com.pluto.ndi.shared.security.SecurityErrorCode.FORBIDDEN));
+    return identity
+        .findReadableProjectScope(a)
+        .orElseThrow(
+            () -> new BusinessException(com.pluto.ndi.shared.security.SecurityErrorCode.FORBIDDEN));
+  }
+
+  private String restriction(UUID actor, MapSqlParameterSource args) {
+    var s = scope(actor);
+    return switch (s.level()) {
+      case NATIONAL -> "";
+      case CITY -> {
+        args.addValue("city", s.organizationId().toString());
+        yield " AND p.city_id=UUID_TO_BIN(:city)";
+      }
+      case PROVINCE -> {
+        args.addValue("provinces", s.provinceIds().stream().map(UUID::toString).toList());
+        yield " AND BIN_TO_UUID(p.province_id) IN (:provinces)";
+      }
+    };
+  }
+
+  public boolean writable(UUID actor) {
+    scope(actor);
+    return identity.findProjectUser(actor).orElseThrow().roleCodes().stream()
+        .anyMatch(
+            Set.of(
+                    "SYSTEM_ADMIN",
+                    "GROUP_REVIEWER",
+                    "INTERFACE_REVIEWER",
+                    "PROVINCE_REPORTER",
+                    "PROVINCE_DIGITAL_LEADER",
+                    "PROVINCE_INTELLIGENT_LEADER",
+                    "CITY_REPORTER")
+                ::contains);
+  }
+
+  public void authorizeImport(UUID actor) {
+    if (!writable(actor))
+      throw new BusinessException(com.pluto.ndi.shared.security.SecurityErrorCode.FORBIDDEN);
+  }
+
+  public record Filter(
+      String from,
+      String to,
+      UUID provinceId,
+      String project,
+      String customer,
+      int page,
+      int size) {}
+
+  public record Row(
+      UUID id,
+      UUID deploymentId,
+      String month,
+      String provinceName,
+      String cityName,
+      String customerName,
+      String projectName,
+      Map<String, String> fields) {}
+
+  public record Listing(
+      List<Row> items,
+      long totalElements,
+      int totalPages,
+      int page,
+      int size,
+      boolean canMaintain) {}
+
+  private static final String FROM =
+      " FROM capability_gewu_device d JOIN capability_gewu_deployment p ON p.id=d.deployment_id"
+          + " JOIN organization_province v ON v.id=p.province_id JOIN organization_city c ON"
+          + " c.id=p.city_id ";
+
+  private String where(UUID actor, Filter f, MapSqlParameterSource args) {
+    if (f.page() < 0
+        || f.page() > 100000
+        || f.size() < 1
+        || f.size() > 100
+        || Objects.toString(f.project(), "").length() > 300
+        || Objects.toString(f.customer(), "").length() > 300) throw invalid("筛选参数无效");
+    var sql = " WHERE p.deleted_at IS NULL" + restriction(actor, args);
+    if (f.from() != null && !f.from().isBlank()) {
+      args.addValue(
+          "from", com.pluto.ndi.shared.filter.ListFilters.months(List.of(f.from())).getFirst());
+      sql += " AND d.metric_month>=:from";
+    }
+    if (f.to() != null && !f.to().isBlank()) {
+      args.addValue(
+          "to", com.pluto.ndi.shared.filter.ListFilters.months(List.of(f.to())).getFirst());
+      sql += " AND d.metric_month<=:to";
+    }
+    if (f.from() != null
+        && f.to() != null
+        && !f.from().isBlank()
+        && !f.to().isBlank()
+        && f.from().compareTo(f.to()) > 0) throw invalid("统计月份范围无效");
+    if (f.provinceId() != null) {
+      args.addValue("province", f.provinceId().toString());
+      sql += " AND p.province_id=UUID_TO_BIN(:province)";
+    }
+    for (var field : List.of("项目名称", "客户名称")) {
+      var value = field.equals("项目名称") ? f.project() : f.customer();
+      var key = field.equals("项目名称") ? "project" : "customer";
+      if (value != null && !value.isBlank()) {
+        args.addValue(
+            key,
+            "%" + value.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
+        sql +=
+            " AND JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\""
+                + field
+                + "\"')) LIKE :"
+                + key
+                + " ESCAPE '!'";
+      }
+    }
+    return sql;
+  }
+
+  public Listing list(UUID actor, Filter f) {
+    var args = new MapSqlParameterSource();
+    var where = where(actor, f, args);
+    var total = jdbc.queryForObject("SELECT COUNT(*)" + FROM + where, args, Long.class);
+    args.addValue("size", f.size()).addValue("offset", (long) f.page() * f.size());
+    var items =
+        jdbc.query(
+            "SELECT BIN_TO_UUID(d.id) id,BIN_TO_UUID(p.id)"
+                + " parent,d.metric_month,d.fields,v.province_name,c.city_name,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
+                + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project"
+                + FROM
+                + where
+                + " ORDER BY d.metric_month DESC,d.id LIMIT :size OFFSET :offset",
+            args,
+            (rs, n) -> {
+              try {
+                return new Row(
+                    UUID.fromString(rs.getString("id")),
+                    UUID.fromString(rs.getString("parent")),
+                    rs.getString("metric_month"),
+                    rs.getString("province_name"),
+                    rs.getString("city_name"),
+                    rs.getString("customer"),
+                    rs.getString("project"),
+                    json.readValue(
+                        rs.getString("fields"),
+                        new com.fasterxml.jackson.core.type.TypeReference<
+                            Map<String, String>>() {}));
+              } catch (java.io.IOException failure) {
+                throw new IllegalStateException(failure);
+              }
+            });
+    return new Listing(
+        items,
+        total,
+        (int) ((total + f.size() - 1) / f.size()),
+        f.page(),
+        f.size(),
+        writable(actor));
+  }
+
+  public Map<String, Object> reference(UUID actor) {
+    var s = scope(actor);
+    var cities =
+        organizations.findEnabledCities().stream()
+            .filter(
+                c ->
+                    switch (s.level()) {
+                      case NATIONAL -> true;
+                      case PROVINCE -> s.provinceIds().contains(c.provinceId());
+                      case CITY -> s.organizationId().equals(c.id());
+                    })
+            .toList();
+    var ids =
+        cities.stream().map(CityOption::provinceId).collect(java.util.stream.Collectors.toSet());
+    return Map.of(
+        "provinces",
+        organizations.findEnabledProvinces().stream().filter(p -> ids.contains(p.id())).toList(),
+        "cities",
+        cities,
+        "canMaintain",
+        writable(actor));
+  }
+
+  public GewuDeviceMapper.Device detail(UUID actor, UUID id) {
+    var args = new MapSqlParameterSource("id", id.toString());
+    var ids =
+        jdbc.query(
+            "SELECT BIN_TO_UUID(p.id)"
+                + FROM
+                + " WHERE d.id=UUID_TO_BIN(:id) AND p.deleted_at IS NULL"
+                + restriction(actor, args),
+            args,
+            (rs, n) -> UUID.fromString(rs.getString(1)));
+    if (ids.isEmpty()) throw com.pluto.ndi.capabilities.util.CapabilityErrors.missing();
+    return devices.detail(actor, ids.getFirst(), id);
+  }
+
+  public record Detail(
+      GewuDeviceMapper.Device device, Map<String, String> parentFields, boolean canMaintain) {}
+
+  public Detail view(UUID actor, UUID id) {
+    var device = detail(actor, id);
+    var fields =
+        jdbc.queryForMap(
+            "SELECT v.province_name province,c.city_name"
+                + " city,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
+                + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project FROM"
+                + " capability_gewu_deployment p JOIN organization_province v ON v.id=p.province_id"
+                + " JOIN organization_city c ON c.id=p.city_id WHERE p.id=UUID_TO_BIN(:id) AND"
+                + " p.deleted_at IS NULL",
+            Map.of("id", device.deploymentId().toString()));
+    return new Detail(
+        device,
+        Map.of(
+            "所属省分",
+            Objects.toString(fields.get("province"), ""),
+            "所属地市",
+            Objects.toString(fields.get("city"), ""),
+            "客户名称",
+            Objects.toString(fields.get("customer"), ""),
+            "项目名称",
+            Objects.toString(fields.get("project"), "")),
+        devices.canMaintain(actor, device.deploymentId()));
+  }
+
+  public byte[] template(UUID actor) throws java.io.IOException {
+    authorizeImport(actor);
+    var ref = reference(actor);
+    @SuppressWarnings("unchecked")
+    var provinces = (List<ProvinceOption>) ref.get("provinces");
+    @SuppressWarnings("unchecked")
+    var cities = (List<CityOption>) ref.get("cities");
+    var regions = new LinkedHashMap<String, List<String>>();
+    provinces.forEach(
+        p ->
+            regions.put(
+                p.name(),
+                cities.stream()
+                    .filter(c -> c.provinceId().equals(p.id()))
+                    .map(CityOption::name)
+                    .toList()));
+    var bytes =
+        com.pluto.ndi.shared.excel.ExcelWorkbook.template(
+            FIELDS,
+            Set.copyOf(FIELDS),
+            d -> {
+              d.dependent("所属省分", "所属地市", regions);
+              d.list("设备是否可直接连网", List.of("是", "否"));
+            });
+    try (var book =
+            new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(bytes));
+        var out = new java.io.ByteArrayOutputStream()) {
+      var notes = book.getSheet("填写说明");
+      notes
+          .createRow(1)
+          .createCell(0)
+          .setCellValue(
+              "统计月份与省市、客户名称、项目名称须填写完整；按四字段精确匹配已有项目。重复导入将新增明细，仅导入文字和设备数据，不包含附件。最多2000条数据行，文件20 MB。");
+      notes.setColumnWidth(0, 100 * 256);
+      book.write(out);
+      return out.toByteArray();
+    }
+  }
+
+  public java.util.function.Function<Map<String, String>, Command> batchValidator(UUID actor) {
+    authorizeImport(actor);
+    var cache = new HashMap<List<String>, Command>();
+    return cells -> {
+      var key = MATCH.stream().map(f -> Objects.toString(cells.get(f), "")).toList();
+      var cached = cache.get(key);
+      if (cached == null) {
+        var command = validate(actor, cells);
+        cache.put(key, command);
+        return command;
+      }
+      var input =
+          new DeviceFields.Input(
+              cells.get("统计月份"),
+              cells.entrySet().stream()
+                  .filter(e -> DeviceFields.FIELDS.contains(e.getKey()))
+                  .collect(
+                      java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+      devices.validate(input);
+      return new Command(cached.parent(), input);
+    };
+  }
+
+  public record Command(UUID parent, DeviceFields.Input input) {}
+
+  @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
+  public Command validate(UUID actor, Map<String, String> cells) {
+    authorizeImport(actor);
+    var errors = new ValidationErrors();
+    for (var key : MATCH) if (Objects.toString(cells.get(key), "").isBlank()) errors.add(key, "必填");
+    var input =
+        new DeviceFields.Input(
+            cells.get("统计月份"),
+            cells.entrySet().stream()
+                .filter(e -> DeviceFields.FIELDS.contains(e.getKey()))
+                .collect(
+                    java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+    errors.get("设备信息", () -> devices.validate(input));
+    var location = organizations.findEnabledLocationByNames(cells.get("所属省分"), cells.get("所属地市"));
+    UUID parent = null;
+    if (location.isEmpty()) errors.add("所属省分/所属地市", "请核对有效省市及其对应关系");
+    else {
+      var args =
+          new MapSqlParameterSource("province", location.get().provinceId().toString())
+              .addValue("matchCity", location.get().cityId().toString())
+              .addValue("project", cells.get("项目名称"))
+              .addValue("customer", cells.get("客户名称"));
+      var ids =
+          jdbc.query(
+              "SELECT BIN_TO_UUID(p.id) FROM capability_gewu_deployment p WHERE p.deleted_at IS"
+                  + " NULL AND p.province_id=UUID_TO_BIN(:province) AND"
+                  + " p.city_id=UUID_TO_BIN(:matchCity) AND"
+                  + " CAST(JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) AS"
+                  + " BINARY)=CAST(:project AS BINARY) AND"
+                  + " CAST(JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"')) AS"
+                  + " BINARY)=CAST(:customer AS BINARY)"
+                  + restriction(actor, args),
+              args,
+              (rs, n) -> UUID.fromString(rs.getString(1)));
+      if (ids.size() != 1) errors.add("所属部署项目", ids.isEmpty() ? "未找到有维护权限的匹配项目" : "匹配多个项目，请先核对主清单");
+      else {
+        parent = ids.getFirst();
+        if (!devices.canMaintain(actor, parent)) errors.add("所属部署项目", "无维护权限");
+      }
+    }
+    errors.throwIfAny(GewuDeviceLedgerService::invalid);
+    return new Command(parent, input);
+  }
+
+  public UUID create(UUID actor, Map<String, String> cells) {
+    var c = validate(actor, cells);
+    return devices.save(actor, c.parent(), null, null, c.input()).id();
+  }
+
+  public byte[] export(UUID actor, Filter f) throws java.io.IOException {
+    var rows = new ArrayList<Map<String, String>>();
+    for (int page = 0; ; page++) {
+      var result =
+          list(
+              actor,
+              new Filter(f.from(), f.to(), f.provinceId(), f.project(), f.customer(), page, 100));
+      for (var row : result.items()) {
+        var values = new LinkedHashMap<>(row.fields());
+        values.put("统计月份", row.month());
+        values.put("所属省分", row.provinceName());
+        values.put("所属地市", row.cityName());
+        values.put("客户名称", row.customerName());
+        values.put("项目名称", row.projectName());
+        rows.add(values);
+      }
+      if (page + 1 >= result.totalPages()) break;
+    }
+    audit.record(actor, "GEWU_DEVICE", null, "EXPORTED", Map.of("count", rows.size()));
+    return TabularWorkbook.write(FIELDS, rows);
+  }
+}

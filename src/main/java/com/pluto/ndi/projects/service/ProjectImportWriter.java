@@ -111,7 +111,7 @@ public class ProjectImportWriter {
                 throw new IllegalStateException("项目导入授权已变化");
             }
             if (organizations
-                            .findEnabledLocation(candidate.provinceId(), candidate.cityId())
+                            .findOptionalCityLocation(candidate.provinceId(), candidate.cityId())
                             .filter(location -> !location.legacyMunicipalityCity())
                             .isEmpty()
                     || candidate.provinceLeaderUserId() != null
@@ -121,14 +121,15 @@ public class ProjectImportWriter {
                             && !industries.existsByIndustryCodeAndEnabledTrue(candidate.industryCode())) {
                 throw new IllegalStateException("组织、行业或责任账号已变化");
             }
-            byte[] cityKey = cityWriteLock.binary(candidate.cityId());
-            cityWriteLock.lock(candidate.cityId());
+            byte[] cityKey = candidate.cityId() == null ? null : cityWriteLock.binary(candidate.cityId());
+            if (candidate.cityId() == null) cityWriteLock.lockProvince(candidate.provinceId());
+        else cityWriteLock.lock(candidate.cityId());
             nameReviews.verifyLive(row, candidate.cityId(), candidate.projectName());
             var existingNames =
                     jdbc.query(
-                            "SELECT project_name FROM project_project WHERE city_id = ? AND deleted_at IS NULL",
+                            "SELECT project_name FROM project_project WHERE city_id <=> ? AND province_id = ? AND deleted_at IS NULL",
                             (result, index) -> result.getString(1),
-                            cityKey);
+                            cityKey, cityWriteLock.binary(candidate.provinceId()));
             var nameReview = nameReviews.read(row);
             if ((nameReview == null || !nameReview.accepted())
                     && existingNames.stream()

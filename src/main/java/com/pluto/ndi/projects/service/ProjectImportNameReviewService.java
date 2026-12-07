@@ -68,7 +68,7 @@ public class ProjectImportNameReviewService {
             var location =
                     locations.computeIfAbsent(
                             province + "\n" + city,
-                            key -> organizations.findEnabledLocationByNames(province, city));
+                            key -> organizations.findOptionalCityLocationByNames(province, city));
             if (location.isEmpty()
                     || name.isBlank()
                     || !readable(scope, location.get().provinceId(), location.get().cityId())) {
@@ -76,19 +76,19 @@ public class ProjectImportNameReviewService {
                 continue;
             }
             UUID cityId = location.get().cityId();
-            var existing = database.computeIfAbsent(cityId, key -> database(key));
+            var existing = database.computeIfAbsent(cityId == null ? location.get().provinceId() : cityId, key -> database(location.get().provinceId(), cityId));
             var matches = java.util.stream.Stream.concat(
-                    existing.stream(), prior.getOrDefault(cityId, List.of()).stream());
+                    existing.stream(), prior.getOrDefault(cityId == null ? location.get().provinceId() : cityId, List.of()).stream());
             var review =
                     build(location.get().provinceId(), cityId, name, matches, read(row), cores);
             row.nameReview(write(review));
-            prior.computeIfAbsent(cityId, key -> new ArrayList<>())
+            prior.computeIfAbsent(cityId == null ? location.get().provinceId() : cityId, key -> new ArrayList<>())
                     .add(new Match(null, null, name, row.rowNumber(), 0));
         }
     }
 
-    private List<Match> database(UUID city) {
-        return projects.findNamesByCityId(city).stream()
+    private List<Match> database(UUID province, UUID city) {
+        return (city == null ? projects.findProvinceOnlyNames(province) : projects.findNamesByCityId(city)).stream()
                 .map(p -> new Match(p.projectId(), p.projectCode(), p.projectName(), null, 0))
                 .toList();
     }
@@ -158,7 +158,7 @@ public class ProjectImportNameReviewService {
         var review = read(row);
         if (review == null) return; // 兼容升级前已经预检、正在恢复的批次。
         if (!review.accepted()) throw new IllegalStateException("相似名称尚未确认或缺少差异说明");
-        var latest = build(review.provinceId(), city, name, database(city).stream(), null, new HashMap<>());
+        var latest = build(review.provinceId(), city, name, database(review.provinceId(), city).stream(), null, new HashMap<>());
         if (!review.evidence().containsAll(latest.evidence()))
             throw new IllegalStateException("确认前目标库出现新的相似项目，请用新文件重新预检");
     }

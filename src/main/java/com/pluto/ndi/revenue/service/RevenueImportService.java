@@ -56,13 +56,23 @@ public class RevenueImportService extends TabularImportEngine<RevenueFields.Sour
         return entries.validateImport(actor, values).source();
     }
 
+    protected RevenueFields.Source duplicateCandidate(UUID actor, Map<String,String> values) {
+        try { return entries.duplicateCandidate(values); }
+        catch (BusinessException | IllegalArgumentException ignored) { return null; }
+    }
+
     protected Object duplicateKey(RevenueFields.Source s) {
-        return Revenue.NETWORK.equals(s.fields().get(Revenue.CATEGORY_FIELD)) ? null : s.businessKey();
+        return s.businessKey();
     }
 
     @Override
     protected Set<RevenueFields.Source> existingDuplicates(List<RevenueFields.Source> sources) {
         return entries.existingDuplicates(sources);
+    }
+
+    @Override
+    protected UUID createValidated(UUID actor, Map<String, String> values, RevenueFields.Source source, UUID approver) {
+        return entries.importEntry(actor, values, approver).id();
     }
 
     protected UUID create(UUID actor, Map<String, String> values) {

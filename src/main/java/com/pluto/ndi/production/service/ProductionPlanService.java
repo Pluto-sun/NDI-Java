@@ -62,7 +62,7 @@ public class ProductionPlanService implements ProductionRecordDeletion {
     }
 
     public record Reference(
-            List<ProvinceOption> provinces, List<CityOption> cities, boolean writable) {}
+            List<ProvinceOption> provinces, List<CityOption> cities, boolean writable, boolean cityRequired) {}
 
     @Transactional(readOnly = true)
     public Reference reference(UUID actor) {
@@ -80,14 +80,14 @@ public class ProductionPlanService implements ProductionRecordDeletion {
                         .filter(p -> provinceIds.contains(p.id()))
                         .toList(),
                 cities,
-                a.writable());
+                a.writable(), a.scope().level() == com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY);
     }
 
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public ProductionPlan.Command validate(UUID actor, ProductionPlan.Command input) {
         var c = ProductionRules.validate(input);
         access.maintain(actor, c.provinceId(), c.cityId());
-        if (organizations.findEnabledLocation(c.provinceId(), c.cityId()).isEmpty())
+        if (organizations.findOptionalCityLocation(c.provinceId(), c.cityId()).isEmpty())
             throw new BusinessException(ProductionError.invalid("省份或地市未启用，或地市不属于所选省份"));
         return c;
     }
@@ -176,6 +176,6 @@ public class ProductionPlanService implements ProductionRecordDeletion {
                         "provinceId",
                         c.provinceId(),
                         "cityId",
-                        c.cityId()));
+                        Objects.toString(c.cityId(), "")));
     }
 }

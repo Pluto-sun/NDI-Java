@@ -195,7 +195,7 @@ class IdentityPermissionService implements IdentityDirectory {
                         && roleCodes.stream().anyMatch(PROVINCE_PROJECT_CREATOR_ROLES::contains);
         boolean cityCreator =
                 provinceId.equals(actor.provinceId())
-                        && cityId.equals(actor.cityId())
+                        && cityId != null && cityId.equals(actor.cityId())
                         && roleCodes.contains(CITY_PROJECT_CREATOR_ROLE);
         return roleCodes.contains("GROUP_REVIEWER") || roleCodes.contains("DS_TECH") || provinceCreator || cityCreator
                 || roleCodes.contains(INTERFACE_PROJECT_READER_ROLE)
@@ -314,7 +314,7 @@ class IdentityPermissionService implements IdentityDirectory {
             return false;
         }
         return roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains)
-                || cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
+                || cityId != null && cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
     }
 
     @Override
@@ -328,7 +328,7 @@ class IdentityPermissionService implements IdentityDirectory {
             return false;
         }
         return switch (level) {
-            case CITY -> cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
+            case CITY -> cityId != null && cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
             case PROVINCE -> roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains);
         };
     }
@@ -395,7 +395,7 @@ class IdentityPermissionService implements IdentityDirectory {
             return false;
         }
         return roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains)
-                || cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
+                || cityId != null && cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
     }
 
     private boolean hasProjectCollaborationScope(ProjectActor actor, UUID provinceId, UUID cityId) {
@@ -410,7 +410,7 @@ class IdentityPermissionService implements IdentityDirectory {
                 && reviewers.provinces(actor.id()).contains(provinceId)) return true;
         if (!provinceId.equals(actor.provinceId())) return false;
         return roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains)
-                || cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
+                || cityId != null && cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
     }
 
     private Set<String> roleCodes(UUID userId) {

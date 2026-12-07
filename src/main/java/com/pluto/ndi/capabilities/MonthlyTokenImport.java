@@ -62,13 +62,7 @@ class MonthlyTokenImport {
             }
         }
         if (failures.isEmpty()) throw invalid("当前没有预检失败的数据");
-        var pictures = workbook.lines().stream()
-                .filter(line -> failures.containsKey(line.row()) && line.image() != null)
-                .map(line -> new ExcelWorkbook.ExportPicture(line.row(), line.screenshotColumn(),
-                        "image/png".equals(line.image().type()) ? Workbook.PICTURE_TYPE_PNG : Workbook.PICTURE_TYPE_JPEG,
-                        line.image().data()))
-                .toList();
-        return ExcelWorkbook.originalRows(file, workbook.sheet(), 1, failures, pictures);
+        return ExcelWorkbook.originalRows(file, workbook.sheet(), 1, failures);
     }
 
     private String fingerprint(UUID actor, byte[] file, String sheet, int year, List<Row> rows) {
@@ -119,18 +113,23 @@ class MonthlyTokenImport {
             String month = "%04d-%02d".formatted(year, line.month());
             var agent = choices.size() == 1 ? choices.getFirst() : null;
             UUID agentId = agent == null ? null : agent.id();
+            var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
+            if (!line.error().isEmpty()) errors.add("Token 量",line.error());
+            var parsedAmount = errors.get("Token 量", () -> IntelligenceService.decimal(line.amount(), "Token 量"));
             String error = line.error();
-            if (error.isEmpty() && agent == null) {
+            if (agent == null) {
                 error = choices.isEmpty() ? "未找到有权限的智能体，请核对省分、智能体名称和应用项目名称，或填写系统 ID"
                         : "存在重名智能体，请补齐应用项目名称或填写系统 ID";
             }
+            if (!error.isEmpty()) errors.add("智能体",error);
+            error = String.join("；",errors.messages());
             String status = "FAILED";
             String message = error;
             UUID existing = null;
             if (agentId != null) counts.merge(new AgentMonth(agentId, month), 1, Integer::sum);
             if (error.isEmpty()) {
                 try {
-                    var amount = IntelligenceService.decimal(line.amount(), "Token 量");
+                    var amount = parsedAmount;
                     var old = history.computeIfAbsent(agentId, id -> agents.tokens(actor, id)).stream()
                             .filter(item -> item.month().equals(month)).findFirst().orElse(null);
                     if (old == null) {
@@ -138,10 +137,6 @@ class MonthlyTokenImport {
                         message = "新增月度记录";
                     } else if (amount.compareTo(IntelligenceService.decimal(old.amount(), "Token 量")) != 0) {
                         message = "同月已登记不同用量，已保留原记录";
-                    } else if (old.screenshotId() == null && line.image() != null) {
-                        status = "READY";
-                        message = "为已有记录补充截图";
-                        existing = old.id();
                     } else {
                         status = "SKIPPED";
                         message = "已有相同用量";
@@ -155,7 +150,7 @@ class MonthlyTokenImport {
                     agent == null ? line.agent() : agent.fields().getOrDefault("智能体名称", ""), month,
                     line.amount(), line.image() != null, status, message, line.warning());
             result.add(new Checked(row, agentId, existing, line.image(),
-                    "FAILED".equals(status) ? List.of(message) : List.of()));
+                    "FAILED".equals(status) ? Arrays.asList(message.split("；")) : List.of()));
         }
         return result.stream().map(item -> {
             var row = item.row();

@@ -658,7 +658,7 @@ public class ProjectImportService {
 
     private ProjectImportCandidate normalize(
             ProjectExcelReader.ExcelRow row, ProjectActor actor, List<String> errors) {
-        required(row, errors, "省分", "地市", "项目名称",
+        required(row, errors, "省分", "项目名称",
                 "客户需求", "项目阶段");
         if (row.get("客户名称").length() > 200) errors.add("客户名称不得超过200个字符");
         String projectName = row.get("项目名称");
@@ -674,7 +674,7 @@ public class ProjectImportService {
             } catch (BusinessException failure) {
                 errors.add(failure.errorCode().message());
             }
-        var location = organizations.findEnabledLocationByNames(row.get("省分"), row.get("地市"));
+        var location = organizations.findOptionalCityLocationByNames(row.get("省分"), row.get("地市"));
         if (location.isEmpty())
             errors.add(
                     "省分或地市未在新系统启用或名称不唯一："
@@ -836,7 +836,7 @@ public class ProjectImportService {
     }
 
     private String duplicateKey(ProjectExcelReader.ExcelRow row, Map<String, String> locations) {
-        if (row.get("省分").isBlank() || row.get("地市").isBlank() || row.get("项目名称").isBlank())
+        if (row.get("省分").isBlank() || row.get("项目名称").isBlank())
             return null;
         String raw = row.get("省分") + "\n" + row.get("地市");
         String location =
@@ -844,8 +844,8 @@ public class ProjectImportService {
                         raw,
                         key ->
                                 organizations
-                                        .findEnabledLocationByNames(row.get("省分"), row.get("地市"))
-                                        .map(value -> value.cityId().toString())
+                                        .findOptionalCityLocationByNames(row.get("省分"), row.get("地市"))
+                                        .map(value -> value.provinceId() + "/" + java.util.Objects.toString(value.cityId(), ""))
                                         .orElse(raw));
         return location + ":" + ProjectNameMatcher.standard(row.get("项目名称"));
     }

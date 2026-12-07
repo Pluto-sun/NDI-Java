@@ -52,7 +52,7 @@ public class ProjectExportRowService {
         var provinces = fields.contains(ProjectExportField.PROVINCE) ? organizations.findProvinceNames(details.values().stream()
                 .map(ProjectExportDetails::provinceId).collect(Collectors.toSet())) : Map.<UUID, String>of();
         var cities = fields.contains(ProjectExportField.CITY) ? organizations.findCityNames(details.values().stream()
-                .map(ProjectExportDetails::cityId).collect(Collectors.toSet())) : Map.<UUID, String>of();
+                .map(ProjectExportDetails::cityId).filter(java.util.Objects::nonNull).collect(Collectors.toSet())) : Map.<UUID, String>of();
         var leaders = fields.contains(ProjectExportField.PROVINCE_LEADER) ? identity.findDisplayNames(details.values().stream()
                 .map(ProjectExportDetails::provinceLeaderUserId).collect(Collectors.toSet())) : Map.<UUID, String>of();
         var experts = fields.contains(ProjectExportField.SUPPORT_EXPERTS) ? projects.findExportExperts(ids).stream().collect(
@@ -68,7 +68,7 @@ public class ProjectExportRowService {
             values.put(ProjectExportField.CUSTOMER_INDUSTRY, summary.industryCode() == null ? "" : industryNames.getOrDefault(summary.industryCode(), ""));
             if (detail != null) {
                 values.put(ProjectExportField.PROVINCE, provinces.getOrDefault(detail.provinceId(), ""));
-                values.put(ProjectExportField.CITY, cities.getOrDefault(detail.cityId(), ""));
+                values.put(ProjectExportField.CITY, detail.cityId() == null ? "" : cities.getOrDefault(detail.cityId(), ""));
                 values.put(ProjectExportField.SIGNING_SUBJECT, detail.signingSubjectCode());
                 values.put(ProjectExportField.PROVINCE_LEADER, detail.provinceLeaderUserId()==null ? "" : leaders.getOrDefault(detail.provinceLeaderUserId(), ""));
                 values.put(ProjectExportField.CITY_MANAGER, detail.cityAccountManagerName());

@@ -72,19 +72,17 @@ class MonthlyTokenWorkbookTest {
             var first = result.lines().getFirst();
             assertThat(first.month()).isEqualTo(10);
             assertThat(first.amount()).isEqualTo("0");
-            assertThat(first.image().type()).isEqualTo("image/png");
-            assertThat(first.image().data()).isEqualTo(image);
+            assertThat(first.image()).isNull();
+            assertThat(first.error()).isEmpty();
             var exported = ExcelWorkbook.originalRows(bytes, result.sheet(), 1,
-                    Map.of(first.row(), List.of("2026-10：测试失败")), List.of(
-                            new ExcelWorkbook.ExportPicture(first.row(), first.screenshotColumn(),
-                                    org.apache.poi.ss.usermodel.Workbook.PICTURE_TYPE_PNG, first.image().data())));
+                    Map.of(first.row(), List.of("2026-10：测试失败")));
             try (var failedBook = new XSSFWorkbook(new java.io.ByteArrayInputStream(exported))) {
-                assertThat(failedBook.getAllPictures()).hasSize(1);
-                assertThat(failedBook.getAllPictures().getFirst().getData()).isEqualTo(image);
+                assertThat(failedBook.getAllPictures()).isEmpty();
             }
             var second = result.lines().get(1);
             assertThat(second.month()).isEqualTo(11);
-            assertThat(second.warning()).contains("测试说明");
+            assertThat(second.warning()).isEmpty();
+            assertThat(second.image()).isNull();
         }
     }
 
@@ -94,8 +92,8 @@ class MonthlyTokenWorkbookTest {
         assertThat(content.length).isBetween(10 * 1024 * 1024 + 1, 20 * 1024 * 1024);
         var accepted = MonthlyTokenWorkbook.read(content, null);
         assertThat(accepted.lines()).hasSize(2001);
-        assertThat(accepted.lines().getFirst().image().data()).hasSize(11 * 1024 * 1024);
-        assertThat(MonthlyTokenWorkbook.read(tokenWorkbook(2001, false), null).lines()).hasSize(2002);
+        assertThat(accepted.lines().getFirst().image()).isNull();
+        assertThatThrownBy(() -> MonthlyTokenWorkbook.read(tokenWorkbook(2001, false), null)).hasMessageContaining("2000");
     }
 
     private static byte[] tokenWorkbook(int rows, boolean withImage) throws Exception {

@@ -208,7 +208,11 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
                 id: 'location',
                 label: '省份 / 地市',
                 width: 120,
-                cell: (plan) => <TruncatedText text={plan.provinceName + ' / ' + plan.cityName} />,
+                cell: (plan) => (
+                  <TruncatedText
+                    text={[plan.provinceName, plan.cityName].filter(Boolean).join(' / ')}
+                  />
+                ),
               },
               {
                 id: 'project',

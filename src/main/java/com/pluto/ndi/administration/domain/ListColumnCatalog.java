@@ -11,6 +11,7 @@ public enum ListColumnCatalog {
             "name:项目名称|location:归属|customer:客户|stage:阶段|category:类别|signing-subject:签约主体|total:预计总金额|owners:项目负责人|month:项目所属月份|industry:行业")),
     PRODUCTION("排产计划", columns(
             "reviewer:接口人|month:排产月份|location:省份 / 地市|project:项目名称|customer:客户名称|category:三化类别|NETWORK:5G工业专网|GEWU:格物工业互联网平台|BIG_DATA:工业大数据平台|WANGWU:万悟工业智能体平台|state:项目状态|introduction:产品简介|remark:备注")),
+    GEWU_DEVICE("已部署格物项目明细", columns("统计月份|所属省分|所属地市|客户名称|项目名称|接入设备名称|当月新增接入设备数量|设备厂商名称|设备是否可直接连网|设备连网方式|接入协议（平台侧）|接入协议（设备侧）|协议插件|日均数据采集量（条）|使用物模型名称|物模型 TDL|所属工厂|所属车间|所属产线|主要工艺")),
     GEWU("已部署格物项目清单", columns(
             "项目名称|客户名称|省份|地市|接口人|制造类型|国民经济行业分类|所属行业|部署版本|上一周期是否已接设备|物模型总数|接入设备总数量|协议数量|日均上报数据量|设备接入日期|是否最新工具包|是否可升级工具包|备注")),
     WANGWU("万悟部署情况", columns(

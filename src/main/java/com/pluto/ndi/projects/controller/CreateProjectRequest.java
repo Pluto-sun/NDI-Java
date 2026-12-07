@@ -16,7 +16,7 @@ import jakarta.validation.constraints.Size;
 /** 创建项目接口的输入。 */
 public record CreateProjectRequest(
         @NotNull(message = "归属省分不得为空") UUID provinceId,
-        @NotNull(message = "归属地市不得为空") UUID cityId,
+        UUID cityId,
         @NotBlank(message = "项目名称不得为空") @Size(max = 200, message = "项目名称不得超过200个字符") String projectName,
         @Size(max = 200, message = "客户名称不得超过200个字符") String customerName,
         @Size(max = 3, message = "客户所属行业代码不正确") String industryCode,

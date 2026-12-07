@@ -75,9 +75,16 @@ public class IntelligenceImport extends TabularImportEngine<IntelligenceService.
         return service.validate(actor, kind, service.excel(cells));
     }
 
+    protected IntelligenceService.Input duplicateCandidate(UUID actor, Map<String,String> cells) {
+        var input = service.excel(cells);
+        return CapabilityBusinessKey.intelligence(kind, input) == null ? null : input;
+    }
+
     protected Object duplicateKey(IntelligenceService.Input value) {
         return CapabilityBusinessKey.intelligence(kind, value);
     }
+
+    protected Set<IntelligenceService.Input> existingDuplicates(List<IntelligenceService.Input> inputs) { return service.existingDuplicates(kind,inputs); }
 
     protected boolean duplicate(IntelligenceService.Input value) {
         return service.duplicate(kind, value, null);

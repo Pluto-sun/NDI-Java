@@ -503,6 +503,7 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
                   <p className="subtle">
                     {config.previewHint} 确认导入后本次任务结束，其余行放弃。
                   </p>
+                  {config.beforeConfirm}
                   {batch.status === 'PREVIEWED' ? (
                     <>
                       <div className="action-row">

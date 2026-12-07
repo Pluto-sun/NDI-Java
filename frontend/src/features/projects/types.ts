@@ -67,7 +67,7 @@ export interface CreateProjectInput {
   importanceCode?: string;
   initialProgressOwnerName?: string;
   provinceId: string;
-  cityId: string;
+  cityId: string | null;
   projectName: string;
   customerName: string;
   industryCode: string;
@@ -97,7 +97,7 @@ export interface ProjectDuplicateCheck {
 export interface ProjectDraftData {
   collaborationProvinceId?: string;
   responsiblePersonNames?: string[];
-  cityId: string;
+  cityId: string | null;
   leaderId: string;
   projectName: string;
   customerName: string;
@@ -129,7 +129,7 @@ export interface ProjectSummary {
   version: number;
   responsiblePersons: ProjectResponsiblePerson[];
   provinceId: string;
-  cityId: string;
+  cityId: string | null;
   provinceLeaderUserId: string | null;
   provinceLeaderName: string | null;
   signingSubjectCode: 'PROVINCE_SIGN' | 'DS_SIGN';
@@ -205,7 +205,12 @@ export interface ProjectRecentActivity {
   occurredAt: string;
 }
 export interface WorkbenchBreakdown {
-  cities: { cityId: string; cityName: string; projectCount: number; expectedAmount: number }[];
+  cities: {
+    cityId: string | null;
+    cityName: string;
+    projectCount: number;
+    expectedAmount: number;
+  }[];
   industries: {
     industryCode: string;
     industryName: string;

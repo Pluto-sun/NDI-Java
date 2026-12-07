@@ -43,6 +43,9 @@ public interface ProjectRepository extends JpaRepository<ProjectEntity, UUID>, J
             """)
     List<ProjectNameCandidate> findNamesByCityId(@Param("cityId") UUID cityId);
 
+    @Query("select new com.pluto.ndi.projects.repository.ProjectNameCandidate(project.id, project.projectCode, project.projectName) from ProjectEntity project where project.provinceId=:provinceId and project.cityId is null")
+    List<ProjectNameCandidate> findProvinceOnlyNames(@Param("provinceId") UUID provinceId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select project from ProjectEntity project where project.id = :id")
     Optional<ProjectEntity> findLockedById(UUID id);

@@ -553,6 +553,31 @@ function TokenPanel({ agent, onUpdated }: { agent: string; onUpdated: () => Prom
   }
   const token = editor === 'new' ? null : editor;
   const screenshot = (id: string) => '/' + id + '/screenshot';
+  async function uploadScreenshot(file: File, target: string) {
+    const bytes = await file.arrayBuffer();
+    const intent = await request<{
+      documentId: string;
+      uploadUrl: string;
+      method: string;
+      requiredHeaders: Record<string, string>;
+    }>(screenshot(target), {
+      method: 'POST',
+      ...jsonBody({
+        originalName: file.name,
+        mediaType: file.type,
+        byteSize: file.size,
+        sha256Hex: sha256Hex(bytes),
+      }),
+    });
+    const uploaded = await fetch(intent.uploadUrl, {
+      method: intent.method,
+      headers: intent.requiredHeaders,
+      body: bytes,
+    });
+    if (!uploaded.ok) throw new Error('截图上传失败，可重新上传');
+    await request(screenshot(target) + '/' + intent.documentId, { method: 'POST' });
+  }
+
   return (
     <section className="panel" style={{ marginTop: 16 }}>
       <div className="page-heading">
@@ -645,7 +670,7 @@ function TokenPanel({ agent, onUpdated }: { agent: string; onUpdated: () => Prom
               setBusy(true);
               setError('');
               try {
-                await request('', {
+                const saved = await request<string>('', {
                   method: 'POST',
                   ...jsonBody({
                     id: token?.id,
@@ -653,6 +678,15 @@ function TokenPanel({ agent, onUpdated }: { agent: string; onUpdated: () => Prom
                     amount: values.get('amount'),
                   }),
                 });
+                setEditor({
+                  id: saved,
+                  month: String(values.get('month')),
+                  amount: String(values.get('amount')),
+                  screenshotId: token?.screenshotId ?? null,
+                });
+                const file = values.get('screenshot');
+                if (file instanceof File && file.size) await uploadScreenshot(file, saved);
+
                 close();
                 refresh();
               } catch (cause) {
@@ -679,6 +713,10 @@ function TokenPanel({ agent, onUpdated }: { agent: string; onUpdated: () => Prom
                 />
               </label>
             </div>
+            <label>
+              截图（选填）
+              <input type="file" name="screenshot" accept="image/png,image/jpeg" />
+            </label>
             {error && <Feedback tone="error">{error}</Feedback>}
             <div className="dialog-actions">
               <button className="primary-button" disabled={busy}>
@@ -698,30 +736,7 @@ function TokenPanel({ agent, onUpdated }: { agent: string; onUpdated: () => Prom
               setBusy(true);
               setError('');
               try {
-                const bytes = await file.arrayBuffer();
-                const intent = await request<{
-                  documentId: string;
-                  uploadUrl: string;
-                  method: string;
-                  requiredHeaders: Record<string, string>;
-                }>(screenshot(uploadTarget.id), {
-                  method: 'POST',
-                  ...jsonBody({
-                    originalName: file.name,
-                    mediaType: file.type,
-                    byteSize: file.size,
-                    sha256Hex: sha256Hex(bytes),
-                  }),
-                });
-                const uploaded = await fetch(intent.uploadUrl, {
-                  method: intent.method,
-                  headers: intent.requiredHeaders,
-                  body: bytes,
-                });
-                if (!uploaded.ok) throw new Error('截图上传失败');
-                await request(screenshot(uploadTarget.id) + '/' + intent.documentId, {
-                  method: 'POST',
-                });
+                await uploadScreenshot(file, uploadTarget.id);
                 close();
                 refresh();
               } catch (cause) {

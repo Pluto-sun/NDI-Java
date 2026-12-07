@@ -4,6 +4,7 @@ export type ListId =
   | 'REVENUE'
   | 'PROJECTS'
   | 'PRODUCTION'
+  | 'GEWU_DEVICE'
   | 'GEWU'
   | 'WANGWU'
   | 'AGENTS_LIVE'

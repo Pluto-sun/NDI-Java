@@ -569,7 +569,12 @@ export function ProjectsPage({
                 width: 190,
                 cell: (project) => (
                   <TruncatedText
-                    text={`${reference.provinces.find((item) => item.id === project.provinceId)?.name ?? '未匹配省分'} / ${reference.cities.find((item) => item.id === project.cityId)?.name ?? '未匹配地市'}`}
+                    text={[
+                      reference.provinces.find((item) => item.id === project.provinceId)?.name,
+                      reference.cities.find((item) => item.id === project.cityId)?.name,
+                    ]
+                      .filter(Boolean)
+                      .join(' / ')}
                   />
                 ),
               },

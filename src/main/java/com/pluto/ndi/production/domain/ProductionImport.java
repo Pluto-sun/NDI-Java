@@ -8,7 +8,7 @@ public final class ProductionImport extends com.pluto.ndi.shared.imports.ImportM
     private ProductionImport() {}
 
     public static final List<String> REQUIRED =
-            List.of("接口人", "排产月份", "省分", "地市", "项目名称");
+            List.of("接口人", "排产月份", "省分", "项目名称");
     // 保留已有订单金额的映射键，使升级前暂存的导入任务可继续。
     public static final List<String> AMOUNTS = List.of(
             "工业专网排产（万元）",
@@ -36,6 +36,7 @@ public final class ProductionImport extends com.pluto.ndi.shared.imports.ImportM
 
     public static List<String> fields() {
         var fields = new ArrayList<>(REQUIRED);
+        fields.add(3, "地市");
         fields.add("客户名称");
         fields.addAll(AMOUNTS);
         fields.add("项目状态");

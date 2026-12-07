@@ -88,25 +88,25 @@ public class HistoricalSnapshotImport extends TabularImportEngine<Snapshot> {
 
     @Override
     protected Snapshot validate(UUID actor, Map<String, String> cells) {
-        var month = closedMonth(text(cells, MONTH));
+        var errors = new ValidationErrors();
+        var month = errors.get(MONTH, () -> closedMonth(text(cells, MONTH)));
         var code = text(cells, CODE);
-        var project = jdbc.query("SELECT BIN_TO_UUID(id) FROM project_project WHERE project_code=?",
+        var project = errors.get(CODE, () -> jdbc.query("SELECT BIN_TO_UUID(id) FROM project_project WHERE project_code=?",
                 (row, index) -> UUID.fromString(row.getString(1)), code).stream().findFirst()
-                .orElseThrow(() -> invalid("无法匹配系统项目编号：" + code));
-        var stage = Arrays.stream(ProjectStage.values())
-                .filter(item -> item.matchesImportValue(text(cells, STAGE)))
-                .findFirst().orElseThrow(() -> invalid("月末阶段无效"));
-        var location = organizations.findEnabledLocationByNames(text(cells, PROVINCE), text(cells, CITY))
-                .orElseThrow(() -> invalid("月末省分和地市不匹配"));
+                .orElseThrow(() -> invalid("无法匹配系统项目编号")));
+        var stage = errors.get(STAGE, () -> Arrays.stream(ProjectStage.values())
+                .filter(item -> item.matchesImportValue(text(cells, STAGE))).findFirst().orElseThrow(() -> invalid("月末阶段无效")));
+        var location = organizations.findEnabledLocationByNames(text(cells, PROVINCE), text(cells, CITY)).orElse(null);
+        if (location == null) errors.add(PROVINCE + "/" + CITY, "月末省分和地市不匹配");
         String industry = text(cells, INDUSTRY);
-        String industryCode = industry.isEmpty() ? null : jdbc.query(
+        String industryCode = industry.isEmpty() ? null : errors.get(INDUSTRY, () -> jdbc.query(
                 "SELECT industry_code FROM project_industry_reference WHERE industry_name=?",
-                (row, index) -> row.getString(1), industry).stream().findFirst()
-                .orElseThrow(() -> invalid("月末客户所属行业未匹配字典"));
-        var total = amount(cells, TOTAL);
-        var products = PRODUCTS.stream().map(field -> amount(cells, field)).toList();
-        if (products.stream().reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(total) > 0)
-            throw invalid("产品金额合计不得超过月末项目总金额");
+                (row,index) -> row.getString(1), industry).stream().findFirst().orElseThrow(() -> invalid("月末客户所属行业未匹配字典")));
+        var total = errors.get(TOTAL, () -> amount(cells,TOTAL));
+        var products = PRODUCTS.stream().map(field -> errors.get(field, () -> amount(cells,field))).toList();
+        if (total != null && products.stream().allMatch(Objects::nonNull)
+                && products.stream().reduce(BigDecimal.ZERO,BigDecimal::add).compareTo(total)>0) errors.add(TOTAL,"产品金额合计不得超过月末项目总金额");
+        errors.throwIfAny(this::invalid);
         var candidate = new Snapshot(project, month, location.provinceId(), location.cityId(),
                 organizations.findCityNames(List.of(location.cityId())).get(location.cityId()),
                 industryCode, industry.isEmpty() ? "未填写" : industry, stage.name(), total,
@@ -133,7 +133,7 @@ public class HistoricalSnapshotImport extends TabularImportEngine<Snapshot> {
     }
 
     private boolean same(Snapshot a, Snapshot b) {
-        return a.provinceId().equals(b.provinceId()) && a.cityId().equals(b.cityId())
+        return a.provinceId().equals(b.provinceId()) && Objects.equals(a.cityId(), b.cityId())
                 && Objects.equals(a.industryCode(), b.industryCode()) && a.stageCode().equals(b.stageCode())
                 && a.totalAmount().compareTo(b.totalAmount()) == 0 && a.categories().equals(b.categories());
     }

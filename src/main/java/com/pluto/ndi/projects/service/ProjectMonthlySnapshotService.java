@@ -209,7 +209,7 @@ public class ProjectMonthlySnapshotService {
     }
 
     private Snapshot toSnapshot(UUID projectId, MutableState state, YearMonth month, Snapshot previous) {
-        var cityName = previous != null && previous.cityId().equals(state.cityId)
+        var cityName = state.cityId == null ? null : previous != null && Objects.equals(previous.cityId(), state.cityId)
                 ? previous.cityName() : organizations.findCityNames(List.of(state.cityId))
                         .getOrDefault(state.cityId, state.cityId.toString());
         var industryName = state.industryCode == null ? "未填写" : previous != null && Objects.equals(previous.industryCode(), state.industryCode)
@@ -221,7 +221,7 @@ public class ProjectMonthlySnapshotService {
     }
 
     private boolean sameValues(Snapshot first, Snapshot second) {
-        return first.provinceId().equals(second.provinceId()) && first.cityId().equals(second.cityId())
+        return first.provinceId().equals(second.provinceId()) && Objects.equals(first.cityId(), second.cityId())
                 && Objects.equals(first.industryCode(), second.industryCode())
                 && first.stageCode().equals(second.stageCode())
                 && first.totalAmount().compareTo(second.totalAmount()) == 0

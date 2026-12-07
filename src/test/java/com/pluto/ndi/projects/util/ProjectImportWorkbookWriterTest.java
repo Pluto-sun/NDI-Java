@@ -71,7 +71,7 @@ class ProjectImportWorkbookWriterTest {
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(template()))) {
             var sheet = book.getSheet("导入数据");
             var formula = sheet.getDataValidations().stream()
-                    .filter(value -> value.getRegions().getCellRangeAddresses()[0].getFirstColumn() == 1)
+                    .filter(value -> value.getRegions().getCellRangeAddresses()[0].getFirstColumn() == com.pluto.ndi.projects.util.ProjectExcelReader.mappableHeaders().indexOf("地市"))
                     .findFirst().orElseThrow().getValidationConstraint().getFormula1();
             assertThat(formula).contains("$A2").doesNotContain("$A$2");
             var row = sheet.createRow(1);

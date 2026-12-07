@@ -3,6 +3,7 @@ package com.pluto.ndi.projects.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -85,7 +86,7 @@ class ProjectServiceTest {
         when(identityDirectory.findProjectActor(actorId)).thenReturn(Optional.of(new ProjectActor(
                 actorId, provinceId, cityId, true
         )));
-        when(organizationDirectory.findEnabledLocation(provinceId, cityId))
+        when(organizationDirectory.findOptionalCityLocation(provinceId, cityId))
                 .thenReturn(Optional.of(new OrganizationLocation(provinceId, cityId)));
         when(identityDirectory.isEligibleProvinceLeader(provinceLeaderId, provinceId)).thenReturn(true);
         when(identityDirectory.findProjectUser(provinceLeaderId)).thenReturn(Optional.of(
@@ -93,7 +94,7 @@ class ProjectServiceTest {
         when(identityDirectory.findDisplayNames(any())).thenReturn(java.util.Map.of(provinceLeaderId, "省分负责人"));
         when(identityDirectory.canCreateProject(any(), eq(provinceId), eq(cityId))).thenReturn(true);
         when(industryReferenceRepository.existsByIndustryCodeAndEnabledTrue("C25")).thenReturn(true);
-        when(duplicateService.candidates(eq(cityId), any())).thenReturn(new ProjectDuplicateCheck("NONE", List.of()));
+        when(duplicateService.candidates(eq(provinceId), eq(cityId), any(), isNull())).thenReturn(new ProjectDuplicateCheck("NONE", List.of()));
     }
 
     @Test
@@ -174,7 +175,7 @@ class ProjectServiceTest {
 
     @Test
     void rejectsExactDuplicateBeforeWritingProject() {
-        when(duplicateService.candidates(eq(cityId), any())).thenReturn(new ProjectDuplicateCheck(
+        when(duplicateService.candidates(eq(provinceId), eq(cityId), any(), isNull())).thenReturn(new ProjectDuplicateCheck(
                 "STRONG_DUPLICATE", List.of()));
 
         var failure = org.assertj.core.api.Assertions.catchThrowable(() -> service.createProject(
@@ -187,7 +188,7 @@ class ProjectServiceTest {
 
     @Test
     void requiresReasonWhenSimilarProjectExists() {
-        when(duplicateService.candidates(eq(cityId), any())).thenReturn(new ProjectDuplicateCheck(
+        when(duplicateService.candidates(eq(provinceId), eq(cityId), any(), isNull())).thenReturn(new ProjectDuplicateCheck(
                 "DUPLICATE_CANDIDATE", List.of()));
 
         var failure = org.assertj.core.api.Assertions.catchThrowable(() -> service.createProject(

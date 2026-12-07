@@ -65,6 +65,7 @@ class ProjectImportWizardIT {
     @Autowired ProjectImportWizardService wizard;
     @Autowired ProjectImportService imports;
     @Autowired ProjectService projects;
+    @Autowired ProjectMapService maps;
     @Autowired JdbcTemplate jdbc;
     @Autowired org.springframework.transaction.support.TransactionTemplate transactions;
     @Autowired ImportWorkbookDirectory files;
@@ -618,4 +619,37 @@ class ProjectImportWizardIT {
             assertThat(view.batch().validRows()).isEqualTo(1);
         }
     }
+    @Test
+    void provinceOnlyCreationAndLegacyUnmappedCityImportPreserveScopeAndDuplicateRules() throws Exception {
+        var f=fixture();
+        jdbc.update("UPDATE identity_user_role SET role_code='PROVINCE_REPORTER' WHERE user_id=UUID_TO_BIN(?)",f.actor().toString());
+        var provinceActor=new Fixture(f.actor(),f.province(),null);
+        var name="省级手工"+UUID.randomUUID();
+        var created=create(provinceActor,name);
+        assertThat(created.cityId()).isNull();
+        assertThat(projects.findDetail(f.actor(),created.id()).cityId()).isNull();
+        assertThatThrownBy(()->create(provinceActor,name)).isInstanceOf(BusinessException.class);
+        var cityActor=fixture();
+        assertThatThrownBy(()->projects.findDetail(cityActor.actor(),created.id())).isInstanceOf(BusinessException.class);
+        var provinceMap=maps.provinceOverview(cityActor.actor(),null,false,List.of(),null);
+        assertThat(provinceMap.level()).isEqualTo("NATIONAL");
+        assertThat(provinceMap.regions()).extracting(region -> region.id()).containsExactly(f.province());
+        var permitted=jdbc.queryForObject("SELECT COUNT(*) FROM project_project WHERE city_id=UUID_TO_BIN(?) AND deleted_at IS NULL AND current_stage_code<>'TERMINATED'",Long.class,f.city().toString());
+        assertThat(provinceMap.regions().getFirst().projectCount()).isEqualTo(permitted);
+
+        assertThatThrownBy(()->create(new Fixture(cityActor.actor(),cityActor.province(),null),"无权"+UUID.randomUUID())).isInstanceOf(BusinessException.class);
+        var file=workbook("省级导入"+UUID.randomUUID());
+        var task=wizard.upload(f.actor(),null,null,"省级旧模板.xlsx",file);
+        var old=configuration(task);
+        var mapping=new LinkedHashMap<>(old.fieldMapping());mapping.remove("地市");
+        var config=new Configuration(old.sheetName(),old.headerRowNo(),mapping);
+        var mapped=wizard.save(f.actor(),task.id(),task.version(),2,config,null);
+        var preview=wizard.save(f.actor(),task.id(),mapped.version(),3,config,null);
+        assertThat(preview.batch().failedRows()).isZero();
+        var imported=imports.confirm(f.actor(),preview.batch().batchId());
+        assertThat(imported.importedRows()).isEqualTo(1);
+        var id=imported.rows().stream().filter(row->"IMPORTED".equals(row.status())).findFirst().orElseThrow().projectId();
+        assertThat(projects.findDetail(f.actor(),id).cityId()).isNull();
+    }
+
 }

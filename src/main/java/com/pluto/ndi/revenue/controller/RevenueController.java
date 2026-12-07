@@ -67,11 +67,16 @@ public class RevenueController {
         return responses.success(service.reference(actor(auth)));
     }
 
-    public record Create(@NotNull Map<String, String> source) {}
+    public record Create(@NotNull Map<String, String> source, Recognition recognition, UUID approverId) {}
+
+    @GetMapping("/creation-approvers")
+    public ApiResponse<?> creationApprovers(Authentication auth) {
+        return responses.success(service.creationApprovers(actor(auth)));
+    }
 
     @PostMapping
     public ApiResponse<Entry> create(Authentication auth, @Valid @RequestBody Create body) {
-        return responses.success(service.create(actor(auth), body.source()));
+        return responses.success(service.create(actor(auth), body.source(), body.recognition(), body.approverId()));
     }
 
     @GetMapping("/{id}")

@@ -1,3 +1,6 @@
+import { useMemo } from 'react';
+import { tabularImportApi } from '../../shared/imports/tabularImportApi';
+import { Select } from '../../shared/ui/Select';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
@@ -18,15 +21,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { RevenueFieldsForm } from './RevenueFieldsForm';
-import {
-  revenueApi,
-  revenueImportApi,
-  stateLabels,
-  money,
-  type Reference,
-  type Listing,
-  type Entry,
-} from './api';
+import { revenueApi, stateLabels, money, type Reference, type Listing, type Entry } from './api';
 import './revenue.css';
 import { ListPagination } from '../../shared/ui/ListPagination';
 export { RevenueDetailPage } from './RevenueDetailPage';
@@ -393,6 +388,9 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   );
 }
 export function NewRevenuePage() {
+  const [recognition, setRecognition] = useState<Record<string, string>>({});
+  const [approverId, setApproverId] = useState('');
+
   const navigate = useNavigate();
   const [reference, setReference] = useState<Reference | null>(null),
     [values, setValues] = useState<Record<string, string>>({}),
@@ -417,7 +415,21 @@ export function NewRevenuePage() {
     setBusy(true);
     setError('');
     try {
-      const entry = await revenueApi.create(values);
+      const area = recognition['对应省分（集成）'] || '';
+      const provinceId = reference?.provinces.find((p) => p.name === area)?.id ?? null;
+      const entry = await revenueApi.create(
+        values,
+        recognition['认定金额']?.trim()
+          ? {
+              amount: recognition['认定金额'],
+              reportedProjectName: recognition['通报项目名称'] || '',
+              projectStatus: recognition['项目状态'] || '',
+              integratedProvinceId: provinceId,
+              integratedOrganization: provinceId ? null : area || null,
+            }
+          : null,
+        approverId || undefined,
+      );
       navigate(`/revenue/${entry.id}`);
     } catch (e) {
       setError(message(e));
@@ -442,19 +454,64 @@ export function NewRevenuePage() {
       {error && <Feedback tone="error">{error}</Feedback>}
       {reference?.canCreate ? (
         <form className="panel form-panel" onSubmit={submit}>
-          <p>
-            新增可选择数字化或智能化。网络化由系统管理员通过 Excel
-            导入。认定由接口人发起并指定集团审核人。金额单位为元。
-          </p>
           <p className="subtle">
-            网络化不校验重复，每行独立导入；数字化、智能化按月账期、费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码七项组合唯一；条款编号、自然客户名称和产品编码留空或
-            -- 时按空字符串参与判重。
+            新增支持数字化、智能化；网络化仅管理员和集团可导入。填写认定金额时须补齐其余认定信息；未填金额保存为未认定。
           </p>
           <RevenueFieldsForm
             reference={reference}
             values={values}
             onChange={(k, v) => setValues((old) => ({ ...old, [k]: v }))}
           />
+          <section className="revenue-optional">
+            <h2>认定信息（选填）</h2>
+            <div className="form-grid">
+              {['认定金额', '通报项目名称', '项目状态', '对应省分（集成）'].map((field) => (
+                <label key={field}>
+                  {field}
+                  {field === '认定金额' || field === '通报项目名称' ? (
+                    <input
+                      value={recognition[field] ?? ''}
+                      onChange={(e) =>
+                        setRecognition((old) => ({ ...old, [field]: e.target.value }))
+                      }
+                      required={field !== '认定金额' && !!recognition['认定金额']}
+                      inputMode={field === '认定金额' ? 'decimal' : undefined}
+                    />
+                  ) : (
+                    <Select
+                      value={recognition[field] ?? ''}
+                      required={!!recognition['认定金额']}
+                      onChange={(e) =>
+                        setRecognition((old) => ({ ...old, [field]: e.target.value }))
+                      }
+                    >
+                      {[
+                        '',
+                        ...(field === '项目状态'
+                          ? revenueProjectStatuses
+                          : [
+                              ...reference.provinces.map((p) => p.name),
+                              ...reference.integratedOrganizations,
+                            ]),
+                      ].map((v) => (
+                        <option key={v} value={v}>
+                          {v || '请选择'}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </label>
+              ))}
+            </div>
+            {!reference.directRecognition && !!recognition['认定金额'] && (
+              <CreationApprover value={approverId} onChange={setApproverId} />
+            )}
+            <p className="subtle">
+              {reference.directRecognition
+                ? '完整有效的认定信息保存后直接生效。'
+                : '认定信息由指定集团审核人审核通过后生效。'}
+            </p>
+          </section>
           <div className="dialog-actions">
             <button className="primary-button" disabled={busy}>
               {busy ? '保存中…' : '创建计收明细'}
@@ -470,6 +527,12 @@ export function NewRevenuePage() {
   );
 }
 export function ImportRevenuePage() {
+  const [approverId, setApproverId] = useState('');
+  const importApi = useMemo(
+    () => tabularImportApi('/api/v1/revenue/entries', () => ({ approverId: approverId || null })),
+    [approverId],
+  );
+
   const [reference, setReference] = useState<Reference | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -501,7 +564,10 @@ export function ImportRevenuePage() {
   return (
     <ImportWizardPage
       config={{
-        api: revenueImportApi,
+        api: importApi,
+        beforeConfirm: !reference.directRecognition ? (
+          <CreationApprover value={approverId} onChange={setApproverId} optional />
+        ) : undefined,
         title: '计收',
         amountUnit: '元',
         emptyValueLabel: '--',
@@ -522,11 +588,54 @@ export function ImportRevenuePage() {
         rowTitleFields: ['项目名称', '自然客户名称', '合同编号', '条款编号'],
         rowLocationFields: ['省份名称', '地市/组织名称'],
         noDuplicateMessage:
-          '网络化不校验重复，每行独立导入；数字化、智能化按月账期、费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码七项组合唯一；条款编号、自然客户名称和产品编码留空或 -- 时按空字符串参与判重，同名项目允许多条明细。',
+          '按费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码六字段判重，选填键为空仍参与判重。',
         uploadHint:
-          '金额以元填写，系统四舍五入到两位小数，负金额可用于冲减。网络化仅管理员可导入，须填写舍入后非零的认定金额和对应省分（集成）；合同编号、通报项目名称可留空。标准省份的网络化可留空地市，具体组织须填组织全称。数字化和智能化直接认定时须填写通报项目名称。',
+          '金额以元填写，四舍五入到分，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化仅管理员和集团可导入。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择集团审核人。',
         previewHint: '金额依次显示条款金额、来源计收金额和认定金额，入库时四舍五入到分。',
       }}
     />
+  );
+}
+
+function CreationApprover({
+  value,
+  onChange,
+  optional = false,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  optional?: boolean;
+}) {
+  const [options, setOptions] = useState<{ id: string; displayName: string }[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    revenueApi
+      .creationApprovers()
+      .then((items) => {
+        if (active) setOptions(items);
+      })
+      .catch((e) => {
+        if (active) setError(message(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return (
+    <div className="form-grid">
+      <label>
+        指定集团审核人{optional ? '（所选行包含认定金额时必选）' : ' *'}
+        <Select value={value} required={!optional} onChange={(e) => onChange(e.target.value)}>
+          <option value="">请选择集团审核人</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.displayName}
+            </option>
+          ))}
+        </Select>
+      </label>
+      {error && <Feedback tone="error">{error}</Feedback>}
+    </div>
   );
 }

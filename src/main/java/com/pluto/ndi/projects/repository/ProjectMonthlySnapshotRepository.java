@@ -179,7 +179,7 @@ public class ProjectMonthlySnapshotRepository {
                        network_amount, gewu_amount, big_data_amount, wangwu_amount, revision_no
                 FROM project_monthly_snapshot WHERE project_id = UUID_TO_BIN(?) AND month_start = ?
                 """, (rs, rowNum) -> new Snapshot(projectId, month,
-                        UUID.fromString(rs.getString("province_id")), UUID.fromString(rs.getString("city_id")),
+                        UUID.fromString(rs.getString("province_id")), rs.getString("city_id") == null ? null : UUID.fromString(rs.getString("city_id")),
                         rs.getString("city_name"), rs.getString("industry_code"),
                         rs.getString("industry_name"), rs.getString("stage_code"),
                         rs.getBigDecimal("total_amount"), new ProjectCategoryTotals(
@@ -197,7 +197,7 @@ public class ProjectMonthlySnapshotRepository {
                      big_data_amount, wangwu_amount, revision_no, updated_at)
                 VALUES (?, UUID_TO_BIN(?), UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
                 """, date(item.month()), item.projectId().toString(), item.provinceId().toString(),
-                item.cityId().toString(), item.cityName(), item.industryCode(), item.industryName(),
+                item.cityId() == null ? null : item.cityId().toString(), item.cityName(), item.industryCode(), item.industryName(),
                 item.stageCode(), item.totalAmount(), item.categories().network(), item.categories().gewu(),
                 item.categories().bigData(), item.categories().wangwu(), Timestamp.from(at));
     }
@@ -209,7 +209,7 @@ public class ProjectMonthlySnapshotRepository {
                     network_amount = ?, gewu_amount = ?, big_data_amount = ?, wangwu_amount = ?,
                     revision_no = revision_no + 1, updated_at = ?
                 WHERE month_start = ? AND project_id = UUID_TO_BIN(?)
-                """, after.provinceId().toString(), after.cityId().toString(), after.cityName(),
+                """, after.provinceId().toString(), after.cityId() == null ? null : after.cityId().toString(), after.cityName(),
                 after.industryCode(), after.industryName(), after.stageCode(), after.totalAmount(),
                 after.categories().network(), after.categories().gewu(),
                 after.categories().bigData(), after.categories().wangwu(),

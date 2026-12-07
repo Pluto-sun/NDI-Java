@@ -37,7 +37,7 @@ public class ProjectEntity {
     @Column(name = "collaboration_province_id")
     private UUID collaborationProvinceId;
 
-    @Column(name = "city_id", nullable = false)
+    @Column(name = "city_id")
     private UUID cityId;
 
     @Column(name = "project_name", nullable = false)

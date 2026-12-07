@@ -55,7 +55,7 @@ public class ProjectAttributionService {
         }
         var provinceNames = organizations.findEnabledProvinces().stream()
                 .collect(Collectors.toMap(item -> item.id(), item -> item.name()));
-        var cityNames = organizations.findCityNames(metrics.stream().map(Metric::cityId).distinct().toList());
+        var cityNames = organizations.findCityNames(metrics.stream().map(Metric::cityId).filter(Objects::nonNull).distinct().toList());
         return new ProjectAttributionWorkbench(from, to, includeTerminated,
                 count(metrics), amount(metrics), totals(metrics), trend,
                 regions(metrics, Metric::provinceId, provinceNames), regions(metrics, Metric::cityId, cityNames));
@@ -63,7 +63,7 @@ public class ProjectAttributionService {
 
     private List<ProjectAttributionWorkbench.Region> regions(List<Metric> metrics, Function<Metric, UUID> key,
             Map<UUID, String> names) {
-        return metrics.stream().collect(Collectors.groupingBy(key)).entrySet().stream()
+        return metrics.stream().filter(item -> key.apply(item) != null).collect(Collectors.groupingBy(key)).entrySet().stream()
                 .map(entry -> new ProjectAttributionWorkbench.Region(entry.getKey(),
                         names.getOrDefault(entry.getKey(), entry.getKey().toString()), count(entry.getValue()),
                         amount(entry.getValue()), totals(entry.getValue())))

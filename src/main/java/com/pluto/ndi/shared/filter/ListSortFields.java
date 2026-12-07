@@ -37,6 +37,10 @@ public final class ListSortFields {
                     fields.put(product, "CASE WHEN " + a + " IS NULL AND " + b + " IS NULL THEN NULL ELSE COALESCE(" + a + ",0)+COALESCE(" + b + ",0) END");
                 }
             }
+            case "GEWU_DEVICE" -> {
+                fields.put("统计月份", "d.metric_month"); fields.put("所属省分", "v.province_name"); fields.put("所属地市", "c.city_name");
+                fields.put("项目名称",text("p.details","项目名称")); fields.put("客户名称",text("p.details","客户名称"));
+            }
             case "GEWU" -> {
                 for (var key : new String[]{"项目名称", "客户名称", "接口人", "制造类型", "国民经济行业分类", "所属行业", "部署版本", "上一周期是否已接设备", "备注"})
                     fields.put(key, text("d.details", key));

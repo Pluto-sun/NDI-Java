@@ -181,17 +181,15 @@ public class AgentReviewService {
         || input.fields() == null
         || !AgentReviewFields.APPLICATION.containsAll(input.fields().keySet()))
       throw invalid("申请字段无效，不能填写评审结果或材料状态");
+    var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
     if (importing) access.importAccess(actor);
-    else access.application(actor, input.provinceId());
-    if (importing && !access.role(actor, "SYSTEM_ADMIN"))
-      access.application(actor, input.provinceId());
-    if (input.provinceId() != null
-        && !organizations.findEnabledProvinces().stream()
-            .anyMatch(p -> p.id().equals(input.provinceId()))) throw invalid("省分未启用");
-    if (complete && input.provinceId() == null) throw invalid("省分必填");
+    if (input.provinceId() != null) errors.get("省分权限", () -> { if(!importing || !access.role(actor,"SYSTEM_ADMIN")) access.application(actor,input.provinceId()); return true; });
+    if (input.provinceId() != null && organizations.findEnabledProvinces().stream().noneMatch(p -> p.id().equals(input.provinceId()))) errors.add("省分","未启用");
+    if (complete && input.provinceId() == null) errors.add("省分","必填或无法匹配");
     var fields = new LinkedHashMap<String, String>();
     for (var key : AgentReviewFields.APPLICATION) {
       if (key.equals("省分")) continue;
+      try {
       String v = Objects.toString(input.fields().get(key), "").strip();
       int max = key.equals("合同编号") ? 255 : 500;
       if (v.length() > max) throw invalid(key + "最多" + max + "字");
@@ -200,7 +198,9 @@ public class AgentReviewService {
         throw invalid("项目状态无效");
       if (key.equals("申请认定金额（万元）") && !v.isBlank()) v = money(v, key).toPlainString();
       fields.put(key, v);
+      } catch (com.pluto.ndi.shared.web.BusinessException | IllegalArgumentException failure) { errors.add(key,failure.getMessage()); }
     }
+    errors.throwIfAny(com.pluto.ndi.capabilities.util.CapabilityErrors::invalid);
     return fields;
   }
 
@@ -218,17 +218,22 @@ public class AgentReviewService {
   }
 
   public Map<String, String> validateResult(Conclusion body, Map<String, String> app) {
-    if (body == null
-        || !List.of("是", "否").contains(Objects.toString(body.passed(), ""))
-        || !List.of("待开发", "开发中", "已上线").contains(Objects.toString(body.agentStatus(), "")))
-      throw invalid("评阅结果与智能体状态必填且须为有效选项");
-    String explanation = Objects.toString(body.explanation(), "").strip();
-    if (explanation.isBlank() || explanation.length() > 2000) throw invalid("评审说明必填，最多 2000 字");
-    String value = Objects.toString(body.amount(), "").strip();
-    if (body.passed().equals("否") && !value.isEmpty()) throw invalid("未通过时认定金额必须为空");
-    if (body.passed().equals("是")
-        && money(value, "认定金额").compareTo(money(app.get("申请认定金额（万元）"), "申请认定金额")) > 0)
-      throw invalid("认定金额不能超过申请认定金额");
+    if (body == null) throw invalid("请填写评审结果");
+    var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
+    if (!List.of("是","否").contains(Objects.toString(body.passed(),""))) errors.add("是否通过评阅","须为是或否");
+    if (!List.of("待开发","开发中","已上线").contains(Objects.toString(body.agentStatus(),""))) errors.add("智能体状态","选项无效");
+    String explanation=Objects.toString(body.explanation(),"").strip();
+    if(explanation.isBlank() || explanation.length()>2000) errors.add("评审说明","必填，最多2000字");
+    String value=Objects.toString(body.amount(),"").strip();
+    if("否".equals(body.passed()) && !value.isBlank()) errors.add("认定金额","未通过时必须为空");
+    if("是".equals(body.passed())) {
+        var amount=errors.get("认定金额",()->money(value,"认定金额"));
+        if(amount!=null && app.get("申请认定金额（万元）")!=null) {
+            try { if(amount.compareTo(money(app.get("申请认定金额（万元）"),"申请认定金额"))>0) errors.add("认定金额","不能超过申请认定金额"); }
+            catch(com.pluto.ndi.shared.web.BusinessException ignored) { /* 申请金额无效时，不继续依赖性比较。 */ }
+        }
+    }
+    errors.throwIfAny(com.pluto.ndi.capabilities.util.CapabilityErrors::invalid);
     return Map.of(
         "是否通过评阅",
         body.passed(),
@@ -438,28 +443,30 @@ public class AgentReviewService {
         organizations.findEnabledProvinces().stream()
             .filter(v -> v.name().equals(Objects.toString(province, "").strip()))
             .findFirst()
-            .orElseThrow(() -> invalid("省分无法匹配"));
+            .orElse(null);
     var app = new LinkedHashMap<String, String>();
     AgentReviewFields.APPLICATION.forEach(
         k -> {
           if (!k.equals("省分")) app.put(k, Objects.toString(cells.get(k), ""));
         });
-    var input = new Input(p.id(), app);
-    var normalized = validateApplication(actor, input, true, true);
+    var input = new Input(p == null ? null : p.id(), app);
+    var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
+    var normalized = errors.get("申请信息", () -> validateApplication(actor, input, true, true));
     boolean has =
         AgentReviewFields.REVIEW.stream()
             .anyMatch(k -> !Objects.toString(cells.get(k), "").isBlank());
     if (has && !admin) throw forbidden();
     var result =
         has
-            ? validateResult(
+            ? errors.get("评审信息", () -> validateResult(
                 new Conclusion(
                     cells.get("是否通过评阅"),
                     cells.get("智能体状态"),
                     cells.get("评审说明"),
                     cells.get("认定金额（万元）")),
-                normalized)
+                normalized == null ? Map.of() : normalized))
             : Map.<String, String>of();
+    errors.throwIfAny(com.pluto.ndi.capabilities.util.CapabilityErrors::invalid);
     return new ImportValue(input, normalized, result, has);
   }
 

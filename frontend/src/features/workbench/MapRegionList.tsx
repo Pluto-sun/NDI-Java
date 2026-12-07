@@ -11,6 +11,7 @@ export function MapRegionList({
   metric,
   onSelectionChange,
   onOpen,
+  readOnly = false,
 }: {
   map: ProjectMapView;
   authorized: MapRegion[];
@@ -19,6 +20,7 @@ export function MapRegionList({
   metric: MapMetric;
   onSelectionChange: (ids: string[]) => void;
   onOpen: (region: MapRegion) => void;
+  readOnly?: boolean;
 }) {
   function toggle(id: string) {
     onSelectionChange(
@@ -65,7 +67,12 @@ export function MapRegionList({
         <ol>
           {visible.map((region) => (
             <li key={region.id}>
-              {map.level === 'NATIONAL' ? (
+              {readOnly ? (
+                <div className="map-region-readonly">
+                  <span>{region.name}</span>
+                  <strong>{metricText(region, metric)}</strong>
+                </div>
+              ) : map.level === 'NATIONAL' ? (
                 <button type="button" onClick={() => onOpen(region)}>
                   <span>{region.name}</span>
                   <strong>{metricText(region, metric)}</strong>

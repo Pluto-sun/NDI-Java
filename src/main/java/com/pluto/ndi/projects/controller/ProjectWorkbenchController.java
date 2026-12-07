@@ -72,11 +72,14 @@ public class ProjectWorkbenchController {
             @RequestParam(required = false) String to,
             @RequestParam(required = false) List<UUID> provinceIds,
             @RequestParam(required = false) List<UUID> cityIds,
+            @RequestParam(defaultValue = "false") boolean provinceOnly,
             @RequestParam(defaultValue = "false") boolean includeTerminated,
             @RequestParam(required = false, name = "stage") List<ProjectStage> stages) {
         if (from != null || to != null) {
             if (month != null || from == null || to == null) throw new BusinessException(ProjectErrorCode.INVALID_ATTRIBUTION_FILTER);
             try {
+                if (provinceOnly) return responseFactory.success(maps.provinceOverview(actorId(authentication),null,includeTerminated,stages,
+                        new ProjectAttributionFilter(YearMonth.parse(from),YearMonth.parse(to),includeTerminated,stages,provinceIds,cityIds)));
                 return responseFactory.success(maps.attribution(actorId(authentication), provinceId,
                         new ProjectAttributionFilter(YearMonth.parse(from), YearMonth.parse(to), includeTerminated,
                                 stages, provinceIds, cityIds)));
@@ -85,6 +88,7 @@ public class ProjectWorkbenchController {
             }
         }
         if (provinceIds != null || cityIds != null) throw new BusinessException(ProjectErrorCode.INVALID_ATTRIBUTION_FILTER);
+        if (provinceOnly) return responseFactory.success(maps.provinceOverview(actorId(authentication),month == null ? null : parseMonth(month),includeTerminated,stages,null));
         return responseFactory.success(maps.viewStages(actorId(authentication), provinceId,
                 month == null ? null : parseMonth(month), includeTerminated, stages));
     }

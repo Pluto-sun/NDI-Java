@@ -32,10 +32,16 @@ export function RevenueFieldsForm({
     return (
       <label key={field}>
         {field}
-        {reference.required.includes(field) ? ' *' : '（选填）'}
+        {reference.required.includes(field) ||
+        (field === '合同编号' && values['三化分类'] !== '网络化')
+          ? ' *'
+          : '（选填）'}
         {options ? (
           <Select
-            required={reference.required.includes(field)}
+            required={
+              reference.required.includes(field) ||
+              (field === '合同编号' && values['三化分类'] !== '网络化')
+            }
             value={values[field] || options[0] || ''}
             onChange={(e) => {
               const next = changeSourceField(values, field, e.target.value, reference);
@@ -55,6 +61,7 @@ export function RevenueFieldsForm({
             value={values[field] ?? ''}
             required={
               reference.required.includes(field) ||
+              (field === '合同编号' && values['三化分类'] !== '网络化') ||
               (field === '地市/组织名称' && values['省份名称'] === '具体组织')
             }
             type={['月账期', '费用账期'].includes(field) ? 'month' : 'text'}

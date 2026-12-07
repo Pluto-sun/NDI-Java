@@ -20,31 +20,33 @@ public final class ProductionRules {
 
     public static ProductionPlan.Command validate(ProductionPlan.Command c) {
         if (c == null) fail("请填写排产信息");
-        var reviewer = text(c.reviewerName(), 100, "接口人");
-        var project = text(c.projectName(), 300, "项目名称");
+        var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
+        var reviewer = errors.get("接口人", () -> text(c.reviewerName(), 100, "接口人"));
+        var project = errors.get("项目名称", () -> text(c.projectName(), 300, "项目名称"));
         var customer = Objects.toString(c.customerName(), "").strip();
-        if (customer.length() > 300) fail("客户名称最多 300 字");
+        if (customer.length() > 300) errors.add("客户名称", "最多 300 字");
         try {
             if (c.planMonth() == null
                     || !c.planMonth().matches("[0-9]{4}-[0-9]{2}")
                     || YearMonth.parse(c.planMonth()).getYear() < 1900
-                    || YearMonth.parse(c.planMonth()).getYear() > 9999) fail("排产月份格式应为 yyyy-MM");
+                    || YearMonth.parse(c.planMonth()).getYear() > 9999) errors.add("排产月份", "格式应为 yyyy-MM");
         } catch (java.time.DateTimeException e) {
-            fail("排产月份格式应为 yyyy-MM");
+            errors.add("排产月份", "格式应为 yyyy-MM");
         }
-        if (c.provinceId() == null || c.cityId() == null) fail("省份与地市必填");
+        if (c.provinceId() == null) errors.add("省份", "必填");
         var categories = new ArrayList<String>();
-        addCategory(categories, "NETWORK", c.networkOrderAmount());
-        addCategory(categories, "GEWU", c.gewuOrderAmount(), c.gewuRevenueAmount());
-        addCategory(categories, "BIG_DATA", c.bigDataOrderAmount(), c.bigDataRevenueAmount());
-        addCategory(categories, "WANGWU", c.wangwuOrderAmount(), c.wangwuRevenueAmount());
-        if (categories.isEmpty()) fail("至少填写一项大于 0 的排产金额");
+        errors.get("NETWORK金额", () -> { addCategory(categories, "NETWORK", c.networkOrderAmount()); return true; });
+        errors.get("GEWU金额", () -> { addCategory(categories, "GEWU", c.gewuOrderAmount(), c.gewuRevenueAmount()); return true; });
+        errors.get("BIG_DATA金额", () -> { addCategory(categories, "BIG_DATA", c.bigDataOrderAmount(), c.bigDataRevenueAmount()); return true; });
+        errors.get("WANGWU金额", () -> { addCategory(categories, "WANGWU", c.wangwuOrderAmount(), c.wangwuRevenueAmount()); return true; });
+        if (categories.isEmpty() && errors.issues().stream().noneMatch(i -> i.field().endsWith("金额"))) errors.add("产品金额", "至少填写一项大于 0 的排产金额");
         String status = c.projectStatus() == null ? null : c.projectStatus().strip();
-        if (status != null && status.length() > 200) fail("项目状态最多 200 字");
+        if (status != null && status.length() > 200) errors.add("项目状态", "项目状态最多 200 字");
         String remark = c.remark() == null ? null : c.remark().strip();
-        if (remark != null && remark.length() > 2000) fail("备注最多 2000 字");
+        if (remark != null && remark.length() > 2000) errors.add("备注", "备注最多 2000 字");
         var introduction = c.productIntroduction() == null ? "" : c.productIntroduction().strip();
-        if (introduction.length() > 2000) fail("产品简介最多 2000 字");
+        if (introduction.length() > 2000) errors.add("产品简介", "产品简介最多 2000 字");
+        errors.throwIfAny(message -> new BusinessException(ProductionError.invalid(message)));
         return new ProductionPlan.Command(
                 reviewer,
                 c.planMonth(),

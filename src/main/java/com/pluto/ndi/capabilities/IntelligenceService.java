@@ -109,21 +109,22 @@ public class IntelligenceService {
         var province =
                 organizations
                         .findEnabledProvinceByName(cells.getOrDefault("省分", ""))
-                        .orElseThrow(() -> invalid("省分未匹配启用的行政区划"));
-        return new Input(province.id(), cells);
+                        .orElse(null);
+        return new Input(province == null ? null : province.id(), cells);
     }
 
     @Transactional(
             readOnly = true,
             noRollbackFor = BusinessException.class)
     public Input validate(UUID actor, IntelligenceKind kind, Input input) {
-        if (input == null || input.provinceId() == null || input.fields() == null)
-            throw invalid("请选择省分并填写记录");
-        if (provinces(actor).stream().noneMatch(p -> p.id().equals(input.provinceId())))
-            throw failure(HttpStatus.FORBIDDEN, "省分超出维护范围或未启用");
+        if (input == null || input.fields() == null) throw invalid("请填写记录");
+        var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
+        if (input.provinceId() == null) errors.add("省分", "未匹配启用的行政区划");
+        else if (provinces(actor).stream().noneMatch(p -> p.id().equals(input.provinceId()))) errors.add("省分", "超出维护范围或未启用");
         var details = new LinkedHashMap<String, String>();
         for (String field : kind.fields) {
             if (field.equals("省分")) continue;
+            try {
             var value = Objects.toString(
                     field.equals(REVENUE_TABLE_FIELD) ? revenueTableValue(input.fields()) : input.fields().get(field), "").strip();
             if (value.isEmpty()) {
@@ -157,7 +158,9 @@ public class IntelligenceService {
                 value = number.toPlainString();
             }
             details.put(field, value);
+            } catch (BusinessException | IllegalArgumentException failure) { errors.add(field, failure.getMessage()); }
         }
+        errors.throwIfAny(GewuDeploymentService::invalid);
         return new Input(input.provinceId(), details);
     }
 
@@ -378,6 +381,8 @@ version_updated_date=:date,details=CAST(:details AS JSON),updated_at=:at,version
         return detail(actor, kind, key, false);
     }
 
+    java.util.Set<Input> existingDuplicates(IntelligenceKind kind,java.util.List<Input> inputs) { return CapabilityBusinessKey.existing(jdbc,kind,inputs,input -> CapabilityBusinessKey.intelligence(kind,input)); }
+
     boolean duplicate(IntelligenceKind kind, Input input, UUID exceptId) {
         return CapabilityBusinessKey.exists(jdbc, kind, CapabilityBusinessKey.intelligence(kind, input), exceptId);
     }
@@ -439,9 +444,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
         for (var row : rows) {
             var old = history.get(row.month());
             var amount = decimal(row.amount(), "Token 量");
-            if (old != null && (!old.id().equals(row.expected()) || old.screenshotId() != null
-                    || row.image() == null || decimal(old.amount(), "Token 量").compareTo(amount) != 0)
-                    || old == null && row.expected() != null)
+            if (old != null || row.expected() != null)
                 throw failure(HttpStatus.CONFLICT, "月度记录已变化，请重新预检");
 
             var id = old == null ? UUID.randomUUID() : old.id();
@@ -456,12 +459,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
                 }
                 increments++;
             }
-            if (row.image() != null) {
-                var document = documents.storeImage(SCREENSHOT, id, actor, row.imageType(), row.image());
-                jdbc.update("UPDATE intelligence_token SET screenshot_id=UUID_TO_BIN(:document) WHERE id=UUID_TO_BIN(:id)",
-                        Map.of("document", document.toString(), "id", id.toString()));
-                increments++;
-            }
+
         }
         touch(agent, increments);
     }

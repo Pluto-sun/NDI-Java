@@ -82,6 +82,7 @@ export function PlanForm({
     try {
       await onSave({
         ...values,
+        cityId: values.cityId || null,
         ...Object.fromEntries(
           categories.flatMap((product) =>
             product.fields.map((key) => [
@@ -140,10 +141,10 @@ export function PlanForm({
             </Select>
           </label>
           <label>
-            地市 *
+            地市{reference.cityRequired ? ' *' : '（选填）'}
             <Select
-              required
-              value={values.cityId}
+              value={values.cityId ?? ''}
+              required={reference.cityRequired}
               onChange={(e) => field('cityId', e.target.value)}
             >
               <option value="">请选择地市</option>

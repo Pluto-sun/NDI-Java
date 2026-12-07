@@ -20,6 +20,11 @@ public class ProjectCityWriteLock {
                 byte[].class, binary(cityId));
     }
 
+    public void lockProvince(UUID provinceId) {
+        jdbc.queryForObject("SELECT id FROM organization_province WHERE id = ? FOR UPDATE",
+                byte[].class, binary(provinceId));
+    }
+
     public byte[] binary(UUID value) {
         var buffer = ByteBuffer.allocate(16);
         buffer.putLong(value.getMostSignificantBits()).putLong(value.getLeastSignificantBits());

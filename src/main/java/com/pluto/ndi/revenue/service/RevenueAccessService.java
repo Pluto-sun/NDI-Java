@@ -69,7 +69,8 @@ public class RevenueAccessService implements RevenueListAccess {
     }
 
     public void create(UUID actor) {
-        if (!require(actor).creator()) throw forbidden();
+        var rights = require(actor);
+        if (!rights.creator() && !rights.reviewer()) throw forbidden();
     }
 
     public static BusinessException forbidden() {

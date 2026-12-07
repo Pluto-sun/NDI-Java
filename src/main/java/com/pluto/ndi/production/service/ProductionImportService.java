@@ -103,6 +103,20 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
                         || !config.fieldMapping().getOrDefault(field, "").isBlank());
     }
 
+    @Override
+    protected List<String> independentErrors(UUID actor, Map<String,String> cells) {
+        var messages = new ArrayList<>(super.independentErrors(actor,cells));
+        var errors = new ValidationErrors();
+        for(int i=0;i<7;i++) { final int index=i; var field=ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(i));
+            var value=errors.get(field,()->amount(cells,index));
+            if(value!=null && (value.signum()<0 || value.stripTrailingZeros().scale()>4 || value.compareTo(new BigDecimal("10000000000000000"))>=0)) errors.add(field,"须为非负数，最多四位小数，整数部分最多十六位");
+        }
+        if(!cells.getOrDefault("排产月份", "").isBlank()) errors.get("排产月份", () -> java.time.YearMonth.parse(planMonth(cells.get("排产月份"))));
+        for (var entry : Map.of("项目名称",300,"客户名称",300,"接口人",100,"项目状态",200,"备注",2000,"产品简介",2000).entrySet())
+            if (Objects.toString(cells.get(entry.getKey()), "").strip().length()>entry.getValue()) errors.add(entry.getKey(),"最多"+entry.getValue()+"字");
+        messages.addAll(errors.messages()); return messages;
+    }
+
     protected ProductionPlan.Command validate(UUID actor, Map<String, String> cells) {
         return plans.validate(actor, command(cells));
     }
@@ -114,7 +128,7 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
         return cells -> {
             var key = Arrays.asList(cells.get("省分"), cells.get("地市"));
             var location = locations.computeIfAbsent(key,
-                    names -> organizations.findEnabledLocationByNames(names.getFirst(), names.getLast()))
+                    names -> organizations.findOptionalCityLocationByNames(names.getFirst(), names.getLast()))
                     .orElseThrow(() -> invalid("省分或地市未在系统启用，或地市与省分不匹配"));
             var command = ProductionRules.validate(command(cells, location));
             if (!scope.writable() || !scope.contains(command.provinceId(), command.cityId()))
@@ -133,8 +147,19 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
         return plans.createImported(actor, command);
     }
 
+    protected ProductionPlan.Command duplicateCandidate(UUID actor, Map<String,String> cells) {
+        try {
+            var key = new LinkedHashMap<>(cells);
+            ProductionImport.AMOUNTS.forEach(f -> key.put(f, ""));
+            var candidate = command(key);
+            if (candidate.projectName() == null || candidate.projectName().isBlank() || candidate.planMonth() == null) return null;
+            java.time.YearMonth.parse(candidate.planMonth());
+            return candidate;
+        } catch (BusinessException | IllegalArgumentException ignored) { return null; }
+    }
+
     protected Object duplicateKey(ProductionPlan.Command c) {
-        return List.of(
+        return Arrays.asList(
                 c.planMonth(),
                 c.provinceId(),
                 c.cityId(),
@@ -161,21 +186,17 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
     private ProductionPlan.Command command(Map<String, String> c) {
         var location =
                 organizations
-                        .findEnabledLocationByNames(c.get("省分"), c.get("地市"))
+                        .findOptionalCityLocationByNames(c.get("省分"), c.get("地市"))
                         .orElseThrow(() -> invalid("省分或地市未在系统启用，或地市与省分不匹配"));
         return command(c, location);
     }
 
     private ProductionPlan.Command command(Map<String, String> c, OrganizationLocation location) {
-        String month =
-                c.getOrDefault("排产月份", "")
-                        .strip()
-                        .replace("年", "-")
-                        .replace("月", "")
-                        .replace("/", "-");
-        if (month.matches("[0-9]{4}-[0-9]"))
-            month = month.substring(0, 5) + "0" + month.substring(5);
-        if (month.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) month = month.substring(0, 7);
+        var errors = new ValidationErrors();
+        var amounts = new ArrayList<BigDecimal>();
+        for (int i=0;i<7;i++) { final int index=i; amounts.add(errors.get(ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(i)), () -> amount(c,index))); }
+        errors.throwIfAny(this::invalid);
+        String month = planMonth(c.get("排产月份"));
         return new ProductionPlan.Command(
                 c.get("接口人"),
                 month,
@@ -184,16 +205,29 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
                 c.get("项目名称"),
                 c.get("客户名称"),
                 null,
-                amount(c, 0),
-                amount(c, 1),
-                amount(c, 2),
-                amount(c, 3),
-                amount(c, 4),
-                amount(c, 5),
-                amount(c, 6),
+                amounts.get(0),
+                amounts.get(1),
+                amounts.get(2),
+                amounts.get(3),
+                amounts.get(4),
+                amounts.get(5),
+                amounts.get(6),
                 c.get("项目状态"),
                 c.get("备注"),
                 c.get("产品简介"));
+    }
+
+    private String planMonth(String value) {
+        String month =
+                Objects.toString(value, "")
+                        .strip()
+                        .replace("年", "-")
+                        .replace("月", "")
+                        .replace("/", "-");
+        if (month.matches("[0-9]{4}-[0-9]"))
+            month = month.substring(0, 5) + "0" + month.substring(5);
+        if (month.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) month = month.substring(0, 7);
+        return month;
     }
 
     private BigDecimal amount(Map<String, String> c, int index) {

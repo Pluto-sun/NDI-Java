@@ -72,6 +72,16 @@ public class GewuDeploymentController extends ImportControllerBase {
     public record DeviceDeployment(UUID id,long version,UUID provinceId,UUID cityId,java.util.Map<String,String> fields,boolean canMaintainDevices){}
     public record DeviceListing(List<DeviceDeployment> items,long totalElements,int totalPages,int page,int size){}
 
+    @GetMapping("/export")
+    public org.springframework.http.ResponseEntity<byte[]> export(Authentication auth,
+            @RequestParam(required=false) List<String> provinceId, @RequestParam(required=false) List<String> cityId,
+            @RequestParam(defaultValue="") String search, @RequestParam(defaultValue="") String deploymentVersion,
+            @RequestParam(required=false) List<String> connected) throws IOException {
+        return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .header("Content-Disposition","attachment; filename=gewu-deployments.xlsx")
+            .body(deployments.export(actor(auth),ListFilters.ids(provinceId),ListFilters.ids(cityId),search,deploymentVersion,connected));
+    }
+
     @GetMapping("/reference-data")
     public ApiResponse<Reference> reference(Authentication auth) {
         return responses.success(deployments.reference(actor(auth)));

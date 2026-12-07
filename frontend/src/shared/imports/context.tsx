@@ -41,6 +41,7 @@ export interface ImportWizardApi {
 }
 export interface ImportWizardConfig {
   manualSelectionAfterRepair?: boolean;
+  beforeConfirm?: React.ReactNode;
   api: ImportWizardApi;
   title: string;
   backTo: string;

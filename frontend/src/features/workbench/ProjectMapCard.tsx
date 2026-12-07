@@ -16,6 +16,7 @@ const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, width: 680, height: 440 };
 
 export function ProjectMapCard({ reference }: { reference: ReferenceData }) {
   const navigate = useNavigate();
+  const drillDownEnabled = false;
   const [provinceId, setProvinceId] = useState<string | null>(null);
   const [stages, setStages] = useState<string[]>([]);
   const [month, setMonth] = useState('');
@@ -51,6 +52,7 @@ export function ProjectMapCard({ reference }: { reference: ReferenceData }) {
         stages,
         source === 'SNAPSHOT' ? month : '',
         source === 'ATTRIBUTION' ? { from, to } : undefined,
+        !drillDownEnabled,
       )
       .then((result) => {
         if (active) setMap(result);
@@ -189,7 +191,7 @@ export function ProjectMapCard({ reference }: { reference: ReferenceData }) {
             · 默认排除已终止项目
           </p>
         </div>
-        {provinceId && (
+        {drillDownEnabled && provinceId && (
           <button type="button" className="secondary-button" onClick={() => setProvinceId(null)}>
             返回全国
           </button>
@@ -308,7 +310,7 @@ export function ProjectMapCard({ reference }: { reference: ReferenceData }) {
       )}
       {source === 'ATTRIBUTION' && (
         <p className="subtle">
-          按当前唯一所属月份统计，每项目仅计一次；省份下钻保持区间，地市结果不跳转未按月份筛选的当前项目清单。
+          按当前唯一所属月份统计，每项目仅计一次；暂停省市下钻，省级结果保持区间，地市结果不跳转未按月份筛选的当前项目清单。
         </p>
       )}
       {error && (
@@ -327,7 +329,7 @@ export function ProjectMapCard({ reference }: { reference: ReferenceData }) {
       {map && !error && (
         <>
           <p className="subtle">
-            {map.level === 'NATIONAL' ? '全国' : map.province?.name} · 全国地图点击省份下钻；
+            {map.level === 'NATIONAL' ? '全国' : map.province?.name} · 当前仅展示省级分布；
             {map.month || map.attributionFrom
               ? '区间及历史地市结果仅展示统计。'
               : '当前地市统计可进入项目清单。'}
@@ -408,6 +410,7 @@ export function ProjectMapCard({ reference }: { reference: ReferenceData }) {
                     {shapes.map((shape) => {
                       const region = byAdcode.get(shape.adcode);
                       const operable =
+                        drillDownEnabled &&
                         region?.authorized &&
                         (map.level === 'NATIONAL' || (!map.month && !map.attributionFrom));
                       return (
@@ -423,7 +426,9 @@ export function ProjectMapCard({ reference }: { reference: ReferenceData }) {
                               ? `${region.name}：${metricText(region, metric)}`
                               : undefined
                           }
-                          onClick={() => region && openRegion(region)}
+                          onClick={
+                            drillDownEnabled ? () => region && openRegion(region) : undefined
+                          }
                           onKeyDown={(event) => {
                             if (
                               operable &&
@@ -451,6 +456,7 @@ export function ProjectMapCard({ reference }: { reference: ReferenceData }) {
               metric={metric}
               onSelectionChange={setSelectedRegionIds}
               onOpen={openRegion}
+              readOnly={!drillDownEnabled}
             />
           </div>
         </>

@@ -1,3 +1,8 @@
+import {
+  GewuDevicesPage,
+  GewuDeviceDetailPage,
+  ImportGewuDevicesPage,
+} from '../features/capabilities/GewuDevicesPage';
 import { GewuUnavailablePage } from './GewuUnavailablePage';
 import { AgentReviewPages, canReadAgentReviews } from '../features/capabilities/AgentReviewPages';
 import ReminderRecipientsPage from '../features/admin/ReminderRecipientsPage';
@@ -617,6 +622,12 @@ export function App() {
                   />
                 }
               />
+              <Route
+                path="/capability/gewu-devices"
+                element={<GewuDevicesPage accountId={me.id} />}
+              />
+              <Route path="/capability/gewu-devices/import" element={<ImportGewuDevicesPage />} />
+              <Route path="/capability/gewu-devices/:id" element={<GewuDeviceDetailPage />} />
               <Route path="/capability/gewu/import" element={<ImportGewuDeploymentsPage />} />
               <Route path="/capability/gewu/:id" element={<GewuDeploymentDetailPage />} />
               {(Object.keys(intelligenceTitles) as (keyof typeof intelligenceTitles)[]).flatMap(

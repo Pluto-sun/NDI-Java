@@ -144,7 +144,7 @@ public class ProjectDashboardService {
                                 rows.stream().map(Bucket::provinceId).distinct().toList())
                         : Map.<UUID, String>of();
         var cityNames = names.isEmpty() ? Map.<UUID, String>of()
-                : organizations.findCityNames(rows.stream().map(Bucket::cityId).distinct().toList());
+                : organizations.findCityNames(rows.stream().map(Bucket::cityId).filter(Objects::nonNull).distinct().toList());
         var provinces =
                 part == ProjectDashboardPart.ALL || part == ProjectDashboardPart.REGIONS
                         ? rows.stream()
@@ -180,7 +180,7 @@ public class ProjectDashboardService {
     }
 
     private ProjectDashboard.Region region(UUID id, String name, List<Bucket> rows, Map<UUID, String> cityNames) {
-        var cities = rows.stream().collect(Collectors.groupingBy(Bucket::cityId)).entrySet().stream()
+        var cities = rows.stream().filter(row -> row.cityId() != null).collect(Collectors.groupingBy(Bucket::cityId)).entrySet().stream()
                 .map(entry -> {
                     var cityName = cityNames.getOrDefault(entry.getKey(), "未知地市");
                     return new ProjectDashboard.Region(entry.getKey(), cityName, adcodes.city(name, cityName),
