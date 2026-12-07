@@ -15,13 +15,14 @@
 ```bash
 sudo bash gewu/inspect.sh /etc/ndi/gewu.url
 # 以下绑定和认证端口按实际部署调整，仅在 VPN 内测试端口放行。
-sudo env GEWU_TEST_BIND=100.127.25.120 GEWU_TEST_PORT=18086 \
+sudo env GEWU_TEST_BIND=192.168.28.196 GEWU_TEST_PORT=18086 \
+GEWU_PUBLIC_ORIGIN=http://100.127.25.120:18086 \
 GEWU_AUTH_BACKEND=http://127.0.0.1:8080 \
 GEWU_COOKIE_NAMES='' \
 bash gewu/isolated.sh /etc/ndi/gewu.url /etc/ndi/gewu.routes
 ```
 
-`isolated.sh` 只启动独立 PID 的临时实例，不重载系统 Nginx。停止时按回车。默认只监听 127.0.0.1；要由 VPN PC 访问时显式指定服务器 VPN 地址并由管理员核对临时端口策略，不自动修改防火墙或 SELinux。
+`isolated.sh` 只启动独立 PID 的临时实例，不重载系统 Nginx。停止时按回车。默认只监听 127.0.0.1；GEWU_TEST_BIND 必须为服务器本机网卡地址，GEWU_PUBLIC_ORIGIN 为浏览器实际访问的 origin。VPN 映射地址不属于本机时不能用于绑定；若使用 0.0.0.0 监听所有网卡，仍须单独填写公开 origin。上述私网地址是当前反馈值，换服务器须按实际网卡调整；管理员须核对临时端口的 VPN 映射及来源限制，不自动修改防火墙或 SELinux。
 
 先在 `http://100.127.25.120:8088` 登录 NDI，再在同一浏览器打开脚本打印的 18086 入口。同一主机名的不同端口共享 Cookie。使用 localhost、不同 IP 或不同主机名会丢失 host-only 会话，不能据此判定认证失败。无需服务器浏览器、用户代理或 SSH 隧道。临时测试依赖浏览器正常访问 VPN 测试端口。
 
