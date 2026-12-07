@@ -20,7 +20,8 @@ while IFS= read -r prefix || [[ -n "$prefix" ]]; do
  [[ "$prefix" =~ ^/([a-zA-Z0-9_-]+/)+$ ]] || fail '路由须为以斜杠结束的独立命名空间。'
  case "$prefix" in /api/*|/assets/*|/external/*|/workbench/*|/projects/*|/revenue/*|/scheduling/*|/capability/*|/admin/*|/actuator/*|/login/*|/files/*|/notifications/*|/approvals/*|/account/*|/_ndi/*) fail '路径与 NDI 保留路由冲突，需要独立站点方案。';; esac
  if [[ -n "${GEWU_RESERVED_PREFIX:-}" ]]; then [[ "$prefix" != "$GEWU_RESERVED_PREFIX"* && "$GEWU_RESERVED_PREFIX" != "$prefix"* ]] || fail '路径与对象存储入口冲突。'; fi
- for old in "${prefixes[@]}"; do [[ "$old" != "$prefix"* && "$prefix" != "$old"* ]] || fail '路径重复或嵌套。'; done
+ # 兼容旧版 Bash：set -u 下空数组须先判断是否存在元素，再展开。
+ for old in ${prefixes[@]+"${prefixes[@]}"}; do [[ "$old" != "$prefix"* && "$prefix" != "$old"* ]] || fail '路径重复或嵌套。'; done
  prefixes+=("$prefix"); [[ "$path" != "$prefix"* ]] || covered=yes
  pattern="${pattern:+$pattern|}$prefix"
 done < "$routes_file"
@@ -79,7 +80,7 @@ location @ndi_gewu_entry {
 }
 location ^~ /external/gewu/ { return 404; }
 CONFIG
-for prefix in "${prefixes[@]}"; do
+for prefix in ${prefixes[@]+"${prefixes[@]}"}; do
  cat >> "$out/server.conf" <<CONFIG
 location ^~ $prefix {
  if (\$gewu_origin_allowed = 0) { return 403; }
