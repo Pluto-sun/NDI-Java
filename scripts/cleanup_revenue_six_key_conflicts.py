@@ -6,9 +6,9 @@ import getpass
 import hashlib
 import json
 import subprocess
+import shutil
 import uuid
 from collections import defaultdict
-from datetime import datetime
 from pathlib import Path
 
 KEYS = ('fee', 'contract', 'clause', 'business', 'customer', 'product')
@@ -38,13 +38,58 @@ def plan(records):
     return result
 
 
-def run(container, database, sql):
+def docker_commands(container, database):
     # 凭据只在容器内传给进程，不写文件、不进入日志及命令参数。
-    command = 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$1" --batch --raw --skip-column-names --default-character-set=utf8mb4'
-    proc = subprocess.run(['docker', 'exec', '-i', container, 'sh', '-c', command, 'mysql', database], input=sql, text=True, capture_output=True)
+    query = 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$1" --batch --raw --skip-column-names --default-character-set=utf8mb4'
+    backup = 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --skip-lock-tables --set-gtid-purged=OFF --hex-blob --default-character-set=utf8mb4 "$1"'
+    return (['docker', 'exec', '-i', container, 'sh', '-c', query, 'mysql', database],
+            ['docker', 'exec', container, 'sh', '-c', backup, 'backup', database])
+
+
+def client_commands(args):
+    native_options = (args.login_path, args.defaults_extra_file, args.host, args.port, args.socket, args.user)
+    if not args.native:
+        if any(value is not None for value in native_options):
+            raise ValueError('原生连接参数须同时指定 --native')
+        return docker_commands(args.container or 'ndi-java-mysql-1', args.database)
+    if args.container:
+        raise ValueError('--native 与 --container 不能同时使用')
+    if args.socket and (args.host or args.port):
+        raise ValueError('--socket 与 --host/--port 不能同时使用')
+    if args.port is not None and not 1 <= args.port <= 65535:
+        raise ValueError('--port 必须在 1–65535 之间')
+    if args.login_path and args.defaults_extra_file:
+        raise ValueError('--login-path 与 --defaults-extra-file 只能选择一种')
+    options = []
+    if args.defaults_extra_file:
+        path = args.defaults_extra_file.expanduser().resolve()
+        if not path.is_file() or path.stat().st_mode & 0o077:
+            raise ValueError('连接配置文件须存在且仅当前用户可访问，请执行 chmod 600')
+        # MySQL 要求该参数位于其余参数之前；文件内容不读取到日志。
+        options.append('--defaults-extra-file=' + str(path))
+    if args.login_path:
+        options.append('--login-path=' + args.login_path)
+    for name in ('host', 'port', 'socket', 'user'):
+        value = getattr(args, name)
+        if value is not None:
+            options.append('--' + name + '=' + str(value))
+    if args.host or args.port:
+        options.append('--protocol=TCP')
+    options += ['--default-character-set=utf8mb4']
+    return (['mysql', *options, '--connect-timeout=15', '--batch', '--raw', '--skip-column-names', '--database=' + args.database],
+            ['mysqldump', *options, '--single-transaction', '--skip-lock-tables', '--set-gtid-purged=OFF', '--hex-blob', args.database])
+
+
+def execute(command, sql):
+    proc = subprocess.run(command, input=sql, text=True, encoding='utf-8', capture_output=True)
     if proc.returncode:
         raise RuntimeError(proc.stderr.strip())
     return proc.stdout
+
+
+def run(container, database, sql):
+    # 保留旧调用方式，兼容已有本地核对脚本。
+    return execute(docker_commands(container, database)[0], sql)
 
 
 def literal(value):
@@ -53,21 +98,37 @@ def literal(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--container', default='ndi-java-mysql-1')
+    parser.add_argument('--native', action='store_true', help='使用服务器本机 mysql 与 mysqldump 客户端')
+    parser.add_argument('--container', help='Docker 容器名，默认 ndi-java-mysql-1')
+    parser.add_argument('--login-path', help='mysql_config_editor 已保存的登录配置名')
+    parser.add_argument('--defaults-extra-file', type=Path, help='权限为 600 的 MySQL 客户端配置文件')
+    parser.add_argument('--host', help='原生 MySQL 主机，可不填以沿用客户端配置')
+    parser.add_argument('--port', type=int, help='原生 MySQL 端口')
+    parser.add_argument('--socket', help='原生 MySQL Unix socket 路径')
+    parser.add_argument('--user', help='原生 MySQL 用户名，可沿用登录配置')
     parser.add_argument('--database', default='ndi')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--apply', action='store_true', help='执行软删除；不指定时仅输出处理计划')
     args = parser.parse_args()
+    if not args.database or args.database.startswith('-'):
+        parser.error('请指定有效的数据库名')
+    try:
+        query_command, backup_command = client_commands(args)
+    except ValueError as failure:
+        parser.error(str(failure))
+    for command in [query_command] + ([backup_command] if args.apply else []):
+        if shutil.which(command[0]) is None:
+            parser.error('未找到客户端程序：' + command[0] + '，请检查安装及 PATH')
     args.output.mkdir(parents=True, exist_ok=True)
     sql = f'''SET time_zone='+08:00'; START TRANSACTION READ ONLY;
 SELECT JSON_OBJECT('id',BIN_TO_UUID(e.id),'version',e.version_no,'state',{STATE},'created',CAST(e.created_at AS CHAR),'recognized',CAST(e.recognized_amount AS CHAR),'category',JSON_UNQUOTE(JSON_EXTRACT(e.source_fields,'$."三化分类"')),
 'fee',e.fee_month_key,'contract',e.contract_number_key,'clause',e.clause_number_key,'business',HEX(e.business_number_hash),'customer',HEX(e.natural_customer_name_hash),'product',HEX(e.product_code_hash),
 'pending',EXISTS(SELECT 1 FROM revenue_recognition_request r WHERE r.entry_id=e.id AND r.status='PENDING'))
 FROM revenue_entry e WHERE e.active_key=1 AND {REVIEWED}; COMMIT;'''
-    records = [json.loads(line) for line in run(args.container, args.database, sql).splitlines() if line.startswith('{')]
+    records = [json.loads(line) for line in execute(query_command, sql).splitlines() if line.startswith('{')]
     decisions = plan(records)
     run_id = str(uuid.uuid4())
-    manifest = {'runId': run_id, 'operator': getpass.getuser(), 'container': args.container, 'database': args.database, 'decisions': decisions}
+    manifest = {'runId': run_id, 'operator': getpass.getuser(), 'connectionMode': 'native' if args.native else 'docker', 'container': None if args.native else (args.container or 'ndi-java-mysql-1'), 'database': args.database, 'decisions': decisions}
     target = args.output / ('cleanup-plan-' + run_id + '.json')
     target.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
     removed = [r for r in decisions if r['remove']]
@@ -77,10 +138,16 @@ FROM revenue_entry e WHERE e.active_key=1 AND {REVIEWED}; COMMIT;'''
     backup = args.output / ('database-before-' + run_id + '.sql')
     backup.touch(mode=0o600, exist_ok=False)
     with backup.open('wb') as stream:
-        subprocess.run(['docker', 'exec', args.container, 'sh', '-c', 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --skip-lock-tables --set-gtid-purged=OFF --hex-blob --default-character-set=utf8mb4 "$1"', 'backup', args.database], stdout=stream, stderr=subprocess.PIPE, check=True)
+        result = subprocess.run(backup_command, stdout=stream, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise RuntimeError('备份失败，未执行清理：' + result.stderr.decode('utf-8', errors='replace').strip())
     if backup.stat().st_size < 1024:
         raise RuntimeError('数据库备份异常，停止执行')
-    sha = hashlib.sha256(backup.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with backup.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+    sha = digest.hexdigest()
     values = ','.join("(UUID_TO_BIN(%s),UUID_TO_BIN(%s),%d,%s,%d)" % (literal(r['id']), literal(r['keep']), r['version'], literal(r['state']), int(r['remove'])) for r in decisions)
     # 锁定后核对版本、完整业务状态及待审申请，任何变化都回滚。
     apply_sql = f'''SET time_zone='+08:00';
@@ -102,7 +169,7 @@ UPDATE revenue_entry e JOIN cleanup_plan p ON p.id=e.id SET e.deleted_at=@cleanu
 INSERT INTO cleanup_guard VALUES (ROW_COUNT()={len(removed)});
 COMMIT;
 SELECT 'CLEANUP_COMMITTED';'''
-    output = run(args.container, args.database, apply_sql)
+    output = execute(query_command, apply_sql)
     if 'CLEANUP_COMMITTED' not in output:
         raise RuntimeError('缺少事务提交结果，请核对审计后再处理')
     summary.update(applied=True, runId=run_id, backup=str(backup), backupSha256=sha)
