@@ -465,7 +465,7 @@ class RevenueIT {
         imported.put("合同编号", "--");
         var duplicate = service.validateImport(admin, imported).source();
         assertThat(duplicate.contractNo()).isEmpty();
-        assertThat(service.duplicate(duplicate)).isTrue();
+        assertThat(service.duplicate(duplicate)).isFalse();
         assertThat(service.detail(reviewer, entry.id()).canRecognize()).isFalse();
         assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), entry.version(), value("1"), group))
                 .isInstanceOf(BusinessException.class);
@@ -1168,21 +1168,24 @@ class RevenueIT {
         }
     }
     @Test
-    void networkSharesSixFieldUniquenessAndGroupImportAuthorization() throws Exception {
+    void networkAllowsRepeatedImportsButKeepsRoleAndRecognitionValidation() throws Exception {
         var network=source(); network.put("三化分类","网络化"); network.put(RevenueImport.AMOUNT,"20"); network.put(RevenueImport.PROVINCE,province.toString());
         var first=service.importEntry(group,network);
         assertThat(first.recognition().amount()).isEqualByComparingTo("20");
-        assertThat(service.duplicate(service.validateImport(admin,network).source())).isTrue();
-        assertThatThrownBy(()->service.importEntry(admin,network)).isInstanceOf(BusinessException.class);
+        assertThat(service.duplicate(service.validateImport(admin,network).source())).isFalse();
+        assertThat(service.importEntry(admin,network).id()).isNotEqualTo(first.id());
         var digital=new LinkedHashMap<>(network); digital.put("三化分类","数字化"); digital.remove(RevenueImport.AMOUNT); digital.remove(RevenueImport.PROVINCE);
+        service.importEntry(admin,digital);
         assertThatThrownBy(()->service.importEntry(admin,digital)).isInstanceOf(BusinessException.class);
         var bytes=recognitionWorkbook(network,network);
         var task=imports.upload(group,"六字段重复.xlsx",bytes,null,null);
         var mapping=new LinkedHashMap<String,String>(); RevenueImport.fields().forEach(field->mapping.put(field,field));
         var config=new Configuration("来源数据",1,mapping);
         task=imports.save(group,task.id(),task.version(),2,config,null); task=imports.save(group,task.id(),task.version(),3,config,null);
-        assertThat(task.batch().failedRows()).isEqualTo(2);
-        assertThat(task.batch().rows().get(1).errorsJson()).contains("文件内前序记录重复").contains("系统内已存在");
+        assertThat(task.batch().failedRows()).isZero();
+        assertThat(task.batch().validRows()).isEqualTo(2);
+        var selected=task.batch().rows().stream().map(row -> row.rowNumber()).toList();
+        assertThat(imports.confirm(group,task.batch().batchId(),selected).importedRows()).isEqualTo(2);
         assertThatThrownBy(()->service.importEntry(reviewer,network,group)).isInstanceOf(BusinessException.class);
     }
 

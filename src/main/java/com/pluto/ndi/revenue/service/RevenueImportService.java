@@ -62,7 +62,7 @@ public class RevenueImportService extends TabularImportEngine<RevenueFields.Sour
     }
 
     protected Object duplicateKey(RevenueFields.Source s) {
-        return s.businessKey();
+        return Revenue.NETWORK.equals(s.fields().get(Revenue.CATEGORY_FIELD)) ? null : s.businessKey();
     }
 
     @Override
