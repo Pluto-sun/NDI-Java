@@ -47,7 +47,10 @@ GEWU_TARGET_FILE=/etc/ndi/gewu.url
 GEWU_ROUTES_FILE=/etc/ndi/gewu.routes
 GEWU_CA_FILE=/etc/pki/tls/certs/ca-bundle.crt
 GEWU_COOKIE_NAMES=''
+GEWU_ADDITIONAL_ORIGINS=''
 ```
+
+公网端口映射与 VPN 同时访问时，GEWU_ADDITIONAL_ORIGINS 显式填写额外入口，例如 `http://106.74.25.226:8010`；多个用空格分隔，不带路径和查询。服务器 WEB_PORT 仍为内部监听端口 8088，不能改成外部映射端口 8010。代理入口及受控上游重定向均保持相对 Location，浏览器继续使用当前公网或 VPN 的地址和端口。公网主机与 VPN 主机的登录 Cookie 不共享，须分别登录。
 
 仅把实际需要的目标 Cookie 名填入 `GEWU_COOKIE_NAMES`，空格分隔。NDI Cookie、Authorization、开发态账号头不会传给目标。响应 Cookie 的 Secure、HttpOnly、SameSite、Path 保留，只改已知目标 Domain 为本地 host。不自动去掉 Secure、不关闭证书校验、不移除 CSP 或 X-Frame-Options。目标若设置 NDI 保留 Cookie 名，停止同源接入。
 

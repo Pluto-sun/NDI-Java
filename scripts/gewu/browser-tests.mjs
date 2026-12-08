@@ -45,7 +45,33 @@ try {
         { maxRedirects: 0 },
     );
     assert.equal(gate.status(), 302);
+    assert.ok(gate.headers().location.startsWith("/studio/"));
     assert.ok(!gate.headers().location.includes("example.com"));
+    // 模拟公网 8010 映射至内部监听端口，跳转不能改用内部端口。
+    for (const path of [
+        "/external/gewu",
+        "/external/gewu/",
+        "/studio/publish-app/redirect",
+    ]) {
+        const response = await context.request.get(origin + path, {
+            maxRedirects: 0,
+            headers: { Host: "mapped.invalid:8010" },
+        });
+        assert.ok(response.headers().location.startsWith("/"));
+        assert.equal(
+            new URL(response.headers().location, "http://mapped.invalid:8010")
+                .port,
+            "8010",
+        );
+    }
+    assert.equal(
+        (
+            await context.request.post(origin + "/studio/publish-app/data", {
+                headers: { Origin: "http://mapped.invalid:8010" },
+            })
+        ).status(),
+        200,
+    );
     const seen = [];
     page.on("request", (r) => seen.push(r.url()));
     await page.goto(origin + "/external/gewu/");

@@ -28,3 +28,5 @@ GEWU_ROUTES_FILE=/etc/ndi/gewu.routes
 GEWU_CA_FILE=/etc/pki/tls/certs/ca-bundle.crt
 # 仅登记目标自己的 Cookie 名，空格分隔；不得填写 ndi_session、XSRF-TOKEN。
 GEWU_COOKIE_NAMES=''
+# 公网端口映射等额外浏览器入口，空格分隔；只填 origin，不带路径或访问参数。
+GEWU_ADDITIONAL_ORIGINS=''

@@ -37,10 +37,17 @@ for name in $cookies; do
  maps="$maps
 $cookie_map"
 done
+# 显式登记公网映射入口，不能根据客户端 Host 自动放开任意 Origin。
+origins="\"$public\" 1;"
+for extra in ${GEWU_ADDITIONAL_ORIGINS:-}; do
+ [[ "$extra" =~ ^https?://[a-zA-Z0-9.:-]+$ ]] || fail '额外 origin 格式不合法。'
+ [[ "$extra" != "$public" ]] || continue
+ origins="$origins \"$extra\" 1;"
+done
 cat > "$out/http.conf" <<CONFIG
 $maps
 map \$http_upgrade \$gewu_connection { default upgrade; '' close; }
-map \$http_origin \$gewu_origin_allowed { default 0; '' 1; "$public" 1; }
+map \$http_origin \$gewu_origin_allowed { default 0; '' 1; $origins }
 map \$http_origin \$gewu_origin { default "https://studio-dmp.cuiot.cn:18085"; '' ''; }
 map \$upstream_http_location \$gewu_location {
  default "";
@@ -64,7 +71,7 @@ location = /_ndi/gewu-auth {
  access_log off;
  error_log /dev/null;
 }
-location = /external/gewu { return 308 /external/gewu/; }
+location = /external/gewu { absolute_redirect off; return 308 /external/gewu/; }
 location = /external/gewu/ {
  auth_request /_ndi/gewu-auth;
  root /dev/null;
@@ -72,6 +79,8 @@ location = /external/gewu/ {
  error_log /dev/null;
 }
 location @ndi_gewu_entry {
+ # 保持相对跳转，不能把 Nginx 内部监听端口泄漏为浏览器访问端口。
+ absolute_redirect off;
  # 仅在鉴权后的 try_files 阶段进入；不能在鉴权前 return 带凭据链接。
  add_header Cache-Control no-store always;
  add_header Referrer-Policy no-referrer always;
@@ -83,6 +92,7 @@ CONFIG
 for prefix in ${prefixes[@]+"${prefixes[@]}"}; do
  cat >> "$out/server.conf" <<CONFIG
 location ^~ $prefix {
+ absolute_redirect off;
  if (\$gewu_origin_allowed = 0) { return 403; }
  auth_request /_ndi/gewu-auth;
  proxy_pass https://studio-dmp.cuiot.cn:18085;

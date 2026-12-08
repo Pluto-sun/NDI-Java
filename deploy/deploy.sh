@@ -85,7 +85,7 @@ check_owned_config "$app_env"
 APP_HOST='' FILES_HOST='' APP_CERT='' APP_KEY='' FILES_CERT='' FILES_KEY=''
 JAVA_BIN=/usr/bin/java APP_PORT=8080 MINIO_UPSTREAM=127.0.0.1:9000 START_TIMEOUT=180
 DATABASE_BACKUP_CONFIRMED=no
-GEWU_ENABLED=no GEWU_ROUTES_CONFIRMED=no GEWU_TARGET_FILE=/etc/ndi/gewu.url GEWU_ROUTES_FILE=/etc/ndi/gewu.routes GEWU_CA_FILE=/etc/pki/tls/certs/ca-bundle.crt GEWU_COOKIE_NAMES=''
+GEWU_ENABLED=no GEWU_ROUTES_CONFIRMED=no GEWU_TARGET_FILE=/etc/ndi/gewu.url GEWU_ROUTES_FILE=/etc/ndi/gewu.routes GEWU_CA_FILE=/etc/pki/tls/certs/ca-bundle.crt GEWU_COOKIE_NAMES='' GEWU_ADDITIONAL_ORIGINS=''
 GEWU_HTTP_CONFIG='' GEWU_SERVER_CONFIG='location = /external/gewu/ { default_type text/plain; charset utf-8; return 503 "格物驾驶舱暂不可用，请联系管理员。"; }'
 DEPLOY_MODE=https PUBLIC_IP='' WEB_PORT=8088 FILES_PORT=9002
 shared_http_port=false
@@ -266,7 +266,7 @@ if [[ "$GEWU_ENABLED" == yes ]]; then
   [[ "$(stat -c %a "$GEWU_TARGET_FILE")" == 600 ]] || fail '格物链接文件须为 0600。'
   nginx -V 2>&1 | grep -q -- --with-http_auth_request_module || fail 'Nginx 缺少 auth_request 模块。'
   GEWU_RESERVED_PREFIX="/$(env_value NDI_MINIO_BUCKET)/"
-  export GEWU_COOKIE_NAMES GEWU_RESERVED_PREFIX
+  export GEWU_COOKIE_NAMES GEWU_RESERVED_PREFIX GEWU_ADDITIONAL_ORIGINS
   bash "$bundle_dir/gewu/render.sh" "$stage_dir/gewu" "$app_origin" "http://127.0.0.1:$APP_PORT" "$GEWU_TARGET_FILE" "$GEWU_ROUTES_FILE" "$GEWU_CA_FILE"
   GEWU_HTTP_CONFIG="$(< "$stage_dir/gewu/http.conf")"
   GEWU_SERVER_CONFIG="$(< "$stage_dir/gewu/server.conf")"
