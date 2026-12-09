@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { revenueAmount, revenueCardAmount } from './format';
 import { CockpitBoard, Panel } from '../../shared/ui/CockpitBoard';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
@@ -141,12 +142,27 @@ function GewuComparisons({ value }: { value: Gewu }) {
 }
 
 export default function RevenueCockpit() {
-  const { data, error, refresh } = useLiveQuery(loadAnnualOverview, '计收驾驶舱数据加载失败。');
+  useEffect(() => {
+    const previous = document.title;
+    document.title = '工业三化计收驾驶舱 · 联通格物';
+    return () => {
+      document.title = previous;
+    };
+  }, []);
+  const { data, error, refresh } = useLiveQuery(
+    loadAnnualOverview,
+    '工业三化计收驾驶舱数据加载失败。',
+  );
   return (
-    <CockpitBoard label="计收驾驶舱" testId="revenue-board" className="rc-board" height={944}>
+    <CockpitBoard
+      label="工业三化计收驾驶舱"
+      testId="revenue-board"
+      className="rc-board"
+      height={944}
+    >
       <header className="sc-header">
         <img src={monitor} alt="" width={32} height={32} />
-        <h1>工业“三化”计收与格物经营驾驶舱</h1>
+        <h1>工业三化计收驾驶舱</h1>
         {data && (
           <div className="rc-year">
             <strong>统计年度 {data.year} 年</strong>

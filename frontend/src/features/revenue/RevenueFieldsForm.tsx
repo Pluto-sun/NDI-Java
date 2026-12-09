@@ -5,10 +5,12 @@ import type { Reference } from './api';
 /** 来源字段由后端定义，创建表单与导入映射共用一份字段清单。 */
 export function RevenueFieldsForm({
   reference,
+  allowNetwork = false,
   values,
   onChange,
 }: {
   reference: Reference;
+  allowNetwork?: boolean;
   values: Record<string, string>;
   onChange: (field: string, value: string) => void;
 }) {
@@ -27,7 +29,7 @@ export function RevenueFieldsForm({
   const fieldInput = (field: string) => {
     const options =
       field === '三化分类'
-        ? ['', '数字化', '智能化']
+        ? ['', ...(allowNetwork ? ['网络化'] : []), '数字化', '智能化']
         : sourceFieldOptions(field, values, reference);
     return (
       <label key={field}>

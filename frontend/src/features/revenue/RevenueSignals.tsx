@@ -88,7 +88,12 @@ export function RevenuePending() {
                   <li className="message-item" key={r.id}>
                     <div>
                       <strong className="message-item-title">
-                        {r.proposed.reportedProjectName}
+                        {r.requestType === 'SOURCE_CHANGE'
+                          ? '来源修改：' +
+                            (r.proposedSource?.['项目名称'] ||
+                              r.proposedSource?.['合同编号'] ||
+                              '计收条目')
+                          : r.proposed.reportedProjectName}
                       </strong>
                       <div className="message-item-meta">
                         <span className={`message-state message-state-${r.status.toLowerCase()}`}>
@@ -100,7 +105,13 @@ export function RevenuePending() {
                     </div>
                     <div className="message-item-actions">
                       <strong className="message-amount">
-                        {money(r.proposed.amount)} <small>元</small>
+                        {r.requestType === 'SOURCE_CHANGE' ? (
+                          '来源信息修改'
+                        ) : (
+                          <>
+                            {money(r.proposed.amount)} <small>元</small>
+                          </>
+                        )}
                       </strong>
                       <Link
                         className="secondary-button compact-button"
@@ -173,7 +184,7 @@ export function RevenueNotices() {
       <div className="panel-top message-section-heading">
         <div>
           <h2>计收通知</h2>
-          <p className="subtle">计收认定申请与审核结果，点击事项查看详情。</p>
+          <p className="subtle">计收认定、来源修改与审核结果，点击事项查看详情。</p>
         </div>
       </div>
       {error && <Feedback tone="error">{error}</Feedback>}

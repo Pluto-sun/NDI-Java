@@ -9,23 +9,33 @@ import {
 import { createPortal } from 'react-dom';
 import { useAnchoredPanel } from './useAnchoredPanel';
 
-/** 保留原生表单、校验及变更事件，使用页面内选项替代操作系统菜单。 */
+/** 搜索仅过滤目录选项，实际值仍通过原生控件提交，保留表单必填与变更事件。 */
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const control = useRef<HTMLSelectElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [search, setSearch] = useState('');
+  const [options, setOptions] = useState<HTMLOptionElement[]>([]);
   const expanded = open && !props.disabled;
+  useAnchoredPanel(expanded, control, panel, () => setOpen(false), 220);
   useEffect(() => {
     if (props.disabled) setOpen(false);
   }, [props.disabled]);
-  useAnchoredPanel(expanded, control, panel, () => setOpen(false), 220);
-  const [options, setOptions] = useState<HTMLOptionElement[]>([]);
   useLayoutEffect(() => {
     if (expanded && control.current) setOptions(Array.from(control.current.options));
   }, [expanded, props.children]);
-
+  useEffect(() => {
+    if (expanded) searchInput.current?.focus({ preventScroll: true });
+    else setSearch('');
+  }, [expanded]);
+  const term = search.trim().toLocaleLowerCase();
+  const visible = options
+    .map((option, index) => ({ option, index }))
+    .filter(({ option }) => option.label.toLocaleLowerCase().includes(term));
+  const activeId = visible.some(({ index }) => index === active) ? `${id}-${active}` : undefined;
   const close = () => {
     setOpen(false);
     control.current?.focus();
@@ -34,6 +44,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
     if (props.disabled || !control.current) return;
     setOptions(Array.from(control.current.options));
     setActive(control.current.selectedIndex);
+    setSearch('');
     setOpen(true);
   }
   function choose(index: number) {
@@ -44,46 +55,62 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
     element.dispatchEvent(new Event('change', { bubbles: true }));
     close();
   }
+  function changeSearch(value: string) {
+    setSearch(value);
+    setActive(
+      options.findIndex(
+        (option) =>
+          !option.disabled &&
+          option.label.toLocaleLowerCase().includes(value.trim().toLocaleLowerCase()),
+      ),
+    );
+  }
+  function move(key: string) {
+    const enabled = visible.filter(({ option }) => !option.disabled).map(({ index }) => index);
+    if (!enabled.length) return;
+    const current = enabled.indexOf(active);
+    setActive(
+      key === 'Home'
+        ? enabled[0]
+        : key === 'End'
+          ? enabled.at(-1)!
+          : enabled[
+              Math.max(0, Math.min(enabled.length - 1, current + (key === 'ArrowDown' ? 1 : -1)))
+            ],
+    );
+  }
   useLayoutEffect(() => {
-    const popup = panel.current;
-    const item = popup?.querySelector('[data-active="true"]');
-    if (!expanded || !popup || !item) return;
-    const bounds = popup.getBoundingClientRect();
-    const option = item.getBoundingClientRect();
-    if (option.top < bounds.top) popup.scrollTop -= bounds.top - option.top;
-    else if (option.bottom > bounds.bottom) popup.scrollTop += option.bottom - bounds.bottom;
+    if (expanded)
+      panel.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [active, expanded]);
-
   return (
     <>
       <select
         {...props}
         ref={control}
         className={`themed-select ${props.className ?? ''}`}
+        aria-expanded={expanded}
+        aria-controls={expanded ? id : undefined}
         onPointerDown={(event) => {
           props.onPointerDown?.(event);
           if (!event.defaultPrevented && event.pointerType === 'touch') {
             event.preventDefault();
-            control.current?.focus();
             if (open) close();
             else show();
           }
         }}
-        aria-expanded={expanded}
-        aria-controls={expanded ? id : undefined}
-        aria-activedescendant={expanded ? `${id}-${active}` : undefined}
         onMouseDown={(event) => {
           props.onMouseDown?.(event);
           if (!event.defaultPrevented) {
             event.preventDefault();
-            control.current?.focus();
             if (open) close();
             else show();
           }
         }}
         onKeyDown={(event) => {
           props.onKeyDown?.(event);
-          if (event.defaultPrevented) return;
+          if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229)
+            return;
           if (event.key === 'Escape' && open) {
             event.preventDefault();
             event.stopPropagation();
@@ -91,80 +118,128 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
           } else if (event.key === 'Tab') setOpen(false);
           else if (['ArrowDown', 'ArrowUp', 'Home', 'End', ' ', 'Enter'].includes(event.key)) {
             event.preventDefault();
-            if (!open) {
-              show();
-              return;
-            }
-            if (event.key === 'Enter' || event.key === ' ') choose(active);
-            else {
-              const enabled = options
-                .map((option, index) => (option.disabled ? -1 : index))
-                .filter((index) => index >= 0);
-              const current = enabled.indexOf(active);
-              setActive(
-                event.key === 'Home'
-                  ? enabled[0]
-                  : event.key === 'End'
-                    ? enabled.at(-1)!
-                    : (enabled[
-                        Math.max(
-                          0,
-                          Math.min(
-                            enabled.length - 1,
-                            current + (event.key === 'ArrowDown' ? 1 : -1),
-                          ),
-                        )
-                      ] ?? active),
-              );
-            }
+            if (!open) show();
+            else if (event.key === 'Enter' || event.key === ' ') choose(active);
+            else move(event.key);
           } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
             if (!open) show();
-            const found = options.findIndex(
-              (option) =>
-                !option.disabled &&
-                option.label.toLocaleLowerCase().startsWith(event.key.toLocaleLowerCase()),
-            );
-            if (found >= 0) setActive(found);
+            changeSearch(event.key);
           }
         }}
         onChange={(event) => {
           props.onChange?.(event);
           setOpen(false);
         }}
-        onBlur={(event) => {
-          props.onBlur?.(event);
-        }}
       />
       {expanded &&
         createPortal(
           <div
             ref={panel}
-            id={id}
-            role="listbox"
-            aria-label="可选项"
+            role="dialog"
+            aria-label="选择选项"
             popover="manual"
-            className="select-options"
-            onMouseDown={(event) => event.preventDefault()}
+            className="select-options searchable-select-panel"
+            onMouseDown={(event) => {
+              if (!(event.target instanceof Element && event.target.closest('.select-search')))
+                event.preventDefault();
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Tab') return;
+              event.preventDefault();
+              const current = control.current;
+              const scope = current?.closest('dialog') ?? current?.form ?? document;
+              const controls = Array.from(
+                scope.querySelectorAll<HTMLElement>(
+                  'input,select,textarea,button,a[href],[tabindex]',
+                ),
+              ).filter(
+                (item) =>
+                  item.tabIndex >= 0 &&
+                  !item.matches(':disabled') &&
+                  item.getClientRects().length > 0 &&
+                  !panel.current?.contains(item),
+              );
+              const index = current ? controls.indexOf(current) : -1;
+              setOpen(false);
+              (event.shiftKey ? current : (controls[index + 1] ?? current))?.focus();
+            }}
+            onBlur={(event) => {
+              if (
+                event.relatedTarget instanceof Node &&
+                !event.currentTarget.contains(event.relatedTarget) &&
+                event.relatedTarget !== control.current
+              )
+                setOpen(false);
+            }}
           >
-            {options.map((option, index) => (
-              <div
-                key={`${option.value}:${index}`}
-                id={`${id}-${index}`}
-                role="option"
-                aria-selected={control.current?.value === option.value}
-                aria-disabled={option.disabled}
-                data-active={active === index}
-                className="select-option"
-                onPointerMove={() => {
-                  if (!option.disabled) setActive(index);
+            <div className="select-search">
+              <input
+                ref={searchInput}
+                aria-label="搜索选项"
+                name="optionSearch"
+                autoComplete="off"
+                placeholder="输入文字筛选…"
+                value={search}
+                aria-controls={id}
+                aria-activedescendant={activeId}
+                onChange={(event) => changeSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    close();
+                  } else if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (activeId) choose(active);
+                  } else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+                    event.preventDefault();
+                    move(event.key);
+                  }
                 }}
-                onClick={() => choose(index)}
-              >
-                <span>{option.label}</span>
-                <span aria-hidden="true">{control.current?.value === option.value ? '✓' : ''}</span>
-              </div>
-            ))}
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="text-button"
+                  aria-label="清空搜索文字"
+                  onClick={() => {
+                    changeSearch('');
+                    searchInput.current?.focus();
+                  }}
+                >
+                  清空
+                </button>
+              )}
+            </div>
+            <div id={id} role="listbox" aria-label="可选项" className="select-option-list">
+              {visible.map(({ option, index }) => (
+                <div
+                  key={`${option.value}:${index}`}
+                  id={`${id}-${index}`}
+                  role="option"
+                  aria-selected={control.current?.value === option.value}
+                  aria-disabled={option.disabled}
+                  data-active={active === index}
+                  className="select-option"
+                  onPointerMove={() => {
+                    if (!option.disabled) setActive(index);
+                  }}
+                  onClick={() => choose(index)}
+                >
+                  <span>{option.label}</span>
+                  <span aria-hidden="true">
+                    {control.current?.value === option.value ? '✓' : ''}
+                  </span>
+                </div>
+              ))}
+              {!visible.length && (
+                <p className="subtle select-empty" role="status">
+                  没有匹配选项，请调整搜索文字。
+                </p>
+              )}
+            </div>
           </div>,
           control.current?.closest('dialog') ?? document.body,
         )}

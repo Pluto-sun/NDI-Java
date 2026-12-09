@@ -378,3 +378,35 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.searchable-select-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.select-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 8px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.select-search input {
+  min-width: 0;
+  width: 100%;
+  padding: 7px 9px;
+  font: inherit;
+}
+.select-search button {
+  flex: none;
+}
+.select-option-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.select-empty {
+  padding: 10px;
+  margin: 0;
+}

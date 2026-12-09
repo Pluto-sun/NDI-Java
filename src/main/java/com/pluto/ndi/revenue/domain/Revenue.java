@@ -64,7 +64,7 @@ public final class Revenue {
             Instant createdAt,
             Instant decidedAt,
             String initiatorName,
-            String approverName) {}
+            String approverName, String requestType, Map<String,String> beforeSource, Map<String,String> proposedSource) {}
 
     public record History(
             UUID id,

@@ -56,7 +56,7 @@ export function ModuleNavigation({
         <CockpitLink
           path={revenueCockpitPath}
           windowName="ndi-revenue-cockpit"
-          label="计收驾驶舱"
+          label="工业三化计收驾驶舱"
         />
         <CockpitLink
           path={schedulingCockpitPath}

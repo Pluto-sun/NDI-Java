@@ -39,6 +39,9 @@ export interface Reference {
   specialSources?: boolean;
 }
 export interface Approval {
+  requestType?: string;
+  beforeSource?: Record<string, string>;
+  proposedSource?: Record<string, string>;
   id: string;
   entryId: string;
   initiatorId: string;
@@ -102,6 +105,13 @@ export const revenueApi = {
     filters.delete('month');
     return request<Listing>(`?${replaceFilter(filters, 'feeMonth', months)}`);
   },
+  sourcePermissions: (id: string) =>
+    request<import('./RevenueSourceForm').SourcePermissions>(`/${id}/source/permissions`),
+  updateSource: (entry: Entry, source: Record<string, string>, approverId?: string) =>
+    request<Entry>(`/${entry.id}/source`, {
+      method: 'PUT',
+      ...jsonBody({ version: entry.version, source, approverId }),
+    }),
   detail: (id: string) => request<Entry>(`/${id}`),
   creationApprovers: () => request<{ id: string; displayName: string }[]>('/creation-approvers'),
   create: (source: Record<string, string>, recognition?: Recognition | null, approverId?: string) =>

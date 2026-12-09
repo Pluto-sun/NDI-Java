@@ -215,7 +215,7 @@ test('弹窗内的下拉跟随滚动并拦截 Escape，关闭下拉后仍可编�
   });
   const trigger = dialog.getByRole('combobox', { name: '省份', exact: true });
   await trigger.press('ArrowDown');
-  const panel = dialog.getByRole('listbox', { name: '可选项' });
+  const panel = dialog.getByRole('dialog', { name: '选择选项', exact: true });
   await expect(panel).toBeVisible();
   await dialog.evaluate((element) => {
     element.scrollTop = 25;

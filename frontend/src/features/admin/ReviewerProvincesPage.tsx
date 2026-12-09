@@ -20,8 +20,10 @@ export function ReviewerProvincesPage() {
   const [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false);
+  const [provinceSearch, setProvinceSearch] = useState('');
   const [editor, setEditor] = useState<AdminAccount | null>(null),
     [ids, setIds] = useState<string[]>([]);
+  useEffect(() => setProvinceSearch(''), [editor]);
   const [transfer, setTransfer] = useState(false),
     [targets, setTargets] = useState<AdminAccount[]>([]),
     [target, setTarget] = useState('');
@@ -228,9 +230,23 @@ export function ReviewerProvincesPage() {
                 </p>
               </>
             )}
+            <label>
+              搜索省份
+              <input
+                name="provinceSearch"
+                value={provinceSearch}
+                onChange={(event) => setProvinceSearch(event.target.value)}
+                placeholder="输入省份名称筛选…"
+                autoComplete="off"
+              />
+            </label>
             <div className="province-choice-grid">
               {configuration?.provinces
-                .filter((p) => !transfer || editor.reviewerProvinceIds.includes(p.id))
+                .filter(
+                  (p) =>
+                    (!transfer || editor.reviewerProvinceIds.includes(p.id)) &&
+                    p.name.includes(provinceSearch.trim()),
+                )
                 .map((p) => {
                   const owner = owners.find((o) => o.provinceId === p.id);
                   const disabled = !transfer && !!owner && owner.reviewerId !== editor.id;

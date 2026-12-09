@@ -1,3 +1,4 @@
+import { RevenueSourceForm, SourceChange, type SourcePermissions } from './RevenueSourceForm';
 import { integratedAreaName, revenueProjectStatuses } from './sourceOptions';
 import { revenueText } from './format';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -241,20 +242,24 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
     [decision, setDecision] = useState<{ request: Approval; kind: string } | null>(null),
     [opinion, setOpinion] = useState(''),
     [busy, setBusy] = useState(false);
+  const [sourcePermissions, setSourcePermissions] = useState<SourcePermissions | null>(null);
+  const [sourceEditing, setSourceEditing] = useState(false);
   const loadRevision = useRef(0);
   const load = useCallback(async () => {
     const revision = ++loadRevision.current;
-    const [e, r, a, h] = await Promise.all([
+    const [e, r, a, h, sourceRights] = await Promise.all([
       revenueApi.detail(id),
       revenueApi.reference(),
       revenueApi.requests(id),
       revenueApi.history(id),
+      revenueApi.sourcePermissions(id),
     ]);
     if (loadRevision.current !== revision) return;
     setEntry(e);
     setReference(r);
     setRequests(a);
     setHistory(h);
+    setSourcePermissions(sourceRights);
   }, [id]);
   useEffect(() => {
     setEntry(null);
@@ -283,6 +288,8 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
     setOpinion('');
     setDecision({ request, kind });
   };
+  const decisionSubject =
+    decision?.request.requestType === 'SOURCE_CHANGE' ? '计收来源修改申请' : '计收认定申请';
   return (
     <section className="ledger-detail-page">
       <div className="page-heading ledger-detail-actions">
@@ -290,6 +297,11 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
           <Link className="secondary-button" to={back?.startsWith('/revenue?') ? back : '/revenue'}>
             返回计收列表
           </Link>
+          {sourcePermissions?.canEdit && (
+            <button className="secondary-button" onClick={() => setSourceEditing(true)}>
+              修改来源信息
+            </button>
+          )}
           {entry?.canRecognize && (
             <button className="primary-button" onClick={() => setEditing(true)}>
               {entry.recognition ? '修改认定' : '首次认定'}
@@ -329,10 +341,15 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
               {requests.map((r) => (
                 <article className="revenue-request" key={r.id}>
                   <h3>
+                    {r.requestType === 'SOURCE_CHANGE' ? '来源修改' : '认定'} ·{' '}
                     {statusLabels[r.status]} · {r.initiatorName} → {r.approverName}
                   </h3>
                   <p className="subtle">提交时间 {dateTime(r.createdAt)}</p>
-                  <RecognitionValue value={r.proposed} reference={reference} />
+                  {r.requestType === 'SOURCE_CHANGE' ? (
+                    <SourceChange before={r.beforeSource ?? {}} after={r.proposedSource ?? {}} />
+                  ) : (
+                    <RecognitionValue value={r.proposed} reference={reference} />
+                  )}
                   {r.opinion && <p>审核意见：{r.opinion}</p>}
                   {r.status === 'PENDING' && (
                     <div className="inline-actions">
@@ -382,6 +399,25 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                 </article>
               ))}
             </section>
+            {sourceEditing && sourcePermissions && (
+              <RevenueSourceForm
+                entry={entry}
+                reference={reference}
+                permissions={sourcePermissions}
+                onClose={() => setSourceEditing(false)}
+                onSaved={(saved) => {
+                  setSourceEditing(false);
+                  setNotice(
+                    sourcePermissions.approvalRequired
+                      ? saved.pendingRequestId
+                        ? '来源修改申请已提交'
+                        : '来源信息未发生变化'
+                      : '来源信息已保存',
+                  );
+                  void load().catch((cause) => setError(message(cause)));
+                }}
+              />
+            )}
             {editing && (
               <RecognitionForm
                 entry={entry}
@@ -398,12 +434,16 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
               <ApprovalDecisionDialog
                 title={
                   decision.kind === 'WITHDRAWN'
-                    ? '撤销计收认定申请'
+                    ? `撤销${decisionSubject}`
                     : decision.kind === 'APPROVED'
-                      ? '通过计收认定申请'
-                      : '驳回计收认定申请'
+                      ? `通过${decisionSubject}`
+                      : `驳回${decisionSubject}`
                 }
-                description="待审值只有审核通过后才会替换当前认定结果。"
+                description={
+                  decision?.request.requestType === 'SOURCE_CHANGE'
+                    ? '审核通过后替换来源信息，生效认定信息保持原值。'
+                    : '待审值只有审核通过后才会替换当前认定结果。'
+                }
                 busy={busy}
                 error={error}
                 onClose={() => setDecision(null)}

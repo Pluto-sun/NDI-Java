@@ -20,9 +20,6 @@ test('七个模块、多级菜单、占位页及个人中心可用', async ({ pa
     await expect(nav.getByRole('button', { name: title, exact: true })).toBeVisible();
   }
   for (const [link, title] of [
-    ['计收驾驶舱', '计收驾驶舱'],
-    ['排产驾驶舱', '排产驾驶舱'],
-    ['能力指标驾驶舱', '能力指标驾驶舱'],
     ['计收列表', '计收列表'],
     ['排产计划', '排产计划'],
     ['已部署格物项目清单', '已部署格物项目清单'],
@@ -43,6 +40,10 @@ test('七个模块、多级菜单、占位页及个人中心可用', async ({ pa
   await expect(page.getByRole('heading', { name: '接口人范围', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '配置', exact: true }).first().click();
   await expect(page.getByRole('checkbox', { name: /^北京市/ }).first()).toBeVisible();
+  const provinceSearch = page.getByRole('textbox', { name: '搜索省份', exact: true });
+  await provinceSearch.fill('山');
+  await expect(page.locator('.province-choice-grid').getByRole('checkbox')).toHaveCount(2);
+  await provinceSearch.clear();
   await expect(page.getByRole('checkbox', { name: /^新疆维吾尔自治区/ }).first()).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /^台湾省/ }).first()).toBeVisible();
   await page.getByRole('button', { name: '关闭配置接口人范围', exact: true }).click();

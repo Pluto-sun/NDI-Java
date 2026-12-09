@@ -82,6 +82,7 @@ class RevenueIT {
     @Autowired RevenueImportService imports;
     @Autowired com.pluto.ndi.production.service.ProductionImportService productionImports;
     @Autowired JdbcTemplate jdbc;
+    @Autowired RevenueSourceService sourceChanges;
     UUID province,
             otherProvince,
             city,
@@ -1240,6 +1241,82 @@ class RevenueIT {
             assertThatThrownBy(()->service.create(actor,network)).isInstanceOf(BusinessException.class);
             assertThatThrownBy(()->service.importEntry(reviewer,network,group)).isInstanceOf(BusinessException.class);
         }
+    }
+
+    @Test
+    void sourceEditingUsesLocalScopeAndKeepsRecognitionUntilDesignatedGroupApproval() {
+        var e = service.create(admin,source());
+        var change = new LinkedHashMap<>(e.source());change.put("项目名称","省分直接维护");
+        e = sourceChanges.update(reporter,e.id(),e.version(),change,null);
+        assertThat(e.source()).containsEntry("项目名称","省分直接维护");
+        var recognized=approve(reviewer,e,value("12"));
+        change=new LinkedHashMap<>(recognized.source());change.put("项目名称","地市修改待审批");
+        change.put("地市/组织名称","本省其他地市");
+        var pending=sourceChanges.update(cityReporter,e.id(),recognized.version(),change,group);
+        assertThat(pending.source()).containsEntry("项目名称","省分直接维护");
+        assertThat(pending.recognition().amount()).isEqualByComparingTo("12");
+        var request=service.requests(group,e.id()).stream().filter(r->r.status().equals("PENDING")).findFirst().orElseThrow();
+        assertThat(request.requestType()).isEqualTo("SOURCE_CHANGE");
+        assertThat(request.proposedSource()).containsEntry("项目名称","地市修改待审批");
+        assertThat(sourceChanges.permissions(cityReporter,e.id()).canEdit()).isFalse();
+        assertThatThrownBy(()->service.decide(reviewer,request.id(),pending.version(),request.version(),"APPROVED","")).isInstanceOf(BusinessException.class);
+        var approved=service.decide(group,request.id(),pending.version(),request.version(),"APPROVED","");
+        assertThat(approved.source()).containsEntry("项目名称","地市修改待审批");
+        assertThat(approved.recognition()).isEqualTo(recognized.recognition());
+    }
+
+    @Test
+    void sourceEditingChecksBothScopesAndRejectsForgedRecognitionAndDuplicates() {
+        var first=service.create(admin,source());var second=service.create(admin,source());
+        var outsideName=jdbc.queryForObject("SELECT province_name FROM organization_province WHERE id=UUID_TO_BIN(?)",String.class,otherProvince.toString());
+        var outside=new LinkedHashMap<>(first.source());outside.put("省份名称",outsideName);outside.put("地市/组织名称","");
+        assertThatThrownBy(()->sourceChanges.update(reporter,first.id(),first.version(),outside,null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(()->sourceChanges.update(reviewer,first.id(),first.version(),outside,null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(()->sourceChanges.update(ds,first.id(),first.version(),first.source(),null)).isInstanceOf(BusinessException.class);
+        var forged=new LinkedHashMap<>(first.source());forged.put("认定金额","100");
+        assertThatThrownBy(()->sourceChanges.update(admin,first.id(),first.version(),forged,null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(()->sourceChanges.update(admin,first.id(),first.version(),second.source(),null)).isInstanceOf(BusinessException.class);
+        var changed=sourceChanges.update(group,first.id(),first.version(),outside,null);
+        assertThat(changed.source().get("省份名称")).isEqualTo(outsideName);
+        assertThatThrownBy(()->sourceChanges.permissions(reporter,first.id())).isInstanceOf(BusinessException.class);
+        jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'DS_TECH')",reporter.toString());
+        assertThat(service.detail(reporter,first.id())).isNotNull();
+        assertThat(sourceChanges.permissions(reporter,first.id()).canEdit()).isFalse();
+        assertThatThrownBy(()->sourceChanges.update(reporter,first.id(),changed.version(),second.source(),null)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void sourceChangeRejectionWithdrawalAndPermissionChangesDoNotApplyProposal() {
+        var e=approve(reviewer,service.create(admin,source()),value("7"));
+        var change=new LinkedHashMap<>(e.source());change.put("项目名称","不得提前生效");
+        var pending=sourceChanges.update(reviewer,e.id(),e.version(),change,group);
+        var request=service.requests(group,e.id()).getFirst();
+        var rejected=service.decide(group,request.id(),pending.version(),request.version(),"REJECTED","资料不符");
+        assertThat(rejected.source()).isEqualTo(e.source());
+        pending=sourceChanges.update(reviewer,e.id(),rejected.version(),change,group);
+        request=service.requests(group,e.id()).stream().filter(r->r.status().equals("PENDING")).findFirst().orElseThrow();
+        var withdrawn=service.decide(reviewer,request.id(),pending.version(),request.version(),"WITHDRAWN","");
+        assertThat(withdrawn.source()).isEqualTo(e.source());
+        pending=sourceChanges.update(reviewer,e.id(),withdrawn.version(),change,group);
+        request=service.requests(group,e.id()).stream().filter(r->r.status().equals("PENDING")).findFirst().orElseThrow();
+        jdbc.update("DELETE FROM identity_reviewer_province WHERE reviewer_id=UUID_TO_BIN(?)",reviewer.toString());
+        var activeRequest=request; var activeEntry=pending;
+        assertThatThrownBy(()->service.decide(group,activeRequest.id(),activeEntry.version(),activeRequest.version(),"APPROVED","")).isInstanceOf(BusinessException.class);
+        assertThat(service.detail(admin,e.id()).source()).isEqualTo(e.source());
+    }
+
+    @Test
+    void networkSourceChangeUsesSameApprovalWithoutChangingEffectiveRecognition() {
+        var data=source();data.put("三化分类","网络化");data.put("认定金额","-1.25");data.put("对应省分（集成）",provinceName);
+        var e=service.importEntry(admin,data);
+        var changed=new LinkedHashMap<>(e.source());changed.put("产品名称","网络化来源修改");
+        var pending=sourceChanges.update(reporter,e.id(),e.version(),changed,group);
+        var request=service.requests(group,e.id()).getFirst();
+        var done=service.decide(group,request.id(),pending.version(),request.version(),"APPROVED","");
+        assertThat(done.source()).containsEntry("产品名称","网络化来源修改");
+        assertThat(done.recognition()).isEqualTo(e.recognition());
+        assertThat(done.recognition().amount()).isEqualByComparingTo("-1.25");
+        assertThatThrownBy(()->sourceChanges.update(admin,e.id(),e.version(),changed,null)).isInstanceOf(BusinessException.class);
     }
 
 }

@@ -16,7 +16,7 @@ test('计收和排产使用各自具名标签页，刷新主页面后仍复用',
   await page.goto('/projects?stage=COLLECTION');
   await chooseActor(page, ids.admin);
   const mainUrl = page.url();
-  const entry = page.getByRole('link', { name: '计收驾驶舱', exact: true });
+  const entry = page.getByRole('link', { name: '工业三化计收驾驶舱', exact: true });
   const opening = context.waitForEvent('page');
   await entry.click();
   const cockpit = await opening;
@@ -52,7 +52,7 @@ test('计收和排产使用各自具名标签页，刷新主页面后仍复用',
   await entry.click();
   await expect(page.getByText('浏览器阻止了新标签页。')).toBeVisible();
   const fallback = context.waitForEvent('page');
-  await page.getByRole('link', { name: '打开计收驾驶舱' }).click();
+  await page.getByRole('link', { name: '打开工业三化计收驾驶舱' }).click();
   await expect((await fallback).getByTestId('revenue-board')).toBeVisible();
   expect(page.url()).toBe(mainUrl);
 });

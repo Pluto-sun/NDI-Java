@@ -158,7 +158,8 @@ export function useBatchDelete(
             setConfirm('selected');
           }}
         >
-          批量删除{records.length ? `（${records.length}）` : ''}
+          {register === 'REVENUE' ? '删除选中' : '批量删除'}
+          {records.length ? `（${records.length}）` : ''}
         </button>
       )}
       {filtered && (
@@ -169,7 +170,7 @@ export function useBatchDelete(
           title={hasFilters ? undefined : '请先应用筛选条件'}
           onClick={() => void previewFiltered()}
         >
-          删除筛选结果
+          {register === 'REVENUE' ? '删除所有筛选后条目' : '删除筛选结果'}
         </button>
       )}
       {notice && <Feedback tone="success">{notice}</Feedback>}

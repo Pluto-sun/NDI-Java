@@ -31,6 +31,7 @@ public class RevenueService implements RevenueRecordDeletion {
     private final IdentityDirectory identities;
     private final AuditWriter audit;
     private final Clock clock;
+    private final RevenueSourceService sourceChanges;
 
     public RevenueService(
             RevenueMapper mapper,
@@ -39,7 +40,7 @@ public class RevenueService implements RevenueRecordDeletion {
             OrganizationDirectory organizations,
             IdentityDirectory identities,
             AuditWriter audit,
-            Clock clock) {
+            Clock clock, RevenueSourceService sourceChanges) {
         this.mapper = mapper;
         this.access = access;
         this.fields = fields;
@@ -47,6 +48,7 @@ public class RevenueService implements RevenueRecordDeletion {
         this.identities = identities;
         this.audit = audit;
         this.clock = clock;
+        this.sourceChanges=sourceChanges;
     }
 
     @Transactional(readOnly = true)
@@ -388,11 +390,12 @@ public class RevenueService implements RevenueRecordDeletion {
             if (!r.initiatorId().equals(actor)) throw RevenueAccessService.forbidden();
         } else {
             if (!a.groupApprover() || actor.equals(r.initiatorId()) || !actor.equals(r.approverId())
-                    || !Revenue.REVIEWED_CATEGORIES.contains(e.source().getOrDefault(Revenue.CATEGORY_FIELD, "")))
+                    || (!"SOURCE_CHANGE".equals(r.requestType()) && !Revenue.REVIEWED_CATEGORIES.contains(e.source().getOrDefault(Revenue.CATEGORY_FIELD, ""))))
                 throw RevenueAccessService.forbidden();
             com.pluto.ndi.shared.approval.ApprovalWorkflow.requireOpinion(
                     !decision.equals("REJECTED"), text, () -> invalid("驳回必须填写审核意见"));
-            if (decision.equals("APPROVED"))
+            if (decision.equals("APPROVED") && "SOURCE_CHANGE".equals(r.requestType())) sourceChanges.approve(actor,e,r);
+            else if (decision.equals("APPROVED"))
                 apply(
                         actor,
                         e,
@@ -409,7 +412,7 @@ public class RevenueService implements RevenueRecordDeletion {
                 e.id(),
                 r.id(),
                 decision,
-                "计收认定申请"
+                ("SOURCE_CHANGE".equals(r.requestType()) ? "计收来源修改申请" : "计收认定申请")
                         + switch (decision) {
                             case "APPROVED" -> "已通过";
                             case "REJECTED" -> "已驳回";

@@ -238,3 +238,17 @@
     gap: 12px;
   }
 }
+.source-change-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.source-change-table th,
+.source-change-table td {
+  padding: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.source-change-table th:first-child {
+  width: 25%;
+}

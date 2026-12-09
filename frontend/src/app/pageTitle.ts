@@ -4,7 +4,7 @@ import { intelligenceTitles } from '../features/capabilities/IntelligencePages';
 const pageTitles: Record<string, string> = {
   '/external/gewu/': '格物能力指标驾驶舱',
   '/workbench': '项目管理驾驶舱',
-  '/workbench/revenue': '计收驾驶舱',
+  '/workbench/revenue': '工业三化计收驾驶舱',
   '/workbench/scheduling': '排产驾驶舱',
   '/workbench/wangwu': '万悟能力指标驾驶舱',
   '/projects': '项目列表',

@@ -36,5 +36,5 @@ test('格物入口复用新窗口并保留独立能力驾驶舱，正常及较�
   }
   await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '排产驾驶舱', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: '计收驾驶舱', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '工业三化计收驾驶舱', exact: true })).toBeVisible();
 });

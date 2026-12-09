@@ -542,7 +542,9 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
                 r.getTimestamp("created_at").toInstant(),
                 instant(r, "decided_at"),
                 r.getString("initiator_name"),
-                r.getString("approver_name"));
+                r.getString("approver_name"), r.getString("request_type"),
+                r.getString("before_source")==null?Map.of():decodeMap(r.getString("before_source")),
+                r.getString("proposed_source")==null?Map.of():decodeMap(r.getString("proposed_source")));
     }
 
     public List<Request> requests(UUID entry) {
