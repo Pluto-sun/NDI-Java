@@ -271,7 +271,7 @@ export default function WangwuCockpit() {
         跳至客户用量分析
       </a>
       <header className="ww-header">
-        <Link to="/workbench/capability" className="ww-brand">
+        <Link to="/workbench" className="ww-brand">
           联通格物
         </Link>
         <h1>万悟工业智能体平台</h1>

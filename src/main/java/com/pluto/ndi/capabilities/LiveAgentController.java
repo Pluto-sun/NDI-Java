@@ -15,8 +15,8 @@ public class LiveAgentController extends IntelligenceController {
     public LiveAgentController(
             IntelligenceService service,
             @Qualifier("liveAgentImport") IntelligenceImport imports,
-            ApiResponseFactory responses) {
-        super(service, imports, responses, IntelligenceKind.AGENTS_LIVE);
+            ApiResponseFactory responses, com.pluto.ndi.shared.excel.FilteredCsvExport csv) {
+        super(service, imports, responses, IntelligenceKind.AGENTS_LIVE, csv);
     }
 
     public record TokenInput(UUID id, String month, String amount) {}

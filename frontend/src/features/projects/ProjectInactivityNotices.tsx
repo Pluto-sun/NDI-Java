@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -13,6 +14,7 @@ export function ProjectInactivityNotices() {
   const [history, setHistory] = useState(false);
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(0);
+  const [total, setTotal] = useState(0);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -28,6 +30,7 @@ export function ProjectInactivityNotices() {
         if (active) {
           setItems(result.items);
           setPages(result.totalPages);
+          setTotal(result.totalElements);
         }
       })
       .catch((cause) => {
@@ -121,29 +124,13 @@ export function ProjectInactivityNotices() {
               )}
             </div>
             {pages > 1 && (
-              <div className="pager">
-                <span>
-                  第 {page + 1} / {pages} 页
-                </span>
-                <div>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={page === 0}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    上一页督办
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={page + 1 >= pages}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    下一页督办
-                  </button>
-                </div>
-              </div>
+              <ListPagination
+                label="督办通知"
+                page={page}
+                totalPages={pages}
+                totalElements={total}
+                onPageChange={setPage}
+              />
             )}
           </>
         )

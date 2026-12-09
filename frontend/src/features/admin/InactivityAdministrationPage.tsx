@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { ReminderFailuresPanel } from './ReminderFailuresPanel';
 import { Select } from '../../shared/ui/Select';
 import { useEffect, useRef, useState } from 'react';
@@ -158,33 +159,16 @@ export function InactivityAdministrationPage() {
             <p className="empty-state">暂无符合条件的未终止项目，请调整查询条件。</p>
           )}
           {projects && (
-            <div className="pager">
-              <span>
-                共 {projects.totalElements} 个 · 第 {query.page + 1} 页
-              </span>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy || query.page === 0}
-                onClick={() => {
-                  clearSelection();
-                  setQuery({ ...query, page: query.page - 1 });
-                }}
-              >
-                上一页项目
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy || query.page + 1 >= projects.totalPages}
-                onClick={() => {
-                  clearSelection();
-                  setQuery({ ...query, page: query.page + 1 });
-                }}
-              >
-                下一页项目
-              </button>
-            </div>
+            <ListPagination
+              label="督办项目"
+              page={query.page}
+              totalPages={projects.totalPages}
+              totalElements={projects.totalElements}
+              onPageChange={(next) => {
+                clearSelection();
+                setQuery({ ...query, page: next });
+              }}
+            />
           )}
           <label>
             模拟未变动天数

@@ -25,9 +25,10 @@ public class RevenueController {
 
     private final RevenueAnnualOverviewService annual;
 
-    public RevenueController(RevenueService service, ApiResponseFactory responses, RevenueAnnualOverviewService annual) {
+    public RevenueController(RevenueService service, ApiResponseFactory responses, RevenueAnnualOverviewService annual, com.pluto.ndi.shared.excel.FilteredCsvExport csv) {
         this.service = service;
         this.responses = responses;
+        this.csv = csv;
         this.annual = annual;
     }
 
@@ -163,4 +164,25 @@ public class RevenueController {
             throw new BusinessException(RevenueError.forbidden());
         return p.userId();
     }
+    private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
+
+    @GetMapping("/export.csv")
+    public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
+        @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
+      var fields = new ArrayList<>(com.pluto.ndi.revenue.util.RevenueFields.FIELDS);
+      fields.addAll(List.of("办理状态", "生效认定金额（元）", "通报项目名称", "项目状态", "对应省分（集成）"));
+      var names = service.reference(actor(auth)).provinces().stream().collect(java.util.stream.Collectors.toMap(p -> p.id(), p -> p.name()));
+      return csv.download(actor(auth), "REVENUE", fields, page -> list(auth,q.getFirst("sortField"),q.getFirst("sortDirection"),q.get("month"),q.get("feeMonth"),q.get("province"),q.getFirst("search")==null?"":q.getFirst("search"),q.getFirst("organization")==null?"":q.getFirst("organization"),q.get("state"),q.get("category"),page,100).data().items().stream().map(e -> {
+        var row = new LinkedHashMap<>(e.source());
+        row.put("办理状态", switch(e.state()) { case "RECOGNIZED" -> "已认定"; case "PENDING" -> "待审核"; case "CHANGE_PENDING" -> "修改待审"; default -> "未认定"; });
+        if(e.recognition()!=null) {
+          row.put("生效认定金额（元）", com.pluto.ndi.shared.excel.FilteredCsvExport.text(e.recognition().amount()));
+          row.put("通报项目名称",e.recognition().reportedProjectName());
+          row.put("项目状态",e.recognition().projectStatus());
+          row.put("对应省分（集成）", e.recognition().integratedProvinceId()==null?e.recognition().integratedOrganization():names.get(e.recognition().integratedProvinceId()));
+        }
+        return (Map<String,String>)row;
+      }).toList());
+    }
+
 }

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
-test('格物入口复用新窗口并保留原能力视图，正常及较窄 PC 操作可用', async ({
+test('格物入口复用新窗口并保留独立能力驾驶舱，正常及较窄 PC 操作可用', async ({
   page,
   context,
 }, info) => {
@@ -34,10 +34,7 @@ test('格物入口复用新窗口并保留原能力视图，正常及较窄 PC �
     await link.click({ trial: true });
     await page.screenshot({ path: info.outputPath('gewu-menu-' + width + '.png') });
   }
-  await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveAttribute(
-    'href',
-    '/workbench/capability',
-  );
+  await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '排产驾驶舱', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '计收驾驶舱', exact: true })).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { useEffect, useState } from 'react';
 import { inactivityApi, type InactivityAudit } from './inactivityApi';
 import type { Page } from '../../shared/api/http';
@@ -76,27 +77,13 @@ export function ProjectInactivityAuditPanel({
               ))}
             </ol>
             {!result.items.length && <p className="empty-state">暂无督办审计记录</p>}
-            <div className="pager">
-              <span>
-                共 {result.totalElements} 条 · 第 {page + 1} 页
-              </span>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={page === 0}
-                onClick={() => setPage(page - 1)}
-              >
-                上一页审计
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={page + 1 >= result.totalPages}
-                onClick={() => setPage(page + 1)}
-              >
-                下一页审计
-              </button>
-            </div>
+            <ListPagination
+              label="督办审计"
+              page={page}
+              totalPages={result.totalPages}
+              totalElements={result.totalElements}
+              onPageChange={setPage}
+            />
           </>
         )
       )}

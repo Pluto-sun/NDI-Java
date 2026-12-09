@@ -1,3 +1,4 @@
+import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { MonthMultiSelect, MultiSelect } from '../../shared/ui/MultiSelect';
@@ -95,20 +96,23 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
         <div>
           <p>按月份维护产品排产，金额单位：万元。</p>
         </div>
-        {reference?.writable && (
-          <div className="action-row">
-            <Link
-              className="secondary-button"
-              to="/scheduling/import"
-              state={{ listSearch: query }}
-            >
-              排产导入
-            </Link>
-            <Link className="primary-button" to="/scheduling/new" state={{ listSearch: query }}>
-              新增排产
-            </Link>
-          </div>
-        )}
+        <div className="action-row">
+          <CsvExportButton root="/api/v1/production/plans" query={query} filename="排产计划" />
+          {reference?.writable && (
+            <>
+              <Link
+                className="secondary-button"
+                to="/scheduling/import"
+                state={{ listSearch: query }}
+              >
+                排产导入
+              </Link>
+              <Link className="primary-button" to="/scheduling/new" state={{ listSearch: query }}>
+                新增排产
+              </Link>
+            </>
+          )}
+        </div>
       </div>
       {error && !action && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}

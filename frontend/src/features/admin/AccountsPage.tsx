@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { useSearchParams } from 'react-router-dom';
 import { Select } from '../../shared/ui/Select';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -272,27 +273,13 @@ export function AccountsPage({
                 </tbody>
               </table>
             </div>
-            <div className="pager admin-pager">
-              <span>
-                共 {result.totalElements} 个账号 · 第 {result.page + 1} 页
-              </span>
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={page === 0}
-                onClick={() => setPage(page - 1)}
-              >
-                上一页
-              </button>
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={page + 1 >= result.totalPages}
-                onClick={() => setPage(page + 1)}
-              >
-                下一页
-              </button>
-            </div>
+            <ListPagination
+              label="账号"
+              page={page}
+              totalPages={result.totalPages}
+              totalElements={result.totalElements}
+              onPageChange={setPage}
+            />
           </section>
         )
       )}

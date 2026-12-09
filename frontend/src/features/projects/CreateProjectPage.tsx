@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { Select } from '../../shared/ui/Select';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -361,29 +362,13 @@ export function CreateProjectPage({
           <div className="empty-state">暂无草稿。填写过程中可随时保存。</div>
         )}
         {(drafts?.totalPages ?? 0) > 1 && (
-          <div className="pager">
-            <span>
-              第 {draftPage + 1} / {drafts?.totalPages} 页
-            </span>
-            <div>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={draftPage === 0}
-                onClick={() => setDraftPage(draftPage - 1)}
-              >
-                上一页
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={draftPage + 1 >= (drafts?.totalPages ?? 0)}
-                onClick={() => setDraftPage(draftPage + 1)}
-              >
-                下一页
-              </button>
-            </div>
-          </div>
+          <ListPagination
+            label="项目草稿"
+            page={draftPage}
+            totalPages={drafts?.totalPages ?? 0}
+            totalElements={drafts?.totalElements ?? 0}
+            onPageChange={setDraftPage}
+          />
         )}
       </section>
       <form className="panel form-panel" aria-labelledby="project-basics-title" onSubmit={submit}>

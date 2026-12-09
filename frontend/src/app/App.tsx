@@ -41,7 +41,6 @@ import {
   resumeDestination,
   takeLogoutDestination,
 } from './sessionDestination';
-import { DashboardControls, ModuleDashboard } from '../features/module-dashboards/ModuleDashboard';
 
 const ListColumnAdministrationPage = lazy(
   () => import('../features/admin/ListColumnAdministrationPage'),
@@ -337,7 +336,6 @@ export function App() {
     location.pathname === '/projects/new' && !canCreate && canImport
       ? '项目创建'
       : pageTitle(location.pathname);
-  const dashboardModule = location.pathname === '/workbench/capability' ? 'capability' : null;
   const projectDetailRoute =
     /^\/projects\/[^/]+$/.test(location.pathname) &&
     !['/projects/new', '/projects/import'].includes(location.pathname);
@@ -362,13 +360,11 @@ export function App() {
       <div className="main-shell">
         <header
           className={
-            dashboardModule
-              ? 'topbar module-dashboard-topbar'
-              : projectDetailRoute
-                ? 'topbar project-detail-topbar'
-                : revenueListRoute
-                  ? 'topbar revenue-list-topbar'
-                  : 'topbar'
+            projectDetailRoute
+              ? 'topbar project-detail-topbar'
+              : revenueListRoute
+                ? 'topbar revenue-list-topbar'
+                : 'topbar'
           }
         >
           <div className="topbar-main">
@@ -384,7 +380,6 @@ export function App() {
                 </>
               )}
             </div>
-            {dashboardModule && <DashboardControls module={dashboardModule} />}
             {hasStages && (
               <ProjectStageTabs
                 value={stage}
@@ -554,10 +549,7 @@ export function App() {
               )}
               <Route path="/" element={<Navigate to="/workbench" replace />} />
               <Route path="/workbench" element={<WorkbenchPage reference={reference} />} />
-              <Route
-                path="/workbench/capability"
-                element={<ModuleDashboard key="capability" module="capability" />}
-              />
+              <Route path="/workbench/capability" element={<Navigate to="/workbench" replace />} />
               <Route
                 path="/revenue"
                 element={

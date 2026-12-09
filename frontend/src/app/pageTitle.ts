@@ -7,7 +7,6 @@ const pageTitles: Record<string, string> = {
   '/workbench/revenue': '计收驾驶舱',
   '/workbench/scheduling': '排产驾驶舱',
   '/workbench/wangwu': '万悟能力指标驾驶舱',
-  '/workbench/capability': '能力指标驾驶舱',
   '/projects': '项目列表',
   '/projects/new': '新建项目',
   '/projects/import': '项目导入',

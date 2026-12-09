@@ -1,5 +1,5 @@
+import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { CapabilityFormError } from './CapabilityFormError';
-import { amountToCents } from '../../shared/ui/format';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -47,9 +47,11 @@ const states: Record<string, string> = {
 };
 function checkAmount(value: string, label: string) {
   value = value.trim();
-  const amount = amountToCents(value);
-  if (amount === null || amount <= 0n || value.split('.')[0].replace(/^0+(?=\d)/, '').length > 16)
-    throw new Error(label + '须大于 0，最多两位小数、16 位整数');
+  if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error(label + '金额格式无效');
+  const [integer, fraction = ''] = value.split('.');
+  const amount = BigInt(integer) * 1000000n + BigInt((fraction + '000000').slice(0, 6));
+  if (amount <= 0n || integer.replace(/^0+(?=\d)/, '').length > 16)
+    throw new Error(label + '须大于0且最多16位整数，小数超过6位自动截断');
   return amount;
 }
 interface Entry {
@@ -183,6 +185,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
       <div className="page-heading">
         <p>申请与评审分区办理，正式结果包含通过与未通过。</p>
         <div className="inline-actions">
+          <CsvExportButton root={root} query={query} filename="智能体评审结果" />
           {reference.canImport && (
             <Link className="secondary-button" to={base + '/import'}>
               评审结果导入
@@ -688,7 +691,7 @@ function DecisionForm({
                       passed,
                       agentStatus,
                       explanation,
-                      amount: passed === '是' ? amount : null,
+                      amount: amount.trim() || null,
                     },
                   },
             );
@@ -731,18 +734,19 @@ function DecisionForm({
         <label>
           {action === 'return' ? '退回意见' : '评审说明'}
           <textarea
-            required
+            required={action === 'return'}
             maxLength={2000}
             value={explanation}
             onChange={(e) => setExplanation(e.target.value)}
           />
         </label>
-        {action === 'review' && passed === '是' && (
+        {action === 'review' && passed && (
           <label>
             认定金额（万元）
             <input
               autoComplete="off"
-              required
+              required={passed === '是'}
+              placeholder={passed === '否' ? '未通过时留空或填0' : '最多6位小数，超出自动截断'}
               inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}

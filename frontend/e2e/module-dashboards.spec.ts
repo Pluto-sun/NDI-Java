@@ -84,13 +84,14 @@ test('原排产统计接口保留条目数、分项金额和城市范围', async
   ).toBe(400);
 });
 
-test('计收月账期口径、未认定记录、具体组织与省内权限', async ({ request }, info) => {
+test('计收费用账期口径、未认定记录、具体组织与省内权限', async ({ request }, info) => {
   const month = info.project.name === 'desktop' ? '2083-02' : '2084-02';
   const ref = await get<ReferenceData>(request, ids.admin, '/reference-data');
   const province = ref.provinces.find((option) => option.id === ids.province)!.name;
   const source = {
     ...requiredRevenueFields,
     月账期: month,
+    费用账期: month,
     三化分类: '数字化',
     条款金额: '100000',
     '产品本月计收不含税额/标品含税收入': '2',
@@ -104,7 +105,7 @@ test('计收月账期口径、未认定记录、具体组织与省内权限', as
     source: { ...source, 合同编号: randomUUID(), 省份名称: '数科', '地市/组织名称': '' },
   });
   await add(request, revenue, {
-    source: { ...source, 合同编号: randomUUID(), 月账期: month.replace('-02', '-01') },
+    source: { ...source, 合同编号: randomUUID(), 费用账期: month.replace('-02', '-01') },
   });
   const noCategory = await request.post(api + revenue, {
     headers: headers(),
@@ -121,7 +122,7 @@ test('计收月账期口径、未认定记录、具体组织与省内权限', as
   );
 });
 
-test('能力指标四个视图按各自台账计数并可在滚动时切换', async ({ page, request }, info) => {
+test('能力统计接口保留原计数范围，已撤下的驾驶舱旧地址跳转', async ({ page, request }, info) => {
   const prefix = randomUUID();
   const location = { provinceId: ids.province, cityId: ids.city };
   const datasets = [
@@ -196,12 +197,9 @@ test('能力指标四个视图按各自台账计数并可在滚动时切换', as
   }
   await page.goto('/workbench/capability');
   await chooseActor(page, ids.admin);
-  const controls = page.getByRole('group', { name: '能力指标视图' });
-  for (const [index, [, label, metric]] of datasets.entries()) {
-    await controls.getByRole('button', { name: label, exact: true }).click();
-    await expect(page.getByText(metric, { exact: true })).toBeVisible();
-    await expect(page.getByTestId('dashboard-total-count')).toHaveText(String(totals[index]));
-    if (index === 0) await checkSticky(page);
-  }
+  await expect(page).toHaveURL(/\/workbench$/);
+  await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '格物能力指标驾驶舱', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('capability-dashboard.png') });
 });

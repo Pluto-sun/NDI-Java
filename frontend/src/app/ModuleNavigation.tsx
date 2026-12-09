@@ -73,7 +73,6 @@ export function ModuleNavigation({
           windowName="ndi-wangwu-capability-cockpit"
           label="万悟能力指标驾驶舱"
         />
-        <NavLink to="/workbench/capability">能力指标驾驶舱</NavLink>
       </MenuGroup>
       <MenuGroup title="项目管理" active={pathname.startsWith('/projects')}>
         <NavLink to="/projects" end>

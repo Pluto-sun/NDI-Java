@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { useEffect, useState } from 'react';
 import { projectsApi } from './api';
 import type { Page } from '../../shared/api/http';
@@ -84,29 +85,13 @@ export function ProjectOperationAuditPanel({
             </div>
             {!result.items.length && <p className="empty-state">暂无操作审计记录</p>}
             {result.totalPages > 1 && (
-              <div className="pager">
-                <span>
-                  第 {page + 1} / {result.totalPages} 页
-                </span>
-                <div>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={page === 0}
-                    onClick={() => setPage((value) => value - 1)}
-                  >
-                    上一页操作
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={page + 1 >= result.totalPages}
-                    onClick={() => setPage((value) => value + 1)}
-                  >
-                    下一页操作
-                  </button>
-                </div>
-              </div>
+              <ListPagination
+                label="操作审计"
+                page={page}
+                totalPages={result.totalPages}
+                totalElements={result.totalElements}
+                onPageChange={setPage}
+              />
             )}
           </>
         )

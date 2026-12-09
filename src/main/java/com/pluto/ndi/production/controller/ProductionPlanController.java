@@ -30,11 +30,12 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
     public ProductionPlanController(
             ProductionPlanService plans,
             ProductionImportService imports,
-            ApiResponseFactory responses) {
+            ApiResponseFactory responses, com.pluto.ndi.shared.excel.FilteredCsvExport csv) {
         super(imports, responses);
         this.plans = plans;
         this.imports = imports;
         this.responses = responses;
+        this.csv = csv;
     }
 
     @GetMapping("/dashboard")
@@ -104,4 +105,19 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
             throw new BusinessException(ProductionError.forbidden());
         return actor.userId();
     }
+    private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
+
+    @GetMapping("/export.csv")
+    public ResponseEntity<byte[]> exportCsv(Authentication auth,
+        @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
+      var fields = new ArrayList<>(ProductionImport.templateFields()); fields.add("三化类别");
+      return csv.download(actor(auth), "PRODUCTION", fields, page -> list(auth,q.getFirst("sortField"),q.getFirst("sortDirection"),q.get("month"),q.get("provinceId"),q.get("cityId"),Objects.toString(q.getFirst("search"),""),q.get("category"),page,100).data().items().stream().map(e -> {
+        var row = new LinkedHashMap<String,String>();
+        row.put("接口人",e.reviewerName()); row.put("排产月份",e.planMonth()); row.put("省分",e.provinceName()); row.put("地市",e.cityName()); row.put("项目名称",e.projectName()); row.put("客户名称",e.customerName()); row.put("项目状态",e.projectStatus()); row.put("产品简介",e.productIntroduction()); row.put("备注",e.remark()); row.put("三化类别",String.join("；",e.categories()));
+        var amounts = Arrays.asList(e.networkOrderAmount(),e.gewuOrderAmount(),e.gewuRevenueAmount(),e.bigDataOrderAmount(),e.bigDataRevenueAmount(),e.wangwuOrderAmount(),e.wangwuRevenueAmount());
+        for(int i=0;i<amounts.size();i++) row.put(ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(i)),com.pluto.ndi.shared.excel.FilteredCsvExport.text(amounts.get(i)));
+        return (Map<String,String>)row;
+      }).toList());
+    }
+
 }

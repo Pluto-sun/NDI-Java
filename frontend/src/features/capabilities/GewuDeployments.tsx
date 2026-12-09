@@ -1,3 +1,4 @@
+import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { GewuDeviceDetails } from './GewuDeviceDetails';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
@@ -169,6 +170,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
           <p>查看各地部署版本、设备接入情况和工具包状态。</p>
         </div>
         <div className="gewu-actions">
+          <CsvExportButton root={root} query={query} filename="已部署格物项目清单" />
           <button
             className="secondary-button"
             disabled={exporting}
@@ -187,7 +189,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
               }
             }}
           >
-            导出当前筛选
+            导出 Excel
           </button>
           <Link className="secondary-button" to="/capability/gewu/import">
             Excel 导入

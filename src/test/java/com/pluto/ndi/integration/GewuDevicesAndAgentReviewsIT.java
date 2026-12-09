@@ -361,7 +361,7 @@ class GewuDevicesAndAgentReviewsIT {
                 .entry()
                 .contractNo())
         .isEqualTo(contract.strip());
-    for (var amount : List.of("0", "-1", "1.234", " ")) {
+    for (var amount : List.of("0", "-1", "invalid", " ")) {
       var fields = new HashMap<>(application(UUID.randomUUID().toString()).fields());
       fields.put("申请认定金额（万元）", amount);
       if (amount.isBlank()) {
@@ -376,7 +376,6 @@ class GewuDevicesAndAgentReviewsIT {
     for (var body :
         List.of(
             new Conclusion("是", "已上线", "通过", "21"),
-            new Conclusion("是", "已上线", "通过", "1.001"),
             new Conclusion("否", "已上线", "不通过", "1")))
       assertThatThrownBy(() -> reviews.finish(ds, p.entry().id(), p.entry().version(), body))
           .isInstanceOf(BusinessException.class);
@@ -475,7 +474,7 @@ class GewuDevicesAndAgentReviewsIT {
     full.addAll(List.of("否", "开发中", "历史未通过", ""));
     var partial = new ArrayList<>(full);
     partial.set(2, UUID.randomUUID().toString());
-    partial.set(9, "");
+    partial.set(8, "");
     var history = preview(adminImport, admin, AgentReviewFields.ALL, List.of(full, partial, full));
     assertThat(history.batch().validRows()).isEqualTo(1);
     assertThat(history.batch().failedRows()).isEqualTo(2);
@@ -666,7 +665,7 @@ class GewuDevicesAndAgentReviewsIT {
   }
   @Test
   void independentDeviceLedgerMatchesExistingParentAndPreservesScopeAndRepeatedDetails() throws Exception {
-    jdbc.update("UPDATE capability_gewu_deployment SET details=JSON_SET(details,'$.\"客户名称\"','设备独立页客户') WHERE id=UUID_TO_BIN(?)",parent.toString());
+    jdbc.update("UPDATE capability_gewu_deployment SET details=JSON_SET(details,'$.\"客户名称\"','设备独立页客户','$.\"接口人\"','父项接口人','$.\"所属行业\"','装备制造') WHERE id=UUID_TO_BIN(?)",parent.toString());
     var p=jdbc.queryForMap("SELECT details, (SELECT province_name FROM organization_province WHERE id=province_id) province, (SELECT city_name FROM organization_city WHERE id=city_id) city FROM capability_gewu_deployment WHERE id=UUID_TO_BIN(?)",parent.toString());
     var details=new com.fasterxml.jackson.databind.ObjectMapper().readValue((String)p.get("details"),new com.fasterxml.jackson.core.type.TypeReference<Map<String,String>>(){});
     var values=new LinkedHashMap<String,String>();
@@ -677,6 +676,11 @@ class GewuDevicesAndAgentReviewsIT {
     assertThat(second).isNotEqualTo(first);
     assertThat(devices.detail(group,parent,first).fields()).containsEntry("物模型 TDL","{标识:00001}");
     var filter=new com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.Filter("2098-01","2098-01",province,details.get("项目名称"),details.get("客户名称"),0,20);
+    assertThat(ledger.list(inter,filter).items().getFirst().reviewerName()).isEqualTo("父项接口人");
+    assertThat(ledger.view(inter,first).parentFields()).containsEntry("所属行业","装备制造");
+    var wrong = new LinkedHashMap<>(values); wrong.put("接口人","不匹配"); wrong.put("所属行业","其他行业");
+    assertThatThrownBy(() -> ledger.validate(group,wrong)).isInstanceOf(BusinessException.class).hasMessageContaining("接口人").hasMessageContaining("所属行业");
+    values.put("接口人","父项接口人"); values.put("所属行业","装备制造");
     assertThat(ledger.list(inter,filter).items()).extracting(com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.Row::id).contains(first,second);
     var outsider=user("CITY_REPORTER",otherProvince,otherCity);
     assertThat(ledger.list(outsider,filter).items()).isEmpty();
@@ -700,6 +704,37 @@ class GewuDevicesAndAgentReviewsIT {
       assertThat(book.getSheetAt(0).getLastRowNum()).isGreaterThanOrEqualTo(2);
       assertThat(book.getSheetAt(0).getRow(0).getLastCellNum()).isEqualTo((short)com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.FIELDS.size());
     }
+  }
+
+  @Test
+  void truncatesReviewPrecisionAndAllowsEmptyExplanationAndRejectedZero() {
+    var input = new HashMap<>(application(UUID.randomUUID().toString()).fields());
+    input.put("申请认定金额（万元）", "20.123456789");
+    var saved = reviews.save(inter, null, null, new Input(province,input));
+    assertThat(saved.entry().fields().get("申请认定金额（万元）")).isEqualTo("20.123456");
+    var pending = reviews.submit(inter,saved.entry().id(),saved.entry().version());
+    var result = reviews.finish(ds,pending.entry().id(),pending.entry().version(),new Conclusion("是","已上线","","20.123456999"));
+    assertThat(result.entry().result().get("认定金额（万元）")).isEqualTo("20.123456");
+    assertThat(result.entry().result().get("评审说明")).isEmpty();
+    var rejected = reviews.validateResult(new Conclusion("否","待开发","","0"),input);
+    assertThat(rejected.get("认定金额（万元）")).isEqualTo("0");
+    assertThatThrownBy(() -> reviews.validateResult(new Conclusion("否","待开发","","1"),input)).isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void excelReviewKeepsSixDecimalsAndAllowsRejectedZeroWithoutExplanation() throws Exception {
+    var rows = List.of(
+      List.of("张三","广东",UUID.randomUUID().toString(),"高精度申请","客户","已立项","12.123456789","是","已上线","","11.123456789"),
+      List.of("张三","广东",UUID.randomUUID().toString(),"未通过申请","客户","已立项","5.123456789","否","待开发","","0"));
+    var task = preview(adminImport,admin,AgentReviewFields.ALL,rows);
+    assertThat(task.batch().validRows()).isEqualTo(2);
+    var imported = adminImport.confirm(admin,task.batch().batchId(),List.of(2,3));
+    var first = reviews.detail(admin,imported.rows().get(0).recordId()).entry();
+    var second = reviews.detail(admin,imported.rows().get(1).recordId()).entry();
+    assertThat(first.fields().get("申请认定金额（万元）")).isEqualTo("12.123456");
+    assertThat(first.result().get("认定金额（万元）")).isEqualTo("11.123456");
+    assertThat(first.result().get("评审说明")).isEmpty();
+    assertThat(second.result().get("认定金额（万元）")).isEqualTo("0");
   }
 
 }

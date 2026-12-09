@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
 import type { Page } from '../../shared/api/http';
@@ -173,23 +174,13 @@ export function ReviewerProvincesPage() {
               </tbody>
             </table>
           </div>
-          <div className="admin-pager">
-            <button
-              className="secondary-button"
-              disabled={page === 0}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              上一页
-            </button>
-            <span>第 {page + 1} 页</span>
-            <button
-              className="secondary-button"
-              disabled={page + 1 >= accounts.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              下一页
-            </button>
-          </div>
+          <ListPagination
+            label="接口人"
+            page={page}
+            totalPages={accounts.totalPages}
+            totalElements={accounts.totalElements}
+            onPageChange={setPage}
+          />
         </section>
       )}
       {editor && (

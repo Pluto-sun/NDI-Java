@@ -1,3 +1,4 @@
+import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft } from '../../shared/ui/ledgerFilters';
@@ -185,6 +186,7 @@ function RecordList({
           </p>
         </div>
         <div className="gewu-actions">
+          <CsvExportButton root={root(kind)} query={query} filename={intelligenceTitles[kind]} />
           <Link className="secondary-button" to={base(kind) + '/import'}>
             Excel 导入
           </Link>

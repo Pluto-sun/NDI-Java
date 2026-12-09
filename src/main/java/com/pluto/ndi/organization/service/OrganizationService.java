@@ -123,8 +123,8 @@ class OrganizationService implements OrganizationDirectory {
 
     private String stripAdministrativeSuffix(String name) {
         if (name == null) return "";
-        name = name.strip();
-        for (var suffix : new String[] {"特别行政区", "维吾尔自治区", "壮族自治区", "回族自治区", "自治区", "自治州", "地区", "省", "市", "盟", "区", "县", "旗"}) {
+        name = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC).strip();
+        for (var suffix : new String[] {"特别行政区", "维吾尔自治区", "壮族自治区", "回族自治区", "土家族苗族自治县", "苗族土家族自治县", "自治区", "自治州", "自治市", "自治县", "自治旗", "地区", "省", "市", "盟", "区", "县", "旗"}) {
             if (name.endsWith(suffix)) return name.substring(0, name.length() - suffix.length());
         }
         return name;

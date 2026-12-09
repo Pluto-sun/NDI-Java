@@ -24,13 +24,14 @@ public class AgentReviewController extends ImportControllerBase {
       AgentReviewAccess access,
       @Qualifier("agentReviewApplicantImport") AgentReviewImport applicant,
       @Qualifier("agentReviewAdminImport") AgentReviewImport administrator,
-      ApiResponseFactory responses) {
+      ApiResponseFactory responses, com.pluto.ndi.shared.excel.FilteredCsvExport csv) {
     super(applicant, responses);
     this.service = service;
     this.access = access;
     this.applicant = applicant;
     this.administrator = administrator;
     this.responses = responses;
+        this.csv = csv;
   }
 
   protected UUID actor(Authentication a) {
@@ -152,4 +153,22 @@ public class AgentReviewController extends ImportControllerBase {
     service.readNotice(actor(a), id);
     return responses.success(null);
   }
+  private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
+
+    @GetMapping("/export.csv")
+    public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
+        @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
+      var fields = new ArrayList<>(com.pluto.ndi.capabilities.review.domain.AgentReviewFields.ALL);
+      fields.addAll(List.of("状态","更新时间"));
+      @SuppressWarnings("unchecked")
+      var provinces = (List<com.pluto.ndi.organization.service.ProvinceOption>) service.reference(actor(auth)).get("provinces");
+      return csv.download(actor(auth),"AGENT_REVIEW",fields,page -> service.list(actor(auth),Objects.toString(q.getFirst("view"),"REVIEWED"),q.getFirst("provinceId")==null||q.getFirst("provinceId").isBlank()?null:UUID.fromString(q.getFirst("provinceId")),Objects.toString(q.getFirst("search"),""),page,100).items().stream().map(e -> {
+        var row = new LinkedHashMap<>(e.fields());row.putAll(e.result());
+        row.put("省分",provinces.stream().filter(p -> p.id().equals(e.provinceId())).map(p -> p.name()).findFirst().orElse(""));
+        row.put("状态",switch(e.status()) { case "DRAFT" -> "草稿"; case "RETURNED" -> "退回修改"; case "PENDING_REVIEW" -> "待评审"; default -> "已评审"; });
+        row.put("更新时间",e.updatedAt().atZone(java.time.ZoneId.of("Asia/Shanghai")).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        return (Map<String,String>)row;
+      }).toList());
+    }
+
 }

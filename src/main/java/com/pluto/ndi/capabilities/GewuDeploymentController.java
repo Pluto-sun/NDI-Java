@@ -32,11 +32,12 @@ public class GewuDeploymentController extends ImportControllerBase {
     public GewuDeploymentController(
             GewuDeploymentService deployments,
             GewuImportService imports,
-            ApiResponseFactory responses, com.pluto.ndi.capabilities.device.service.GewuDeviceService devices) {
+            ApiResponseFactory responses, com.pluto.ndi.capabilities.device.service.GewuDeviceService devices, com.pluto.ndi.shared.excel.FilteredCsvExport csv) {
         super(imports, responses);
         this.deployments = deployments;
         this.devices = devices;
         this.responses = responses;
+        this.csv = csv;
     }
 
     @GetMapping("/dashboard")
@@ -136,4 +137,13 @@ public class GewuDeploymentController extends ImportControllerBase {
             reference.options().forEach(dropdowns::list);
         });
     }
+  private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
+
+    @GetMapping("/export.csv")
+    public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
+        @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
+      var fields = new java.util.ArrayList<>(FIELDS); fields.add("更新时间");
+      return csv.download(actor(auth),"GEWU_DEPLOYMENT",fields,page -> deployments.list(actor(auth),ListFilters.ids(q.get("provinceId")),ListFilters.ids(q.get("cityId")),java.util.Objects.toString(q.getFirst("search"),""),java.util.Objects.toString(q.getFirst("deploymentVersion"),""),q.get("connected"),page,100,q.getFirst("sortField"),q.getFirst("sortDirection")).items().stream().map(e -> e.fields()).toList());
+    }
+
 }

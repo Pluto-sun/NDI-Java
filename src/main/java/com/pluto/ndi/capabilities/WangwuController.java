@@ -12,7 +12,7 @@ public class WangwuController extends IntelligenceController {
     public WangwuController(
             IntelligenceService service,
             @Qualifier("wangwuImport") IntelligenceImport imports,
-            ApiResponseFactory responses) {
-        super(service, imports, responses, IntelligenceKind.WANGWU);
+            ApiResponseFactory responses, com.pluto.ndi.shared.excel.FilteredCsvExport csv) {
+        super(service, imports, responses, IntelligenceKind.WANGWU, csv);
     }
 }

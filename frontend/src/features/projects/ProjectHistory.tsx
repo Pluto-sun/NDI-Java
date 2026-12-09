@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -182,29 +183,13 @@ export function ProjectHistory({
           </div>
           {!changes?.items.length && <div className="empty-state">暂无正式变更记录</div>}
           {Math.max(approvals?.totalPages ?? 0, changes?.totalPages ?? 0) > 1 && (
-            <div className="pager">
-              <span>第 {page + 1} 页</span>
-              <div>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={page === 0}
-                  onClick={() => setPage(page - 1)}
-                >
-                  上一页
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={
-                    page + 1 >= Math.max(approvals?.totalPages ?? 0, changes?.totalPages ?? 0)
-                  }
-                  onClick={() => setPage(page + 1)}
-                >
-                  下一页
-                </button>
-              </div>
-            </div>
+            <ListPagination
+              label="项目历史"
+              page={page}
+              totalPages={Math.max(approvals?.totalPages ?? 0, changes?.totalPages ?? 0)}
+              totalElements={Math.max(approvals?.totalElements ?? 0, changes?.totalElements ?? 0)}
+              onPageChange={setPage}
+            />
           )}
         </>
       )}

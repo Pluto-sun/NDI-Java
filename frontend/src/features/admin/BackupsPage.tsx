@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { useEffect, useRef, useState } from 'react';
 import { backupApi, type BackupTask } from './backupApi';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
@@ -303,27 +304,13 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
               ))}
             </ol>
             {!records.items.length && <p className="empty-state">暂无备份记录</p>}
-            <div className="pager admin-pager">
-              <span>
-                共 {records.totalElements} 条 · 第 {page + 1} 页
-              </span>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={page === 0}
-                onClick={() => setPage(page - 1)}
-              >
-                上一页备份
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={page + 1 >= records.totalPages}
-                onClick={() => setPage(page + 1)}
-              >
-                下一页备份
-              </button>
-            </div>
+            <ListPagination
+              label="备份"
+              page={page}
+              totalPages={records.totalPages}
+              totalElements={records.totalElements}
+              onPageChange={setPage}
+            />
           </>
         )
       )}

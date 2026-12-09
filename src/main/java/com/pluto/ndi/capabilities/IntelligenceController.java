@@ -25,10 +25,11 @@ public abstract class IntelligenceController extends ImportControllerBase {
             IntelligenceService service,
             IntelligenceImport imports,
             ApiResponseFactory responses,
-            IntelligenceKind kind) {
+            IntelligenceKind kind, com.pluto.ndi.shared.excel.FilteredCsvExport csv) {
         super(imports, responses);
         this.service = service;
         this.responses = responses;
+        this.csv = csv;
         this.kind = kind;
     }
 
@@ -105,4 +106,17 @@ public abstract class IntelligenceController extends ImportControllerBase {
             }
         });
     }
+    private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
+
+    @GetMapping("/export.csv")
+    public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
+        @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
+      var fields = new ArrayList<>(kind.fields); fields.add("更新时间");
+      return csv.download(actor(auth), kind.name(), fields, page -> list(auth,q.getFirst("sortField"),q.getFirst("sortDirection"),q.get("provinceId"),Objects.toString(q.getFirst("reviewer"),""),Objects.toString(q.getFirst("place"),""),q.get("progress"),page,100).data().items().stream().map(e -> {
+        var row = new LinkedHashMap<>(e.fields());
+        row.put("更新时间", e.updatedAt().atZone(java.time.ZoneId.of("Asia/Shanghai")).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        return (Map<String,String>)row;
+      }).toList());
+    }
+
 }

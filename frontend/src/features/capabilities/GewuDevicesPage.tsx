@@ -1,3 +1,4 @@
+import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { useCallback, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { requestAt, requestBlobAt, jsonBody } from '../../shared/api/http';
@@ -24,6 +25,8 @@ type Row = {
   cityName: string;
   customerName: string;
   projectName: string;
+  reviewerName: string;
+  industry: string;
   fields: Record<string, string>;
 };
 type Device = {
@@ -78,6 +81,8 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   const value = (row: Row, field: string) =>
     ({
       统计月份: row.month,
+      接口人: row.reviewerName,
+      所属行业: row.industry,
       所属省分: row.provinceName,
       所属地市: row.cityName,
       客户名称: row.customerName,
@@ -89,13 +94,14 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
     <LedgerListPage>
       <div className="page-heading">
         <div className="inline-actions">
+          <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />
           {reference?.canMaintain && (
             <Link className="primary-button" to="/capability/gewu-devices/import">
               设备明细导入
             </Link>
           )}
           <button className="secondary-button" disabled={busy || !data} onClick={exportRows}>
-            导出当前筛选全部明细
+            导出 Excel
           </button>
         </div>
       </div>
@@ -181,10 +187,12 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             scrollRef={scroll.table}
             columns={[
               '统计月份',
+              '接口人',
               '所属省分',
               '所属地市',
               '客户名称',
               '项目名称',
+              '所属行业',
               ...deviceFields,
             ].map((f) => ({
               id: f,
@@ -259,10 +267,10 @@ export function GewuDeviceDetailPage() {
           <section className="panel">
             <h2>{item.fields['接入设备名称']}</h2>
             <dl className="facts">
-              {Object.entries(result.data![0].parentFields).map(([k, v]) => (
+              {['接口人', '所属省分', '所属地市', '客户名称', '项目名称', '所属行业'].map((k) => (
                 <div key={k}>
                   <dt>{k}</dt>
-                  <dd>{v || '—'}</dd>
+                  <dd>{result.data![0].parentFields[k] || '—'}</dd>
                 </div>
               ))}
               <div>

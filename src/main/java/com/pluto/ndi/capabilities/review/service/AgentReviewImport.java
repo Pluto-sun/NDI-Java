@@ -51,8 +51,8 @@ public class AgentReviewImport extends TabularImportEngine<AgentReviewService.Im
             k ->
                 new Rule(
                     k,
-                    AgentReviewFields.APPLICATION.contains(k) ? "REQUIRED" : "CONDITIONAL",
-                    AgentReviewFields.REVIEW.contains(k) ? "评审字段须整组有效；未通过时认定金额为空" : ""))
+                    AgentReviewFields.APPLICATION.contains(k) ? "REQUIRED" : k.equals("评审说明") ? "OPTIONAL" : "CONDITIONAL",
+                    AgentReviewFields.REVIEW.contains(k) ? "评审说明选填；金额最多6位小数，超出截断；未通过时认定金额为空或0" : ""))
         .toList();
   }
 

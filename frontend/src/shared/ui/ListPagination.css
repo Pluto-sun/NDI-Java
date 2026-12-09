@@ -24,3 +24,22 @@
   white-space: nowrap;
   flex: none;
 }
+
+.list-pagination-controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.list-pagination-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.list-pagination-jump input {
+  width: 58px;
+  min-height: 34px;
+  padding: 6px 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

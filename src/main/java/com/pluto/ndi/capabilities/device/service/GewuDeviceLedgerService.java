@@ -20,7 +20,7 @@ public class GewuDeviceLedgerService {
   public static final List<String> MATCH = List.of("所属省分", "所属地市", "客户名称", "项目名称");
   public static final List<String> FIELDS =
       java.util.stream.Stream.concat(
-              java.util.stream.Stream.concat(java.util.stream.Stream.of("统计月份"), MATCH.stream()),
+              java.util.stream.Stream.concat(java.util.stream.Stream.of("统计月份", "接口人"), java.util.stream.Stream.concat(MATCH.stream(), java.util.stream.Stream.of("所属行业"))),
               DeviceFields.FIELDS.stream())
           .toList();
   private final NamedParameterJdbcTemplate jdbc;
@@ -116,6 +116,8 @@ public class GewuDeviceLedgerService {
       String cityName,
       String customerName,
       String projectName,
+      String reviewerName,
+      String industry,
       Map<String, String> fields) {}
 
   public record Listing(
@@ -185,7 +187,9 @@ public class GewuDeviceLedgerService {
         jdbc.query(
             "SELECT BIN_TO_UUID(d.id) id,BIN_TO_UUID(p.id)"
                 + " parent,d.metric_month,d.fields,v.province_name,c.city_name,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
-                + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project"
+                + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project,"
+                + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"接口人\"')) reviewer,"
+                + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"所属行业\"')) industry"
                 + FROM
                 + where
                 + " ORDER BY d.metric_month DESC,d.id LIMIT :size OFFSET :offset",
@@ -200,6 +204,8 @@ public class GewuDeviceLedgerService {
                     rs.getString("city_name"),
                     rs.getString("customer"),
                     rs.getString("project"),
+                    rs.getString("reviewer"),
+                    rs.getString("industry"),
                     json.readValue(
                         rs.getString("fields"),
                         new com.fasterxml.jackson.core.type.TypeReference<
@@ -263,7 +269,9 @@ public class GewuDeviceLedgerService {
         jdbc.queryForMap(
             "SELECT v.province_name province,c.city_name"
                 + " city,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
-                + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project FROM"
+                + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project,"
+                + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"接口人\"')) reviewer,"
+                + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"所属行业\"')) industry FROM"
                 + " capability_gewu_deployment p JOIN organization_province v ON v.id=p.province_id"
                 + " JOIN organization_city c ON c.id=p.city_id WHERE p.id=UUID_TO_BIN(:id) AND"
                 + " p.deleted_at IS NULL",
@@ -271,6 +279,8 @@ public class GewuDeviceLedgerService {
     return new Detail(
         device,
         Map.of(
+            "接口人", Objects.toString(fields.get("reviewer"), ""),
+            "所属行业", Objects.toString(fields.get("industry"), ""),
             "所属省分",
             Objects.toString(fields.get("province"), ""),
             "所属地市",
@@ -341,6 +351,7 @@ public class GewuDeviceLedgerService {
                   .collect(
                       java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
       devices.validate(input);
+      validateParentLabels(cells, cached.parent());
       return new Command(cached.parent(), input);
     };
   }
@@ -387,8 +398,25 @@ public class GewuDeviceLedgerService {
         if (!devices.canMaintain(actor, parent)) errors.add("所属部署项目", "无维护权限");
       }
     }
+    if (parent != null) {
+      var matchedParent = parent;
+      errors.get("主项信息", () -> { validateParentLabels(cells, matchedParent); return true; });
+    }
     errors.throwIfAny(GewuDeviceLedgerService::invalid);
     return new Command(parent, input);
+  }
+
+  private void validateParentLabels(Map<String, String> cells, UUID parent) {
+    var fields = jdbc.queryForObject("SELECT details FROM capability_gewu_deployment WHERE id=UUID_TO_BIN(:id)", Map.of("id", parent.toString()), String.class);
+    try {
+      var values = json.readTree(fields);
+      var errors = new ValidationErrors();
+      for (var field : List.of("接口人", "所属行业")) {
+        var input = Objects.toString(cells.get(field), "").strip();
+        if (!input.isBlank() && !input.equals(values.path(field).asText(""))) errors.add(field, "与所属部署项目不一致，请核对主清单");
+      }
+      errors.throwIfAny(GewuDeviceLedgerService::invalid);
+    } catch (java.io.IOException failure) { throw new IllegalStateException(failure); }
   }
 
   public UUID create(UUID actor, Map<String, String> cells) {
@@ -410,6 +438,8 @@ public class GewuDeviceLedgerService {
         values.put("所属地市", row.cityName());
         values.put("客户名称", row.customerName());
         values.put("项目名称", row.projectName());
+        values.put("接口人", row.reviewerName());
+        values.put("所属行业", row.industry());
         rows.add(values);
       }
       if (page + 1 >= result.totalPages()) break;

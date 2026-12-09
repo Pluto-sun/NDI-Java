@@ -206,14 +206,15 @@ public class AgentReviewService {
 
   private BigDecimal money(String value, String label) {
     try {
-      if (value == null || !value.matches("[0-9]+(?:\\.[0-9]{1,2})?"))
+      if (value == null || !value.matches("[0-9]+(?:\\.[0-9]+)?"))
         throw new IllegalArgumentException();
       var amount = new BigDecimal(value);
+      if (amount.scale() > 6) amount = amount.setScale(6, java.math.RoundingMode.DOWN);
       if (amount.signum() <= 0 || amount.precision() - amount.scale() > 16)
         throw new IllegalArgumentException();
       return amount;
     } catch (RuntimeException e) {
-      throw invalid(label + "须大于 0，最多两位小数、16 位整数");
+      throw invalid(label + "须大于 0，最多16位整数，小数超过6位自动截断");
     }
   }
 
@@ -223,11 +224,19 @@ public class AgentReviewService {
     if (!List.of("是","否").contains(Objects.toString(body.passed(),""))) errors.add("是否通过评阅","须为是或否");
     if (!List.of("待开发","开发中","已上线").contains(Objects.toString(body.agentStatus(),""))) errors.add("智能体状态","选项无效");
     String explanation=Objects.toString(body.explanation(),"").strip();
-    if(explanation.isBlank() || explanation.length()>2000) errors.add("评审说明","必填，最多2000字");
+    if(explanation.length()>2000) errors.add("评审说明","最多2000字");
     String value=Objects.toString(body.amount(),"").strip();
-    if("否".equals(body.passed()) && !value.isBlank()) errors.add("认定金额","未通过时必须为空");
+    if("否".equals(body.passed()) && !value.isBlank()) {
+      try {
+        if (!value.matches("[0-9]+(?:\\.[0-9]+)?") || new BigDecimal(value).setScale(6, java.math.RoundingMode.DOWN).signum() != 0)
+          errors.add("认定金额","未通过时须为空或0");
+        else value = "0";
+      } catch (RuntimeException failure) { errors.add("认定金额","未通过时须为空或0"); }
+    }
     if("是".equals(body.passed())) {
-        var amount=errors.get("认定金额",()->money(value,"认定金额"));
+        final var rawAmount = value;
+        var amount=errors.get("认定金额",()->money(rawAmount,"认定金额"));
+        if(amount != null) value = amount.toPlainString();
         if(amount!=null && app.get("申请认定金额（万元）")!=null) {
             try { if(amount.compareTo(money(app.get("申请认定金额（万元）"),"申请认定金额"))>0) errors.add("认定金额","不能超过申请认定金额"); }
             catch(com.pluto.ndi.shared.web.BusinessException ignored) { /* 申请金额无效时，不继续依赖性比较。 */ }
@@ -440,9 +449,7 @@ public class AgentReviewService {
     if (admin && !access.role(actor, "SYSTEM_ADMIN")) throw forbidden();
     String province = cells.get("省分");
     var p =
-        organizations.findEnabledProvinces().stream()
-            .filter(v -> v.name().equals(Objects.toString(province, "").strip()))
-            .findFirst()
+        organizations.findEnabledProvinceByName(province)
             .orElse(null);
     var app = new LinkedHashMap<String, String>();
     AgentReviewFields.APPLICATION.forEach(

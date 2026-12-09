@@ -1,3 +1,4 @@
+import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { useMemo } from 'react';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 import { Select } from '../../shared/ui/Select';
@@ -78,16 +79,19 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   return (
     <LedgerListPage>
       <div className="page-heading revenue-list-heading">
-        {reference?.canCreate && (
-          <div className="inline-actions">
-            <Link className="secondary-button" to="/revenue/import">
-              计收导入
-            </Link>
-            <Link className="primary-button" to="/revenue/new">
-              新增计收
-            </Link>
-          </div>
-        )}
+        <div className="inline-actions">
+          <CsvExportButton root="/api/v1/revenue/entries" query={query} filename="计收列表" />
+          {reference?.canCreate && (
+            <>
+              <Link className="secondary-button" to="/revenue/import">
+                计收导入
+              </Link>
+              <Link className="primary-button" to="/revenue/new">
+                新增计收
+              </Link>
+            </>
+          )}
+        </div>
       </div>
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}

@@ -1,3 +1,4 @@
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { AgentReviewPending } from '../capabilities/AgentReviewSignals';
 import './message-center.css';
 import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
@@ -306,29 +307,13 @@ export function ApprovalsPage({
                 <div className="empty-state">暂无申请</div>
               )}
               {totalPages > 1 && (
-                <div className="pager">
-                  <span>
-                    第 {page + 1} / {totalPages} 页
-                  </span>
-                  <div>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      disabled={page === 0}
-                      onClick={() => setPage(page - 1)}
-                    >
-                      上一页
-                    </button>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      disabled={page + 1 >= totalPages}
-                      onClick={() => setPage(page + 1)}
-                    >
-                      下一页
-                    </button>
-                  </div>
-                </div>
+                <ListPagination
+                  label="审批"
+                  page={page}
+                  totalPages={totalPages}
+                  totalElements={totalElements}
+                  onPageChange={setPage}
+                />
               )}
             </div>
           )}

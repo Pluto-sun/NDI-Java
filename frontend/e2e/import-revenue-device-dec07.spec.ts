@@ -75,7 +75,7 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   await page.getByRole('link', { name: '返回明细列表' }).click();
   await expect(page).toHaveURL(/from=2026-10/);
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: '导出当前筛选全部明细' }).click();
+  await page.getByRole('button', { name: '导出 Excel' }).click();
   expect((await download).suggestedFilename()).toContain('已部署格物项目明细');
   expect(page.context().pages()).toHaveLength(1);
 });

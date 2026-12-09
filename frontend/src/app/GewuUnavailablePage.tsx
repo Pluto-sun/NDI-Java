@@ -9,8 +9,8 @@ export function GewuUnavailablePage() {
         <button type="button" className="secondary-button" onClick={() => window.location.reload()}>
           重试
         </button>
-        <Link className="secondary-button" to="/workbench/capability">
-          返回能力指标统计
+        <Link className="secondary-button" to="/workbench">
+          返回项目管理驾驶舱
         </Link>
       </div>
     </section>
