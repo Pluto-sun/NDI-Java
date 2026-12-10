@@ -73,13 +73,11 @@ test('两套登录入口分别同源上传下载，导入任务跨入口恢复�
         name: '待解密压缩包上传（不解析 Excel 条目）',
         exact: true,
       });
-      await modal
-        .getByLabel('选择待解密压缩包')
-        .setInputFiles({
-          name: index === 0 ? name : '内网-' + name,
-          mimeType: 'application/zip',
-          buffer: Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
-        });
+      await modal.getByLabel('选择待解密压缩包').setInputFiles({
+        name: index === 0 ? name : '内网-' + name,
+        mimeType: 'application/zip',
+        buffer: Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
+      });
       await modal.getByRole('button', { name: '正式上传', exact: true }).click();
       const row = modal.getByRole('row').filter({ hasText: name }).first();
       await expect(row).toBeVisible();
