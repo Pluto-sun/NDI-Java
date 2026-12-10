@@ -25,7 +25,7 @@ export interface Dashboard {
     month: string;
     summary: DashboardSummary;
     stages: Dashboard['stages'];
-    source?: 'LIVE' | 'SNAPSHOT' | 'MISSING' | 'PARTIAL';
+    source?: 'LIVE' | 'SNAPSHOT' | 'IMPORTED' | 'MISSING' | 'PARTIAL';
     productStages?: { stageCode: string; count: number; amount: number }[];
   }[];
 }

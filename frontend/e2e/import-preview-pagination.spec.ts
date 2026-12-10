@@ -45,6 +45,7 @@ for (const module of [
       return {
         ...requiredRevenueFields,
         月账期: '202611',
+        费用账期: invalid ? '无效账期' : '202611',
         省份名称: '数科',
         '地市/组织名称': '',
         项目名称: name,

@@ -166,6 +166,8 @@ public class RevenueService implements RevenueRecordDeletion {
         return createWithRecognition(actor, validated.source(), validated.recognition(), approver, true);
     }
 
+    // 判重补查会被预检捕获；格式错误应保留为行级失败，不能把外层任务事务标为回滚。
+    @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public RevenueFields.Source duplicateCandidate(Map<String,String> input) {
         String fee = Objects.toString(input.get("费用账期"), "").strip();
         if (fee.isBlank()) return null;

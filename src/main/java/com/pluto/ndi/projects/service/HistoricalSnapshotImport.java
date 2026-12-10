@@ -6,7 +6,8 @@ import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.projects.domain.*;
 import com.pluto.ndi.projects.repository.ProjectMonthlySnapshotRepository;
-import com.pluto.ndi.projects.repository.ProjectMonthlySnapshotRepository.Snapshot;
+import com.pluto.ndi.projects.mapper.ProjectTrendImportMapper;
+import com.pluto.ndi.shared.imports.ImportModels.Row;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.imports.*;
 import com.pluto.ndi.shared.imports.ImportModels.Rule;
@@ -23,30 +24,35 @@ import java.util.*;
 
 @Service
 @Transactional
-public class HistoricalSnapshotImport extends TabularImportEngine<Snapshot> {
-    private static final String MONTH = "快照月份", CODE = "系统项目编号", STAGE = "月末阶段",
+public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnapshotImport.Detail> {
+    private static final String MONTH = "快照月份", STAGE = "月末阶段",
             PROVINCE = "月末归属省分", CITY = "地市", INDUSTRY = "月末客户所属行业",
-            TOTAL = "月末项目总金额", REVISION = "确认覆盖的修订号";
+            TOTAL = "月末项目总金额";
     private static final List<String> PRODUCTS = Arrays.stream(ProjectCategory.values())
             .map(product -> product.label() + "月末金额").toList();
     private static final List<String> REQUIRED = java.util.stream.Stream.concat(
-            List.of(MONTH, CODE, STAGE, PROVINCE, CITY, TOTAL).stream(), PRODUCTS.stream()).toList();
+            List.of(MONTH, STAGE, PROVINCE, CITY, TOTAL).stream(), PRODUCTS.stream()).toList();
     private final JdbcTemplate jdbc;
     private final OrganizationDirectory organizations;
     private final IdentityDirectory identities;
     private final ProjectMonthlySnapshotRepository snapshots;
+    private final ProjectTrendImportMapper supplements;
     private final Clock clock;
+
+    public record Detail(YearMonth month, UUID province, UUID city, String stage,
+                         BigDecimal total, Map<String, BigDecimal> products) {}
     private final AuditWriter audit;
 
     public HistoricalSnapshotImport(NamedParameterJdbcTemplate named, JdbcTemplate jdbc,
             ImportWorkbookDirectory files, ObjectMapper json, Clock clock, AuditWriter audit,
             OrganizationDirectory organizations, IdentityDirectory identities,
-            ProjectMonthlySnapshotRepository snapshots) {
+            ProjectMonthlySnapshotRepository snapshots, ProjectTrendImportMapper supplements) {
         super(new ImportTaskStore(named, json, "snapshot"), files, json, clock, audit, "snapshot");
         this.jdbc = jdbc;
         this.organizations = organizations;
         this.identities = identities;
         this.snapshots = snapshots;
+        this.supplements = supplements;
         this.clock = clock;
         this.audit = audit;
     }
@@ -59,19 +65,33 @@ public class HistoricalSnapshotImport extends TabularImportEngine<Snapshot> {
 
     @Override
     public List<String> fields() {
-        return java.util.stream.Stream.concat(REQUIRED.stream(), List.of(INDUSTRY, REVISION).stream()).toList();
+        return java.util.stream.Stream.concat(REQUIRED.stream(), List.of(INDUSTRY).stream()).toList();
     }
 
     @Override
     protected List<Rule> rules() {
         return fields().stream().map(field -> new Rule(field,
                 REQUIRED.contains(field) ? "REQUIRED" : "OPTIONAL",
-                field.equals(REVISION) ? "仅在确认覆盖冲突时填写预检显示的修订号" : "")).toList();
+                field.equals(MONTH) ? "整月全量替换；已有真实快照的月份禁止补录" : "")).toList();
     }
 
     @Override
     protected List<String> missing(Map<String, String> mapping) {
         return ImportWorkflow.missing(mapping, REQUIRED);
+    }
+
+    public byte[] template() throws java.io.IOException {
+        var cities = organizations.findEnabledCities();
+        var groups = new LinkedHashMap<String, List<String>>();
+        organizations.findEnabledProvinces().forEach(province -> groups.put(province.name(),
+                cities.stream().filter(city -> city.provinceId().equals(province.id())).map(city -> city.name()).toList()));
+        var industries = jdbc.query("SELECT industry_name FROM project_industry_reference ORDER BY industry_code",
+                (row, index) -> row.getString(1));
+        return com.pluto.ndi.shared.excel.ExcelWorkbook.template(fields(), Set.of(MONTH), dropdowns -> {
+            dropdowns.list(STAGE, Arrays.stream(ProjectStage.values()).map(ProjectStage::label).toList());
+            dropdowns.dependent(PROVINCE, CITY, groups);
+            dropdowns.list(INDUSTRY, industries);
+        });
     }
 
     private YearMonth closedMonth(String text) {
@@ -87,19 +107,27 @@ public class HistoricalSnapshotImport extends TabularImportEngine<Snapshot> {
     }
 
     @Override
-    protected Snapshot validate(UUID actor, Map<String, String> cells) {
+    protected Detail validate(UUID actor, Map<String, String> cells) {
+        return validateCells(cells, new HashMap<>());
+    }
+
+    @Override
+    protected java.util.function.Function<Map<String, String>, Detail> batchValidator(UUID actor) {
+        var protectedMonths = new HashMap<YearMonth, Boolean>();
+        return cells -> validateCells(cells, protectedMonths);
+    }
+
+    private Detail validateCells(Map<String, String> cells, Map<YearMonth, Boolean> protectedMonths) {
         var errors = new ValidationErrors();
         var month = errors.get(MONTH, () -> closedMonth(text(cells, MONTH)));
-        var code = text(cells, CODE);
-        var project = errors.get(CODE, () -> jdbc.query("SELECT BIN_TO_UUID(id) FROM project_project WHERE project_code=?",
-                (row, index) -> UUID.fromString(row.getString(1)), code).stream().findFirst()
-                .orElseThrow(() -> invalid("无法匹配系统项目编号")));
+        if (month != null && protectedMonths.computeIfAbsent(month, m -> snapshots.protectsRealMonth(m, false)))
+            errors.add(MONTH, "该月已有真实快照或已完成真实月末计算，不允许文件补录");
         var stage = errors.get(STAGE, () -> Arrays.stream(ProjectStage.values())
                 .filter(item -> item.matchesImportValue(text(cells, STAGE))).findFirst().orElseThrow(() -> invalid("月末阶段无效")));
         var location = organizations.findEnabledLocationByNames(text(cells, PROVINCE), text(cells, CITY)).orElse(null);
         if (location == null) errors.add(PROVINCE + "/" + CITY, "月末省分和地市不匹配");
         String industry = text(cells, INDUSTRY);
-        String industryCode = industry.isEmpty() ? null : errors.get(INDUSTRY, () -> jdbc.query(
+        if (!industry.isEmpty()) errors.get(INDUSTRY, () -> jdbc.query(
                 "SELECT industry_code FROM project_industry_reference WHERE industry_name=?",
                 (row,index) -> row.getString(1), industry).stream().findFirst().orElseThrow(() -> invalid("月末客户所属行业未匹配字典")));
         var total = errors.get(TOTAL, () -> amount(cells,TOTAL));
@@ -107,15 +135,10 @@ public class HistoricalSnapshotImport extends TabularImportEngine<Snapshot> {
         if (total != null && products.stream().allMatch(Objects::nonNull)
                 && products.stream().reduce(BigDecimal.ZERO,BigDecimal::add).compareTo(total)>0) errors.add(TOTAL,"产品金额合计不得超过月末项目总金额");
         errors.throwIfAny(this::invalid);
-        var candidate = new Snapshot(project, month, location.provinceId(), location.cityId(),
-                organizations.findCityNames(List.of(location.cityId())).get(location.cityId()),
-                industryCode, industry.isEmpty() ? "未填写" : industry, stage.name(), total,
-                new ProjectCategoryTotals(products.get(0), products.get(1), products.get(2), products.get(3)), 0);
-        var existing = snapshots.find(project, month).orElse(null);
-        if (existing != null && !same(existing, candidate)
-                && !Integer.toString(existing.revisionNo()).equals(text(cells, REVISION)))
-            throw invalid("已有快照与导入值冲突。确认覆盖时，请填写当前修订号 " + existing.revisionNo());
-        return candidate;
+        var amounts = new LinkedHashMap<String, BigDecimal>();
+        for (int index = 0; index < PRODUCTS.size(); index++)
+            amounts.put(ProjectCategory.values()[index].name(), products.get(index));
+        return new Detail(month, location.provinceId(), location.cityId(), stage.name(), total, amounts);
     }
 
     private static String text(Map<String, String> cells, String field) {
@@ -132,42 +155,63 @@ public class HistoricalSnapshotImport extends TabularImportEngine<Snapshot> {
         }
     }
 
-    private boolean same(Snapshot a, Snapshot b) {
-        return a.provinceId().equals(b.provinceId()) && Objects.equals(a.cityId(), b.cityId())
-                && Objects.equals(a.industryCode(), b.industryCode()) && a.stageCode().equals(b.stageCode())
-                && a.totalAmount().compareTo(b.totalAmount()) == 0 && a.categories().equals(b.categories());
-    }
+    @Override
+    protected Object duplicateKey(Detail value) { return null; }
 
     @Override
-    protected Object duplicateKey(Snapshot value) { return List.of(value.month(), value.projectId()); }
-
-    @Override
-    protected boolean duplicate(Snapshot value) { return false; }
+    protected boolean duplicate(Detail value) { return false; }
 
     @Override
     protected UUID create(UUID actor, Map<String, String> cells) {
-        snapshots.lockControl();
-        var value = validate(actor, cells);
-        var before = snapshots.find(value.projectId(), value.month()).orElse(null);
-        if (before != null && same(before, value)) return null;
-        var now = Instant.now(clock);
-        if (before == null) snapshots.insert(value, now);
-        else snapshots.revise(before, value, new ProjectMonthlySnapshotRepository.Event(value.projectId(),
-                value.month(), now, "HISTORICAL_IMPORT", UUID.randomUUID(), "管理员确认覆盖历史快照",
-                false, null, null, null, null, null, null), now);
-        var detail = new LinkedHashMap<String, Object>();
-        detail.put("before", before);
-        detail.put("after", value);
-        audit.record(actor, "PROJECT_SNAPSHOT", value.projectId(), "HISTORICAL_SNAPSHOT_IMPORTED", detail);
-        return value.projectId();
+        throw invalid("请通过完整导入任务确认整月数据");
     }
 
+    private Set<YearMonth> selectedMonths(List<Row> rows, Set<Integer> selected) {
+        var months = new TreeSet<YearMonth>();
+        rows.stream().filter(row -> selected.contains(row.rowNumber()))
+                .forEach(row -> months.add(closedMonth(text(cells(row), MONTH))));
+        return months;
+    }
+
+    @Override
+    protected void beforeConfirm(UUID actor, UUID batch, List<Row> rows, Set<Integer> selected) {
+        var months = selectedMonths(rows, selected);
+        for (var row : rows) {
+            // 无法识别月份的行必须先修正，避免把它遗漏在整月替换之外。
+            var month = closedMonth(text(cells(row), MONTH));
+            if (months.contains(month) && (!"READY".equals(row.status()) || !selected.contains(row.rowNumber())))
+                throw invalid(month + " 须修正全部失败行并选中该月全部记录，不能部分覆盖");
+        }
+        snapshots.lockControl();
+        for (var month : months) {
+            if (snapshots.protectsRealMonth(month, true))
+                throw invalid(month + " 已有真实快照或已完成真实月末计算，请重新预检");
+            supplements.begin(batch, month, actor, Instant.now(clock));
+        }
+    }
+
+    @Override
+    protected UUID createValidated(UUID actor, UUID batch, Map<String, String> cells, Detail value, UUID approver) {
+        supplements.addRow(batch, value.month(), value.province(), value.city(), value.stage(), value.total(), value.products());
+        return ProjectTrendImportMapper.datasetId(batch, value.month());
+    }
+
+    @Override
+    protected void afterConfirm(UUID actor, UUID batch, List<Row> rows, Set<Integer> selected) {
+        for (var month : selectedMonths(rows, selected))
+            audit.record(actor, "PROJECT_TREND_IMPORT", ProjectTrendImportMapper.datasetId(batch, month),
+                    "HISTORICAL_TREND_MONTH_REPLACED", supplements.activate(batch, month));
+    }
+
+    public List<Map<String, Object>> importedMonths(UUID actor) {
+        authorize(actor);
+        return supplements.months();
+    }
+
+    /** 兼容旧入口但禁止手工声明整月完整，须通过完整文件确认。 */
     public void completeMonth(UUID actor, String monthText) {
         authorize(actor);
-        var month = closedMonth(monthText);
-        snapshots.lockControl();
-        snapshots.markImportedComplete(month);
-        audit.record(actor, "PROJECT_SNAPSHOT", actor, "HISTORICAL_SNAPSHOT_MONTH_COMPLETED", Map.of("month", month.toString()));
+        throw invalid("请导入该月全部明细并确认；系统会自动完成整月替换，无需单独标记完整");
     }
 
     public List<Map<String, Object>> oldRevisions(UUID actor) {

@@ -457,7 +457,7 @@ export function App() {
                   <Route path="/admin/historical-snapshots" element={<HistoricalSnapshotsPage />} />
                   <Route
                     path="/admin/historical-snapshots/import"
-                    element={<HistoricalSnapshotWizard />}
+                    element={<HistoricalSnapshotWizard reference={reference} />}
                   />
                 </>
               )}

@@ -1039,6 +1039,27 @@ class RevenueIT {
     }
 
     @Test
+    void invalidFeeMonthDoesNotRollbackPreviewOrRowRepair() throws Exception {
+        var valid = source();
+        var invalid = new LinkedHashMap<>(valid);
+        invalid.put("合同编号", UUID.randomUUID().toString());
+        invalid.put("费用账期", "无效账期");
+        var task = imports.upload(admin, "账期校验.xlsx", workbook(List.of(valid, invalid), false), null, null);
+        var mapping = new LinkedHashMap<String, String>();
+        RevenueFields.FIELDS.forEach(field -> mapping.put(field, field));
+        var config = new Configuration("来源数据", 1, mapping);
+        task = imports.save(admin, task.id(), task.version(), 2, config, null);
+        var preview = imports.save(admin, task.id(), task.version(), 3, config, null);
+        assertThat(preview.batch().failedRows()).isEqualTo(1);
+        assertThat(preview.batch().rows().get(1).errorsJson()).contains("费用账期");
+        assertThat(imports.current(admin).step()).isEqualTo(3);
+        var repaired = imports.revise(admin, preview.batch().batchId(), 3, 0,
+                Map.of("费用账期", valid.get("费用账期")));
+        assertThat(repaired.validRows()).isEqualTo(2);
+        assertThat(imports.confirm(admin, preview.batch().batchId(), List.of(2, 3)).importedRows()).isEqualTo(2);
+    }
+
+    @Test
     void invalidRecognitionIsReportedPerRowAndCanBeCorrected() throws Exception {
         var valid = source();
         var excessive = new LinkedHashMap<>(valid);

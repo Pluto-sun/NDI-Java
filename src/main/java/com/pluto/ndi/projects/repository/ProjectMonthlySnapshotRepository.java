@@ -56,6 +56,24 @@ public class ProjectMonthlySnapshotRepository {
                         Boolean.class, date(month)));
     }
 
+    /** 确认导入在控制锁内使用当前读，避免等待真实月末计算后仍读取旧事务快照。 */
+    public boolean protectsRealMonth(YearMonth month, boolean currentRead) {
+        var complete = jdbc.query("SELECT activation_month,last_completed_month FROM project_monthly_snapshot_control WHERE id=1"
+                        + (currentRead ? " FOR UPDATE" : ""), (row, index) -> {
+                    var last = row.getDate(2);
+                    return !month.isBefore(YearMonth.from(row.getDate(1).toLocalDate()))
+                            && last != null && !month.isAfter(YearMonth.from(last.toLocalDate()));
+                }).stream().anyMatch(Boolean::booleanValue);
+        if (complete) return true;
+        // 既有完整月份标记与既有项目快照均按真实数据保护，不回溯猜测来源。
+        if (!jdbc.query("SELECT month_start FROM project_snapshot_import_complete WHERE month_start=?"
+                        + (currentRead ? " FOR UPDATE" : ""),
+                (row, index) -> row.getDate(1), date(month)).isEmpty()) return true;
+        return !jdbc.query("SELECT project_id FROM project_monthly_snapshot WHERE month_start=? LIMIT 1"
+                        + (currentRead ? " FOR UPDATE" : ""),
+                (row, index) -> row.getBytes(1), date(month)).isEmpty();
+    }
+
     public boolean hasSnapshots(YearMonth month) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM project_monthly_snapshot WHERE month_start=?)",

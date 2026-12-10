@@ -107,10 +107,12 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
       month.source === 'LIVE'
         ? '当月实时'
         : month.source === 'PARTIAL'
-          ? '缺快照（部分补录）'
-          : month.source === 'MISSING'
-            ? '缺快照'
-            : '',
+          ? '缺快照（真实快照未完整）'
+          : month.source === 'IMPORTED'
+            ? '补录导入'
+            : month.source === 'MISSING'
+              ? '缺快照'
+              : '',
     ]),
   );
   const trendPoints = trend.data?.trend.flatMap((month) =>

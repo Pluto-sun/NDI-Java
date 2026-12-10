@@ -43,6 +43,7 @@ export function ImportWizardPage({
 }
 function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) {
   const blocking = useBlockingOperation();
+  const [confirming, setConfirming] = useState(false);
   const config = useImportWizard();
   const projectsApi = config.api;
   const navigate = useNavigate();
@@ -253,7 +254,9 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
   const requiredAmountFields = config.requireAmountMapping ? config.amountFields : [];
   const missing = task ? missingMappings(task, configuration, requiredAmountFields) : [];
   const hasPreviewFailures = batch?.rows.some((row) => !canImportRow(row));
+  const selectionError = batch ? config.selectionError?.(batch, selected) : '';
   const canConfirm =
+    !selectionError &&
     !!batch &&
     batch.status === 'PREVIEWED' &&
     selected.size > 0 &&
@@ -363,7 +366,7 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
               )}
               <div className="dialog-actions">
                 <button className="secondary-button" onClick={() => void close()}>
-                  返回{config.title}创建
+                  {config.backLabel ?? `返回${config.title}创建`}
                 </button>
                 <button
                   className="primary-button"
@@ -614,7 +617,9 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
                       type="button"
                       className="primary-button"
                       disabled={busy || saving > 0 || !canConfirm}
-                      onClick={() => void confirm()}
+                      onClick={() =>
+                        config.confirmationMessage ? setConfirming(true) : void confirm()
+                      }
                     >
                       {busy ? '正在导入…' : `确认导入 ${selected.size} 行并结束任务`}
                     </button>
@@ -622,12 +627,38 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
                 </div>
               </footer>
               {step === 3 && !canConfirm && selected.size > 0 && batch?.status === 'PREVIEWED' && (
-                <p className="subtle">请先处理所选行的相似项目提示，或取消选择相关行。</p>
+                <p className="subtle">
+                  {selectionError || '请先处理所选行的相似项目提示，或取消选择相关行。'}
+                </p>
               )}
             </>
           )}
         </div>
       </Modal>
+      {confirming && (
+        <Modal title="确认整月替换" busy={busy} onClose={() => setConfirming(false)}>
+          <p>{config.confirmationMessage}</p>
+          <div className="dialog-actions">
+            <button
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => setConfirming(false)}
+            >
+              取消
+            </button>
+            <button
+              className="primary-button"
+              disabled={busy || !canConfirm}
+              onClick={() => {
+                setConfirming(false);
+                void confirm();
+              }}
+            >
+              确认替换并导入
+            </button>
+          </div>
+        </Modal>
+      )}
       {editor && task && batch && (
         <ImportRowDialog
           key={`${editor.row.rowNumber}-${editor.mode}`}
@@ -641,7 +672,7 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
         />
       )}
       <Link to={config.backTo} className="secondary-button">
-        返回{config.title}创建
+        {config.backLabel ?? `返回${config.title}创建`}
       </Link>
     </section>
   );

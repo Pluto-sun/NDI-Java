@@ -42,6 +42,9 @@ export interface ImportWizardApi {
 export interface ImportWizardConfig {
   manualSelectionAfterRepair?: boolean;
   beforeConfirm?: React.ReactNode;
+  selectionError?: (batch: ImportBatch, selected: ReadonlySet<number>) => string;
+  confirmationMessage?: string;
+  backLabel?: string;
   api: ImportWizardApi;
   title: string;
   backTo: string;

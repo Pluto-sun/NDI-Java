@@ -1,0 +1,45 @@
+{
+  "skills": [
+    "frontend-design",
+    "ui-ux-pro-max",
+    "web-design-guidelines"
+  ],
+  "visualStyle": {
+    "background": "#faf7f8",
+    "surface": "#ffffff",
+    "primary": "#d82735",
+    "text": "#2c2023",
+    "muted": "#70636a",
+    "border": "#eee0e2"
+  },
+  "font": "沿用 Inter、PingFang SC、Microsoft YaHei",
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 1100,
+      "height": 800
+    }
+  ],
+  "verified": [
+    "补录来源与替换语义文字清楚",
+    "信息区块保持16px间距",
+    "较窄PC表格未撑开主页面",
+    "取消和Escape不提交且保留选择",
+    "弹窗复用现有原生dialog与焦点管理实现",
+    "确认按钮实际几何位于视口内且可点击",
+    "趋势标明补录导入并显示实际产品金额",
+    "未做手机竖屏测试"
+  ],
+  "screenshots": [
+    "whole-month-confirmation-narrow-pc.png",
+    "whole-month-preview.png",
+    "whole-month-confirmation-desktop.png",
+    "imported-trend-narrow-pc.png",
+    "imported-months-desktop.png",
+    "imported-months-narrow-pc.png"
+  ],
+  "unresolvedFindings": []
+}

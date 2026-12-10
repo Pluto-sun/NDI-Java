@@ -1,0 +1,15 @@
+.historical-snapshots-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.historical-snapshots-page > .page-heading {
+  margin-bottom: 0;
+}
+.historical-snapshots-page table {
+  min-width: 740px;
+  font-variant-numeric: tabular-nums;
+}
+.historical-snapshots-page .table-scroll {
+  max-height: 480px;
+}

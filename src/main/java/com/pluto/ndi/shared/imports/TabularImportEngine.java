@@ -309,6 +309,15 @@ public abstract class TabularImportEngine<C> {
         return createValidated(actor, cells, command);
     }
 
+    /** 按月等整组替换的业务可在公共事务内校验并建立新版本。 */
+    protected void beforeConfirm(UUID actor, UUID batch, List<Row> rows, Set<Integer> selected) {}
+
+    protected void afterConfirm(UUID actor, UUID batch, List<Row> rows, Set<Integer> selected) {}
+
+    protected UUID createValidated(UUID actor, UUID batch, Map<String, String> cells, C command, UUID approver) {
+        return createValidated(actor, cells, command, approver);
+    }
+
     public Batch confirm(UUID actor, UUID batch, List<Integer> selection) {
         return confirm(actor, batch, selection, null);
     }
@@ -334,10 +343,11 @@ public abstract class TabularImportEngine<C> {
                         n -> !byNumber.containsKey(n) || !"READY".equals(byNumber.get(n).status())))
             throw invalid("所选行已不满足导入条件，请重新预检");
         var selectedRows = Set.copyOf(selection);
+        beforeConfirm(actor, batch, fresh.rows(), selectedRows);
         var result = new ArrayList<Row>();
         for (var row : fresh.rows()) {
             if (selectedRows.contains(row.rowNumber())) {
-                var recordId = createValidated(actor, cells(row), checked.commands().get(row.rowNumber()), approver);
+                var recordId = createValidated(actor, batch, cells(row), checked.commands().get(row.rowNumber()), approver);
                 result.add(
                         new Row(
                                 row.rowNumber(),
@@ -358,6 +368,7 @@ public abstract class TabularImportEngine<C> {
                                 row.revisionNo(),
                                 null));
         }
+        afterConfirm(actor, batch, fresh.rows(), selectedRows);
         int imported = (int) result.stream().filter(row -> "IMPORTED".equals(row.status())).count();
         var completed =
                 new Batch(
@@ -471,7 +482,7 @@ public abstract class TabularImportEngine<C> {
         return new ImportTaskStore.Stored(task, old.bucket(), old.key(), old.size(), old.sha());
     }
 
-    private Map<String, String> cells(Row row) {
+    protected final Map<String, String> cells(Row row) {
         try {
             return json.readValue(
                     row.sourceCellsJson(),

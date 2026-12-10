@@ -1,9 +1,7 @@
 package com.pluto.ndi.projects.controller;
 
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
-import com.pluto.ndi.projects.domain.ProjectStage;
 import com.pluto.ndi.projects.service.HistoricalSnapshotImport;
-import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.imports.ImportControllerBase;
 import com.pluto.ndi.shared.security.ActorPrincipal;
 import com.pluto.ndi.shared.web.*;
@@ -33,15 +31,18 @@ public class HistoricalSnapshotImportController extends ImportControllerBase {
 
     @Override
     protected byte[] templateBytes(UUID actor) throws java.io.IOException {
-        return ExcelWorkbook.template(imports.fields(), Set.of("快照月份", "系统项目编号"),
-                dropdowns -> dropdowns.list("月末阶段",
-                        Arrays.stream(ProjectStage.values()).map(ProjectStage::label).toList()));
+        return imports.template();
     }
 
     @PostMapping("/complete")
     public ApiResponse<Void> complete(Authentication auth, @RequestParam String month) {
         imports.completeMonth(actor(auth), month);
         return responses.success(null);
+    }
+
+    @GetMapping("/months")
+    public ApiResponse<List<Map<String, Object>>> months(Authentication auth) {
+        return responses.success(imports.importedMonths(actor(auth)));
     }
 
     @GetMapping("/old-revisions")
