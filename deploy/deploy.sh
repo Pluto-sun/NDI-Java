@@ -87,7 +87,7 @@ JAVA_BIN=/usr/bin/java APP_PORT=8080 MINIO_UPSTREAM=127.0.0.1:9000 START_TIMEOUT
 DATABASE_BACKUP_CONFIRMED=no
 GEWU_ENABLED=no GEWU_ROUTES_CONFIRMED=no GEWU_TARGET_FILE=/etc/ndi/gewu.url GEWU_ROUTES_FILE=/etc/ndi/gewu.routes GEWU_CA_FILE=/etc/pki/tls/certs/ca-bundle.crt GEWU_COOKIE_NAMES='' GEWU_ADDITIONAL_ORIGINS=''
 GEWU_HTTP_CONFIG='' GEWU_SERVER_CONFIG='location = /external/gewu/ { default_type text/plain; charset utf-8; return 503 "格物驾驶舱暂不可用，请联系管理员。"; }'
-DEPLOY_MODE=https PUBLIC_IP='' WEB_PORT=8088 FILES_PORT=9002
+DEPLOY_MODE=https PUBLIC_IP='' WEB_PORT=8088 FILES_PORT=9002 PUBLIC_WEB_PORT='' PUBLIC_FILES_PORT=''
 shared_http_port=false
 MINIO_WEB_ROUTE='' MINIO_FILE_SERVER='' MINIO_BUCKET_PATTERN=''
 source "$config_file"
@@ -107,8 +107,15 @@ if [[ "$DEPLOY_MODE" == http ]]; then
   [[ "$WEB_PORT" != "$APP_PORT" && "$FILES_PORT" != "$APP_PORT" && "$WEB_PORT" != "${MINIO_UPSTREAM##*:}" && "$FILES_PORT" != "${MINIO_UPSTREAM##*:}" ]] || fail '应用、对象代理、Java 和 MinIO 端口不能冲突。'
   http_ports=("$WEB_PORT")
   [[ "$WEB_PORT" == "$FILES_PORT" ]] || http_ports+=("$FILES_PORT")
-  app_origin="http://$PUBLIC_IP:$WEB_PORT"
-  files_origin="http://$PUBLIC_IP:$FILES_PORT"
+  # NAT 对外端口可与 Nginx 实际监听端口不同；旧配置默认沿用监听端口。
+  PUBLIC_WEB_PORT=${PUBLIC_WEB_PORT:-$WEB_PORT}
+  PUBLIC_FILES_PORT=${PUBLIC_FILES_PORT:-$FILES_PORT}
+  for key in PUBLIC_WEB_PORT PUBLIC_FILES_PORT; do
+    value=${!key}
+    [[ "$value" =~ ^[1-9][0-9]{0,4}$ ]] && (( value <= 65535 )) || fail "$key 必须为 1 至 65535 的公网端口。"
+  done
+  app_origin="http://$PUBLIC_IP:$PUBLIC_WEB_PORT"
+  files_origin="http://$PUBLIC_IP:$PUBLIC_FILES_PORT"
   [[ "$WEB_PORT" != "$FILES_PORT" ]] || shared_http_port=true
   secure_cookie=false
 else
@@ -402,8 +409,8 @@ files_curl=(--noproxy '*' -fsS --connect-timeout 3 --max-time 10 --resolve "$FIL
 probe_origin=$app_origin
 probe_files_origin=$files_origin
 if [[ "$DEPLOY_MODE" == http ]]; then
-  curl_base=(--noproxy '*' --fail --silent --show-error --connect-timeout 3 --max-time 15 -H "Host: $PUBLIC_IP:$WEB_PORT")
-  files_curl=(--noproxy '*' -fsS --connect-timeout 3 --max-time 10 -H "Host: $PUBLIC_IP:$FILES_PORT")
+  curl_base=(--noproxy '*' --fail --silent --show-error --connect-timeout 3 --max-time 15 -H "Host: $PUBLIC_IP:$PUBLIC_WEB_PORT")
+  files_curl=(--noproxy '*' -fsS --connect-timeout 3 --max-time 10 -H "Host: $PUBLIC_IP:$PUBLIC_FILES_PORT")
   probe_origin="http://127.0.0.1:$WEB_PORT"
   probe_files_origin="http://127.0.0.1:$FILES_PORT"
 fi

@@ -39,6 +39,7 @@ case "$1" in
 esac
 '
 make_mock curl '
+printf "%s\n" "$*" >> /test-control/curl.log
 url="${*: -1}"
 case "$url" in
  */actuator/health) [[ ! -f /test-control/fail-health ]] || exit 22; echo '\''{"status":"UP"}'\'' ;;
@@ -164,6 +165,33 @@ grep -Fq 'location ~ ^/ndi-documents(?:/|$)' /etc/nginx/conf.d/ndi.conf
 grep -Fq 'proxy_set_header Host $http_host;' /etc/nginx/conf.d/ndi.conf
 echo '通过：HTTP 同端口部署、MinIO 路由、签名 Region 必填。'
 
+# 外网 8010 映射本机 8088：签名及对外 Origin 使用公网端口，Nginx 继续监听本机端口。
+new_bundle
+sed -i 's/PUBLIC_IP=192.0.2.10/PUBLIC_IP=198.51.100.10/' /etc/ndi/deploy.conf
+printf '%s\n' 'PUBLIC_WEB_PORT=8010' 'PUBLIC_FILES_PORT=8010' >> /etc/ndi/deploy.conf
+sed -i 's@http://192.0.2.10:8088@http://198.51.100.10:8010@' /etc/ndi/application.env
+run_deploy --check
+sed -i 's/PUBLIC_FILES_PORT=8010/PUBLIC_FILES_PORT=0/' /etc/ndi/deploy.conf
+before="$(stop_count)"
+expect_failure --check '公网端口'
+assert_no_new_stop
+sed -i 's/PUBLIC_FILES_PORT=0/PUBLIC_FILES_PORT=8010/' /etc/ndi/deploy.conf
+sed -i 's@http://198.51.100.10:8010@http://198.51.100.10:8088@' /etc/ndi/application.env
+expect_failure --check 'MinIO 公共地址'
+assert_no_new_stop
+sed -i 's@http://198.51.100.10:8088@http://198.51.100.10:8010@' /etc/ndi/application.env
+: > /test-control/curl.log
+run_deploy --deploy
+[[ "$(grep -c 'listen 8088;' /etc/nginx/conf.d/ndi.conf)" == 1 ]]
+! grep -q 'listen 8010;' /etc/nginx/conf.d/ndi.conf
+grep -q '应用入口：http://198.51.100.10:8010' /test-control/output
+grep -Fq 'Host: 198.51.100.10:8010 http://127.0.0.1:8088/minio/health/ready' /test-control/curl.log
+echo '通过：公网端口与本机监听端口分离，签名地址匹配及非法端口拦截。'
+# 恢复旧格式，后续检查同时覆盖不填公网端口的兼容行为。
+sed -i '/^PUBLIC_WEB_PORT=/d; /^PUBLIC_FILES_PORT=/d; s/PUBLIC_IP=198.51.100.10/PUBLIC_IP=192.0.2.10/' /etc/ndi/deploy.conf
+sed -i 's@http://198.51.100.10:8010@http://192.0.2.10:8088@' /etc/ndi/application.env
+
+
 if [[ -f /check-env.sh ]]; then
   make_mock timeout 'shift; if [[ "$1" == bash ]]; then exit 0; fi; exec "$@"'
   make_mock mysql 'echo 8.4.0'
@@ -176,6 +204,15 @@ if [[ -f /check-env.sh ]]; then
   [[ ! -e /test-control/pwned && "$(sha256sum /etc/ndi/application.env)" == "$env_hash" ]]
   ! grep -Eq 'private_test_password|private_test_secret' /test-control/checker-output
   assert_no_new_stop
+
+  # 环境检测同样以公网 Origin 判断地址及 CORS，不将 NAT 端口差异误报为错误。
+  printf '%s\n' 'PUBLIC_WEB_PORT=8010' 'PUBLIC_FILES_PORT=8010' >> /etc/ndi/deploy.conf
+  sed -i 's@http://192.0.2.10:8088@http://192.0.2.10:8010@' /etc/ndi/application.env
+  bash /check-env.sh --mysql-login-path ndi --minio-alias ndi-app > /test-control/checker-nat-output
+  grep -q 'FAIL=0 UNKNOWN=0' /test-control/checker-nat-output
+  grep -q '应用与附件同源' /test-control/checker-nat-output
+  sed -i '/^PUBLIC_WEB_PORT=/d; /^PUBLIC_FILES_PORT=/d' /etc/ndi/deploy.conf
+  sed -i 's@http://192.0.2.10:8010@http://192.0.2.10:8088@' /etc/ndi/application.env
   touch /test-control/fail-minio
   checker_status=0
   bash /check-env.sh > /test-control/checker-output || checker_status=$?

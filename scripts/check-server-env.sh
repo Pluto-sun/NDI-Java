@@ -70,13 +70,23 @@ public_ip=${public_ip:-$(read_value "$deploy_conf" PUBLIC_IP)}
 [[ -n "$public_ip" && "$public_ip" != CHANGE_ME ]] && report PASS '已指定客户端访问 IP（不代表公网已连通）。' || report UNKNOWN '尚未指定 PUBLIC_IP。'
 web_port=$(read_value "$deploy_conf" WEB_PORT); web_port=${web_port:-8088}
 files_port=$(read_value "$deploy_conf" FILES_PORT); files_port=${files_port:-9002}
+public_web_port=$(read_value "$deploy_conf" PUBLIC_WEB_PORT); public_web_port=${public_web_port:-$web_port}
+public_files_port=$(read_value "$deploy_conf" PUBLIC_FILES_PORT); public_files_port=${public_files_port:-$files_port}
+same_origin_http=false
+if [[ "$deploy_mode" == http ]]; then
+  for key in public_web_port public_files_port; do
+    value=${!key}
+    if [[ "$value" =~ ^[1-9][0-9]{0,4}$ ]] && (( value <= 65535 )); then report PASS "公网端口配置有效：$key"; else report FAIL "公网端口配置无效：$key"; fi
+  done
+  [[ "$public_web_port" != "$public_files_port" ]] || same_origin_http=true
+fi
 shared_http_port=false
 if [[ "$deploy_mode" == http && "$web_port" == "$files_port" ]]; then
   shared_http_port=true
-  if [[ -n "$public_ip" && "$(read_value "$app_env" NDI_MINIO_PUBLIC_ENDPOINT)" == "http://$public_ip:$web_port" ]]; then
-    report PASS 'MinIO 公共地址与 HTTP 应用入口一致。'
+  if [[ -n "$public_ip" && "$(read_value "$app_env" NDI_MINIO_PUBLIC_ENDPOINT)" == "http://$public_ip:$public_files_port" ]]; then
+    report PASS 'MinIO 公共地址与配置的 HTTP 公网文件入口一致。'
   else
-    report FAIL 'HTTP 同端口模式的 MinIO 公共地址必须与应用入口一致。'
+    report FAIL 'HTTP 同监听端口模式的 MinIO 公共地址必须匹配配置的公网文件入口。'
   fi
   if [[ "$(read_value "$app_env" NDI_MINIO_SIGNING_REGION)" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]]; then
     report PASS '已配置 MinIO 签名 Region（需与桶实际区域一致）。'
@@ -111,9 +121,9 @@ bucket=$(read_value "$app_env" NDI_MINIO_BUCKET)
 if [[ -n "$minio_alias" && "$minio_alias" =~ ^[a-zA-Z0-9_-]+$ && "$bucket" =~ ^[a-z0-9][a-z0-9.-]+$ ]] && command -v mc >/dev/null; then
   if timeout 10 mc stat "$minio_alias/$bucket" >/dev/null 2>&1; then report PASS '指定 mc 别名可访问 Bucket（应使用应用凭据配置该别名）。'; else report FAIL 'Bucket 不存在或指定 mc 账号无权访问。'; fi
   if policy=$(timeout 10 mc anonymous get "$minio_alias/$bucket" 2>/dev/null) && [[ "$policy" =~ (^|[^[:alnum:]_])private[^[:alnum:]_]*$ ]]; then report PASS 'Bucket 匿名策略为私有。'; else report UNKNOWN '未确认 Bucket 匿名策略为私有，请人工核对。'; fi
-  expected_origin="http://$public_ip:$web_port"
+  expected_origin="http://$public_ip:$public_web_port"
   if [[ "$deploy_mode" == https ]]; then expected_origin="https://$(read_value "$deploy_conf" APP_HOST)"; fi
-  if [[ "$shared_http_port" == true ]]; then report PASS '应用与附件同源。'
+  if [[ "$deploy_mode" == http && "$same_origin_http" == true ]]; then report PASS '应用与附件同源。'
   elif cors=$(timeout 10 mc cors get "$minio_alias/$bucket" 2>/dev/null) && [[ "$cors" == *"<AllowedOrigin>$expected_origin</AllowedOrigin>"* ]]; then report PASS 'CORS 包含应用精确 Origin（完整规则及浏览器上传仍需验收）。'; else report UNKNOWN 'CORS 未确认包含应用精确 Origin，需人工核对。'; fi
 else report UNKNOWN '未验证 Bucket、私有策略及 CORS；可提供已有 --minio-alias。'; fi
 if command -v getenforce >/dev/null && [[ "$(getenforce)" == Enforcing ]]; then
