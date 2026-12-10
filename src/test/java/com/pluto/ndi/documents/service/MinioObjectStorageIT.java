@@ -130,4 +130,48 @@ class MinioObjectStorageIT {
         } finally { java.nio.file.Files.deleteIfExists(path); }
     }
 
+    @Test
+    void registeredEntriesUploadAndDownloadSameObjectThroughRealProxyWithoutRewritingSignature() throws Exception {
+        try(var network=org.testcontainers.containers.Network.newNetwork();
+            var backend=new GenericContainer<>(DockerImageName.parse("netiedge/minio:RELEASE.2025-01-20T14-49-07Z"))
+                .withNetwork(network).withNetworkAliases("file-backend").withExposedPorts(9000)
+                .withEnv("MINIO_ROOT_USER","ndi_dual_test").withEnv("MINIO_ROOT_PASSWORD","ndi_dual_test_password")
+                .withCommand("server","/data").waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
+            var proxy=new GenericContainer<>(DockerImageName.parse("nginx:1.26.1")).withNetwork(network).withExposedPorts(8088,8010)) {
+            backend.start();
+            String conf="events {} http { server { listen 8088; listen 8010; location / { proxy_pass http://file-backend:9000; proxy_set_header Host $http_host; } } }";
+            proxy.withCopyToContainer(org.testcontainers.images.builder.Transferable.of(conf),"/etc/nginx/nginx.conf");
+            proxy.start();
+            String first="http://"+proxy.getHost()+":"+proxy.getMappedPort(8088);
+            String second="http://"+proxy.getHost()+":"+proxy.getMappedPort(8010);
+            var props=new StorageProperties("http://"+backend.getHost()+":"+backend.getMappedPort(9000),first,"ndi_dual_test","ndi_dual_test_password","ndi-documents",true,"us-east-1");
+            var storage=new MinioObjectStorage(props,new BrowserStorageEndpointResolver(props,new com.pluto.ndi.documents.config.BrowserStorageProperties(java.util.List.of(first,second))));
+            storage.ensureBucket("ndi-documents");
+            byte[] body="%PDF-1.7\n双入口验收".getBytes(StandardCharsets.UTF_8);
+            String key="staging/"+UUID.randomUUID(), object="objects/"+UUID.randomUUID();
+            String digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
+            var http=HttpClient.newHttpClient();
+            String upload=withEntry(first,()->storage.signUpload("ndi-documents",key));
+            assertThat(upload).startsWith(first+"/");
+            assertThat(http.send(HttpRequest.newBuilder(URI.create(upload)).header("Content-Type","application/pdf").PUT(HttpRequest.BodyPublishers.ofByteArray(body)).build(),HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+            storage.sealAndVerify("ndi-documents",key,object,body.length,"application/pdf",digest);
+            for(String entry:java.util.List.of(first,second)) {
+                String link=withEntry(entry,()->storage.signAttachment("ndi-documents",object,"原始材料.pdf"));
+                assertThat(link).startsWith(entry+"/");
+                var response=http.send(HttpRequest.newBuilder(URI.create(link)).GET().build(),HttpResponse.BodyHandlers.ofByteArray());
+                assertThat(response.statusCode()).isEqualTo(200);assertThat(response.body()).isEqualTo(body);
+            }
+            String firstGet=withEntry(first,()->storage.signDownload("ndi-documents",object));
+            String tampered=second+firstGet.substring(first.length());
+            assertThat(http.send(HttpRequest.newBuilder(URI.create(tampered)).GET().build(),HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
+        }
+    }
+
+    private String withEntry(String entry, java.util.function.Supplier<String> action) {
+        var uri=URI.create(entry);var request=new org.springframework.mock.web.MockHttpServletRequest();
+        request.setScheme(uri.getScheme());request.addHeader("Host",uri.getRawAuthority());request.setRemoteAddr("127.0.0.1");
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(new org.springframework.web.context.request.ServletRequestAttributes(request));
+        try { return action.get(); } finally { org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes(); }
+    }
+
 }

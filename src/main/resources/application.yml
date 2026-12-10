@@ -34,6 +34,9 @@ info:
     description: 项目管理、排产、计收与能力指标平台
 
 ndi:
+  storage:
+    browser-access:
+      origins: ${NDI_MINIO_BROWSER_ORIGINS:}
   backup:
     enabled: ${NDI_BACKUP_ENABLED:false}
     directory: ${NDI_BACKUP_DIRECTORY:./var/backups}

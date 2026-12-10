@@ -265,7 +265,8 @@ public class GewuDeploymentService {
         return new Listing(items, count, (int) ((count + size - 1) / size), page, size);
     }
 
-    @Transactional(readOnly = true)
+    // 导出会记录审计，事务不能设为只读。
+    @Transactional
     public byte[] export(UUID actor, List<UUID> provinces, List<UUID> cities, String search, String version, List<String> connected) throws java.io.IOException {
         var rows = new ArrayList<Map<String,String>>();
         for (int page=0;;page++) {

@@ -89,7 +89,9 @@ GEWU_ENABLED=no GEWU_ROUTES_CONFIRMED=no GEWU_TARGET_FILE=/etc/ndi/gewu.url GEWU
 GEWU_HTTP_CONFIG='' GEWU_SERVER_CONFIG='location = /external/gewu/ { default_type text/plain; charset utf-8; return 503 "格物驾驶舱暂不可用，请联系管理员。"; }'
 DEPLOY_MODE=https PUBLIC_IP='' WEB_PORT=8088 FILES_PORT=9002 PUBLIC_WEB_PORT='' PUBLIC_FILES_PORT=''
 shared_http_port=false
-MINIO_WEB_ROUTE='' MINIO_FILE_SERVER='' MINIO_BUCKET_PATTERN=''
+MINIO_WEB_ROUTE='' MINIO_FILE_SERVER='' MINIO_BUCKET_PATTERN='' APP_ENTRY_HOSTS=''
+browser_entry_mode=false
+browser_origins_value=''
 source "$config_file"
 if [[ "$mode" == --deploy && "$DATABASE_BACKUP_CONFIRMED" != yes ]]; then
   fail '请先备份数据库或确认目标为空库，再设置 DATABASE_BACKUP_CONFIRMED=yes。'
@@ -165,11 +167,30 @@ done
 [[ "$(env_value SPRING_PROFILES_ACTIVE)" == prod && "$(env_value NDI_AUTH_MODE)" == SESSION && "$(env_value NDI_SECURE_COOKIE)" == "$secure_cookie" ]] || fail '必须使用 prod、SESSION；HTTP 的 NDI_SECURE_COOKIE=false，HTTPS 则为 true。'
 [[ "$(env_value NDI_MINIO_ENDPOINT)" == "http://$MINIO_UPSTREAM" ]] || fail '应用内网 MinIO 地址需与代理上游一致。'
 [[ "$(env_value NDI_MINIO_PUBLIC_ENDPOINT)" == "$files_origin" ]] || fail 'MinIO 公共地址必须匹配对象代理入口，且不附加路径。'
-if [[ "$shared_http_port" == true ]]; then
+browser_origins_value="$(env_value NDI_MINIO_BROWSER_ORIGINS)"
+if [[ -n "$browser_origins_value" ]]; then
+  browser_entry_mode=true
+  IFS=',' read -r -a browser_origins <<< "$browser_origins_value"
+  (( ${#browser_origins[@]} <= 16 )) || fail '文件浏览器入口最多配置16个。'
+  browser_primary_found=false
+  for browser_origin in "${browser_origins[@]}"; do
+    [[ "$browser_origin" =~ ^(http|https)://([a-zA-Z0-9][a-zA-Z0-9.-]*)(:([1-9][0-9]{0,4}))?$ ]] || fail '文件浏览器入口须为逗号分隔、无路径和查询参数的 HTTP/HTTPS Origin。'
+    entry_host=${BASH_REMATCH[2]}
+    entry_port=${BASH_REMATCH[4]:-}
+    [[ -z "$entry_port" ]] || (( entry_port <= 65535 )) || fail '文件浏览器入口端口无效。'
+    [[ "$entry_host" != *..* && "$entry_host" != *. && "$entry_host" != *- ]] || fail '文件浏览器入口主机无效。'
+    [[ "$browser_origin" != "$app_origin" ]] || browser_primary_found=true
+    if [[ "$entry_host" != "$PUBLIC_IP" && "$entry_host" != "$APP_HOST" && " $APP_ENTRY_HOSTS " != *" $entry_host "* ]]; then
+      APP_ENTRY_HOSTS="$APP_ENTRY_HOSTS $entry_host"
+    fi
+  done
+  [[ "$browser_primary_found" == true ]] || fail '文件浏览器入口必须包含当前应用公网 Origin。'
+fi
+if [[ "$shared_http_port" == true || "$browser_entry_mode" == true ]]; then
   signing_region="$(env_value NDI_MINIO_SIGNING_REGION)"
-  [[ "$signing_region" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]] || fail 'HTTP 同端口模式须设置 NDI_MINIO_SIGNING_REGION 为桶的实际 Region。'
+  [[ "$signing_region" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]] || fail '同源文件代理须设置 NDI_MINIO_SIGNING_REGION 为桶的实际 Region。'
   bucket="$(env_value NDI_MINIO_BUCKET)"
-  [[ "$bucket" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ && "$bucket" != *..* ]] || fail 'HTTP 同端口模式需要有效的 MinIO 桶名。'
+  [[ "$bucket" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ && "$bucket" != *..* ]] || fail '同源文件代理需要有效的 MinIO 桶名。'
   MINIO_BUCKET_PATTERN=${bucket//./[.]}
 fi
 [[ "$(env_value NDI_DATASOURCE_URL)" == jdbc:mysql://* ]] || fail '数据库 URL 必须使用 jdbc:mysql://。'
@@ -214,6 +235,7 @@ done < <(find "$bundle_dir" -type f)
 release_id="$(awk -F= '$1=="RELEASE_ID" {print $2}' "$bundle_dir/release.txt")"
 [[ "$release_id" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{7,40}$ ]] || fail '发布版本号无效。'
 required_files=(gewu/render.sh backend/app.jar frontend/index.html templates/ndi.service.template deploy.sh release.txt)
+if [[ "$browser_entry_mode" == true ]]; then required_files+=(templates/ndi.nginx.http.bucket.template); fi
 if [[ "$DEPLOY_MODE" == https ]]; then
   required_files+=(templates/ndi.nginx.conf.template)
 elif [[ "$shared_http_port" == true ]]; then
@@ -273,6 +295,10 @@ if [[ "$GEWU_ENABLED" == yes ]]; then
   [[ "$(stat -c %a "$GEWU_TARGET_FILE")" == 600 ]] || fail '格物链接文件须为 0600。'
   nginx -V 2>&1 | grep -q -- --with-http_auth_request_module || fail 'Nginx 缺少 auth_request 模块。'
   GEWU_RESERVED_PREFIX="/$(env_value NDI_MINIO_BUCKET)/"
+  # 同一组明确登记的页面入口也保留格物驾驶舱访问，避免 VPN 入口在切换主 Origin 后失效。
+  if [[ "$browser_entry_mode" == true ]]; then
+    GEWU_ADDITIONAL_ORIGINS="$GEWU_ADDITIONAL_ORIGINS ${browser_origins_value//,/ }"
+  fi
   export GEWU_COOKIE_NAMES GEWU_RESERVED_PREFIX GEWU_ADDITIONAL_ORIGINS
   bash "$bundle_dir/gewu/render.sh" "$stage_dir/gewu" "$app_origin" "http://127.0.0.1:$APP_PORT" "$GEWU_TARGET_FILE" "$GEWU_ROUTES_FILE" "$GEWU_CA_FILE"
   GEWU_HTTP_CONFIG="$(< "$stage_dir/gewu/http.conf")"
@@ -281,7 +307,7 @@ fi
 render() {
   local content key
   content="$(< "$1")"
-  for key in GEWU_HTTP_CONFIG GEWU_SERVER_CONFIG MINIO_WEB_ROUTE MINIO_FILE_SERVER APP_HOST FILES_HOST APP_CERT APP_KEY FILES_CERT FILES_KEY JAVA_BIN APP_PORT MINIO_UPSTREAM PUBLIC_IP WEB_PORT FILES_PORT MINIO_BUCKET_PATTERN; do
+  for key in GEWU_HTTP_CONFIG GEWU_SERVER_CONFIG MINIO_WEB_ROUTE MINIO_FILE_SERVER APP_HOST FILES_HOST APP_CERT APP_KEY FILES_CERT FILES_KEY JAVA_BIN APP_PORT MINIO_UPSTREAM PUBLIC_IP WEB_PORT FILES_PORT MINIO_BUCKET_PATTERN APP_ENTRY_HOSTS; do
     content=${content//@@$key@@/"${!key}"}
   done
   [[ "$content" != *'@@'* ]] || fail '存在未替换的模板变量。'
@@ -289,6 +315,7 @@ render() {
 }
 render "$bundle_dir/templates/ndi.service.template" "$stage_dir/ndi.service"
 nginx_template=ndi.nginx.conf.template
+if [[ "$browser_entry_mode" == true ]]; then MINIO_WEB_ROUTE="$(< "$bundle_dir/templates/ndi.nginx.http.bucket.template")"; fi
 if [[ "$DEPLOY_MODE" == http ]]; then
   nginx_template=ndi.nginx.http.conf.template
   if [[ "$shared_http_port" == true ]]; then

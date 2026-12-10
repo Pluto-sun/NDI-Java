@@ -5,7 +5,7 @@ log_format ndi_safe '$remote_addr - $host [$time_local] "$request_method $uri $s
 
 server {
     listen @@WEB_PORT@@;
-    server_name @@PUBLIC_IP@@;
+    server_name @@PUBLIC_IP@@ @@APP_ENTRY_HOSTS@@;
     include /etc/nginx/mime.types;
     root /opt/ndi/frontend-current;
     index index.html;

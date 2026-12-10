@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 
 /** 文档模块的稳定业务错误码。 */
 public enum DocumentErrorCode implements ErrorCode {
+    UNTRUSTED_ENTRY(HttpStatus.FORBIDDEN, "DOCUMENT_UNTRUSTED_ENTRY", "文件访问入口未授权", "请通过管理员登记的系统入口上传或下载文件"),
     INVALID_UPLOAD(HttpStatus.BAD_REQUEST, "DOCUMENT_INVALID_UPLOAD", "文件信息无效", "文件名称、类型、大小或哈希不符合上传要求"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND", "文件不存在", "未找到指定文档"),
     ACCESS_FORBIDDEN(HttpStatus.FORBIDDEN, "DOCUMENT_ACCESS_FORBIDDEN", "无权操作文件", "当前账号无权操作该文档"),

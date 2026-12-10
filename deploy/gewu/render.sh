@@ -39,9 +39,11 @@ $cookie_map"
 done
 # 显式登记公网映射入口，不能根据客户端 Host 自动放开任意 Origin。
 origins="\"$public\" 1;"
+seen_origins=" $public "
 for extra in ${GEWU_ADDITIONAL_ORIGINS:-}; do
  [[ "$extra" =~ ^https?://[a-zA-Z0-9.:-]+$ ]] || fail '额外 origin 格式不合法。'
- [[ "$extra" != "$public" ]] || continue
+ [[ "$seen_origins" != *" $extra "* ]] || continue
+ seen_origins="$seen_origins$extra "
  origins="$origins \"$extra\" 1;"
 done
 cat > "$out/http.conf" <<CONFIG

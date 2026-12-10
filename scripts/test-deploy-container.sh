@@ -192,6 +192,24 @@ sed -i '/^PUBLIC_WEB_PORT=/d; /^PUBLIC_FILES_PORT=/d; s/PUBLIC_IP=198.51.100.10/
 sed -i 's@http://198.51.100.10:8010@http://192.0.2.10:8088@' /etc/ndi/application.env
 
 
+# 明确登记双入口时，应用站点具备桶代理，别名严格来自配置。
+new_bundle
+printf '%s\n' 'NDI_MINIO_BROWSER_ORIGINS=http://192.0.2.10:8088,http://100.127.25.120:8088' >> /etc/ndi/application.env
+run_deploy --check
+sed -i 's@NDI_MINIO_BROWSER_ORIGINS=.*@NDI_MINIO_BROWSER_ORIGINS=http://evil.example/path@' /etc/ndi/application.env
+before="$(stop_count)"
+expect_failure --check '文件浏览器入口'
+assert_no_new_stop
+sed -i 's@NDI_MINIO_BROWSER_ORIGINS=.*@NDI_MINIO_BROWSER_ORIGINS=http://100.127.25.120:8088@' /etc/ndi/application.env
+expect_failure --check '必须包含当前应用公网'
+sed -i 's@NDI_MINIO_BROWSER_ORIGINS=.*@NDI_MINIO_BROWSER_ORIGINS=http://192.0.2.10:8088,http://100.127.25.120:8088@' /etc/ndi/application.env
+run_deploy --deploy
+grep -q 'server_name 192.0.2.10 .*100.127.25.120' /etc/nginx/conf.d/ndi.conf
+grep -Fq 'location ~ ^/ndi-documents(?:/|$)' /etc/nginx/conf.d/ndi.conf
+sed -i '/^NDI_MINIO_BROWSER_ORIGINS=/d' /etc/ndi/application.env
+echo '通过：文件双入口代理、明确域名登记及非法入口拒绝。'
+
+
 if [[ -f /check-env.sh ]]; then
   make_mock timeout 'shift; if [[ "$1" == bash ]]; then exit 0; fi; exec "$@"'
   make_mock mysql 'echo 8.4.0'
@@ -211,6 +229,12 @@ if [[ -f /check-env.sh ]]; then
   bash /check-env.sh --mysql-login-path ndi --minio-alias ndi-app > /test-control/checker-nat-output
   grep -q 'FAIL=0 UNKNOWN=0' /test-control/checker-nat-output
   grep -q '应用与附件同源' /test-control/checker-nat-output
+  printf '%s\n' 'NDI_MINIO_BROWSER_ORIGINS=http://192.0.2.10:8010,http://100.127.25.120:8088' >> /etc/ndi/application.env
+  bash /check-env.sh --mysql-login-path ndi --minio-alias ndi-app > /test-control/checker-browser-output
+  grep -q 'FAIL=0 UNKNOWN=0' /test-control/checker-browser-output
+  grep -q '已登记的浏览器入口' /test-control/checker-browser-output
+  sed -i '/^NDI_MINIO_BROWSER_ORIGINS=/d' /etc/ndi/application.env
+
   sed -i '/^PUBLIC_WEB_PORT=/d; /^PUBLIC_FILES_PORT=/d' /etc/ndi/deploy.conf
   sed -i 's@http://192.0.2.10:8010@http://192.0.2.10:8088@' /etc/ndi/application.env
   touch /test-control/fail-minio
@@ -263,7 +287,10 @@ chmod 644 /etc/ndi/gewu.url
 expect_failure --check '格物链接文件须为 0600'
 assert_no_new_stop
 chmod 600 /etc/ndi/gewu.url
+printf '%s\n' 'NDI_MINIO_BROWSER_ORIGINS=http://192.0.2.10:8088,http://100.127.25.120:8088' >> /etc/ndi/application.env
+printf "%s\n" "GEWU_ADDITIONAL_ORIGINS='http://100.127.25.120:8088 http://100.127.25.120:8088'" >> /etc/ndi/deploy.conf
 run_deploy --deploy
+[[ "$(grep -o '"http://100.127.25.120:8088" 1;' /etc/nginx/conf.d/ndi.conf | wc -l)" == 1 ]]
 [[ "$(stat -c %a /etc/nginx/conf.d/ndi.conf)" == 600 ]]
 grep -Fq '?token=fixture-private-token&saKey=fixture-private-key' /etc/nginx/conf.d/ndi.conf
 ! grep -q 'fixture-private-' /test-control/output

@@ -7,6 +7,10 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout /test-nginx/key.pem -o
   -subj /CN=app.example.test -addext 'subjectAltName=DNS:app.example.test,DNS:files.example.test' >/dev/null 2>&1
 content="$(< /source/templates/ndi.nginx.conf.template)"
 content=${content//@@GEWU_HTTP_CONFIG@@/}
+content=${content//@@APP_ENTRY_HOSTS@@/}
+tls_bucket="$(< /source/templates/ndi.nginx.http.bucket.template)"
+content=${content//@@MINIO_WEB_ROUTE@@/$tls_bucket}
+content=${content//@@MINIO_BUCKET_PATTERN@@/ndi-documents}
 content=${content//@@GEWU_SERVER_CONFIG@@/}
 for key in APP_CERT APP_KEY FILES_CERT FILES_KEY; do
   if [[ "$key" == *_KEY ]]; then value=/test-nginx/key.pem; else value=/test-nginx/cert.pem; fi
@@ -19,6 +23,7 @@ content=${content//@@MINIO_UPSTREAM@@/127.0.0.1:9000}
 printf '%s\n' "$content" > /test-nginx/ndi.conf
 http_content="$(< /source/templates/ndi.nginx.http.conf.template)"
 http_content=${http_content//@@GEWU_HTTP_CONFIG@@/}
+http_content=${http_content//@@APP_ENTRY_HOSTS@@/}
 http_content=${http_content//@@GEWU_SERVER_CONFIG@@/}
 http_content=${http_content//@@MINIO_WEB_ROUTE@@/}
 file_server="$(< /source/templates/ndi.nginx.http.files.template)"
@@ -33,6 +38,7 @@ printf '%s\n' "$http_content" > /test-nginx/http.conf
 # 模拟公网 8010 转发内网监听 9088，两个代理均须保留签名用的原始 Host。
 nat_content="$(< /source/templates/ndi.nginx.http.conf.template)"
 nat_content=${nat_content//@@GEWU_HTTP_CONFIG@@/}
+nat_content=${nat_content//@@APP_ENTRY_HOSTS@@/100.127.25.120}
 nat_content=${nat_content//@@GEWU_SERVER_CONFIG@@/}
 nat_bucket="$(< /source/templates/ndi.nginx.http.bucket.template)"
 nat_content=${nat_content//@@MINIO_WEB_ROUTE@@/$nat_bucket}
@@ -49,7 +55,7 @@ printf 'console.log("test");\n' > /opt/ndi/shared/assets/test-hash.js
 # 用独立的 Nginx server 充当上游，验证 URI、Host 和查询参数是否保留。
 printf '%s\n' \
   'server { listen 127.0.0.1:8080; location /api/v1/auth/mode { return 200 "SESSION:$request_uri:$http_host:$http_x_forwarded_proto"; } location / { return 401; } }' \
-  'server { listen 127.0.0.1:9000; client_max_body_size 100m; location / { return 200 "$request_uri:$http_host"; } }' > /test-nginx/upstream.conf
+  'server { listen 127.0.0.1:9000; client_max_body_size 100m; location / { return 200 "$request_uri:$http_host:$http_cookie:$http_authorization"; } }' > /test-nginx/upstream.conf
 printf '%s\n' 'pid /test-nginx/nginx.pid;' 'error_log /test-nginx/error.log;' 'events {}' \
   'http { include /etc/nginx/mime.types; include /test-nginx/ndi.conf; include /test-nginx/http.conf; include /test-nginx/nat.conf; include /test-nginx/upstream.conf; }' > /test-nginx/nginx.conf
 nginx -t -c /test-nginx/nginx.conf
@@ -73,6 +79,13 @@ curl --noproxy '*' -fsS 'http://127.0.0.1:9002/ndi-documents/test?X-Amz-Signatur
 echo '通过：HTTP 双端口、深链接、API 协议以及带端口对象 Host/签名保留。'
 curl --noproxy '*' -H 'Host: 198.51.100.10:8010' -fsS 'http://127.0.0.1:8010/ndi-documents/staging/nat?X-Amz-Signature=nat-test-signature' | grep -q '/ndi-documents/staging/nat?X-Amz-Signature=nat-test-signature:198.51.100.10:8010'
 echo '通过：公网与监听端口不同时，桶路径、查询参数和签名 Host 保持原值。'
+curl --noproxy '*' -H 'Host: 100.127.25.120:8088' -fsS 'http://127.0.0.1:8010/ndi-documents/staging/vpn' | grep -q '/ndi-documents/staging/vpn:100.127.25.120:8088'
+curl "${app_curl[@]}" 'https://app.example.test/ndi-documents/staging/same-origin' | grep -q '/ndi-documents/staging/same-origin:app.example.test'
+echo '通过：VPN 别名和 HTTPS 应用入口均可同源代理对象文件。'
+curl "${app_curl[@]}" -H 'Cookie: ndi_session=fixture-session' -H 'Authorization: Bearer fixture-authorization' 'https://app.example.test/ndi-documents/staging/credentials' | grep -q '/ndi-documents/staging/credentials:app.example.test::$'
+echo '通过：应用文件代理不向 MinIO 转发 NDI Cookie 或 Authorization。'
+
+
 # 对象上传入口放行 100 MiB，超过上限时仍在代理层拒绝；API 上限保持原值。
 truncate -s 104857600 /test-nginx/archive.bin
 [[ "$(curl --noproxy '*' --cacert /test-nginx/cert.pem --resolve files.example.test:443:127.0.0.1 -sS -o /dev/null -w '%{http_code}' -T /test-nginx/archive.bin https://files.example.test/ndi-documents/staging/archive)" == 200 ]]

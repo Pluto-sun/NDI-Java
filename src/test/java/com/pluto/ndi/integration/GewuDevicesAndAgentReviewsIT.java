@@ -59,6 +59,7 @@ class GewuDevicesAndAgentReviewsIT {
   }
 
   @Autowired JdbcTemplate jdbc;
+  @Autowired com.pluto.ndi.capabilities.GewuDeploymentService deployments;
   @Autowired com.pluto.ndi.capabilities.archive.service.GewuArchiveService archives;
   @Autowired GewuDeviceService devices;
   @Autowired com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService ledger;
@@ -797,6 +798,15 @@ class GewuDevicesAndAgentReviewsIT {
     archives.delete(leader, intent.documentId());
     jdbc.update("UPDATE identity_user_account SET enabled=FALSE WHERE id=UUID_TO_BIN(?)", reporter.toString());
     assertThatThrownBy(() -> archives.list(reporter, 0, 10)).isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void gewuWorkbookExportCanWriteAuditWithoutReadOnlyTransactionFailure() throws Exception {
+    byte[] bytes=deployments.export(admin,List.of(),List.of(),"","",List.of());
+    try(var workbook=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))) {
+      assertThat(workbook.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isNotBlank();
+    }
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND resource_type='GEWU_DEPLOYMENT' AND event_type='EXPORTED'",Integer.class,admin.toString())).isEqualTo(1);
   }
 
 }

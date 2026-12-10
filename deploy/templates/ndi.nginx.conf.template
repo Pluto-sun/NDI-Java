@@ -11,7 +11,7 @@ server {
 
 server {
     listen 443 ssl;
-    server_name @@APP_HOST@@;
+    server_name @@APP_HOST@@ @@APP_ENTRY_HOSTS@@;
     include /etc/nginx/mime.types;
     ssl_certificate @@APP_CERT@@;
     ssl_certificate_key @@APP_KEY@@;
@@ -23,6 +23,7 @@ server {
     error_log /var/log/nginx/ndi-error.log warn;
 
 @@GEWU_SERVER_CONFIG@@
+@@MINIO_WEB_ROUTE@@
     location ^~ /api/ {
         proxy_pass http://127.0.0.1:@@APP_PORT@@;
         proxy_http_version 1.1;

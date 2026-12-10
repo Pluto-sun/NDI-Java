@@ -31,4 +31,27 @@ class MinioObjectStorageSigningTest {
             }
         }
     }
+    @Test
+    void concurrentEntriesNeverShareAnotherRequestsSigningHost() throws Exception {
+        var props = new StorageProperties("http://127.0.0.1:9000", "http://public.example:8010", "a", "b", "ndi-documents", false, "us-east-1");
+        var resolver = new BrowserStorageEndpointResolver(props,new com.pluto.ndi.documents.config.BrowserStorageProperties(java.util.List.of("http://public.example:8010","http://100.127.25.120:8088")));
+        var storage = new MinioObjectStorage(props,resolver);
+        try(var workers=java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var futures=new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for(int n=0;n<20;n++) {
+                final String host=n%2==0?"public.example:8010":"100.127.25.120:8088";
+                futures.add(workers.submit(() -> {
+                    var request=new org.springframework.mock.web.MockHttpServletRequest(); request.setScheme("http"); request.addHeader("Host",host);
+                    org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(new org.springframework.web.context.request.ServletRequestAttributes(request));
+                    try {
+                        assertThat(storage.signUpload("ndi-documents","staging/a")).startsWith("http://"+host+"/");
+                        assertThat(storage.signDownload("ndi-documents","objects/a")).startsWith("http://"+host+"/");
+                        assertThat(storage.signAttachment("ndi-documents","objects/a","材料.zip")).startsWith("http://"+host+"/");
+                    } finally { org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes(); }
+                }));
+            }
+            for(var future:futures) future.get();
+        }
+    }
+
 }

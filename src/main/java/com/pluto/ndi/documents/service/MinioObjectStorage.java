@@ -38,21 +38,37 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
     private final StorageProperties properties;
     private final MinioClient internalClient;
     private final MinioClient publicSigner;
+    private final BrowserStorageEndpointResolver endpoints;
+    private final java.util.Map<String, MinioClient> browserSigners;
 
     MinioObjectStorage(StorageProperties properties) {
+        this(properties, new BrowserStorageEndpointResolver(properties,
+                new com.pluto.ndi.documents.config.BrowserStorageProperties(java.util.List.of())));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    MinioObjectStorage(StorageProperties properties, BrowserStorageEndpointResolver endpoints) {
         this.properties = properties;
-        this.internalClient = MinioClient.builder()
-                .endpoint(properties.endpoint())
-                .credentials(properties.accessKey(), properties.secretKey())
-                .build();
-        var signer = MinioClient.builder()
-                .endpoint(properties.publicEndpoint())
+        this.endpoints = endpoints;
+        this.internalClient = signer(properties.endpoint());
+        this.publicSigner = signer(properties.publicEndpoint());
+        var clients = new java.util.LinkedHashMap<String, MinioClient>();
+        for (String origin : endpoints.approvedOrigins()) clients.put(origin, signer(origin));
+        browserSigners = java.util.Map.copyOf(clients);
+    }
+
+    private MinioClient signer(String endpoint) {
+        var builder = MinioClient.builder().endpoint(endpoint)
                 .credentials(properties.accessKey(), properties.secretKey());
-        // 已知桶区域时，签名无需通过浏览器入口查询 MinIO。
-        if (properties.signingRegion() != null && !properties.signingRegion().isBlank()) {
-            signer.region(properties.signingRegion().strip());
-        }
-        this.publicSigner = signer.build();
+        // 每个入口独立签名且固定 Region，不通过浏览器入口探测桶区域。
+        if (properties.signingRegion() != null && !properties.signingRegion().isBlank())
+            builder.region(properties.signingRegion().strip());
+        return builder.build();
+    }
+
+    private MinioClient browserSigner() {
+        String endpoint = endpoints.endpoint();
+        return browserSigners.getOrDefault(endpoint, publicSigner);
     }
 
     @Override
@@ -79,7 +95,7 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
     @Override
     public String signUpload(String bucket, String stagingObjectKey) {
         try {
-            return publicSigner.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            return browserSigner().getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Http.Method.PUT).bucket(bucket).object(stagingObjectKey)
                     .expiry(10, TimeUnit.MINUTES).build());
         } catch (MinioException exception) {
@@ -133,7 +149,7 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
 
     private String signGet(String bucket, String objectKey, java.util.Map<String, String> responseHeaders) {
         try {
-            return publicSigner.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            return browserSigner().getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Http.Method.GET).bucket(bucket).object(objectKey)
                     .extraQueryParams(responseHeaders)
                     .expiry(5, TimeUnit.MINUTES).build());

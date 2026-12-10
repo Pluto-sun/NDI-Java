@@ -94,6 +94,29 @@ if [[ "$deploy_mode" == http && "$web_port" == "$files_port" ]]; then
     report FAIL 'HTTP 同端口模式需配置 NDI_MINIO_SIGNING_REGION。'
   fi
 fi
+# 双入口模式按页面入口分别签名，不能再用默认文件站点推断浏览器跨域。
+browser_entry_mode=false
+browser_origins_value=$(read_value "$app_env" NDI_MINIO_BROWSER_ORIGINS)
+if [[ -n "$browser_origins_value" ]]; then
+  expected_app_origin="http://$public_ip:$public_web_port"
+  [[ "$deploy_mode" != https ]] || expected_app_origin="https://$(read_value "$deploy_conf" APP_HOST)"
+  IFS=',' read -r -a browser_entries <<< "$browser_origins_value"
+  browser_entries_valid=true
+  browser_primary_found=false
+  (( ${#browser_entries[@]} <= 16 )) || browser_entries_valid=false
+  for entry in "${browser_entries[@]}"; do
+    if [[ "$entry" =~ ^https?://([a-zA-Z0-9][a-zA-Z0-9.-]*)(:([1-9][0-9]{0,4}))?$ ]]; then
+      host=${BASH_REMATCH[1]}; port=${BASH_REMATCH[3]:-}
+      [[ -z "$port" ]] || (( port <= 65535 )) || browser_entries_valid=false
+      [[ "$host" != *..* && "$host" != *. && "$host" != *- ]] || browser_entries_valid=false
+    else browser_entries_valid=false; fi
+    [[ "$entry" != "$expected_app_origin" ]] || browser_primary_found=true
+  done
+  if [[ "$browser_entries_valid" == true && "$browser_primary_found" == true && "$(read_value "$app_env" NDI_MINIO_SIGNING_REGION)" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]]; then
+    browser_entry_mode=true
+    report PASS '已登记的浏览器入口使用同源文件签名；仍须实际验证每个入口代理。'
+  else report FAIL '文件浏览器入口或签名 Region 无效，入口须包含应用公网 Origin。'; fi
+fi
 backend_port=$(read_value "$deploy_conf" APP_PORT); backend_port=${backend_port:-8080}
 ports=("$web_port" "$backend_port")
 [[ "$shared_http_port" == true ]] || ports+=("$files_port")
@@ -123,7 +146,7 @@ if [[ -n "$minio_alias" && "$minio_alias" =~ ^[a-zA-Z0-9_-]+$ && "$bucket" =~ ^[
   if policy=$(timeout 10 mc anonymous get "$minio_alias/$bucket" 2>/dev/null) && [[ "$policy" =~ (^|[^[:alnum:]_])private[^[:alnum:]_]*$ ]]; then report PASS 'Bucket 匿名策略为私有。'; else report UNKNOWN '未确认 Bucket 匿名策略为私有，请人工核对。'; fi
   expected_origin="http://$public_ip:$public_web_port"
   if [[ "$deploy_mode" == https ]]; then expected_origin="https://$(read_value "$deploy_conf" APP_HOST)"; fi
-  if [[ "$deploy_mode" == http && "$same_origin_http" == true ]]; then report PASS '应用与附件同源。'
+  if [[ "$browser_entry_mode" == true || "$deploy_mode" == http && "$same_origin_http" == true ]]; then report PASS '应用与附件同源。'
   elif cors=$(timeout 10 mc cors get "$minio_alias/$bucket" 2>/dev/null) && [[ "$cors" == *"<AllowedOrigin>$expected_origin</AllowedOrigin>"* ]]; then report PASS 'CORS 包含应用精确 Origin（完整规则及浏览器上传仍需验收）。'; else report UNKNOWN 'CORS 未确认包含应用精确 Origin，需人工核对。'; fi
 else report UNKNOWN '未验证 Bucket、私有策略及 CORS；可提供已有 --minio-alias。'; fi
 if command -v getenforce >/dev/null && [[ "$(getenforce)" == Enforcing ]]; then
