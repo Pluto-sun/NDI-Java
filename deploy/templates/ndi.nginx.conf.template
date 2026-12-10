@@ -56,7 +56,7 @@ server {
     ssl_certificate @@FILES_CERT@@;
     ssl_certificate_key @@FILES_KEY@@;
     ssl_protocols TLSv1.2;
-    client_max_body_size 25m;
+    client_max_body_size 100m;
     access_log /var/log/nginx/ndi-files-access.log ndi_safe;
     error_log /var/log/nginx/ndi-files-error.log warn;
 

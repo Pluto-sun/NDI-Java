@@ -35,7 +35,7 @@ printf 'console.log("test");\n' > /opt/ndi/shared/assets/test-hash.js
 # 用独立的 Nginx server 充当上游，验证 URI、Host 和查询参数是否保留。
 printf '%s\n' \
   'server { listen 127.0.0.1:8080; location /api/v1/auth/mode { return 200 "SESSION:$request_uri:$http_host:$http_x_forwarded_proto"; } location / { return 401; } }' \
-  'server { listen 127.0.0.1:9000; location / { return 200 "$request_uri:$http_host"; } }' > /test-nginx/upstream.conf
+  'server { listen 127.0.0.1:9000; client_max_body_size 100m; location / { return 200 "$request_uri:$http_host"; } }' > /test-nginx/upstream.conf
 printf '%s\n' 'pid /test-nginx/nginx.pid;' 'error_log /test-nginx/error.log;' 'events {}' \
   'http { include /etc/nginx/mime.types; include /test-nginx/ndi.conf; include /test-nginx/http.conf; include /test-nginx/upstream.conf; }' > /test-nginx/nginx.conf
 nginx -t -c /test-nginx/nginx.conf
@@ -57,4 +57,10 @@ curl --noproxy '*' -fsS http://127.0.0.1:8088/api/v1/auth/mode | grep -q 'SESSIO
 curl --noproxy '*' -fsS 'http://127.0.0.1:9002/ndi-documents/test?X-Amz-Signature=http-test-signature' | grep -q 'X-Amz-Signature=http-test-signature:127.0.0.1:9002'
 ! grep -q http-test-signature /var/log/nginx/ndi-files-access.log
 echo '通过：HTTP 双端口、深链接、API 协议以及带端口对象 Host/签名保留。'
+# 对象上传入口放行 100 MiB，超过上限时仍在代理层拒绝；API 上限保持原值。
+truncate -s 104857600 /test-nginx/archive.bin
+[[ "$(curl --noproxy '*' --cacert /test-nginx/cert.pem --resolve files.example.test:443:127.0.0.1 -sS -o /dev/null -w '%{http_code}' -T /test-nginx/archive.bin https://files.example.test/ndi-documents/staging/archive)" == 200 ]]
+truncate -s 104857601 /test-nginx/archive.bin
+[[ "$(curl --noproxy '*' --cacert /test-nginx/cert.pem --resolve files.example.test:443:127.0.0.1 -sS -o /dev/null -w '%{http_code}' -T /test-nginx/archive.bin https://files.example.test/ndi-documents/staging/archive)" == 413 ]]
+rm -f /test-nginx/archive.bin
 echo '通过：真实 Nginx HTTPS、首页、深链接、资源、缺失资源 404、API 前缀/认证、管理路径屏蔽、对象路径/签名/Host 保留及安全访问日志。'

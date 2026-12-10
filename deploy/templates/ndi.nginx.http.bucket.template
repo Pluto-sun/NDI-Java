@@ -1,5 +1,6 @@
     # 保留原始路径、查询参数和 Host，供 MinIO 校验预签名。
     location ~ ^/@@MINIO_BUCKET_PATTERN@@(?:/|$) {
+        client_max_body_size 100m;
         proxy_pass http://@@MINIO_UPSTREAM@@;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;

@@ -1,5 +1,6 @@
 package com.pluto.ndi.documents.service;
 
+import com.pluto.ndi.documents.util.ArchiveUploadPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
@@ -141,6 +142,15 @@ class DocumentService implements DocumentDirectory {
     @Override
     @Transactional(readOnly = true)
     public DownloadIntent download(String scopeType, UUID scopeId, UUID documentId) {
+        return downloadNamed(scopeType, scopeId, documentId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DownloadIntent downloadNamed(String scopeType, UUID scopeId, UUID documentId, String fileName) {
+        if (fileName != null && (fileName.isBlank() || fileName.contains("/") || fileName.contains("\\")
+                || fileName.chars().anyMatch(Character::isISOControl)))
+            throw new BusinessException(DocumentErrorCode.INVALID_UPLOAD);
         var document = repository.findById(documentId)
                 .orElseThrow(() -> new BusinessException(DocumentErrorCode.NOT_FOUND));
         requireScope(document, scopeType, scopeId);
@@ -152,7 +162,7 @@ class DocumentService implements DocumentDirectory {
         }
         return new DownloadIntent(
                 storage.signDownload(document.bucketName(), document.objectKey()),
-                storage.signAttachment(document.bucketName(), document.objectKey(), document.originalName()),
+                storage.signAttachment(document.bucketName(), document.objectKey(), fileName == null ? document.originalName() : fileName),
                 Instant.now(clock).plusSeconds(300)
         );
     }
@@ -175,7 +185,7 @@ class DocumentService implements DocumentDirectory {
             throw new BusinessException(DocumentErrorCode.NOT_FOUND);
         }
         document.markDeleted();
-        if (scopeType.startsWith("GEWU_DEVICE_") || scopeType.equals("AGENT_REVIEW_MATERIAL")) cleanupAfterCommit(document);
+        if (scopeType.startsWith("GEWU_DEVICE_") || scopeType.equals("AGENT_REVIEW_MATERIAL") || scopeType.equals(ArchiveUploadPolicy.SCOPE)) cleanupAfterCommit(document);
     }
 
     @Override
@@ -205,14 +215,15 @@ class DocumentService implements DocumentDirectory {
     }
 
     private void validate(String scopeType, UUID scopeId, UUID actorId, UploadCommand command) {
+        boolean archive = ArchiveUploadPolicy.SCOPE.equals(scopeType);
         if (scopeType == null || scopeType.isBlank() || scopeType.length() > 40 || scopeId == null || actorId == null
                 || command == null || command.purposeCode() == null || command.purposeCode().isBlank()
                 || command.purposeCode().length() > 40 || command.originalName() == null
                 || command.originalName().isBlank() || command.originalName().length() > 255
                 || command.originalName().contains("/") || command.originalName().contains("\\")
                 || command.originalName().chars().anyMatch(Character::isISOControl)
-                || command.mediaType() == null || !ALLOWED_MEDIA_TYPES.contains(command.mediaType())
-                || command.byteSize() < 1 || command.byteSize() > MAX_FILE_BYTES
+                || command.mediaType() == null || !(archive ? ArchiveUploadPolicy.MEDIA_TYPE.equals(command.mediaType()) && ArchiveUploadPolicy.acceptsName(command.originalName()) : ALLOWED_MEDIA_TYPES.contains(command.mediaType()))
+                || command.byteSize() < 1 || command.byteSize() > (archive ? ArchiveUploadPolicy.MAX_BYTES : MAX_FILE_BYTES)
                 || command.sha256Hex() == null
                 || !SHA256.matcher(command.sha256Hex().toLowerCase(Locale.ROOT)).matches()) {
             throw new BusinessException(DocumentErrorCode.INVALID_UPLOAD);

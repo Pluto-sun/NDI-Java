@@ -1,5 +1,6 @@
 package com.pluto.ndi.documents.service;
 
+import com.pluto.ndi.documents.util.ArchiveUploadPolicy;
 import java.io.IOException;
 import java.io.ByteArrayInputStream;
 import java.security.MessageDigest;
@@ -190,7 +191,7 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
     private String sha256(String bucket, String objectKey, String mediaType) throws MinioException, IOException {
         try (var stream = internalClient.getObject(GetObjectArgs.builder().bucket(bucket).object(objectKey).build())) {
             var digest = MessageDigest.getInstance("SHA-256");
-            var prefix = stream.readNBytes(8);
+            var prefix = stream.readNBytes(512);
             if (!matchesSignature(prefix, mediaType)) {
                 throw new BusinessException(DocumentErrorCode.INTEGRITY_FAILED);
             }
@@ -200,7 +201,7 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
             int read;
             while ((read = stream.read(buffer)) != -1) {
                 total += read;
-                if (total > MAX_FILE_BYTES) {
+                if (total > (ArchiveUploadPolicy.MEDIA_TYPE.equals(mediaType) ? ArchiveUploadPolicy.MAX_BYTES : MAX_FILE_BYTES)) {
                     throw new BusinessException(DocumentErrorCode.INTEGRITY_FAILED);
                 }
                 digest.update(buffer, 0, read);
@@ -219,6 +220,7 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
             case "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     "application/vnd.openxmlformats-officedocument.presentationml.presentation" ->
                     startsWith(prefix, new int[]{0x50, 0x4B, 0x03, 0x04});
+            case ArchiveUploadPolicy.MEDIA_TYPE -> ArchiveUploadPolicy.signature(prefix);
             default -> false;
         };
     }

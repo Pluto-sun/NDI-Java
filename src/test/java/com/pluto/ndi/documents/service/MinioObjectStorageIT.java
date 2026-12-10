@@ -102,4 +102,32 @@ class MinioObjectStorageIT {
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.errorCode()).isEqualTo(DocumentErrorCode.NOT_AVAILABLE));
     }
+    @Test
+    void archivesVerifyFullHundredMebibytesWithoutOldTwentyMebibyteLimit() throws Exception {
+        var endpoint = "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000);
+        var storage = new MinioObjectStorage(new StorageProperties(endpoint, endpoint, "ndi_minio_test", "ndi_minio_test_password", "ndi-it-documents", true, "us-east-1"));
+        var path = java.nio.file.Files.createTempFile("ndi-archive-limit-", ".zip");
+        long payload = 100L*1024*1024 - 100;
+        byte[] block = new byte[8192];
+        var crc = new java.util.zip.CRC32();
+        for (long left=payload;left>0;) { int count=(int)Math.min(left, block.length); crc.update(block,0,count); left-=count; }
+        try {
+            try(var zip = new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(path))) {
+                var entry=new java.util.zip.ZipEntry("a"); entry.setMethod(java.util.zip.ZipEntry.STORED); entry.setSize(payload); entry.setCrc(crc.getValue()); zip.putNextEntry(entry);
+                for(long left=payload;left>0;) { int count=(int)Math.min(left,block.length);zip.write(block,0,count);left-=count; }
+                zip.closeEntry();
+            }
+            assertThat(java.nio.file.Files.size(path)).isEqualTo(100L*1024*1024);
+            var digest=MessageDigest.getInstance("SHA-256");
+            try(var stream=java.nio.file.Files.newInputStream(path)) { int n;while((n=stream.read(block))!=-1) digest.update(block,0,n); }
+            var hash=HexFormat.of().formatHex(digest.digest());
+            storage.ensureBucket("ndi-it-documents");
+            var key="staging/"+UUID.randomUUID(); var target="objects/"+UUID.randomUUID();
+            var response=HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(storage.signUpload("ndi-it-documents",key))).header("Content-Type","application/octet-stream").PUT(HttpRequest.BodyPublishers.ofFile(path)).build(),HttpResponse.BodyHandlers.discarding());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(storage.sealAndVerify("ndi-it-documents",key,target,java.nio.file.Files.size(path),"application/octet-stream",hash)).isNotBlank();
+            storage.remove("ndi-it-documents",key);storage.remove("ndi-it-documents",target);
+        } finally { java.nio.file.Files.deleteIfExists(path); }
+    }
+
 }

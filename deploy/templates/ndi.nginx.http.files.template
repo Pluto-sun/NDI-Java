@@ -1,7 +1,7 @@
 server {
     listen @@FILES_PORT@@;
     server_name @@PUBLIC_IP@@;
-    client_max_body_size 25m;
+    client_max_body_size 100m;
     access_log /var/log/nginx/ndi-files-access.log ndi_safe;
     error_log /var/log/nginx/ndi-files-error.log warn;
 

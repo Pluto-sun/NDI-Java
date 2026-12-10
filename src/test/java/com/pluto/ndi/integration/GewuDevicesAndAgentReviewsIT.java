@@ -59,6 +59,7 @@ class GewuDevicesAndAgentReviewsIT {
   }
 
   @Autowired JdbcTemplate jdbc;
+  @Autowired com.pluto.ndi.capabilities.archive.service.GewuArchiveService archives;
   @Autowired GewuDeviceService devices;
   @Autowired com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService ledger;
   @Autowired com.pluto.ndi.capabilities.device.service.GewuDeviceImportService deviceImports;
@@ -735,6 +736,67 @@ class GewuDevicesAndAgentReviewsIT {
     assertThat(first.result().get("认定金额（万元）")).isEqualTo("11.123456");
     assertThat(first.result().get("评审说明")).isEmpty();
     assertThat(second.result().get("认定金额（万元）")).isEqualTo("0");
+  }
+
+  @Test
+  void archiveOwnershipGroupReadAdministratorDeleteAndTimestampDownload() throws Exception {
+    var output = new java.io.ByteArrayOutputStream();
+    try (var zip = new java.util.zip.ZipOutputStream(output)) {
+      zip.putNextEntry(new java.util.zip.ZipEntry("待解密.txt"));
+      zip.write("仅存储压缩包".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    byte[] content = output.toByteArray();
+    var hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content));
+    var intent = archives.begin(reporter, new UploadCommand(null, "待解密.ZIP", "application/zip", content.length, hash));
+    assertThat(archives.list(reporter, 0, 10).items()).isEmpty();
+    assertThatThrownBy(() -> archives.complete(group, intent.documentId())).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> archives.download(leader, intent.documentId())).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> archives.delete(group, intent.documentId())).isInstanceOf(BusinessException.class);
+    var client = HttpClient.newHttpClient();
+    assertThat(client.send(HttpRequest.newBuilder(URI.create(intent.uploadUrl())).header("Content-Type", "application/octet-stream")
+        .PUT(HttpRequest.BodyPublishers.ofByteArray(content)).build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+    var complete = archives.complete(reporter, intent.documentId());
+    assertThat(archives.complete(reporter, intent.documentId()).id()).isEqualTo(complete.id());
+    var owner = archives.list(reporter, 0, 10);
+    assertThat(owner.items()).extracting(f -> f.id()).containsExactly(intent.documentId());
+    assertThat(owner.items().getFirst().canDelete()).isTrue();
+    assertThat(archives.list(leader, 0, 10).items()).isEmpty();
+    assertThat(archives.list(group, 0, 100).items()).anySatisfy(f -> { assertThat(f.id()).isEqualTo(intent.documentId()); assertThat(f.canDelete()).isFalse(); });
+    assertThat(archives.list(admin, 0, 100).items()).anySatisfy(f -> { assertThat(f.id()).isEqualTo(intent.documentId()); assertThat(f.canDelete()).isTrue(); });
+    assertThatThrownBy(() -> archives.download(inter, intent.documentId())).isInstanceOf(BusinessException.class);
+    var downloaded = archives.download(group, intent.documentId());
+    var prefix = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_").withZone(java.time.ZoneId.of("Asia/Shanghai")).format(complete.completedAt());
+    assertThat(downloaded.fileName()).isEqualTo(prefix + "待解密.ZIP");
+    var response = client.send(HttpRequest.newBuilder(URI.create(downloaded.attachmentUrl())).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(response.body()).isEqualTo(content);
+    assertThat(response.headers().firstValue("Content-Disposition").orElseThrow()).contains(prefix);
+    assertThatThrownBy(() -> archives.delete(group, intent.documentId())).isInstanceOf(BusinessException.class);
+    archives.delete(admin, intent.documentId());
+    assertThatThrownBy(() -> archives.download(reporter, intent.documentId())).isInstanceOf(BusinessException.class);
+    assertThat(archives.list(reporter, 0, 10).items()).isEmpty();
+    assertThat(jdbc.queryForObject("SELECT status FROM document_object WHERE id=UUID_TO_BIN(?)", String.class, intent.documentId().toString())).isEqualTo("DELETED");
+  }
+
+  @Test
+  void archivesRejectInvalidSizeTypeDisabledUserAndDisguisedContent() throws Exception {
+    var invalid = new UploadCommand(null, "错误.xlsx", "application/octet-stream", 10, "a".repeat(64));
+    assertThatThrownBy(() -> archives.begin(reporter, invalid)).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> archives.begin(reporter, new UploadCommand(null, "超大.zip", null, 100L*1024*1024+1, "a".repeat(64)))).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> archives.begin(reporter, new UploadCommand(null, "空.zip", null, 0, "a".repeat(64)))).isInstanceOf(BusinessException.class);
+    var atLimit = archives.begin(reporter, new UploadCommand(null, "边界.7z", null, 100L*1024*1024, "a".repeat(64)));
+    archives.delete(reporter, atLimit.documentId());
+    byte[] content = "这不是压缩包".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    var hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content));
+    var intent = archives.begin(leader, new UploadCommand(null, "伪装.zip", null, content.length, hash));
+    var client = HttpClient.newHttpClient();
+    client.send(HttpRequest.newBuilder(URI.create(intent.uploadUrl())).header("Content-Type", "application/octet-stream")
+        .PUT(HttpRequest.BodyPublishers.ofByteArray(content)).build(), HttpResponse.BodyHandlers.discarding());
+    assertThatThrownBy(() -> archives.complete(leader, intent.documentId())).isInstanceOf(BusinessException.class);
+    assertThat(archives.list(leader, 0, 10).items()).isEmpty();
+    archives.delete(leader, intent.documentId());
+    jdbc.update("UPDATE identity_user_account SET enabled=FALSE WHERE id=UUID_TO_BIN(?)", reporter.toString());
+    assertThatThrownBy(() -> archives.list(reporter, 0, 10)).isInstanceOf(BusinessException.class);
   }
 
 }

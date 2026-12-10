@@ -16,6 +16,9 @@ public interface DocumentDirectory {
 
     DownloadIntent download(String scopeType, UUID scopeId, UUID documentId);
 
+    /** 业务服务完成授权后，可指定下载响应文件名。 */
+    DownloadIntent downloadNamed(String scopeType, UUID scopeId, UUID documentId, String fileName);
+
     List<DocumentSummary> listAvailable(String scopeType, UUID scopeId);
 
     void delete(String scopeType, UUID scopeId, UUID documentId);

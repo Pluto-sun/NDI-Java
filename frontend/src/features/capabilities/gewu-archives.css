@@ -1,0 +1,118 @@
+.gewu-archive-modal {
+  width: min(1040px, calc(100vw - 48px));
+}
+.gewu-archive-modal .modal-content {
+  padding: 20px 24px;
+}
+.archive-formats {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.archive-section {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 16px;
+}
+.archive-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.archive-section-heading h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.archive-section-heading h2 span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.archive-pending-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.archive-pending-list li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 4px;
+}
+.archive-file-name {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.archive-file-name > span:first-child,
+.archive-file-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archive-file-name small {
+  color: var(--muted);
+}
+.archive-file-error {
+  color: var(--danger, #b91c1c);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.archive-empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 18px;
+  background: var(--surface-soft, #faf7f8);
+  border-radius: 6px;
+}
+.archive-progress {
+  min-height: 20px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.archive-table-scroll {
+  max-height: 290px;
+  overflow: auto;
+}
+.archive-table {
+  width: 100%;
+  min-width: 720px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.archive-table th {
+  text-align: left;
+  background: var(--surface-soft, #faf7f8);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.archive-table td,
+.archive-table th {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 8px;
+  height: 44px;
+}
+.archive-delete-name {
+  overflow-wrap: anywhere;
+}
+.gewu-archive-modal button {
+  white-space: nowrap;
+}
+.gewu-archive-modal .list-pagination {
+  flex-wrap: wrap;
+}
+
+.archive-table .inline-actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}

@@ -92,4 +92,14 @@ class DocumentServiceTest {
         var completion = catchThrowable(() -> service.completeUpload("PROJECT", projectId, actorId, document.id()));
         assertThat(((BusinessException) completion).errorCode()).isEqualTo(DocumentErrorCode.NOT_FOUND);
     }
+    @Test
+    void archiveLargerLimitNeverChangesExistingAttachmentPolicy() {
+        var id = UUID.randomUUID(); var actor = UUID.randomUUID();
+        var bytes = 100L * 1024 * 1024;
+        var command = new UploadCommand("GEWU_ARCHIVE", "资料.zip", "application/octet-stream", bytes, "a".repeat(64));
+        assertThat(service.beginUpload("GEWU_ARCHIVE", id, actor, command).requiredHeaders()).containsEntry("Content-Type", "application/octet-stream");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.beginUpload("PROJECT", id, actor, command)).isInstanceOf(BusinessException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.beginUpload("PROJECT", id, actor, new UploadCommand("GENERAL", "图.png", "image/png", 20L*1024*1024+1, "a".repeat(64)))).isInstanceOf(BusinessException.class);
+    }
+
 }
