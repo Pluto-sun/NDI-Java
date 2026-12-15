@@ -1,0 +1,1045 @@
+openapi: 3.1.0
+info:
+  title: NDI-Java 角色权限配置增量契约
+  version: 1.0.0
+  description: paths 描述新增接口及响应形状或语义变化的入口，x-authorization-mapping 列出既有接口授权增量。
+security:
+- SessionCookie: []
+- LocalActor: []
+paths:
+  /api/v1/admin/role-permissions:
+    get:
+      operationId: listRolePermissionConfigs
+      description: 返回 AccountRole 当前全部角色和一致的配置快照。完整目录，无分页。锁定系统管理区由 SYSTEM_ADMIN 身份决定。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/RolePermissionCatalog'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-required-role: SYSTEM_ADMIN
+  /api/v1/admin/role-permissions/{roleCode}:
+    get:
+      operationId: getRolePermissionConfig
+      description: 读取指定角色的当前配置。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/RolePermissionRecord'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/UnknownRole'
+      x-required-role: SYSTEM_ADMIN
+      parameters:
+      - $ref: '#/components/parameters/RoleCode'
+    put:
+      operationId: replaceRolePermissionConfig
+      description: 按 version 整体替换可配置权限集合，提交后立即用于后端授权，版本和审计同事务提交。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/RolePermissionRecord'
+        '400':
+          $ref: '#/components/responses/InvalidConfig'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/UnknownRole'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+      x-required-role: SYSTEM_ADMIN
+      parameters:
+      - $ref: '#/components/parameters/RoleCode'
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      - LocalActor: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RolePermissionReplace'
+  /api/v1/admin/role-permissions/{roleCode}/reset:
+    post:
+      operationId: resetRolePermissionConfig
+      description: 按 version 恢复目标角色迁移基线并审计。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/RolePermissionRecord'
+        '400':
+          $ref: '#/components/responses/InvalidConfig'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/UnknownRole'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+      x-required-role: SYSTEM_ADMIN
+      parameters:
+      - $ref: '#/components/parameters/RoleCode'
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      - LocalActor: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RolePermissionReset'
+  /api/v1/auth/me:
+    get:
+      operationId: getCurrentIdentity
+      description: 保留 IdentityUserView，新增 permissions。no-store。参见 x-identity-snapshot。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/CurrentIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/projects/me:
+    get:
+      operationId: getCurrentProjectUser
+      description: 保留 ProjectUser 当前账号字段并新增 permissions。no-store，无需 projects:view；候选列表继续用原 DTO。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/ProjectCurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/projects/notification-counts:
+    get:
+      operationId: getProjectNotificationCounts
+      description: 项目待办、项目通知及督办，关闭维度返回原字段的零值。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/ProjectNotificationCounts'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/revenue/entries/counts:
+    get:
+      operationId: getRevenueNotificationCounts
+      description: 计收待办及通知，关闭维度返回原字段的零值。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/ModuleNotificationCounts'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/capability/agent-reviews/counts:
+    get:
+      operationId: getAgentReviewNotificationCounts
+      description: 智能体评审待办及通知，关闭维度返回原字段的零值。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/ModuleNotificationCounts'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/auth/gewu-cockpit-access:
+    get:
+      operationId: getGewuCockpitAccess
+      description: 供格物隔离代理鉴权。继承认证链并实时检查 cockpit.gewu:view。成功 204，带 no-store。代理将既有 /_ndi/gewu-auth 子请求指向本入口，继续保护入口与同源代理资源。
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '204':
+          description: 允许代理访问
+  /api/v1/record-deletions/{register}:
+    post:
+      operationId: deleteRegisterRecords
+      description: 单条或选中批量。含待审、非法状态、失效版本或越范围条目时整批回滚。 拒绝重复 ID，按 ID 固定顺序锁定并执行逻辑删除。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/DeletionCount'
+        '400':
+          $ref: '#/components/responses/InvalidDeletion'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: 版本过期、待审或状态不可删除，复用各业务已有冲突码。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: 记录不存在或已删除，复用业务错误码。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      - LocalActor: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeletionBatch'
+      parameters:
+      - $ref: '#/components/parameters/Register'
+  /api/v1/record-deletions/{register}/filtered:
+    post:
+      operationId: deleteFilteredRegisterRecords
+      description: 复用现有筛选结果批删协议。任何越范围或冲突回滚，预期待审记录按 register 对应存量规则锁内跳过并计数。 拒绝重复 ID，按 ID 固定顺序锁定并执行逻辑删除。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/DeletionResult'
+        '400':
+          $ref: '#/components/responses/InvalidDeletion'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: 版本过期、待审或状态不可删除，复用各业务已有冲突码。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: 记录不存在或已删除，复用业务错误码。
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      - LocalActor: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeletionFilteredBatch'
+      parameters:
+      - $ref: '#/components/parameters/Register'
+  /api/v1/capability/gewu-devices/{id}:
+    parameters:
+    - $ref: '#/components/parameters/RecordId'
+    get:
+      operationId: getGewuDeviceDetail
+      description: 保留 GewuDeviceLedgerService.Detail 的 device、parentFields、canMaintain，新增逐记录 canDelete。软删设备不返回。
+      responses:
+        '200':
+          description: 设备台账明细
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessEnvelope'
+                - properties:
+                    data:
+                      $ref: '#/components/schemas/GewuDeviceDetail'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/capability/gewu-deployments/{parent}/devices/{id}:
+    parameters:
+    - $ref: '#/components/parameters/DeviceParentId'
+    - $ref: '#/components/parameters/RecordId'
+    delete:
+      operationId: deleteGewuDevice
+      description: 按 capability.gewu_devices:delete、真实父记录范围和版本软删设备。保留既有请求与空 data 响应。
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      - LocalActor: []
+      parameters:
+      - $ref: '#/components/parameters/RecordVersion'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptySuccess'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/DeletionConflict'
+  /api/v1/capability/agent-reviews/{id}:
+    parameters:
+    - $ref: '#/components/parameters/RecordId'
+    delete:
+      operationId: deleteAgentReviewDraft
+      description: 按 capability.agent_reviews:delete、Scope、版本和 DRAFT 状态软删；保留既有请求与空 data 响应。
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      - LocalActor: []
+      parameters:
+      - $ref: '#/components/parameters/RecordVersion'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptySuccess'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/DeletionConflict'
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: ndi_session
+    LocalActor:
+      type: apiKey
+      in: header
+      name: X-NDI-Actor-Id
+      description: 仅 local profile 的 LOCAL_ACTOR 模式。
+    CsrfHeader:
+      type: apiKey
+      in: header
+      name: X-XSRF-TOKEN
+      description: SESSION 写请求同时提交 XSRF-TOKEN Cookie 与从既有 GET /api/v1/auth/csrf 获得的令牌。
+  parameters:
+    RecordId:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}
+    DeviceParentId:
+      in: path
+      name: parent
+      required: true
+      schema: {type: string, format: uuid}
+    RecordVersion:
+      in: query
+      name: version
+      required: true
+      schema: {type: integer, format: int64, minimum: 0}
+    RoleCode:
+      name: roleCode
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[A-Z][A-Z0-9_]{0,63}$
+    Register:
+      name: register
+      in: path
+      required: true
+      schema:
+        type: string
+        enum:
+        - PROJECTS
+        - REVENUE
+        - PRODUCTION
+        - GEWU
+        - GEWU_DEVICE
+        - WANGWU
+        - AGENTS_LIVE
+        - AGENTS_DEVELOPMENT
+        - AGENT_REVIEWS
+  responses:
+    EmptySuccess:
+      description: 成功，data 为 null
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/SuccessEnvelope'
+            - properties:
+                data: {type: 'null'}
+    DeletionConflict:
+      description: 版本冲突、待审或记录处于不可删除状态。复用域错误码。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    InvalidConfig:
+      description: 400。结构错误沿用基座 COMMON_MALFORMED_REQUEST / COMMON_VALIDATION_FAILED。未知、重复或锁定区键为 ROLE_PERMISSION_INVALID_KEY。缺少同角色所属页面
+        view 的标准操作为 ROLE_PERMISSION_VIEW_REQUIRED。空数组有效。业务层逐字符串精确检查，未知枚举值不得被 JSON 解析器吞掉。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthenticated:
+      description: 401 AUTH_UNAUTHENTICATED。会话无效用既有身份错误。写请求可先触发 CSRF 校验。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: 403 ROLE_PERMISSION_FORBIDDEN，detail 固定为“当前角色没有该操作权限”。SESSION CSRF 失败沿用 AUTH_CSRF_INVALID 和现有令牌重试。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    UnknownRole:
+      description: 404 ROLE_PERMISSION_ROLE_NOT_FOUND。语法合法但目录中不存在的角色；合法目录角色从初始化起必须有配置记录。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    InvalidDeletion:
+      description: 400。重复 ID 或无效选择用 BATCH_DELETE_INVALID，结构校验沿用基座错误码。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    VersionConflict:
+      description: 409 ROLE_PERMISSION_VERSION_CONFLICT。无需区分保存和恢复竞争；客户端重新读取记录并保留当前草稿等待用户处理。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    GewuDeviceDetail:
+      type: object
+      required: [device, parentFields, canMaintain, canDelete]
+      properties:
+        device:
+          type: object
+          description: GewuDeviceMapper.Device 全部既有字段
+        parentFields:
+          type: object
+          additionalProperties: {type: string}
+        canMaintain: {type: boolean}
+        canDelete: {type: boolean}
+    Version:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9007199254740991
+    PermissionKey:
+      type: string
+      enum:
+      - approval.agent_review:approve
+      - approval.agent_review:initiate
+      - approval.project_city_change:approve
+      - approval.project_city_change:initiate
+      - approval.project_province_change:approve
+      - approval.project_province_change:initiate
+      - approval.project_stage:approve
+      - approval.project_stage:initiate
+      - approval.revenue_recognition:approve
+      - approval.revenue_recognition:initiate
+      - approvals:view
+      - capability.agent_reviews:create
+      - capability.agent_reviews:delete
+      - capability.agent_reviews:edit
+      - capability.agent_reviews:export
+      - capability.agent_reviews:import
+      - capability.agent_reviews:view
+      - capability.agents_development:create
+      - capability.agents_development:delete
+      - capability.agents_development:edit
+      - capability.agents_development:export
+      - capability.agents_development:import
+      - capability.agents_development:view
+      - capability.agents_live:create
+      - capability.agents_live:delete
+      - capability.agents_live:edit
+      - capability.agents_live:export
+      - capability.agents_live:import
+      - capability.agents_live:view
+      - capability.gewu:create
+      - capability.gewu:delete
+      - capability.gewu:edit
+      - capability.gewu:export
+      - capability.gewu:import
+      - capability.gewu:view
+      - capability.gewu_devices:delete
+      - capability.gewu_devices:edit
+      - capability.gewu_devices:export
+      - capability.gewu_devices:import
+      - capability.gewu_devices:view
+      - capability.wangwu:create
+      - capability.wangwu:delete
+      - capability.wangwu:edit
+      - capability.wangwu:export
+      - capability.wangwu:import
+      - capability.wangwu:view
+      - cockpit.gewu:view
+      - cockpit.projects:view
+      - cockpit.revenue:view
+      - cockpit.scheduling:view
+      - cockpit.wangwu:view
+      - notifications:view
+      - production:create
+      - production:delete
+      - production:edit
+      - production:export
+      - production:import
+      - production:view
+      - projects:create
+      - projects:delete
+      - projects:edit
+      - projects:export
+      - projects:import
+      - projects:view
+      - revenue:create
+      - revenue:delete
+      - revenue:direct_recognize
+      - revenue:edit
+      - revenue:export
+      - revenue:import
+      - revenue:view
+    PermissionSet:
+      type: array
+      items:
+        $ref: '#/components/schemas/PermissionKey'
+      uniqueItems: true
+    RoleDefinition:
+      type: object
+      required:
+      - code
+      - label
+      - scope
+      - description
+      - lockedAdmin
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        scope:
+          type: string
+          enum:
+          - NATIONAL
+          - PROVINCE
+          - CITY
+          - REVIEWER
+        description:
+          type: string
+        lockedAdmin:
+          type: boolean
+    RolePermissionRecord:
+      type: object
+      required:
+      - roleCode
+      - version
+      - permissions
+      - updatedAt
+      - updatedBy
+      properties:
+        roleCode:
+          type: string
+        version:
+          $ref: '#/components/schemas/Version'
+        permissions:
+          $ref: '#/components/schemas/PermissionSet'
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
+          description: 操作者显示名。迁移初始记录显示系统初始化。
+    RolePermissionCatalog:
+      type: object
+      required:
+      - roles
+      - records
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleDefinition'
+        records:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/RolePermissionRecord'
+          description: 以角色 code 为键，每个角色均有记录。
+    RolePermissionReplace:
+      type: object
+      required:
+      - version
+      - permissions
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+        permissions:
+          $ref: '#/components/schemas/PermissionSet'
+      additionalProperties: false
+    RolePermissionReset:
+      type: object
+      required:
+      - version
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+      additionalProperties: false
+    ProjectCurrentUser:
+      type: object
+      required:
+      - id
+      - displayName
+      - provinceId
+      - cityId
+      - roleCodes
+      - reviewerProvinceIds
+      - permissions
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        provinceId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        cityId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        roleCodes:
+          type: array
+          items:
+            type: string
+        reviewerProvinceIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        permissions:
+          $ref: '#/components/schemas/PermissionSet'
+    CurrentIdentity:
+      type: object
+      required:
+      - id
+      - displayName
+      - provinceId
+      - cityId
+      - roleCodes
+      - reviewerProvinceIds
+      - permissions
+      - loginName
+      - email
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        provinceId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        cityId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        roleCodes:
+          type: array
+          items:
+            type: string
+        reviewerProvinceIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        permissions:
+          $ref: '#/components/schemas/PermissionSet'
+        loginName:
+          type: string
+        email:
+          type:
+          - string
+          - 'null'
+    ProjectNotificationCounts:
+      type: object
+      required:
+      - count
+      - approvalUnreadCount
+      - inactivityPendingCount
+      - pendingApprovalCount
+      - inactivityUnreadCount
+      properties:
+        count:
+          type: integer
+          format: int64
+          minimum: 0
+        approvalUnreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+        inactivityPendingCount:
+          type: integer
+          format: int64
+          minimum: 0
+        pendingApprovalCount:
+          type: integer
+          format: int64
+          minimum: 0
+        inactivityUnreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+    ModuleNotificationCounts:
+      type: object
+      required:
+      - unread
+      - pending
+      properties:
+        unread:
+          type: integer
+          format: int64
+          minimum: 0
+        pending:
+          type: integer
+          format: int64
+          minimum: 0
+    SuccessEnvelope:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      - requestId
+      - timestamp
+      properties:
+        code:
+          const: OK
+        message:
+          const: 成功
+        data: {}
+        requestId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ProblemDetail:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - requestId
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: {type: string}
+              message: {type: string}
+    DeletionSelection:
+      type: object
+      required:
+      - id
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+      additionalProperties: false
+    DeletionBatch:
+      type: object
+      required:
+      - records
+      properties:
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeletionSelection'
+          minItems: 1
+          maxItems: 100
+      additionalProperties: false
+    DeletionFilteredBatch:
+      type: object
+      required:
+      - records
+      properties:
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeletionSelection'
+          minItems: 1
+      additionalProperties: false
+    DeletionCount:
+      type: integer
+      format: int64
+      minimum: 0
+    DeletionResult:
+      type: object
+      required:
+      - deleted
+      - skippedPending
+      properties:
+        deleted:
+          type: integer
+          format: int64
+          minimum: 0
+        skippedPending:
+          type: integer
+          format: int64
+          minimum: 0
+x-identity-snapshot:
+  - >-
+    两个 me 入口的 permissions 都返回当前认证模式的同一份有效键并集，去重排序；空集合为 []。
+    当前账号入口的权限字段由响应 DTO 增加，候选、账号目录与既有登录/改资料响应保持原形状。
+  - >-
+    SESSION 在 IdentitySessionService.login 的登录事务按有效角色并集生成快照，随 UserSessionEntity 持久化。
+    me 基于同一已认证会话读取该快照，刷新页面也保持，重新登录生成新快照。
+    升级前已存在且快照为空的会话首次请求 me 时原子初始化；同时初始化时所有调用返回落库的一份快照。
+    LOCAL_ACTOR 不持久化会话快照，每次切换清空旧快照及计数、取消旧请求，再通过 projects/me 实时读取新账号；丢弃旧世代的迟到响应。
+    移除 MOCK 回退，缺字段按加载错误处理，成功的空授权落至 /account。优先 /workbench，之后按冻结导航顺序查全部业务落地项，包含其他四个驾驶舱及审批、通知页面。
+  - >-
+    后端复用 SecurityConfig、ActorPrincipal、现有会话校验及 local 过滤器。基于实时身份、角色绑定、Grant 与 Scope 查库，
+    可在单请求内复用加载结果。业务鉴权禁止读取展示快照，保存/恢复不改会话快照和版本。已在线调用被撤权接口返回约定 403，保留当前页和会话。
+    管理入口包括 /api/v1/admin/** 及非该前缀的管理接口，永久检查 SYSTEM_ADMIN 身份，忽略可配集合。
+  - >-
+    ApiResponse、ApiResponseFactory、ProblemDetailFactory 保持原协议。授权校验失败通过业务 ErrorCode 统一 403。
+    使用原客户端 CSRF 失效重试，业务 403 不触发重试或退出。配置和计数响应禁止跨账号缓存。
+
+x-scope-composition:
+  - >-
+    账号级 UI 键是并集，服务端每个业务动作的可见范围由实际授予该动作的角色分别计算后并集。
+    标准动作需要该角色同模块 view，列表/详情只用授予 view 的角色。跨域或复合动作在同一资源上分别验证每道权限和对应范围。
+    数据域的全局读范围不可替代动作范围。例：全国只读角色与本地可写角色并存时，写只允许本地。
+  - >-
+    使用 AccountRole.scope 对每个授予角色求域约束。NATIONAL 全国；PROVINCE 账号省；
+    CITY 账号地市并校验归属省；REVIEWER 仅 identity_reviewer_province 的负责省。
+    缺失属地或无负责省时范围为空。既有仅以省为粒度的查询继续采用所属省口径，
+    计收保留 RevenueMapper 的来源省、映射组织、认定集成省和具体组织分流，写入不以读取投影反推范围。
+    保留省市空值的存量业务语义、归属不明的处理条件、记录状态、申请人与指派、任务归属及版本约束。
+    账号角色分配继续沿用 IdentityAdministrationService 的合法组合规则。
+  - >-
+    先在 SQL 中叠加授权与数据条件再分页、计数或聚合。沿用 PageResponse/items,page,size,totalElements,totalPages 和零基页码。
+    详情、子资源、签名下载及批量每条均用资源真实组织位置。修改归属同时检查旧值和新值。
+    导入确认每行重新验证，后台导出执行和下载均重新验证请求人、权限及数据范围。
+    操作标识和权限映射应集中在领域入口共用，表格布尔值由同一规则计算，避免绕过控制器的调用失守。
+
+x-authorization-mapping:
+  projects:
+    anchor: ProjectController、ProjectContextController、ProjectAccessService、IdentityPermissionService、ProjectScopeCriteria、ProjectScopeSql
+    view: GET 列表/详情/reference-data，ProjectHistoryController 和 ProjectProgressController 的进展/里程碑 GET，ProjectDocumentController 的列表及下载签发。
+    create: POST 项目、查重、创建所需省分负责人候选；ProjectDraftController 列表/保存/修改/清理属于创建流程，保留草稿归属校验。
+    edit: PUT profile、人员配置及 accounts 候选、进展提交、资料上传/完成/移除。接口人的项目协作范围与正式项目档案修改属于不同业务资格。
+    import: ProjectImportController 和 ProjectImportTaskController 的模板、上传、预检、校正、历史、失败文件、恢复、确认、任务取消全部入口。
+    export: ProjectExportController 字段、提交、状态及下载；ProjectExportService.verifyScope 与 worker 继续校验授予导出动作的范围。
+    delete: ProjectRecordDeletionService 在锁内拦截待审；存量筛选批删待审跳过，新增选中批删以冲突回滚。
+  revenue:
+    anchor: RevenueController、RevenueSourceController、RevenueService、RevenueAccessService、RevenueSourceService、RevenueMapper
+    view: 台账 GET 列表/详情/字典、记录内 requests/history，source/permissions 记录范围内返回服务端可编辑布尔值与合资格候选。
+    create: POST entries；creation-approvers 按新建/导入来源及对应审批发起校验。
+    edit: PUT source；对认可结果有影响且走审批的修改再校验 approval.revenue_recognition:initiate，审批分支按 SOURCE_CHANGE 区分。
+    direct_recognize: 新建、导入的直接认定分支及仅能直接认定的网络化导入。不得经其他写入分支绕过直接认定或审批规则。
+    import: RevenueImportController 及继承 ImportControllerBase 的所有模板、暂存、预检/改行/确认和失败文件。
+    export: GET export.csv，scope 与台账查询相同但来自 export 授权角色。
+    delete: RevenueRecordDeletion、RevenueService.deleteUnlessPending 与 RevenueMapper.lockPendingRecognition 覆盖认定及来源修改申请。
+  production:
+    anchor: ProductionPlanController、ProductionAccessService、ProductionImportService
+    view: GET 台账列表/详情/reference-data，dashboard 见驾驶舱组。
+    write: POST 计划为 create，PUT 为 edit，DELETE 及批删为 delete，所有 ImportControllerBase 路由为 import，export.csv 为 export。
+  capability.gewu:
+    anchor: GewuDeploymentController、GewuDeploymentService、GewuImportService、GewuArchiveService
+    view: 台账 GET 列表/详情/字典和归档列表、下载签发，保留归档文件归属规则。
+    write: POST 台账 create，PUT edit，DELETE 台账 delete，继承导入入口 import，xlsx/csv 为 export。归档上传、完成、附件移除归 edit，保持文件所有者/管理员限制。
+  capability.gewu_devices:
+    anchor: GewuDeviceLedgerController、GewuDeviceController、GewuDeviceService、GewuDeviceLedgerService、GewuDeviceMapper
+    view: 设备台账 GET 列表/详情/字典，父项目内 devices GET 和附件读取。
+    write: 父项目下新增设备、PUT、上传/完成/移除设备附件归 edit；设备记录 DELETE 与批删归 delete；设备台账 xlsx/csv 为 export，全部设备预检/确认及文件获取为 import。
+    invariants: 按设备父记录定位组织并锁定，保留父项目有效性、附件归属、版本检查。设备列表、详情、导出、附件及父清单下汇总都排除软删记录；删除按钮单列读取 delete，禁止沿用 canMaintain 作为删除授权。
+  capability.intelligence:
+    anchor: IntelligenceController、IntelligenceService、IntelligenceImport、LiveAgentController、MonthlyTokenImportController
+    keys: WANGWU 对应 capability.wangwu，AGENTS_LIVE 对应 capability.agents_live，AGENTS_DEVELOPMENT 对应 capability.agents_development。
+    routing: 台账 GET/详情/字典为 view，POST create，PUT edit，台账批删 delete，ImportControllerBase 为 import，导出为 export。已上线 Token 历史/截图读取用 view，写与上传/完成用 edit；token-import 全链路用 import。
+  capability.agent_reviews:
+    anchor: AgentReviewController、AgentReviewService、AgentReviewAccess、AgentReviewImport
+    routing: GET 列表/详情/字典和材料下载为 view，POST 申请记录 create，PUT 与附件维护 edit，DRAFT 删除及新增批删 delete，导入所有入口 import，export.csv 为 export；submit/review/return 见审批组。
+    invariants: 评审草稿仅允许删除 DRAFT。锁住记录并检查版本与范围；PENDING_REVIEW 和其他不可删除状态冲突。保留仅完成状态对省分角色可见的既有读取条件。
+  cockpit:
+    projects: ProjectWorkbenchController、ProjectDashboardController、ProjectAttributionController 的全部 /projects/workbench/** 及地图边界用 cockpit.projects:view。
+    revenue: RevenueController 的 annual-overview 和 dashboard 用 cockpit.revenue:view。
+    production: SchedulingOverviewController.schedulingOverview 与 ProductionPlanController.dashboard 用 cockpit.scheduling:view。
+    gewu: GewuDeploymentController.dashboard 和 getGewuCockpitAccess 用 cockpit.gewu:view。deploy/gewu/render.sh 的 auth_request 负责直接访问，保留代理既有隔离规则。
+    wangwu: WangwuCockpitController 与 IntelligenceController.dashboard 用 cockpit.wangwu:view；服务间聚合复用各域 Scope，不附加台账菜单权。驾驶舱公共字典走同一驾驶舱授权入口或区分调用契约，避免以驾驶舱权暴露台账详情。
+  register-deletions:
+    anchor: RecordDeletionController、ProjectRecordDeletionService、RevenueRecordDeletion、ProductionRecordDeletion、GewuDeploymentService、IntelligenceService、GewuDeviceService、AgentReviewService
+    routing: >-
+      /api/v1/admin/record-deletions/** 保留 SYSTEM_ADMIN 作为旧客户端兼容入口且检查对应 delete。
+      新 UI 使用 deleteRegisterRecords / deleteFilteredRegisterRecords，register 对应同名业务键。
+      GEWU 映射 capability.gewu，GEWU_DEVICE 映射 capability.gewu_devices，三种智能体/万悟台账见 capability.intelligence，AGENT_REVIEWS 映射 capability.agent_reviews。
+      复用域服务，删除动作校验在域服务内。作用组织与版本先于待审跳过判定，避免泄露越权记录的待审状态。PROJECTS 旧选中批删保持旧限制，新入口支持单条/选中批删。
+      项目、计收筛选批删保留记录锁与 skippedPending，评审待审同样不删除。禁止委派系统管理路径给非管理员。
+  shared:
+    list-columns: GET /api/v1/list-columns/{list} 由 ListColumnCatalog 类型映射各台账 view，仅返回列配置；变更入口保持 SYSTEM_ADMIN。
+    admin: >-
+      /api/v1/admin/**、RevenueOrganizationController、ProjectInactivityController 中 /projects/admin/**、历史快照导入、
+      接口人范围与交接、备份、账号、列配置写入均继续仅 SYSTEM_ADMIN。
+    exceptions: 身份、个人设置、认证、local 专属身份入口和运维探针沿用 SecurityConfig；不得以缺少任一业务键拒绝加载 me。
+    file-access: 文件上传签发、完成、读签发与附件移除按宿主能力，保留临时预签名有效期；撤权立即阻止新签发与完成调用。
+
+x-approval-mapping:
+  rules:
+    project_stage:
+      initiate: ProjectStageController.submit 与 ProjectStageService；实际项目地市/省分、申请级别、项目阶段和同版本校验继续生效。
+      approve: ProjectApprovalService.decide 按请求类型识别 STAGE_ADVANCEMENT；ProjectContextService.stageApprovers 和 IdentityPermissionService 的候选与提交校验共用同规则。
+    project_city_change:
+      initiate: ProjectApprovalController 的 POST /{projectId}/major-changes，按实际项目和服务判定的 CITY 发起级别。
+      approve: ProjectApprovalService.decide 与 ProjectContextService.majorChangeApprovers 按请求 initiatorLevel=CITY，候选在项目同省内，禁止本人。
+    project_province_change:
+      initiate: ProjectApprovalService.submitMajorChange，按实际项目和服务判定的 PROVINCE 发起级别。
+      approve: ProjectApprovalService.decide 与 ProjectContextService.majorChangeApprovers 按请求 initiatorLevel=PROVINCE；按项目省匹配授予角色管辖范围。
+    revenue_recognition:
+      initiate: RevenueService.recognize、creationApprovers、approvers、createWithRecognition 及 RevenueSourceService.permissions/update 的申请分支。
+      approve: RevenueService.decide 和 RevenueSourceService.approve，沿用已指派人、版本、意图类型和驳回意见规则。申请人在其范围内撤回按 initiate 和本人身份校验。
+    agent_review:
+      initiate: AgentReviewService.submit 按申请省或本人无归属草稿、现有状态及版本；提交时 AgentReviewAccess.reviewers 按 approve 和范围筛候选通知，排除本人。
+      approve: AgentReviewService.finish/returnToApplicant、detail.canReview 及列表待评审使用同一 approve + Scope + 状态 + 非本人规则，保留当前多人候选、锁内单次终结。
+  common:
+    - >-
+      将规则名用于对应 approval.<rule>:initiate/approve。候选查询先校验发起权限和请求范围；
+      仅接受实时启用、有 approve 且覆盖目标范围的候选，以同一判定在发起锁内和处理时复核。表单入口和布尔字段跟随同一域规则。
+      发起与处理保留原数据可见性，独立审批键不以标准 CRUD 动作替代。通过审批待办入口读待办和审批详情仍需 approvals:view。
+    - >-
+      ProjectApprovalInboxService.findPending/findSubmitted/findRecords/counts 和 ProjectApprovalSpecifications 在分页前按规则、指派/本人及范围过滤。
+      RevenueService.requestPage/pending 与 AgentReviewService 待评审分支同样过滤。已处理和本人历史仍限本人或既有记录读取条件，待处理条目只计当前可处理。
+    - >-
+      ProjectReviewerHandoverService.changed/unassigned 依据请求真实类型分辨阶段与省分重大变更，按目标省和动态 approve 选可交接账号。
+      接口人范围发生变化或权限配置影响已指派审批资格时，用既有待交接链路处理项目两类接口人单据，
+      批量锁顺序沿用项目→审批单。无合资格继任人留在管理员待交接清单，不分给本人、不计入旧审批人待办。
+      地市重大变更维持同省指派语义，计收维持指定人，智能体评审维持候选人群，三者无接口人范围自动改派。
+      撤权本身不删除待审记录，保留管理员可追溯和待审删除保护。
+
+x-count-projections:
+  - >-
+    审批与通知独立。/approvals inbox/submitted/records 以及计收全局 requests/pending 与智能体待评审队列受 approvals:view。
+    ProjectApprovalNotificationService、ProjectInactivityService 的通知列表与已读/转发、RevenueService.notices/read、
+    AgentReviewService.notices/readNotice 受 notifications:view；继续限制接收人、现有业务可见性与范围。
+    通知可见性不受 approvals:view 影响。进入已失权详情继续按详情规则返回 403。
+  - >-
+    三个计数 API 对所有认证账号保持 200 的既有字段形状。先按当前权限和范围选数量，关闭维度直接返回零且不执行该维度查询。
+    approvals:view 关闭时项目 pendingApprovalCount 和两个 pending 均为零；notifications:view 关闭时项目 count、
+    approvalUnreadCount、inactivityUnreadCount、inactivityPendingCount 与两个 unread 均为零。
+    同时约束驾驶舱中投影的待办、逾期和消息计数。内部失败向上返回错误。
+  - >-
+    项目 count 已含 approvalUnreadCount 与 inactivityUnreadCount；inactivityPendingCount 为督办且不算审批待办。
+    待审批角标取项目 pendingApprovalCount、计收 pending、智能体 pending 各一次；未读角标取项目 count、计收 unread、智能体 unread 各一次。
+    先按快照显示有权维度，后端实时裁剪。用 useNotificationCounts 的同一聚合快照，勿叠加细分计数；
+    两维均关闭时停止角标请求并隐藏，错误显示 !，不得以零替代失败。

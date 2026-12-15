@@ -29,7 +29,7 @@
 - **新增/变更出参字段与枚举**：
   - `GET /api/v1/auth/me` 与 `GET /api/v1/projects/me`：新增 `permissions: string[]`（多角色账号按所有 `roleCodes` 权限并集计算）。
   - `GET /api/v1/admin/role-permissions`：返回 `roles[]`（`code`, `label`, `scope`, `description`, `lockedAdmin`）与 `records`（`roleCode`, `version`, `permissions[]`, `updatedAt`, `updatedBy`）。
-  - 权限键枚举覆盖：5 个驾驶舱 `cockpit.*:view`；项目管理/计收管理/排产管理/能力指标 6 子页标准动作 `:view|:create|:edit|:delete|:import|:export` 与计收 `revenue:direct_recognize`；消息 `approvals:view`、`notifications:view`；5 组审批 `approval.<rule>:initiate|:approve`。
+  - 权限键枚举覆盖：5 个驾驶舱 `cockpit.*:view`；项目管理/计收管理/排产管理/能力指标 6 子页标准动作 `:view|:create|:edit|:delete|:import|:export` 与计收 `revenue:direct_recognize`；格物设备明细补 `capability.gewu_devices:delete`，沿用矩阵删除列；消息 `approvals:view`、`notifications:view`；5 组审批 `approval.<rule>:initiate|:approve`。
   - 实时拦截错误体：所有业务读/写/导入/导出/删除/审批接口每次请求实时查库校验权限，无权返回 HTTP `403`（RFC 7807 `ProblemDetail`），`detail` 为“当前角色没有该操作权限”。
 - **新增按钮与交互动作**：
   - 「保存配置」：`PUT /api/v1/admin/role-permissions/{roleCode}`，请求体 `{ version, permissions: string[] }`，乐观锁防覆盖；禁止非管理员访问，禁止取消 `SYSTEM_ADMIN` 系统管理锁定权限；返回最新记录并写 `system_audit_event`。
