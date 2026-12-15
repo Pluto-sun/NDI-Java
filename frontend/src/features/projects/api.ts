@@ -99,11 +99,21 @@ export const projectsApi = {
     request<ReferenceData>('/admin/reference-data', { signal }),
   provinceLeaders: (provinceId: string) =>
     request<ProjectUser[]>(`/province-leaders?provinceId=${encodeURIComponent(provinceId)}`),
-  stageApprovers: (provinceId: string) =>
-    request<ProjectUser[]>(`/stage-approvers?provinceId=${encodeURIComponent(provinceId)}`),
-  majorChangeApprovers: (provinceId: string, initiatorLevel: InitiatorLevel) =>
+  stageApprovers: (provinceId: string, cityId: string | null) =>
     request<ProjectUser[]>(
-      `/major-change-approvers?provinceId=${encodeURIComponent(provinceId)}&initiatorLevel=${initiatorLevel}`,
+      `/stage-approvers?${new URLSearchParams({ provinceId, ...(cityId ? { cityId } : {}) })}`,
+    ),
+  majorChangeApprovers: (
+    provinceId: string,
+    initiatorLevel: InitiatorLevel,
+    cityId: string | null,
+  ) =>
+    request<ProjectUser[]>(
+      `/major-change-approvers?${new URLSearchParams({
+        provinceId,
+        initiatorLevel,
+        ...(cityId ? { cityId } : {}),
+      })}`,
     ),
   list: ({ page, ...filter }: ProjectQuery, size = 20) => {
     const query = new URLSearchParams({ page: String(page), size: String(size) });

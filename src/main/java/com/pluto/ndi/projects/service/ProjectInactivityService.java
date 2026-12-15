@@ -183,9 +183,8 @@ public class ProjectInactivityService {
 
     @Transactional(readOnly = true)
     public Page<ProjectInactivitySummary> findMine(UUID actorId, boolean history, Pageable page) {
-        var actor = identities.findProjectActor(actorId).filter(ProjectActor::enabled)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        var scope = identities.findReadableProjectScope(actor);
+        requireNotifications(actorId);
+        var scope = identities.findPermissionScope(actorId, "notifications:view");
         if (scope.isEmpty()) return Page.empty(page);
         var cases = mapper.findMine(actorId, scope.get(), history, page);
         var unread = mapper.unreadCases(actorId, cases.stream().map(ProjectInactivityCase::id).toList());
@@ -218,25 +217,22 @@ public class ProjectInactivityService {
 
     @Transactional(readOnly = true)
     public long pendingCount(UUID actorId) {
-        var actor = identities.findProjectActor(actorId).filter(ProjectActor::enabled)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        return identities.findReadableProjectScope(actor).map(scope -> mapper.pendingCount(actorId, scope)).orElse(0L);
+        return identities.findPermissionScope(actorId, "notifications:view").map(scope -> mapper.pendingCount(actorId, scope)).orElse(0L);
     }
 
     @Transactional(readOnly = true)
     public long unreadCount(UUID actorId) {
-        var actor = identities.findProjectActor(actorId).filter(ProjectActor::enabled)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        return identities.findReadableProjectScope(actor).map(scope -> mapper.unreadCount(actorId, scope)).orElse(0L);
+        return identities.findPermissionScope(actorId, "notifications:view").map(scope -> mapper.unreadCount(actorId, scope)).orElse(0L);
     }
 
     /** 与转发共用项目锁；重复阅读幂等，重新转发后允许再次成为未读。 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void markRead(UUID actorId, UUID caseId) {
+        requireNotifications(actorId);
         var item = findCase(caseId);
-        projects.findLockedById(item.projectId())
+        var project = projects.findLockedById(item.projectId())
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
-        access.requireReadable(actorId, item.projectId());
+        requireNotificationScope(actorId, project);
         if (!mapper.hasNotice(caseId, actorId)) {
             throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
         }
@@ -251,18 +247,22 @@ public class ProjectInactivityService {
 
     @Transactional(readOnly = true)
     public List<ProjectUser> recipients(UUID actorId, UUID caseId) {
+        requireNotifications(actorId);
         var item = findCase(caseId);
-        var project = access.requireReadable(actorId, item.projectId());
+        var project = projects.findById(item.projectId())
+                .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
+        requireNotificationScope(actorId, project);
         requireActionable(item, project, mapper.hasPendingNotice(item.id(), actorId));
         return route(actorId, project).recipients().stream().filter(user -> !user.id().equals(actorId)).toList();
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void forward(UUID actorId, UUID caseId, UUID recipientId, String note) {
+        requireNotifications(actorId);
         var reference = findCase(caseId);
         var project = projects.findLockedById(reference.projectId())
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
-        access.requireReadable(actorId, project.id());
+        requireNotificationScope(actorId, project);
         var item = mapper.findLocked(caseId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.INACTIVITY_NOT_FOUND));
         requireActionable(item, project, mapper.lockPendingNotice(caseId, actorId));
@@ -285,6 +285,17 @@ public class ProjectInactivityService {
                 route.route(), note.trim(), now);
         mapper.notice(caseId, recipientId, "PROVINCE_TO_CITY".equals(route.route()) ? "CITY" : route.route(), now, true);
         mapper.audit(project.id(), caseId, actorId, "INACTIVITY_FORWARD", note.trim(), now);
+    }
+
+    private void requireNotifications(UUID actor) {
+        if (!identities.hasPermission(actor, "notifications:view"))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    }
+
+    private void requireNotificationScope(UUID actor, ProjectEntity project) {
+        if (identities.findPermissionScope(actor, "notifications:view")
+                .filter(scope -> scope.contains(project.provinceId(), project.cityId())).isEmpty())
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     }
 
     private ProjectInactivityCase findCase(UUID caseId) {

@@ -55,9 +55,7 @@ public class AgentReviewService {
   }
 
   private boolean reviewable(UUID actor, Entry e) {
-    return access.role(actor, "DS_INTELLIGENCE")
-        && e.status().equals("PENDING_REVIEW")
-        && !actor.equals(e.submittedBy());
+    return access.canApprove(actor, e);
   }
 
   private Entry find(UUID actor, UUID id, boolean lock) {
@@ -71,7 +69,11 @@ public class AgentReviewService {
   }
 
   public View detail(UUID actor, UUID id) {
-    var e = find(actor, id, false);
+    return view(actor, find(actor, id, false));
+  }
+
+  private View view(UUID actor, Entry e) {
+    var id = e.id();
     var files = documents.listAvailable(SCOPE, id);
     return new View(
         e,
@@ -125,7 +127,14 @@ public class AgentReviewService {
     if (page < 0 || page > 100000 || size < 1 || size > 100 || search.length() > 500)
       throw invalid("查询参数无效");
     var args = new ArrayList<Object>();
-    String where = " WHERE " + access.predicate(actor, args, action);
+    access.require(actor, action);
+    String where;
+    if (view.equals("PENDING_REVIEW")) {
+      if (!access.messagePermission(actor, "approvals"))
+        throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+      where = " WHERE " + access.pendingPredicate(actor, args);
+      if ("export".equals(action)) where += " AND (" + access.predicate(actor, args, action) + ")";
+    } else where = " WHERE " + access.predicate(actor, args, action);
     where +=
         switch (view) {
           case "REVIEWED" -> " AND status='REVIEWED'";
@@ -381,7 +390,7 @@ public class AgentReviewService {
 
   public View submit(UUID actor, UUID id, long version) {
     var e = versioned(actor, id, version);
-    if (!editable(actor, e)) throw forbidden();
+    if (!access.canInitiate(actor, e)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     validateApplication(actor, new Input(e.provinceId(), e.fields()), true, false);
     store
         .jdbc()
@@ -393,14 +402,16 @@ public class AgentReviewService {
             java.sql.Timestamp.from(clock.instant()),
             id.toString());
     event(actor, id, "SUBMITTED", e.fields());
-    for (var user : access.reviewers())
-      if (!user.id().equals(actor)) store.notice(id, user.id(), "SUBMITTED", clock.instant());
+    for (var user : access.reviewers(e, actor))
+      store.notice(id, user.id(), "SUBMITTED", clock.instant());
     return detail(actor, id);
   }
 
   public View finish(UUID actor, UUID id, long version, Conclusion body) {
-    var e = versioned(actor, id, version);
-    if (!reviewable(actor, e)) throw forbidden();
+    access.require(actor);
+    var e = store.find(id, true).orElseThrow(() -> missing());
+    if (e.version() != version) throw conflict();
+    if (!reviewable(actor, e)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     var result = validateResult(body, e.fields());
     store
         .jdbc()
@@ -418,12 +429,14 @@ public class AgentReviewService {
             id.toString());
     event(actor, id, "REVIEWED", result);
     store.notice(id, e.submittedBy(), "REVIEWED", clock.instant());
-    return detail(actor, id);
+    return view(actor, store.find(id, false).orElseThrow(() -> missing()));
   }
 
   public View returnToApplicant(UUID actor, UUID id, long version, String reason) {
-    var e = versioned(actor, id, version);
-    if (!reviewable(actor, e)) throw forbidden();
+    access.require(actor);
+    var e = store.find(id, true).orElseThrow(() -> missing());
+    if (e.version() != version) throw conflict();
+    if (!reviewable(actor, e)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     if (reason == null || reason.isBlank() || reason.strip().length() > 2000)
       throw invalid("退回意见必填，最多 2000 字");
     store
@@ -435,7 +448,7 @@ public class AgentReviewService {
             id.toString());
     event(actor, id, "RETURNED", Map.of("reason", reason.strip()));
     store.notice(id, e.submittedBy(), "RETURNED", clock.instant());
-    return detail(actor, id);
+    return view(actor, store.find(id, false).orElseThrow(() -> missing()));
   }
 
   public record ImportValue(
@@ -541,8 +554,11 @@ public class AgentReviewService {
   }
 
   public List<Map<String, Object>> notices(UUID actor) {
+    if (!access.messagePermission(actor, "notifications"))
+      throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    if (!access.hasAccess(actor)) return List.of();
     var args = new ArrayList<Object>();
-    String scope = access.predicate(actor, args);
+    String scope = access.predicate(actor, args) + " AND " + access.provincePredicate(actor, "notifications:view", args);
     args.add(0, actor.toString());
     return store
         .jdbc()
@@ -557,48 +573,39 @@ public class AgentReviewService {
   }
 
   public Map<String, Long> counts(UUID actor) {
-    if (!access.hasAccess(actor)) return Map.of("unread", 0L, "pending", 0L);
-    var args = new ArrayList<Object>();
-    String scope = access.predicate(actor, args);
-    var noticeArgs = new ArrayList<Object>();
-    noticeArgs.add(actor.toString());
-    noticeArgs.addAll(args);
-    long unread =
-        store
-            .jdbc()
-            .queryForObject(
-                "SELECT COUNT(*) FROM capability_review_notice n WHERE"
-                    + " n.recipient_id=UUID_TO_BIN(?) AND n.read_at IS NULL AND n.review_id IN"
-                    + " (SELECT id FROM capability_agent_review WHERE "
-                    + scope
-                    + ")",
-                Long.class,
-                noticeArgs.toArray());
-    long pending =
-        access.role(actor, "DS_INTELLIGENCE")
-            ? store
-                .jdbc()
-                .queryForObject(
-                    "SELECT COUNT(*) FROM capability_agent_review WHERE deleted_at IS NULL AND"
-                        + " status='PENDING_REVIEW' AND submitted_by<>UUID_TO_BIN(?)",
-                    Long.class,
-                    actor.toString())
-            : 0;
+    long unread = 0;
+    long pending = 0;
+    if (access.messagePermission(actor, "notifications") && access.hasAccess(actor)) {
+      var args = new ArrayList<Object>();
+      args.add(actor.toString());
+      String scope = access.predicate(actor, args) + " AND " + access.provincePredicate(actor, "notifications:view", args);
+      unread = store.jdbc().queryForObject(
+          "SELECT COUNT(*) FROM capability_review_notice n WHERE n.recipient_id=UUID_TO_BIN(?)"
+              + " AND n.read_at IS NULL AND n.review_id IN (SELECT id FROM capability_agent_review WHERE " + scope + ")",
+          Long.class, args.toArray());
+    }
+    if (access.messagePermission(actor, "approvals")) {
+      var args = new ArrayList<Object>();
+      String scope = access.pendingPredicate(actor, args);
+      pending = store.jdbc().queryForObject("SELECT COUNT(*) FROM capability_agent_review WHERE " + scope,
+          Long.class, args.toArray());
+    }
     return Map.of("unread", unread, "pending", pending);
   }
 
   public void readNotice(UUID actor, UUID notice) {
-    var ids =
-        store
-            .jdbc()
-            .query(
-                "SELECT BIN_TO_UUID(review_id) FROM capability_review_notice WHERE"
-                    + " id=UUID_TO_BIN(?) AND recipient_id=UUID_TO_BIN(?)",
-                (rs, n) -> UUID.fromString(rs.getString(1)),
-                notice.toString(),
-                actor.toString());
+    if (!access.messagePermission(actor, "notifications"))
+      throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    if (!access.hasAccess(actor)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    var args = new ArrayList<Object>();
+    args.add(notice.toString());
+    args.add(actor.toString());
+    String scope = access.predicate(actor, args) + " AND " + access.provincePredicate(actor, "notifications:view", args);
+    var ids = store.jdbc().query(
+        "SELECT n.id FROM capability_review_notice n WHERE n.id=UUID_TO_BIN(?) AND n.recipient_id=UUID_TO_BIN(?)"
+            + " AND n.review_id IN (SELECT id FROM capability_agent_review WHERE " + scope + ")",
+        (rs, row) -> rs.getBytes(1), args.toArray());
     if (ids.isEmpty()) throw missing();
-    find(actor, ids.getFirst(), false);
     store
         .jdbc()
         .update(

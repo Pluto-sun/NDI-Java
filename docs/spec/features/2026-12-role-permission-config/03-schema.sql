@@ -1,7 +1,7 @@
 -- 角色权限配置 | MySQL 8.4 增量迁移契约。
--- 迁移位于 src/main/resources/db/migration/，当前最高 V79。
--- 拟用 V80__create_identity_role_permissions.sql，开发前重查最高版本，
--- 采用下一个未占用整数。已合入版本只追加新迁移。DDL、identity、permission 均属高危。
+-- 升级基线为 V79。实际迁移位于 src/main/resources/db/migration/。
+-- V80 初始化角色权限，V81 持久化登录快照，V82 将格物设备改为软删除，V83 保留项目导出叠加地市范围。
+-- 已合入版本只追加新迁移。DDL、identity、permission 均属高危。
 -- 在开放 API 前完成 DDL 和默认数据初始化。生产升级测试从上一版本真实存量结构迁移。
 -- AccountRole 是角色目录，role_code 采用开放字符串，更新角色目录时同步追加基线和配置头。
 -- 用户绑定仍由 identity_user_role 管理。权限配置无角色创建、删除入口。
@@ -58,7 +58,7 @@ ALTER TABLE project_export_task
     ADD COLUMN scope_additional_city_province BINARY(16) NULL,
     ADD COLUMN scope_additional_city BINARY(16) NULL;
 
--- 两项升级例外经负责人确认：评审草稿和设备明细非管理员的默认删除权收回。
+-- 升级收回三处非管理员默认删除权：排产计划单删、评审草稿删除、设备明细删除。
 -- 设备没有复合业务唯一键，保留 id 主键，存量 NULL 表示有效；按父项和有效状态访问。
 ALTER TABLE capability_gewu_device
     ADD COLUMN deleted_at DATETIME(6) NULL,

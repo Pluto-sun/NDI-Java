@@ -58,8 +58,8 @@ public class ProjectApprovalNotificationService {
 
     @Transactional(readOnly = true)
     public Page<ApprovalNotificationSummary> findMine(UUID actorId, Pageable pageable, boolean unreadOnly) {
-        var actor = requireEnabled(actorId);
-        var scope = identityDirectory.findReadableProjectScope(actor);
+        requireNotifications(actorId);
+        var scope = identityDirectory.findPermissionScope(actorId, "notifications:view");
         var specification = visibleTo(actorId, scope);
         if (unreadOnly) specification = specification.and((notice, query, builder) -> builder.isNull(notice.get("readAt")));
         return repository.findAll(specification, org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(),
@@ -69,8 +69,8 @@ public class ProjectApprovalNotificationService {
 
     @Transactional(readOnly = true)
     public long unreadCount(UUID actorId) {
-        var actor = requireEnabled(actorId);
-        return repository.count(visibleTo(actorId, identityDirectory.findReadableProjectScope(actor))
+        if (!identityDirectory.hasPermission(actorId, "notifications:view")) return 0L;
+        return repository.count(visibleTo(actorId, identityDirectory.findPermissionScope(actorId, "notifications:view"))
                 .and((notice, query, builder) -> builder.isNull(notice.get("readAt"))));
     }
 
@@ -88,10 +88,10 @@ public class ProjectApprovalNotificationService {
 
     @Transactional
     public ApprovalNotificationSummary markRead(UUID actorId, UUID notificationId) {
-        var actor = requireEnabled(actorId);
+        requireNotifications(actorId);
         var notification = repository.findByIdAndRecipientId(notificationId, actorId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOTIFICATION_NOT_FOUND));
-        if (!repository.exists(visibleTo(actorId, identityDirectory.findReadableProjectScope(actor))
+        if (!repository.exists(visibleTo(actorId, identityDirectory.findPermissionScope(actorId, "notifications:view"))
                 .and((notice, query, builder) -> builder.equal(notice.get("id"), notificationId)))) {
             throw new BusinessException(ProjectErrorCode.NOTIFICATION_NOT_FOUND);
         }
@@ -103,8 +103,8 @@ public class ProjectApprovalNotificationService {
         repository.save(ProjectApprovalNotificationEntity.create(requestId, recipientId, kind, at));
     }
 
-    private ProjectActor requireEnabled(UUID actorId) {
-        return identityDirectory.findProjectActor(actorId).filter(ProjectActor::enabled)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+    private void requireNotifications(UUID actorId) {
+        if (!identityDirectory.hasPermission(actorId, "notifications:view"))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     }
 }

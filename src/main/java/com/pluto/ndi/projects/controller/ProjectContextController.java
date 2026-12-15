@@ -69,14 +69,15 @@ public class ProjectContextController {
 
     @GetMapping("/stage-approvers")
     public ApiResponse<List<ProjectUser>> stageApprovers(Authentication authentication,
-            @RequestParam UUID provinceId) {
-        return responses.success(service.stageApprovers(actorId(authentication), provinceId));
+            @RequestParam UUID provinceId, @RequestParam(required = false) UUID cityId) {
+        return responses.success(service.stageApprovers(actorId(authentication), provinceId, cityId));
     }
 
     @GetMapping("/major-change-approvers")
     public ApiResponse<List<ProjectUser>> majorChangeApprovers(Authentication authentication,
-            @RequestParam UUID provinceId, @RequestParam ProjectInitiatorLevel initiatorLevel) {
-        return responses.success(service.majorChangeApprovers(actorId(authentication), provinceId, initiatorLevel));
+            @RequestParam UUID provinceId, @RequestParam ProjectInitiatorLevel initiatorLevel,
+            @RequestParam(required = false) UUID cityId) {
+        return responses.success(service.majorChangeApprovers(actorId(authentication), provinceId, cityId, initiatorLevel));
     }
 
     private UUID actorId(Authentication authentication) {

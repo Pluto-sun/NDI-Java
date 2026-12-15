@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.List;
 
+import com.pluto.ndi.identity.service.ProjectInitiatorLevel;
 import com.pluto.ndi.projects.domain.ApprovalStatus;
 import com.pluto.ndi.projects.domain.MajorChangeType;
 import com.pluto.ndi.projects.domain.entity.ProjectApprovalRequestEntity;
@@ -17,6 +18,7 @@ public record ApprovalSummary(
         MajorChangeType changeType,
         ApprovalStatus status,
         UUID initiatorId,
+        ProjectInitiatorLevel initiatorLevel,
         UUID approverId,
         long baseVersion,
         String fromStageCode,
@@ -49,7 +51,7 @@ public record ApprovalSummary(
     public static ApprovalSummary from(ProjectApprovalRequestEntity request, boolean canReview) {
         return new ApprovalSummary(
                 request.id(), request.projectId(), request.requestType(), request.changeType(), request.status(),
-                request.initiatorId(), request.approverId(), request.baseVersion(),
+                request.initiatorId(), request.initiatorLevel(), request.approverId(), request.baseVersion(),
                 request.fromStageCode(), request.originalProjectName(), request.originalTotalAmount(),
                 request.originalContractNo(), request.originalSignedAmount(),
                 request.targetStageCode(), request.proposedProjectName(),

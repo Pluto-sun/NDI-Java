@@ -144,7 +144,8 @@ public class RevenueController {
     }
 
     @GetMapping("/counts")
-    public ApiResponse<RevenueMapper.Counts> counts(Authentication auth) {
+    public ApiResponse<RevenueMapper.Counts> counts(Authentication auth, jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
         return responses.success(service.counts(actor(auth)));
     }
 

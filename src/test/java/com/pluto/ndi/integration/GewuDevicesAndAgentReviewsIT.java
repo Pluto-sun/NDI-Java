@@ -566,6 +566,32 @@ class GewuDevicesAndAgentReviewsIT {
         .isInstanceOf(BusinessException.class);
   }
 
+  @Autowired com.pluto.ndi.identity.service.RolePermissionConfigurationService rolePermissions;
+
+  @Test
+  void configuredReviewRevocationRemovesPendingWorkAndDeniesAStaleDecision() {
+    var draft = reviews.save(inter, null, null, application(UUID.randomUUID().toString()));
+    var pending = reviews.submit(inter, draft.entry().id(), draft.entry().version());
+    var role = rolePermissions.get(admin, "DS_INTELLIGENCE");
+    var keys = new ArrayList<>(role.permissions());
+    keys.remove("approval.agent_review:approve");
+    var revoked = rolePermissions.replace(admin, role.roleCode(),
+        new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), keys));
+    try {
+      assertThat(reviews.counts(ds).get("pending")).isZero();
+      assertThat(reviews.counts(ds).get("unread")).isGreaterThan(0);
+      assertThatThrownBy(() -> reviews.finish(ds, pending.entry().id(), pending.entry().version(),
+          new Conclusion("否", "开发中", "待处理", null)))
+          .isInstanceOfSatisfying(BusinessException.class, failure ->
+              assertThat(failure.errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN"));
+    } finally {
+      rolePermissions.reset(admin, role.roleCode(),
+          new com.pluto.ndi.identity.dto.RolePermissionChange.Reset(revoked.version()));
+    }
+    assertThat(reviews.finish(ds, pending.entry().id(), pending.entry().version(),
+        new Conclusion("否", "开发中", "不通过", null)).entry().status()).isEqualTo("REVIEWED");
+  }
+
   @Test
   void deletesOnlyAuthorizedDraftsAndReleasesContractWithAudit() throws Exception {
     var input = application(UUID.randomUUID().toString());

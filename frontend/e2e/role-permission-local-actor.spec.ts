@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 
-test('切换本地账号时清除前一个权限快照，空授权落到个人设置', async ({ page }, testInfo) => {
+test('切换本地账号刷新权限快照，并按可访问页或个人设置落地', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/admin/permissions');
   await chooseActor(page, ids.admin);
@@ -12,11 +12,24 @@ test('切换本地账号时清除前一个权限快照，空授权落到个人�
   const existing = (await (await page.request.get(config, options)).json()).data;
   const replaced = await page.request.put(config, {
     ...options,
-    data: { version: existing.version, permissions: [] },
+    data: { version: existing.version, permissions: ['production:view'] },
   });
   expect(replaced.ok()).toBeTruthy();
-  const version = (await replaced.json()).data.version;
+  let version = (await replaced.json()).data.version;
   try {
+    await page.getByRole('button', { name: '切换测试账号' }).click();
+    await chooseActor(page, ids.reporter);
+    await expect(page).toHaveURL(/\/scheduling$/);
+    await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: '新增排产', exact: true })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('local-actor-first-accessible-page.png') });
+
+    const emptied = await page.request.put(config, {
+      ...options,
+      data: { version, permissions: [] },
+    });
+    expect(emptied.ok()).toBeTruthy();
+    version = (await emptied.json()).data.version;
     await page.getByRole('button', { name: '切换测试账号' }).click();
     await chooseActor(page, ids.reporter);
     await expect(page).toHaveURL(/\/account$/);

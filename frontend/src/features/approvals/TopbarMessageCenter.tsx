@@ -25,6 +25,7 @@ export function TopbarMessageCenter({
 
   return (
     <TopbarMessageCenterInner
+      key={actorId}
       actorId={actorId}
       canViewApprovals={canViewApprovals}
       canViewNotifications={canViewNotifications}
@@ -41,7 +42,6 @@ function TopbarMessageCenterInner({
   canViewApprovals: boolean;
   canViewNotifications: boolean;
 }) {
-  // TODO(API): 后端按当前角色动态权限（approvals:view / notifications:view）过滤待审批与未读消息计数接口
   const { counts, failed } = useNotificationCounts(actorId);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);

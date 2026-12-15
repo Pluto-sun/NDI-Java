@@ -87,20 +87,25 @@ class ProjectContextServiceTest {
     void excludesCurrentActorFromStageApprovers() {
         var reviewer = new ProjectUser(UUID.randomUUID(), "接口人", provinceId, null,
                 List.of("INTERFACE_REVIEWER"));
-        when(identities.findEligibleStageApprovers(provinceId)).thenReturn(List.of(reviewer,
+        var rule = com.pluto.ndi.identity.service.ProjectApprovalPermissions.STAGE;
+        when(identities.findPermissionScope(actorId, rule + ":initiate")).thenReturn(Optional.of(
+                com.pluto.ndi.identity.service.ProjectDataScope.provinces(java.util.Set.of(provinceId))));
+        when(identities.findApprovalCandidates(rule, provinceId, null)).thenReturn(List.of(reviewer,
                 new ProjectUser(actorId, "本人", provinceId, null, List.of("INTERFACE_REVIEWER"))));
 
-        assertThat(service.stageApprovers(actorId, provinceId)).containsExactly(reviewer);
+        assertThat(service.stageApprovers(actorId, provinceId, null)).containsExactly(reviewer);
     }
 
     @Test
     void findsMajorChangeApproversByInitiatorLevel() {
         var reviewer = new ProjectUser(UUID.randomUUID(), "接口人", provinceId, null,
                 List.of("INTERFACE_REVIEWER"));
-        when(identities.findEligibleMajorChangeApprovers(provinceId,
-                com.pluto.ndi.identity.service.ProjectInitiatorLevel.PROVINCE)).thenReturn(List.of(reviewer));
+        var rule = com.pluto.ndi.identity.service.ProjectApprovalPermissions.PROVINCE_CHANGE;
+        when(identities.findPermissionScope(actorId, rule + ":initiate")).thenReturn(Optional.of(
+                com.pluto.ndi.identity.service.ProjectDataScope.provinces(java.util.Set.of(provinceId))));
+        when(identities.findApprovalCandidates(rule, provinceId, null)).thenReturn(List.of(reviewer));
 
-        assertThat(service.majorChangeApprovers(actorId, provinceId,
+        assertThat(service.majorChangeApprovers(actorId, provinceId, null,
                 com.pluto.ndi.identity.service.ProjectInitiatorLevel.PROVINCE)).containsExactly(reviewer);
     }
 }

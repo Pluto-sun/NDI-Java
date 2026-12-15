@@ -672,6 +672,35 @@ class RevenueIT {
         assertThat(approve(reviewer, saved, value("5")).recognition().amount()).isEqualByComparingTo("5");
     }
 
+    @Autowired com.pluto.ndi.identity.service.RolePermissionConfigurationService rolePermissions;
+
+    @Test
+    void configuredApproverRevocationStopsPendingDecisionButKeepsUnreadNotice() {
+        var entry = entry();
+        var pending = service.recognize(reviewer, entry.id(), entry.version(), value("20"), group);
+        var request = service.pending(group).stream().filter(item -> item.id().equals(pending.pendingRequestId()))
+                .findFirst().orElseThrow();
+        var role = rolePermissions.get(admin, "GROUP_REVIEWER");
+        var keys = new java.util.ArrayList<>(role.permissions());
+        keys.remove("approval.revenue_recognition:approve");
+        var revoked = rolePermissions.replace(admin, role.roleCode(),
+                new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), keys));
+        try {
+            assertThat(service.pending(group)).isEmpty();
+            assertThat(service.counts(group).pending()).isZero();
+            assertThat(service.counts(group).unread()).isGreaterThan(0);
+            assertThatThrownBy(() -> service.decide(group, request.id(), pending.version(),
+                    request.version(), "APPROVED", ""))
+                    .isInstanceOfSatisfying(BusinessException.class, failure ->
+                            assertThat(failure.errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN"));
+        } finally {
+            rolePermissions.reset(admin, role.roleCode(),
+                    new com.pluto.ndi.identity.dto.RolePermissionChange.Reset(revoked.version()));
+        }
+        assertThat(service.decide(group, request.id(), pending.version(), request.version(), "APPROVED", "")
+                .recognition().amount()).isEqualByComparingTo("20");
+    }
+
     private Entry approve(UUID actor, Entry entry, Recognition value) {
         var pending = service.recognize(actor, entry.id(), entry.version(), value, group);
         var request = service.pending(group).stream()
@@ -856,7 +885,7 @@ class RevenueIT {
         jdbc.update("UPDATE identity_user_account SET enabled=FALSE WHERE id=UUID_TO_BIN(?)", group.toString());
         assertThat(service.approvers(reviewer, entry.id())).noneMatch(item -> item.id().equals(group));
         assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), 0, value("1"), group))
-                .hasMessageContaining("已启用的集团审核人");
+                .hasMessageContaining("具备审批权限");
         jdbc.update("UPDATE identity_user_account SET enabled=TRUE WHERE id=UUID_TO_BIN(?)", group.toString());
         jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'GROUP_REVIEWER')", reviewer.toString());
         assertThat(service.approvers(reviewer, entry.id())).noneMatch(item -> item.id().equals(reviewer));
@@ -1237,7 +1266,7 @@ class RevenueIT {
         values.put(RevenueImport.STATUS,"实施中"); values.put(RevenueImport.PROVINCE,provinceName);
         assertThat(service.reference(reviewer).canCreate()).isTrue();
         assertThatThrownBy(()->service.importEntry(otherReviewer,values,group)).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(()->service.importEntry(reviewer,values,null)).hasMessageContaining("集团审核人");
+        assertThatThrownBy(()->service.importEntry(reviewer,values,null)).hasMessageContaining("具备审批权限");
         var pending=service.importEntry(reviewer,values,group);
         assertThat(pending.recognition()).isNull(); assertThat(pending.state()).isEqualTo("PENDING");
         var request=service.requests(reviewer,pending.id()).getFirst();

@@ -1,3 +1,4 @@
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { RevenueSourceForm, SourceChange, type SourcePermissions } from './RevenueSourceForm';
 import { integratedAreaName, revenueProjectStatuses } from './sourceOptions';
 import { revenueText } from './format';
@@ -229,6 +230,10 @@ function RecognitionValue({
   );
 }
 export function RevenueDetailPage({ me }: { me: ProjectUser }) {
+  const { hasPermission } = usePermissions();
+  const canApprove = hasPermission('approval.revenue_recognition:approve');
+  const canInitiate = hasPermission('approval.revenue_recognition:initiate');
+  const canEdit = hasPermission('revenue:edit');
   const { id = '' } = useParams();
   const [params] = useSearchParams();
   const back = params.get('from');
@@ -297,12 +302,12 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
           <Link className="secondary-button" to={back?.startsWith('/revenue?') ? back : '/revenue'}>
             返回计收列表
           </Link>
-          {sourcePermissions?.canEdit && (
+          {canEdit && sourcePermissions?.canEdit && (
             <button className="secondary-button" onClick={() => setSourceEditing(true)}>
               修改来源信息
             </button>
           )}
-          {entry?.canRecognize && (
+          {canInitiate && entry?.canRecognize && (
             <button className="primary-button" onClick={() => setEditing(true)}>
               {entry.recognition ? '修改认定' : '首次认定'}
             </button>
@@ -361,24 +366,22 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                           撤销申请
                         </button>
                       )}
-                      {r.approverId === me.id &&
-                        me.roleCodes.includes('GROUP_REVIEWER') &&
-                        r.initiatorId !== me.id && (
-                          <>
-                            <button
-                              className="primary-button"
-                              onClick={() => openDecision(r, 'APPROVED')}
-                            >
-                              通过
-                            </button>
-                            <button
-                              className="secondary-button"
-                              onClick={() => openDecision(r, 'REJECTED')}
-                            >
-                              驳回
-                            </button>
-                          </>
-                        )}
+                      {r.approverId === me.id && canApprove && r.initiatorId !== me.id && (
+                        <>
+                          <button
+                            className="primary-button"
+                            onClick={() => openDecision(r, 'APPROVED')}
+                          >
+                            通过
+                          </button>
+                          <button
+                            className="secondary-button"
+                            onClick={() => openDecision(r, 'REJECTED')}
+                          >
+                            驳回
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </article>

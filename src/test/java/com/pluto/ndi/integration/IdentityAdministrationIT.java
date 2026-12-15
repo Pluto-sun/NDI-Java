@@ -127,6 +127,9 @@ class IdentityAdministrationIT {
                     .andExpect(status().isBadRequest());
         }
         mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
+                        .content("{\"version\":1,\"permissions\":[],\"admin\":true}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
                         .content("{\"version\":1,\"permissions\":[]}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2))
                 .andExpect(jsonPath("$.data.permissions").isEmpty());

@@ -229,6 +229,32 @@ class IdentitySessionIT {
         return json.readTree(response).at("/data/id").asText();
     }
 
+    @Test void concurrentMeRequestsInitializeOneSnapshotForAnUpgradedSession() throws Exception {
+        var session = login(password);
+        jdbc.update("UPDATE identity_user_session SET permission_snapshot=NULL WHERE user_id=UUID_TO_BIN(?)", user.toString());
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> {
+                start.await();
+                return mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString();
+            });
+            var second = pool.submit(() -> {
+                start.await();
+                return mvc.perform(get("/api/v1/projects/me").cookie(session)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString();
+            });
+            start.countDown();
+            var one = json.readTree(first.get(20, java.util.concurrent.TimeUnit.SECONDS)).at("/data/permissions");
+            var two = json.readTree(second.get(20, java.util.concurrent.TimeUnit.SECONDS)).at("/data/permissions");
+            assertThat(one.isArray()).isTrue();
+            assertThat(two).isEqualTo(one);
+            assertThat(jdbc.queryForObject("""
+                    SELECT JSON_LENGTH(permission_snapshot) FROM identity_user_session WHERE user_id=UUID_TO_BIN(?)
+                    """, Integer.class, user.toString())).isEqualTo(one.size());
+        }
+    }
+
     @Test void logsOutOnlyThePresentedSessionAndRejectsExpiredDisabledOrRevokedCredentials() throws Exception {
         var first = login(password); var second = login(password);
         mvc.perform(withCsrf(delete("/api/v1/auth/sessions/current")).cookie(first)).andExpect(status().isOk());

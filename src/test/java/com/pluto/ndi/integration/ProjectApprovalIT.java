@@ -217,6 +217,159 @@ class ProjectApprovalIT {
     }
 
     @Test
+    void notificationCountDimensionsFollowCurrentGrantsIndependently() throws Exception {
+        var admin = UUID.randomUUID();
+        addUser(admin, "SYSTEM_ADMIN", false);
+        var project = createProject();
+        approvalService.submitMajorChange(cityUserId, project, new MajorChangeCommand(
+                MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.CITY, provinceUserId,
+                "等待审批", "待审批数量验证", null, null));
+        var endpoint = "/api/v1/projects/notification-counts";
+        var role = "/api/v1/admin/role-permissions/PROVINCE_REPORTER";
+        var record = mockMvc.perform(get(role).header("X-NDI-Actor-Id", admin.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var saved = json.readTree(record).path("data");
+        var keys = new java.util.HashSet<String>();
+        saved.path("permissions").forEach(value -> keys.add(value.asText()));
+        long version = saved.path("version").asLong();
+        try {
+            mockMvc.perform(get(endpoint).header("X-NDI-Actor-Id", provinceUserId.toString()))
+                    .andExpect(jsonPath("$.data.pendingApprovalCount").value(1))
+                    .andExpect(jsonPath("$.data.count").value(1));
+            keys.remove("approvals:view");
+            saveRolePermissions(admin, role, version++, keys);
+            mockMvc.perform(get(endpoint).header("X-NDI-Actor-Id", provinceUserId.toString()))
+                    .andExpect(jsonPath("$.data.pendingApprovalCount").value(0))
+                    .andExpect(jsonPath("$.data.count").value(1));
+            keys.add("approvals:view");
+            keys.remove("notifications:view");
+            saveRolePermissions(admin, role, version++, keys);
+            mockMvc.perform(get(endpoint).header("X-NDI-Actor-Id", provinceUserId.toString()))
+                    .andExpect(jsonPath("$.data.pendingApprovalCount").value(1))
+                    .andExpect(jsonPath("$.data.count").value(0));
+            keys.remove("approvals:view");
+            saveRolePermissions(admin, role, version++, keys);
+            mockMvc.perform(get(endpoint).header("X-NDI-Actor-Id", provinceUserId.toString()))
+                    .andExpect(jsonPath("$.data.pendingApprovalCount").value(0))
+                    .andExpect(jsonPath("$.data.count").value(0));
+        } finally {
+            var latest = mockMvc.perform(get(role).header("X-NDI-Actor-Id", admin.toString()))
+                    .andReturn().getResponse().getContentAsString();
+            mockMvc.perform(post(role + "/reset").header("X-NDI-Actor-Id", admin.toString())
+                            .contentType("application/json").content(json.writeValueAsString(Map.of(
+                                    "version", json.readTree(latest).at("/data/version").asLong()))))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    private void saveRolePermissions(UUID admin, String role, long version, java.util.Set<String> keys) throws Exception {
+        mockMvc.perform(put(role).header("X-NDI-Actor-Id", admin.toString()).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version, "permissions", keys))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void stageRevocationHandsOffOnlyTheStageAndLeavesProvinceChangeAssigned() throws Exception {
+        var admin = UUID.randomUUID();
+        var successor = UUID.randomUUID();
+        addUserInProvince(admin, null, null, "SYSTEM_ADMIN");
+        addUserInProvince(successor, null, null, "GROUP_REVIEWER");
+        jdbc.update("UPDATE identity_user_account SET display_name='000阶段审批接替' WHERE id=UUID_TO_BIN(?)",
+                successor.toString());
+        var stageProject = createProject();
+        var changeProject = createProject();
+        var stage = stageService.submit(cityUserId, stageProject, new StageAdvanceCommand(
+                ProjectInitiatorLevel.CITY, ProjectStage.BIDDING, interfaceUserId,
+                LocalDate.now(ZoneId.of("Asia/Shanghai")), null, null, null,
+                "方案已确认", "安排招投标", "2026-01"));
+        var provinceChange = approvalService.submitMajorChange(provinceUserId, changeProject, new MajorChangeCommand(
+                MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.PROVINCE, interfaceUserId,
+                "省分变更", "需要核对的项目名称", null, null));
+        String groupConfig = "/api/v1/admin/role-permissions/GROUP_REVIEWER";
+        String reviewerConfig = "/api/v1/admin/role-permissions/INTERFACE_REVIEWER";
+        var group = permissionRecord(admin, groupConfig);
+        var reviewer = permissionRecord(admin, reviewerConfig);
+        var successorKeys = permissionKeys(group);
+        var reviewerKeys = permissionKeys(reviewer);
+        String stageKey = "approval.project_stage:approve";
+        successorKeys.add(stageKey);
+        reviewerKeys.remove(stageKey);
+        try {
+            saveRolePermissions(admin, groupConfig, group.path("version").asLong(), successorKeys);
+            saveRolePermissions(admin, reviewerConfig, reviewer.path("version").asLong(), reviewerKeys);
+
+            assertThat(approvalService.findApproval(successor, stage.id()).approverId()).isEqualTo(successor);
+            assertThat(approvalService.findApproval(interfaceUserId, provinceChange.id()).approverId())
+                    .isEqualTo(interfaceUserId);
+            assertThat(inboxService.findPending(interfaceUserId, PageRequest.of(0, 20)).getContent())
+                    .extracting(task -> task.requestId()).containsExactly(provinceChange.id());
+            assertThat(catchThrowable(() -> approvalService.decide(interfaceUserId, stage.id(), true, null)))
+                    .isInstanceOf(BusinessException.class);
+            var path = "/api/v1/projects/stage-approvers";
+            var result = mockMvc.perform(get(path).param("provinceId", provinceId.toString())
+                            .param("cityId", cityId.toString()).header("X-NDI-Actor-Id", cityUserId.toString()))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(result).contains(successor.toString()).doesNotContain(interfaceUserId.toString());
+            assertThat(approvalService.decide(successor, stage.id(), false, "重新确认招标安排").status())
+                    .isEqualTo(ApprovalStatus.REJECTED);
+            assertThat(approvalService.decide(interfaceUserId, provinceChange.id(), true, null).status())
+                    .isEqualTo(ApprovalStatus.APPROVED);
+        } finally {
+            resetRolePermissions(admin, reviewerConfig);
+            resetRolePermissions(admin, groupConfig);
+        }
+    }
+
+    @Test
+    void cityApprovalGrantControlsCandidatesAndPendingDecisionsInPlace() throws Exception {
+        var admin = UUID.randomUUID();
+        addUserInProvince(admin, null, null, "SYSTEM_ADMIN");
+        var project = createProject();
+        var request = approvalService.submitMajorChange(cityUserId, project, new MajorChangeCommand(
+                MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.CITY, provinceUserId,
+                "地市变更", "确认后生效", null, null));
+        String config = "/api/v1/admin/role-permissions/PROVINCE_REPORTER";
+        var record = permissionRecord(admin, config);
+        var keys = permissionKeys(record);
+        keys.remove("approval.project_city_change:approve");
+        try {
+            saveRolePermissions(admin, config, record.path("version").asLong(), keys);
+            assertThat(inboxService.findPending(provinceUserId, PageRequest.of(0, 20))).isEmpty();
+            mockMvc.perform(get("/api/v1/projects/major-change-approvers")
+                            .param("provinceId", provinceId.toString()).param("cityId", cityId.toString())
+                            .param("initiatorLevel", "CITY").header("X-NDI-Actor-Id", cityUserId.toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+            var denial = catchThrowable(() -> approvalService.decide(provinceUserId, request.id(), true, null));
+            assertThat(denial).isInstanceOfSatisfying(BusinessException.class, failure ->
+                    assertThat(failure.errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN"));
+            assertThat(approvalService.findApproval(cityUserId, request.id()).status()).isEqualTo(ApprovalStatus.PENDING);
+        } finally {
+            resetRolePermissions(admin, config);
+        }
+        assertThat(approvalService.decide(provinceUserId, request.id(), true, null).status())
+                .isEqualTo(ApprovalStatus.APPROVED);
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode permissionRecord(UUID admin, String path) throws Exception {
+        var response = mockMvc.perform(get(path).header("X-NDI-Actor-Id", admin.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return json.readTree(response).path("data");
+    }
+
+    private java.util.Set<String> permissionKeys(com.fasterxml.jackson.databind.JsonNode record) {
+        var keys = new java.util.HashSet<String>();
+        record.path("permissions").forEach(key -> keys.add(key.asText()));
+        return keys;
+    }
+
+    private void resetRolePermissions(UUID admin, String path) throws Exception {
+        long version = permissionRecord(admin, path).path("version").asLong();
+        mockMvc.perform(post(path + "/reset").header("X-NDI-Actor-Id", admin.toString())
+                        .contentType("application/json").content(json.writeValueAsString(Map.of("version", version))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void filteredDeletionSkipsPendingAndPreservesArchivedProjectHistory() throws Exception {
         var admin = UUID.randomUUID();
         addUser(admin, "SYSTEM_ADMIN", false);
@@ -344,9 +497,7 @@ class ProjectApprovalIT {
         assertThat(((BusinessException) invalid).errorCode()).isEqualTo(ProjectErrorCode.APPROVER_INVALID);
 
         var adminId = UUID.randomUUID();
-        addUser(adminId, "PROVINCE_REPORTER", false);
-        jdbc.update("INSERT INTO identity_user_role (user_id, role_code) VALUES (UUID_TO_BIN(?), 'SYSTEM_ADMIN')",
-                adminId.toString());
+        addUserInProvince(adminId, null, null, "SYSTEM_ADMIN");
         var adminApprover = catchThrowable(() -> approvalService.submitMajorChange(cityUserId, projectId, new MajorChangeCommand(
                 MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.CITY, adminId,
                 "申请名称变更", "新名称", null, null)));
@@ -863,9 +1014,7 @@ class ProjectApprovalIT {
         var interfaceAttempt = catchThrowable(() -> profileService.update(interfaceUserId, projectId, valid));
         assertThat(((BusinessException) interfaceAttempt).errorCode()).isEqualTo(ProjectErrorCode.ACCESS_FORBIDDEN);
         var adminId = UUID.randomUUID();
-        addUser(adminId, "PROVINCE_REPORTER", false);
-        jdbc.update("INSERT INTO identity_user_role (user_id, role_code) VALUES (UUID_TO_BIN(?), 'SYSTEM_ADMIN')",
-                adminId.toString());
+        addUserInProvince(adminId, null, null, "SYSTEM_ADMIN");
         var adminAttempt = catchThrowable(() -> profileService.update(adminId, projectId, valid));
         assertThat(((BusinessException) adminAttempt).errorCode()).isEqualTo(ProjectErrorCode.ACCESS_FORBIDDEN);
         var otherCityId = UUID.randomUUID();
@@ -1320,11 +1469,9 @@ class ProjectApprovalIT {
     }
 
     @Test
-    void administratorCanExportButCannotCreateEvenWithProvinceReporterRole() {
+    void administratorCanExportWithoutHavingProjectCreatePermission() {
         var administratorId = UUID.randomUUID();
-        addUser(administratorId, "PROVINCE_REPORTER", false);
-        jdbc.update("INSERT INTO identity_user_role (user_id, role_code) VALUES (UUID_TO_BIN(?), 'SYSTEM_ADMIN')",
-                administratorId.toString());
+        addUserInProvince(administratorId, null, null, "SYSTEM_ADMIN");
         var export = exportService.submit(administratorId, ProjectQuery.all());
         assertThat(export.status()).isEqualTo(ProjectExportStatus.PENDING);
         jdbc.update("DELETE FROM project_export_task WHERE id = UUID_TO_BIN(?)", export.id().toString());
@@ -1489,7 +1636,7 @@ class ProjectApprovalIT {
         assertThat(((BusinessException) otherCityAppend).errorCode()).isEqualTo(ProjectErrorCode.ACCESS_FORBIDDEN);
         var otherCityRead = catchThrowable(() -> projectService.findDetail(otherCityUserId, projectId));
         assertThat(otherCityRead).isInstanceOf(BusinessException.class);
-        assertThat(((BusinessException) otherCityRead).errorCode()).isEqualTo(ProjectErrorCode.ACCESS_FORBIDDEN);
+        assertThat(((BusinessException) otherCityRead).errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN");
 
         var adminId = UUID.randomUUID();
         addUser(adminId, "SYSTEM_ADMIN", false);

@@ -139,7 +139,8 @@ public class AgentReviewController extends ImportControllerBase {
   }
 
   @GetMapping("/counts")
-  public ApiResponse<?> counts(Authentication a) {
+  public ApiResponse<?> counts(Authentication a, jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
     return responses.success(service.counts(actor(a)));
   }
 

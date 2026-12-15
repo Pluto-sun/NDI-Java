@@ -29,13 +29,15 @@ public class RolePermissionConfigurationService {
     private final IdentityDirectory identities;
     private final AuditWriter audit;
     private final Clock clock;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     public RolePermissionConfigurationService(RolePermissionMapper permissions, IdentityDirectory identities,
-                                              AuditWriter audit, Clock clock) {
+                                              AuditWriter audit, Clock clock, org.springframework.context.ApplicationEventPublisher events) {
         this.permissions = permissions;
         this.identities = identities;
         this.audit = audit;
         this.clock = clock;
+        this.events = events;
     }
 
     public RolePermissionCatalog list(UUID actor) {
@@ -81,6 +83,11 @@ public class RolePermissionConfigurationService {
         audit.record(actor, "ROLE_PERMISSION_CONFIG", null, event, Map.of(
                 "roleCode", role, "beforeVersion", current, "afterVersion", current + 1,
                 "addedKeys", added, "removedKeys", removed));
+        if (!added.isEmpty() || !removed.isEmpty()) {
+            var changed = new TreeSet<>(added);
+            changed.addAll(removed);
+            events.publishEvent(new RolePermissionChanged(actor, role, changed));
+        }
         return configuration(role);
     }
 

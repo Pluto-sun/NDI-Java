@@ -251,6 +251,7 @@ export type ProjectChangeField =
   | 'STAGE';
 export interface ApprovalSummary {
   canReview: boolean;
+  initiatorLevel: InitiatorLevel;
   id: string;
   projectId: string;
   requestType: 'STAGE_ADVANCEMENT' | 'MAJOR_CHANGE';

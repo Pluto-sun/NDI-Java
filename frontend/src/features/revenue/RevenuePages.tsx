@@ -34,6 +34,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   const canExport = hasPermission('revenue:export');
   const canImport = hasPermission('revenue:import');
   const canCreate = hasPermission('revenue:create');
+  const canInitiate = hasPermission('approval.revenue_recognition:initiate');
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const draft = useLedgerFilterDraft(query);
@@ -358,7 +359,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                   >
                     详情
                   </Link>
-                  {e.canRecognize && (
+                  {canInitiate && e.canRecognize && (
                     <button
                       type="button"
                       className="secondary-button compact-button"

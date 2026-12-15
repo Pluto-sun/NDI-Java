@@ -17,7 +17,6 @@ import java.util.UUID;
 
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectActor;
-import com.pluto.ndi.projects.domain.ProjectErrorCode;
 import com.pluto.ndi.projects.domain.entity.ProjectApprovalRequestEntity;
 import com.pluto.ndi.projects.repository.ProjectApprovalRequestRepository;
 import com.pluto.ndi.shared.web.BusinessException;
@@ -33,6 +32,7 @@ class ProjectApprovalInboxServiceTest {
         var actor = UUID.randomUUID();
         var identities = mock(IdentityDirectory.class);
         var repository = mock(ProjectApprovalRequestRepository.class);
+        when(identities.hasPermission(actor, "approvals:view")).thenReturn(true);
         when(identities.findProjectActor(actor)).thenReturn(Optional.of(new ProjectActor(actor, null, null, true)));
         var service = new ProjectApprovalInboxService(identities, repository, Clock.systemUTC());
         assertThat(service.findSubmitted(actor, PageRequest.of(0, 20))).isEmpty();
@@ -49,7 +49,8 @@ class ProjectApprovalInboxServiceTest {
         var requests = mock(ProjectApprovalRequestRepository.class);
         when(identity.findProjectActor(actorId)).thenReturn(Optional.of(
                 new ProjectActor(actorId, UUID.randomUUID(), null, true)));
-        when(identity.findReadableProjectScope(any())).thenReturn(Optional.of(
+        when(identity.hasPermission(actorId, "approvals:view")).thenReturn(true);
+        when(identity.findPermissionScope(actorId, "approvals:view")).thenReturn(Optional.of(
                 new com.pluto.ndi.identity.service.ProjectDataScope(com.pluto.ndi.identity.service.ProjectDataScope.Level.NATIONAL, null)));
         when(requests.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(new PageImpl<ProjectApprovalRequestEntity>(List.of()));
@@ -72,7 +73,7 @@ class ProjectApprovalInboxServiceTest {
 
         var failure = catchThrowable(() -> service.findSubmitted(actorId, page));
 
-        assertThat(((BusinessException) failure).errorCode()).isEqualTo(ProjectErrorCode.ACCESS_FORBIDDEN);
+        assertThat(((BusinessException) failure).errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN");
         verify(requests, never()).findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class));
     }
 }

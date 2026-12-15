@@ -213,21 +213,23 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
         </div>
       </div>
       <div className="action-row" role="group" aria-label="评审记录视图">
-        {['REVIEWED', 'DRAFT', 'PENDING_REVIEW'].map((v) => (
-          <button
-            key={v}
-            className="secondary-button"
-            aria-pressed={view === v}
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              next.set('view', v);
-              next.delete('page');
-              setParams(next);
-            }}
-          >
-            {v === 'DRAFT' ? '草稿／退回' : v === 'REVIEWED' ? '正式评审结果' : '待评审'}
-          </button>
-        ))}
+        {['REVIEWED', 'DRAFT', ...(hasPermission('approvals:view') ? ['PENDING_REVIEW'] : [])].map(
+          (v) => (
+            <button
+              key={v}
+              className="secondary-button"
+              aria-pressed={view === v}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.set('view', v);
+                next.delete('page');
+                setParams(next);
+              }}
+            >
+              {v === 'DRAFT' ? '草稿／退回' : v === 'REVIEWED' ? '正式评审结果' : '待评审'}
+            </button>
+          ),
+        )}
       </div>
       <form
         className="filter-bar"

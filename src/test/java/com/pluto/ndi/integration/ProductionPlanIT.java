@@ -179,7 +179,11 @@ class ProductionPlanIT {
                 .isEmpty();
         assertThatThrownBy(() -> plans.delete(other, plan.id(), 1))
                 .isInstanceOf(BusinessException.class);
-        plans.delete(actor, plan.id(), 1);
+        assertThatThrownBy(() -> plans.delete(actor, plan.id(), 1))
+                .isInstanceOfSatisfying(BusinessException.class, failure ->
+                        assertThat(failure.errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN"));
+        assertThat(plans.detail(actor, plan.id()).id()).isEqualTo(plan.id());
+        plans.delete(admin, plan.id(), 1);
         assertThat(plans.create(actor, command(name, "2026-10", BigDecimal.ONE)).id())
                 .isNotEqualTo(plan.id());
         assertThat(
@@ -200,7 +204,12 @@ class ProductionPlanIT {
                 command(created.projectName(), "2026-12", new BigDecimal("2")));
         assertThat(updated.networkAmount()).isEqualByComparingTo("2");
         assertThat(plans.detail(delivery, updated.id()).writable()).isTrue();
-        plans.delete(delivery, updated.id(), updated.version());
+        assertThatThrownBy(() -> plans.delete(delivery, updated.id(), updated.version()))
+                .isInstanceOfSatisfying(BusinessException.class, failure ->
+                        assertThat(failure.errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN"));
+        assertThat(plans.detail(delivery, updated.id()).id()).isEqualTo(updated.id());
+        plans.delete(admin, updated.id(), updated.version());
+        assertThatThrownBy(() -> plans.detail(admin, updated.id())).isInstanceOf(BusinessException.class);
     }
 
     @Test
