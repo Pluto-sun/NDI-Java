@@ -185,6 +185,7 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
         actions: {
           view: 'capability.gewu_devices:view',
           edit: 'capability.gewu_devices:edit',
+          delete: 'capability.gewu_devices:delete',
           import: 'capability.gewu_devices:import',
           export: 'capability.gewu_devices:export',
         },

@@ -132,7 +132,7 @@ WITH grant_bundles (role_codes, permission_keys) AS (
         JSON_ARRAY('capability.agents_live:create', 'capability.agents_live:edit', 'capability.agents_live:import')
     UNION ALL SELECT NULL,
         JSON_ARRAY('capability.agents_development:create', 'capability.agents_development:edit', 'capability.agents_development:import')
-    UNION ALL SELECT JSON_ARRAY('SYSTEM_ADMIN', 'GROUP_REVIEWER', 'DS_TECH', 'INTERFACE_REVIEWER', 'PROVINCE_REPORTER', 'PROVINCE_DIGITAL_LEADER', 'PROVINCE_INTELLIGENT_LEADER', 'CITY_REPORTER'),
+    UNION ALL SELECT JSON_ARRAY('SYSTEM_ADMIN', 'GROUP_REVIEWER', 'INTERFACE_REVIEWER', 'PROVINCE_REPORTER', 'PROVINCE_DIGITAL_LEADER', 'PROVINCE_INTELLIGENT_LEADER', 'CITY_REPORTER'),
         JSON_ARRAY('capability.gewu_devices:edit', 'capability.gewu_devices:import')
     UNION ALL SELECT JSON_ARRAY('SYSTEM_ADMIN', 'DS_INTELLIGENCE', 'INTERFACE_REVIEWER', 'PROVINCE_REPORTER', 'PROVINCE_DIGITAL_LEADER', 'PROVINCE_INTELLIGENT_LEADER'),
         JSON_ARRAY('capability.agent_reviews:view', 'capability.agent_reviews:export')

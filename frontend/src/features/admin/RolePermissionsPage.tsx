@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ApiError } from '../../shared/api/http';
+import {
+  getRolePermission,
+  listRolePermissions,
+  resetRolePermission,
+  saveRolePermission,
+} from './rolePermissionsApi';
 import { Feedback } from '../../shared/ui/Feedback';
 import { Modal } from '../../shared/ui/Modal';
 import {
   ALL_BUSINESS_VIEW_ROUTES,
   APPROVAL_RULE_ITEMS,
   LOCKED_ADMIN_PAGES,
-  MOCK_DEFAULT_ROLE_PERMISSIONS,
-  MOCK_ROLES,
   PERMISSION_ACTION_COLUMNS,
   PERMISSION_MODULE_GROUPS,
-  createInitialMockRecords,
   togglePagePermission,
   type PermissionAction,
   type PermissionPageItem,
@@ -26,23 +30,20 @@ function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return true;
 }
 
-function formatNow(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-}
+const scopeLabels: Record<string, string> = {
+  NATIONAL: '全国范围',
+  PROVINCE: '本省范围',
+  CITY: '本地市范围',
+  REVIEWER: '所负责省分',
+};
 
 export function RolePermissionsPage() {
-  // TODO(API): GET /api/v1/admin/role-permissions -> 加载系统当前全部角色列表 roles[]（动态读取，不写死）及各角色已保存权限配置 records
-  const [roles] = useState<RoleDefinition[]>(() => MOCK_ROLES);
-  const [records, setRecords] = useState<Record<string, RolePermissionRecord>>(() =>
-    createInitialMockRecords(),
-  );
-  const [selectedRoleCode, setSelectedRoleCode] = useState<string>(() => MOCK_ROLES[0]?.code ?? '');
+  const [roles, setRoles] = useState<RoleDefinition[]>([]);
+  const [records, setRecords] = useState<Record<string, RolePermissionRecord>>({});
+  const [selectedRoleCode, setSelectedRoleCode] = useState('');
   const [roleSearch, setRoleSearch] = useState('');
-  const [draft, setDraft] = useState<Set<string>>(
-    () => new Set(createInitialMockRecords()[MOCK_ROLES[0]?.code ?? '']?.permissions ?? []),
-  );
+  const [draft, setDraft] = useState<Set<string>>(() => new Set());
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -65,7 +66,7 @@ export function RolePermissionsPage() {
       (role) =>
         role.label.toLowerCase().includes(keyword) ||
         role.code.toLowerCase().includes(keyword) ||
-        role.scope.toLowerCase().includes(keyword),
+        (scopeLabels[role.scope] ?? role.scope).toLowerCase().includes(keyword),
     );
   }, [roles, roleSearch]);
 
@@ -80,9 +81,25 @@ export function RolePermissionsPage() {
   }, [draft]);
 
   useEffect(() => {
-    if (!selectedRole) return;
-    setDraft(new Set(records[selectedRole.code]?.permissions ?? []));
-  }, [selectedRole, records]);
+    const abort = new AbortController();
+    listRolePermissions(abort.signal)
+      .then((catalog) => {
+        if (abort.signal.aborted) return;
+        const role = catalog.roles[0]?.code ?? '';
+        setRoles(catalog.roles);
+        setRecords(catalog.records);
+        setSelectedRoleCode(role);
+        setDraft(new Set(catalog.records[role]?.permissions ?? []));
+      })
+      .catch((cause: unknown) => {
+        if (!abort.signal.aborted)
+          setError(cause instanceof Error ? cause.message : '加载角色权限配置失败，请重试');
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
+      });
+    return () => abort.abort();
+  }, []);
 
   function applyRoleSelection(roleCode: string) {
     setSelectedRoleCode(roleCode);
@@ -93,7 +110,7 @@ export function RolePermissionsPage() {
   }
 
   function handleSelectRole(roleCode: string) {
-    if (roleCode === selectedRoleCode) return;
+    if (saving || resetting || roleCode === selectedRoleCode) return;
     if (isDirty) {
       setPendingSwitchRole(roleCode);
       return;
@@ -106,12 +123,14 @@ export function RolePermissionsPage() {
     action: PermissionAction,
     checked: boolean,
   ) {
+    if (saving || resetting) return;
     setNotice('');
     setError('');
     setDraft((current) => togglePagePermission(current, item, action, checked));
   }
 
   function handleToggleApproval(key: string, checked: boolean) {
+    if (saving || resetting) return;
     setNotice('');
     setError('');
     setDraft((current) => {
@@ -123,6 +142,7 @@ export function RolePermissionsPage() {
   }
 
   function handleToggleModuleViewAll(groupItems: PermissionPageItem[], checked: boolean) {
+    if (saving || resetting) return;
     setNotice('');
     setError('');
     setDraft((current) => {
@@ -134,68 +154,63 @@ export function RolePermissionsPage() {
     });
   }
 
+  async function showChangeError(cause: unknown, role: string, fallback: string) {
+    if (cause instanceof ApiError && cause.code === 'ROLE_PERMISSION_VERSION_CONFLICT') {
+      try {
+        const latest = await getRolePermission(role);
+        setRecords((previous) => ({ ...previous, [role]: latest }));
+      } catch (refreshError) {
+        setError(refreshError instanceof Error ? refreshError.message : '读取最新权限失败，请重试');
+        return;
+      }
+    }
+    setError(cause instanceof Error ? cause.message : fallback);
+  }
+
   async function handleSave() {
-    if (!selectedRole || saving) return;
+    if (!selectedRole || !currentRecord || saving || resetting) return;
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      // TODO(API): PUT /api/v1/admin/role-permissions/{roleCode}
-      // 请求体: { version: currentRecord?.version ?? 1, permissions: Array.from(draft) }
-      // 响应体: { roleCode, version, permissions, updatedAt, updatedBy }，后端同步写入 system_audit_event 审计日志
-      const nextPermissions = Array.from(draft).sort();
-      setRecords((prev) => ({
-        ...prev,
-        [selectedRole.code]: {
-          roleCode: selectedRole.code,
-          version: (prev[selectedRole.code]?.version ?? 0) + 1,
-          permissions: nextPermissions,
-          updatedAt: formatNow(),
-          updatedBy: '系统管理员',
-        },
-      }));
+      const updated = await saveRolePermission(
+        selectedRole.code,
+        currentRecord.version,
+        [...draft].sort(),
+      );
+      setRecords((previous) => ({ ...previous, [updated.roleCode]: updated }));
+      setDraft(new Set(updated.permissions));
       setNotice('已保存；在线用户重新登录后更新菜单，后端接口校验即时生效');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '保存角色权限配置失败，请重试');
+      await showChangeError(cause, selectedRole.code, '保存角色权限配置失败，请重试');
     } finally {
       setSaving(false);
     }
   }
 
   async function handleConfirmReset() {
-    if (!selectedRole || resetting) return;
+    if (!selectedRole || !currentRecord || saving || resetting) return;
     setResetting(true);
     setError('');
     setNotice('');
     try {
-      // TODO(API): POST /api/v1/admin/role-permissions/{roleCode}/reset
-      // 请求体: { version: currentRecord?.version ?? 1 }
-      // 响应体: { roleCode, version, permissions, updatedAt, updatedBy }，后端重置为系统初始默认权限并写入审计日志
-      const defaults = [...(MOCK_DEFAULT_ROLE_PERMISSIONS[selectedRole.code] ?? [])];
-      setRecords((prev) => ({
-        ...prev,
-        [selectedRole.code]: {
-          roleCode: selectedRole.code,
-          version: (prev[selectedRole.code]?.version ?? 0) + 1,
-          permissions: defaults,
-          updatedAt: formatNow(),
-          updatedBy: '系统管理员',
-        },
-      }));
-      setDraft(new Set(defaults));
-      setConfirmReset(false);
+      const updated = await resetRolePermission(selectedRole.code, currentRecord.version);
+      setRecords((previous) => ({ ...previous, [updated.roleCode]: updated }));
+      setDraft(new Set(updated.permissions));
       setNotice(
         `已将「${selectedRole.label}」恢复为系统初始默认权限；在线用户重新登录后更新菜单，后端接口校验即时生效`,
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '恢复默认权限失败，请重试');
+      await showChangeError(cause, selectedRole.code, '恢复默认权限失败，请重试');
     } finally {
+      setConfirmReset(false);
       setResetting(false);
     }
   }
 
   return (
     <section className="role-permissions-page" aria-label="角色权限配置">
+      {loading && <p role="status">正在加载角色权限配置…</p>}
       <div className="page-heading role-permissions-heading">
         <div>
           <p>
@@ -240,7 +255,7 @@ export function RolePermissionsPage() {
               aria-label="筛选角色"
             />
           </div>
-          {filteredRoles.length === 0 ? (
+          {!loading && filteredRoles.length === 0 ? (
             <div className="role-empty-state" role="status">
               <p>未找到匹配的角色</p>
               <button type="button" className="text-button" onClick={() => setRoleSearch('')}>
@@ -266,7 +281,9 @@ export function RolePermissionsPage() {
                         {active && isDirty && <span className="role-dirty-badge">未保存</span>}
                       </div>
                       <div className="role-option-meta">
-                        <span className="role-scope-tag">{role.scope}</span>
+                        <span className="role-scope-tag">
+                          {scopeLabels[role.scope] ?? role.scope}
+                        </span>
                         <span className="role-count-text">{count} 项权限</span>
                       </div>
                       <code className="role-code-text">{role.code}</code>
@@ -290,7 +307,9 @@ export function RolePermissionsPage() {
                 <div className="role-summary-main">
                   <div className="role-summary-title">
                     <h2>{selectedRole.label}</h2>
-                    <span className="role-scope-pill">{selectedRole.scope}</span>
+                    <span className="role-scope-pill">
+                      {scopeLabels[selectedRole.scope] ?? selectedRole.scope}
+                    </span>
                     {selectedRole.lockedAdmin && (
                       <span className="role-lock-pill">系统管理权限固定锁定</span>
                     )}
@@ -305,7 +324,11 @@ export function RolePermissionsPage() {
                   </div>
                   <div>
                     <dt>最近更新</dt>
-                    <dd>{currentRecord?.updatedAt ?? '—'}</dd>
+                    <dd>
+                      {currentRecord
+                        ? new Date(currentRecord.updatedAt).toLocaleString('zh-CN')
+                        : '—'}
+                    </dd>
                   </div>
                 </dl>
               </section>
