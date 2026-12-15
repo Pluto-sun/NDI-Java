@@ -19,7 +19,7 @@
 - **高危拦截器暗坑**：`SecurityConfig` 默认 `anyRequest().denyAll()`，仅放行健康检查、`/api/v1/auth/mode|csrf|sessions`、`/api/v1/projects/dev/actors`（仅 LOCAL_ACTOR）及 `auth/admin/list-columns/projects/production/revenue/capability` 前缀（需认证）；新增接口若不在已放行前缀下会被拒绝。`SessionAuthenticationFilter` 每次请求重验会话与账号状态（改密/停用即时失效）；`LocalActorAuthenticationFilter`、`SessionAuthenticationFilter` 仅过滤 `/api/`；`RequestCorrelationFilter` 为全局最高优先级。下载/导出接口返回二进制或原始响应，前端使用 `requestBlobAt` 而非 JSON 解包。会话、CSRF、Cookie、身份与迁移 DDL 均属高危变更。
 
 ## 4. 数据库命名与审计字段约束
-- **表前缀与主键策略**：按模块/职能前缀命名（`project_`、`production_`、`revenue_`、`capability_`、`identity_`、`organization_`、`system_`、`list_column_`、`document_`、`intelligence_`、`gewu_`、`agent_review_*`、`snapshot_*`、`*_import_task/lock`）；主键为 `BINARY(16)` UUID（SQL 用 `UUID_TO_BIN(?)`），业务编号另设唯一索引。时间字段用 `DATETIME(6)`/`TIMESTAMP(6)`；操作审计写入 `system_audit_event`（`AuditWriter` 以强制事务加入业务事务）。
+- **表前缀与主键策略**：按模块/职能前缀命名（`project_`、`production_`、`revenue_`、`capability_`、`identity_`、`organization_`、`system_`、`list_column_`、`document_`、`intelligence_`、`gewu_`、`agent_review_*`、`snapshot_*`、`*_import_task/lock`）；主键为 `BINARY(16)` UUID（SQL 用 `UUID_TO_BIN(?)`/`BIN_TO_UUID()`，未启用字节交换，不传第二参数 1），业务编号另设唯一索引。时间字段用 `DATETIME(6)`/`TIMESTAMP(6)`；操作审计写入 `system_audit_event`（`AuditWriter` 以强制事务加入业务事务）。
 - **通用审计与逻辑删除字段**：主档单据含 `created_by`、`created_at`、`updated_by`、`updated_at`（部分含 `version_no` 乐观锁）。逻辑删除统一用 `deleted_at TIMESTAMP(6) NULL`，有唯一约束的表常配生成列 `active_key = IF(deleted_at IS NULL, 1, NULL)` 维持唯一性（见 `project_project`、`revenue_entry`、`intelligence_capability`、`capability_agent_review`、`production_plan`）。迁移位于 `src/main/resources/db/migration`（含 Java 迁移 `src/main/java/db/migration/V65`、`V75`，SQL 现至 V79）。
 
 ## 5. 本地启动、端口与种子数据（同步写入 `AGENTS.md`）
@@ -30,6 +30,8 @@
   - 前端：`cd frontend && npm ci && npm run dev` 或 `./scripts/start-frontend.sh`（`0.0.0.0:5173`，代理 `/api` 至 `127.0.0.1:8080`）
   - 服务器部署：`deploy/deploy.sh`；HTTPS 默认应用 8080；`DEPLOY_MODE=http` 默认 Web 8088、对象代理 9002
 - **本地环境变量与测试账号/种子数据**：`application-local.yml` 默认 `NDI_DATASOURCE_URL=jdbc:mysql://localhost:3307/ndi`、账号 `ndi` / `ndi_local_password`；MinIO 默认 `ndi_minio_admin` / `ndi_minio_local_password`、桶 `ndi-documents`；`ndi.auth.mode=LOCAL_ACTOR`。演示数据：`./scripts/seed-local-project-demo.sh`、`./scripts/seed-local-guangdong.sh`；开发账号选择接口 `GET /api/v1/projects/dev/actors`。生产配置 `application-prod.yml` 全部经 `NDI_*` 环境变量注入，`NDI_AUTH_MODE=SESSION`、`NDI_SECURE_COOKIE=true`（HTTP 部署为 false），首次管理员由 `NDI_BOOTSTRAP_ADMIN_LOGIN/PASSWORD` 提供。
+- **部署与数据库迁移边界**：标准发布不复制本地库、不自动执行种子脚本或备份；`deploy/deploy.sh` 切换应用，应用以 `prod` 启动时自动补齐未执行的 Flyway 迁移（含历史数据回填，如 V19/V37/V38/V39/V41）；回退旧 JAR 不会撤销已执行迁移，发布前须独立备份并在隔离库演练。首次管理员仅在不存在可用管理员时初始化，已有管理员密码不被覆盖。
+- **双入口与 NAT 端口映射**：`NDI_MINIO_BROWSER_ORIGINS` 登记允许同源文件代理的页面入口（逗号分隔，每个入口独立签名）；NAT 映射时 `deploy.conf` 的 `PUBLIC_WEB_PORT`/`PUBLIC_FILES_PORT` 填对外端口，`WEB_PORT`/`FILES_PORT` 保持实际监听端口，`application.env` 的 `NDI_MINIO_PUBLIC_ENDPOINT` 与对外文件端口一致；格物驾驶舱代理默认关闭，启用需 `GEWU_ROUTES_CONFIRMED=yes`，额外公网入口用 `GEWU_ADDITIONAL_ORIGINS`（空格分隔，禁止通配）。
 - **打包、构建与发布脚本（保留路径，严禁删除或归档）**：`scripts/package-release.sh`（`--verify` 可加跑 Docker 集成测试，产物 `dist/releases/ndi-release-*.tar.gz`）、`deploy/deploy.sh` 与 `deploy/templates|gewu|*.example`、`docker/Dockerfile`、`docker/compose*.yml`、`scripts/start-*.sh`、`scripts/run-project-e2e.sh`、`scripts/restore-backup.sh`、`scripts/check-server-env.sh`、`scripts/release-checksums.mjs`、`scripts/test-*.sh`。详见 `AGENTS.md` 第 5 节。
 - **验证命令**：`./mvnw -q test`（单测/架构测试）、`./mvnw -q verify`（含 Testcontainers `*IT`）、`cd frontend && npm run format:check && npm run build`、`./scripts/run-project-e2e.sh`（隔离端口 18080/15173）。
 
@@ -46,3 +48,4 @@
   8. `docs/projects/p2-project-management-mvp.md` 与 `docs/roadmap/refactoring-plan.md` 称仅有两个项目接口、各模块仍在规划；实际已有 79 个版本迁移、40+ Controller 及完整前端。
   9. `docs/troubleshooting/local-database-connection.md` 描述 3306 旧端口冲突；`application-local.yml` 与 Compose 默认已为 3307。
   10. 根 `README.md` 仍以"项目管理前端切片"描述前端现状，且部分部署细节链接指向 `tmp/`；启动与打包结论以本文件与 `AGENTS.md` 为准。
+- **许可与数据来源提示**：MySQL Connector/J 为 GPLv2（含 Universal FOSS Exception，闭源交付前需核对）；MinIO 服务端为 AGPLv3；地图边界默认取自阿里云 DataV GeoAtlas，对外交付或缓存前需核对授权。完整清单见 `docs/legacy/from-tmp/ndi-java-stack-licenses-2026-11-23.md`。
