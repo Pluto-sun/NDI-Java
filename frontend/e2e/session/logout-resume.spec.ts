@@ -38,6 +38,9 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await logout(page);
   await login(page, 'e2e_group');
   await expect(page).toHaveURL(/\/workbench$/);
+  await expect(page.getByRole('region', { name: '经营总览', exact: true })).toBeVisible();
+  await expect(page.locator('.dashboard-kpi')).toHaveCount(4);
+  await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();
 });
 
 test('同账号退出后记录失效或访问被拒绝时返回首页', async ({ page }) => {

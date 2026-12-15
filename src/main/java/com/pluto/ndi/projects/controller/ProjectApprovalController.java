@@ -43,7 +43,7 @@ public class ProjectApprovalController {
     ) {
         return responseFactory.success(service.submitMajorChange(actorId(authentication), projectId, request.toCommand()));
     }
-
+    
     @GetMapping("/approvals/{requestId}")
     public ApiResponse<ApprovalSummary> find(Authentication authentication, @PathVariable UUID requestId) {
         return responseFactory.success(service.findApproval(actorId(authentication), requestId));

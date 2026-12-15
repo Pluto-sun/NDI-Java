@@ -1,0 +1,37 @@
+# 存量历史文档梳理与归档映射（legacy-docs-map）
+
+- **梳理原则**：代码为唯一真相源（Code > Docs）；有效约束已蒸馏至 `00-client-repo-map.md` 与 `system-map.md`；`docs/legacy/` 为冷归档区，日常 Bot 默认禁读。
+- **归档日期**：2026-12-14；所有历史文档均只移动、不删除，保留原文以便回溯。
+- **归档位置**：原 `docs/<目录>/...` 对应移动到 `docs/legacy/<目录>/...`；根目录散落文档与 `frontend/README.md` 移入 `docs/legacy/` 根下并按下表重命名。
+
+| 原文档路径 | 主题 | 时效评估 | 处置方式 |
+| :--- | :--- | :---: | :--- |
+| `AGENTS.old.md` | 旧版前端/分层/验证约定 | 部分过时 | 有效约定已合并入 `AGENTS.md` 第 4 节；原文移至 `docs/legacy/AGENTS.old.md` |
+| `需求.md` | 零散业务需求草稿（驾驶舱、列表、人员、品牌等） | 零散历史需求 | 原样冷归档至 `docs/legacy/需求.md` |
+| `docs/问题总结.md` | 零散需求与规则记录 | 零散历史需求 | 原样冷归档至 `docs/legacy/问题总结.md` |
+| `docs/discovery/README.md`、`p0-legacy-inventory.md` | P0 旧系统事实盘点与新旧映射 | 历史调研 | 冷归档至 `docs/legacy/discovery/` |
+| `docs/discovery/projects/*.md`（5 个） | 项目管理 P0 规则、决策与参考数据 | 历史调研 | 冷归档至 `docs/legacy/discovery/projects/` |
+| `docs/projects/p2-project-management-mvp.md` | P2 首个纵向切片说明 | 过时 | 冷归档至 `docs/legacy/projects/p2-project-management-mvp.md` |
+| `docs/roadmap/refactoring-plan.md` | 重构路线图与阶段计划 | 过时 | 冷归档至 `docs/legacy/roadmap/refactoring-plan.md` |
+| `docs/troubleshooting/local-database-connection.md` | 本地 3306 端口排障 | 部分过时 | 3307 结论已入 `AGENTS.md`/`00-client-repo-map.md`；原文冷归档至 `docs/legacy/troubleshooting/` |
+| `docs/architecture/overview.md` | 架构总览 | 部分过时 | 现态已入 `system-map.md`；原文冷归档至 `docs/legacy/architecture/` |
+| `docs/architecture/module-package-convention.md` | 模块包结构约定 | 部分过时 | 分层约定已入 `AGENTS.md`；原文冷归档至 `docs/legacy/architecture/` |
+| `docs/architecture/common-api-components.md` | 公共 API 组件边界 | 部分过时 | 响应/错误契约现态已入 `00-client-repo-map.md`；原文冷归档至 `docs/legacy/architecture/` |
+| `docs/adr/0001-modular-monolith.md` | 模块化单体 ADR | 有效 | 冷归档至 `docs/legacy/adr/`（决策仍有效） |
+| `docs/adr/0002-build-tool-maven.md` | Maven 构建 ADR | 部分过时 | 冷归档至 `docs/legacy/adr/`（构建工具决策有效，插件/打包细节过时） |
+| `docs/adr/0003-reporting-and-document-storage-boundaries.md` | 报表与对象存储边界 ADR | 有效 | 冷归档至 `docs/legacy/adr/` |
+| `frontend/README.md` | 前端旧说明 | 过时 | 开发命令已蒸馏；原文冷归档至 `docs/legacy/frontend-README.md` |
+| `README.md` | 项目根说明 | 部分过时 | 保留原位（仓库入口）；启动/打包结论已蒸馏，冲突见下第 10 项 |
+| `docs/README.md` | 文档索引 | 更新 | 保留原位，补充 `spec/` 与 `legacy/` 索引 |
+
+## 旧文档与代码冲突清单（均以代码为准，交负责人确认）
+1. `AGENTS.old.md` 要求验证后推送授权分支；`.orca-profile` 现为 `MERGE_MODE="pr"`。
+2. `AGENTS.old.md` 称仅 PC、不要求手机竖屏测试；`frontend/playwright.config.ts` 含 375×812 `small-screen` 项目。
+3. `frontend/README.md` 称仅承载项目管理模块；实际已有排产、计收、能力指标、审批与系统管理页面。
+4. `docs/architecture/overview.md` 称安全仅暴露健康检查；实际已开放会话认证与各业务前缀。
+5. `docs/architecture/common-api-components.md` 称认证尚未落地；实际 `identity` 已完整实现会话/CSRF/本地身份。
+6. `docs/architecture/module-package-convention.md` 称 `identity`/`organization` 仅有 Domain/Repository/Service；实际已有 `config`/`controller`/`mapper`/`util`。
+7. `docs/adr/0002-build-tool-maven.md` 列 Spotless/Checkstyle 与容器镜像打包；`pom.xml` 未配置 Spotless/Checkstyle，发布走 `scripts/package-release.sh` 生成 tar 包，`docker/Dockerfile` 仅供本地镜像。
+8. `docs/projects/p2-project-management-mvp.md`、`docs/roadmap/refactoring-plan.md` 停留在"仅两个项目接口、模块待实施"；实际已有 79 个版本迁移与大幅扩张的接口/页面。
+9. `docs/troubleshooting/local-database-connection.md` 以 3306 旧端口冲突为主线；代码默认已改为 3307。
+10. 根 `README.md` 仍将前端描述为项目管理切片；实际前端已覆盖四大业务域与系统管理。

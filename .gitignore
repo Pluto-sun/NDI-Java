@@ -29,3 +29,7 @@ __pycache__/
 # 外部驾驶舱访问链接及浏览器原始网络记录不得提交。
 deploy/gewu/*.url
 *.har
+
+# Orca local verification artifacts (screenshots, playwright traces, logs)
+.orca-artifacts/
+tmp/

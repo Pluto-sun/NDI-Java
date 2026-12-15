@@ -3,6 +3,7 @@ set -eu
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 COMPOSE_FILE="${PROJECT_DIR}/docker/compose.e2e.yml"
+log_directory="${NDI_E2E_LOG_DIR:-${PROJECT_DIR}/tmp/e2e-logs}"
 backend_pid=""
 boundary_pid=""
 compose_started=false
@@ -49,13 +50,13 @@ if [[ "${NDI_E2E_SKIP_BUILD:-0}" != 1 ]]; then
 fi
 runtime_directory="$(mktemp -d /tmp/ndi-java-e2e-runtime.XXXXXXXX)"
 cp target/ndi-0.1.0-SNAPSHOT.jar "${runtime_directory}/ndi.jar"
-mkdir -p "${PROJECT_DIR}/tmp/e2e-logs"
-node scripts/e2e-map-boundary-server.mjs > "${PROJECT_DIR}/tmp/e2e-logs/map-boundary.log" 2>&1 &
+mkdir -p "${log_directory}"
+node scripts/e2e-map-boundary-server.mjs > "${log_directory}/map-boundary.log" 2>&1 &
 boundary_pid=$!
 boundary_ready=false
 for attempt in {1..10}; do
   if ! kill -0 "${boundary_pid}" 2>/dev/null; then
-    echo "隔离地图边界服务启动失败，请查看 tmp/e2e-logs/map-boundary.log。"
+    echo "隔离地图边界服务启动失败，请查看 ${log_directory}/map-boundary.log。"
     exit 1
   fi
   if curl -fsS http://127.0.0.1:18081/health >/dev/null 2>&1; then
@@ -86,13 +87,13 @@ NDI_BACKUP_ENABLED=true NDI_BACKUP_DIRECTORY="${backup_directory}" \
 NDI_AUTH_MODE=${NDI_E2E_AUTH_MODE:-LOCAL_ACTOR} \
 java -jar "${runtime_directory}/ndi.jar" --spring.profiles.active=local --server.port=18080 \
   --ndi.projects.map.boundary-base-url="${boundary_base_url}" \
-  > "${PROJECT_DIR}/tmp/e2e-logs/backend.log" 2>&1 &
+  > "${log_directory}/backend.log" 2>&1 &
 backend_pid=$!
 
 ready=false
 for attempt in {1..60}; do
   if ! kill -0 "${backend_pid}" 2>/dev/null; then
-    echo "验收服务启动失败，请查看 tmp/e2e-logs/backend.log。"
+    echo "验收服务启动失败，请查看 ${log_directory}/backend.log。"
     exit 1
   fi
   if curl -fsS http://127.0.0.1:18080/actuator/health >/dev/null 2>&1; then
@@ -102,7 +103,7 @@ for attempt in {1..60}; do
   sleep 1
 done
 if [[ "${ready}" != true ]]; then
-  echo "验收服务未就绪，请查看 tmp/e2e-logs/backend.log。"
+  echo "验收服务未就绪，请查看 ${log_directory}/backend.log。"
   exit 1
 fi
 

@@ -1,0 +1,5 @@
+# Orca 项目运行期元配置（由 init-project.sh 生成，可按需调整）
+BASE_BRANCH="main"
+MERGE_MODE="pr"
+DELIVERY_MODE="offline"
+HIGH_RISK_PATHS="auth|security|permission|interceptor|login|jwt|crypto|rbac|oauth|shiro|filter|session|cookie|csrf|identity"

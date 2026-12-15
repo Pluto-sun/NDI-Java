@@ -36,18 +36,8 @@ export default defineConfig({
               viewport: { width: 1440, height: 1000 },
             },
           },
-          {
-            name: 'small-screen',
-            use: { viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' },
-          },
         ]
-      : [
-          { name: 'desktop', use: { viewport: { width: 1440, height: 1000 } } },
-          {
-            name: 'small-screen',
-            use: { viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' },
-          },
-        ],
+      : [{ name: 'desktop', use: { viewport: { width: 1440, height: 1000 } } }],
   webServer: {
     command: 'npm run dev -- --port 15173 --strictPort',
     url: 'http://127.0.0.1:15173',

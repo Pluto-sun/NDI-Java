@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Git pre-commit 机械门禁（v2，所有 Worktree 共享生效）
+# 校验暂存区真实内容：1. 文档行数预算 2. PRD与基线必填节 3. 离线零CDN(按DELIVERY_MODE) 4. 人类日志只追加禁删改 5. 密钥防泄漏
+set -euo pipefail
+
+STAGED_FILES="$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACM)"
+[ -z "$STAGED_FILES" ] && exit 0
+
+DELIVERY_MODE="offline"
+if [ -f ".orca-profile" ]; then
+  # shellcheck disable=SC1091
+  source ".orca-profile"
+fi
+
+check_staged_lines() {
+  local file="$1" max="$2"
+  local lines
+  lines="$(git show ":$file" | wc -l | tr -d ' ')"
+  if [ "$lines" -gt "$max" ]; then
+    echo "❌ [文档门禁拦截] $file 暂存版本为 ${lines} 行，超过上限 ${max} 行。请精简散文、使用锚点引用或按域拆分。" >&2
+    exit 1
+  fi
+}
+
+check_staged_grep() {
+  local file="$1" pattern="$2" msg="$3"
+  if ! git show ":$file" | grep -Eq "$pattern"; then
+    echo "❌ [文档门禁拦截] $file $msg" >&2
+    exit 1
+  fi
+}
+
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+
+  # 0. 严禁提交 .orca-artifacts 证据目录
+  case "$f" in
+    .orca-artifacts/*)
+      echo "❌ [产物门禁拦截] $f 属于本地验收证据目录，严禁提交进 Git 仓库。" >&2
+      exit 1
+      ;;
+  esac
+
+  # 1. 文档体积预算与必填章节校验（全部基于暂存区 git show ":$f"）
+  case "$f" in
+    docs/spec/baseline/system-map.md)
+      check_staged_lines "$f" 200
+      ;;
+    docs/spec/baseline/00-client-repo-map.md)
+      check_staged_lines "$f" 180
+      check_staged_grep "$f" "^## 1\." "缺少 '## 1.' 技术栈章节"
+      check_staged_grep "$f" "^## 3\." "缺少 '## 3.' 接口契约与拦截器暗坑章节"
+      ;;
+    docs/spec/baseline/legacy-docs-map.md)
+      check_staged_lines "$f" 100
+      ;;
+    docs/spec/baseline/domains/*.md)
+      check_staged_lines "$f" 120
+      ;;
+    docs/spec/features/*/01-prd.md)
+      check_staged_lines "$f" 250
+      check_staged_grep "$f" "## C\." "缺少 '## C. 业务验收标准' 章节"
+      check_staged_grep "$f" "## D\." "缺少 '## D. 本期不做' 章节"
+      check_staged_grep "$f" "AC-01" "缺少标准 AC-01 编号格式"
+      ;;
+    docs/spec/features/*/01b-ui-spec.md)
+      check_staged_lines "$f" 100
+      ;;
+    docs/spec/features/*/04-dev-tasks.md)
+      check_staged_lines "$f" 150
+      ;;
+    docs/spec/features/*/05-qa-report.md)
+      check_staged_lines "$f" 120
+      ;;
+    docs/CHANGELOG_HUMAN_ONLY.md)
+      # 人类日志保护：忽略纯换行符导致的单行假删除，严禁删除或改写任何已有非空历史行
+      REAL_DELETED="$({ git -c core.quotepath=false diff --cached -U0 -- "$f" | grep -E '^-[^-]' | grep -vE '^-$' || true; } | wc -l | tr -d ' ')"
+      if [ "$REAL_DELETED" -gt 0 ]; then
+        # 检查是否仅为末尾补换行导致的同文本行替换
+        DEL_TEXT="$({ git -c core.quotepath=false diff --cached -U0 -- "$f" | grep -E '^-[^-]' | sed 's/^-//' || true; })"
+        ADD_HEAD="$({ git -c core.quotepath=false diff --cached -U0 -- "$f" | grep -E '^\+[^+]' | sed 's/^+//' || true; } | head -n "$REAL_DELETED")"
+        if [ "$DEL_TEXT" != "$ADD_HEAD" ]; then
+          echo "❌ [日志门禁拦截] docs/CHANGELOG_HUMAN_ONLY.md 仅允许末尾盲追加，请使用 scripts/append-changelog.sh！" >&2
+          exit 1
+        fi
+      fi
+      ;;
+  esac
+
+  # 2. 离线交付模式下拦截前端公网 CDN 与外链样式/脚本
+  if [ "$DELIVERY_MODE" = "offline" ]; then
+    if [[ "$f" =~ \.(vue|tsx|jsx|html|css|scss|less)$ ]]; then
+      if git show ":$f" | grep -Eiq "(https?://(cdn\.|unpkg\.com|cdnjs\.|fonts\.googleapis|fonts\.gstatic|jsdelivr\.net|at\.alicdn\.com|g\.alicdn\.com|cdn\.bootcdn\.net|cdn\.bootcss\.com|lib\.baomitu\.com|cdn\.staticfile\.org|mat1\.gtimg\.com)|@import[[:space:]]+url\(['\"]?https?://)"; then
+        echo "❌ [离线合规拦截] $f 包含外网 CDN 或外部样式引用（DELIVERY_MODE=offline）。" >&2
+        exit 1
+      fi
+    fi
+  fi
+
+  # 3. 敏感私钥与高危凭据防误提交（排除模板与示例文件）
+  case "$f" in
+    *.example|*.sample|docs/spec/_templates/*|.githooks/*) ;;
+    *)
+      if git show ":$f" | grep -Eq "(-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[0-9a-zA-Z]{36})"; then
+        echo "❌ [安全门禁拦截] $f 疑似包含真实私钥或访问令牌，严禁提交进 Git 仓库。" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done <<< "$STAGED_FILES"
