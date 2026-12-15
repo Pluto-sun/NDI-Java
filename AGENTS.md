@@ -26,18 +26,14 @@
 4. **Git Worktree 与参考库红线**：严禁越出当前分配的 Worktree 改动主工作区；严禁 `git stash`、`git push --force`；客户参考目录绝对只读，严禁修改或整包复制。
 5. **证据零入库与离线合规**：UI 截图与 QA 证据统一写入主仓库 `<主仓库>/.orca-artifacts/<需求代号>/`（已 `.gitignore`，不进 Git）；`DELIVERY_MODE=offline` 时严禁引入任何公网 CDN 资源。
 
-## 4. 工程代码规范（已按代码验真）
-- **后端分层**：按 `config`、`controller`、`domain`、`mapper`、`service`、`util` 分层，`repository` 为 JPA 补充层；注释除专有名词外使用中文。跨模块访问受 Spring Modulith 约束，只能使用对方 `service` 公开契约或已发布领域事件，禁止引用其他模块 `domain.entity`、`repository`、`mapper`。
--  **数据访问双轨边界（新老划断）**：实体生命周期 CRUD、状态机与强关联对象统一走 `repository/`（Spring Data JPA）；复杂多表报表、宽表统计与批量导入统一走 `mapper/`（`JdbcTemplate` / `NamedParameterJdbcTemplate`）。`mapper/` 内仅放数据访问类，严禁混入纯对象转换器或 JPA `Specification`。
-- **Controller 洁净度**：新增或重构接口时，`*Request` / `*Response` 统一放入 `controller/dto/`，`controller/` 根目录仅放 `*Controller.java`（已有 `projects/controller/` 暂不批量迁移）。
-- **禁止扁平堆积**：在 `capabilities/` 下新增能力时，必须建立独立子域目录（`capabilities/<域>/{controller,service,mapper,domain}`），严禁继续向 `capabilities/` 根目录直接放文件。
-- **单文件膨胀红线**：后续需求触及超过 500 行的 `Service` / `Mapper`（如 `ProjectImportService`、`RevenueMapper`）时，架构师在 `04-dev-tasks.md` 拆单时须先按子职责拆分再加功能，禁止继续往上帝类里追加代码。
-- **前端分层**：`app/`（路由与会话外壳）、`features/<域>/`（业务页面）、`shared/`（HTTP 封装与公共组件）；沿用现有视觉风格（联通格物红色主题 + 浅色工作台）。
-- **端别约束**：仅面向 PC 桌面端，不要求手机竖屏适配。
-- **特殊约定**：SQLBot 试点副本独立维护，不与其他代码混改。
-- **前端分层**：`app/`（路由与会话外壳）、`features/<域>/`（业务页面）、`shared/`（HTTP 封装与公共组件）；沿用现有视觉风格（联通格物红色主题 + 浅色工作台）。
-- **端别约束**：仅面向 PC 桌面端，不要求手机竖屏适配。
-- **特殊约定**：SQLBot 试点副本独立维护，不与其他代码混改。
+## 4. 架构与代码规范（核心红线）
+- **存量与增量原则**：只规范新增与本次修改涉及的代码，**禁止借业务需求顺手大规模重构或移动历史文件**（历史例外已在 `ApplicationArchitectureTest` 白名单冻结，只减不增）。
+- **后端分层与命名**：新模块严格使用 `controller / service / repository / mapper / entity / dto` 分包；`controller/` 只放 `*Controller` 且禁止直连 Repository/Mapper，请求与响应 DTO 统一放入 `dto/`；单文件尽量不超过 400 行。
+- **后端数据访问双轨**：简单 CRUD/单表操作走 Spring Data JPA (`*Repository`，实体带 `deleted_at`/`active_key` 软删规范)；复杂报表、多表聚合或批量导入走 `JdbcTemplate` (`*Mapper` / `*QueryDao`)，**禁止混用且禁止拼接 SQL**（一律命名参数/占位符）。
+- **后端安全与表结构**：新接口必须显式配鉴权（默认 `anyRequest().denyAll()`）；变更表结构必须新增 Flyway 迁移脚本（`ddl-auto=validate`），并按高风险路径上报审批。
+- **前端架构与离线**：React 19 + TS 5.7（`strict: true`），严禁 `any`；目录遵循 `src/app`（外壳/路由）、`src/features/<domain>`（页面/API/类型）、`src/shared`（通用组件/工具），禁止跨 feature 直接互引内部文件。
+- **前端离线与端型**：仅面向 PC 桌面端，禁止引入任何公网 CDN/外部字体/远程脚本；接口请求统一走封装客户端（保留 CSRF 失效自动重试），提交前必过 `npm run format:check && npm run build`。
+- **详细规范按需查 Skill**：写后端代码前读 `backend-standards`；写 React 前端代码前读 `frontend-react-standards`。
 
 ## 5. 打包、构建与发布脚本（必须保留，严禁删除或移入 `docs/legacy/`）
 - **一键交付打包**：`bash scripts/package-release.sh [--verify]`。在隔离临时目录构建前后端，产物输出到 `dist/releases/ndi-release-*.tar.gz`；`--verify` 额外执行需 Docker 的完整后端验证。内部使用 `-Prelease` 打包 JAR（排除 `application-local.yml`）并调用 `scripts/release-checksums.mjs`。
