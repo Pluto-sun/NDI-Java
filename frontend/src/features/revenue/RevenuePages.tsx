@@ -25,10 +25,15 @@ import { RevenueFieldsForm } from './RevenueFieldsForm';
 import { revenueApi, stateLabels, money, type Reference, type Listing, type Entry } from './api';
 import './revenue.css';
 import { ListPagination } from '../../shared/ui/ListPagination';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 export { RevenueDetailPage } from './RevenueDetailPage';
 const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败，请稍后重试');
 
 export function RevenueListPage({ admin, accountId }: { admin: boolean; accountId: string }) {
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('revenue:export');
+  const canImport = hasPermission('revenue:import');
+  const canCreate = hasPermission('revenue:create');
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const draft = useLedgerFilterDraft(query);
@@ -80,16 +85,18 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
     <LedgerListPage>
       <div className="page-heading revenue-list-heading">
         <div className="inline-actions">
-          <CsvExportButton root="/api/v1/revenue/entries" query={query} filename="计收列表" />
-          {reference?.canCreate && (
-            <>
-              <Link className="secondary-button" to="/revenue/import">
-                计收导入
-              </Link>
-              <Link className="primary-button" to="/revenue/new">
-                新增计收
-              </Link>
-            </>
+          {canExport && (
+            <CsvExportButton root="/api/v1/revenue/entries" query={query} filename="计收列表" />
+          )}
+          {reference?.canCreate && canImport && (
+            <Link className="secondary-button" to="/revenue/import">
+              计收导入
+            </Link>
+          )}
+          {reference?.canCreate && canCreate && (
+            <Link className="primary-button" to="/revenue/new">
+              新增计收
+            </Link>
           )}
         </div>
       </div>

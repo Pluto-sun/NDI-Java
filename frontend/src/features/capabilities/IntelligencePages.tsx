@@ -23,6 +23,7 @@ import { Select } from '../../shared/ui/Select';
 import { LiveAgentImportTabs } from './LiveAgentImportTabs';
 import { MonthlyTokenImportDialog } from './MonthlyTokenImportDialog';
 import { sha256Hex } from '../../shared/util/crypto';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import './gewu-deployments.css';
 
 export const intelligenceTitles = {
@@ -171,6 +172,16 @@ function RecordList({
     },
   );
   const listFields = reference.fields.filter((field) => field !== '智能体功能简述');
+  const { hasPermission } = usePermissions();
+  const permPrefix =
+    kind === 'wangwu'
+      ? 'capability.wangwu'
+      : kind === 'agents-live'
+        ? 'capability.agents_live'
+        : 'capability.agents_development';
+  const canExport = hasPermission(`${permPrefix}:export`);
+  const canImport = hasPermission(`${permPrefix}:import`);
+  const canCreate = hasPermission(`${permPrefix}:create`);
   return (
     <LedgerListPage>
       <div className="page-heading gewu-page-heading">
@@ -186,13 +197,19 @@ function RecordList({
           </p>
         </div>
         <div className="gewu-actions">
-          <CsvExportButton root={root(kind)} query={query} filename={intelligenceTitles[kind]} />
-          <Link className="secondary-button" to={base(kind) + '/import'}>
-            Excel 导入
-          </Link>
-          <button className="primary-button" onClick={() => setEditor('new')}>
-            新增记录
-          </button>
+          {canExport && (
+            <CsvExportButton root={root(kind)} query={query} filename={intelligenceTitles[kind]} />
+          )}
+          {canImport && (
+            <Link className="secondary-button" to={base(kind) + '/import'}>
+              Excel 导入
+            </Link>
+          )}
+          {canCreate && (
+            <button className="primary-button" onClick={() => setEditor('new')}>
+              新增记录
+            </button>
+          )}
         </div>
       </div>
       <form

@@ -21,8 +21,13 @@ import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { productionApi, productionImportApi, categories, type Plan, type Reference } from './api';
 import { PlanForm } from './PlanForm';
 import { expandScientificAmount, plainAmount } from './amounts';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 
 export function ProductionListPage({ admin, accountId }: { admin: boolean; accountId: string }) {
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('production:export');
+  const canImport = hasPermission('production:import');
+  const canCreate = hasPermission('production:create');
   const [params, setParams] = useSearchParams();
   const [reference, setReference] = useState<Reference | null>(null),
     [result, setResult] = useState<Page<Plan> | null>(null);
@@ -97,20 +102,22 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
           <p>按月份维护产品排产，金额单位：万元。</p>
         </div>
         <div className="action-row">
-          <CsvExportButton root="/api/v1/production/plans" query={query} filename="排产计划" />
-          {reference?.writable && (
-            <>
-              <Link
-                className="secondary-button"
-                to="/scheduling/import"
-                state={{ listSearch: query }}
-              >
-                排产导入
-              </Link>
-              <Link className="primary-button" to="/scheduling/new" state={{ listSearch: query }}>
-                新增排产
-              </Link>
-            </>
+          {canExport && (
+            <CsvExportButton root="/api/v1/production/plans" query={query} filename="排产计划" />
+          )}
+          {reference?.writable && canImport && (
+            <Link
+              className="secondary-button"
+              to="/scheduling/import"
+              state={{ listSearch: query }}
+            >
+              排产导入
+            </Link>
+          )}
+          {reference?.writable && canCreate && (
+            <Link className="primary-button" to="/scheduling/new" state={{ listSearch: query }}>
+              新增排产
+            </Link>
           )}
         </div>
       </div>

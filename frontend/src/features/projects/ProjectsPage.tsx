@@ -15,6 +15,7 @@ import { ProjectExportFieldPicker } from './ProjectExportFieldPicker';
 import { Modal } from '../../shared/ui/Modal';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { ListPagination } from '../../shared/ui/ListPagination';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 
 const productShortNames: Record<string, string> = {
   NETWORK: '5G',
@@ -39,6 +40,8 @@ export function ProjectsPage({
   admin: boolean;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('projects:export');
   const location = useLocation();
   const draftKey = `ndi.project-list-draft:${userId}:/projects${location.search}`;
   const [savedDraft] = useState<Record<string, unknown> | null>(() => {
@@ -511,18 +514,20 @@ export function ProjectsPage({
       )}
       <div className="project-list-tools">
         <div className="action-row">
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              setError('');
-              setExportReady(false);
-              setExportOpen(true);
-            }}
-            disabled={exportBusy}
-          >
-            {exportBusy ? '提交中…' : '按当前条件导出 CSV'}
-          </button>
+          {canExport && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setError('');
+                setExportReady(false);
+                setExportOpen(true);
+              }}
+              disabled={exportBusy}
+            >
+              {exportBusy ? '提交中…' : '按当前条件导出 CSV'}
+            </button>
+          )}
           {exportTask && (
             <span role="status">
               导出任务：{exportTask.status}

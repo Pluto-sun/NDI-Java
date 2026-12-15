@@ -16,6 +16,7 @@ import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { DeviceEditor, DeviceFiles, deviceFields } from './GewuDeviceDetails';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 const root = '/api/v1/capability/gewu-devices';
 type Row = {
   id: string;
@@ -50,6 +51,9 @@ type Listing = {
   canMaintain: boolean;
 };
 export function GewuDevicesPage({ accountId }: { accountId: string }) {
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('capability.gewu_devices:export');
+  const canImport = hasPermission('capability.gewu_devices:import');
   const [params, setParams] = useSearchParams(),
     query = params.toString(),
     draft = useLedgerFilterDraft(query);
@@ -94,15 +98,17 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
     <LedgerListPage>
       <div className="page-heading">
         <div className="inline-actions">
-          <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />
-          {reference?.canMaintain && (
+          {canExport && <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />}
+          {reference?.canMaintain && canImport && (
             <Link className="primary-button" to="/capability/gewu-devices/import">
               设备明细导入
             </Link>
           )}
-          <button className="secondary-button" disabled={busy || !data} onClick={exportRows}>
-            导出 Excel
-          </button>
+          {canExport && (
+            <button className="secondary-button" disabled={busy || !data} onClick={exportRows}>
+              导出 Excel
+            </button>
+          )}
         </div>
       </div>
       <p className="subtle">

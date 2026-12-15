@@ -27,6 +27,8 @@ export interface ProjectUser {
   cityId: string | null;
   roleCodes: string[];
   reviewerProvinceIds: string[];
+  // TODO(API): 登录后由 GET /api/v1/auth/me 与 GET /api/v1/projects/me 下发当前账号合并后的生效权限集合 permissions[]
+  permissions?: string[];
 }
 export interface ReferenceData {
   readableProvinceIds: string[];

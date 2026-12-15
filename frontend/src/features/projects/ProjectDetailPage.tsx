@@ -17,6 +17,7 @@ import { ProjectRequests } from './ProjectRequests';
 import { ProjectProfileForm } from './ProjectProfileForm';
 import { ProjectPeoplePanel } from './ProjectPeoplePanel';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { ProjectHistory } from './ProjectHistory';
 import { ProjectInactivityAuditPanel } from './ProjectInactivityAuditPanel';
 import { ProjectOperationAuditPanel } from './ProjectOperationAuditPanel';
@@ -121,9 +122,11 @@ export function ProjectDetailPage({
           ),
         ) ||
           (me.roleCodes.includes('CITY_REPORTER') && me.cityId === detail.cityId))));
+  const { hasPermission } = usePermissions();
+  const canEditProject = hasPermission('projects:edit');
   const assignedProvince = reference.provinces.find((item) => item.id === detail?.provinceId);
   const assignedCity = reference.cities.find((item) => item.id === detail?.cityId);
-  const canProgress = canCollaborate && detail?.currentStageCode !== 'TERMINATED';
+  const canProgress = canCollaborate && canEditProject && detail?.currentStageCode !== 'TERMINATED';
   const titleBar = document.getElementById('project-detail-title');
   return (
     <section className="ledger-detail-page project-detail-page">

@@ -22,6 +22,7 @@ import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import './gewu-deployments.css';
 
 const root = '/api/v1/capability/gewu-deployments';
@@ -163,6 +164,11 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
     event.preventDefault();
     setParams(draft.apply());
   }
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('capability.gewu:edit');
+  const canExport = hasPermission('capability.gewu:export');
+  const canImport = hasPermission('capability.gewu:import');
+  const canCreate = hasPermission('capability.gewu:create');
 
   return (
     <LedgerListPage>
@@ -171,34 +177,42 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
           <p>查看各地部署版本、设备接入情况和工具包状态。</p>
         </div>
         <div className="gewu-actions">
-          <GewuArchiveUpload key={accountId} />
-          <CsvExportButton root={root} query={query} filename="已部署格物项目清单" />
-          <button
-            className="secondary-button"
-            disabled={exporting}
-            onClick={async () => {
-              setExporting(true);
-              setExportError('');
-              try {
-                downloadWorkbook(
-                  await requestBlobAt(root, '/export?' + params.toString()),
-                  '已部署格物项目清单.xlsx',
-                );
-              } catch (e) {
-                setExportError(e instanceof Error ? e.message : '导出失败');
-              } finally {
-                setExporting(false);
-              }
-            }}
-          >
-            导出 Excel
-          </button>
-          <Link className="secondary-button" to="/capability/gewu/import">
-            Excel 导入
-          </Link>
-          <button className="primary-button" disabled={!ref} onClick={() => setEditor('new')}>
-            新增部署
-          </button>
+          {canEdit && <GewuArchiveUpload key={accountId} />}
+          {canExport && (
+            <>
+              <CsvExportButton root={root} query={query} filename="已部署格物项目清单" />
+              <button
+                className="secondary-button"
+                disabled={exporting}
+                onClick={async () => {
+                  setExporting(true);
+                  setExportError('');
+                  try {
+                    downloadWorkbook(
+                      await requestBlobAt(root, '/export?' + params.toString()),
+                      '已部署格物项目清单.xlsx',
+                    );
+                  } catch (e) {
+                    setExportError(e instanceof Error ? e.message : '导出失败');
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+              >
+                导出 Excel
+              </button>
+            </>
+          )}
+          {canImport && (
+            <Link className="secondary-button" to="/capability/gewu/import">
+              Excel 导入
+            </Link>
+          )}
+          {canCreate && (
+            <button className="primary-button" disabled={!ref} onClick={() => setEditor('new')}>
+              新增部署
+            </button>
+          )}
         </div>
       </div>
       {exportError && <Feedback tone="error">{exportError}</Feedback>}

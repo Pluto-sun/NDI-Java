@@ -16,6 +16,7 @@ import { ListPagination } from '../../shared/ui/ListPagination';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 import { CapabilityAttachments, type CapabilityFile } from './CapabilityAttachments';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import './device-review.css';
 export const canReadAgentReviews = (roles: string[]) =>
   roles.some((role) =>
@@ -180,18 +181,22 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
     '状态',
     '更新时间',
   ];
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('capability.agent_reviews:export');
+  const canImport = hasPermission('capability.agent_reviews:import');
+  const canCreate = hasPermission('capability.agent_reviews:create');
   return (
     <LedgerListPage className="agent-review-list">
       <div className="page-heading">
         <p>申请与评审分区办理，正式结果包含通过与未通过。</p>
         <div className="inline-actions">
-          <CsvExportButton root={root} query={query} filename="智能体评审结果" />
-          {reference.canImport && (
+          {canExport && <CsvExportButton root={root} query={query} filename="智能体评审结果" />}
+          {reference.canImport && canImport && (
             <Link className="secondary-button" to={base + '/import'}>
               评审结果导入
             </Link>
           )}
-          {reference.canCreate && (
+          {reference.canCreate && canCreate && (
             <button className="primary-button" onClick={() => setCreating(true)}>
               新增申请
             </button>
