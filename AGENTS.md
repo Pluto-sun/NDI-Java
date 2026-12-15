@@ -28,6 +28,13 @@
 
 ## 4. 工程代码规范（已按代码验真）
 - **后端分层**：按 `config`、`controller`、`domain`、`mapper`、`service`、`util` 分层，`repository` 为 JPA 补充层；注释除专有名词外使用中文。跨模块访问受 Spring Modulith 约束，只能使用对方 `service` 公开契约或已发布领域事件，禁止引用其他模块 `domain.entity`、`repository`、`mapper`。
+-  **数据访问双轨边界（新老划断）**：实体生命周期 CRUD、状态机与强关联对象统一走 `repository/`（Spring Data JPA）；复杂多表报表、宽表统计与批量导入统一走 `mapper/`（`JdbcTemplate` / `NamedParameterJdbcTemplate`）。`mapper/` 内仅放数据访问类，严禁混入纯对象转换器或 JPA `Specification`。
+- **Controller 洁净度**：新增或重构接口时，`*Request` / `*Response` 统一放入 `controller/dto/`，`controller/` 根目录仅放 `*Controller.java`（已有 `projects/controller/` 暂不批量迁移）。
+- **禁止扁平堆积**：在 `capabilities/` 下新增能力时，必须建立独立子域目录（`capabilities/<域>/{controller,service,mapper,domain}`），严禁继续向 `capabilities/` 根目录直接放文件。
+- **单文件膨胀红线**：后续需求触及超过 500 行的 `Service` / `Mapper`（如 `ProjectImportService`、`RevenueMapper`）时，架构师在 `04-dev-tasks.md` 拆单时须先按子职责拆分再加功能，禁止继续往上帝类里追加代码。
+- **前端分层**：`app/`（路由与会话外壳）、`features/<域>/`（业务页面）、`shared/`（HTTP 封装与公共组件）；沿用现有视觉风格（联通格物红色主题 + 浅色工作台）。
+- **端别约束**：仅面向 PC 桌面端，不要求手机竖屏适配。
+- **特殊约定**：SQLBot 试点副本独立维护，不与其他代码混改。
 - **前端分层**：`app/`（路由与会话外壳）、`features/<域>/`（业务页面）、`shared/`（HTTP 封装与公共组件）；沿用现有视觉风格（联通格物红色主题 + 浅色工作台）。
 - **端别约束**：仅面向 PC 桌面端，不要求手机竖屏适配。
 - **特殊约定**：SQLBot 试点副本独立维护，不与其他代码混改。
