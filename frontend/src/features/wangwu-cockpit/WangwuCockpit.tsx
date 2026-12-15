@@ -5,7 +5,6 @@ import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { loadOverview, number, type WangwuOverview } from './api';
 import { WangwuMap } from './WangwuMap';
 import brain from '../scheduling-cockpit/assets/brain-circuit.svg';
-import layers from '../scheduling-cockpit/assets/layers.svg';
 import gauge from '../scheduling-cockpit/assets/gauge.svg';
 import database from '../scheduling-cockpit/assets/database.svg';
 import radio from '../scheduling-cockpit/assets/radio-tower.svg';
@@ -234,7 +233,6 @@ export default function WangwuCockpit() {
           hint: '已上线 + 开发中台账',
           icon: brain,
         },
-        { label: '组件总数', value: '0', unit: '个', hint: '暂未接入', icon: layers },
         {
           label: '累计 Token 总量',
           value: number(
@@ -343,7 +341,7 @@ export default function WangwuCockpit() {
           </div>
           <CustomerTokens data={data} />
           <footer className="ww-footer">
-            <span>当前台账状态 · Token 为全部已登记月份累计 · 组件暂未接入 · 评审不参与统计</span>
+            <span>当前台账状态 · Token 为全部已登记月份累计 · 评审不参与统计</span>
             <span>
               {error ? (
                 <span role="alert">{error}（暂显示上次成功数据）</span>
