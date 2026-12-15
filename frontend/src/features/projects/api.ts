@@ -10,6 +10,7 @@ import type {
   ProjectSummary,
   ProjectResponsiblePerson,
   ProjectUser,
+  CurrentProjectUser,
   ReferenceData,
   WorkbenchBreakdown,
   WorkbenchOverview,
@@ -90,8 +91,12 @@ export const projectsApi = {
   operationAudit: (id: string, page: number) =>
     request<Page<ProjectOperationAudit>>(`/${id}/operation-audit?page=${page}&size=20`),
   localActors: () => request<ProjectUser[]>('/dev/actors'),
-  me: () => request<ProjectUser>('/me'),
-  referenceData: () => request<ReferenceData>('/reference-data'),
+  me: (signal?: AbortSignal) => request<CurrentProjectUser>('/me', { signal }),
+  referenceData: (signal?: AbortSignal) => request<ReferenceData>('/reference-data', { signal }),
+  cockpitReferenceData: (signal?: AbortSignal) =>
+    request<ReferenceData>('/workbench/reference-data', { signal }),
+  adminReferenceData: (signal?: AbortSignal) =>
+    request<ReferenceData>('/admin/reference-data', { signal }),
   provinceLeaders: (provinceId: string) =>
     request<ProjectUser[]>(`/province-leaders?provinceId=${encodeURIComponent(provinceId)}`),
   stageApprovers: (provinceId: string) =>

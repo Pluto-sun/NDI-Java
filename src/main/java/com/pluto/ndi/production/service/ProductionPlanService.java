@@ -43,6 +43,15 @@ public class ProductionPlanService implements ProductionRecordDeletion {
 
     @Transactional(readOnly = true)
     public ProductionPlanMapper.Result list(UUID actor, ProductionPlanMapper.Filter filter) {
+        return list(access.require(actor), filter);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductionPlanMapper.Result exportRows(UUID actor, ProductionPlanMapper.Filter filter) {
+        return list(access.export(actor), filter);
+    }
+
+    private ProductionPlanMapper.Result list(ProductionAccessService.Access scope, ProductionPlanMapper.Filter filter) {
         if (filter.page() < 0
                 || filter.size() < 1
                 || filter.size() > 100
@@ -53,12 +62,12 @@ public class ProductionPlanService implements ProductionRecordDeletion {
                     java.util.stream.Collectors.toMap(CityOption::id, CityOption::provinceId));
             ListFilters.location(filter.provinces(), filter.cities(), locations::get);
         }
-        return mapper.list(access.require(actor), filter);
+        return mapper.list(scope, filter);
     }
 
     @Transactional(readOnly = true)
     public DashboardSummary dashboard(UUID actor, String from, String to) {
-        return mapper.dashboard(access.require(actor), DashboardSummary.MonthRange.parse(from, to));
+        return mapper.dashboard(access.cockpit(actor), DashboardSummary.MonthRange.parse(from, to));
     }
 
     public record Reference(
@@ -85,8 +94,12 @@ public class ProductionPlanService implements ProductionRecordDeletion {
 
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public ProductionPlan.Command validate(UUID actor, ProductionPlan.Command input) {
+        return validate(actor, input, "import");
+    }
+
+    private ProductionPlan.Command validate(UUID actor, ProductionPlan.Command input, String action) {
         var c = ProductionRules.validate(input);
-        access.maintain(actor, c.provinceId(), c.cityId());
+        access.maintain(actor, action, c.provinceId(), c.cityId());
         if (organizations.findOptionalCityLocation(c.provinceId(), c.cityId()).isEmpty())
             throw new BusinessException(ProductionError.invalid("省份或地市未启用，或地市不属于所选省份"));
         return c;
@@ -102,28 +115,28 @@ public class ProductionPlanService implements ProductionRecordDeletion {
 
     UUID createImported(UUID actor, ProductionPlan.Command validated) {
         var id = UUID.randomUUID();
-        // 确认前已在当前导入事务中校验，数据库唯一约束继续防止并发重复。
+        access.maintain(actor, "import", validated.provinceId(), validated.cityId());
         store(id, actor, validated, true);
         return id;
     }
 
     public ProductionPlan create(UUID actor, ProductionPlan.Command input) {
-        var c = validate(actor, input);
+        var c = validate(actor, input, "create");
         var id = UUID.randomUUID();
         write(id, actor, c, true);
         return mapper.find(id, false).orElseThrow();
     }
 
     public ProductionPlan update(UUID actor, UUID id, long version, ProductionPlan.Command input) {
-        var old = locked(actor, id, version);
-        var c = validate(actor, input);
+        locked(actor, id, version, "edit");
+        var c = validate(actor, input, "edit");
         write(id, actor, c, false);
         return mapper.find(id, false).orElseThrow();
     }
 
     @Override
     public void delete(UUID actor, UUID id, long version) {
-        var old = locked(actor, id, version);
+        var old = locked(actor, id, version, "delete");
         mapper.delete(id, Instant.now(clock));
         audit.record(
                 actor,
@@ -136,18 +149,18 @@ public class ProductionPlanService implements ProductionRecordDeletion {
     @Transactional(readOnly = true)
     public ProductionPlan detail(UUID actor, UUID id) {
         var permission = access.require(actor);
-        var plan = mapper.find(id, false, permission.writable())
+        var plan = mapper.find(id, false, permission)
                 .orElseThrow(() -> new BusinessException(ProductionError.notFound()));
         if (!permission.contains(plan.provinceId(), plan.cityId()))
-            throw new BusinessException(ProductionError.forbidden());
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         return plan;
     }
 
-    private ProductionPlan locked(UUID actor, UUID id, long version) {
+    private ProductionPlan locked(UUID actor, UUID id, long version, String action) {
         var old =
                 mapper.find(id, true)
                         .orElseThrow(() -> new BusinessException(ProductionError.notFound()));
-        access.maintain(actor, old.provinceId(), old.cityId());
+        access.maintain(actor, action, old.provinceId(), old.cityId());
         if (old.version() != version) throw new BusinessException(ProductionError.conflict());
         return old;
     }

@@ -1,3 +1,4 @@
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { CapabilityFormError } from './CapabilityFormError';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -51,8 +52,12 @@ interface Listing {
   page: number;
   size: number;
   canMaintain: boolean;
+  canDelete: boolean;
 }
 export function GewuDeviceDetails({ parent }: { parent: string }) {
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('capability.gewu_devices:edit');
+  const canDelete = hasPermission('capability.gewu_devices:delete');
   const root = `/api/v1/capability/gewu-deployments/${parent}/devices`;
   const [params, setParams] = useSearchParams();
   const month = params.get('deviceMonth') ?? '',
@@ -72,7 +77,7 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
   );
   const result = useLiveQuery(load, '设备明细加载失败');
   useEffect(() => {
-    if (params.get('device') === 'new' && result.data?.canMaintain) {
+    if (params.get('device') === 'new' && canEdit && result.data?.canMaintain) {
       setEditing(null);
       const next = new URLSearchParams(params);
       next.delete('device');
@@ -91,7 +96,7 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
           <h2>设备明细</h2>
           <p className="subtle">独立登记每月设备，不回写部署汇总。</p>
         </div>
-        {result.data?.canMaintain && (
+        {canEdit && result.data?.canMaintain && (
           <button className="primary-button compact-button" onClick={() => setEditing(null)}>
             新增明细
           </button>
@@ -167,15 +172,15 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
                     <button className="text-button" onClick={() => setViewing(d)}>
                       查看
                     </button>
-                    {result.data?.canMaintain && (
-                      <>
-                        <button className="text-button" onClick={() => setEditing(d)}>
-                          修改
-                        </button>
-                        <button className="text-button danger" onClick={() => setDeleting(d)}>
-                          删除
-                        </button>
-                      </>
+                    {canEdit && result.data?.canMaintain && (
+                      <button className="text-button" onClick={() => setEditing(d)}>
+                        修改
+                      </button>
+                    )}
+                    {canDelete && result.data?.canDelete && (
+                      <button className="text-button danger" onClick={() => setDeleting(d)}>
+                        删除
+                      </button>
                     )}
                   </div>
                 </td>
@@ -223,7 +228,7 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
           </dl>
           <DeviceFiles
             endpoint={root + '/' + viewing.id + '/files'}
-            editable={!!result.data?.canMaintain}
+            editable={canEdit && !!result.data?.canMaintain}
           />
         </Modal>
       )}

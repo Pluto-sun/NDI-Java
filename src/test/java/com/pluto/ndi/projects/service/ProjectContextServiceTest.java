@@ -15,7 +15,6 @@ import com.pluto.ndi.identity.service.ProjectUser;
 import com.pluto.ndi.organization.service.CityOption;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.organization.service.ProvinceOption;
-import com.pluto.ndi.projects.domain.ProjectErrorCode;
 import com.pluto.ndi.projects.domain.entity.ProjectIndustryReferenceEntity;
 import com.pluto.ndi.projects.repository.ProjectIndustryReferenceRepository;
 import com.pluto.ndi.shared.web.BusinessException;
@@ -46,6 +45,7 @@ class ProjectContextServiceTest {
 
     @Test
     void returnsReferenceDataFromModuleDirectories() {
+        when(identities.hasPermission(actorId, "projects:view")).thenReturn(true);
         when(organizations.findEnabledProvinces()).thenReturn(List.of(new ProvinceOption(provinceId, "演示省")));
         when(organizations.findEnabledCities()).thenReturn(List.of(new CityOption(cityId, provinceId, "演示市")));
         var industry = mock(ProjectIndustryReferenceEntity.class);
@@ -69,11 +69,13 @@ class ProjectContextServiceTest {
         var error = catchThrowable(() -> service.provinceLeaders(actorId, otherProvinceId));
 
         assertThat(error).isInstanceOf(BusinessException.class);
-        assertThat(((BusinessException) error).errorCode()).isEqualTo(ProjectErrorCode.ACCESS_FORBIDDEN);
+        assertThat(((BusinessException) error).errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN");
     }
 
     @Test
     void findsLeadersInOwnProvince() {
+        when(identities.findPermissionScope(actorId, "projects:create")).thenReturn(Optional.of(
+                com.pluto.ndi.identity.service.ProjectDataScope.provinces(java.util.Set.of(provinceId))));
         var leader = new ProjectUser(UUID.randomUUID(), "负责人", provinceId, null, List.of("PROVINCE_REPORTER"));
         when(identities.findEligibleProvinceLeaders(provinceId)).thenReturn(List.of(leader));
 

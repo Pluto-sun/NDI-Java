@@ -1,15 +1,13 @@
 package com.pluto.ndi.production.service;
 
-import com.pluto.ndi.identity.service.*;
+import com.pluto.ndi.identity.service.IdentityDirectory;
+import com.pluto.ndi.identity.service.ProjectDataScope;
+import com.pluto.ndi.identity.service.RolePermissionService;
 import com.pluto.ndi.production.ProductionListAccess;
-import com.pluto.ndi.production.domain.ProductionError;
-import com.pluto.ndi.shared.web.BusinessException;
-
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
-
-/** 排产权限复用账号组织目录，不使用文本接口人字段授权。 */
+/** 每次操作只使用授予对应权限的角色范围。 */
 @Service
 public class ProductionAccessService implements ProductionListAccess {
     private final IdentityDirectory identities;
@@ -18,13 +16,17 @@ public class ProductionAccessService implements ProductionListAccess {
         this.identities = identities;
     }
 
-    public record Access(ProjectDataScope scope, boolean writable) {
+    public record Access(ProjectDataScope scope, ProjectDataScope editScope, boolean writable) {
+        public Access(ProjectDataScope scope, boolean writable) {
+            this(scope, writable ? scope : null, writable);
+        }
+
         public boolean contains(UUID provinceId, UUID cityId) {
-            return switch (scope.level()) {
-                case NATIONAL -> true;
-                case PROVINCE -> scope.provinceIds().contains(provinceId);
-                case CITY -> scope.organizationId().equals(cityId);
-            };
+            return scope.contains(provinceId, cityId);
+        }
+
+        public boolean canEdit(UUID provinceId, UUID cityId) {
+            return editScope != null && editScope.contains(provinceId, cityId);
         }
     }
 
@@ -33,37 +35,31 @@ public class ProductionAccessService implements ProductionListAccess {
         require(actor);
     }
 
-    public Access require(UUID actorId) {
-        var actor =
-                identities
-                        .findProjectActor(actorId)
-                        .filter(ProjectActor::enabled)
-                        .orElseThrow(() -> new BusinessException(ProductionError.forbidden()));
-        var user =
-                identities
-                        .findProjectUser(actorId)
-                        .orElseThrow(() -> new BusinessException(ProductionError.forbidden()));
-        var scope =
-                identities
-                        .findReadableProjectScope(actor)
-                        .orElseThrow(() -> new BusinessException(ProductionError.forbidden()));
-        var writers =
-                Set.of(
-                        "SYSTEM_ADMIN",
-                        "GROUP_REVIEWER",
-                        "DS_TECH",
-                        "INTERFACE_REVIEWER",
-                        "PROVINCE_REPORTER",
-                        "PROVINCE_DIGITAL_LEADER",
-                        "PROVINCE_INTELLIGENT_LEADER",
-                        "CITY_REPORTER");
-        return new Access(scope, user.roleCodes().stream().anyMatch(writers::contains));
+    public Access require(UUID actor) {
+        var scope = scope(actor, "production:view");
+        var edit = identities.findPermissionScope(actor, "production:edit").orElse(null);
+        return new Access(scope, edit, edit != null || identities.hasPermission(actor, "production:create"));
     }
 
-    public Access maintain(UUID actorId, UUID province, UUID city) {
-        var a = require(actorId);
-        if (!a.writable() || !a.contains(province, city))
-            throw new BusinessException(ProductionError.forbidden());
-        return a;
+    public Access cockpit(UUID actor) {
+        return new Access(scope(actor, "cockpit.scheduling:view"), false);
+    }
+
+    Access export(UUID actor) {
+        return new Access(scope(actor, "production:export"), false);
+    }
+
+    Access importScope(UUID actor) {
+        return new Access(scope(actor, "production:import"), true);
+    }
+
+    void maintain(UUID actor, String action, UUID province, UUID city) {
+        if (!scope(actor, "production:" + action).contains(province, city)) {
+            throw RolePermissionService.forbidden();
+        }
+    }
+
+    private ProjectDataScope scope(UUID actor, String key) {
+        return identities.findPermissionScope(actor, key).orElseThrow(RolePermissionService::forbidden);
     }
 }

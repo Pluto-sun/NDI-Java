@@ -14,7 +14,12 @@ public final class ProjectScopeSql {
             case NATIONAL -> "";
             case PROVINCE -> {
                 parameters.addValue("scopeProvinces", scope.provinceIds().stream().sorted().map(ProjectScopeSql::bytes).toList());
-                yield " AND " + provinceColumn + " IN (:scopeProvinces) ";
+                var provinces = provinceColumn + " IN (:scopeProvinces)";
+                if (scope.additionalCity() == null) yield " AND " + provinces + " ";
+                parameters.addValue("scopeAdditionalCityProvince", bytes(scope.additionalCityProvince()));
+                parameters.addValue("scopeAdditionalCity", bytes(scope.additionalCity()));
+                yield " AND (" + provinces + " OR (" + provinceColumn + " = :scopeAdditionalCityProvince AND "
+                        + cityColumn + " = :scopeAdditionalCity)) ";
             }
             case CITY -> {
                 parameters.addValue("scopeCity", bytes(scope.organizationId()));
@@ -26,9 +31,15 @@ public final class ProjectScopeSql {
     public static Positional positional(ProjectDataScope scope, String provinceColumn, String cityColumn) {
         return switch (scope.level()) {
             case NATIONAL -> new Positional("", List.of());
-            case PROVINCE -> new Positional(" AND " + provinceColumn + " IN ("
-                    + String.join(",", Collections.nCopies(scope.provinceIds().size(), "?")) + ") ",
-                    scope.provinceIds().stream().sorted().map(id -> (Object) bytes(id)).toList());
+            case PROVINCE -> {
+                var provinces = provinceColumn + " IN (" + String.join(",", Collections.nCopies(scope.provinceIds().size(), "?")) + ")";
+                var arguments = new ArrayList<Object>();
+                scope.provinceIds().stream().sorted().map(ProjectScopeSql::bytes).forEach(arguments::add);
+                if (scope.additionalCity() == null) yield new Positional(" AND " + provinces + " ", arguments);
+                arguments.add(bytes(scope.additionalCityProvince()));
+                arguments.add(bytes(scope.additionalCity()));
+                yield new Positional(" AND (" + provinces + " OR (" + provinceColumn + " = ? AND " + cityColumn + " = ?)) ", arguments);
+            }
             case CITY -> new Positional(" AND " + cityColumn + " = ? ", Collections.singletonList(bytes(scope.organizationId())));
         };
     }

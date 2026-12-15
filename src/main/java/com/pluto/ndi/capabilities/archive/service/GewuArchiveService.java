@@ -46,6 +46,11 @@ public class GewuArchiveService {
     return new Rights(roles.contains("SYSTEM_ADMIN"), roles.contains("GROUP_REVIEWER"));
   }
 
+  private void requireAction(UUID actor, String action) {
+    if (!identities.hasPermission(actor, "capability.gewu:" + action))
+      throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+  }
+
   private BusinessException forbidden() {
     return CapabilityErrors.forbidden();
   }
@@ -60,6 +65,7 @@ public class GewuArchiveService {
 
   @Transactional(readOnly = true)
   public GewuArchive.Listing list(UUID actor, int page, int size) {
+    requireAction(actor, "view");
     var r = rights(actor);
     if (page < 0 || page > 100000 || size < 1 || size > 100)
       throw CapabilityErrors.invalid("文件或分页参数无效：仅支持压缩包，单文件最多 100 MB");
@@ -79,6 +85,7 @@ public class GewuArchiveService {
   }
 
   public UploadIntent begin(UUID actor, UploadCommand input) {
+    requireAction(actor, "edit");
     rights(actor);
     if (input == null
         || !ArchiveUploadRules.acceptsName(input.originalName())
@@ -106,6 +113,7 @@ public class GewuArchiveService {
   }
 
   public DocumentSummary complete(UUID actor, UUID id) {
+    requireAction(actor, "edit");
     var row = require(actor, id, false);
     if (!row.ownerId().equals(actor)) throw forbidden();
     var file = documents.completeUpload(ArchiveUploadRules.SCOPE, GewuArchive.PAGE_ID, actor, id);
@@ -114,6 +122,7 @@ public class GewuArchiveService {
   }
 
   public GewuArchive.Download download(UUID actor, UUID id) {
+    requireAction(actor, "view");
     var row = require(actor, id, false);
     if (row.uploadedAt() == null) throw CapabilityErrors.conflict();
     var name = PREFIX.format(row.uploadedAt()) + row.originalName();
@@ -123,6 +132,7 @@ public class GewuArchiveService {
   }
 
   public void delete(UUID actor, UUID id) {
+    requireAction(actor, "edit");
     var row = require(actor, id, true);
     documents.delete(ArchiveUploadRules.SCOPE, GewuArchive.PAGE_ID, id);
     audit.record(actor, "GEWU_ARCHIVE", id, "DELETED", Map.of("fileName", row.originalName()));

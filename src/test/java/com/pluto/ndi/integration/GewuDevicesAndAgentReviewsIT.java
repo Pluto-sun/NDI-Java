@@ -571,19 +571,19 @@ class GewuDevicesAndAgentReviewsIT {
     var input = application(UUID.randomUUID().toString());
     var draft = reviews.save(inter, null, null, input);
     UUID id = draft.entry().id();
-    assertThat(draft.entry().canDeleteDraft()).isTrue();
-    assertThat(reviews.detail(admin, id).entry().canDeleteDraft()).isFalse();
-    assertThatThrownBy(() -> reviews.deleteDraft(admin, id, 0))
+    assertThat(draft.entry().canDeleteDraft()).isFalse();
+    assertThat(reviews.detail(admin, id).entry().canDeleteDraft()).isTrue();
+    assertThatThrownBy(() -> reviews.deleteDraft(inter, id, 0))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> reviews.deleteDraft(ds, id, 0)).isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> reviews.deleteDraft(inter, id, 1))
+    assertThatThrownBy(() -> reviews.deleteDraft(admin, id, 1))
         .isInstanceOf(BusinessException.class);
     var bytes = "%PDF-1.4\n".getBytes();
     var intent = reviews.upload(inter, id, command("草稿材料.pdf", "application/pdf", bytes));
     put(intent, bytes);
     draft = reviews.complete(inter, id, intent.documentId());
     var pending = reviews.upload(inter, id, command("未完成.pdf", "application/pdf", bytes));
-    reviews.deleteDraft(inter, id, draft.entry().version());
+    reviews.deleteDraft(admin, id, draft.entry().version());
     assertThatThrownBy(() -> reviews.detail(inter, id)).isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> reviews.download(admin, id, intent.documentId()))
         .isInstanceOf(BusinessException.class);
@@ -614,13 +614,13 @@ class GewuDevicesAndAgentReviewsIT {
     var second = reviews.save(inter, null, null, application(UUID.randomUUID().toString()));
     var submitted = reviews.submit(inter, second.entry().id(), second.entry().version());
     assertThatThrownBy(
-            () -> reviews.deleteDraft(inter, submitted.entry().id(), submitted.entry().version()))
+            () -> reviews.deleteDraft(admin, submitted.entry().id(), submitted.entry().version()))
         .isInstanceOf(BusinessException.class);
     var returned =
         reviews.returnToApplicant(ds, submitted.entry().id(), submitted.entry().version(), "退回意见");
     assertThat(returned.entry().canDeleteDraft()).isFalse();
     assertThatThrownBy(
-            () -> reviews.deleteDraft(inter, returned.entry().id(), returned.entry().version()))
+            () -> reviews.deleteDraft(admin, returned.entry().id(), returned.entry().version()))
         .isInstanceOf(BusinessException.class);
     var again = reviews.submit(inter, returned.entry().id(), returned.entry().version());
     var finished =
@@ -630,7 +630,7 @@ class GewuDevicesAndAgentReviewsIT {
             again.entry().version(),
             new Conclusion("否", "开发中", "未通过", null));
     assertThatThrownBy(
-            () -> reviews.deleteDraft(inter, finished.entry().id(), finished.entry().version()))
+            () -> reviews.deleteDraft(admin, finished.entry().id(), finished.entry().version()))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -644,7 +644,7 @@ class GewuDevicesAndAgentReviewsIT {
               () -> {
                 start.await();
                 try {
-                  reviews.deleteDraft(inter, draft.entry().id(), draft.entry().version());
+                  reviews.deleteDraft(admin, draft.entry().id(), draft.entry().version());
                   return true;
                 } catch (BusinessException e) {
                   return false;

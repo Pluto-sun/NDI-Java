@@ -55,7 +55,7 @@ public class GewuDeviceMapper {
     return jdbc
         .query(
             SELECT
-                + " WHERE deployment_id=UUID_TO_BIN(?) AND id=UUID_TO_BIN(?)"
+                + " WHERE deployment_id=UUID_TO_BIN(?) AND id=UUID_TO_BIN(?) AND deleted_at IS NULL"
                 + (lock ? " FOR UPDATE" : ""),
             this::row,
             parent.toString(),
@@ -64,17 +64,24 @@ public class GewuDeviceMapper {
         .findFirst();
   }
 
+  public Optional<UUID> parentId(UUID id) {
+    return jdbc.query("""
+        SELECT BIN_TO_UUID(deployment_id) FROM capability_gewu_device
+        WHERE id = UUID_TO_BIN(?) AND deleted_at IS NULL
+        """, (rs, row) -> UUID.fromString(rs.getString(1)), id.toString()).stream().findFirst();
+  }
+
   public record Listing(
       List<Device> items,
       long totalElements,
       int totalPages,
       int page,
       int size,
-      boolean canMaintain) {}
+      boolean canMaintain, boolean canDelete) {}
 
-  public Listing list(UUID parent, String month, int page, int size, boolean maintain) {
+  public Listing list(UUID parent, String month, int page, int size, boolean maintain, boolean delete) {
     String where =
-        " WHERE deployment_id=UUID_TO_BIN(?)" + (month == null ? "" : " AND metric_month=?");
+        " WHERE deployment_id=UUID_TO_BIN(?) AND deleted_at IS NULL" + (month == null ? "" : " AND metric_month=?");
     var args = new ArrayList<Object>();
     args.add(parent.toString());
     if (month != null) args.add(month);
@@ -92,7 +99,7 @@ public class GewuDeviceMapper {
         (int) ((count + size - 1) / size),
         page,
         size,
-        maintain);
+        maintain, delete);
   }
 
   public void save(
@@ -140,7 +147,12 @@ public class GewuDeviceMapper {
           id.toString());
   }
 
-  public void delete(UUID id) {
-    jdbc.update("DELETE FROM capability_gewu_device WHERE id=UUID_TO_BIN(?)", id.toString());
+  public void delete(UUID parent, UUID id, long version, UUID actor, Instant at) {
+    var timestamp = java.sql.Timestamp.from(at);
+    jdbc.update("""
+        UPDATE capability_gewu_device
+        SET deleted_at = ?, updated_at = ?, updated_by = UUID_TO_BIN(?), version_no = version_no + 1
+        WHERE deployment_id = UUID_TO_BIN(?) AND id = UUID_TO_BIN(?) AND version_no = ? AND deleted_at IS NULL
+        """, timestamp, timestamp, actor.toString(), parent.toString(), id.toString(), version);
   }
 }

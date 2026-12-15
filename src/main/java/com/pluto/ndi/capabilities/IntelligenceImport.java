@@ -47,7 +47,7 @@ public class IntelligenceImport extends TabularImportEngine<IntelligenceService.
     }
 
     protected void authorize(UUID actor) {
-        service.scope(actor);
+        service.scope(actor, kind, "import");
     }
 
     protected List<String> fields() {
@@ -91,7 +91,7 @@ public class IntelligenceImport extends TabularImportEngine<IntelligenceService.
     }
 
     protected UUID create(UUID actor, Map<String, String> cells) {
-        return service.save(actor, kind, null, null, service.excel(cells)).id();
+        return service.saveImported(actor, kind, service.excel(cells));
     }
 
     protected BusinessException invalid(String message) {

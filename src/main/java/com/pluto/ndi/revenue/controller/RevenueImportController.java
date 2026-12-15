@@ -16,16 +16,13 @@ import java.util.UUID;
 @RequestMapping("/api/v1/revenue/entries")
 public class RevenueImportController extends ImportControllerBase {
     private final RevenueService entries;
-    private final RevenueAccessService access;
 
     public RevenueImportController(
             RevenueImportService imports,
             RevenueService entries,
-            RevenueAccessService access,
             ApiResponseFactory responses) {
         super(imports, responses);
         this.entries = entries;
-        this.access = access;
     }
 
     protected UUID actor(Authentication auth) {
@@ -35,7 +32,6 @@ public class RevenueImportController extends ImportControllerBase {
     }
 
     protected byte[] templateBytes(UUID actor) throws java.io.IOException {
-        access.create(actor);
-        return RevenueExcel.template(entries.reference(actor));
+        return RevenueExcel.template(entries.importReference(actor));
     }
 }

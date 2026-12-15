@@ -44,6 +44,12 @@ public class ProjectMapper {
     }
     public ProjectDetailSummary toDetail(ProjectEntity project, List<ProjectSummary.CategoryAmount> categories,
             String provinceLeaderName,List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> people) {
+        return toDetail(project, categories, provinceLeaderName, people, false, false);
+    }
+
+    public ProjectDetailSummary toDetail(ProjectEntity project, List<ProjectSummary.CategoryAmount> categories,
+            String provinceLeaderName, List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> people,
+            boolean canCollaborate, boolean canEditProfile) {
         var collaboration = project.collaborationProvinceId();
         return new ProjectDetailSummary(
                 project.id(), project.projectCode(), project.provinceId(), project.cityId(),
@@ -56,7 +62,8 @@ public class ProjectMapper {
                 project.versionNo(), categories,
                 project.createdAt(), project.updatedAt(), project.opportunityDate(), project.importanceCode(),
                 project.attributionMonth(), provinceLeaderName, project.supportIndustryExpert(), people, collaboration,
-                collaboration == null ? null : organizations.findProvinceNames(List.of(collaboration)).get(collaboration)
+                collaboration == null ? null : organizations.findProvinceNames(List.of(collaboration)).get(collaboration),
+                canCollaborate, canEditProfile
         );
     }
 }

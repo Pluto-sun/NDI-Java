@@ -52,6 +52,12 @@ ALTER TABLE identity_user_session
     ADD CONSTRAINT ck_identity_session_permission_snapshot
         CHECK (permission_snapshot IS NULL OR JSON_TYPE(permission_snapshot) = 'ARRAY');
 
+-- 导出任务保存授予导出动作的范围，兼容旧任务 NULL。
+-- 多角色叠加时，额外地市范围与省份集合同时保存，下载前按当前授权核对。
+ALTER TABLE project_export_task
+    ADD COLUMN scope_additional_city_province BINARY(16) NULL,
+    ADD COLUMN scope_additional_city BINARY(16) NULL;
+
 -- 两项升级例外经负责人确认：评审草稿和设备明细非管理员的默认删除权收回。
 -- 设备没有复合业务唯一键，保留 id 主键，存量 NULL 表示有效；按父项和有效状态访问。
 ALTER TABLE capability_gewu_device

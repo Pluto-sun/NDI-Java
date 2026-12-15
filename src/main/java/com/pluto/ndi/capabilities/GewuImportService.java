@@ -31,7 +31,7 @@ public class GewuImportService extends TabularImportEngine<GewuDeploymentService
     }
 
     protected void authorize(UUID actor) {
-        deployments.scope(actor);
+        deployments.scope(actor, "capability.gewu:import");
     }
 
     protected List<String> fields() {
@@ -87,7 +87,7 @@ public class GewuImportService extends TabularImportEngine<GewuDeploymentService
     }
 
     protected UUID create(UUID actor, Map<String, String> cells) {
-        return deployments.create(actor, deployments.fromExcel(cells)).id();
+        return deployments.createImported(actor, deployments.fromExcel(cells)).id();
     }
 
     protected BusinessException invalid(String text) {

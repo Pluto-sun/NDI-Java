@@ -2,7 +2,7 @@ import { matchPath } from 'react-router-dom';
 import { projectsApi } from '../features/projects/api';
 import { productionApi } from '../features/production/api';
 import { revenueApi } from '../features/revenue/api';
-import type { ProjectUser } from '../features/projects/types';
+import type { CurrentProjectUser } from '../features/projects/types';
 import { requestAt } from '../shared/api/http';
 import { pageTitle } from './pageTitle';
 
@@ -25,33 +25,13 @@ export function takeLogoutDestination(): { userId: string; path: string } | null
   }
 }
 
-export function projectEntryPermissions(user: ProjectUser) {
-  const admin = user.roleCodes.includes('SYSTEM_ADMIN');
-  const canCreate =
-    !admin &&
-    user.roleCodes.some((role) =>
-      [
-        'CITY_REPORTER',
-        'GROUP_REVIEWER',
-        'DS_TECH',
-        'INTERFACE_REVIEWER',
-        'PROVINCE_REPORTER',
-        'PROVINCE_DIGITAL_LEADER',
-        'PROVINCE_INTELLIGENT_LEADER',
-      ].includes(role),
-    );
-  return {
-    canCreate,
-    canImport: canCreate || admin || user.roleCodes.includes('INTERFACE_REVIEWER'),
-  };
-}
-
-export async function resumeDestination(user: ProjectUser, path: string) {
+export async function resumeDestination(user: CurrentProjectUser, path: string) {
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return home;
   const { pathname } = new URL(path, window.location.origin);
   if (!pageTitle(pathname)) return home;
   if (pathname.startsWith('/admin/') && !user.roleCodes.includes('SYSTEM_ADMIN')) return home;
-  const { canCreate, canImport } = projectEntryPermissions(user);
+  const canCreate = user.permissions.includes('projects:create');
+  const canImport = user.permissions.includes('projects:import');
   try {
     if (pathname === '/projects') await projectsApi.list({ page: 0 });
     if (pathname === '/projects/new') return canCreate || canImport ? path : home;

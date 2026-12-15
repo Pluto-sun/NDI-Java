@@ -14,7 +14,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.documents.service.ExportFileDirectory;
 import com.pluto.ndi.identity.service.IdentityDirectory;
-import com.pluto.ndi.identity.service.ProjectActor;
 import com.pluto.ndi.identity.service.ProjectDataScope;
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
 import com.pluto.ndi.projects.domain.ProjectExportStatus;
@@ -63,7 +62,7 @@ public class ProjectExportService {
     public ProjectExportSummary submit(UUID actorId, ProjectQuery query, List<String> fields) {
         var scope = currentScope(actorId);
         var selected = ProjectExportField.select(fields).stream().map(ProjectExportField::code).toList();
-        var count = projectService.countProjects(actorId, query);
+        var count = projectService.countProjects(scope, query);
         if (count > MAX_ROWS) {
             throw new BusinessException(ProjectErrorCode.EXPORT_TOO_LARGE);
         }
@@ -149,10 +148,8 @@ public class ProjectExportService {
     }
 
     private ProjectDataScope currentScope(UUID actorId) {
-        return identityDirectory.findProjectActor(actorId)
-                .filter(ProjectActor::enabled)
-                .flatMap(identityDirectory::findReadableProjectScope)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+        return identityDirectory.findPermissionScope(actorId, "projects:export")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
     }
 
     private String serialize(ProjectQuery query) {

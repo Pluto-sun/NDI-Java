@@ -40,8 +40,8 @@ public class ProjectAttributionService {
         var selected = filter.stages();
         var actor = identities.findProjectActor(actorId).filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        var scope = identities.findReadableProjectScope(actor)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+        var scope = identities.findPermissionScope(actor.id(), "cockpit.projects:view")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
         var metrics = repository.summarize(scope, filter);
         var effectiveStages = selected.isEmpty() ? Arrays.stream(ProjectStage.values())
                 .filter(stage -> includeTerminated || stage != ProjectStage.TERMINATED).toList() : selected;

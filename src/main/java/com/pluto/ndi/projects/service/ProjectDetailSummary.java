@@ -40,7 +40,9 @@ public record ProjectDetailSummary(
         String supportIndustryExpert,
         List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
         UUID collaborationProvinceId,
-        String collaborationProvinceName
+        String collaborationProvinceName,
+        boolean canCollaborate,
+        boolean canEditProfile
 ) {
     public ProjectDetailSummary {
         categoryAmounts = List.copyOf(categoryAmounts);

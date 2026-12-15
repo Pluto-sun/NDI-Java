@@ -133,11 +133,13 @@ public class ProjectImportService {
 
     @Transactional
     public ImportBatchSummary preview(UUID actorId, String fileName, byte[] bytes) {
+        requireImport(actorId);
         return preview(actorId, fileName, bytes, null, null, Map.of());
     }
 
     public ProjectExcelReader.WorkbookInspection inspect(
             UUID actorId, String fileName, byte[] bytes) {
+        requireImport(actorId);
         identity.findProjectActor(actorId)
                 .filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
@@ -156,6 +158,7 @@ public class ProjectImportService {
             String sheetName,
             Integer headerRowNo,
             Map<String, String> fieldMapping) {
+        requireImport(actorId);
         return preview(actorId, fileName, bytes, sheetName, headerRowNo, fieldMapping, null);
     }
 
@@ -168,6 +171,7 @@ public class ProjectImportService {
             Integer headerRowNo,
             Map<String, String> fieldMapping,
             UUID replacesBatchId) {
+        requireImport(actorId);
         var actor =
                 identity.findProjectActor(actorId)
                         .filter(ProjectActor::enabled)
@@ -244,6 +248,7 @@ public class ProjectImportService {
     }
 
     public ImportBatchSummary find(UUID actorId, UUID batchId) {
+        requireImport(actorId);
         // 确认结束后也会由本类内部读取结果，显式事务确保此路径同样能取得批次锁。
         return transactions.execute(
                 status -> {
@@ -261,6 +266,7 @@ public class ProjectImportService {
 
     @Transactional(readOnly = true)
     public Page<ImportBatchListItem> findMine(UUID actorId, Pageable pageable) {
+        requireImport(actorId);
         identity.findProjectActor(actorId)
                 .filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
@@ -270,14 +276,16 @@ public class ProjectImportService {
     }
 
     public byte[] template(UUID actorId) {
+        requireImport(actorId);
         identity.findProjectActor(actorId)
                 .filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        return workbookWriter.template(context.referenceData(actorId));
+        return workbookWriter.template(context.importReferenceData(actorId));
     }
 
     @Transactional(readOnly = true)
     public byte[] failedRows(UUID actorId, UUID batchId) {
+        requireImport(actorId);
         batches.findById(batchId)
                 .filter(item -> item.actorId().equals(actorId))
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.IMPORT_NOT_FOUND));
@@ -286,8 +294,7 @@ public class ProjectImportService {
 
     @Transactional
     public byte[] originalFailedRows(UUID actorId, UUID batchId) {
-        if (!identity.canUseProjectImport(actorId))
-            throw new BusinessException(ProjectErrorCode.CREATION_FORBIDDEN);
+        requireImport(actorId);
         var batch = batches.findByIdAndActorId(batchId, actorId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.IMPORT_NOT_FOUND));
         if (!"PREVIEWED".equals(batch.status()))
@@ -358,6 +365,7 @@ public class ProjectImportService {
 
     @Transactional
     public ImportBatchSummary cancel(UUID actorId, UUID batchId) {
+        requireImport(actorId);
         var batch =
                 batches.findByIdAndActorId(batchId, actorId)
                         .orElseThrow(
@@ -376,6 +384,7 @@ public class ProjectImportService {
             int rowNumber,
             int expectedRevision,
             Map<String, String> changes) {
+        requireImport(actorId);
         var actor =
                 identity.findProjectActor(actorId)
                         .filter(ProjectActor::enabled)
@@ -466,6 +475,7 @@ public class ProjectImportService {
             boolean confirmed,
             String reason,
             String fingerprint) {
+        requireImport(actorId);
         identity.findProjectActor(actorId)
                 .filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
@@ -519,11 +529,13 @@ public class ProjectImportService {
     }
 
     public ImportBatchSummary confirm(UUID actorId, UUID batchId) {
+        requireImport(actorId);
         return confirm(actorId, batchId, null);
     }
 
     public ImportBatchSummary confirm(
             UUID actorId, UUID batchId, List<Integer> selectedRowNumbers) {
+        requireImport(actorId);
         var batch =
                 transactions.execute(
                         status -> {
@@ -581,6 +593,7 @@ public class ProjectImportService {
     }
 
     public ImportBatchSummary resume(UUID actorId, UUID batchId) {
+        requireImport(actorId);
         var batch =
                 batches.findById(batchId)
                         .filter(item -> item.actorId().equals(actorId))
@@ -933,6 +946,11 @@ public class ProjectImportService {
             }
             row.refreshValidation(payload, key, stringify(errors), errors.isEmpty());
         }
+    }
+
+    private void requireImport(UUID actorId) {
+        if (!identity.canUseProjectImport(actorId))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     }
 
     public static String normalized(String raw) {

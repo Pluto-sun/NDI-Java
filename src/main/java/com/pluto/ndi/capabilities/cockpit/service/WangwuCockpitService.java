@@ -26,7 +26,7 @@ public class WangwuCockpitService {
     }
     @Transactional(readOnly=true)
     public WangwuOverview overview(UUID actor) {
-        var scope=identities.findProjectActor(actor).flatMap(identities::findReadableProjectScope)
+        var scope=identities.findProjectActor(actor).flatMap(account -> identities.findPermissionScope(account.id(), "cockpit.wangwu:view"))
                 .orElseThrow(() -> com.pluto.ndi.capabilities.util.CapabilityErrors.forbidden());
         return aggregate(scope.level().name(), mapper.read(scope));
     }

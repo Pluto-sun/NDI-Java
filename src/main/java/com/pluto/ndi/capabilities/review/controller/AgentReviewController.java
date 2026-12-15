@@ -48,7 +48,7 @@ public class AgentReviewController extends ImportControllerBase {
     return com.pluto.ndi.capabilities.review.util.AgentReviewTemplate.build(
         access.role(actor, "SYSTEM_ADMIN"),
         ((List<com.pluto.ndi.organization.service.ProvinceOption>)
-                service.reference(actor).get("provinces"))
+                service.reference(actor, "import").get("provinces"))
             .stream().map(p -> p.name()).toList());
   }
 
@@ -161,8 +161,8 @@ public class AgentReviewController extends ImportControllerBase {
       var fields = new ArrayList<>(com.pluto.ndi.capabilities.review.domain.AgentReviewFields.ALL);
       fields.addAll(List.of("状态","更新时间"));
       @SuppressWarnings("unchecked")
-      var provinces = (List<com.pluto.ndi.organization.service.ProvinceOption>) service.reference(actor(auth)).get("provinces");
-      return csv.download(actor(auth),"AGENT_REVIEW",fields,page -> service.list(actor(auth),Objects.toString(q.getFirst("view"),"REVIEWED"),q.getFirst("provinceId")==null||q.getFirst("provinceId").isBlank()?null:UUID.fromString(q.getFirst("provinceId")),Objects.toString(q.getFirst("search"),""),page,100).items().stream().map(e -> {
+      var provinces = (List<com.pluto.ndi.organization.service.ProvinceOption>) service.reference(actor(auth), "export").get("provinces");
+      return csv.download(actor(auth),"AGENT_REVIEW",fields,page -> service.exportRows(actor(auth),Objects.toString(q.getFirst("view"),"REVIEWED"),q.getFirst("provinceId")==null||q.getFirst("provinceId").isBlank()?null:UUID.fromString(q.getFirst("provinceId")),Objects.toString(q.getFirst("search"),""),page,100).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.fields());row.putAll(e.result());
         row.put("省分",provinces.stream().filter(p -> p.id().equals(e.provinceId())).map(p -> p.name()).findFirst().orElse(""));
         row.put("状态",switch(e.status()) { case "DRAFT" -> "草稿"; case "RETURNED" -> "退回修改"; case "PENDING_REVIEW" -> "待评审"; default -> "已评审"; });

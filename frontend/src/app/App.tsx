@@ -4,7 +4,7 @@ import {
   ImportGewuDevicesPage,
 } from '../features/capabilities/GewuDevicesPage';
 import { GewuUnavailablePage } from './GewuUnavailablePage';
-import { AgentReviewPages, canReadAgentReviews } from '../features/capabilities/AgentReviewPages';
+import { AgentReviewPages } from '../features/capabilities/AgentReviewPages';
 import ReminderRecipientsPage from '../features/admin/ReminderRecipientsPage';
 import { resetLoginOrder } from '../shared/list-columns/loginOrder';
 import { IntelligencePages, intelligenceTitles } from '../features/capabilities/IntelligencePages';
@@ -13,10 +13,10 @@ import {
   HistoricalSnapshotWizard,
 } from '../features/admin/HistoricalSnapshotsPage';
 import { BrandLogo } from '../shared/ui/BrandLogo';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { projectsApi } from '../features/projects/api';
-import type { ProjectUser, ReferenceData } from '../features/projects/types';
+import type { CurrentProjectUser, ProjectUser, ReferenceData } from '../features/projects/types';
 import { ActorPicker } from '../features/local-auth/ActorPicker';
 import { Feedback, Loading } from '../shared/ui/Feedback';
 import {
@@ -31,7 +31,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { AccountSettingsPage } from '../features/auth/AccountSettingsPage';
 import { ModuleNavigation } from './ModuleNavigation';
 import { TopbarMessageCenter } from '../features/approvals/TopbarMessageCenter';
-import { computeEffectivePermissions, firstAccessibleRoute } from '../shared/auth/permissions';
+import { firstAccessibleRoute } from '../shared/auth/permissions';
 import { PermissionProvider } from '../shared/auth/PermissionContext';
 import { schedulingCockpitPath, revenueCockpitPath, wangwuCockpitPath } from './CockpitLink';
 import { pageTitle } from './pageTitle';
@@ -39,7 +39,6 @@ import { ProjectStageTabs } from '../shared/ui/ProjectStageTabs';
 import { Modal } from '../shared/ui/Modal';
 import {
   home,
-  projectEntryPermissions,
   rememberLogout,
   resumeDestination,
   takeLogoutDestination,
@@ -164,11 +163,47 @@ const ReviewerProvincesPage = lazy(() =>
   })),
 );
 
+const emptyReference: ReferenceData = {
+  readableProvinceIds: [],
+  readableCityIds: [],
+  provinces: [],
+  cities: [],
+  industries: [],
+  categories: [],
+  stages: [],
+  applicationScenarios: [],
+};
+
+function verifyCurrentAccount(user: CurrentProjectUser) {
+  if (
+    !Array.isArray(user.permissions) ||
+    !user.permissions.every((key) => typeof key === 'string')
+  ) {
+    throw new Error('未取得当前角色权限，请重新登录。');
+  }
+  return user;
+}
+
+async function accountReference(user: CurrentProjectUser, signal?: AbortSignal) {
+  try {
+    if (user.roleCodes.includes('SYSTEM_ADMIN'))
+      return await projectsApi.adminReferenceData(signal);
+    if (user.permissions.includes('projects:view')) return await projectsApi.referenceData(signal);
+    if (user.permissions.includes('cockpit.projects:view'))
+      return await projectsApi.cockpitReferenceData(signal);
+    return emptyReference;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 403) return emptyReference;
+    throw cause;
+  }
+}
+
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [actors, setActors] = useState<ProjectUser[]>([]);
-  const [me, setMe] = useState<ProjectUser | null>(null);
+  const [me, setMe] = useState<CurrentProjectUser | null>(null);
+  const actorLoad = useRef<AbortController | null>(null);
   const [reference, setReference] = useState<ReferenceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -181,6 +216,7 @@ export function App() {
   const [logoutError, setLogoutError] = useState('');
 
   function clearAccount(notice = '') {
+    actorLoad.current?.abort();
     resetLoginOrder();
     setActorId(null);
     setMe(null);
@@ -189,9 +225,9 @@ export function App() {
     setMessage(notice);
   }
 
-  async function loadSession(onAuthenticated?: (user: AccountProfile) => Promise<void>) {
-    const user = await authApi.me();
-    const dictionaries = await projectsApi.referenceData();
+  async function loadSession(onAuthenticated?: (user: CurrentProjectUser) => Promise<void>) {
+    const user = verifyCurrentAccount(await authApi.me());
+    const dictionaries = await accountReference(user);
     await onAuthenticated?.(user);
     setProfile(user);
     setMe(user);
@@ -200,20 +236,26 @@ export function App() {
   }
 
   const loadAccount = useCallback(async (id: string) => {
+    actorLoad.current?.abort();
+    const abort = new AbortController();
+    actorLoad.current = abort;
+    setMe(null);
+    setProfile(null);
+    setReference(null);
     setActorId(id);
     setError('');
     try {
-      const [user, dictionaries] = await Promise.all([
-        projectsApi.me(),
-        projectsApi.referenceData(),
-      ]);
+      const user = verifyCurrentAccount(await projectsApi.me(abort.signal));
+      const dictionaries = await accountReference(user, abort.signal);
+      if (abort.signal.aborted) return;
       setMe(user);
       setReference(dictionaries);
-      setProfile(await authApi.me());
+      setProfile(user);
     } catch (cause) {
-      setMe(null);
-      setReference(null);
-      setError(cause instanceof Error ? cause.message : '账号加载失败');
+      if (!abort.signal.aborted) {
+        setActorId(null);
+        setError(cause instanceof Error ? cause.message : '账号加载失败');
+      }
     }
   }, []);
 
@@ -248,6 +290,7 @@ export function App() {
       });
     return () => {
       active = false;
+      actorLoad.current?.abort();
     };
   }, [loadAccount]);
 
@@ -306,7 +349,7 @@ export function App() {
     );
 
   const isAdmin = me.roleCodes.includes('SYSTEM_ADMIN');
-  const effectivePermissions = computeEffectivePermissions(me.roleCodes, me.permissions);
+  const effectivePermissions = new Set(me.permissions);
   const fallbackRoute = firstAccessibleRoute(effectivePermissions);
   const can = (permissionKey: string) => effectivePermissions.has(permissionKey);
 
@@ -333,9 +376,8 @@ export function App() {
     );
   }
 
-  const baseEntryPermissions = projectEntryPermissions(me);
-  const canCreate = baseEntryPermissions.canCreate && can('projects:create');
-  const canImport = baseEntryPermissions.canImport && can('projects:import');
+  const canCreate = can('projects:create');
+  const canImport = can('projects:import');
   async function logout() {
     if (!me || loggingOut) return;
     setLoggingOut(true);
@@ -375,7 +417,7 @@ export function App() {
             canCreate={canCreate}
             canImport={canImport}
             admin={isAdmin}
-            reviewAccess={canReadAgentReviews(me.roleCodes)}
+            reviewAccess={can('capability.agent_reviews:view')}
           />
         </aside>
         <div className="main-shell">
@@ -507,7 +549,7 @@ export function App() {
                     me.roleCodes.includes('SYSTEM_ADMIN') ? (
                       <ListColumnAdministrationPage />
                     ) : (
-                      <Navigate to="/projects" replace />
+                      <Navigate to={fallbackRoute} replace />
                     )
                   }
                 />
@@ -517,7 +559,7 @@ export function App() {
                     me.roleCodes.includes('SYSTEM_ADMIN') ? (
                       <BackupsPage localDevelopment={mode === 'LOCAL_ACTOR'} />
                     ) : (
-                      <Navigate to="/projects" replace />
+                      <Navigate to={fallbackRoute} replace />
                     )
                   }
                 />
@@ -527,7 +569,7 @@ export function App() {
                     me.roleCodes.includes('SYSTEM_ADMIN') ? (
                       <InactivityAdministrationPage />
                     ) : (
-                      <Navigate to="/projects" replace />
+                      <Navigate to={fallbackRoute} replace />
                     )
                   }
                 />
@@ -537,7 +579,7 @@ export function App() {
                     me.roleCodes.includes('SYSTEM_ADMIN') ? (
                       <ReviewerProvincesPage />
                     ) : (
-                      <Navigate to="/projects" replace />
+                      <Navigate to={fallbackRoute} replace />
                     )
                   }
                 />
@@ -554,7 +596,7 @@ export function App() {
                       <AccountsPage
                         myId={me.id}
                         onReferenceChanged={async () => {
-                          setReference(await projectsApi.referenceData());
+                          setReference(await accountReference(me));
                           if (mode === 'SESSION') {
                             const updated = await authApi.me();
                             setMe(updated);
@@ -574,7 +616,7 @@ export function App() {
                       <AccountSettingsPage
                         profile={profile}
                         onUpdated={(user) => {
-                          setMe(user);
+                          setMe((current) => (current ? { ...current, ...user } : current));
                           setProfile(user);
                         }}
                         onPasswordChanged={() => clearAccount('密码已修改，请重新登录。')}
@@ -602,7 +644,7 @@ export function App() {
                   path="/revenue"
                   element={
                     can('revenue:view') ? (
-                      <RevenueListPage accountId={me.id} admin={isAdmin || can('revenue:delete')} />
+                      <RevenueListPage accountId={me.id} admin={can('revenue:delete')} />
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -614,29 +656,80 @@ export function App() {
                     me.roleCodes.includes('SYSTEM_ADMIN') ? (
                       <RevenueOrganizationsPage />
                     ) : (
-                      <Navigate to="/revenue" replace />
+                      <Navigate to={fallbackRoute} replace />
                     )
                   }
                 />
-                <Route path="/revenue/new" element={<NewRevenuePage />} />
-                <Route path="/revenue/import" element={<ImportRevenuePage />} />
-                <Route path="/revenue/:id" element={<RevenueDetailPage me={me} />} />
                 <Route
-                  path="/scheduling"
+                  path="/revenue/new"
                   element={
-                    can('production:view') ? (
-                      <ProductionListPage
-                        accountId={me.id}
-                        admin={isAdmin || can('production:delete')}
-                      />
+                    can('revenue:create') ? (
+                      <NewRevenuePage />
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
                   }
                 />
-                <Route path="/scheduling/new" element={<NewProductionPage />} />
-                <Route path="/scheduling/import" element={<ImportProductionPage />} />
-                <Route path="/scheduling/:id" element={<ProductionDetailPage />} />
+                <Route
+                  path="/revenue/import"
+                  element={
+                    can('revenue:import') ? (
+                      <ImportRevenuePage />
+                    ) : (
+                      <Navigate to={fallbackRoute} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/revenue/:id"
+                  element={
+                    can('revenue:view') ? (
+                      <RevenueDetailPage me={me} />
+                    ) : (
+                      <Navigate to={fallbackRoute} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/scheduling"
+                  element={
+                    can('production:view') ? (
+                      <ProductionListPage accountId={me.id} admin={can('production:delete')} />
+                    ) : (
+                      <Navigate to={fallbackRoute} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/scheduling/new"
+                  element={
+                    can('production:create') ? (
+                      <NewProductionPage />
+                    ) : (
+                      <Navigate to={fallbackRoute} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/scheduling/import"
+                  element={
+                    can('production:import') ? (
+                      <ImportProductionPage />
+                    ) : (
+                      <Navigate to={fallbackRoute} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/scheduling/:id"
+                  element={
+                    can('production:view') ? (
+                      <ProductionDetailPage />
+                    ) : (
+                      <Navigate to={fallbackRoute} replace />
+                    )
+                  }
+                />
                 {['list', 'import', 'detail'].map((mode) => (
                   <Route
                     key={'review-' + mode}
@@ -645,7 +738,11 @@ export function App() {
                       (mode === 'list' ? '' : mode === 'import' ? '/import' : '/:id')
                     }
                     element={
-                      canReadAgentReviews(me.roleCodes) && can('capability.agent_reviews:view') ? (
+                      can(
+                        mode === 'import'
+                          ? 'capability.agent_reviews:import'
+                          : 'capability.agent_reviews:view',
+                      ) ? (
                         <AgentReviewPages
                           mode={mode as 'list' | 'import' | 'detail'}
                           accountId={me.id}
@@ -673,7 +770,7 @@ export function App() {
                     can('capability.gewu:view') ? (
                       <GewuDeploymentsPage
                         accountId={me.id}
-                        admin={isAdmin || can('capability.gewu:delete')}
+                        admin={can('capability.gewu:delete')}
                       />
                     ) : (
                       <Navigate to={fallbackRoute} replace />
@@ -749,7 +846,7 @@ export function App() {
                               kind={kind}
                               mode="list"
                               accountId={me.id}
-                              admin={isAdmin || can(`${permPrefix}:delete`)}
+                              admin={can(`${permPrefix}:delete`)}
                             />
                           ) : (
                             <Navigate to={fallbackRoute} replace />
@@ -788,7 +885,7 @@ export function App() {
                       <ProjectsPage
                         reference={reference}
                         userId={me.id}
-                        admin={isAdmin || can('projects:delete')}
+                        admin={can('projects:delete')}
                       />
                     ) : (
                       <Navigate to={fallbackRoute} replace />
@@ -817,7 +914,7 @@ export function App() {
                         </div>
                       </section>
                     ) : (
-                      <Navigate to="/projects" replace />
+                      <Navigate to={fallbackRoute} replace />
                     )
                   }
                 />
@@ -827,13 +924,19 @@ export function App() {
                     canImport ? (
                       <ImportProjectsPage reference={reference} />
                     ) : (
-                      <Navigate to="/projects" replace />
+                      <Navigate to={fallbackRoute} replace />
                     )
                   }
                 />
                 <Route
                   path="/projects/:id"
-                  element={<ProjectDetailPage reference={reference} me={me} />}
+                  element={
+                    can('projects:view') ? (
+                      <ProjectDetailPage reference={reference} me={me} />
+                    ) : (
+                      <Navigate to={fallbackRoute} replace />
+                    )
+                  }
                 />
                 <Route
                   path="/login"
@@ -849,7 +952,7 @@ export function App() {
                   element={
                     can('approvals:view') ? (
                       <ApprovalsPage
-                        reviewAccess={canReadAgentReviews(me.roleCodes)}
+                        reviewAccess={can('capability.agent_reviews:view')}
                         reference={reference}
                       />
                     ) : (
@@ -861,7 +964,7 @@ export function App() {
                   path="/notifications"
                   element={
                     can('notifications:view') ? (
-                      <NotificationsPage reviewAccess={canReadAgentReviews(me.roleCodes)} />
+                      <NotificationsPage reviewAccess={can('capability.agent_reviews:view')} />
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )

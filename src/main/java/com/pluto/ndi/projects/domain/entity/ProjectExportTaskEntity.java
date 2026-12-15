@@ -35,6 +35,12 @@ public class ProjectExportTaskEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     private java.util.List<UUID> scopeProvinceIds;
 
+    @Column(name = "scope_additional_city_province")
+    private UUID scopeAdditionalCityProvince;
+
+    @Column(name = "scope_additional_city")
+    private UUID scopeAdditionalCity;
+
     @Column(name = "filter_json", nullable = false, columnDefinition = "json")
     @JdbcTypeCode(SqlTypes.JSON)
     private String filterJson;
@@ -77,6 +83,8 @@ public class ProjectExportTaskEntity {
         task.requestedBy = actorId;
         task.scopeLevel = scope.level();
         task.scopeOrganizationId = scope.organizationId();
+        task.scopeAdditionalCityProvince = scope.additionalCityProvince();
+        task.scopeAdditionalCity = scope.additionalCity();
         task.scopeProvinceIds = scope.provinceIds().stream().sorted().toList();
         task.filterJson = filterJson;
         task.selectedFields = java.util.List.copyOf(com.pluto.ndi.projects.domain.ProjectExportField.select(fields).stream()
@@ -89,7 +97,8 @@ public class ProjectExportTaskEntity {
     public UUID id() { return id; }
     public UUID requestedBy() { return requestedBy; }
     public ProjectDataScope scope() { return new ProjectDataScope(scopeLevel, scopeOrganizationId,
-            scopeProvinceIds == null ? java.util.Set.of() : java.util.Set.copyOf(scopeProvinceIds)); }
+            scopeProvinceIds == null ? java.util.Set.of() : java.util.Set.copyOf(scopeProvinceIds),
+            scopeAdditionalCityProvince, scopeAdditionalCity); }
     public String filterJson() { return filterJson; }
     public java.util.List<String> selectedFields() { return selectedFields == null
             ? com.pluto.ndi.projects.domain.ProjectExportField.defaultCodes() : java.util.List.copyOf(selectedFields); }

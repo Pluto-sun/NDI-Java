@@ -6,6 +6,7 @@ import jakarta.servlet.http.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import com.pluto.ndi.identity.domain.IdentityErrorCode;
+import com.pluto.ndi.identity.dto.CurrentIdentity;
 import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.shared.security.*;
 import com.pluto.ndi.shared.web.*;
@@ -18,14 +19,15 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/auth")
 public class IdentityAuthenticationController {
     private final IdentitySessionService sessions;
+    private final RolePermissionService permissions;
     private final IdentityProfileService profiles;
     private final AuthenticationProperties properties;
     private final CookieCsrfTokenRepository csrf;
     private final ApiResponseFactory responses;
     public IdentityAuthenticationController(IdentitySessionService sessions, IdentityProfileService profiles,
-            AuthenticationProperties properties, CookieCsrfTokenRepository csrf, ApiResponseFactory responses) {
+            AuthenticationProperties properties, CookieCsrfTokenRepository csrf, ApiResponseFactory responses, RolePermissionService permissions) {
         this.sessions = sessions; this.profiles = profiles; this.properties = properties;
-        this.csrf = csrf; this.responses = responses;
+        this.csrf = csrf; this.responses = responses; this.permissions = permissions;
     }
 
     @GetMapping("/mode")
@@ -47,9 +49,18 @@ public class IdentityAuthenticationController {
         csrf.saveToken(null, request, response);
         return responses.success(result.user());
     }
+    @GetMapping("/gewu-cockpit-access")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void gewuCockpitAccess(Authentication auth, HttpServletResponse response) {
+        noStore(response);
+        permissions.require(actorId(auth), "cockpit.gewu:view");
+    }
+
     @GetMapping("/me")
-    public ApiResponse<IdentityUserView> me(Authentication auth, HttpServletResponse response) {
-        noStore(response); return responses.success(profiles.current(actorId(auth)));
+    public ApiResponse<CurrentIdentity> me(Authentication auth, HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        return responses.success(sessions.current(actorId(auth), SessionCookieSupport.read(request)));
     }
     @PutMapping("/me")
     public ApiResponse<IdentityUserView> profile(Authentication auth, @Valid @RequestBody ProfileRequest body,

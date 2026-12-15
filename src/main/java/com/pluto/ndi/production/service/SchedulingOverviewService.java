@@ -38,7 +38,7 @@ public class SchedulingOverviewService {
 
     @Transactional(readOnly = true)
     public SchedulingOverview load(UUID actor, String from, String to) {
-        var planScope = productionAccess.require(actor);
+        var planScope = productionAccess.cockpit(actor);
         var range = MonthRange.parse(from, to);
         if (range.from() == null || range.to() == null) throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         var start = YearMonth.from(LocalDate.parse(range.from()));

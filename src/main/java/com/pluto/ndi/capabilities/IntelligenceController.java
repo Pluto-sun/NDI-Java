@@ -64,7 +64,7 @@ public abstract class IntelligenceController extends ImportControllerBase {
         return responses.success(
                 Map.of(
                         "provinces",
-                        service.provinces(actor(auth)),
+                        service.provinces(actor(auth), kind, "view"),
                         "fields",
                         kind.fields,
                         "required",
@@ -99,7 +99,7 @@ public abstract class IntelligenceController extends ImportControllerBase {
         var textFields = new HashSet<>(IntelligenceKind.MONTHS);
         textFields.add("开发进度");
         return ExcelWorkbook.template(kind.fields, textFields, dropdowns -> {
-            dropdowns.list("省分", service.provinces(actor).stream().map(p -> p.name()).toList());
+            dropdowns.list("省分", service.provinces(actor, kind, "import").stream().map(p -> p.name()).toList());
             for (var field : kind.fields) {
                 var options = IntelligenceKind.OPTIONS.get(field);
                 if (options != null) dropdowns.list(field, options);
@@ -112,7 +112,8 @@ public abstract class IntelligenceController extends ImportControllerBase {
     public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
       var fields = new ArrayList<>(kind.fields); fields.add("更新时间");
-      return csv.download(actor(auth), kind.name(), fields, page -> list(auth,q.getFirst("sortField"),q.getFirst("sortDirection"),q.get("provinceId"),Objects.toString(q.getFirst("reviewer"),""),Objects.toString(q.getFirst("place"),""),q.get("progress"),page,100).data().items().stream().map(e -> {
+      return csv.download(actor(auth), kind.name(), fields, page -> service.exportRows(actor(auth), kind, ListFilters.ids(q.get("provinceId")), Objects.toString(q.getFirst("reviewer"), ""),
+              Objects.toString(q.getFirst("place"), ""), q.get("progress"), page, 100, q.getFirst("sortField"), q.getFirst("sortDirection")).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.fields());
         row.put("更新时间", e.updatedAt().atZone(java.time.ZoneId.of("Asia/Shanghai")).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         return (Map<String,String>)row;

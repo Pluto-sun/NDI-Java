@@ -325,8 +325,8 @@ public class ProjectMonthlySnapshotService {
     private ProjectDataScope readableScope(UUID actorId) {
         var actor = identities.findProjectActor(actorId).filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        return identities.findReadableProjectScope(actor)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+        return identities.findPermissionScope(actor.id(), "cockpit.projects:view")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
     }
 
     /** 供工作台月报和历史地图复用的已生成月份校验。 */

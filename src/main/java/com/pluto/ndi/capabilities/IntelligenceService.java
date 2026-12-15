@@ -94,13 +94,17 @@ public class IntelligenceService {
     public record Token(UUID id, String month, String amount, UUID screenshotId) {}
 
     // 台账仅录入省分，地市账号新增时由服务端记录所属地市。
-    ProjectDataScope scope(UUID actor) {
-        return permissions.scope(actor);
+    ProjectDataScope scope(UUID actor, IntelligenceKind kind, String action) {
+        return permissions.scope(actor, key(kind, action));
+    }
+
+    private String key(IntelligenceKind kind, String action) {
+        return "capability." + kind.module() + ":" + action;
     }
 
     @Transactional(readOnly = true)
-    public List<ProvinceOption> provinces(UUID actor) {
-        return permissions.reference(actor).provinces();
+    public List<ProvinceOption> provinces(UUID actor, IntelligenceKind kind, String action) {
+        return permissions.reference(actor, key(kind, action)).provinces();
     }
 
     // 无效省分由导入流程记录为行错误。
@@ -117,10 +121,16 @@ public class IntelligenceService {
             readOnly = true,
             noRollbackFor = BusinessException.class)
     public Input validate(UUID actor, IntelligenceKind kind, Input input) {
+        return validate(actor, kind, input, "import");
+    }
+
+    private Input validate(UUID actor, IntelligenceKind kind, Input input, String action) {
+        var allowed = provinces(actor, kind, action);
         if (input == null || input.fields() == null) throw invalid("请填写记录");
         var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
         if (input.provinceId() == null) errors.add("省分", "未匹配启用的行政区划");
-        else if (provinces(actor).stream().noneMatch(p -> p.id().equals(input.provinceId()))) errors.add("省分", "超出维护范围或未启用");
+        else if (allowed.stream().noneMatch(p -> p.id().equals(input.provinceId())))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         var details = new LinkedHashMap<String, String>();
         for (String field : kind.fields) {
             if (field.equals("省分")) continue;
@@ -193,13 +203,12 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
         return DashboardSummary.quantities(jdbc.query("""
                 SELECT p.province_name, COUNT(*) AS records
                 FROM intelligence_capability e JOIN organization_province p ON p.id=e.province_id
-                """ + restriction(actor, kind, args) + " GROUP BY p.province_name ORDER BY records DESC, p.province_name",
+                """ + restriction(permissions.scope(actor, "cockpit.wangwu:view"), kind, args) + " GROUP BY p.province_name ORDER BY records DESC, p.province_name",
                 args, (rs, row) -> new Metric(rs.getString("province_name"), rs.getLong("records"), (String) null)));
     }
 
-    private String restriction(UUID actor, IntelligenceKind kind, MapSqlParameterSource args) {
+    private String restriction(ProjectDataScope scope, IntelligenceKind kind, MapSqlParameterSource args) {
         args.addValue("kind", kind.name());
-        var scope = scope(actor);
         return " WHERE e.kind=:kind AND e.active_key=1"
                 + switch (scope.level()) {
                     case NATIONAL -> "";
@@ -211,7 +220,11 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                         args.addValue(
                                 "scopeProvinces",
                                 scope.provinceIds().stream().map(UUID::toString).toList());
-                        yield " AND BIN_TO_UUID(e.province_id) IN (:scopeProvinces)";
+                        if (scope.additionalCity() == null) yield " AND BIN_TO_UUID(e.province_id) IN (:scopeProvinces)";
+                        args.addValue("scopeCityProvince", scope.additionalCityProvince().toString());
+                        args.addValue("scopeCity", scope.additionalCity().toString());
+                        yield " AND (BIN_TO_UUID(e.province_id) IN (:scopeProvinces) OR"
+                                + " (e.province_id=UUID_TO_BIN(:scopeCityProvince) AND e.city_id=UUID_TO_BIN(:scopeCity)))";
                     }
                 };
     }
@@ -240,7 +253,7 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
     }
 
     public void delete(UUID actor, IntelligenceKind kind, UUID id, long version) {
-        var entry = detail(actor, kind, id, true);
+        var entry = detail(actor, kind, id, true, "delete");
         if (entry.version() != version) throw failure(HttpStatus.CONFLICT, "记录已变更，请刷新后重试");
         jdbc.update(
                 "UPDATE intelligence_capability SET deleted_at=:at,updated_at=:at,version_no=version_no+1"
@@ -271,6 +284,18 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
             List<String> progress,
             int page,
             int size, String sortField, String sortDirection) {
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection, "view");
+    }
+
+    @Transactional(readOnly = true)
+    public Listing exportRows(UUID actor, IntelligenceKind kind, List<UUID> provinces, String reviewer,
+            String place, List<String> progress, int page, int size, String sortField, String sortDirection) {
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection, "export");
+    }
+
+    private Listing list(UUID actor, IntelligenceKind kind, List<UUID> provinces, String reviewer,
+            String place, List<String> progress, int page, int size, String sortField, String sortDirection,
+            String action) {
         if (page < 0
                 || page > 100000
                 || size < 1
@@ -279,7 +304,7 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                 || place.length() > 4000
                ) throw invalid("筛选或分页参数无效");
         var args = new MapSqlParameterSource();
-        var where = restriction(actor, kind, args);
+        var where = restriction(scope(actor, kind, action), kind, args);
         if (!provinces.isEmpty()) {
             where += " AND BIN_TO_UUID(e.province_id) IN (:provinces)";
             args.addValue("provinces", provinces.stream().map(UUID::toString).toList());
@@ -321,11 +346,16 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
     }
 
     public Entry detail(UUID actor, IntelligenceKind kind, UUID id, boolean lock) {
+        return detail(actor, kind, id, lock, "view");
+    }
+
+    private Entry detail(UUID actor, IntelligenceKind kind, UUID id, boolean lock, String action) {
+        var scope = scope(actor, kind, action);
         var args = new MapSqlParameterSource("id", id.toString());
-        return jdbc
+        var entry = jdbc
                 .query(
                         SELECT
-                                + restriction(actor, kind, args)
+                                + restriction(new ProjectDataScope(ProjectDataScope.Level.NATIONAL, null), kind, args)
                                 + " AND e.id=UUID_TO_BIN(:id)"
                                 + (lock ? " FOR UPDATE" : ""),
                         args,
@@ -333,20 +363,33 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                 .stream()
                 .findFirst()
                 .orElseThrow(() -> failure(HttpStatus.NOT_FOUND, "记录不存在或超出维护范围"));
+        if (!scope.contains(entry.provinceId(), entry.cityId()))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+        return entry;
     }
 
     public Entry save(UUID actor, IntelligenceKind kind, UUID id, Long version, Input input) {
-        var old = id == null ? null : detail(actor, kind, id, true);
+        return save(actor, kind, id, version, input, id == null ? "create" : "edit");
+    }
+
+    UUID saveImported(UUID actor, IntelligenceKind kind, Input input) {
+        return save(actor, kind, null, null, input, "import").id();
+    }
+
+    private Entry save(UUID actor, IntelligenceKind kind, UUID id, Long version, Input input, String action) {
+        var old = id == null ? null : detail(actor, kind, id, true, action);
         if (old != null && !Objects.equals(old.version(), version))
             throw failure(HttpStatus.CONFLICT, "记录已更新，请重新加载");
-        var value = validate(actor, kind, input);
-        var scope = scope(actor);
+        var value = validate(actor, kind, input, action);
+        var scope = scope(actor, kind, action);
         UUID city =
                 scope.level() == ProjectDataScope.Level.CITY
                         ? scope.organizationId()
                         : old != null && old.provinceId().equals(value.provinceId())
                                 ? old.cityId()
-                                : null;
+                                : value.provinceId().equals(scope.additionalCityProvince()) ? scope.additionalCity() : null;
+        if (!scope.contains(value.provinceId(), city))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         var key = id == null ? UUID.randomUUID() : id;
         var args =
                 new MapSqlParameterSource("id", key.toString())
@@ -378,7 +421,7 @@ version_updated_date=:date,details=CAST(:details AS JSON),updated_at=:at,version
 """,
                         args);
         });
-        return detail(actor, kind, key, false);
+        return detail(actor, kind, key, false, action);
     }
 
     java.util.Set<Input> existingDuplicates(IntelligenceKind kind,java.util.List<Input> inputs) { return CapabilityBusinessKey.existing(jdbc,kind,inputs,input -> CapabilityBusinessKey.intelligence(kind,input)); }
@@ -408,9 +451,14 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
     }
 
     @Transactional(readOnly = true)
+    List<Token> importTokenHistory(UUID actor, UUID agent) {
+        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, false, "import");
+        return tokens(agent, false);
+    }
+
     public List<Entry> matchTokenAgents(UUID actor, String province, String name, String project, String systemId) {
         var args = new MapSqlParameterSource();
-        var where = restriction(actor, IntelligenceKind.AGENTS_LIVE, args);
+        var where = restriction(scope(actor, IntelligenceKind.AGENTS_LIVE, "import"), IntelligenceKind.AGENTS_LIVE, args);
         if (!systemId.isBlank()) {
             try {
                 args.addValue("agent", UUID.fromString(systemId).toString());
@@ -437,7 +485,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
     record ImportedToken(String month, String amount, UUID expected, String imageType, byte[] image) {}
 
     void importTokens(UUID actor, UUID agent, List<ImportedToken> rows) {
-        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true);
+        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true, "import");
         var history = new HashMap<String, Token>();
         tokens(agent, true).forEach(token -> history.put(token.month(), token));
         int increments = 0;
@@ -465,7 +513,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
     }
 
     public UUID saveToken(UUID actor, UUID agent, UUID id, String month, String amount) {
-        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true);
+        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true, "edit");
         String normalized = month(Objects.toString(month, ""), "统计月份");
         var number = decimal(amount, "Token 量");
         var key = id == null ? UUID.randomUUID() : id;
@@ -505,6 +553,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
     }
 
     public UploadIntent upload(UUID actor, UUID agent, UUID token, UploadCommand input) {
+        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true, "edit");
         requireToken(actor, agent, token);
         if (!Set.of("image/png", "image/jpeg").contains(Objects.toString(input.mediaType(), "")))
             throw invalid("请选择 PNG 或 JPEG 截图");
@@ -521,7 +570,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
     }
 
     public void complete(UUID actor, UUID agent, UUID token, UUID document) {
-        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true);
+        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true, "edit");
         var old = requireToken(actor, agent, token);
         documents.completeUpload(SCREENSHOT, token, actor, document);
         if (document.equals(old.screenshotId())) return;

@@ -50,11 +50,8 @@ public class AgentReviewService {
       List<Map<String, Object>> history) {}
 
   private boolean editable(UUID actor, Entry e) {
-    return access.role(actor, "INTERFACE_REVIEWER")
-        && (e.status().equals("DRAFT") || e.status().equals("RETURNED"))
-        && (e.provinceId() == null
-            ? e.createdBy().equals(actor)
-            : access.responsible(actor, e.provinceId()));
+    return (e.status().equals("DRAFT") || e.status().equals("RETURNED"))
+        && access.coversRecord(actor, e, "edit");
   }
 
   private boolean reviewable(UUID actor, Entry e) {
@@ -70,7 +67,7 @@ public class AgentReviewService {
   }
 
   private Entry deletionPermission(UUID actor, Entry e) {
-    return e.withCanDeleteDraft(e.status().equals("DRAFT") && editable(actor, e));
+    return e.withCanDeleteDraft(e.status().equals("DRAFT") && access.coversRecord(actor, e, "delete"));
   }
 
   public View detail(UUID actor, UUID id) {
@@ -92,22 +89,19 @@ public class AgentReviewService {
   }
 
   public Map<String, Object> reference(UUID actor) {
-    access.require(actor);
+    return reference(actor, "view");
+  }
+
+  public Map<String, Object> reference(UUID actor, String action) {
+    access.require(actor, action);
     return Map.of(
         "provinces",
         organizations.findEnabledProvinces().stream()
-            .filter(
-                p ->
-                    access.role(actor, "SYSTEM_ADMIN")
-                        || access.role(actor, "DS_INTELLIGENCE")
-                        || access.role(actor, "INTERFACE_REVIEWER")
-                            && access.responsible(actor, p.id())
-                        || Objects.equals(p.id(), ownProvince(actor)))
-            .toList(),
+            .filter(p -> access.coversProvince(actor, p.id(), action)).toList(),
         "canCreate",
-        access.role(actor, "INTERFACE_REVIEWER"),
+        access.has(actor, "create"),
         "canImport",
-        access.role(actor, "SYSTEM_ADMIN") || access.role(actor, "INTERFACE_REVIEWER"),
+        access.has(actor, "import"),
         "applicationFields",
         AgentReviewFields.APPLICATION,
         "reviewFields",
@@ -116,25 +110,22 @@ public class AgentReviewService {
         AgentReviewFields.OPTIONS);
   }
 
-  private UUID ownProvince(UUID actor) {
-    var rows =
-        store
-            .jdbc()
-            .queryForList(
-                "SELECT BIN_TO_UUID(province_id) p FROM identity_user_account WHERE"
-                    + " id=UUID_TO_BIN(?)",
-                actor.toString());
-    return rows.isEmpty() ? null : AgentReviewMapper.uuid((String) rows.getFirst().get("p"));
-  }
-
   public record Listing(
       List<Entry> items, long totalElements, int totalPages, int page, int size) {}
 
   public Listing list(UUID actor, String view, UUID province, String search, int page, int size) {
+    return list(actor, view, province, search, page, size, "view");
+  }
+
+  public Listing exportRows(UUID actor, String view, UUID province, String search, int page, int size) {
+    return list(actor, view, province, search, page, size, "export");
+  }
+
+  private Listing list(UUID actor, String view, UUID province, String search, int page, int size, String action) {
     if (page < 0 || page > 100000 || size < 1 || size > 100 || search.length() > 500)
       throw invalid("查询参数无效");
     var args = new ArrayList<Object>();
-    String where = " WHERE " + access.predicate(actor, args);
+    String where = " WHERE " + access.predicate(actor, args, action);
     where +=
         switch (view) {
           case "REVIEWED" -> " AND status='REVIEWED'";
@@ -182,8 +173,7 @@ public class AgentReviewService {
         || !AgentReviewFields.APPLICATION.containsAll(input.fields().keySet()))
       throw invalid("申请字段无效，不能填写评审结果或材料状态");
     var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
-    if (importing) access.importAccess(actor);
-    if (input.provinceId() != null) errors.get("省分权限", () -> { if(!importing || !access.role(actor,"SYSTEM_ADMIN")) access.application(actor,input.provinceId()); return true; });
+    if (importing) access.requireApplication(actor, input.provinceId(), "import");
     if (input.provinceId() != null && organizations.findEnabledProvinces().stream().noneMatch(p -> p.id().equals(input.provinceId()))) errors.add("省分","未启用");
     if (complete && input.provinceId() == null) errors.add("省分","必填或无法匹配");
     var fields = new LinkedHashMap<String, String>();
@@ -260,8 +250,10 @@ public class AgentReviewService {
   }
 
   public View save(UUID actor, UUID id, Long version, Input input) {
+    String action = id == null ? "create" : "edit";
+    access.requireApplication(actor, input == null ? null : input.provinceId(), action);
     Entry old = id == null ? null : find(actor, id, true);
-    if (old != null && (!editable(actor, old))) throw forbidden();
+    if (old != null && (!editable(actor, old))) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     if (old != null && (version == null || version != old.version())) throw conflict();
     var fields = validateApplication(actor, input, false, false);
     var key = id == null ? UUID.randomUUID() : id;
@@ -279,8 +271,16 @@ public class AgentReviewService {
   }
 
   public void deleteDraft(UUID actor, UUID id, long version) {
-    var entry = versioned(actor, id, version);
-    if (!editable(actor, entry)) throw forbidden();
+    if (!deleteDraftUnlessPending(actor, id, version)) throw conflict();
+  }
+
+  public boolean deleteDraftUnlessPending(UUID actor, UUID id, long version) {
+    access.require(actor, "delete");
+    var entry = store.find(id, true).orElseThrow(() -> missing());
+    if (!access.coversRecord(actor, entry, "delete"))
+      throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    if (entry.version() != version) throw conflict();
+    if (entry.status().equals("PENDING_REVIEW")) return false;
     if (!entry.status().equals("DRAFT")) throw conflict();
     documents.deleteScope(SCOPE, id);
     store.deleteDraft(id, actor, clock.instant());
@@ -289,6 +289,7 @@ public class AgentReviewService {
         id,
         "DRAFT_DELETED",
         Map.of("application", entry.fields(), "previousVersion", entry.version()));
+    return true;
   }
 
   private void persist(
@@ -478,6 +479,7 @@ public class AgentReviewService {
   }
 
   public UUID imported(UUID actor, ImportValue value, UUID task) {
+    access.requireApplication(actor, value.input().provinceId(), "import");
     var id = UUID.randomUUID();
     persist(
         actor,

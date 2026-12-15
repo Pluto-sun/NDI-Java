@@ -27,8 +27,11 @@ export interface ProjectUser {
   cityId: string | null;
   roleCodes: string[];
   reviewerProvinceIds: string[];
-  // TODO(API): 登录后由 GET /api/v1/auth/me 与 GET /api/v1/projects/me 下发当前账号合并后的生效权限集合 permissions[]
-  permissions?: string[];
+}
+export interface CurrentProjectUser extends ProjectUser {
+  permissions: string[];
+  loginName: string;
+  email: string | null;
 }
 export interface ReferenceData {
   readableProvinceIds: string[];
@@ -157,6 +160,8 @@ export interface ProjectResponsiblePerson {
   accountEnabled: boolean;
 }
 export interface ProjectDetail extends Omit<ProjectSummary, 'version'> {
+  canCollaborate: boolean;
+  canEditProfile: boolean;
   collaborationProvinceId: string | null;
   collaborationProvinceName: string | null;
   supportIndustryExpert: string | null;

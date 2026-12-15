@@ -172,7 +172,10 @@ public class RevenueController {
       var fields = new ArrayList<>(com.pluto.ndi.revenue.util.RevenueFields.FIELDS);
       fields.addAll(List.of("办理状态", "生效认定金额（元）", "通报项目名称", "项目状态", "对应省分（集成）"));
       var names = service.reference(actor(auth)).provinces().stream().collect(java.util.stream.Collectors.toMap(p -> p.id(), p -> p.name()));
-      return csv.download(actor(auth), "REVENUE", fields, page -> list(auth,q.getFirst("sortField"),q.getFirst("sortDirection"),q.get("month"),q.get("feeMonth"),q.get("province"),q.getFirst("search")==null?"":q.getFirst("search"),q.getFirst("organization")==null?"":q.getFirst("organization"),q.get("state"),q.get("category"),page,100).data().items().stream().map(e -> {
+      return csv.download(actor(auth), "REVENUE", fields, page -> service.exportRows(actor(auth), new RevenueMapper.Filter(q.get("month"), q.get("province"),
+          Objects.toString(q.getFirst("search"), ""), q.get("state"), page, 100,
+          Objects.toString(q.getFirst("organization"), ""), q.get("category"), q.get("feeMonth"),
+          q.getFirst("sortField"), q.getFirst("sortDirection"))).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.source());
         row.put("办理状态", switch(e.state()) { case "RECOGNIZED" -> "已认定"; case "PENDING" -> "待审核"; case "CHANGE_PENDING" -> "修改待审"; default -> "未认定"; });
         if(e.recognition()!=null) {

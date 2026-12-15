@@ -88,12 +88,12 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           {canExport && (
             <CsvExportButton root="/api/v1/revenue/entries" query={query} filename="计收列表" />
           )}
-          {reference?.canCreate && canImport && (
+          {canImport && (
             <Link className="secondary-button" to="/revenue/import">
               计收导入
             </Link>
           )}
-          {reference?.canCreate && canCreate && (
+          {canCreate && (
             <Link className="primary-button" to="/revenue/new">
               新增计收
             </Link>
@@ -399,6 +399,9 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   );
 }
 export function NewRevenuePage() {
+  const { hasPermission } = usePermissions();
+  const canImport = hasPermission('revenue:import');
+  const canRecognizeDirectly = hasPermission('revenue:direct_recognize');
   const [recognition, setRecognition] = useState<Record<string, string>>({});
   const [approverId, setApproverId] = useState('');
 
@@ -455,7 +458,7 @@ export function NewRevenuePage() {
           <Link className="secondary-button" to="/revenue">
             返回计收列表
           </Link>
-          {reference?.canCreate && (
+          {canImport && (
             <Link className="primary-button" to="/revenue/import">
               计收导入
             </Link>
@@ -514,11 +517,11 @@ export function NewRevenuePage() {
                 </label>
               ))}
             </div>
-            {!reference.directRecognition && !!recognition['认定金额'] && (
+            {!canRecognizeDirectly && !!recognition['认定金额'] && (
               <CreationApprover value={approverId} onChange={setApproverId} />
             )}
             <p className="subtle">
-              {reference.directRecognition
+              {canRecognizeDirectly
                 ? '完整有效的认定信息保存后直接生效。'
                 : '认定信息由指定集团审核人审核通过后生效。'}
             </p>

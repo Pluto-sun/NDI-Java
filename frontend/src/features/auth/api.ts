@@ -1,5 +1,5 @@
 import { clearCsrfToken, jsonBody, requestAt } from '../../shared/api/http';
-import type { ProjectUser } from '../projects/types';
+import type { CurrentProjectUser, ProjectUser } from '../projects/types';
 
 export type AuthenticationMode = 'SESSION' | 'LOCAL_ACTOR';
 export interface AccountProfile extends ProjectUser {
@@ -9,7 +9,7 @@ export interface AccountProfile extends ProjectUser {
 const root = '/api/v1/auth';
 export const authApi = {
   mode: () => requestAt<{ mode: AuthenticationMode }>(root, '/mode'),
-  me: () => requestAt<AccountProfile>(root, '/me'),
+  me: (signal?: AbortSignal) => requestAt<CurrentProjectUser>(root, '/me', { signal }),
   async login(loginName: string, password: string) {
     const user = await requestAt<AccountProfile>(root, '/sessions', {
       method: 'POST',

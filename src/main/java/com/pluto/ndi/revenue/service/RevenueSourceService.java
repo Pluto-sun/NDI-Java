@@ -33,16 +33,17 @@ public class RevenueSourceService {
   }
   private boolean direct(RevenueAccessService.Access rights) { return rights.administrator() || rights.groupApprover(); }
   private boolean allowed(UUID actor, Entry entry) {
-    var rights=access.require(actor);
-    if(direct(rights))return true;
+    var rights=access.optional(actor, "revenue:edit").orElse(null);
+    if (rights == null) return false;
+    if(rights.national())return true;
     if(rights.reviewer() && entries.canProcess(rights,entry.id()))return true;
     var source=new RevenueFields.Source(entry.source(),entry.month(),entry.provinceId(),entry.specificOrganization(),entry.contractNo(),entry.clauseNo(),entry.clauseAmount(),entry.sourceAmount());
     return rights.local() && (!source.organization() || rights.readsAssignedOrganizations())
         && sources.assignedProvince(source).filter(p->p.equals(rights.user().provinceId())).isPresent();
   }
   private void targetScope(UUID actor,RevenueFields.Source source) {
-    var rights=access.require(actor);
-    if(direct(rights) || rights.reviewer() && entries.canCreateInScope(rights,source))return;
+    var rights=access.action(actor, "revenue:edit");
+    if(rights.national() || rights.reviewer() && entries.canCreateInScope(rights,source))return;
     if(rights.local() && (!source.organization() || rights.readsAssignedOrganizations())
         && sources.assignedProvince(source).filter(p->p.equals(rights.user().provinceId())).isPresent())return;
     throw RevenueAccessService.forbidden();
@@ -59,7 +60,7 @@ public class RevenueSourceService {
   }
   public Entry update(UUID actor,UUID id,long version,Map<String,String> proposed,UUID approver) {
     var e=find(actor,id,true);
-    if(!allowed(actor,e))throw RevenueAccessService.forbidden();
+    if(!allowed(actor,e))throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     if(e.version()!=version || e.pendingRequestId()!=null)throw new BusinessException(CommonErrorCode.CONFLICT);
     var source=fields.normalizeImport(proposed);targetScope(actor,source);
     if(sources.duplicate(id,source))throw invalid("费用账期、合同、条款、业务号码、自然客户和产品编码组合已存在");

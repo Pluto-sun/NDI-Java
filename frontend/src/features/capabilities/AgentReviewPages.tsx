@@ -1,3 +1,4 @@
+import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { CapabilityFormError } from './CapabilityFormError';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
@@ -185,6 +186,14 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
   const canExport = hasPermission('capability.agent_reviews:export');
   const canImport = hasPermission('capability.agent_reviews:import');
   const canCreate = hasPermission('capability.agent_reviews:create');
+  const canDelete = hasPermission('capability.agent_reviews:delete') && view === 'DRAFT';
+  const batch = useBatchDelete(
+    canDelete,
+    'AGENT_REVIEWS',
+    query,
+    result.data?.items ?? [],
+    result.refresh,
+  );
   return (
     <LedgerListPage className="agent-review-list">
       <div className="page-heading">
@@ -259,6 +268,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
           重置
         </button>
       </form>
+      {batch.toolbar}
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       <section className="panel table-panel">
@@ -273,6 +283,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
             scrollLabel="可滚动的智能体评审记录"
             scrollRef={scroll.table}
             rows={result.data?.items ?? []}
+            selection={canDelete ? batch : undefined}
             columns={fields.map((k) => ({
               id: k,
               label: k,
@@ -291,7 +302,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
                 >
                   详情
                 </Link>
-                {e.canDeleteDraft && (
+                {canDelete && e.canDeleteDraft && (
                   <button
                     type="button"
                     className="text-button danger"
@@ -434,6 +445,11 @@ function ReviewDetail({ reference }: { reference: Reference }) {
   const { id = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('capability.agent_reviews:edit');
+  const canDelete = hasPermission('capability.agent_reviews:delete');
+  const canInitiate = hasPermission('approval.agent_review:initiate');
+  const canApprove = hasPermission('approval.agent_review:approve');
   const [deleting, setDeleting] = useState(false);
   const load = useCallback((signal: AbortSignal) => api<View>('/' + id, { signal }), [id]);
   const result = useLiveQuery(load, '评审记录加载失败');
@@ -455,17 +471,17 @@ function ReviewDetail({ reference }: { reference: Reference }) {
           {e?.fields['智能体应用项目名称'] || '评审申请'}
         </strong>
         {e && <span className="status-tag">{states[e.status]}</span>}
-        {v?.canEdit && !editing && (
-          <>
-            <button className="secondary-button" onClick={() => setEditing(true)}>
-              编辑申请
-            </button>
-            <button className="primary-button" onClick={() => setAction('submit')}>
-              提交评审
-            </button>
-          </>
+        {canEdit && v?.canEdit && !editing && (
+          <button className="secondary-button" onClick={() => setEditing(true)}>
+            编辑申请
+          </button>
         )}
-        {e?.canDeleteDraft && !editing && (
+        {canInitiate && e && ['DRAFT', 'RETURNED'].includes(e.status) && !editing && (
+          <button className="primary-button" onClick={() => setAction('submit')}>
+            提交评审
+          </button>
+        )}
+        {canDelete && e?.canDeleteDraft && !editing && (
           <button
             type="button"
             className="secondary-button danger"
@@ -474,7 +490,7 @@ function ReviewDetail({ reference }: { reference: Reference }) {
             删除草稿
           </button>
         )}
-        {v?.canReview && (
+        {canApprove && v?.canReview && (
           <>
             <button className="secondary-button" onClick={() => setAction('return')}>
               退回修改
@@ -557,7 +573,7 @@ function ReviewDetail({ reference }: { reference: Reference }) {
               <CapabilityAttachments
                 endpoint={root + '/' + id + '/materials'}
                 files={v.materials}
-                editable={v.canEdit}
+                editable={canEdit && v.canEdit}
                 refresh={result.refresh}
                 label="评审材料"
               />

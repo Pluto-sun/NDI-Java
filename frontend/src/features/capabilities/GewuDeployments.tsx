@@ -408,6 +408,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
 }
 
 export function GewuDeploymentDetailPage() {
+  const { hasPermission } = usePermissions();
   const { id = '' } = useParams();
   const { state, search } = useLocation();
   const [editing, setEditing] = useState<Deployment | null>(null);
@@ -431,7 +432,7 @@ export function GewuDeploymentDetailPage() {
         >
           返回列表
         </Link>
-        {item && reference.data && !editing && (
+        {item && reference.data && !editing && hasPermission('capability.gewu:edit') && (
           <button className="secondary-button" onClick={() => setEditing(item)}>
             编辑
           </button>
@@ -470,7 +471,9 @@ export function GewuDeploymentDetailPage() {
             )}
           </section>
         )}
-        {item && <GewuDeviceDetails parent={item.id} />}
+        {item && hasPermission('capability.gewu_devices:view') && (
+          <GewuDeviceDetails parent={item.id} />
+        )}
       </div>
     </section>
   );

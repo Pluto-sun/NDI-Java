@@ -50,22 +50,16 @@ public class GewuDeviceLedgerService {
   }
 
   public ProjectDataScope scope(UUID actor) {
-    var a =
-        identity
-            .findProjectActor(actor)
-            .filter(ProjectActor::enabled)
-            .orElseThrow(
-                () ->
-                    new BusinessException(
-                        com.pluto.ndi.shared.security.SecurityErrorCode.FORBIDDEN));
-    return identity
-        .findReadableProjectScope(a)
-        .orElseThrow(
-            () -> new BusinessException(com.pluto.ndi.shared.security.SecurityErrorCode.FORBIDDEN));
+    return scope(actor, "view");
   }
 
-  private String restriction(UUID actor, MapSqlParameterSource args) {
-    var s = scope(actor);
+  private ProjectDataScope scope(UUID actor, String action) {
+    return identity.findPermissionScope(actor, "capability.gewu_devices:" + action)
+        .orElseThrow(RolePermissionService::forbidden);
+  }
+
+  private String restriction(UUID actor, MapSqlParameterSource args, String action) {
+    var s = scope(actor, action);
     return switch (s.level()) {
       case NATIONAL -> "";
       case CITY -> {
@@ -74,29 +68,21 @@ public class GewuDeviceLedgerService {
       }
       case PROVINCE -> {
         args.addValue("provinces", s.provinceIds().stream().map(UUID::toString).toList());
-        yield " AND BIN_TO_UUID(p.province_id) IN (:provinces)";
+        if (s.additionalCity() == null) yield " AND BIN_TO_UUID(p.province_id) IN (:provinces)";
+        args.addValue("scopeCityProvince", s.additionalCityProvince().toString());
+        args.addValue("scopeCity", s.additionalCity().toString());
+        yield " AND (BIN_TO_UUID(p.province_id) IN (:provinces) OR"
+            + " (p.province_id=UUID_TO_BIN(:scopeCityProvince) AND p.city_id=UUID_TO_BIN(:scopeCity)))";
       }
     };
   }
 
   public boolean writable(UUID actor) {
-    scope(actor);
-    return identity.findProjectUser(actor).orElseThrow().roleCodes().stream()
-        .anyMatch(
-            Set.of(
-                    "SYSTEM_ADMIN",
-                    "GROUP_REVIEWER",
-                    "INTERFACE_REVIEWER",
-                    "PROVINCE_REPORTER",
-                    "PROVINCE_DIGITAL_LEADER",
-                    "PROVINCE_INTELLIGENT_LEADER",
-                    "CITY_REPORTER")
-                ::contains);
+    return identity.findPermissionScope(actor, "capability.gewu_devices:import").isPresent();
   }
 
   public void authorizeImport(UUID actor) {
-    if (!writable(actor))
-      throw new BusinessException(com.pluto.ndi.shared.security.SecurityErrorCode.FORBIDDEN);
+    scope(actor, "import");
   }
 
   public record Filter(
@@ -110,6 +96,7 @@ public class GewuDeviceLedgerService {
 
   public record Row(
       UUID id,
+      long version,
       UUID deploymentId,
       String month,
       String provinceName,
@@ -133,14 +120,14 @@ public class GewuDeviceLedgerService {
           + " JOIN organization_province v ON v.id=p.province_id JOIN organization_city c ON"
           + " c.id=p.city_id ";
 
-  private String where(UUID actor, Filter f, MapSqlParameterSource args) {
+  private String where(UUID actor, Filter f, MapSqlParameterSource args, String action) {
     if (f.page() < 0
         || f.page() > 100000
         || f.size() < 1
         || f.size() > 100
         || Objects.toString(f.project(), "").length() > 300
         || Objects.toString(f.customer(), "").length() > 300) throw invalid("筛选参数无效");
-    var sql = " WHERE p.deleted_at IS NULL" + restriction(actor, args);
+    var sql = " WHERE p.deleted_at IS NULL AND d.deleted_at IS NULL" + restriction(actor, args, action);
     if (f.from() != null && !f.from().isBlank()) {
       args.addValue(
           "from", com.pluto.ndi.shared.filter.ListFilters.months(List.of(f.from())).getFirst());
@@ -179,14 +166,22 @@ public class GewuDeviceLedgerService {
   }
 
   public Listing list(UUID actor, Filter f) {
+    return list(actor, f, "view");
+  }
+
+  public Listing exportRows(UUID actor, Filter f) {
+    return list(actor, f, "export");
+  }
+
+  private Listing list(UUID actor, Filter f, String action) {
     var args = new MapSqlParameterSource();
-    var where = where(actor, f, args);
+    var where = where(actor, f, args, action);
     var total = jdbc.queryForObject("SELECT COUNT(*)" + FROM + where, args, Long.class);
     args.addValue("size", f.size()).addValue("offset", (long) f.page() * f.size());
     var items =
         jdbc.query(
             "SELECT BIN_TO_UUID(d.id) id,BIN_TO_UUID(p.id)"
-                + " parent,d.metric_month,d.fields,v.province_name,c.city_name,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
+                + " parent,d.version_no,d.metric_month,d.fields,v.province_name,c.city_name,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
                 + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project,"
                 + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"接口人\"')) reviewer,"
                 + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"所属行业\"')) industry"
@@ -198,6 +193,7 @@ public class GewuDeviceLedgerService {
               try {
                 return new Row(
                     UUID.fromString(rs.getString("id")),
+                    rs.getLong("version_no"),
                     UUID.fromString(rs.getString("parent")),
                     rs.getString("metric_month"),
                     rs.getString("province_name"),
@@ -224,16 +220,16 @@ public class GewuDeviceLedgerService {
   }
 
   public Map<String, Object> reference(UUID actor) {
-    var s = scope(actor);
+    return reference(actor, "view");
+  }
+
+  private Map<String, Object> reference(UUID actor, String action) {
+    var s = scope(actor, action);
     var cities =
         organizations.findEnabledCities().stream()
             .filter(
                 c ->
-                    switch (s.level()) {
-                      case NATIONAL -> true;
-                      case PROVINCE -> s.provinceIds().contains(c.provinceId());
-                      case CITY -> s.organizationId().equals(c.id());
-                    })
+                    s.contains(c.provinceId(), c.id()))
             .toList();
     var ids =
         cities.stream().map(CityOption::provinceId).collect(java.util.stream.Collectors.toSet());
@@ -252,8 +248,8 @@ public class GewuDeviceLedgerService {
         jdbc.query(
             "SELECT BIN_TO_UUID(p.id)"
                 + FROM
-                + " WHERE d.id=UUID_TO_BIN(:id) AND p.deleted_at IS NULL"
-                + restriction(actor, args),
+                + " WHERE d.id=UUID_TO_BIN(:id) AND p.deleted_at IS NULL AND d.deleted_at IS NULL"
+                + restriction(actor, args, "view"),
             args,
             (rs, n) -> UUID.fromString(rs.getString(1)));
     if (ids.isEmpty()) throw com.pluto.ndi.capabilities.util.CapabilityErrors.missing();
@@ -261,7 +257,7 @@ public class GewuDeviceLedgerService {
   }
 
   public record Detail(
-      GewuDeviceMapper.Device device, Map<String, String> parentFields, boolean canMaintain) {}
+      GewuDeviceMapper.Device device, Map<String, String> parentFields, boolean canMaintain, boolean canDelete) {}
 
   public Detail view(UUID actor, UUID id) {
     var device = detail(actor, id);
@@ -289,12 +285,12 @@ public class GewuDeviceLedgerService {
             Objects.toString(fields.get("customer"), ""),
             "项目名称",
             Objects.toString(fields.get("project"), "")),
-        devices.canMaintain(actor, device.deploymentId()));
+        devices.canMaintain(actor, device.deploymentId()), devices.canDelete(actor, device.deploymentId()));
   }
 
   public byte[] template(UUID actor) throws java.io.IOException {
     authorizeImport(actor);
-    var ref = reference(actor);
+    var ref = reference(actor, "import");
     @SuppressWarnings("unchecked")
     var provinces = (List<ProvinceOption>) ref.get("provinces");
     @SuppressWarnings("unchecked")
@@ -389,13 +385,12 @@ public class GewuDeviceLedgerService {
                   + " BINARY)=CAST(:project AS BINARY) AND"
                   + " CAST(JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"')) AS"
                   + " BINARY)=CAST(:customer AS BINARY)"
-                  + restriction(actor, args),
+                  + restriction(actor, args, "import"),
               args,
               (rs, n) -> UUID.fromString(rs.getString(1)));
       if (ids.size() != 1) errors.add("所属部署项目", ids.isEmpty() ? "未找到有维护权限的匹配项目" : "匹配多个项目，请先核对主清单");
       else {
         parent = ids.getFirst();
-        if (!devices.canMaintain(actor, parent)) errors.add("所属部署项目", "无维护权限");
       }
     }
     if (parent != null) {
@@ -421,15 +416,14 @@ public class GewuDeviceLedgerService {
 
   public UUID create(UUID actor, Map<String, String> cells) {
     var c = validate(actor, cells);
-    return devices.save(actor, c.parent(), null, null, c.input()).id();
+    return devices.saveImported(actor, c.parent(), c.input());
   }
 
   public byte[] export(UUID actor, Filter f) throws java.io.IOException {
     var rows = new ArrayList<Map<String, String>>();
     for (int page = 0; ; page++) {
       var result =
-          list(
-              actor,
+          exportRows(actor,
               new Filter(f.from(), f.to(), f.provinceId(), f.project(), f.customer(), page, 100));
       for (var row : result.items()) {
         var values = new LinkedHashMap<>(row.fields());

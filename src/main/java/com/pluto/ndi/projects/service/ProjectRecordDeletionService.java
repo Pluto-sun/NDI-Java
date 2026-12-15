@@ -19,21 +19,27 @@ public class ProjectRecordDeletionService implements ProjectRecordDeletion {
     private final ProjectApprovalRequestRepository approvals;
     private final AuditWriter audit;
     private final Clock clock;
+    private final com.pluto.ndi.identity.service.RolePermissionService grants;
 
     public ProjectRecordDeletionService(ProjectRepository projects, ProjectApprovalRequestRepository approvals,
-            AuditWriter audit, Clock clock) {
+            AuditWriter audit, Clock clock, com.pluto.ndi.identity.service.RolePermissionService grants) {
         this.projects = projects;
         this.approvals = approvals;
         this.audit = audit;
         this.clock = clock;
+        this.grants = grants;
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public boolean deleteUnlessPending(UUID actor, UUID id, long version) {
+        grants.require(actor, "projects:delete");
         var project = projects.findLockedById(id)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
-        if (approvals.findLockedByProjectIdAndStatus(id, ApprovalStatus.PENDING).isPresent()) return false;
+        if (!grants.scope(actor, "projects:delete").contains(project.provinceId(), project.cityId()))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         if (project.versionNo() != version) throw new BusinessException(ProjectErrorCode.VERSION_CONFLICT);
+        if (approvals.findLockedByProjectIdAndStatus(id, ApprovalStatus.PENDING).isPresent()) return false;
         project.markDeleted(actor, clock.instant());
         audit.record(actor, "PROJECT", id, "PROJECT_DELETED",
                 Map.of("projectCode", project.projectCode(), "version", version));

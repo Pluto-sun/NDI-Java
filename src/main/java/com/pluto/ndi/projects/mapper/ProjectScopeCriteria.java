@@ -12,7 +12,13 @@ public final class ProjectScopeCriteria {
     public static Predicate predicate(ProjectDataScope scope, Root<ProjectEntity> project, CriteriaBuilder builder) {
         return switch (scope.level()) {
             case NATIONAL -> builder.conjunction();
-            case PROVINCE -> project.get("provinceId").in(scope.provinceIds());
+            case PROVINCE -> {
+                var provinces = project.get("provinceId").in(scope.provinceIds());
+                if (scope.additionalCity() == null) yield provinces;
+                yield builder.or(provinces, builder.and(
+                        builder.equal(project.get("provinceId"), scope.additionalCityProvince()),
+                        builder.equal(project.get("cityId"), scope.additionalCity())));
+            }
             case CITY -> builder.equal(project.get("cityId"), scope.organizationId());
         };
     }

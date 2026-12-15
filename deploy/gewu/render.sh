@@ -60,7 +60,7 @@ CONFIG
 cat > "$out/server.conf" <<CONFIG
 location = /_ndi/gewu-auth {
  internal;
- proxy_pass $backend/api/v1/auth/me;
+ proxy_pass $backend/api/v1/auth/gewu-cockpit-access;
  proxy_pass_request_body off;
  proxy_pass_request_headers off;
  proxy_set_header Content-Length "";

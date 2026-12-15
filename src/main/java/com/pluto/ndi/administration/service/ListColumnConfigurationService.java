@@ -22,16 +22,11 @@ import java.util.UUID;
 @Service
 public class ListColumnConfigurationService {
     private final IdentityDirectory identity;
-    private final ProductionListAccess production;
-    private final RevenueListAccess revenue;
     private final ListColumnConfigurationMapper mapper;
     private final AuditWriter audit;
 
-    public ListColumnConfigurationService(IdentityDirectory identity, ProductionListAccess production,
-            RevenueListAccess revenue, ListColumnConfigurationMapper mapper, AuditWriter audit) {
+    public ListColumnConfigurationService(IdentityDirectory identity, ListColumnConfigurationMapper mapper, AuditWriter audit) {
         this.identity = identity;
-        this.production = production;
-        this.revenue = revenue;
         this.mapper = mapper;
         this.audit = audit;
     }
@@ -45,17 +40,19 @@ public class ListColumnConfigurationService {
 
     @Transactional(readOnly = true)
     public Fixed read(UUID actor, ListColumnCatalog list) {
-        switch (list) {
-            case AGENT_REVIEWS -> {
-                if(identity.findProjectActor(actor).filter(a -> a.enabled()).isEmpty() || identity.findProjectUser(actor).filter(u -> u.roleCodes().stream().anyMatch(r -> java.util.Set.of("SYSTEM_ADMIN","DS_INTELLIGENCE","INTERFACE_REVIEWER","PROVINCE_REPORTER","PROVINCE_DIGITAL_LEADER","PROVINCE_INTELLIGENT_LEADER").contains(r))).isEmpty())
-                    throw new BusinessException(SecurityErrorCode.FORBIDDEN);
-            }
-            case REVENUE -> revenue.requireListRead(actor);
-            case PRODUCTION -> production.requireListRead(actor);
-            default -> identity.findProjectActor(actor)
-                    .flatMap(identity::findReadableProjectScope)
-                    .orElseThrow(() -> new BusinessException(SecurityErrorCode.FORBIDDEN));
-        }
+        var key = switch (list) {
+            case PROJECTS -> "projects";
+            case REVENUE -> "revenue";
+            case PRODUCTION -> "production";
+            case GEWU -> "capability.gewu";
+            case GEWU_DEVICE -> "capability.gewu_devices";
+            case WANGWU -> "capability.wangwu";
+            case AGENTS_LIVE -> "capability.agents_live";
+            case AGENTS_DEVELOPMENT -> "capability.agents_development";
+            case AGENT_REVIEWS -> "capability.agent_reviews";
+        };
+        if (!identity.hasPermission(actor, key + ":view"))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         // 现有各列表的业务列共享其行读取权限。字段下线后从结果中过滤。
         return current(list);
     }

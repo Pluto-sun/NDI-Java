@@ -4,6 +4,12 @@ import java.util.List;
 import java.util.UUID;
 
 import com.pluto.ndi.identity.service.ProjectUser;
+import com.pluto.ndi.identity.dto.CurrentIdentity;
+import com.pluto.ndi.identity.service.IdentitySessionService;
+import com.pluto.ndi.shared.security.SessionCookieSupport;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
 import com.pluto.ndi.identity.service.ProjectInitiatorLevel;
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
 import com.pluto.ndi.projects.service.ProjectContextService;
@@ -25,20 +31,34 @@ public class ProjectContextController {
 
     private final ProjectContextService service;
     private final ApiResponseFactory responses;
+    private final IdentitySessionService sessions;
 
-    public ProjectContextController(ProjectContextService service, ApiResponseFactory responses) {
+    public ProjectContextController(ProjectContextService service, ApiResponseFactory responses, IdentitySessionService sessions) {
         this.service = service;
         this.responses = responses;
+        this.sessions = sessions;
     }
 
     @GetMapping("/me")
-    public ApiResponse<ProjectUser> me(Authentication authentication) {
-        return responses.success(service.currentUser(actorId(authentication)));
+    public ApiResponse<CurrentIdentity> me(Authentication authentication, HttpServletRequest request,
+            HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        return responses.success(sessions.current(actorId(authentication), SessionCookieSupport.read(request)));
     }
 
     @GetMapping("/reference-data")
     public ApiResponse<ProjectReferenceData> referenceData(Authentication authentication) {
         return responses.success(service.referenceData(actorId(authentication)));
+    }
+
+    @GetMapping("/workbench/reference-data")
+    public ApiResponse<ProjectReferenceData> cockpitReferenceData(Authentication authentication) {
+        return responses.success(service.cockpitReferenceData(actorId(authentication)));
+    }
+
+    @GetMapping("/admin/reference-data")
+    public ApiResponse<ProjectReferenceData> adminReferenceData(Authentication authentication) {
+        return responses.success(service.adminReferenceData(actorId(authentication)));
     }
 
     @GetMapping("/province-leaders")

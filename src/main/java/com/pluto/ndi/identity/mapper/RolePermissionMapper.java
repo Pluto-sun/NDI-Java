@@ -49,6 +49,33 @@ public class RolePermissionMapper {
                 """, String.class, role);
     }
 
+    public List<String> actorKeys(UUID actor) {
+        return jdbc.queryForList("""
+                SELECT DISTINCT g.permission_key
+                FROM identity_user_role r
+                JOIN identity_user_account a ON a.id = r.user_id AND a.enabled
+                JOIN identity_role_permission_grant g ON g.role_code = r.role_code AND g.deleted_at IS NULL
+                WHERE r.user_id = UUID_TO_BIN(?) ORDER BY g.permission_key
+                """, String.class, actor.toString());
+    }
+
+    public List<String> grantingRoles(UUID actor, String key, String view) {
+        return jdbc.queryForList("""
+                SELECT g.role_code
+                FROM identity_user_role r
+                JOIN identity_user_account a ON a.id = r.user_id AND a.enabled
+                JOIN identity_role_permission_grant g ON g.role_code = r.role_code AND g.deleted_at IS NULL
+                JOIN identity_role_permission_grant v ON v.role_code = r.role_code AND v.deleted_at IS NULL
+                WHERE r.user_id = UUID_TO_BIN(?) AND g.permission_key = ? AND v.permission_key = ?
+                """, String.class, actor.toString(), key, view);
+    }
+
+    public boolean isCityOf(UUID city, UUID province) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM organization_city WHERE id = UUID_TO_BIN(?) AND province_id = UUID_TO_BIN(?))
+                """, Boolean.class, city.toString(), province.toString()));
+    }
+
     public void apply(String role, UUID actor, Instant at, Collection<String> added,
                       Collection<String> removed) {
         var timestamp = Timestamp.from(at);

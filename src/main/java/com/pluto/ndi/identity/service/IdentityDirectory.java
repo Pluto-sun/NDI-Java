@@ -31,6 +31,12 @@ public interface IdentityDirectory {
 
     Optional<ProjectDataScope> findReadableProjectScope(ProjectActor actor);
 
+    Optional<ProjectDataScope> findPermissionScope(UUID actor, String key);
+
+    boolean hasPermission(UUID actor, String key);
+
+    List<String> grantingRoleCodes(UUID actor, String key);
+
     ProjectApprovalScope findApprovalScope(UUID actorId);
 
     boolean isEligibleProvinceLeader(UUID userId, UUID provinceId);

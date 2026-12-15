@@ -64,7 +64,7 @@ public class ProjectDashboardService {
                                 () -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
         var scope =
                 identities
-                        .findReadableProjectScope(actor)
+                        .findPermissionScope(actor.id(), "cockpit.projects:view")
                         .orElseThrow(
                                 () -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
         var result = activities.recent(scope, filter);
@@ -103,7 +103,7 @@ public class ProjectDashboardService {
                                 () -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
         var scope =
                 identities
-                        .findReadableProjectScope(actor)
+                        .findPermissionScope(actor.id(), "cockpit.projects:view")
                         .orElseThrow(
                                 () -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
         if (part == ProjectDashboardPart.TREND) {

@@ -425,6 +425,21 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
         return mapped.isEmpty() || access.user().reviewerProvinceIds().contains(mapped.getFirst());
     }
 
+    public boolean canWriteSource(Access access, Source source) {
+        if (access.national() || canCreateInScope(access, source)) return true;
+        if (!access.local()) return false;
+        var province = access.user().provinceId();
+        if (!source.organization()) return province != null && province.equals(source.provinceId());
+        if (!access.readsAssignedOrganizations()
+                || !"具体组织".equals(source.fields().get("省份名称"))) return false;
+        var key = RevenueOrganizationNames.key(source.fields().get("地市/组织名称"));
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM revenue_organization_province
+                WHERE organization_key=:key AND province_id=UUID_TO_BIN(:province))
+                """, new MapSqlParameterSource().addValue("key", key, Types.BINARY)
+                .addValue("province", str(province)), Boolean.class));
+    }
+
     public boolean canProcess(Access access, UUID id) {
         var args = new MapSqlParameterSource("id", str(id));
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT (" + reviewerScope(access, args) + ") FROM revenue_entry e WHERE e.id=UUID_TO_BIN(:id) AND e.active_key=1", args, Boolean.class));
