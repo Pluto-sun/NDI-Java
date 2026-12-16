@@ -21,7 +21,7 @@
 | `docs/adr/0002-build-tool-maven.md` | Maven 构建 ADR | 部分过时 | 冷归档至 `docs/legacy/adr/`（构建工具决策有效，插件/打包细节过时） |
 | `docs/adr/0003-reporting-and-document-storage-boundaries.md` | 报表与对象存储边界 ADR | 有效 | 冷归档至 `docs/legacy/adr/` |
 | `frontend/README.md` | 前端旧说明 | 过时 | 开发命令已蒸馏；原文冷归档至 `docs/legacy/frontend-README.md` |
-| `README.md` | 项目根说明 | 部分过时 | 保留原位（仓库入口）；启动/打包结论已蒸馏，冲突见下第 10 项 |
+| `README.md` | 项目根说明 | 部分过时 | 保留原位（仓库入口）；启动/打包结论已蒸馏，冲突见下第 9 项 |
 | `docs/README.md` | 文档索引 | 更新 | 保留原位，补充 `spec/` 与 `legacy/` 索引 |
 | `tmp/` 部署、运维、排障、代理、许可与评估记录（25 篇，含 `centos7-*`、`ip-http-*`、`nginx-deployment-*`、`server-*-2026-10-23`、`minio-*`、`local-*`、`dual-entry-file-access-*`、`public-upload-nat-fix-*`、`gewu-*`、`production-database-deployment-behavior-*`、`package-release-format-fix-*`、`java-rest-api-assessment.md`、`ndi-java-stack-licenses-*`、`sqlbot-*`、`revenue-cleanup-native-mysql-*`、`revenue-conflict-cleanup-*`） | 部署与运维历史 | 部分过时 | 有效结论已蒸馏入 `00-client-repo-map.md`；原文复制至 `docs/legacy/from-tmp/` |
 | `tmp/` 业务规则与需求分析（26 篇，含 `平台功能架构-XMind.md`、`industrial-platform-work-summary-*`、`admin-import-and-production-plan-requirements-*`、`revenue-management-requirements-*`、`revenue-sample-field-analysis-*`、`revenue-design-questions-*`、`revenue-*-uniqueness-*`、`revenue-required-fields-*`、`revenue-optional-identifiers-*`、`revenue-clause-signature-normalization-*`、`revenue-import-recognition-rules-*`、`revenue-import-and-filtered-deletion-*`、`revenue-empty-value-display-*`、`project-design-change-analysis-*`、`project-management-*`、`wangwu-capability-cockpit-*`、`live-agent-*`、`development-agent-status-options.md`、`production-plan-split-amounts-*`、`project-collaboration-province-*`、`municipality-districts-*`、`next-slices-*`） | 业务规则与需求演进 | 已由代码/新基线覆盖 | 全文复制至 `docs/legacy/from-tmp/` |
@@ -30,13 +30,12 @@
 | `tmp/` 其余文件（135 个日志、57 个验收/试跑目录、8 个构建副本、runtime JAR/发布包/截图/业务数据备份等） | 临时产物与业务数据 | 无用或覆盖 | 未归档，建议删除（业务数据备份严禁入库） |
 
 ## 旧文档与代码冲突清单（均以代码为准，交负责人确认）
-1. `AGENTS.old.md` 要求验证后推送授权分支；`.orca-profile` 现为 `MERGE_MODE="pr"`。
-2. `AGENTS.old.md` 称仅 PC、不要求手机竖屏测试；`frontend/playwright.config.ts` 含 375×812 `small-screen` 项目。
-3. `frontend/README.md` 称仅承载项目管理模块；实际已有排产、计收、能力指标、审批与系统管理页面。
-4. `docs/architecture/overview.md` 称安全仅暴露健康检查；实际已开放会话认证与各业务前缀。
-5. `docs/architecture/common-api-components.md` 称认证尚未落地；实际 `identity` 已完整实现会话/CSRF/本地身份。
-6. `docs/architecture/module-package-convention.md` 称 `identity`/`organization` 仅有 Domain/Repository/Service；实际已有 `config`/`controller`/`mapper`/`util`。
-7. `docs/adr/0002-build-tool-maven.md` 列 Spotless/Checkstyle 与容器镜像打包；`pom.xml` 未配置 Spotless/Checkstyle，发布走 `scripts/package-release.sh` 生成 tar 包，`docker/Dockerfile` 仅供本地镜像。
-8. `docs/projects/p2-project-management-mvp.md`、`docs/roadmap/refactoring-plan.md` 停留在"仅两个项目接口、模块待实施"；实际已有 79 个版本迁移与大幅扩张的接口/页面。
-9. `docs/troubleshooting/local-database-connection.md` 以 3306 旧端口冲突为主线；代码默认已改为 3307。
-10. 根 `README.md` 仍将前端描述为项目管理切片；实际前端已覆盖四大业务域与系统管理。
+1. `AGENTS.old.md` 要求验证后推送授权分支；`.orca-profile` 现为 `MERGE_MODE="pr"`（注：其纯 PC、不测手机竖屏约定现已与 `frontend/playwright.config.ts` 移除 375×812 `small-screen` 后的现状一致）。
+2. `frontend/README.md` 称仅承载项目管理模块；实际已有排产、计收、能力指标、审批与系统管理页面。
+3. `docs/architecture/overview.md` 称安全仅暴露健康检查；实际已开放会话认证及 `auth`/`admin`/`list-columns`/`record-deletions`/`projects`/`production`/`revenue`/`capability` 前缀。
+4. `docs/architecture/common-api-components.md` 称认证尚未落地；实际 `identity` 已完整实现会话/CSRF/本地身份，并落地可配置角色权限矩阵与登录会话权限快照。
+5. `docs/architecture/module-package-convention.md` 称 `identity`/`organization` 仅有 Domain/Repository/Service；实际已有 `config`/`controller`/`mapper`/`dto`/`util`。
+6. `docs/adr/0002-build-tool-maven.md` 列 Spotless/Checkstyle 与容器镜像打包；`pom.xml` 未配置 Spotless/Checkstyle，发布走 `scripts/package-release.sh` 生成 tar 包，`docker/Dockerfile` 仅供本地镜像。
+7. `docs/projects/p2-project-management-mvp.md`、`docs/roadmap/refactoring-plan.md` 停留在"仅两个项目接口、模块待实施"；实际已有完整多模块接口/页面及持续演进的 Flyway 迁移（最新版本号以 `src/main/resources/db/migration/` 为准）。
+8. `docs/troubleshooting/local-database-connection.md` 以 3306 旧端口冲突为主线；代码默认已改为 3307。
+9. 根 `README.md` 仍将前端描述为项目管理切片；实际前端已覆盖四大业务域与系统管理。
