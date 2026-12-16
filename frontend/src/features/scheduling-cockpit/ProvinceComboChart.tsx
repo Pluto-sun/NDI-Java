@@ -72,13 +72,12 @@ export function ProvinceComboChart({ provinces }: { provinces: OverviewProvince[
     byShort.set(key, row);
   }
 
-  // TODO(API): GET /api/v1/production/cockpit/overview 返回完整 31 省按累计计收降序列表
   const items = MAINLAND_PROVINCES.map((short) => {
     const matched = byShort.get(short);
     const plannedWan = matched?.total.planned ?? '0';
     const recognizedWan = matched?.total.recognized ?? '0';
-    const plannedYi = Math.max(0, Number(plannedWan) / 10000);
-    const recognizedYi = Math.max(0, Number(recognizedWan) / 10000);
+    const plannedYi = Number(plannedWan) / 10000;
+    const recognizedYi = Number(recognizedWan) / 10000;
     const rate =
       matched?.total.rate !== null && matched?.total.rate !== undefined
         ? Number(matched.total.rate)
@@ -113,9 +112,17 @@ export function ProvinceComboChart({ provinces }: { provinces: OverviewProvince[
     100,
   );
 
+  const amountMin = Math.min(0, ...items.flatMap((item) => [item.plannedYi, item.recognizedYi]));
+  const amountFloor = amountMin < 0 ? -niceMax(-amountMin, 1.5) : 0;
+  const rateMin = Math.min(0, ...items.map((item) => item.rate ?? 0));
+  const rateFloor = rateMin < 0 ? -niceMax(-rateMin, 100) : 0;
   const yTicks = [0, 0.25, 0.5, 0.75, 1];
-  const amountTickLabels = yTicks.map((ratio) => (maxAmount * ratio).toFixed(2));
-  const rateTickLabels = yTicks.map((ratio) => formatRateTick(maxRate * ratio));
+  const amountTickLabels = yTicks.map((ratio) =>
+    (amountFloor + (maxAmount - amountFloor) * ratio).toFixed(2),
+  );
+  const rateTickLabels = yTicks.map((ratio) =>
+    formatRateTick(rateFloor + (maxRate - rateFloor) * ratio),
+  );
   const maxAmountTickLen = Math.max(...amountTickLabels.map((label) => label.length));
   const maxRateTickLen = Math.max(...rateTickLabels.map((label) => label.length));
 
@@ -127,6 +134,9 @@ export function ProvinceComboChart({ provinces }: { provinces: OverviewProvince[
   const padBottom = 26;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
+  const amountY = (value: number) =>
+    padTop + plotH - ((value - amountFloor) / (maxAmount - amountFloor)) * plotH;
+  const zeroY = amountY(0);
   const slotW = plotW / items.length;
   const barW = Math.max(10, Math.min(16, slotW * 0.32));
   const barGap = 2;
@@ -135,7 +145,7 @@ export function ProvinceComboChart({ provinces }: { provinces: OverviewProvince[
     .map((item, idx) => {
       if (item.rate === null || !Number.isFinite(item.rate)) return null;
       const cx = padLeft + slotW * (idx + 0.5);
-      const y = padTop + plotH - (Math.max(0, Math.min(maxRate, item.rate)) / maxRate) * plotH;
+      const y = padTop + plotH - ((item.rate - rateFloor) / (maxRate - rateFloor)) * plotH;
       return { cx, y, rate: item.rate, short: item.short };
     })
     .filter((pt): pt is NonNullable<typeof pt> => pt !== null);
@@ -190,13 +200,15 @@ export function ProvinceComboChart({ provinces }: { provinces: OverviewProvince[
           {items.map((item, idx) => {
             const cx = padLeft + slotW * (idx + 0.5);
             const planH =
-              item.plannedYi > 0 ? Math.max(2, (item.plannedYi / maxAmount) * plotH) : 0;
+              item.plannedYi !== 0 ? Math.max(2, Math.abs(amountY(item.plannedYi) - zeroY)) : 0;
             const revH =
-              item.recognizedYi > 0 ? Math.max(2, (item.recognizedYi / maxAmount) * plotH) : 0;
+              item.recognizedYi !== 0
+                ? Math.max(2, Math.abs(amountY(item.recognizedYi) - zeroY))
+                : 0;
             const planX = cx - barW - barGap / 2;
             const revX = cx + barGap / 2;
-            const planY = padTop + plotH - planH;
-            const revY = padTop + plotH - revH;
+            const planY = Math.min(zeroY, amountY(item.plannedYi));
+            const revY = Math.min(zeroY, amountY(item.recognizedYi));
             return (
               <g
                 key={item.short}
@@ -235,20 +247,32 @@ export function ProvinceComboChart({ provinces }: { provinces: OverviewProvince[
                     className="sc-series-revenue"
                   />
                 )}
-                {item.plannedYi >= 0.01 && (
+                {Math.abs(item.plannedYi) >= 0.01 && (
                   <text
                     x={planX + barW / 2}
-                    y={planH > 14 ? planY + 10 : Math.max(padTop + 8, planY - 3)}
+                    y={
+                      item.plannedYi < 0
+                        ? amountY(item.plannedYi) + 10
+                        : planH > 14
+                          ? planY + 10
+                          : Math.max(padTop + 8, planY - 3)
+                    }
                     textAnchor="middle"
                     className={planH > 14 ? 'sc-bar-label sc-bar-label-light' : 'sc-bar-label'}
                   >
                     {item.plannedYi.toFixed(2)}
                   </text>
                 )}
-                {item.recognizedYi >= 0.01 && (
+                {Math.abs(item.recognizedYi) >= 0.01 && (
                   <text
                     x={revX + barW / 2}
-                    y={revH > 14 ? revY + 10 : Math.max(padTop + 8, revY - 3)}
+                    y={
+                      item.recognizedYi < 0
+                        ? amountY(item.recognizedYi) + 10
+                        : revH > 14
+                          ? revY + 10
+                          : Math.max(padTop + 8, revY - 3)
+                    }
                     textAnchor="middle"
                     className="sc-bar-label"
                   >

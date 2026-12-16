@@ -36,6 +36,12 @@ public class RegionAdcodeCatalog {
     }
 
     public String province(String name) { return provinces.get(normalize(name)); }
+    /** Fixed mainland boundary catalog, independent of account and business data. */
+    public Map<String, String> mainlandProvinces() {
+        return provinces.entrySet().stream()
+                .filter(entry -> !java.util.Set.of("710000", "810000", "820000").contains(entry.getValue()))
+                .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
     public String city(String provinceName, String cityName) {
         return cities.get(new CityKey(normalize(provinceName), normalize(cityName)));
     }

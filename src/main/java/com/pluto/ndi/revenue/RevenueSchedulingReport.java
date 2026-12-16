@@ -24,5 +24,12 @@ public class RevenueSchedulingReport {
         return new Result(scope.national(), revenue.schedulingOverview(scope, range));
     }
 
+    /** Aggregate-only exception authorized by production list view, with no row-level output. */
+    public Result nationalForProduction(UUID actor, MonthRange range) {
+        var permitted = access.action(actor, "production:view");
+        var national = new RevenueAccessService.Access(permitted.user(), true, false, false, false);
+        return new Result(true, revenue.schedulingOverview(national, range));
+    }
+
     public record Result(boolean national, SchedulingOverviewSource source) {}
 }

@@ -41,6 +41,7 @@ export interface AnnualOverview {
   total: Money;
   months: Month[];
   regions: Region[];
+  nationalProvinces: Region[];
   gewu: Gewu;
   conflicts: { contract: string; regions: string[] }[];
 }

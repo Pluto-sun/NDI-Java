@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { request, requestAt } from '../api/http';
-import { amount, businessDate } from './format';
-import databaseIcon from '../../features/scheduling-cockpit/assets/database.svg';
-import coinsIcon from '../../features/scheduling-cockpit/assets/coins.svg';
-import chartIcon from '../../features/scheduling-cockpit/assets/chart-no-axes-column-increasing.svg';
-import clipboardIcon from '../../features/scheduling-cockpit/assets/clipboard-check.svg';
-import scaleIcon from '../../features/scheduling-cockpit/assets/scale.svg';
-import gaugeIcon from '../../features/scheduling-cockpit/assets/gauge.svg';
-import networkIcon from '../../features/scheduling-cockpit/assets/radio-tower.svg';
-import digitalIcon from '../../features/scheduling-cockpit/assets/layers.svg';
-import intelligentIcon from '../../features/scheduling-cockpit/assets/brain-circuit.svg';
-import calendarIcon from '../../features/revenue-cockpit/assets/calendar-days.svg';
-import provincesIcon from '../../features/revenue-cockpit/assets/map-pin.svg';
+import { amount } from './format';
+import databaseIcon from '../assets/list-kpis/database.svg';
+import coinsIcon from '../assets/list-kpis/coins.svg';
+import chartIcon from '../assets/list-kpis/chart-no-axes-column-increasing.svg';
+import clipboardIcon from '../assets/list-kpis/clipboard-check.svg';
+import scaleIcon from '../assets/list-kpis/scale.svg';
+import gaugeIcon from '../assets/list-kpis/gauge.svg';
+import networkIcon from '../assets/list-kpis/radio-tower.svg';
+import digitalIcon from '../assets/list-kpis/layers.svg';
+import intelligentIcon from '../assets/list-kpis/brain-circuit.svg';
+import calendarIcon from '../assets/list-kpis/calendar-days.svg';
+import provincesIcon from '../assets/list-kpis/map-pin.svg';
 import './list-national-kpis.css';
 
 interface MetricItem {
@@ -59,48 +59,23 @@ const formatYi = (wan: string | number) => {
   return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-const MOCK_REVENUE_ITEMS: MetricItem[] = [
-  { label: '全国三化累计计收金额', value: '33.28', unit: '千万元', icon: databaseIcon },
-  {
-    label: '网络化累计计收金额',
-    value: '12.45',
-    unit: '千万元',
-    icon: networkIcon,
-    redFilter: true,
-  },
-  {
-    label: '数字化累计计收金额',
-    value: '8.01',
-    unit: '千万元',
-    icon: digitalIcon,
-    redFilter: true,
-  },
-  {
-    label: '智能化累计计收金额',
-    value: '12.82',
-    unit: '千万元',
-    icon: intelligentIcon,
-    redFilter: true,
-  },
-  { label: '本月计收金额', value: '0', unit: '千万元', icon: calendarIcon, redFilter: true },
-  { label: '覆盖省份数', value: '31', unit: '个', icon: provincesIcon, redFilter: true },
-];
-
 export function RevenueNationalKpis() {
-  const [items, setItems] = useState<MetricItem[]>(MOCK_REVENUE_ITEMS);
+  const [items, setItems] = useState<MetricItem[]>([]);
+  const [status, setStatus] = useState('正在加载全国指标…');
 
   useEffect(() => {
     let active = true;
-    // TODO(API): GET /api/v1/revenue/national-summary 仅校验 revenue:view，固定返回当年全国 6 项计收指标
     requestAt<{
       currentMonth: number;
       coveredProvinces: number;
       total: { total: string; network: string; digital: string; intelligent: string };
       months: { money: { total: string } }[];
-    }>('/api/v1/revenue', '/cockpit/annual-overview')
+    }>('/api/v1/revenue', '/national-summary')
       .then((data) => {
-        if (!active || !data?.total) return;
+        if (!active) return;
+        if (!data?.total) throw new Error('全国指标响应缺少汇总数据');
         const currentMonthTotal = data.months?.[data.currentMonth - 1]?.money?.total ?? '0';
+        setStatus('');
         setItems([
           {
             label: '全国三化累计计收金额',
@@ -146,43 +121,36 @@ export function RevenueNationalKpis() {
         ]);
       })
       .catch(() => {
-        /* 无驾驶舱权限或离线预览时保留当年全国 MOCK_DATA */
+        if (active) setStatus('全国指标加载失败，请刷新页面重试。');
       });
     return () => {
       active = false;
     };
   }, []);
 
+  if (status) return <p role="status">{status}</p>;
   return <SixCardStrip ariaLabel="当年全国计收指标" items={items} />;
 }
 
-const MOCK_SCHEDULING_ITEMS: MetricItem[] = [
-  { label: '累计排产金额', value: '1.37', unit: '亿元', icon: databaseIcon },
-  { label: '累计计收金额', value: '3.33', unit: '亿元', icon: coinsIcon },
-  { label: '排产项目数', value: '466', unit: '个', icon: chartIcon },
-  { label: '计收项目数', value: '425', unit: '个', icon: clipboardIcon },
-  { label: '排产计收差额', value: '-1.96', unit: '亿元', icon: scaleIcon },
-  { label: '兑现率', value: '242.9%', unit: '', icon: gaugeIcon },
-];
-
 export function SchedulingNationalKpis() {
-  const [items, setItems] = useState<MetricItem[]>(MOCK_SCHEDULING_ITEMS);
+  const [items, setItems] = useState<MetricItem[]>([]);
+  const [status, setStatus] = useState('正在加载全国指标…');
 
   useEffect(() => {
     let active = true;
-    const year = businessDate(new Date().toISOString()).slice(0, 4);
-    // TODO(API): GET /api/v1/production/national-summary 仅校验 production:view，固定返回当年全国 6 项排产指标
     requestAt<{
       plannedProjects: number;
       recognizedProjects: number;
       total: { planned: string; recognized: string; gap: string; rate: string | null };
-    }>('/api/v1/production', `/cockpit/overview?from=${year}-01&to=${year}-12`)
+    }>('/api/v1/production', '/national-summary')
       .then((data) => {
-        if (!active || !data?.total) return;
+        if (!active) return;
+        if (!data?.total) throw new Error('全国指标响应缺少汇总数据');
         const rateText =
           data.total.rate === null || data.total.rate === undefined
             ? '—'
             : `${Number(data.total.rate).toFixed(1)}%`;
+        setStatus('');
         setItems([
           {
             label: '累计排产金额',
@@ -213,13 +181,14 @@ export function SchedulingNationalKpis() {
         ]);
       })
       .catch(() => {
-        /* 无驾驶舱权限或离线预览时保留当年全国 MOCK_DATA */
+        if (active) setStatus('全国指标加载失败，请刷新页面重试。');
       });
     return () => {
       active = false;
     };
   }, []);
 
+  if (status) return <p role="status">{status}</p>;
   return <SixCardStrip ariaLabel="当年全国排产指标" items={items} />;
 }
 
@@ -231,9 +200,9 @@ interface CountAmount {
 interface ProjectSummaryBlock {
   projectCount: number;
   totalAmount: number;
-  networking: CountAmount;
-  digitalization: CountAmount;
-  intelligence: CountAmount;
+
+  digital: CountAmount;
+  intelligent: CountAmount;
   network: CountAmount;
   gewu: CountAmount;
   bigData: CountAmount;
@@ -266,78 +235,6 @@ const STAGE_LABELS: Record<string, string> = {
   TERMINATED: '已终止',
 };
 
-const MOCK_PROJECT_OVERVIEW: ProjectNationalOverview = {
-  current: {
-    projectCount: 1028,
-    totalAmount: 354133.19,
-    networking: { count: 488, amount: 55252.35 },
-    digitalization: { count: 478, amount: 16433.69 },
-    intelligence: { count: 471, amount: 25592.99 },
-    network: { count: 488, amount: 55252.35 },
-    gewu: { count: 478, amount: 16433.69 },
-    bigData: { count: 217, amount: 6405.48 },
-    wangwu: { count: 454, amount: 19187.51 },
-  },
-  stages: [
-    {
-      stageCode: 'SOLUTION_EXCHANGE',
-      summary: {
-        projectCount: 680,
-        totalAmount: 192000,
-        networking: { count: 360, amount: 34059.8 },
-        digitalization: { count: 326, amount: 9510.4 },
-        intelligence: { count: 294, amount: 12657.3 },
-        network: { count: 360, amount: 34059.8 },
-        gewu: { count: 326, amount: 9510.4 },
-        bigData: { count: 134, amount: 2899.6 },
-        wangwu: { count: 294, amount: 12657.3 },
-      },
-    },
-    {
-      stageCode: 'BIDDING',
-      summary: {
-        projectCount: 158,
-        totalAmount: 82000,
-        networking: { count: 72, amount: 14474.4 },
-        digitalization: { count: 73, amount: 3828.88 },
-        intelligence: { count: 66, amount: 2649.42 },
-        network: { count: 72, amount: 14474.4 },
-        gewu: { count: 73, amount: 3828.88 },
-        bigData: { count: 45, amount: 1735 },
-        wangwu: { count: 66, amount: 2649.42 },
-      },
-    },
-    {
-      stageCode: 'SIGNED',
-      summary: {
-        projectCount: 190,
-        totalAmount: 80133.19,
-        networking: { count: 56, amount: 6718.15 },
-        digitalization: { count: 79, amount: 3094.41 },
-        intelligence: { count: 94, amount: 3880.79 },
-        network: { count: 56, amount: 6718.15 },
-        gewu: { count: 79, amount: 3094.41 },
-        bigData: { count: 38, amount: 1770.88 },
-        wangwu: { count: 94, amount: 3880.79 },
-      },
-    },
-    {
-      stageCode: 'COLLECTION',
-      summary: {
-        projectCount: 0,
-        totalAmount: 0,
-        networking: { count: 0, amount: 0 },
-        digitalization: { count: 0, amount: 0 },
-        intelligence: { count: 0, amount: 0 },
-        network: { count: 0, amount: 0 },
-        gewu: { count: 0, amount: 0 },
-        bigData: { count: 0, amount: 0 },
-        wangwu: { count: 0, amount: 0 },
-      },
-    },
-  ],
-};
-
 export function ProjectNationalKpis({
   stages = [],
   id,
@@ -345,28 +242,26 @@ export function ProjectNationalKpis({
   stages?: { code: string; label: string }[];
   id?: string;
 }) {
-  const [data, setData] = useState<ProjectNationalOverview>(MOCK_PROJECT_OVERVIEW);
+  const [data, setData] = useState<ProjectNationalOverview | null>(null);
+  const [status, setStatus] = useState('正在加载全国指标…');
 
   useEffect(() => {
     let active = true;
-    const year = businessDate(new Date().toISOString()).slice(0, 4);
-    const params = new URLSearchParams({
-      from: `${year}-01`,
-      to: `${year}-12`,
-      part: 'OVERVIEW',
-    });
-    // TODO(API): GET /api/v1/projects/national-summary 仅校验 projects:view，固定返回当年全国项目 4 指标卡与阶段分布概览
-    request<ProjectNationalOverview>(`/dashboard?${params}`)
+    request<ProjectNationalOverview>('/national-summary')
       .then((res) => {
-        if (active && res?.current) setData(res);
+        if (!active) return;
+        if (!res?.current) throw new Error('全国指标响应缺少汇总数据');
+        setData(res);
       })
       .catch(() => {
-        /* 无驾驶舱权限或离线预览时保留当年全国 MOCK_DATA */
+        if (active) setStatus('全国指标加载失败，请刷新页面重试。');
       });
     return () => {
       active = false;
     };
   }, []);
+
+  if (!data) return <p role="status">{status}</p>;
 
   const stageLabel = (code: string) =>
     stages.find((item) => item.code === code)?.label ?? STAGE_LABELS[code] ?? code;
@@ -379,18 +274,18 @@ export function ProjectNationalKpis({
     },
     {
       label: '网络化项目数及总金额',
-      count: data.current.networking.count,
-      total: data.current.networking.amount,
+      count: data.current.network.count,
+      total: data.current.network.amount,
     },
     {
       label: '数字化项目数及总金额',
-      count: data.current.digitalization.count,
-      total: data.current.digitalization.amount,
+      count: data.current.digital.count,
+      total: data.current.digital.amount,
     },
     {
       label: '智能化项目数及总金额',
-      count: data.current.intelligence.count,
-      total: data.current.intelligence.amount,
+      count: data.current.intelligent.count,
+      total: data.current.intelligent.amount,
     },
   ];
 

@@ -145,7 +145,6 @@ export default function SchedulingCockpit() {
 
   useEffect(() => {
     const controller = new AbortController();
-    // TODO(API): GET /api/v1/production/cockpit/overview 支持单参数 year=YYYY（等价 YYYY-01~YYYY-12）
     fetchOverview(from, to, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setView({ key, data });

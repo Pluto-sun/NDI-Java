@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Cockpit ledger UX incremental contract
-  version: 0.1.0
-  description: 当前已实现切片；全国聚合与排产 Scope 契约等待负责人裁决后补齐。
+  version: 1.0.0
+  description: 仅增量接口与变更字段；2026-12-16 负责人口径裁决已落实。所有金额保留冲减负值。
 paths:
   /api/v1/capability/gewu-archives:
     get:
@@ -96,8 +96,111 @@ paths:
       operationId: getProjectStandardIndustries
       responses:
         '200': { description: industries 仅返回 P01 至 P09；顺序为能源、化工、电子、轻工、矿山、汽车、装备、钢铁、其他。 }
+  /api/v1/projects/national-summary:
+    get:
+      operationId: getProjectNationalSummary
+      description: projects:view；固定当年全国有效项目，复用驾驶舱默认排除终止阶段口径，不接受列表筛选，不输出明细。
+      responses:
+        '200':
+          description: ApiResponse data 为现有 ProjectDashboard；current 与 stages 使用 network/digital/intelligent/gewu/bigData/wangwu 数量及万元金额；省分与趋势数组为空。
+        '403': { description: 缺少项目列表查看权限。 }
+  /api/v1/revenue/national-summary:
+    get:
+      operationId: getRevenueNationalSummary
+      description: revenue:view；当年全国全量有效认定，按费用月份统计，不依赖驾驶舱权限或列表筛选。
+      responses:
+        '200':
+          description: ApiResponse data 为 RevenueNationalSummary；无省分归属金额计入 total，不强行归省。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/RevenueNationalSummary' }
+        '403': { description: 缺少计收列表查看权限。 }
+  /api/v1/production/national-summary:
+    get:
+      operationId: getProductionNationalSummary
+      description: production:view；固定当年全国，计划与生效计收分别聚合，复用 SchedulingOverview，total 单位万元，rate 为百分数，可为空，不返回明细。
+      responses:
+        '200': { description: ApiResponse data 为 SchedulingOverview，包含 plannedProjects/recognizedProjects/total；省分及月份均为聚合。 }
+        '403': { description: 缺少排产列表查看权限。 }
+  /api/v1/revenue/cockpit/annual-overview:
+    get:
+      operationId: getRevenueAnnualOverviewWithNationalProvinces
+      description: cockpit.revenue:view；原 scoped 响应不变，新增独立 nationalProvinces 全国聚合字段。兼容原 /api/v1/revenue/entries/annual-overview。
+      responses:
+        '200': { description: 原 RevenueAnnualOverview 增加 nationalProvinces，与 RevenueNationalSummary 同形，固定 31 省、按累计计收降序、无数据补零，金额万元。 }
+  /api/v1/production/cockpit/overview:
+    get:
+      operationId: getSchedulingAnnualOverview
+      description: cockpit.scheduling:view；保持原账号组织 Scope，年内计划及有效计收聚合；31 省排序补零，非省分桶仅计入总额。旧 /api/v1/production/plans/scheduling-overview?from=YYYY-MM&to=YYYY-MM 保留。
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1000, maximum: 9999 }
+      responses:
+        '200': { description: ApiResponse data 为 SchedulingOverview；provinces 固定 31 项、按 recognized 数值降序。 }
+        '400': { description: 年份不合法。 }
+        '403': { description: 缺少排产驾驶舱查看权限或读取范围。 }
+  /api/v1/projects/imports/template:
+    get:
+      operationId: downloadProjectBenchmarkImportTemplate
+      responses:
+        '200': { description: 原 Excel 模板增加是否共创标杆列与是否下拉，行业使用九项有效字典。 }
+  /api/v1/projects/imports/preview:
+    post:
+      operationId: previewProjectBenchmarkImport
+      description: 沿用导入权限及人工映射流程；共创标杆缺列/未映射/空白默认否，非法值逐行失败；行业缺列/未映射/空白默认其他。
+      responses:
+        '200': { description: 既有预检结果。 }
+  /api/v1/projects/exports:
+    post:
+      operationId: exportProjectsWithBenchmark
+      description: 原导出请求新增可空 coCreationBenchmark 布尔筛选及同名可选导出字段；默认导出含该字段，仍按调用者导出 Scope 过滤。
+      responses:
+        '200': { description: 原持久化导出任务响应。 }
 components:
   schemas:
+    RevenueNationalSummary:
+      type: object
+      properties:
+        year: { type: integer }
+        currentMonth: { type: integer }
+        coveredProvinces: { type: integer }
+        total: { $ref: "#/components/schemas/RevenueMoney" }
+        months:
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            type: object
+            properties:
+              month: { type: integer }
+              occurred: { type: boolean }
+              money: { $ref: "#/components/schemas/RevenueMoney" }
+        nationalProvinces:
+          type: array
+          minItems: 31
+          maxItems: 31
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              name: { type: string }
+              adcode: { type: string }
+              geographic: { type: boolean }
+              hasRevenue: { type: boolean }
+              total: { $ref: "#/components/schemas/RevenueMoney" }
+    RevenueMoney:
+      type: object
+      description: 万元，保留负值，字符串小数。
+      properties:
+        network: { type: string }
+        digital: { type: string }
+        intelligent: { type: string }
+        total: { type: string }
     ProjectIndustry:
       type: string
       enum: [P01, P02, P03, P04, P05, P06, P07, P08, P09]

@@ -133,7 +133,7 @@ export default function RevenueCockpit() {
                 <RevenueTrend months={data.months} />
               </Panel>
               <Panel title="全国各省计收金额" note="单位：万元">
-                <NationalRevenueBarChart regions={data.regions} />
+                <NationalRevenueBarChart regions={data.nationalProvinces} />
               </Panel>
             </div>
           </div>

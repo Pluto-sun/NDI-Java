@@ -53,7 +53,6 @@ function niceCeiling(max: number) {
 export function NationalRevenueBarChart({ regions }: { regions: AnnualOverview['regions'] }) {
   const [hovered, setHovered] = useState<{ name: string; value: number } | null>(null);
 
-  // TODO(API): GET /api/v1/revenue/cockpit/annual-overview 补充 nationalProvinces（固定当年全国 31 省计收汇总，不受账号组织范围裁剪）
   const valueByShort = new Map<string, { fullName: string; value: number }>();
   for (const row of regions) {
     if (!row.geographic) continue;
@@ -61,7 +60,7 @@ export function NationalRevenueBarChart({ regions }: { regions: AnnualOverview['
     if (!MAINLAND_PROVINCES.includes(key as (typeof MAINLAND_PROVINCES)[number])) continue;
     valueByShort.set(key, {
       fullName: row.name,
-      value: Math.max(0, Number(row.total.total) || 0),
+      value: Number(row.total.total) || 0,
     });
   }
 
@@ -76,7 +75,11 @@ export function NationalRevenueBarChart({ regions }: { regions: AnnualOverview['
 
   const maxRaw = Math.max(0, ...items.map((item) => item.value));
   const ceiling = niceCeiling(maxRaw);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(ceiling * ratio));
+  const minRaw = Math.min(0, ...items.map((item) => item.value));
+  const floor = minRaw < 0 ? -niceCeiling(-minRaw) : 0;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) =>
+    Math.round(floor + (ceiling - floor) * ratio),
+  );
 
   const width = 1000;
   const height = 148;
@@ -86,6 +89,8 @@ export function NationalRevenueBarChart({ regions }: { regions: AnnualOverview['
   const padBottom = 24;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
+  const valueY = (value: number) => padTop + plotH - ((value - floor) / (ceiling - floor)) * plotH;
+  const zeroY = valueY(0);
   const slotW = plotW / items.length;
   const barW = Math.max(10, Math.min(18, slotW * 0.58));
 
@@ -104,7 +109,7 @@ export function NationalRevenueBarChart({ regions }: { regions: AnnualOverview['
           </linearGradient>
         </defs>
         {ticks.map((tick) => {
-          const y = padTop + plotH - (tick / ceiling) * plotH;
+          const y = valueY(tick);
           return (
             <g key={tick}>
               <line
@@ -122,13 +127,13 @@ export function NationalRevenueBarChart({ regions }: { regions: AnnualOverview['
         })}
         {items.map((item, idx) => {
           const cx = padLeft + slotW * (idx + 0.5);
-          const barH = item.value > 0 ? Math.max(2, (item.value / ceiling) * plotH) : 0;
-          const y = padTop + plotH - barH;
+          const barH = item.value !== 0 ? Math.max(2, Math.abs(valueY(item.value) - zeroY)) : 0;
+          const y = Math.min(zeroY, valueY(item.value));
           const isActive = hovered?.name === item.name;
           const valueText =
             item.value >= 1000
               ? item.value.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
-              : item.value > 0
+              : item.value !== 0
                 ? item.value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
                 : '0';
           return (
@@ -155,7 +160,12 @@ export function NationalRevenueBarChart({ regions }: { regions: AnnualOverview['
                   }
                 />
               )}
-              <text x={cx} y={Math.max(10, y - 4)} textAnchor="middle" className="rc-bar-val">
+              <text
+                x={cx}
+                y={item.value < 0 ? valueY(item.value) + 12 : Math.max(10, y - 4)}
+                textAnchor="middle"
+                className="rc-bar-val"
+              >
                 {valueText}
               </text>
               <text x={cx} y={height - 7} textAnchor="middle" className="rc-bar-prov">

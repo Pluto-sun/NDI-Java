@@ -800,7 +800,7 @@ public class ProjectImportService {
                 location.get().cityId(),
                 row.get("项目名称"),
                 row.get("客户名称"),
-                industry.map(item -> item.industryCode()).orElse(null),
+                industry.map(item -> item.industryCode()).orElse("P09"),
                 row.get("客户需求"),
                 total,
                 null,
