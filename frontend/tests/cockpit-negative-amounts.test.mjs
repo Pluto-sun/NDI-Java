@@ -18,6 +18,7 @@ const result = await build({
         {name:'广东省', province:true, total:{planned:'10000',recognized:'-2000',rate:'-20'}}
       ]} />);
       assert.match(scheduling, />-0.20<\/text>/, 'Negative recognition must remain visible in the combo chart');
+      assert.match(scheduling, /class="sc-combo-prov"[^>]*>广东省<\/text>/, 'Province labels retain the full reference name');
     `,
     resolveDir: process.cwd(),
     loader: 'tsx',

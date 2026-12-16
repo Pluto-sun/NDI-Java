@@ -701,6 +701,7 @@ export function App() {
                   element={
                     can('revenue:import') ? (
                       <LedgerRouteModal
+                        contentOwnsModal
                         title="计收导入"
                         fallbackPath="/revenue"
                         background={revenueListBg}
@@ -759,6 +760,7 @@ export function App() {
                   element={
                     can('production:import') ? (
                       <LedgerRouteModal
+                        contentOwnsModal
                         title="排产导入"
                         fallbackPath="/scheduling"
                         background={productionListBg}
@@ -858,6 +860,7 @@ export function App() {
                   element={
                     can('capability.gewu_devices:import') ? (
                       <LedgerRouteModal
+                        contentOwnsModal
                         title="设备明细导入"
                         fallbackPath="/capability/gewu-devices"
                         background={gewuDevicesListBg}
@@ -890,6 +893,7 @@ export function App() {
                   element={
                     can('capability.gewu:import') ? (
                       <LedgerRouteModal
+                        contentOwnsModal
                         title="格物部署导入"
                         fallbackPath="/capability/gewu"
                         background={gewuListBg}
@@ -1034,6 +1038,7 @@ export function App() {
                   element={
                     canImport ? (
                       <LedgerRouteModal
+                        contentOwnsModal
                         title="项目导入"
                         fallbackPath="/projects"
                         background={projectsListBg}

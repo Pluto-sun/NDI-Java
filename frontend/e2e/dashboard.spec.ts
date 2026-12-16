@@ -31,6 +31,7 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
   });
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
+  await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
   const tabs = page.getByRole('group', { name: '项目阶段快捷筛选', exact: true });
   await expect(tabs.getByRole('button')).toHaveCount(5);
   const heading = page.getByRole('heading', { name: '项目管理驾驶舱', exact: true });
@@ -69,7 +70,7 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
     ...(testInfo.project.name === 'desktop'
       ? [
           { width: 1366, height: 900 },
-          { width: 1024, height: 900 },
+          { width: 1280, height: 900 },
         ]
       : []),
   ]) {

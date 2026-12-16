@@ -13,7 +13,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
     cityId: ids.city,
     projectName: name,
     customerName: '字段验收客户',
-    industryCode: 'C25',
+    industryCode: 'P07',
     customerNeed: '验证导出字段选择',
     totalAmount: '100',
     provinceLeaderUserId: ids.leader,

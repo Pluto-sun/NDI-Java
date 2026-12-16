@@ -279,8 +279,15 @@ export function ProvinceComboChart({ provinces }: { provinces: OverviewProvince[
                     {item.recognizedYi.toFixed(2)}
                   </text>
                 )}
-                <text x={cx} y={height - 7} textAnchor="middle" className="sc-combo-prov">
-                  {item.short}
+                <text
+                  x={cx}
+                  y={height - 7}
+                  textAnchor="middle"
+                  className="sc-combo-prov"
+                  textLength={item.name.length * 10 > slotW - 4 ? slotW - 4 : undefined}
+                  lengthAdjust="spacingAndGlyphs"
+                >
+                  {item.name}
                 </text>
               </g>
             );

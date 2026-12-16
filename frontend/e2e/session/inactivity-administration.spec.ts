@@ -58,7 +58,7 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
       cityId: ids.city,
       projectName: name,
       customerName: '验收客户',
-      industryCode: 'C25',
+      industryCode: 'P07',
       customerNeed: '验证管理员演练与审计',
       totalAmount: '100.00',
       provinceLeaderUserId: ids.leader,

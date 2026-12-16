@@ -16,7 +16,7 @@ test('项目列表展示归属、类别、签约主体、负责人和唯一所�
       cityId: ids.city,
       projectName: name,
       customerName: '清单客户',
-      industryCode: 'C25',
+      industryCode: 'P07',
       customerNeed: '验证清单摘要',
       totalAmount: 100,
       provinceLeaderUserId: ids.leader,

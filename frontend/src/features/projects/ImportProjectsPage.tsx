@@ -45,7 +45,7 @@ export function ImportProjectsPage({ reference }: { reference: ReferenceData }) 
         changeRowField: (values, field, value) =>
           field === '省分' ? { ...values, 省分: value, 地市: '' } : { ...values, [field]: value },
         title: '项目',
-        backTo: '/projects/new',
+        backTo: '/projects',
         amountFields: ['项目总金额（万）'],
         noDuplicateMessage: '未发现相似项目',
         uploadHint:

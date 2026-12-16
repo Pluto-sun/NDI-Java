@@ -23,7 +23,7 @@ for (const module of [
           省分: ref.provinces.find((p) => p.id === ids.province)!.name,
           地市: ref.cities.find((c) => c.id === ids.city)!.name,
           客户名称: '分页客户',
-          客户所属行业: ref.industries.find((i) => i.code === 'C25')!.label,
+          客户所属行业: ref.industries.find((i) => i.code === 'P07')!.label,
           项目名称: invalid ? '' : name,
           客户需求: '筛选验证',
           项目负责人: '负责人',

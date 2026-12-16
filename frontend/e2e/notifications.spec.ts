@@ -45,7 +45,7 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
     cityId: ids.city,
     projectName: `通知闭环-${randomUUID()}`,
     customerName: '通知验收客户',
-    industryCode: 'C25',
+    industryCode: 'P07',
     customerNeed: '验证消息和审批状态独立更新',
     totalAmount: '100.00',
     provinceLeaderUserId: leader,

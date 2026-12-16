@@ -147,7 +147,7 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
         cityId: region.city,
         projectName: name,
         customerName: '范围验收客户',
-        industryCode: 'C25',
+        industryCode: 'P07',
         customerNeed: '多省权限验收',
         totalAmount: '100',
         provinceLeaderUserId: [a.leader, leaderB.id, leaderC.id][index],

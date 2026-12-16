@@ -40,3 +40,9 @@
 - QA 权限验证：只有列表查看权、没有驾驶舱权的非全国账号可见全国指标，明细/导出仍受限；排产驾驶舱仍按该账号 Scope；非省分金额不强归省；格物设备编辑用户可上传、部署编辑独享用户被拒绝。
 - QA 浏览器验证：SESSION 模式及 1920/1280 桌面视口、31 省标签与排序、负值及零分母、浮窗深链接/关闭返回、地图静默区域、驾驶舱滚动；失败网络显示提示，不残留示例指标。
 - 请协调者调 `ndi-qa` 独立验收；截图/trace 写主仓库 `.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/`，不入 Git。
+
+## 6. QA 首轮返工（两片串行，保留 05 原始验收报告）
+- 前端片：P1-1 五类导入改为路由背景+向导单一 Modal，关闭仍等待暂存，项目回退 `/projects`；P1-2 当前字典/标签、年度过滤、下线入口与经营总览轮询用例对齐，保留权限、并发、防迟到响应、视口、排序及提示覆盖；P2-2 参考图 02 使用全称，恢复通栏省名全称并限制长标签的文字宽度，其他样式不变。
+- 前端证据：`node tests/import-route-modal.test.mjs`、`node tests/cockpit-negative-amounts.test.mjs` 均先红后绿；`format:check`、`build` 通过；Playwright 仅 `--list`，LOCAL_ACTOR 154 项/SESSION 25 项收集成功，未宣称浏览器通过。
+- 后端片：待处理 P1-3 集成测试旧夹具与 P2-1 缺年份错误状态，另同步 P2-2 省分全称接口；不执行全量 IT 或完整浏览器 E2E。
+- 证据限制：主仓未发现 `ui-preview/`，现有 `refs/02-scheduling-cockpit-layout.jpg` 明确显示“广东省”等全称；Edge 未安装，未擅自安装；V84 覆盖风险保持待负责人确认。

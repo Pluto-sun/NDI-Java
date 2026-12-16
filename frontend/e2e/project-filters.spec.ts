@@ -12,7 +12,7 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
       cityId: ids.city,
       projectName: `${prefix}-${suffix}`,
       customerName: '筛选验收客户',
-      industryCode: 'C25',
+      industryCode: 'P07',
       customerNeed: '高级筛选及导出验收',
       totalAmount: '100',
       provinceLeaderUserId: ids.leader,

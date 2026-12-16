@@ -29,7 +29,7 @@ test('近期动态遵守地市和省分范围，待审驳回撤销不展示，�
     cityId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     projectName: `动态乙-${suffix}`,
     customerName: '动态范围客户',
-    industryCode: 'C25',
+    industryCode: 'P07',
     customerNeed: '核对动态权限',
     totalAmount: '100',
     provinceLeaderUserId: ids.leader,

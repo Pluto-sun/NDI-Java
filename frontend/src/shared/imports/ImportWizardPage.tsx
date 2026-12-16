@@ -4,6 +4,7 @@ import './importWizard.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Modal } from '../ui/Modal';
+import { useLedgerRouteClose } from '../ui/LedgerRouteModal';
 import { Select } from '../ui/Select';
 import { Feedback } from '../ui/Feedback';
 import { dateTime } from '../ui/format';
@@ -47,6 +48,7 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
   const config = useImportWizard();
   const projectsApi = config.api;
   const navigate = useNavigate();
+  const closeRoute = useLedgerRouteClose();
   const wizardBody = useRef<HTMLDivElement>(null);
   const [task, setTask] = useState<ImportTask | null>(null);
   const current = useRef<ImportTask | null>(null);
@@ -201,7 +203,8 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
       setError('暂存尚未成功，请重试保存后关闭。');
       return;
     }
-    navigate(config.backTo);
+    if (closeRoute) closeRoute();
+    else navigate(config.backTo);
   }
   async function startOver() {
     if (!pending) return;
@@ -264,9 +267,14 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
   return (
     <section className="import-entry">
       {blocking.overlay}
-      <h1>{config.title}导入</h1>
-      <p>{config.entryHint ?? `从${config.title}新增页面开始导入 Excel。`}</p>
+      {!closeRoute && (
+        <>
+          <h1>{config.title}导入</h1>
+          <p>{config.entryHint ?? `从${config.title}新增页面开始导入 Excel。`}</p>
+        </>
+      )}
       <Modal
+        className={closeRoute ? 'ledger-route-modal' : undefined}
         title={`Excel ${config.title}导入`}
         busy={busy}
         renderHeading={renderHeading && (() => renderHeading(busy || saving > 0))}
@@ -671,9 +679,11 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
           onSaved={batchUpdated}
         />
       )}
-      <Link to={config.backTo} className="secondary-button">
-        {config.backLabel ?? `返回${config.title}创建`}
-      </Link>
+      {!closeRoute && (
+        <Link to={config.backTo} className="secondary-button">
+          {config.backLabel ?? `返回${config.title}创建`}
+        </Link>
+      )}
     </section>
   );
 }

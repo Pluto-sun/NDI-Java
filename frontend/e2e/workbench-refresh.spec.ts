@@ -1,9 +1,8 @@
-import { pickMonth } from './support/monthPicker';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { chooseActor, createProject, ids } from './support/projects';
 
-test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面不再轮询历史报表', async ({
+test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面不请求下线的高级分析', async ({
   page,
   request,
 }, testInfo) => {
@@ -12,7 +11,11 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   let historyRequests = 0;
   let fail = true;
   let forbidden = false;
-  await page.route('**/workbench/overview', async (route) => {
+  await page.route('**/workbench/dashboard?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('part') !== 'OVERVIEW') {
+      await route.continue();
+      return;
+    }
     overviewRequests += 1;
     if (forbidden) {
       await route.fulfill({
@@ -26,39 +29,32 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
     else await route.continue();
   });
   page.on('request', (req) => {
-    if (/\/workbench\/(history|stage-trend)\?/.test(req.url())) historyRequests += 1;
+    if (/\/workbench\/(history|stage-trend|overview|breakdown|attribution)(?:\?|$)/.test(req.url()))
+      historyRequests += 1;
   });
   await page.goto('/workbench');
   await chooseActor(page, ids.leader);
-  await page
-    .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })
-    .click();
+  await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
   await expect(page.getByRole('alert')).toBeVisible();
   fail = false;
-  const refresh = page.getByRole('button', { name: '刷新当前概览', exact: true });
+  const refresh = page.getByRole('button', { name: '刷新驾驶舱', exact: true });
   await refresh.click();
-  const count = page.locator('.kpi').filter({ hasText: '项目总数' }).locator('strong');
+  const count = page.locator('.dashboard-kpi').first().locator('strong').first();
   await expect(count).toBeVisible();
-  await pickMonth(page.getByLabel('趋势起始月份', { exact: true }), '2020-01');
-  await pickMonth(page.getByLabel('报表／趋势结束月份', { exact: true }), '2020-01');
-  await page.getByRole('button', { name: '查看月报与趋势', exact: true }).click();
-  const historicalCount = page
-    .locator('.kpi')
-    .filter({ hasText: '2020-01 项目数' })
-    .locator('strong');
-  await expect(historicalCount).toHaveText('2');
-  const historicalCalls = historyRequests;
-  expect(historicalCalls).toBeGreaterThan(0);
+  expect(historyRequests).toBe(0);
   const before = Number(await count.textContent());
   const name = `自动刷新-${randomUUID()}`;
   await createProject(request, name);
   await page.clock.fastForward(30_000);
   await expect(count).toHaveText(String(before + 1));
-  const activities = page.getByRole('region', { name: '近期项目变动', exact: true });
+  const activities = page.locator('.dashboard-activities');
+  await expect(
+    activities.getByRole('heading', { name: '近期项目变动情况', exact: true }),
+  ).toBeVisible();
   await expect(activities.getByRole('link', { name, exact: true })).toBeVisible();
   fail = true;
   await page.clock.fastForward(30_000);
-  await expect(page.getByRole('alert')).toContainText('当前保留上次成功结果');
+  await expect(page.getByRole('alert')).toContainText('当前保留上次成功数据');
   await expect(count).toHaveText(String(before + 1));
   fail = false;
   await refresh.click();
@@ -75,18 +71,24 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   });
   await expect.poll(() => overviewRequests).toBe(calls + 1);
   await expect(refresh).toBeEnabled();
-  expect(historyRequests).toBe(historicalCalls);
-  await expect(historicalCount).toHaveText('2');
+  expect(historyRequests).toBe(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: testInfo.outputPath('workbench-live-refresh.png'),
     fullPage: false,
   });
+  await page.route('**/workbench/recent-activities?*', (route) =>
+    route.fulfill({
+      status: 403,
+      json: { code: 'PROJECT_ACCESS_FORBIDDEN', detail: '读取权限已撤销' },
+    }),
+  );
   forbidden = true;
   await refresh.click();
   await expect(page.getByRole('alert')).toContainText('读取权限已撤销');
   await expect(count).toHaveCount(0);
-  await expect(activities).toHaveCount(0);
+  await page.clock.fastForward(30_000);
+  await expect(activities.getByRole('link', { name, exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: '项目列表', exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
@@ -100,24 +102,26 @@ test('概览刷新未结束时不叠加请求，离开后迟到响应不覆盖�
   await page.clock.install();
   await page.goto('/workbench');
   await chooseActor(page, ids.reporter);
-  await page
-    .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })
-    .click();
-  const refresh = page.getByRole('button', { name: '刷新当前概览', exact: true });
+  await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
+  const refresh = page.getByRole('button', { name: '刷新驾驶舱', exact: true });
   await expect(refresh).toBeEnabled();
   let calls = 0;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('**/workbench/overview', async (route) => {
+  await page.route('**/workbench/dashboard?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('part') !== 'OVERVIEW') {
+      await route.continue();
+      return;
+    }
     calls += 1;
     const response = await route.fetch();
     await gate;
     await route.fulfill({ response }).catch(() => {});
   });
   await refresh.click();
-  await expect(page.getByRole('button', { name: '概览刷新中…', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeDisabled();
   await expect.poll(() => calls).toBe(1);
   await page.clock.fastForward(90_000);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -126,5 +130,5 @@ test('概览刷新未结束时不叠加请求，离开后迟到响应不覆盖�
   release();
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '刷新当前概览', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toHaveCount(0);
 });

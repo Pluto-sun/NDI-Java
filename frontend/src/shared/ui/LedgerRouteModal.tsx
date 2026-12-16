@@ -5,6 +5,10 @@ import { Loading } from './Feedback';
 import { Modal } from './Modal';
 
 const LedgerModalActionsContext = createContext<HTMLDivElement | null>(null);
+const LedgerRouteCloseContext = createContext<(() => void) | null>(null);
+export function useLedgerRouteClose() {
+  return useContext(LedgerRouteCloseContext);
+}
 
 /**
  * 业务台账详情页操作区：
@@ -40,12 +44,14 @@ export function LedgerRouteModal({
   fallbackPath,
   background,
   renderHeading,
+  contentOwnsModal = false,
   children,
 }: {
   title: string;
   fallbackPath: string;
   background: ReactNode;
   renderHeading?: (busy: boolean) => ReactNode;
+  contentOwnsModal?: boolean;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -70,19 +76,28 @@ export function LedgerRouteModal({
       <div className="ledger-modal-backdrop-list" aria-hidden="true">
         <Suspense fallback={<Loading />}>{background}</Suspense>
       </div>
-      <Modal
-        title={title}
-        className="ledger-route-modal"
-        renderHeading={renderHeading}
-        renderActions={() => (
-          <div ref={setActionsHost} className="ledger-detail-actions ledger-modal-header-actions" />
-        )}
-        onClose={handleClose}
-      >
-        <LedgerModalActionsContext.Provider value={actionsHost}>
+      {contentOwnsModal ? (
+        <LedgerRouteCloseContext.Provider value={handleClose}>
           <Suspense fallback={<Loading />}>{children}</Suspense>
-        </LedgerModalActionsContext.Provider>
-      </Modal>
+        </LedgerRouteCloseContext.Provider>
+      ) : (
+        <Modal
+          title={title}
+          className="ledger-route-modal"
+          renderHeading={renderHeading}
+          renderActions={() => (
+            <div
+              ref={setActionsHost}
+              className="ledger-detail-actions ledger-modal-header-actions"
+            />
+          )}
+          onClose={handleClose}
+        >
+          <LedgerModalActionsContext.Provider value={actionsHost}>
+            <Suspense fallback={<Loading />}>{children}</Suspense>
+          </LedgerModalActionsContext.Provider>
+        </Modal>
+      )}
     </>
   );
 }
