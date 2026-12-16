@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import com.pluto.ndi.NdiApplication;
 import com.pluto.ndi.documents.service.DocumentDirectory;
 import com.pluto.ndi.documents.service.ExportFileDirectory;
+import com.pluto.ndi.identity.domain.RolePermissionError;
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
 import com.pluto.ndi.projects.service.ProjectImportService;
 import com.pluto.ndi.shared.web.BusinessException;
@@ -701,9 +702,27 @@ class ProjectImportIT {
             assertThat(failed.getSheet("预检未通过").getRow(1).getCell(1).getStringCellValue())
                     .contains("重复项目");
         }
+        UUID foreignActor = UUID.randomUUID();
+        UUID readOnlyActor = UUID.randomUUID();
+        addUser(foreignActor, province, city, "foreign-import-test", "同地市导入人", "CITY_REPORTER");
+        addUser(readOnlyActor, province, city, "read-only-import-test", "只读账号", "DS_INTELLIGENCE");
+        // Unknown identities and view-only roles must fail authorization before task lookup.
+        for (UUID unauthorizedActor : List.of(UUID.randomUUID(), readOnlyActor)) {
+            for (UUID batchId : List.of(preview.batchId(), UUID.randomUUID())) {
+                var forbiddenReport =
+                        catchThrowable(() -> imports.failedRows(unauthorizedActor, batchId));
+                assertThat(((BusinessException) forbiddenReport).errorCode())
+                        .isEqualTo(RolePermissionError.FORBIDDEN);
+            }
+        }
+        // An authorized peer in the same Scope still cannot read another owner's task.
         var foreignReport =
-                catchThrowable(() -> imports.failedRows(UUID.randomUUID(), preview.batchId()));
+                catchThrowable(() -> imports.failedRows(foreignActor, preview.batchId()));
         assertThat(((BusinessException) foreignReport).errorCode())
+                .isEqualTo(ProjectErrorCode.IMPORT_NOT_FOUND);
+        var missingReport =
+                catchThrowable(() -> imports.failedRows(actor, UUID.randomUUID()));
+        assertThat(((BusinessException) missingReport).errorCode())
                 .isEqualTo(ProjectErrorCode.IMPORT_NOT_FOUND);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_project", Integer.class))
                 .isEqualTo(existingProjects);
@@ -759,15 +778,22 @@ class ProjectImportIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_project", Integer.class))
                 .isEqualTo(existingProjects + 3);
         assertThat(imports.findMine(actor, PageRequest.of(0, 20)).getTotalElements()).isZero();
-        var foreign = catchThrowable(() -> imports.find(UUID.randomUUID(), selective.batchId()));
+        var foreign = catchThrowable(() -> imports.find(foreignActor, selective.batchId()));
         assertThat(((BusinessException) foreign).errorCode())
                 .isEqualTo(ProjectErrorCode.IMPORT_NOT_FOUND);
 
         var cancellable = imports.preview(actor, "取消计划.xlsx", workbookWithDistinctNames());
         var foreignCancel =
-                catchThrowable(() -> imports.cancel(UUID.randomUUID(), cancellable.batchId()));
+                catchThrowable(() -> imports.cancel(foreignActor, cancellable.batchId()));
         assertThat(((BusinessException) foreignCancel).errorCode())
                 .isEqualTo(ProjectErrorCode.IMPORT_NOT_FOUND);
+        var forbiddenFind = catchThrowable(() -> imports.find(readOnlyActor, selective.batchId()));
+        assertThat(((BusinessException) forbiddenFind).errorCode())
+                .isEqualTo(RolePermissionError.FORBIDDEN);
+        var forbiddenCancel =
+                catchThrowable(() -> imports.cancel(readOnlyActor, cancellable.batchId()));
+        assertThat(((BusinessException) forbiddenCancel).errorCode())
+                .isEqualTo(RolePermissionError.FORBIDDEN);
         var cancelled = imports.cancel(actor, cancellable.batchId());
         assertThat(cancelled.status()).isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_project", Integer.class))
