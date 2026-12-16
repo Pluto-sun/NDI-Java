@@ -79,6 +79,13 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const data = main.data;
   const stageName = (code: string) =>
     reference.stages.find((item) => item.code === code)?.label ?? code;
+  if (main.accessDenied || regions.accessDenied || trend.accessDenied) {
+    return (
+      <section className="project-dashboard">
+        <Feedback tone="error">{main.error || regions.error || trend.error}</Feedback>
+      </section>
+    );
+  }
   const cards = data
     ? [
         {

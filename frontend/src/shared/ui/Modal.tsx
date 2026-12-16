@@ -38,6 +38,7 @@ export function Modal({
       aria-label={title}
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         if (!pending()) onClose();
       }}
     >
