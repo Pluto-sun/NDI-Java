@@ -123,7 +123,7 @@ public class ProjectApprovalInboxService {
                     builder.and(builder.equal(request.get("requestType"), "MAJOR_CHANGE"),
                             builder.equal(request.get("initiatorLevel"), com.pluto.ndi.identity.service.ProjectInitiatorLevel.CITY), city));
             var base = builder.and(builder.equal(project.get("id"), request.get("projectId")),
-                    builder.equal(request.get("approverId"), actor), builder.notEqual(request.get("initiatorId"), actor),
+                    builder.equal(request.get("approverId"), actor),
                     builder.equal(request.get("status"), ApprovalStatus.PENDING), eligible,
                     ProjectScopeCriteria.predicate(scopes.inbox(), project, builder));
             return dueAt == null ? base : builder.and(base, builder.lessThanOrEqualTo(request.get("dueAt"), dueAt));

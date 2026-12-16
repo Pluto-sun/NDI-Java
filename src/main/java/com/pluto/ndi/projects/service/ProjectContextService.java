@@ -124,8 +124,7 @@ public class ProjectContextService {
                 || city == null && scope.level() == com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY
                    && province.equals(currentUser(actor).provinceId());
         if (!allowed) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-        return identities.findApprovalCandidates(rule, province, city).stream()
-                .filter(user -> !user.id().equals(actor)).toList();
+        return identities.findApprovalCandidates(rule, province, city);
     }
 
     @Transactional(readOnly = true)

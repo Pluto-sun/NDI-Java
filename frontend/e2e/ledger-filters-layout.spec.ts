@@ -132,7 +132,7 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   expect(entries).toContain(id);
   await first.getByRole('button', { name: '认定', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '首次认定' });
-  await dialog.getByRole('combobox', { name: '集团审核人' }).selectOption(group);
+  await dialog.getByRole('combobox', { name: '审核人' }).selectOption(group);
   await dialog.getByLabel('认定金额（元）').fill('25');
   await dialog.getByLabel('通报项目名称').fill(prefix);
   await dialog.getByRole('combobox', { name: '对应省分（集成）' }).selectOption(ids.province);

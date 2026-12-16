@@ -524,7 +524,7 @@ export function NewRevenuePage() {
             <p className="subtle">
               {canRecognizeDirectly
                 ? '完整有效的认定信息保存后直接生效。'
-                : '认定信息由指定集团审核人审核通过后生效。'}
+                : '认定信息由指定审核人审核通过后生效。'}
             </p>
           </section>
           <div className="dialog-actions">
@@ -605,7 +605,7 @@ export function ImportRevenuePage() {
         noDuplicateMessage:
           '网络化不参与重复校验；数字化、智能化按费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码六字段判重，选填键为空仍参与判重。',
         uploadHint:
-          '金额以元填写，四舍五入到分，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化仅管理员和集团可导入。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择集团审核人。',
+          '金额以元填写，四舍五入到分，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化仅管理员和集团可导入。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
         previewHint: '金额依次显示条款金额、来源计收金额和认定金额，入库时四舍五入到分。',
       }}
     />
@@ -640,9 +640,9 @@ function CreationApprover({
   return (
     <div className="form-grid">
       <label>
-        指定集团审核人{optional ? '（所选行包含认定金额时必选）' : ' *'}
+        指定审核人{optional ? '（所选行包含认定金额时必选）' : ' *'}
         <Select value={value} required={!optional} onChange={(e) => onChange(e.target.value)}>
-          <option value="">请选择集团审核人</option>
+          <option value="">请选择审核人</option>
           {options.map((o) => (
             <option key={o.id} value={o.id}>
               {o.displayName}

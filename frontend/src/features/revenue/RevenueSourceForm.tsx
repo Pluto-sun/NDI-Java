@@ -61,7 +61,7 @@ export function RevenueSourceForm({
       >
         <p className="subtle">
           {permissions.approvalRequired
-            ? '此条目已认定，修改需提交指定集团审核，审核通过前保留原来源信息。'
+            ? '此条目已认定，修改需提交指定审核，审核通过前保留原来源信息。'
             : '本次修改保存后直接生效。'}
           认定金额、通报项目名称、项目状态和对应省分（集成）使用原认定流程维护。
         </p>
@@ -74,9 +74,9 @@ export function RevenueSourceForm({
         />
         {permissions.approvalRequired && (
           <label>
-            集团审核人 *
+            审核人 *
             <Select required value={approver} onChange={(event) => setApprover(event.target.value)}>
-              <option value="">请选择集团审核人</option>
+              <option value="">请选择审核人</option>
               {permissions.approvers.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.displayName}

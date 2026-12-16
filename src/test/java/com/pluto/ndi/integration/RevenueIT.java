@@ -35,6 +35,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.*;
 
+@org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 @SpringBootTest(classes = NdiApplication.class)
 @Testcontainers(disabledWithoutDocker = true)
 class RevenueIT {
@@ -71,6 +72,8 @@ class RevenueIT {
         r.add("ndi.projects.export.initial-delay-ms", () -> "600000");
     }
 
+    @Autowired org.springframework.test.web.servlet.MockMvc http;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     @Autowired RevenueService service;
     @Autowired RevenueMapper mapper;
     @Autowired RevenueAccessService revenueAccess;
@@ -880,7 +883,70 @@ class RevenueIT {
     }
 
     @Test
-    void disabledOrSelfGroupApproverIsIneligibleAndRoleIsRecheckedAtDecision() {
+    void sameRoleRevenueSelfApprovalThroughHttpKeepsLiveScopeAndPermissionChecks() throws Exception {
+        var role = rolePermissions.get(admin, "INTERFACE_REVIEWER");
+        var keys = new ArrayList<>(role.permissions());
+        keys.add("approval.revenue_recognition:approve");
+        var saved = rolePermissions.replace(admin, role.roleCode(),
+                new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), keys));
+        try {
+            var e = entry();
+            var root = "/api/v1/revenue/entries";
+            http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root + "/{id}/recognition-approvers", e.id())
+                            .header("X-NDI-Actor-Id", reviewer.toString()))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                            "$.data[?(@.id == '%s')]".formatted(reviewer)).isNotEmpty());
+            var response = http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(root + "/{id}/recognition", e.id())
+                            .header("X-NDI-Actor-Id", reviewer.toString()).contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("version", e.version(), "recognition", value("7"), "approverId", reviewer))))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            var pending = json.readTree(response).path("data");
+            var request = service.pending(reviewer).stream().filter(r -> r.entryId().equals(e.id())).findFirst().orElseThrow();
+            assertThat(service.counts(reviewer).pending()).isEqualTo(1);
+            jdbc.update("DELETE FROM identity_reviewer_province WHERE reviewer_id=UUID_TO_BIN(?)", reviewer.toString());
+            assertThat(service.pending(reviewer)).isEmpty();
+            assertThatThrownBy(() -> service.decide(reviewer, request.id(), pending.path("version").asLong(),
+                    request.version(), "APPROVED", "")).isInstanceOf(BusinessException.class);
+            scope(reviewer, province);
+            var currentRole = rolePermissions.get(admin, role.roleCode());
+            rolePermissions.replace(admin, role.roleCode(),
+                    new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(currentRole.version(), role.permissions()));
+            assertThat(service.pending(reviewer)).isEmpty();
+            assertThatThrownBy(() -> service.decide(reviewer, request.id(), pending.path("version").asLong(),
+                    request.version(), "APPROVED", "")).isInstanceOf(BusinessException.class);
+            currentRole = rolePermissions.get(admin, role.roleCode());
+            rolePermissions.replace(admin, role.roleCode(),
+                    new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(currentRole.version(), keys));
+            http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(root + "/requests/{id}/decision", request.id())
+                            .header("X-NDI-Actor-Id", reviewer.toString()).contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("entryVersion", pending.path("version").asLong(),
+                                    "requestVersion", request.version(), "decision", "APPROVED", "opinion", ""))))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+            assertThat(service.detail(reviewer, e.id()).recognition().amount()).isEqualByComparingTo("7");
+            assertThat(service.pending(reviewer)).noneMatch(r -> r.id().equals(request.id()));
+            assertThat(service.counts(reviewer).pending()).isZero();
+            var recognized = service.detail(reviewer, e.id());
+            assertThat(sourceChanges.permissions(reviewer, e.id()).approvers())
+                    .anyMatch(candidate -> candidate.id().equals(reviewer));
+            var proposed = new LinkedHashMap<>(recognized.source());
+            proposed.put("项目名称", "本人审核来源修改");
+            var sourcePending = sourceChanges.update(reviewer, e.id(), recognized.version(), proposed, reviewer);
+            var sourceRequest = service.pending(reviewer).stream().filter(r -> r.entryId().equals(e.id()))
+                    .findFirst().orElseThrow();
+            var sourceApproved = service.decide(reviewer, sourceRequest.id(), sourcePending.version(),
+                    sourceRequest.version(), "APPROVED", "");
+            assertThat(sourceApproved.source()).containsEntry("项目名称", "本人审核来源修改");
+            assertThat(sourceApproved.recognition()).isEqualTo(recognized.recognition());
+        } finally {
+            rolePermissions.reset(admin, role.roleCode(),
+                    new com.pluto.ndi.identity.dto.RolePermissionChange.Reset(rolePermissions.get(admin, role.roleCode()).version()));
+        }
+    }
+
+    @Test
+    void disabledApproverIsIneligibleAndSelfApprovalRequiresLivePermission() {
         var entry = entry();
         jdbc.update("UPDATE identity_user_account SET enabled=FALSE WHERE id=UUID_TO_BIN(?)", group.toString());
         assertThat(service.approvers(reviewer, entry.id())).noneMatch(item -> item.id().equals(group));
@@ -888,12 +954,17 @@ class RevenueIT {
                 .hasMessageContaining("具备审批权限");
         jdbc.update("UPDATE identity_user_account SET enabled=TRUE WHERE id=UUID_TO_BIN(?)", group.toString());
         jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'GROUP_REVIEWER')", reviewer.toString());
-        assertThat(service.approvers(reviewer, entry.id())).noneMatch(item -> item.id().equals(reviewer));
-        assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), 0, value("1"), reviewer))
-                .hasMessageContaining("本人");
+        assertThat(service.approvers(reviewer, entry.id())).anyMatch(item -> item.id().equals(reviewer));
+        var selfPending = service.recognize(reviewer, entry.id(), 0, value("1"), reviewer);
+        var selfRequest = service.pending(reviewer).stream().filter(item -> item.entryId().equals(entry.id()))
+                .findFirst().orElseThrow();
+        service.decide(reviewer, selfRequest.id(), selfPending.version(), selfRequest.version(), "APPROVED", "");
+        assertThat(service.pending(reviewer)).noneMatch(item -> item.id().equals(selfRequest.id()));
+        assertThat(service.detail(reviewer, entry.id()).recognition().amount()).isEqualByComparingTo("1");
+        var nextEntry = entry();
         assertThat(service.approvers(reviewer, entry.id())).anyMatch(item -> item.id().equals(group));
-        var pending = service.recognize(reviewer, entry.id(), 0, value("1"), group);
-        var request = service.pending(group).getFirst();
+        var pending = service.recognize(reviewer, nextEntry.id(), 0, value("1"), group);
+        var request = service.pending(group).stream().filter(item -> item.entryId().equals(nextEntry.id())).findFirst().orElseThrow();
         jdbc.update("DELETE FROM identity_user_role WHERE user_id=UUID_TO_BIN(?) AND role_code='GROUP_REVIEWER'",
                 group.toString());
         assertThatThrownBy(() -> service.decide(group, request.id(), pending.version(), request.version(), "APPROVED", ""))
