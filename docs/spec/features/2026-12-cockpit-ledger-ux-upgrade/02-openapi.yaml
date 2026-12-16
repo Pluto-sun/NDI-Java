@@ -1,0 +1,59 @@
+openapi: 3.0.3
+info:
+  title: Cockpit ledger UX incremental contract
+  version: 0.1.0
+  description: 当前已实现切片；全国聚合与排产 Scope 契约等待负责人裁决后补齐。
+paths:
+  /api/v1/capability/gewu-archives:
+    get:
+      operationId: listGewuDeviceArchives
+      description: capability.gewu_devices:view；保留既有所有者与管理员可见范围。
+      responses:
+        '200':
+          description: 原归档分页响应，不改变存储及待解密状态。
+        '403':
+          description: 缺少设备台账查看权限。
+    post:
+      operationId: beginGewuDeviceArchiveUpload
+      description: capability.gewu_devices:edit；保留既有上传参数、大小及格式校验。
+      responses:
+        '200':
+          description: 原上传意图响应。
+        '403':
+          description: 缺少设备台账编辑权限。
+  /api/v1/capability/gewu-archives/{id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/ArchiveId'
+    post:
+      operationId: completeGewuDeviceArchiveUpload
+      description: capability.gewu_devices:edit；仍仅上传者可完成上传。
+      responses:
+        '200':
+          description: 原文档摘要响应。
+  /api/v1/capability/gewu-archives/{id}/download:
+    parameters:
+      - $ref: '#/components/parameters/ArchiveId'
+    get:
+      operationId: downloadGewuDeviceArchive
+      description: capability.gewu_devices:view；保留原所有者与全国角色访问规则。
+      responses:
+        '200':
+          description: 原带时间前缀文件名的签名下载链接。
+  /api/v1/capability/gewu-archives/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ArchiveId'
+    delete:
+      operationId: deleteGewuDeviceArchive
+      description: capability.gewu_devices:edit；仍仅所有者或系统管理员可删除。
+      responses:
+        '200':
+          description: 删除成功。
+components:
+  parameters:
+    ArchiveId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid

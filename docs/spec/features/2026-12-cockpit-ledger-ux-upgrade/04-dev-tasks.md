@@ -1,0 +1,24 @@
+# 开发任务拆分与测试接缝（04-dev-tasks）
+
+## 1. 契约锚点与测试接缝（Testing Seams）
+- 对应需求目录：`docs/spec/features/2026-12-cockpit-ledger-ux-upgrade/`
+- 保持 `5c8d6cf` 定稿布局；同 Worktree 单写者，逐切片本地提交。
+- 主测试接缝：业务 Service 公开方法；前端格式与构建；最终由独立 QA 验收。
+- 全国聚合非省分金额归集及排产驾驶舱 Scope 待负责人裁决，依赖切片暂停。
+
+## 2. 状态图例
+- `[ ]` 待开发 | `[~]` 开发中 | `[v]` 已自测 | `[OK]` QA 通过 | `[!]` 阻塞
+
+## 3. 垂直切片清单
+
+| 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及表与前端文件 | 自测要点 | 状态 |
+| :--- | :--- | :--- | :--- | :--- | :---: |
+| `SLICE-01` | 无 | `AC-03` / `listGewuDeviceArchives`、`beginGewuDeviceArchiveUpload`、`completeGewuDeviceArchiveUpload`、`downloadGewuDeviceArchive`、`deleteGewuDeviceArchive` | 原归档库；已定稿入口 | 设备授权、旧部署授权拒绝、所有者范围保持 | `[v]` |
+| `SLICE-02` | 无 | `AC-01`、`AC-02` | 项目主表/字典；项目表单及列表 | 默认值、导入导出、普通编辑、筛选 | `[ ]` |
+| `SLICE-03` | 口径裁决 | `AC-04`、`AC-05`、`AC-07` | 复用项目/计收/排产聚合；列表指标与省分图 | 全国聚合专用授权、明细隔离、补零、失败态 | `[!]` |
+| `SLICE-04` | 前序切片 | `AC-06`、`AC-08`、`AC-09`、`AC-10`、`AC-11` | UI 定稿既有文件 | 定点检查、前端构建；交独立 QA 浏览器验收 | `[ ]` |
+
+## 4. 开发自测记录
+- `SLICE-01`：`GewuArchiveServiceTest` 先红（设备查看被旧部署授权拒绝），修复后 3 项通过。
+- `./mvnw -q test -Dtest=GewuArchiveServiceTest,ApplicationArchitectureTest` 通过。
+- 本任务不运行全量 IT 或完整浏览器 E2E；开发自测不替代独立 QA。
