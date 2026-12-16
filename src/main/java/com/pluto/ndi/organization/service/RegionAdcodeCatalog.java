@@ -13,16 +13,19 @@ import org.springframework.stereotype.Component;
 public class RegionAdcodeCatalog {
 
     private final Map<String, String> provinces;
+    private final Map<String, String> fullProvinces;
     private final Map<CityKey, String> cities;
 
     public RegionAdcodeCatalog(ObjectMapper objectMapper) {
         var provinceCodes = new HashMap<String, String>();
+        var fullProvinceCodes = new HashMap<String, String>();
         var cityCodes = new HashMap<CityKey, String>();
         try (var input = new ClassPathResource("regions/region_catalog.json").getInputStream()) {
             var catalog = objectMapper.readTree(input);
             for (var province : catalog.path("provinces")) {
                 var provinceName = normalize(province.path("name").asText());
                 provinceCodes.put(provinceName, adcode(province.path("sourceCode").asText()));
+                fullProvinceCodes.put(fullName(provinceName), adcode(province.path("sourceCode").asText()));
                 for (var city : province.path("cities")) {
                     cityCodes.put(new CityKey(provinceName, normalize(city.path("name").asText())),
                             adcode(city.path("sourceCode").asText()));
@@ -32,18 +35,31 @@ public class RegionAdcodeCatalog {
             throw new IllegalStateException("行政区划代码目录加载失败", exception);
         }
         provinces = Map.copyOf(provinceCodes);
+        fullProvinces = Map.copyOf(fullProvinceCodes);
         cities = Map.copyOf(cityCodes);
     }
 
     public String province(String name) { return provinces.get(normalize(name)); }
     /** Fixed mainland boundary catalog, independent of account and business data. */
     public Map<String, String> mainlandProvinces() {
-        return provinces.entrySet().stream()
+        return fullProvinces.entrySet().stream()
                 .filter(entry -> !java.util.Set.of("710000", "810000", "820000").contains(entry.getValue()))
                 .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
     public String city(String provinceName, String cityName) {
         return cities.get(new CityKey(normalize(provinceName), normalize(cityName)));
+    }
+
+    private String fullName(String name) {
+        return switch (name) {
+            case "北京", "天津", "上海", "重庆" -> name + "市";
+            case "内蒙古", "西藏" -> name + "自治区";
+            case "广西" -> "广西壮族自治区";
+            case "宁夏" -> "宁夏回族自治区";
+            case "新疆" -> "新疆维吾尔自治区";
+            case "香港", "澳门" -> name + "特别行政区";
+            default -> name + "省";
+        };
     }
 
     private String normalize(String name) {

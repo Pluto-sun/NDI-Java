@@ -271,14 +271,14 @@ class ProjectApprovalIT {
                 .andExpect(status().isNotFound());
 
         var foreignDraft = catchThrowable(() -> projectService.createProject(provinceUserId,
-                new CreateProjectCommand(provinceId, cityId, "不能消费别人草稿", "客户", "C25", "客户需求",
+                new CreateProjectCommand(provinceId, cityId, "不能消费别人草稿", "客户", "P01", "客户需求",
                         new BigDecimal("100.00"), provinceUserId, "客户经理",
                         List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                         "首次交流", "下一步", draftId, false, null)));
         assertThat(((BusinessException) foreignDraft).errorCode()).isEqualTo(ProjectErrorCode.DRAFT_NOT_FOUND);
 
         projectService.createProject(cityUserId, new CreateProjectCommand(
-                provinceId, cityId, "草稿正式项目", "客户", "C25", "客户需求",
+                provinceId, cityId, "草稿正式项目", "客户", "P01", "客户需求",
                 new BigDecimal("100.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                 "首次交流", "下一步", draftId, false, null));
@@ -298,7 +298,7 @@ class ProjectApprovalIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("STRONG_DUPLICATE"));
         var failure = catchThrowable(() -> projectService.createProject(cityUserId,
-                new CreateProjectCommand(provinceId, cityId, "原－项目", "客户", "C25", "客户需求",
+                new CreateProjectCommand(provinceId, cityId, "原－项目", "客户", "P01", "客户需求",
                         new BigDecimal("100.00"), provinceUserId, "客户经理",
                         List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                         "首次交流", "下一步")));
@@ -518,7 +518,7 @@ class ProjectApprovalIT {
                 .isEqualTo("PROVINCE_SIGN");
 
         var digital = projectService.createProject(cityUserId, new CreateProjectCommand(
-                provinceId, cityId, "数科签约项目", "客户", "C25", "客户需求",
+                provinceId, cityId, "数科签约项目", "客户", "P01", "客户需求",
                 new BigDecimal("100.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                 "首次交流", "下一步", null, false, null, "DS_SIGN"));
@@ -526,7 +526,7 @@ class ProjectApprovalIT {
                 .isEqualTo("DS_SIGN");
 
         var invalid = catchThrowable(() -> projectService.createProject(cityUserId, new CreateProjectCommand(
-                provinceId, cityId, "错误签约主体项目", "客户", "C25", "客户需求",
+                provinceId, cityId, "错误签约主体项目", "客户", "P01", "客户需求",
                 new BigDecimal("100.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                 "首次交流", "下一步", null, false, null, "UNKNOWN")));
@@ -743,7 +743,7 @@ class ProjectApprovalIT {
                         .header("X-NDI-Actor-Id", cityUserId.toString())
                         .contentType("application/json")
                         .content("""
-                                {"expectedVersion":%d,"customerName":"客户","industryCode":"C25",
+                                {"expectedVersion":%d,"customerName":"客户","industryCode":"P01",
                                  "customerNeed":"客户需要系统升级","cityAccountManagerName":"新增旧版客户经理"}
                                 """.formatted(configured.versionNo())))
                 .andExpect(status().isOk())
@@ -952,7 +952,7 @@ class ProjectApprovalIT {
         var pending = approvalService.submitMajorChange(cityUserId, projectId, new MajorChangeCommand(
                 MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.CITY, provinceUserId,
                 "客户调整项目名称", "审批中的新名称", null, null));
-        var command = new UpdateProjectProfileCommand(original.versionNo(), "  新客户  ", "C25",
+        var command = new UpdateProjectProfileCommand(original.versionNo(), "  新客户  ", "P01",
                 "  客户增加上线要求  ", provinceUserId, "  新客户经理  ",
                 List.of(" 张专家 ", "李专家"));
 
@@ -979,7 +979,7 @@ class ProjectApprovalIT {
                 """, Integer.class, projectId.toString())).isEqualTo(2);
 
         var noChange = profileService.update(provinceUserId, projectId,
-                new UpdateProjectProfileCommand(updated.versionNo(), "新客户", "C25",
+                new UpdateProjectProfileCommand(updated.versionNo(), "新客户", "P01",
                         "客户增加上线要求", provinceUserId, "新客户经理"));
         assertThat(noChange.versionNo()).isEqualTo(updated.versionNo());
         assertThat(jdbc.queryForObject("""
@@ -993,7 +993,7 @@ class ProjectApprovalIT {
                         .header("X-NDI-Actor-Id", cityUserId.toString())
                         .contentType("application/json")
                         .content("""
-                                {"expectedVersion":%d,"customerName":"新客户","industryCode":"C25",
+                                {"expectedVersion":%d,"customerName":"新客户","industryCode":"P01",
                                  "customerNeed":"客户增加上线要求","provinceLeaderUserId":"%s",
                                  "cityAccountManagerName":"新客户经理"}
                                 """.formatted(updated.versionNo(), provinceUserId)))
@@ -1026,7 +1026,7 @@ class ProjectApprovalIT {
     @Test
     void createsAndMaintainsPlanningAttributesWithVersionedAudit() {
         var created = projectService.createProject(cityUserId, new CreateProjectCommand(
-                provinceId, cityId, "规划项目-" + UUID.randomUUID(), "客户", "C25", "客户需求",
+                provinceId, cityId, "规划项目-" + UUID.randomUUID(), "客户", "P01", "客户需求",
                 new BigDecimal("100.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                 "完成初步交流", "继续讨论", null, true, "独立规划项目", "PROVINCE_SIGN",
@@ -1062,7 +1062,7 @@ class ProjectApprovalIT {
     @Test
     void preservesNarrativeThroughCreateAndVersionedProfileUpdate() {
         var created = projectService.createProject(cityUserId, new CreateProjectCommand(
-                provinceId, cityId, "资料项目-" + UUID.randomUUID(), "客户", "C25", "客户需求",
+                provinceId, cityId, "资料项目-" + UUID.randomUUID(), "客户", "P01", "客户需求",
                 new BigDecimal("100.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                 "完成初步交流", "继续讨论", null, true, "独立资料项目", "PROVINCE_SIGN",
@@ -1098,7 +1098,7 @@ class ProjectApprovalIT {
     void protectsNormalProfileUpdateWithRoleVersionReferenceAndTerminalChecks() throws Exception {
         var projectId = createProject();
         var version = projectRepository.findById(projectId).orElseThrow().versionNo();
-        var valid = new UpdateProjectProfileCommand(version, "客户", "C25", "新需求", provinceUserId, "客户经理");
+        var valid = new UpdateProjectProfileCommand(version, "客户", "P01", "新需求", provinceUserId, "客户经理");
 
         var interfaceAttempt = catchThrowable(() -> profileService.update(interfaceUserId, projectId, valid));
         assertThat(((BusinessException) interfaceAttempt).errorCode()).isEqualTo(ProjectErrorCode.ACCESS_FORBIDDEN);
@@ -1118,13 +1118,13 @@ class ProjectApprovalIT {
         assertThat(((BusinessException) otherCityAttempt).errorCode()).isEqualTo(ProjectErrorCode.ACCESS_FORBIDDEN);
 
         var stale = catchThrowable(() -> profileService.update(cityUserId, projectId,
-                new UpdateProjectProfileCommand(version + 1, "客户", "C25", "新需求", provinceUserId, "客户经理")));
+                new UpdateProjectProfileCommand(version + 1, "客户", "P01", "新需求", provinceUserId, "客户经理")));
         assertThat(((BusinessException) stale).errorCode()).isEqualTo(ProjectErrorCode.VERSION_CONFLICT);
         var invalidIndustry = catchThrowable(() -> profileService.update(cityUserId, projectId,
                 new UpdateProjectProfileCommand(version, "客户", "XXX", "新需求", provinceUserId, "客户经理")));
         assertThat(((BusinessException) invalidIndustry).errorCode()).isEqualTo(ProjectErrorCode.INVALID_INDUSTRY);
         var invalidLeader = catchThrowable(() -> profileService.update(cityUserId, projectId,
-                new UpdateProjectProfileCommand(version, "客户", "C25", "新需求", interfaceUserId, "客户经理")));
+                new UpdateProjectProfileCommand(version, "客户", "P01", "新需求", interfaceUserId, "客户经理")));
         assertThat(((BusinessException) invalidLeader).errorCode()).isEqualTo(ProjectErrorCode.INVALID_PROVINCE_LEADER);
 
         var termination = approvalService.submitMajorChange(cityUserId, projectId, new MajorChangeCommand(
@@ -1132,7 +1132,7 @@ class ProjectApprovalIT {
                 "客户停止项目", null, null, null));
         approvalService.decide(provinceUserId, termination.id(), true, null);
         var terminal = catchThrowable(() -> profileService.update(cityUserId, projectId,
-                new UpdateProjectProfileCommand(version + 1, "客户", "C25", "新需求", provinceUserId, "客户经理")));
+                new UpdateProjectProfileCommand(version + 1, "客户", "P01", "新需求", provinceUserId, "客户经理")));
         assertThat(((BusinessException) terminal).errorCode()).isEqualTo(ProjectErrorCode.TERMINATED_READ_ONLY);
 
         mockMvc.perform(put("/api/v1/projects/{projectId}/profile", projectId)
@@ -1193,7 +1193,7 @@ class ProjectApprovalIT {
                 secondCityId.toString(), provinceId.toString(), secondCityId.toString().replace("-", ""));
         addUserInProvince(secondCityUserId, provinceId, secondCityId, "CITY_REPORTER");
         var otherProjectId = projectService.createProject(secondCityUserId, new CreateProjectCommand(
-                provinceId, secondCityId, "异地项目", "客户", "C25", "升级需求",
+                provinceId, secondCityId, "异地项目", "客户", "P01", "升级需求",
                 new BigDecimal("90.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("30.00"))),
                 "初次交流", "继续跟进")).id();
@@ -1237,7 +1237,7 @@ class ProjectApprovalIT {
         assertThat(empty.totalExpectedAmount()).isEqualByComparingTo("0");
         assertThat(empty.stages()).allSatisfy(stage -> assertThat(stage.projectCount()).isZero());
         projectService.createProject(otherCityUserId, new CreateProjectCommand(
-                provinceId, otherCityId, "其他地市项目", "客户", "C25", "独立需求",
+                provinceId, otherCityId, "其他地市项目", "客户", "P01", "独立需求",
                 new BigDecimal("70.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("30.00"))),
                 "完成初次沟通", "继续跟进"));
@@ -1283,7 +1283,7 @@ class ProjectApprovalIT {
         addUserInProvince(otherLeaderId, otherProvinceId, null, "PROVINCE_REPORTER");
         addUserInProvince(otherCityUserId, otherProvinceId, otherCityId, "CITY_REPORTER");
         var otherProjectId = projectService.createProject(otherCityUserId, new CreateProjectCommand(
-                otherProvinceId, otherCityId, otherProjectName, "客户", "C25", "跨省需求",
+                otherProvinceId, otherCityId, otherProjectName, "客户", "P01", "跨省需求",
                 new BigDecimal("70.00"), otherLeaderId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("30.00"))),
                 "完成初次沟通", "继续跟进")).id();
@@ -1357,7 +1357,7 @@ class ProjectApprovalIT {
         jdbc.update("INSERT INTO identity_user_role (user_id, role_code) VALUES (UUID_TO_BIN(?), 'CITY_REPORTER')",
                 otherCityUserId.toString());
         projectService.createProject(otherCityUserId, new CreateProjectCommand(
-                provinceId, otherCityId, "第二地市项目", "客户", "C26", "化工升级需求",
+                provinceId, otherCityId, "第二地市项目", "客户", "P02", "化工升级需求",
                 new BigDecimal("70.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("GEWU", new BigDecimal("30.00"))),
                 "已开展交流", "继续跟进"));
@@ -1376,11 +1376,11 @@ class ProjectApprovalIT {
         assertThat(province.cities().stream().mapToLong(item -> item.projectCount()).sum()).isEqualTo(2);
         assertThat(province.industries().stream().map(item -> item.expectedAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("170.00");
-        assertThat(province.industries().getFirst().industryName()).isEqualTo("石油、煤炭及其他燃料加工业");
+        assertThat(province.industries().getFirst().industryName()).isEqualTo("能源");
         assertThat(province.cities().getFirst().cityName()).isEqualTo("测试地市");
         assertThat(workbenchService.breakdown(cityUserId, false).cities()).hasSize(1);
         assertThat(workbenchService.breakdown(otherCityUserId, false).industries()).extracting("industryCode")
-                .containsExactly("C26");
+                .containsExactly("P02");
         assertThat(workbenchService.breakdown(otherCityUserId, false).cities()).extracting("cityId")
                 .containsExactly(otherCityId);
         assertThat(workbenchService.breakdown(provinceUserId, true).industries().getFirst().expectedAmount())
@@ -1425,7 +1425,7 @@ class ProjectApprovalIT {
         mockMvc.perform(get("/api/v1/projects")
                         .header("X-NDI-Actor-Id", cityUserId.toString())
                         .param("projectName", "原项目")
-                        .param("industryCode", "c25")
+                        .param("industryCode", "p01")
                         .param("includeTerminated", "false"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1))
@@ -1472,7 +1472,7 @@ class ProjectApprovalIT {
         var response = mockMvc.perform(post("/api/v1/projects/exports")
                         .header("X-NDI-Actor-Id", cityUserId.toString())
                         .contentType("application/json")
-                        .content("{\"projectName\":\"原项目\",\"industryCode\":\"C25\",\"includeTerminated\":false}"))
+                        .content("{\"projectName\":\"原项目\",\"industryCode\":\"P01\",\"includeTerminated\":false}"))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andReturn().getResponse().getContentAsString();
@@ -1565,7 +1565,7 @@ class ProjectApprovalIT {
         assertThat(export.status()).isEqualTo(ProjectExportStatus.PENDING);
         jdbc.update("DELETE FROM project_export_task WHERE id = UUID_TO_BIN(?)", export.id().toString());
         var denied = catchThrowable(() -> projectService.createProject(administratorId, new CreateProjectCommand(
-                provinceId, cityId, "管理员不得创建", "客户", "C25", "客户需求",
+                provinceId, cityId, "管理员不得创建", "客户", "P01", "客户需求",
                 new BigDecimal("100.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("20.00"))),
                 "项目交流", "继续跟进")));
@@ -1799,7 +1799,7 @@ class ProjectApprovalIT {
             payload.put("cityId", cityId);
             payload.put("projectName", "属性项目-" + UUID.randomUUID());
             payload.put("customerName", "客户");
-            payload.put("industryCode", "C25");
+            payload.put("industryCode", "P01");
             payload.put("customerNeed", "需要升级");
             payload.put("totalAmount", 100);
             payload.put("provinceLeaderUserId", provinceUserId);
@@ -1932,7 +1932,7 @@ class ProjectApprovalIT {
         createdProjectCount += 1;
         var projectName = createdProjectCount == 1 ? "原项目" : "原项目-" + createdProjectCount;
         return projectService.createProject(cityUserId, new CreateProjectCommand(
-                provinceId, cityId, projectName, "客户", "C25", "客户需要系统升级",
+                provinceId, cityId, projectName, "客户", "P01", "客户需要系统升级",
                 new BigDecimal("100.00"), provinceUserId, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                 "已开展交流", "准备下一次沟通", null, true, "集成测试：独立业务项目"
@@ -1995,7 +1995,7 @@ class ProjectApprovalIT {
                 .contains("专家乙、专家甲", "PROVINCE_SIGN", "方案交流", "客户经理", "5G工业专网", "2030-01-01T00:00:00Z");
         assertThat(exportService.find(cityUserId, task).rowCount()).isEqualTo(1);
         mockMvc.perform(get("/api/v1/projects/exports/fields").header("X-NDI-Actor-Id", cityUserId.toString()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(23));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(24));
         for (var invalid : List.of(List.<String>of(), List.of("unknown"), List.of("projectName", "projectName"))) {
             mockMvc.perform(post("/api/v1/projects/exports").header("X-NDI-Actor-Id", cityUserId.toString())
                             .contentType("application/json").content(json.writeValueAsString(Map.of("fields", invalid))))
@@ -2010,7 +2010,7 @@ class ProjectApprovalIT {
         createProject();
         var legacy = exportService.submit(cityUserId, ProjectQuery.all());
         jdbc.update("UPDATE project_export_task SET selected_fields=NULL WHERE id=UUID_TO_BIN(?)", legacy.id().toString());
-        assertThat(exportService.find(cityUserId, legacy.id()).fields()).hasSize(11);
+        assertThat(exportService.find(cityUserId, legacy.id()).fields()).hasSize(12).contains("coCreationBenchmark");
         exportWorker.runPending();
         assertThat(exportService.find(cityUserId, legacy.id()).status()).isEqualTo(ProjectExportStatus.COMPLETED);
         var bad = exportService.submit(cityUserId, ProjectQuery.all());

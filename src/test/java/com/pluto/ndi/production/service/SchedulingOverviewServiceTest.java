@@ -36,7 +36,7 @@ class SchedulingOverviewServiceTest {
     var result = service.load(actor, "2026-01", "2026-12");
     assertThat(result.productionScope()).isEqualTo("PROVINCE");
     assertThat(result.provinces()).hasSize(31);
-    assertThat(result.provinces().getFirst().name()).isEqualTo("广东");
+    assertThat(result.provinces().getFirst().name()).isEqualTo("广东省");
     assertThat(result.total().planned()).isEqualTo("160");
     assertThat(result.provinces().getFirst().total().planned()).isEqualTo("100");
     verify(plans).schedulingOverview(local, range);

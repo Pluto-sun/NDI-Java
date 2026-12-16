@@ -35,7 +35,7 @@
 - 已执行前端命令：`cd frontend && npm run format:check && npm run build`；`node tests/cockpit-negative-amounts.test.mjs`，均通过。既有 Vite 大包体积提示为警告，不影响构建。
 - 机械检查：`git diff --check` 通过；OpenAPI YAML 可解析、18 个 operationId 唯一；文档预算通过。
 - 高危初筛：`HIGH_RISK=YES`，命中增量 schema、V84 DDL；另有归档权限键迁移及全国聚合授权例外，须负责人确认。
-- 未自行 push、合入、清理 Worktree；未运行全量 IT、完整浏览器 E2E或生产部署；当前没有实现阻塞，独立 QA 尚未执行。
+- 未自行 push、合入、清理 Worktree或生产部署；首轮独立 QA 结论见 `05-qa-report.md`，本轮两片返工已完成，待独立复验；开发侧仅运行本节列明定点 IT，未跑全量 IT 或完整浏览器 E2E。
 - QA 优先验证：真实 MySQL 执行 V84 后九项字典、存量回填与快照保留；缺列/未映射/空白导入默认值及失败行修正；共创字段单独编辑与乐观锁；新列可配置、导出跟随筛选。
 - QA 权限验证：只有列表查看权、没有驾驶舱权的非全国账号可见全国指标，明细/导出仍受限；排产驾驶舱仍按该账号 Scope；非省分金额不强归省；格物设备编辑用户可上传、部署编辑独享用户被拒绝。
 - QA 浏览器验证：SESSION 模式及 1920/1280 桌面视口、31 省标签与排序、负值及零分母、浮窗深链接/关闭返回、地图静默区域、驾驶舱滚动；失败网络显示提示，不残留示例指标。
@@ -44,5 +44,10 @@
 ## 6. QA 首轮返工（两片串行，保留 05 原始验收报告）
 - 前端片：P1-1 五类导入改为路由背景+向导单一 Modal，关闭仍等待暂存，项目回退 `/projects`；P1-2 当前字典/标签、年度过滤、下线入口与经营总览轮询用例对齐，保留权限、并发、防迟到响应、视口、排序及提示覆盖；P2-2 参考图 02 使用全称，恢复通栏省名全称并限制长标签的文字宽度，其他样式不变。
 - 前端证据：`node tests/import-route-modal.test.mjs`、`node tests/cockpit-negative-amounts.test.mjs` 均先红后绿；`format:check`、`build` 通过；Playwright 仅 `--list`，LOCAL_ACTOR 154 项/SESSION 25 项收集成功，未宣称浏览器通过。
-- 后端片：待处理 P1-3 集成测试旧夹具与 P2-1 缺年份错误状态，另同步 P2-2 省分全称接口；不执行全量 IT 或完整浏览器 E2E。
+- 后端片：P1-3 对 13 类 QA 失败记录逐类定位，当前创建/编辑/筛选夹具改用 P01（能源）与 P02（化工），Excel 使用有效行业名；手工历史 C25 快照保留。新增共创下拉导致 6→7、字段目录 23→24、默认导出 11→12 的断言同步，原私有性、金额、审批与审计断言不放宽。
+- RevenueIT 使用真实省市替代无法上图的随机虚拟省名；严格断言 31 省补零、降序、省分合计 9/总额 10、未归省金额仅入总额，原地市/接口人 Scope 断言保留。P2-1 为缺必填查询参数统一补 400 处理；P2-2 接口返回完整省/市/自治区名，地图代码仍兼容简称。
+- 后端先红：`ProductionOverviewControllerTest` 复现缺 year 为 500、`SchedulingOverviewServiceTest` 复现简称；修复后两者与 `RevenueNationalSummaryTest,ApiWebContractTest,ApplicationArchitectureTest` 共 20 项通过。曾并发编译产生瞬态 class 文件错误，已串行 `./mvnw -q clean test -Dtest=ProductionOverviewControllerTest,SchedulingOverviewServiceTest,RevenueNationalSummaryTest,ApiWebContractTest,ApplicationArchitectureTest` 重建并通过。
+- 定点 IT：`./mvnw -q test '-Dtest=ProjectImportIT#downloadedDropdownTemplateUsesEnabledDictionariesAndImportsWithoutFormulaErrors+importsEmptyOrPartiallyFilledProgressWithoutCreatingEmptyRecords,ProjectApprovalIT#draftIsPrivateAndConsumedWhenProjectIsCreated+creationAttributesRoundTripAndValidateBothOwnerFieldNames+exportFieldsArePersistedOrderedValidatedAndEnrichedWithinScope+legacyTasksKeepDefaultFieldsAndInvalidTaskFieldsFailWithoutBlockingQueue,ProjectMonthlySnapshotIT#appliesApprovalsInDecisionMonthAndKeepsHistoricalIndustry,RevenueIT#schedulingOverviewUsesFeeMonthsEffectiveRecognitionAndIndependentScopes,ProjectImportWizardIT#persistsAdjacentStepsVersionsAndCompletesOnlyOnceWithSelectedRows'` 共 9 项通过；未跑全量 IT。
+- 待 QA：重跑 13 类受影响 IT 与本节前端浏览器规格，确认五个导入关闭和来源页回退、年度 URL 会话恢复、轮询/撤权、全称标签在 1920/1680/1366/1280 下无重叠；179 项规格仅收集，不能写成执行通过。
+- 返工证据：主仓 `.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/dev-rework-1/`（失败/通过日志、定点 XML、夹具分析及机械结果）；原 `05-qa-report.md` 和 QA 证据保持不变。
 - 证据限制：主仓未发现 `ui-preview/`，现有 `refs/02-scheduling-cockpit-layout.jpg` 明确显示“广东省”等全称；Edge 未安装，未擅自安装；V84 覆盖风险保持待负责人确认。

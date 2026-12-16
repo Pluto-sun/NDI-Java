@@ -142,7 +142,7 @@ paths:
           schema: { type: integer, minimum: 1000, maximum: 9999 }
       responses:
         '200': { description: ApiResponse data 为 SchedulingOverview；provinces 固定 31 项、按 recognized 数值降序。 }
-        '400': { description: 年份不合法。 }
+        '400': { description: 年份缺失、格式错误或超出有效范围。 }
         '403': { description: 缺少排产驾驶舱查看权限或读取范围。 }
   /api/v1/projects/imports/template:
     get:

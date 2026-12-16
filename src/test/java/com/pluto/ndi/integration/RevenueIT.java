@@ -305,6 +305,22 @@ class RevenueIT {
 
     @Test
     void schedulingOverviewUsesFeeMonthsEffectiveRecognitionAndIndependentScopes() {
+        // A fixed 31-province view needs actual geographic fixtures; arbitrary synthetic province
+        // names are valid for ledger scope tests but cannot identify a map province.
+        province = UUID.fromString(jdbc.queryForObject(
+                "SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_name='广东省'", String.class));
+        otherProvince = UUID.fromString(jdbc.queryForObject(
+                "SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_name='浙江省'", String.class));
+        city = UUID.fromString(jdbc.queryForObject(
+                "SELECT BIN_TO_UUID(id) FROM organization_city WHERE province_id=UUID_TO_BIN(?) ORDER BY city_code LIMIT 1",
+                String.class, province.toString()));
+        otherCity = UUID.fromString(jdbc.queryForObject(
+                "SELECT BIN_TO_UUID(id) FROM organization_city WHERE province_id=UUID_TO_BIN(?) ORDER BY city_code LIMIT 1",
+                String.class, otherProvince.toString()));
+        provinceName = "广东省";
+        scope(reviewer, province);
+        scope(otherReviewer, otherProvince);
+        cityReporter = user("CITY_REPORTER", province, city);
         String sameName = "跨省同名";
         var plan = plans.create(admin, cockpitPlan(sameName, "2090-01", province, city));
         plans.create(admin, cockpitPlan(sameName, "2090-02", otherProvince, otherCity));
@@ -337,8 +353,16 @@ class RevenueIT {
         assertThat(result.categories().get(1).amounts().recognized()).isEqualTo("10");
         assertThat(result.categories().get(2).amounts().planned()).isEqualTo("3");
         assertThat(result.months().get(1).recognizedIncrease()).isEqualTo("4");
+        assertThat(result.provinces()).hasSize(31);
         assertThat(result.provinces()).extracting(SchedulingOverview.Province::name)
-                .containsExactly(otherName, provinceName, "具体组织");
+                .startsWith(otherName, provinceName).doesNotContain("具体组织");
+        assertThat(result.provinces()).extracting(row -> new BigDecimal(row.total().recognized()))
+                .isSortedAccordingTo(java.util.Comparator.reverseOrder());
+        assertThat(result.provinces().stream().map(row -> new BigDecimal(row.total().recognized()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("9");
+        assertThat(result.total().recognized()).isEqualTo("10"); // unmapped organization remains in the total only
+        assertThat(result.provinces().stream().filter(row -> "0".equals(row.total().recognized())).count())
+                .isEqualTo(29);
 
         var scoped = schedulingOverview.load(cityReporter, "2090-01", "2090-02");
         assertThat(scoped.productionScope()).isEqualTo("CITY");

@@ -88,7 +88,7 @@ class BackupArchiveIT {
         jdbc.update("INSERT INTO identity_user_account (id,login_name,display_name,province_id,enabled) VALUES (UUID_TO_BIN(?),?,'备份负责人',UUID_TO_BIN(?),true)", user.toString(), user.toString(), province.toString());
         jdbc.update("INSERT INTO identity_user_role (user_id,role_code) VALUES (UUID_TO_BIN(?),'PROVINCE_REPORTER')", user.toString());
         project = projects.createProject(user, new CreateProjectCommand(province, city, "备份测试-" + UUID.randomUUID(),
-                TEXT, "C25", TEXT, new BigDecimal("12345.67"), user, "客户经理",
+                TEXT, "P01", TEXT, new BigDecimal("12345.67"), user, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("120.34"))), TEXT, "后续动作")).id();
         var reviewer = UUID.randomUUID();
         jdbc.update("INSERT INTO identity_user_account (id,login_name,display_name,enabled) VALUES (UUID_TO_BIN(?),?,'备份接口人',true)", reviewer.toString(), reviewer.toString());

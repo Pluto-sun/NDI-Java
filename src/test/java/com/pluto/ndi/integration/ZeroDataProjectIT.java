@@ -61,7 +61,7 @@ class ZeroDataProjectIT {
         assertThatThrownBy(() -> admin.createProvince(reporter.id(), "越权省"))
                 .isInstanceOf(BusinessException.class);
         var project = projects.createProject(reporter.id(), new CreateProjectCommand(province.id(), city.id(),
-                "从零建立的项目", "客户", "C25", "建设需求", new BigDecimal("100"), leader.id(), "客户经理",
+                "从零建立的项目", "客户", "P01", "建设需求", new BigDecimal("100"), leader.id(), "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("50"))), "开始交流", "继续跟进"));
         progress.append(reporter.id(), project.id(), new AppendProgressCommand("新进展", "继续推进", null));
         var page = audit.find(reporter.id(), project.id(), PageRequest.of(0, 20));

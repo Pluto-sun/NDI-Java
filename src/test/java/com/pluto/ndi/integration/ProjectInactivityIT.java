@@ -458,7 +458,7 @@ class ProjectInactivityIT {
 
     private UUID create(String name) {
         return projects.createProject(cityUser, new CreateProjectCommand(provinceId, cityId, name, "客户",
-                "C25", "客户需求", new BigDecimal("100.00"), leader, "地市客户经理",
+                "P01", "客户需求", new BigDecimal("100.00"), leader, "地市客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                 "已开展初次交流", "继续跟进", null, true, "集成测试：独立督办项目")).id();
     }

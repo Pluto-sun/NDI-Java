@@ -175,7 +175,7 @@ class HistoricalTrendImportIT {
         var f=fixture(); String month="2024-06"; var m=YearMonth.parse(month);
         confirm(f.admin,preview(f.admin,List.of(row(f,month,"25"))));
         var leader=user("PROVINCE_REPORTER",f.province,null);
-        var id=projects.createProject(f.reporter,new CreateProjectCommand(f.province,f.city,"真实快照-"+UUID.randomUUID(),"客户","C25","需求",new BigDecimal("100"),leader,"客户经理",
+        var id=projects.createProject(f.reporter,new CreateProjectCommand(f.province,f.city,"真实快照-"+UUID.randomUUID(),"客户","P01","需求",new BigDecimal("100"),leader,"客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("GEWU",new BigDecimal("60"))),"已交流","下一步")).id();
         snapshots.insert(new Snapshot(id,m,f.province,f.city,f.cityName,"C25","行业","BIDDING",new BigDecimal("100"),
                 new ProjectCategoryTotals(BigDecimal.ZERO,new BigDecimal("60"),BigDecimal.ZERO,BigDecimal.ZERO),0),Instant.now());

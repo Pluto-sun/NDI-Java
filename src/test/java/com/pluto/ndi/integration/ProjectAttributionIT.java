@@ -218,7 +218,7 @@ class ProjectAttributionIT {
     }
     private UUID create(UUID province, UUID city, UUID leader, UUID reporter) {
         return projects.createProject(reporter, new CreateProjectCommand(province, city, "归属-" + UUID.randomUUID(),
-                "客户", "C25", "需求", new BigDecimal("100"), leader, "客户经理",
+                "客户", "P01", "需求", new BigDecimal("100"), leader, "客户经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60")),
                         new CreateProjectCommand.CategoryAmount("GEWU", new BigDecimal("30"))),
                 "首次交流", "继续交流", null, true, "独立验收项目")).id();

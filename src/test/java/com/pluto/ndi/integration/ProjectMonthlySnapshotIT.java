@@ -158,7 +158,7 @@ class ProjectMonthlySnapshotIT {
                 .andExpect(jsonPath("$.data.stageCodes.length()").value(2))
                 .andExpect(jsonPath("$.data.regions[0].projectCount").value(2))
                 .andExpect(jsonPath("$.data.regions[0].expectedAmount").value(200.00));
-        assertThat(june.industries()).extracting("industryCode").containsExactly("C25");
+        assertThat(june.industries()).extracting("industryCode").containsExactly("P01");
         assertThat(jdbc.queryForObject("SELECT revision_no FROM project_monthly_snapshot WHERE month_start = '2026-06-01' AND project_id = UUID_TO_BIN(?)",
                 Integer.class, projectId.toString())).isZero();
         assertThat(jdbc.queryForObject("SELECT revision_no FROM project_monthly_snapshot WHERE month_start = '2026-06-01' AND project_id = UUID_TO_BIN(?)",
@@ -181,16 +181,16 @@ class ProjectMonthlySnapshotIT {
         clock.moveTo(2026, 8, 10);
         var version = projectRepository.findById(projectId).orElseThrow().versionNo();
         profiles.update(reporterId, projectId, new UpdateProjectProfileCommand(version,
-                "客户", "C26", "制造需求", leaderId, "客户经理"));
+                "客户", "P02", "制造需求", leaderId, "客户经理"));
         clock.moveTo(2026, 9, 1);
         snapshots.generateDue();
         clock.moveTo(2026, 9, 3);
         approvals.decide(leaderId, late.id(), true, null);
 
         assertThat(snapshots.workbench(leaderId, YearMonth.of(2026, 6), false).industries())
-                .extracting("industryCode").containsExactly("C25");
+                .extracting("industryCode").containsExactly("P01");
         assertThat(snapshots.workbench(leaderId, YearMonth.of(2026, 8), false).industries())
-                .extracting("industryCode").containsExactlyInAnyOrder("C25", "C26");
+                .extracting("industryCode").containsExactlyInAnyOrder("P01", "P02");
         assertThat(snapshots.workbench(leaderId, YearMonth.of(2026, 8), false)
                 .categoryTotals().gewu()).isEqualByComparingTo("60.00");
         assertThat(snapshots.trend(leaderId, YearMonth.of(2026, 6), YearMonth.of(2026, 8), false))
@@ -276,7 +276,7 @@ class ProjectMonthlySnapshotIT {
 
     private UUID create(UUID provinceId, UUID cityId, UUID leaderId, UUID reporterId, String name) {
         return projects.createProject(reporterId, new CreateProjectCommand(provinceId, cityId,
-                name, "客户", "C25", "制造需求", new BigDecimal("100.00"), leaderId,
+                name, "客户", "P01", "制造需求", new BigDecimal("100.00"), leaderId,
                 "客户经理", List.of(new CreateProjectCommand.CategoryAmount("GEWU", new BigDecimal("30.00"))),
                 "已交流", "下一步跟进")).id();
     }
