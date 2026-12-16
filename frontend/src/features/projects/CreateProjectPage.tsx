@@ -14,15 +14,14 @@ import type { Page } from '../../shared/api/http';
 import { Feedback } from '../../shared/ui/Feedback';
 import { amountToCents } from '../../shared/ui/format';
 import { dateTime } from '../../shared/ui/format';
+import { DEFAULT_PROJECT_INDUSTRY_CODE, resolveProjectIndustries } from './projectIndustryOptions';
 
 export function CreateProjectPage({
   me,
   reference,
-  canImport,
 }: {
   me: ProjectUser;
   reference: ReferenceData;
-  canImport: boolean;
 }) {
   const navigate = useNavigate();
   const [cityId, setCityId] = useState(
@@ -33,8 +32,13 @@ export function CreateProjectPage({
   const [responsibleText, setResponsibleText] = useState('');
   const [projectName, setProjectName] = useState('');
   const [collaborationProvinceId, setCollaborationProvinceId] = useState('');
+  const projectIndustries = useMemo(
+    () => resolveProjectIndustries(reference.industries),
+    [reference.industries],
+  );
   const [customerName, setCustomerName] = useState('');
-  const [industryCode, setIndustryCode] = useState('');
+  const [industryCode, setIndustryCode] = useState(DEFAULT_PROJECT_INDUSTRY_CODE);
+  const [coCreationBenchmark, setCoCreationBenchmark] = useState(false);
   const [customerNeed, setCustomerNeed] = useState('');
   const [remark, setRemark] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
@@ -106,6 +110,7 @@ export function CreateProjectPage({
       projectName,
       customerName,
       industryCode,
+      coCreationBenchmark,
       customerNeed,
       remark,
       totalAmount,
@@ -283,6 +288,8 @@ export function CreateProjectPage({
         projectName,
         customerName,
         industryCode,
+        // TODO(API): POST /api/v1/projects 接收 coCreationBenchmark 布尔字段（默认 false）
+        coCreationBenchmark,
         customerNeed,
         constructionContentRaw: '',
         productPromotionContent: '',
@@ -308,22 +315,7 @@ export function CreateProjectPage({
   }
 
   return (
-    <section className="form-page">
-      <div className="page-heading">
-        <div>
-          <p>创建后立即进入“方案交流”；项目名称与金额等重大变更需另行申请。</p>
-        </div>
-        <div className="action-row">
-          {canImport && (
-            <Link className="secondary-button" to="/projects/import">
-              项目导入
-            </Link>
-          )}
-          <Link className="secondary-button" to="/projects">
-            返回列表
-          </Link>
-        </div>
-      </div>
+    <section className="form-page project-create-page">
       <section className="panel form-panel draft-panel" aria-labelledby="project-drafts-title">
         <div className="panel-top">
           <h2 id="project-drafts-title">我的项目草稿</h2>
@@ -371,9 +363,13 @@ export function CreateProjectPage({
           />
         )}
       </section>
-      <form className="panel form-panel" aria-labelledby="project-basics-title" onSubmit={submit}>
+      <form
+        className="panel form-panel project-create-form"
+        aria-labelledby="project-basics-title"
+        onSubmit={submit}
+      >
         <h2 id="project-basics-title">基本信息</h2>
-        <div className="form-grid">
+        <div className="form-grid project-form-grid">
           <label>
             归属省分
             {canSelectProvince ? (
@@ -424,9 +420,6 @@ export function CreateProjectPage({
               ))}
             </Select>
           </label>
-          {needsDistrictAssignment && (
-            <p className="subtle">当前账号仍归属直辖市全市，请联系管理员配置实际区县后创建项目。</p>
-          )}
           <label>
             协作省份
             <Select
@@ -441,25 +434,30 @@ export function CreateProjectPage({
               ))}
             </Select>
           </label>
-          <label>
-            项目名称
-            <input
-              required
-              maxLength={200}
-              value={projectName}
-              onChange={(event) => {
-                setProjectName(event.target.value);
-                setCandidate(null);
-                setConfirmNew(false);
-                setChecking(false);
-                checkRevision.current += 1;
-              }}
-              onBlur={() => {
-                if (projectName.trim().length >= 2) void checkDuplicate();
-              }}
-            />
-          </label>
-          <div className="span-two duplicate-check">
+          {needsDistrictAssignment && (
+            <p className="subtle span-three">
+              当前账号仍归属直辖市全市，请联系管理员配置实际区县后创建项目。
+            </p>
+          )}
+          <div className="span-two project-name-field">
+            <label>
+              项目名称
+              <input
+                required
+                maxLength={200}
+                value={projectName}
+                onChange={(event) => {
+                  setProjectName(event.target.value);
+                  setCandidate(null);
+                  setConfirmNew(false);
+                  setChecking(false);
+                  checkRevision.current += 1;
+                }}
+                onBlur={() => {
+                  if (projectName.trim().length >= 2) void checkDuplicate();
+                }}
+              />
+            </label>
             <button
               type="button"
               className="secondary-button"
@@ -468,12 +466,22 @@ export function CreateProjectPage({
             >
               {checking ? '检查中…' : '检查同地市重名'}
             </button>
-            {candidate?.status === 'NONE' && (
-              <p role="status" className="subtle">
-                未发现同名或相似项目。
-              </p>
-            )}
-            {candidate && candidate.candidates.length > 0 && (
+          </div>
+          <label>
+            客户名称
+            <input
+              maxLength={200}
+              value={customerName}
+              onChange={(event) => setCustomerName(event.target.value)}
+            />
+          </label>
+          {candidate?.status === 'NONE' && (
+            <p role="status" className="subtle span-three">
+              未发现同名或相似项目。
+            </p>
+          )}
+          {candidate && candidate.candidates.length > 0 && (
+            <div className="span-three duplicate-check">
               <div className="duplicate-results" role="status">
                 <strong>
                   {candidate.status === 'STRONG_DUPLICATE'
@@ -520,25 +528,31 @@ export function CreateProjectPage({
                   </>
                 )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
           <label>
-            客户名称
-            <input
-              maxLength={200}
-              value={customerName}
-              onChange={(event) => setCustomerName(event.target.value)}
-            />
-          </label>
-          <label>
-            客户所属行业
-            <Select value={industryCode} onChange={(event) => setIndustryCode(event.target.value)}>
-              <option value="">请选择</option>
-              {reference.industries.map((item) => (
+            所属行业
+            <Select
+              required
+              value={industryCode}
+              onChange={(event) => setIndustryCode(event.target.value)}
+            >
+              {projectIndustries.map((item) => (
                 <option key={item.code} value={item.code}>
                   {item.label}
                 </option>
               ))}
+            </Select>
+          </label>
+          <label>
+            是否共创标杆
+            <Select
+              required
+              value={coCreationBenchmark ? 'true' : 'false'}
+              onChange={(event) => setCoCreationBenchmark(event.target.value === 'true')}
+            >
+              <option value="false">否</option>
+              <option value="true">是</option>
             </Select>
           </label>
           <label>
@@ -556,24 +570,24 @@ export function CreateProjectPage({
             客户需求
             <textarea
               required
-              rows={3}
+              rows={2}
               value={customerNeed}
               onChange={(event) => setCustomerNeed(event.target.value)}
             />
           </label>
-        </div>
-        <label className="optional-details">
-          备注（选填）
-          <textarea
-            rows={3}
-            maxLength={10000}
-            value={remark}
-            onChange={(event) => setRemark(event.target.value)}
-          />
-        </label>
-        <h2>责任信息</h2>
-        <div className="form-grid">
           <label>
+            备注（选填）
+            <textarea
+              rows={2}
+              maxLength={10000}
+              value={remark}
+              onChange={(event) => setRemark(event.target.value)}
+            />
+          </label>
+        </div>
+        <h2>责任信息</h2>
+        <div className="form-grid project-form-grid">
+          <label className="span-two">
             项目负责人
             <textarea
               required
@@ -600,7 +614,7 @@ export function CreateProjectPage({
           </label>
         </div>
         <h2>规划信息（选填）</h2>
-        <div className="form-grid">
+        <div className="form-grid project-form-grid">
           <label>
             拟招标月份
             <input
@@ -611,7 +625,7 @@ export function CreateProjectPage({
           </label>
           <fieldset className="span-two change-fieldset">
             <legend>应用场景（可多选）</legend>
-            <div className="category-grid">
+            <div className="category-grid application-scenarios-grid">
               {reference.applicationScenarios.map((scenario) => (
                 <label className="check-label" key={scenario.code}>
                   <input
@@ -632,7 +646,7 @@ export function CreateProjectPage({
           </fieldset>
         </div>
         <h2>三化分类金额</h2>
-        <div className="category-grid">
+        <div className="category-grid project-category-grid">
           {reference.categories.map((item) => (
             <div className="category-item" key={item.code}>
               <label className="check-label">
@@ -672,21 +686,21 @@ export function CreateProjectPage({
           ))}
         </div>
         <h2>首条进展</h2>
-        <div className="form-grid">
-          <label className="span-two">
+        <div className="form-grid project-form-grid project-form-grid-two">
+          <label>
             项目进展
             <textarea
               required
-              rows={3}
+              rows={2}
               value={initialProgress}
               onChange={(event) => setInitialProgress(event.target.value)}
             />
           </label>
-          <label className="span-two">
+          <label>
             下一步动作
             <textarea
               required
-              rows={3}
+              rows={2}
               value={nextAction}
               onChange={(event) => setNextAction(event.target.value)}
             />

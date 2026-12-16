@@ -15,25 +15,43 @@ export function CockpitBoard({
   children: ReactNode;
 }) {
   const viewport = useRef<HTMLElement>(null);
-  const [zoom, setZoom] = useState(1);
+  const [layout, setLayout] = useState({ zoom: 1, viewportHeight: height });
   useLayoutEffect(() => {
     const element = viewport.current!;
     const resize = () =>
-      setZoom(Math.min(element.clientWidth / 1680, element.clientHeight / height));
+      setLayout({
+        zoom: element.clientWidth / 1680,
+        viewportHeight: element.clientHeight,
+      });
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(element);
     return () => observer.disconnect();
   }, [height]);
 
+  const scaledHeight = Math.ceil(height * layout.zoom);
+  const topOffset =
+    scaledHeight < layout.viewportHeight
+      ? Math.floor((layout.viewportHeight - scaledHeight) / 2)
+      : 0;
+
   return (
     <main ref={viewport} className="sc-viewport" aria-label={label}>
       <div
-        className={'sc-board ' + className}
-        data-testid={testId}
-        style={{ height, transform: `translate(-50%, -50%) scale(${zoom})` }}
+        className="sc-board-stage"
+        style={{ height: Math.max(layout.viewportHeight, scaledHeight) }}
       >
-        {children}
+        <div
+          className={'sc-board ' + className}
+          data-testid={testId}
+          style={{
+            height,
+            top: topOffset,
+            transform: `scale(${layout.zoom})`,
+          }}
+        >
+          {children}
+        </div>
       </div>
     </main>
   );

@@ -25,6 +25,8 @@ import { RevenueFieldsForm } from './RevenueFieldsForm';
 import { revenueApi, stateLabels, money, type Reference, type Listing, type Entry } from './api';
 import './revenue.css';
 import { ListPagination } from '../../shared/ui/ListPagination';
+import { RevenueNationalKpis } from '../../shared/ui/ListNationalKpis';
+import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 export { RevenueDetailPage } from './RevenueDetailPage';
 const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败，请稍后重试');
@@ -103,6 +105,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
       </div>
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
+      <RevenueNationalKpis />
       <form
         className="filter-bar revenue-list-filters"
         aria-label="计收筛选"
@@ -454,18 +457,13 @@ export function NewRevenuePage() {
   }
   return (
     <div className="form-page">
-      <div className="page-heading">
-        <div className="inline-actions">
-          <Link className="secondary-button" to="/revenue">
-            返回计收列表
+      <LedgerDetailActions>
+        {canImport && (
+          <Link className="secondary-button" to="/revenue/import">
+            计收导入
           </Link>
-          {canImport && (
-            <Link className="primary-button" to="/revenue/import">
-              计收导入
-            </Link>
-          )}
-        </div>
-      </div>
+        )}
+      </LedgerDetailActions>
       {error && <Feedback tone="error">{error}</Feedback>}
       {reference?.canCreate ? (
         <form className="panel form-panel" onSubmit={submit}>

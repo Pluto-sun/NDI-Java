@@ -1,8 +1,8 @@
-import { GewuArchiveUpload } from './GewuArchiveUpload';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { GewuDeviceDetails } from './GewuDeviceDetails';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
+import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft, locationOptions } from '../../shared/ui/ledgerFilters';
 import {
@@ -13,7 +13,7 @@ import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { jsonBody, requestAt, requestBlobAt, type Page } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
@@ -177,7 +177,6 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
           <p>查看各地部署版本、设备接入情况和工具包状态。</p>
         </div>
         <div className="gewu-actions">
-          {canEdit && <GewuArchiveUpload key={accountId} />}
           {canExport && (
             <>
               <CsvExportButton root={root} query={query} filename="已部署格物项目清单" />
@@ -410,7 +409,6 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
 export function GewuDeploymentDetailPage() {
   const { hasPermission } = usePermissions();
   const { id = '' } = useParams();
-  const { state, search } = useLocation();
   const [editing, setEditing] = useState<Deployment | null>(null);
   const load = useCallback((signal: AbortSignal) => api<Deployment>(`/${id}`, { signal }), [id]);
   const loadReference = useCallback(
@@ -422,22 +420,13 @@ export function GewuDeploymentDetailPage() {
   const item = result.data;
   return (
     <section className="ledger-detail-page">
-      <div className="page-heading ledger-detail-actions">
-        <Link
-          className="secondary-button"
-          to={{
-            pathname: '/capability/gewu',
-            search: new URLSearchParams(search).get('from') ?? state?.listSearch ?? '',
-          }}
-        >
-          返回列表
-        </Link>
+      <LedgerDetailActions>
         {item && reference.data && !editing && hasPermission('capability.gewu:edit') && (
           <button className="secondary-button" onClick={() => setEditing(item)}>
             编辑
           </button>
         )}
-      </div>
+      </LedgerDetailActions>
       <div className="ledger-detail-body">
         {(result.error || reference.error) && (
           <Feedback tone="error">{result.error || reference.error}</Feedback>

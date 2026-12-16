@@ -1,5 +1,6 @@
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
+import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft } from '../../shared/ui/ledgerFilters';
 import {
@@ -11,7 +12,7 @@ import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { downloadAttachment } from '../../shared/util/downloadAttachment';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useCallback, useState, type FormEvent } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { jsonBody, requestAt, type Page } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
@@ -360,7 +361,6 @@ function RecordDetail({ kind, reference }: { kind: Kind; reference: Reference })
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission(`capability.${kind.replaceAll('-', '_')}:edit`);
   const { id } = useParams();
-  const location = useLocation();
   const [edit, setEdit] = useState<Entry | null>(null);
   const load = useCallback(
     (signal: AbortSignal) => requestAt<Entry>(root(kind), '/' + id, { signal }),
@@ -370,23 +370,13 @@ function RecordDetail({ kind, reference }: { kind: Kind; reference: Reference })
   const entry = result.data;
   return (
     <section className="ledger-detail-page">
-      <div className="page-heading ledger-detail-actions">
-        <Link
-          className="secondary-button"
-          to={{
-            pathname: base(kind),
-            search:
-              new URLSearchParams(location.search).get('from') ?? location.state?.listSearch ?? '',
-          }}
-        >
-          返回列表
-        </Link>
+      <LedgerDetailActions>
         {canEdit && entry && !edit && (
           <button className="secondary-button" onClick={() => setEdit(entry)}>
             编辑
           </button>
         )}
-      </div>
+      </LedgerDetailActions>
       <div className="ledger-detail-body">
         {result.error && <Feedback tone="error">{result.error}</Feedback>}
         {!entry && result.busy && <Loading />}

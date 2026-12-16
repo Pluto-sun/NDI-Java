@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { projectsApi } from '../projects/api';
 import { Feedback } from '../../shared/ui/Feedback';
 import { amount } from '../../shared/ui/format';
-import { mapShapes } from './mapGeometry';
+import { chinaMapBoundaries, mapShapes, NON_INTERACTIVE_ADCODES } from './mapGeometry';
 import type { Dashboard } from './dashboardApi';
 import { DashboardShare } from './DashboardShare';
 import { mapLabels } from './mapLabels';
@@ -52,7 +52,13 @@ export function DashboardRegionPanel({
       active = false;
     };
   }, [retry, boundaryCode]);
-  const shapes = useMemo(() => mapShapes(geoJson, !province), [geoJson, province]);
+  const { shapes, islands } = useMemo(() => {
+    if (!province) {
+      const split = chinaMapBoundaries(geoJson);
+      return { shapes: split.main, islands: split.islands };
+    }
+    return { shapes: mapShapes(geoJson, false), islands: [] };
+  }, [geoJson, province]);
   const labels = useMemo(() => mapLabels(shapes), [shapes]);
   const value = (region: Dashboard['provinces'][number]) =>
     metric === 'amount' ? region.summary.totalAmount : region.summary.projectCount;
@@ -196,59 +202,78 @@ export function DashboardRegionPanel({
               }}
             >
               {shapes.map((shape) => {
-                const row = rowFor(shape);
+                const isStatic = !province && NON_INTERACTIVE_ADCODES.has(shape.adcode);
+                const row = isStatic ? undefined : rowFor(shape);
                 const ratio = row ? value(row) / maximum : 0;
                 return (
                   <g
                     key={shape.adcode}
-                    className={`dashboard-map-province ${activeCode === shape.adcode ? 'is-active' : ''}`}
-                    onPointerEnter={() => {
-                      if (!drag.current) setActiveCode(shape.adcode);
-                    }}
-                    role={!province && row ? 'button' : undefined}
-                    tabIndex={!province && row ? 0 : undefined}
-                    aria-label={!province && row ? `${row.name}省级数据` : undefined}
-                    onClick={() => {
-                      if (dragged.current) return;
-                      if (!province && row) setActiveCode(shape.adcode);
-                      else setActiveCode(shape.adcode);
-                    }}
-                    onKeyDown={(event) => {
-                      if (!province && row && (event.key === 'Enter' || event.key === ' ')) {
-                        event.preventDefault();
-                        openProvince(row.id);
-                      }
-                    }}
+                    className={`dashboard-map-province ${isStatic ? 'is-static' : ''} ${!isStatic && activeCode === shape.adcode ? 'is-active' : ''}`}
+                    onPointerEnter={
+                      isStatic
+                        ? undefined
+                        : () => {
+                            if (!drag.current) setActiveCode(shape.adcode);
+                          }
+                    }
+                    role={!isStatic && !province && row ? 'button' : undefined}
+                    tabIndex={!isStatic && !province && row ? 0 : undefined}
+                    aria-label={!isStatic && !province && row ? `${row.name}省级数据` : undefined}
+                    aria-hidden={isStatic ? true : undefined}
+                    onClick={
+                      isStatic
+                        ? undefined
+                        : () => {
+                            if (dragged.current) return;
+                            if (!province && row) setActiveCode(shape.adcode);
+                            else setActiveCode(shape.adcode);
+                          }
+                    }
+                    onKeyDown={
+                      isStatic
+                        ? undefined
+                        : (event) => {
+                            if (!province && row && (event.key === 'Enter' || event.key === ' ')) {
+                              event.preventDefault();
+                              openProvince(row.id);
+                            }
+                          }
+                    }
                   >
                     <path
                       d={shape.path}
                       fill={
-                        ratio > 0.67
-                          ? 'var(--red)'
-                          : ratio > 0.33
-                            ? '#df6b76'
-                            : ratio > 0
-                              ? '#efb6bd'
-                              : '#ebe7e9'
+                        isStatic
+                          ? '#ebe7e9'
+                          : ratio > 0.67
+                            ? 'var(--red)'
+                            : ratio > 0.33
+                              ? '#df6b76'
+                              : ratio > 0
+                                ? '#efb6bd'
+                                : '#ebe7e9'
                       }
                       stroke="white"
                       strokeWidth="1"
                       vectorEffect="non-scaling-stroke"
                     >
-                      <title>
-                        {shape.name}：
-                        {row
-                          ? `${amount(value(row))} ${metric === 'amount' ? '万元' : '个'}`
-                          : '无数据或不在授权范围'}
-                      </title>
+                      {!isStatic && (
+                        <title>
+                          {shape.name}：
+                          {row
+                            ? `${amount(value(row))} ${metric === 'amount' ? '万元' : '个'}`
+                            : '无数据或不在授权范围'}
+                        </title>
+                      )}
                     </path>
                   </g>
                 );
               })}
               <g className="dashboard-map-labels" aria-hidden="true">
                 {labels.map((label) => {
+                  const isStatic = !province && NON_INTERACTIVE_ADCODES.has(label.adcode);
                   const shape = shapes.find((item) => item.adcode === label.adcode);
-                  const row = !province && shape ? rowFor(shape) : undefined;
+                  const row = !isStatic && !province && shape ? rowFor(shape) : undefined;
                   return (
                     <g key={label.adcode}>
                       {label.origin && (
@@ -273,7 +298,7 @@ export function DashboardRegionPanel({
                         y={label.y}
                         textAnchor="middle"
                         dominantBaseline="central"
-                        className={`dashboard-map-label ${activeCode === label.adcode ? 'is-active' : ''}`}
+                        className={`dashboard-map-label ${!isStatic && activeCode === label.adcode ? 'is-active' : ''}`}
                       >
                         {label.name}
                       </text>
@@ -283,6 +308,16 @@ export function DashboardRegionPanel({
               </g>
             </svg>
           </div>
+          {!province && islands.length > 0 && (
+            <div className="dashboard-map-islands" aria-hidden="true">
+              <svg viewBox="0 0 680 440">
+                {islands.map((shape) => (
+                  <path key={shape.adcode} d={shape.path} fillRule="evenodd" />
+                ))}
+              </svg>
+              <span>南海诸岛</span>
+            </div>
+          )}
         </div>
         <div className="dashboard-map-scale" aria-label="地图颜色图例">
           <span>

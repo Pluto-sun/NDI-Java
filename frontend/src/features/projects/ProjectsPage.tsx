@@ -2,7 +2,9 @@ import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { downloadBlob } from '../../shared/util/downloadAttachment';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
+import { Select } from '../../shared/ui/Select';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
+import { resolveIndustryLabel, resolveProjectIndustries } from './projectIndustryOptions';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -15,6 +17,7 @@ import { ProjectExportFieldPicker } from './ProjectExportFieldPicker';
 import { Modal } from '../../shared/ui/Modal';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { ListPagination } from '../../shared/ui/ListPagination';
+import { ProjectNationalKpis } from '../../shared/ui/ListNationalKpis';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 
 const productShortNames: Record<string, string> = {
@@ -42,6 +45,8 @@ export function ProjectsPage({
   const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = usePermissions();
   const canExport = hasPermission('projects:export');
+  const canImport = hasPermission('projects:import');
+  const canCreate = hasPermission('projects:create');
   const location = useLocation();
   const draftKey = `ndi.project-list-draft:${userId}:/projects${location.search}`;
   const [savedDraft] = useState<Record<string, unknown> | null>(() => {
@@ -80,6 +85,7 @@ export function ProjectsPage({
       stages: selected('stages', 'stage'),
       projectCode: searchParams.get('projectCode') ?? '',
       industryCodes: selected('industryCodes', 'industryCode'),
+      coCreationBenchmark: searchParams.get('coCreationBenchmark') ?? '',
       signingSubjectCodes: selected('signingSubjectCodes', 'signingSubjectCode'),
       provinceIds,
       cityIds,
@@ -106,6 +112,13 @@ export function ProjectsPage({
   const [stages, setStages] = useState(draftLocations('stages', query.stages));
   const [industryCodes, setIndustryCodes] = useState(
     draftLocations('industryCodes', query.industryCodes),
+  );
+  const [coCreationBenchmark, setCoCreationBenchmark] = useState(
+    draftString('coCreationBenchmark', query.coCreationBenchmark),
+  );
+  const projectIndustries = useMemo(
+    () => resolveProjectIndustries(reference.industries),
+    [reference.industries],
   );
   const [signingSubjectCodes, setSigningSubjectCodes] = useState(
     draftLocations('signingSubjectCodes', query.signingSubjectCodes),
@@ -147,6 +160,7 @@ export function ProjectsPage({
     setProjectCode(query.projectCode);
     setStages(query.stages);
     setIndustryCodes(query.industryCodes);
+    setCoCreationBenchmark(query.coCreationBenchmark);
     setSigningSubjectCodes(query.signingSubjectCodes);
     setProvinceIds(query.provinceIds);
     setProductCodes(query.productCodes);
@@ -159,6 +173,7 @@ export function ProjectsPage({
     });
   }, [query]);
   const [reload, setReload] = useState(0);
+  const [kpisCollapsed, setKpisCollapsed] = useState(false);
   const [data, setData] = useState<Page<ProjectSummary> | null>(null);
   const [exportTask, setExportTask] = useState<ExportTask | null>(null);
   const [exportFields, setExportFields] = useState<string[] | null>(null);
@@ -300,6 +315,56 @@ export function ProjectsPage({
     reference.stages.find((item) => item.code === code)?.label ?? code;
   return (
     <LedgerListPage className="project-list-page">
+      <div className="page-heading project-list-heading">
+        <div className="inline-actions">
+          {canExport && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setError('');
+                setExportReady(false);
+                setExportOpen(true);
+              }}
+              disabled={exportBusy}
+            >
+              {exportBusy ? '提交中…' : '按当前条件导出 CSV'}
+            </button>
+          )}
+          {canImport && (
+            <Link className="secondary-button" to="/projects/import">
+              项目导入
+            </Link>
+          )}
+          {canCreate && (
+            <Link className="primary-button" to="/projects/new">
+              新建项目
+            </Link>
+          )}
+        </div>
+        <button
+          type="button"
+          className="secondary-button project-list-kpi-toggle"
+          aria-expanded={!kpisCollapsed}
+          aria-controls="project-kpi-overview"
+          onClick={() => setKpisCollapsed((collapsed) => !collapsed)}
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path
+              d="M3.5 6 8 10.5 12.5 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          {kpisCollapsed ? '展开指标与阶段分布' : '收起指标与阶段分布'}
+        </button>
+      </div>
+      {!kpisCollapsed && (
+        <ProjectNationalKpis id="project-kpi-overview" stages={reference.stages} />
+      )}
       <form
         className="filter-bar project-list-filters"
         aria-label="项目筛选"
@@ -319,6 +384,7 @@ export function ProjectsPage({
             stages,
             projectCode,
             industryCodes,
+            coCreationBenchmark,
             signingSubjectCodes,
             productCodes,
             provinceIds,
@@ -430,9 +496,21 @@ export function ProjectsPage({
         <MultiSelect
           label="所属行业"
           values={industryCodes}
-          options={reference.industries.map(({ code, label }) => ({ value: code, label }))}
+          options={projectIndustries.map(({ code, label }) => ({ value: code, label }))}
           onChange={setIndustryCodes}
         />
+        <label>
+          是否共创标杆
+          <Select
+            aria-label="是否共创标杆"
+            value={coCreationBenchmark}
+            onChange={(event) => setCoCreationBenchmark(event.target.value)}
+          >
+            <option value="">全部</option>
+            <option value="true">是</option>
+            <option value="false">否</option>
+          </Select>
+        </label>
         <label>
           项目负责人
           <input
@@ -458,6 +536,7 @@ export function ProjectsPage({
               setProjectCode('');
               setStages([]);
               setIndustryCodes([]);
+              setCoCreationBenchmark('');
               setSigningSubjectCodes([]);
               setProductCodes([]);
               setProvinceIds([]);
@@ -471,6 +550,7 @@ export function ProjectsPage({
                 stages: [],
                 projectCode: '',
                 industryCodes: [],
+                coCreationBenchmark: '',
                 signingSubjectCodes: [],
                 productCodes: [],
                 provinceIds: [],
@@ -514,20 +594,6 @@ export function ProjectsPage({
       )}
       <div className="project-list-tools">
         <div className="action-row">
-          {canExport && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => {
-                setError('');
-                setExportReady(false);
-                setExportOpen(true);
-              }}
-              disabled={exportBusy}
-            >
-              {exportBusy ? '提交中…' : '按当前条件导出 CSV'}
-            </button>
-          )}
           {exportTask && (
             <span role="status">
               导出任务：{exportTask.status}
@@ -648,17 +714,18 @@ export function ProjectsPage({
               {
                 id: 'industry',
                 label: '行业',
-                width: 165,
+                width: 120,
                 cell: (project) => (
                   <TruncatedText
-                    text={
-                      reference.industries.find((item) => item.code === project.industryCode)
-                        ?.label ??
-                      project.industryCode ??
-                      '未填写'
-                    }
+                    text={resolveIndustryLabel(project.industryCode, reference.industries)}
                   />
                 ),
+              },
+              {
+                id: 'co-creation-benchmark',
+                label: '是否共创标杆',
+                width: 110,
+                cell: (project) => (project.coCreationBenchmark ? '是' : '否'),
               },
             ]}
             actions={(project) => (
@@ -681,6 +748,7 @@ export function ProjectsPage({
                       stages,
                       projectCode,
                       industryCodes,
+                      coCreationBenchmark,
                       signingSubjectCodes,
                       productCodes,
                       provinceIds,

@@ -87,7 +87,7 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   await expect(page.getByRole('alert')).toContainText('读取权限已撤销');
   await expect(count).toHaveCount(0);
   await expect(activities).toHaveCount(0);
-  await page.getByRole('link', { name: '查看项目清单', exact: true }).click();
+  await page.getByRole('link', { name: '项目列表', exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
   const ended = overviewRequests;
@@ -122,7 +122,7 @@ test('概览刷新未结束时不叠加请求，离开后迟到响应不覆盖�
   await page.clock.fastForward(90_000);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   expect(calls).toBe(1);
-  await page.getByRole('link', { name: '查看项目清单', exact: true }).click();
+  await page.getByRole('link', { name: '项目列表', exact: true }).click();
   release();
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();

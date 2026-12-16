@@ -1,6 +1,6 @@
 import { MonthPicker } from '../../shared/ui/MonthPicker';
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { ReferenceData } from '../projects/types';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
@@ -21,10 +21,6 @@ import { DashboardActivities } from './DashboardActivities';
 import { DashboardShare } from './DashboardShare';
 import { StageDistributionOverview } from './StageDistributionOverview';
 import './dashboard.css';
-
-const AdvancedWorkbench = lazy(() =>
-  import('./AdvancedWorkbench').then((module) => ({ default: module.AdvancedWorkbench })),
-);
 
 export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const [searchParams] = useSearchParams();
@@ -53,7 +49,6 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
     useState<(typeof dashboardProducts)[number]['code']>('GEWU');
   const [regionMetric, setRegionMetric] = useState<'amount' | 'count'>('amount');
   const [trendMetric, setTrendMetric] = useState<'amount' | 'count'>('amount');
-  const [advanced, setAdvanced] = useState(false);
   const filter = useMemo<DashboardFilter>(
     () => ({ ...range, stage, includeTerminated }),
     [range, stage, includeTerminated],
@@ -129,14 +124,6 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   );
   return (
     <section className="project-dashboard">
-      <div className="page-heading dashboard-page-heading project-stage-heading">
-        <div>
-          <p>工业互联网三化项目经营驾驶舱 · {stage ? stageName(stage) : '全部阶段'}</p>
-        </div>
-        <Link className="secondary-button" to={`/projects${stage ? `?stage=${stage}` : ''}`}>
-          查看项目清单
-        </Link>
-      </div>
       <section className="dashboard-overview" aria-label="经营总览">
         <div className="dashboard-toolbar">
           <form
@@ -346,20 +333,6 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
         )}
       </section>
       <DashboardActivities filter={activityFilter} stageLabel={stageLabel} />
-      <div className="dashboard-advanced">
-        <button
-          className="secondary-button"
-          aria-expanded={advanced}
-          onClick={() => setAdvanced((value) => !value)}
-        >
-          {advanced ? '收起高级分析' : '展开高级分析：历史月报、省级地图与行业分析'}
-        </button>
-        {advanced && (
-          <Suspense fallback={<Loading />}>
-            <AdvancedWorkbench reference={reference} />
-          </Suspense>
-        )}
-      </div>
     </section>
   );
 }

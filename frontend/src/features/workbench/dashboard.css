@@ -2,9 +2,6 @@
   --dashboard-gap: 16px;
   font-variant-numeric: tabular-nums;
 }
-.dashboard-page-heading {
-  margin-bottom: 16px;
-}
 .project-dashboard .panel {
   margin: 0;
   padding: 16px;
@@ -545,13 +542,6 @@
   white-space: nowrap;
 }
 
-/* 日期与分类筛选按区域分组，避免标签和控件混在同一条文字行中。 */
-.dashboard-page-heading > div {
-  min-width: 0;
-}
-.dashboard-page-heading p {
-  margin-top: 8px;
-}
 .dashboard-toolbar {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -933,4 +923,44 @@
   margin: 4px 0 0;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+
+.dashboard-map-canvas {
+  position: relative;
+}
+.dashboard-map-province.is-static {
+  pointer-events: none;
+  cursor: default;
+}
+.dashboard-map-islands {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 72px;
+  height: 90px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  pointer-events: none;
+}
+.dashboard-map-islands svg {
+  min-width: 0 !important;
+  min-height: 0 !important;
+  width: 64px;
+  height: 68px;
+}
+.dashboard-map-islands path {
+  stroke: #8c7b81;
+  stroke-width: 1.4px;
+  fill: #e8e0e3;
+}
+.dashboard-map-islands span {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--muted);
 }

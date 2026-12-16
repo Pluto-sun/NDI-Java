@@ -48,6 +48,7 @@ export interface ProjectQuery {
   projectCode?: string;
   industryCode?: string;
   industryCodes?: string[];
+  coCreationBenchmark?: string;
   provinceId?: string;
   cityId?: string;
   productCodes?: string[];
@@ -183,6 +184,7 @@ export const projectsApi = {
       expectedVersion: number;
       customerName: string;
       industryCode: string;
+      coCreationBenchmark?: boolean;
       customerNeed: string;
       constructionContentRaw: string;
       productPromotionContent: string;

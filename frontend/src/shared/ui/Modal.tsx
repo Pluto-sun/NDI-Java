@@ -7,6 +7,7 @@ export function Modal({
   className,
   children,
   renderHeading,
+  renderActions,
   onClose,
   busy = false,
 }: {
@@ -14,6 +15,7 @@ export function Modal({
   className?: string;
   children: ReactNode;
   renderHeading?: (busy: boolean) => ReactNode;
+  renderActions?: (busy: boolean) => ReactNode;
   onClose: () => void;
   busy?: boolean;
 }) {
@@ -43,17 +45,20 @@ export function Modal({
         <div className="modal-heading-title">
           {renderHeading ? renderHeading(busy) : <strong>{title}</strong>}
         </div>
-        <button
-          type="button"
-          className="text-button"
-          aria-label={`关闭${title}`}
-          disabled={busy}
-          onClick={() => {
-            if (!pending()) onClose();
-          }}
-        >
-          关闭 ×
-        </button>
+        <div className="modal-heading-right">
+          {renderActions?.(busy)}
+          <button
+            type="button"
+            className="text-button modal-close-button"
+            aria-label={`关闭${title}`}
+            disabled={busy}
+            onClick={() => {
+              if (!pending()) onClose();
+            }}
+          >
+            关闭 ×
+          </button>
+        </div>
       </header>
       <div className="modal-content">{children}</div>
     </dialog>,

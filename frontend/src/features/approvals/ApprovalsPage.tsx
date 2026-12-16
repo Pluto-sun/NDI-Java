@@ -432,15 +432,9 @@ export function ApprovalDetailPage({
 
   return (
     <section>
-      <div className="page-heading">
-        <div>
-          <Link className="secondary-button" to="/approvals">
-            ← 返回审批待办
-          </Link>
-
-          <p>审批通过前不更改项目正式数据。</p>
-        </div>
-      </div>
+      <p className="subtle" style={{ margin: '0 0 12px' }}>
+        审批通过前不更改项目正式数据。
+      </p>
       {error && <Feedback tone="error">{error}</Feedback>}
       {message && <Feedback tone="success">{message}</Feedback>}
       {!item && !error && <Loading />}

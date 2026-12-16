@@ -3,10 +3,11 @@ import { RevenueSourceForm, SourceChange, type SourcePermissions } from './Reven
 import { integratedAreaName, revenueProjectStatuses } from './sourceOptions';
 import { revenueText } from './format';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { Select } from '../../shared/ui/Select';
 import { Modal } from '../../shared/ui/Modal';
+import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { ApprovalDecisionDialog } from '../../shared/approval/ApprovalDecisionDialog';
 import { dateTime } from '../../shared/ui/format';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
@@ -235,8 +236,6 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
   const canInitiate = hasPermission('approval.revenue_recognition:initiate');
   const canEdit = hasPermission('revenue:edit');
   const { id = '' } = useParams();
-  const [params] = useSearchParams();
-  const back = params.get('from');
   const [entry, setEntry] = useState<Entry | null>(null),
     [reference, setReference] = useState<Reference | null>(null),
     [requests, setRequests] = useState<Approval[]>([]),
@@ -297,23 +296,18 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
     decision?.request.requestType === 'SOURCE_CHANGE' ? '计收来源修改申请' : '计收认定申请';
   return (
     <section className="ledger-detail-page">
-      <div className="page-heading ledger-detail-actions">
-        <div className="inline-actions">
-          <Link className="secondary-button" to={back?.startsWith('/revenue?') ? back : '/revenue'}>
-            返回计收列表
-          </Link>
-          {canEdit && sourcePermissions?.canEdit && (
-            <button className="secondary-button" onClick={() => setSourceEditing(true)}>
-              修改来源信息
-            </button>
-          )}
-          {canInitiate && entry?.canRecognize && (
-            <button className="primary-button" onClick={() => setEditing(true)}>
-              {entry.recognition ? '修改认定' : '首次认定'}
-            </button>
-          )}
-        </div>
-      </div>
+      <LedgerDetailActions>
+        {canEdit && sourcePermissions?.canEdit && (
+          <button className="secondary-button" onClick={() => setSourceEditing(true)}>
+            修改来源信息
+          </button>
+        )}
+        {canInitiate && entry?.canRecognize && (
+          <button className="primary-button" onClick={() => setEditing(true)}>
+            {entry.recognition ? '修改认定' : '首次认定'}
+          </button>
+        )}
+      </LedgerDetailActions>
       <div className="ledger-detail-body">
         {error && !decision && <Feedback tone="error">{error}</Feedback>}
         {notice && <Feedback tone="success">{notice}</Feedback>}

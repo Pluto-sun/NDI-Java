@@ -4,6 +4,7 @@ import { projectsApi } from './api';
 import type { ProjectDetail, ReferenceData } from './types';
 import { Feedback } from '../../shared/ui/Feedback';
 import { Modal } from '../../shared/ui/Modal';
+import { DEFAULT_PROJECT_INDUSTRY_CODE, resolveProjectIndustries } from './projectIndustryOptions';
 
 export function ProjectProfileForm({
   project,
@@ -14,9 +15,16 @@ export function ProjectProfileForm({
   reference: ReferenceData;
   onSaved: (project: ProjectDetail) => void;
 }) {
+  const projectIndustries = resolveProjectIndustries(reference.industries);
+  const initialIndustry = projectIndustries.some((item) => item.code === project.industryCode)
+    ? project.industryCode
+    : DEFAULT_PROJECT_INDUSTRY_CODE;
   const [open, setOpen] = useState(false);
   const [customerName, setCustomerName] = useState(project.customerName);
-  const [industryCode, setIndustryCode] = useState(project.industryCode ?? '');
+  const [industryCode, setIndustryCode] = useState(initialIndustry);
+  const [coCreationBenchmark, setCoCreationBenchmark] = useState(
+    Boolean(project.coCreationBenchmark),
+  );
   const [customerNeed, setCustomerNeed] = useState(project.customerNeed);
   const [remark, setRemark] = useState(project.remark ?? '');
   const [plannedBidMonth, setPlannedBidMonth] = useState(
@@ -29,7 +37,12 @@ export function ProjectProfileForm({
   const [error, setError] = useState('');
   useEffect(() => {
     setCustomerName(project.customerName);
-    setIndustryCode(project.industryCode ?? '');
+    setIndustryCode(
+      projectIndustries.some((item) => item.code === project.industryCode)
+        ? project.industryCode
+        : DEFAULT_PROJECT_INDUSTRY_CODE,
+    );
+    setCoCreationBenchmark(Boolean(project.coCreationBenchmark));
     setCustomerNeed(project.customerNeed);
     setRemark(project.remark ?? '');
     setPlannedBidMonth(project.plannedBidMonth?.slice(0, 7) ?? '');
@@ -44,6 +57,8 @@ export function ProjectProfileForm({
         expectedVersion: project.versionNo,
         customerName: customerName.trim(),
         industryCode,
+        // TODO(API): PUT /api/v1/projects/{id}/profile 接收 coCreationBenchmark（普通编辑直接生效，不触发重大变更审批）
+        coCreationBenchmark,
         customerNeed: customerNeed.trim(),
         constructionContentRaw:
           project.constructionContentRaw === project.customerNeed
@@ -86,15 +101,26 @@ export function ProjectProfileForm({
             <label>
               所属行业
               <Select
+                required
                 value={industryCode}
                 onChange={(event) => setIndustryCode(event.target.value)}
               >
-                <option value="">未填写</option>
-                {reference.industries.map((item) => (
+                {projectIndustries.map((item) => (
                   <option key={item.code} value={item.code}>
                     {item.label}
                   </option>
                 ))}
+              </Select>
+            </label>
+            <label>
+              是否共创标杆
+              <Select
+                required
+                value={coCreationBenchmark ? 'true' : 'false'}
+                onChange={(event) => setCoCreationBenchmark(event.target.value === 'true')}
+              >
+                <option value="false">否</option>
+                <option value="true">是</option>
               </Select>
             </label>
             <label>

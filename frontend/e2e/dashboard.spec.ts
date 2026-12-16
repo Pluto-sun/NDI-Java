@@ -171,7 +171,7 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
     window.scrollTo(0, 0);
   });
   await page.screenshot({ path: testInfo.outputPath('dashboard-solution.png'), fullPage: true });
-  await page.getByRole('link', { name: '查看项目清单', exact: true }).click();
+  await page.goto('/projects?stage=SOLUTION_EXCHANGE');
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
   const stages = page.getByRole('button', { name: '当前阶段', exact: true });
   await expect(stages).toHaveText('方案交流');

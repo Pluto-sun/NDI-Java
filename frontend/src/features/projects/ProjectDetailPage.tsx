@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { projectsApi } from './api';
 import type {
   ProjectDetail,
@@ -11,10 +11,12 @@ import type {
   ReferenceData,
 } from './types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { amount, businessDate, dateTime } from '../../shared/ui/format';
 import { ProjectDocuments } from './ProjectDocuments';
 import { ProjectRequests } from './ProjectRequests';
 import { ProjectProfileForm } from './ProjectProfileForm';
+import { resolveIndustryLabel } from './projectIndustryOptions';
 import { ProjectPeoplePanel } from './ProjectPeoplePanel';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
 import { usePermissions } from '../../shared/auth/PermissionContext';
@@ -30,14 +32,6 @@ export function ProjectDetailPage({
   me: ProjectUser;
 }) {
   const { id } = useParams();
-  const location = useLocation();
-  const candidateReturnTo = (location.state as { projectListReturnTo?: unknown } | null)
-    ?.projectListReturnTo;
-  const listSearch = new URLSearchParams(location.search).get('from');
-  const returnTo =
-    typeof candidateReturnTo === 'string' && /^\/projects(?:\?|$)/.test(candidateReturnTo)
-      ? candidateReturnTo
-      : '/projects' + (listSearch?.startsWith('?') ? listSearch : '');
   const [pageActions, setPageActions] = useState<HTMLDivElement | null>(null);
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [progress, setProgress] = useState<ProjectProgress[]>([]);
@@ -118,16 +112,13 @@ export function ProjectDetailPage({
   const titleBar = document.getElementById('project-detail-title');
   return (
     <section className="ledger-detail-page project-detail-page">
-      <div className="page-heading ledger-detail-actions">
-        <div>
-          <Link className="secondary-button" to={returnTo}>
-            ← 返回项目列表
-          </Link>
-          <p>{detail?.projectCode ?? '主档、进展和里程碑'}</p>
-        </div>
+      <LedgerDetailActions>
         <div ref={setPageActions} className="project-detail-page-actions inline-actions" />
-      </div>
+      </LedgerDetailActions>
       <div className="ledger-detail-body">
+        <p className="subtle" style={{ margin: '0 0 10px' }}>
+          {detail?.projectCode ?? '主档、进展和里程碑'}
+        </p>
         {detail &&
           titleBar &&
           createPortal(
@@ -168,12 +159,11 @@ export function ProjectDetailPage({
                   </div>
                   <div>
                     <dt>所属行业</dt>
-                    <dd>
-                      {reference.industries.find((item) => item.code === detail.industryCode)
-                        ?.label ??
-                        detail.industryCode ??
-                        '未填写'}
-                    </dd>
+                    <dd>{resolveIndustryLabel(detail.industryCode, reference.industries)}</dd>
+                  </div>
+                  <div>
+                    <dt>是否共创标杆</dt>
+                    <dd>{detail.coCreationBenchmark ? '是' : '否'}</dd>
                   </div>
                   <div>
                     <dt>{assignedProvince?.municipality ? '归属区县' : '归属地市'}</dt>

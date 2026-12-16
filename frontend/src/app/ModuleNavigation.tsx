@@ -60,11 +60,9 @@ export function ModuleNavigation({
     showCockpitWangwu;
 
   const showProjectsList = hasPermission('projects:view');
-  const showProjectsEntry =
-    showProjectsList &&
-    ((canCreate && hasPermission('projects:create')) ||
-      (canImport && hasPermission('projects:import')));
-  const showProjectsGroup = showProjectsList || showProjectsEntry;
+  const showProjectsGroup = showProjectsList;
+  void canCreate;
+  void canImport;
 
   const showRevenueList = hasPermission('revenue:view');
   const showRevenueGroup = showRevenueList || admin;
@@ -105,7 +103,7 @@ export function ModuleNavigation({
             <CockpitLink
               path={schedulingCockpitPath}
               windowName="ndi-scheduling-cockpit"
-              label="排产驾驶舱"
+              label="工业三化排产驾驶舱"
             />
           )}
           {showCockpitGewu && (
@@ -131,7 +129,6 @@ export function ModuleNavigation({
               项目列表
             </NavLink>
           )}
-          {showProjectsEntry && <NavLink to="/projects/new">项目创建</NavLink>}
         </MenuGroup>
       )}
       {showRevenueGroup && (
