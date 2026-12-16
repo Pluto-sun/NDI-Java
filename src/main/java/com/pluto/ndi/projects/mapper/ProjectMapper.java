@@ -34,7 +34,7 @@ public class ProjectMapper {
                 categories,
                 project.createdAt(), project.opportunityDate(), project.importanceCode(),
                 project.provinceId(), project.cityId(), project.provinceLeaderUserId(), provinceLeaderName,
-                project.signingSubjectCode(), project.attributionMonth(), people, project.versionNo()
+                project.signingSubjectCode(), project.attributionMonth(), people, project.versionNo(), project.coCreationBenchmark()
         );
     }
 
@@ -63,7 +63,7 @@ public class ProjectMapper {
                 project.createdAt(), project.updatedAt(), project.opportunityDate(), project.importanceCode(),
                 project.attributionMonth(), provinceLeaderName, project.supportIndustryExpert(), people, collaboration,
                 collaboration == null ? null : organizations.findProvinceNames(List.of(collaboration)).get(collaboration),
-                canCollaborate, canEditProfile
+                canCollaborate, canEditProfile, project.coCreationBenchmark()
         );
     }
 }

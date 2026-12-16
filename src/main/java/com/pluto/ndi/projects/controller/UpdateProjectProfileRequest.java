@@ -23,13 +23,14 @@ public record UpdateProjectProfileRequest(
         List<String> applicationScenarioCodes,
         String constructionContentRaw,
         String productPromotionContent,
-        String remark
+        String remark,
+        Boolean coCreationBenchmark
 ) {
     public UpdateProjectProfileCommand toCommand() {
         var narrative = constructionContentRaw == null && productPromotionContent == null && remark == null
                 ? null : new ProjectNarrative(constructionContentRaw, productPromotionContent, remark);
         return new UpdateProjectProfileCommand(expectedVersion, customerName, industryCode, customerNeed,
                 provinceLeaderUserId, cityAccountManagerName, productSupportExpertNames,
-                plannedBidMonth, applicationScenarioCodes, narrative);
+                plannedBidMonth, applicationScenarioCodes, narrative, coCreationBenchmark);
     }
 }

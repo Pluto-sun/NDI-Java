@@ -57,7 +57,6 @@ export function ProjectProfileForm({
         expectedVersion: project.versionNo,
         customerName: customerName.trim(),
         industryCode,
-        // TODO(API): PUT /api/v1/projects/{id}/profile 接收 coCreationBenchmark（普通编辑直接生效，不触发重大变更审批）
         coCreationBenchmark,
         customerNeed: customerNeed.trim(),
         constructionContentRaw:

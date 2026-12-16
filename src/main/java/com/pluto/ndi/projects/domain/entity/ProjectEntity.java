@@ -49,6 +49,19 @@ public class ProjectEntity {
     @Column(name = "industry_code")
     private String industryCode;
 
+    @Column(name = "co_creation_benchmark", nullable = false)
+    private boolean coCreationBenchmark;
+
+    public boolean coCreationBenchmark() { return coCreationBenchmark; }
+
+    public boolean updateBenchmark(boolean value, UUID actor, Instant now) {
+        if (coCreationBenchmark == value) return false;
+        coCreationBenchmark = value;
+        this.updatedBy = actor;
+        this.updatedAt = now;
+        return true;
+    }
+
     @Column(name = "customer_need", nullable = false)
     private String customerNeed;
 

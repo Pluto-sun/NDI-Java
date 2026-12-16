@@ -48,7 +48,66 @@ paths:
       responses:
         '200':
           description: 删除成功。
+  /api/v1/projects:
+    get:
+      operationId: listProjectsWithBenchmark
+      parameters:
+        - name: coCreationBenchmark
+          in: query
+          schema: { type: boolean }
+        - name: industryCode
+          in: query
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/ProjectIndustry' }
+      responses:
+        '200':
+          description: 既有项目分页响应，每行增加 coCreationBenchmark 布尔字段；仍按 projects:view 的组织范围过滤。
+    post:
+      operationId: createProjectWithBenchmark
+      description: projects:create；其他必填字段保持既有创建契约。
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectIncrement' }
+      responses:
+        '200': { description: 项目摘要增加 coCreationBenchmark。 }
+  /api/v1/projects/{projectId}:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProjectWithBenchmark
+      responses:
+        '200': { description: 既有详情增加 coCreationBenchmark；projects:view 与组织范围不变。 }
+  /api/v1/projects/{projectId}/profile:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateProjectBenchmark
+      description: projects:edit；共创标杆普通编辑直接生效，保留 expectedVersion 乐观锁及审计，不触发重大变更审批。
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectIncrement' }
+      responses:
+        '200': { description: 更新后详情。 }
+  /api/v1/projects/reference-data:
+    get:
+      operationId: getProjectStandardIndustries
+      responses:
+        '200': { description: industries 仅返回 P01 至 P09；顺序为能源、化工、电子、轻工、矿山、汽车、装备、钢铁、其他。 }
 components:
+  schemas:
+    ProjectIndustry:
+      type: string
+      enum: [P01, P02, P03, P04, P05, P06, P07, P08, P09]
+      default: P09
+    ProjectIncrement:
+      type: object
+      description: 仅列增量字段，其他字段沿用现有接口。导入缺列、未映射或空白分别默认否与其他，导出含是否共创标杆。
+      properties:
+        coCreationBenchmark: { type: boolean, default: false }
+        industryCode: { $ref: "#/components/schemas/ProjectIndustry" }
   parameters:
     ArchiveId:
       name: id

@@ -17,6 +17,7 @@
 - `frontend/e2e/dashboard.spec.ts`、`workbench-refresh.spec.ts`：同步对齐下线高级分析后的前端用例。
 
 ## 3. 界面倒逼的后端数据与接口诉求
+- **2026-12-16 负责人口径裁决**：沿用现有省分映射，无省分归属金额仅计入全国总额，31 省合计可小于全国总额；排产驾驶舱保留账号组织 Scope，仅 `national-summary` 与计收 `nationalProvinces` 豁免组织 Scope。
 - **新增/变更查询入参**：
   - `GET /api/v1/projects`：新增 `coCreationBenchmark`（`true`/`false`）筛选参数；`industryCode` 仅匹配新 9 项标准行业。
   - `GET /api/v1/production/cockpit/overview`：支持单参数 `year=YYYY`（等价 `YYYY-01`~`YYYY-12`）。

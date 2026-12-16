@@ -21,5 +21,7 @@
 - **审批自审边界**：项目阶段推进、重大变更以及计收认定、计收来源变更均已放开本人自审（可选本人为审批人、待办可见且可审批），但严格保留既有发起资格、审批权限键与组织/来源 Scope 校验；智能体评审（`approval.agent_review`）仍禁止提交人自审。
 - **计收认定与唯一性**：计收支持免审批直接认定（独立权限键 `revenue:direct_recognize`，默认仅 `SYSTEM_ADMIN`/`GROUP_REVIEWER`）；网内计收在 `business_unique_active_key` 中豁免六字段唯一约束。
 - **格物设备软删与附件联动**：`capability_gewu_device` 采用 `deleted_at` 逻辑删除并校验乐观锁 `version_no`，删除前联动清理 `GEWU_DEVICE_PHOTO`/`GEWU_DEVICE_MATERIAL` 附件；需具备 `capability.gewu_devices:delete` 且覆盖父部署组织范围。
+- **格物压缩包归档**：入口位于设备明细页，归档读写分别校验 `capability.gewu_devices:view/edit`；原所有者、集团读取和管理员删除规则保持，文件仍待解密。
+- **项目行业与共创标杆**：行业有效字典为 P01～P09 九项（默认 P09 其他），历史月度快照不回刷；共创标杆默认否，普通编辑带版本校验与审计，导入支持空白默认值，列表/导出共用筛选。
 - **项目管理与不活跃督办**：项目与排产均支持仅省分（无地市）归属；项目导出任务持久化多省及附加地市范围；不活跃督办按 `identity_reminder_configuration` 路由接收人并支持逐级转发。
 - **认证与对象存储边界**：生产强制 `NDI_AUTH_MODE=SESSION`（非 `local` 环境启用 `LOCAL_ACTOR` 启动失败），改密/停用/改登录名即时使会话失效；附件经 MinIO 预签名直传 + SHA-256 校验，格物驾驶舱入口需校验 `cockpit.gewu:view`。

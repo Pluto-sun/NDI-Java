@@ -17,7 +17,20 @@ public record ProjectImportCandidate(
         String plannedBidMonth, List<String> applicationScenarioCodes,
         ProjectNarrative narrative, String contractNo, BigDecimal signedAmount,
         com.pluto.ndi.projects.domain.ProjectImportAttributes importAttributes,
+        List<String> responsiblePersonNames, String legacyProvinceLeaderName, UUID collaborationProvinceId,
+        boolean coCreationBenchmark) {
+    public ProjectImportCandidate(UUID provinceId, UUID cityId, String projectName, String customerName,
+        String industryCode, String customerNeed, BigDecimal totalAmount,
+        UUID provinceLeaderUserId, String cityAccountManagerName,
+        String signingSubjectCode, String stageCode, List<CategoryAmount> categories, List<Progress> progress,
+        Instant occurredAt, List<String> productSupportExpertNames,
+        String plannedBidMonth, List<String> applicationScenarioCodes,
+        ProjectNarrative narrative, String contractNo, BigDecimal signedAmount,
+        com.pluto.ndi.projects.domain.ProjectImportAttributes importAttributes,
         List<String> responsiblePersonNames, String legacyProvinceLeaderName, UUID collaborationProvinceId) {
+        this(provinceId, cityId, projectName, customerName, industryCode, customerNeed, totalAmount, provinceLeaderUserId, cityAccountManagerName, signingSubjectCode, stageCode, categories, progress, occurredAt, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, narrative, contractNo, signedAmount, importAttributes, responsiblePersonNames, legacyProvinceLeaderName, collaborationProvinceId, false);
+    }
+
     public record CategoryAmount(String code, BigDecimal amount) { }
     public record Progress(Instant occurredAt, String content, String nextAction) { }
 }

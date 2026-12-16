@@ -43,6 +43,7 @@ public class ProjectImportWorkbookWriter {
             }
             dropdowns.dependent("省分", "地市", regions);
             dropdowns.list("协作省份", List.copyOf(regions.keySet()));
+            dropdowns.list("是否共创标杆", List.of("是", "否"));
             dropdowns.list("客户所属行业", reference.industries().stream()
                     .map(ProjectReferenceData.CodeLabel::label).toList());
             dropdowns.list("项目阶段", reference.stages().stream()

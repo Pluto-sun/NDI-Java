@@ -8,6 +8,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ProjectQueryTest {
     @Test
+    void benchmarkFilterSurvivesSortingAndExportPersistence() throws Exception {
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var query = new ProjectQuery(null, null, null, null, null, null, true,
+                null, null, null, null, null).benchmark(false).sorted("projectName", "asc");
+        assertThat(query.coCreationBenchmark()).isFalse();
+        assertThat(mapper.readValue(mapper.writeValueAsString(query), ProjectQuery.class))
+                .isEqualTo(query);
+    }
+    @Test
     void normalizesNewFiltersWithoutTreatingLiteralWildcardsAsBlank() {
         var query = new ProjectQuery(null, null, null, null, null, null, true,
                 " ds_sign ", " 负责人 ", " %_ ", " 专家 ", " 编号 ");

@@ -9,6 +9,7 @@ const provinceName = (name: string) =>
 export function ImportProjectsPage({ reference }: { reference: ReferenceData }) {
   const provinces = reference.provinces.map(({ name }) => name);
   const options: Record<string, string[]> = {
+    是否共创标杆: ['是', '否'],
     省分: provinces,
     协作省份: provinces,
     客户所属行业: reference.industries.map(({ label }) => label),

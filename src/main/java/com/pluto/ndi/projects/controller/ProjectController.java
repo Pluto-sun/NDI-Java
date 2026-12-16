@@ -100,6 +100,7 @@ public class ProjectController {
             @RequestParam(required = false) @Size(max = 100) String responsiblePersonName,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate opportunityDateStart,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate opportunityDateEnd,
+            @RequestParam(required = false) Boolean coCreationBenchmark,
             @RequestParam(defaultValue = "true") boolean includeTerminated
     ) {
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
@@ -108,7 +109,7 @@ public class ProjectController {
         var query = new ProjectQuery(projectCode, projectName, null, null,
                 provinceId, cityId, includeTerminated, null, provinceLeaderName,
                 cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd,
-                responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCode, signingSubjectCode).sorted(sortField, sortDirection);
+                responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCode, signingSubjectCode).sorted(sortField, sortDirection).benchmark(coCreationBenchmark);
         return responseFactory.success(PageResponse.from(projectService.findProjects(actorId(authentication), query, pageable)));
     }
 

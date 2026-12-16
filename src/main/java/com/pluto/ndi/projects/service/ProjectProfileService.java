@@ -70,7 +70,7 @@ public class ProjectProfileService {
             throw new BusinessException(ProjectErrorCode.VERSION_CONFLICT);
         }
         var customerName = optionalText(command.customerName(), 200);
-        var industryCode = optionalText(command.industryCode(), 3).toUpperCase(Locale.ROOT);
+        var industryCode = command.industryCode() == null || command.industryCode().isBlank() ? "P09" : optionalText(command.industryCode(), 3).toUpperCase(Locale.ROOT);
         var customerNeed = requiredText(command.customerNeed(), 10_000);
         var managerName = command.cityAccountManagerName()==null ? project.cityAccountManagerName() : requiredText(command.cityAccountManagerName(), 100);
         if (!industryCode.isEmpty() && !industryRepository.existsByIndustryCodeAndEnabledTrue(industryCode)) {
@@ -112,9 +112,11 @@ public class ProjectProfileService {
         var before = snapshot(project);
         monthlySnapshots.ensureBaseline(project);
         var occurredAt = Instant.now(clock);
+        boolean benchmarkChanged = command.coCreationBenchmark() != null
+                && project.updateBenchmark(command.coCreationBenchmark(), actorId, occurredAt);
         if (project.updateProfile(customerName, industryCode.isEmpty() ? null : industryCode, customerNeed,
                 command.provinceLeaderUserId()==null ? project.provinceLeaderUserId() : command.provinceLeaderUserId(), managerName, expertNames, bidMonth, scenarios, narrative,
-                actorId, occurredAt)) {
+                actorId, occurredAt) || benchmarkChanged) {
             projectRepository.saveAndFlush(project);
             if (command.provinceLeaderUserId()!=null || command.cityAccountManagerName()!=null || command.productSupportExpertNames()!=null)
                 people.synchronizeLegacy(project);
@@ -143,6 +145,7 @@ public class ProjectProfileService {
         var snapshot = new LinkedHashMap<String, Object>();
         snapshot.put("customerName", project.customerName());
         snapshot.put("industryCode", project.industryCode());
+        snapshot.put("coCreationBenchmark", project.coCreationBenchmark());
         snapshot.put("customerNeed", project.customerNeed());
         snapshot.put("provinceLeaderUserId", project.provinceLeaderUserId());
         snapshot.put("cityAccountManagerName", project.cityAccountManagerName());

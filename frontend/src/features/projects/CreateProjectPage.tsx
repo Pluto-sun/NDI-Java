@@ -288,7 +288,6 @@ export function CreateProjectPage({
         projectName,
         customerName,
         industryCode,
-        // TODO(API): POST /api/v1/projects 接收 coCreationBenchmark 布尔字段（默认 false）
         coCreationBenchmark,
         customerNeed,
         constructionContentRaw: '',

@@ -191,6 +191,7 @@ public class ProjectService {
                 normalized.importanceCode()
         );
         project.initializeCollaborationProvince(normalized.collaborationProvinceId());
+        project.updateBenchmark(normalized.coCreationBenchmark(), actorId, occurredAt);
         project.replaceProductSupportExperts(normalized.productSupportExpertNames());
         project.replacePlanningAttributes(ProjectPlanningFields.parseBidMonth(normalized.plannedBidMonth()),
                 normalized.applicationScenarioCodes());
@@ -406,6 +407,7 @@ public class ProjectService {
             if (!query.stages().isEmpty()) {
                 conditions.add(root.get("currentStageCode").in(query.stages().stream().map(Enum::name).toList()));
             }
+            if (query.coCreationBenchmark() != null) conditions.add(builder.equal(root.get("coCreationBenchmark"), query.coCreationBenchmark()));
             if (!query.industryCodes().isEmpty()) {
                 conditions.add(root.get("industryCode").in(query.industryCodes()));
             }
@@ -492,7 +494,7 @@ public class ProjectService {
                 command.cityId(),
                 trim(command.projectName()),
                 Objects.toString(command.customerName(), "").strip(),
-                Objects.toString(command.industryCode(), "").strip().toUpperCase(Locale.ROOT),
+                command.industryCode() == null || command.industryCode().isBlank() ? "P09" : command.industryCode().strip().toUpperCase(Locale.ROOT),
                 customerNeed,
                 command.totalAmount(),
                 command.responsiblePersonNames()!=null ? null : command.provinceLeaderUserId(),
@@ -507,7 +509,7 @@ public class ProjectService {
                         ? "PROVINCE_SIGN" : command.signingSubjectCode().trim(),
                 command.responsiblePersonNames()!=null ? List.of() : expertNames, bidMonth, scenarios, narrative, importance, initialOwner,
                 command.responsiblePersonNames()==null ? null : ProjectResponsiblePersonStore.normalizeNames(command.responsiblePersonNames()),
-                command.collaborationProvinceId()
+                command.collaborationProvinceId(), command.coCreationBenchmark()
         );
     }
 
