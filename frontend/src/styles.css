@@ -2478,7 +2478,8 @@ select:disabled {
 .admin-workspace > .admin-table-panel,
 .admin-workspace > .revenue-organization-panel,
 .admin-workspace > .list-column-admin,
-.admin-workspace > .reminder-config-page {
+.admin-workspace > .reminder-config-page,
+.admin-workspace > .role-permissions-page {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;

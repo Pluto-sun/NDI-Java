@@ -189,7 +189,7 @@ public class ProjectMapService {
     private ProjectDataScope scope(UUID actorId) {
         var actor = identities.findProjectActor(actorId).filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        return identities.findReadableProjectScope(actor)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+        return identities.findPermissionScope(actor.id(), "cockpit.projects:view")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
     }
 }

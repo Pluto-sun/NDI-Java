@@ -21,8 +21,14 @@ import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { productionApi, productionImportApi, categories, type Plan, type Reference } from './api';
 import { PlanForm } from './PlanForm';
 import { expandScientificAmount, plainAmount } from './amounts';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 
 export function ProductionListPage({ admin, accountId }: { admin: boolean; accountId: string }) {
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('production:export');
+  const canImport = hasPermission('production:import');
+  const canCreate = hasPermission('production:create');
+  const canEdit = hasPermission('production:edit');
   const [params, setParams] = useSearchParams();
   const [reference, setReference] = useState<Reference | null>(null),
     [result, setResult] = useState<Page<Plan> | null>(null);
@@ -97,20 +103,22 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
           <p>按月份维护产品排产，金额单位：万元。</p>
         </div>
         <div className="action-row">
-          <CsvExportButton root="/api/v1/production/plans" query={query} filename="排产计划" />
-          {reference?.writable && (
-            <>
-              <Link
-                className="secondary-button"
-                to="/scheduling/import"
-                state={{ listSearch: query }}
-              >
-                排产导入
-              </Link>
-              <Link className="primary-button" to="/scheduling/new" state={{ listSearch: query }}>
-                新增排产
-              </Link>
-            </>
+          {canExport && (
+            <CsvExportButton root="/api/v1/production/plans" query={query} filename="排产计划" />
+          )}
+          {canImport && (
+            <Link
+              className="secondary-button"
+              to="/scheduling/import"
+              state={{ listSearch: query }}
+            >
+              排产导入
+            </Link>
+          )}
+          {canCreate && (
+            <Link className="primary-button" to="/scheduling/new" state={{ listSearch: query }}>
+              新增排产
+            </Link>
           )}
         </div>
       </div>
@@ -284,15 +292,15 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
                     pathname: `/scheduling/${plan.id}`,
                     search: new URLSearchParams({
                       ...(query ? { from: query } : {}),
-                      ...(plan.writable ? { mode: 'edit' } : {}),
+                      ...(canEdit && plan.writable ? { mode: 'edit' } : {}),
                     }).toString(),
                   }}
                   state={listScroll.state}
                   onClick={listScroll.remember}
                 >
-                  {plan.writable ? '编辑' : '详情'}
+                  {canEdit && plan.writable ? '编辑' : '详情'}
                 </Link>
-                {plan.writable && (
+                {admin && (
                   <button
                     type="button"
                     className="secondary-button compact-button danger"
@@ -349,6 +357,8 @@ function useProductionListReturn() {
 }
 
 export function ProductionDetailPage() {
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('production:edit');
   const { id = '' } = useParams();
   const backTo = useProductionListReturn();
   const [params, setParams] = useSearchParams();
@@ -377,7 +387,7 @@ export function ProductionDetailPage() {
   const loadReference = useCallback(() => productionApi.reference(), []);
   const result = useLiveQuery(load, '排产详情加载失败');
   const plan = result.data;
-  const editing = editMode && plan?.writable ? (editSnapshot ?? plan) : null;
+  const editing = canEdit && editMode && plan?.writable ? (editSnapshot ?? plan) : null;
   const reference = useLiveQuery(loadReference, '排产组织目录加载失败', !!editing);
   useEffect(() => {
     if (!editMode) {
@@ -403,7 +413,7 @@ export function ProductionDetailPage() {
         <Link className="secondary-button" to={backTo}>
           返回列表
         </Link>
-        {plan?.writable && !editing && (
+        {canEdit && plan?.writable && !editing && (
           <button
             className="secondary-button"
             onClick={() => {
@@ -575,7 +585,7 @@ export function ImportProductionPage() {
       active = false;
     };
   }, []);
-  if (!reference || !reference.writable) {
+  if (!reference) {
     return (
       <>
         <Link className="secondary-button" to={backTo}>

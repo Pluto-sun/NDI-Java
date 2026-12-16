@@ -30,15 +30,39 @@ public class AgentReviewAccess {
   }
 
   public boolean hasAccess(UUID actor) {
-    return roles(actor).stream()
-        .anyMatch(
-            r ->
-                PROVINCE.contains(r)
-                    || Set.of("SYSTEM_ADMIN", "DS_INTELLIGENCE", "INTERFACE_REVIEWER").contains(r));
+    return has(actor, "view");
+  }
+
+  public boolean has(UUID actor, String action) {
+    return identities.hasPermission(actor, key(action));
   }
 
   public void require(UUID actor) {
-    if (!hasAccess(actor)) throw forbidden();
+    require(actor, "view");
+  }
+
+  public void require(UUID actor, String action) {
+    if (!has(actor, action)) throw RolePermissionService.forbidden();
+  }
+
+  private String key(String action) {
+    return "capability.agent_reviews:" + action;
+  }
+
+  public boolean coversProvince(UUID actor, UUID province, String action) {
+    return identities.findPermissionScope(actor, key(action))
+        .filter(scope -> scope.level() == ProjectDataScope.Level.NATIONAL
+            || province != null && (scope.provinceIds().contains(province)
+                || province.equals(scope.additionalCityProvince())
+                || scope.level() == ProjectDataScope.Level.CITY
+                    && identities.findProjectUser(actor).map(ProjectUser::provinceId).filter(province::equals).isPresent()))
+        .isPresent();
+  }
+
+  public boolean coversRecord(UUID actor, Entry entry, String action) {
+    if (entry.provinceId() == null)
+      return has(actor, action) && (actor.equals(entry.createdBy()) || coversProvince(actor, null, action));
+    return coversProvince(actor, entry.provinceId(), action);
   }
 
   public boolean responsible(UUID actor, UUID province) {
@@ -53,37 +77,44 @@ public class AgentReviewAccess {
   }
 
   public void application(UUID actor, UUID province) {
-    if (!role(actor, "INTERFACE_REVIEWER") || province != null && !responsible(actor, province))
-      throw forbidden();
+    requireApplication(actor, province, "create");
+  }
+
+  public void requireApplication(UUID actor, UUID province, String action) {
+    require(actor, action);
+    if (province != null && !coversProvince(actor, province, action))
+      throw RolePermissionService.forbidden();
   }
 
   public void importAccess(UUID actor) {
-    if (!role(actor, "SYSTEM_ADMIN") && !role(actor, "INTERFACE_REVIEWER")) throw forbidden();
+    require(actor, "import");
   }
 
   public void read(UUID actor, Entry entry) {
     require(actor);
-    if (role(actor, "SYSTEM_ADMIN") || role(actor, "DS_INTELLIGENCE")) return;
-    if (role(actor, "INTERFACE_REVIEWER")
+    var roles = identities.grantingRoleCodes(actor, key("view"));
+    if (national(roles)) return;
+    if (entry.status().equals("PENDING_REVIEW") && canApprove(actor, entry)) return;
+    if (roles.contains("INTERFACE_REVIEWER")
         && (responsible(actor, entry.provinceId())
             || entry.provinceId() == null && entry.createdBy().equals(actor))) return;
     var a = identities.findProjectActor(actor).orElseThrow();
-    if (entry.status().equals("REVIEWED")
-        && Objects.equals(a.provinceId(), entry.provinceId())
-        && roles(actor).stream().anyMatch(PROVINCE::contains)) return;
-    throw forbidden();
+    if (entry.status().equals("REVIEWED") && Objects.equals(a.provinceId(), entry.provinceId())
+        && roles.stream().anyMatch(AgentReviewAccess::local)) return;
+    throw RolePermissionService.forbidden();
   }
 
   /** SQL 在分页和聚合前统一限定读取范围，角色授权按并集计算。 */
   public String predicate(UUID actor, List<Object> args) {
-    return "(deleted_at IS NULL AND (" + visiblePredicate(actor, args) + "))";
+    return predicate(actor, args, "view");
   }
 
-  private String visiblePredicate(UUID actor, List<Object> args) {
-    require(actor);
-    if (role(actor, "SYSTEM_ADMIN") || role(actor, "DS_INTELLIGENCE")) return "1=1";
+  public String predicate(UUID actor, List<Object> args, String action) {
+    require(actor, action);
+    var roles = identities.grantingRoleCodes(actor, key(action));
+    if (national(roles)) return "deleted_at IS NULL";
     var parts = new ArrayList<String>();
-    if (role(actor, "INTERFACE_REVIEWER")) {
+    if (roles.contains("INTERFACE_REVIEWER")) {
       parts.add(
           "(province_id IN (SELECT province_id FROM identity_reviewer_province WHERE"
               + " reviewer_id=UUID_TO_BIN(?)) OR (province_id IS NULL AND"
@@ -91,17 +122,69 @@ public class AgentReviewAccess {
       args.add(actor.toString());
       args.add(actor.toString());
     }
-    if (roles(actor).stream().anyMatch(PROVINCE::contains)) {
+    if (roles.stream().anyMatch(AgentReviewAccess::local)) {
       parts.add("(status='REVIEWED' AND province_id=UUID_TO_BIN(?))");
-      args.add(
-          Objects.toString(identities.findProjectActor(actor).orElseThrow().provinceId(), null));
+      args.add(Objects.toString(identities.findProjectActor(actor).orElseThrow().provinceId(), null));
     }
-    return "(" + String.join(" OR ", parts) + ")";
+    return "deleted_at IS NULL AND (" + (parts.isEmpty() ? "FALSE" : String.join(" OR ", parts)) + ")";
   }
 
-  public List<ProjectUser> reviewers() {
+  private static boolean local(String role) {
+    return PROVINCE.contains(role) || role.equals("CITY_REPORTER");
+  }
+
+  private static boolean national(List<String> roles) {
+    return roles.stream().anyMatch(Set.of("SYSTEM_ADMIN", "GROUP_REVIEWER", "DS_TECH", "DS_INTELLIGENCE", "GD_DPASS")::contains);
+  }
+
+  public boolean canInitiate(UUID actor, Entry entry) {
+    return (entry.status().equals("DRAFT") || entry.status().equals("RETURNED"))
+        && identities.findPermissionScope(actor, "approval.agent_review:initiate")
+            .filter(scope -> entry.provinceId() == null
+                ? actor.equals(entry.createdBy()) : permitsProvince(actor, scope, entry.provinceId())).isPresent();
+  }
+
+  public boolean canApprove(UUID actor, Entry entry) {
+    return entry.status().equals("PENDING_REVIEW") && !actor.equals(entry.submittedBy())
+        && identities.findPermissionScope(actor, "approval.agent_review:approve")
+            .filter(scope -> entry.provinceId() != null && permitsProvince(actor, scope, entry.provinceId())).isPresent();
+  }
+
+  private boolean permitsProvince(UUID actor, ProjectDataScope scope, UUID province) {
+    return scope.level() == ProjectDataScope.Level.NATIONAL || scope.provinceIds().contains(province)
+        || province.equals(scope.additionalCityProvince()) || scope.level() == ProjectDataScope.Level.CITY
+            && identities.findProjectUser(actor).filter(user -> province.equals(user.provinceId())).isPresent();
+  }
+
+  public String pendingPredicate(UUID actor, List<Object> args) {
+    args.add(actor.toString());
+    return "deleted_at IS NULL AND status='PENDING_REVIEW' AND submitted_by<>UUID_TO_BIN(?)"
+        + " AND " + provincePredicate(actor, "approval.agent_review:approve", args)
+        + " AND " + provincePredicate(actor, "approvals:view", args);
+  }
+
+  public String provincePredicate(UUID actor, String key, List<Object> args) {
+    var scope = identities.findPermissionScope(actor, key).orElse(null);
+    if (scope == null) return "FALSE";
+    if (scope.level() == ProjectDataScope.Level.NATIONAL) return "TRUE";
+    var provinces = new HashSet<>(scope.provinceIds());
+    if (scope.additionalCityProvince() != null) provinces.add(scope.additionalCityProvince());
+    if (scope.level() == ProjectDataScope.Level.CITY)
+      identities.findProjectUser(actor).map(ProjectUser::provinceId).ifPresent(provinces::add);
+    if (provinces.isEmpty()) return "FALSE";
+    provinces.stream().sorted().map(UUID::toString).forEach(args::add);
+    return "BIN_TO_UUID(province_id) IN (" + String.join(",", Collections.nCopies(provinces.size(), "?")) + ")";
+  }
+
+  public boolean messagePermission(UUID actor, String dimension) {
+    return identities.hasPermission(actor, dimension + ":view");
+  }
+
+  public List<ProjectUser> reviewers(Entry entry, UUID submitter) {
     return identities.findEnabledProjectUsers().stream()
-        .filter(u -> u.roleCodes().contains("DS_INTELLIGENCE"))
+        .filter(user -> !user.id().equals(submitter) && has(user.id(), "view"))
+        .filter(user -> identities.findPermissionScope(user.id(), "approval.agent_review:approve")
+            .filter(scope -> entry.provinceId() != null && permitsProvince(user.id(), scope, entry.provinceId())).isPresent())
         .toList();
   }
 }

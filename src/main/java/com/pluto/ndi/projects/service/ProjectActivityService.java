@@ -47,8 +47,8 @@ public class ProjectActivityService {
     public List<ProjectRecentActivity> recent(UUID actorId) {
         var actor = identities.findProjectActor(actorId).filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        var scope = identities.findReadableProjectScope(actor)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+        var scope = identities.findPermissionScope(actor.id(), "cockpit.projects:view")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
         var since = Instant.now(clock).minus(30, ChronoUnit.DAYS);
         var page = PageRequest.of(0, MAX_ACTIVITIES);
         return Stream.concat(

@@ -36,11 +36,9 @@ class ProjectExportServiceTest {
         var projectService = mock(ProjectService.class);
         var identity = mock(IdentityDirectory.class);
         var tasks = mock(ProjectExportTaskRepository.class);
-        when(identity.findProjectActor(actorId)).thenReturn(Optional.of(
-                new ProjectActor(actorId, provinceId, cityId, true)));
-        when(identity.findReadableProjectScope(new ProjectActor(actorId, provinceId, cityId, true)))
+        when(identity.findPermissionScope(actorId, "projects:export"))
                 .thenReturn(Optional.of(scope));
-        when(projectService.countProjects(actorId, query)).thenReturn(1001L);
+        when(projectService.countProjects(scope, query)).thenReturn(1001L);
         var service = new ProjectExportService(projectService, identity, tasks,
                 mock(ProjectExportDownloadRepository.class), mock(ExportFileDirectory.class),
                 new ObjectMapper(), Clock.fixed(Instant.parse("2026-10-20T00:00:00Z"), ZoneOffset.UTC));

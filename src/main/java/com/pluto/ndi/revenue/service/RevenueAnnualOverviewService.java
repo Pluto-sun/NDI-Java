@@ -40,7 +40,7 @@ public class RevenueAnnualOverviewService {
     @Transactional(readOnly = true)
     public RevenueAnnualOverview load(UUID actor) {
         var now = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
-        var scope = access.require(actor);
+        var scope = access.action(actor, "cockpit.revenue:view");
         var signed = projects.load(actor, now.getYear());
         var matches = new HashMap<String, Set<Bucket>>();
         for (var project : signed.contracts()) {

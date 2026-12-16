@@ -42,35 +42,36 @@ public class RevenueAccessService implements RevenueListAccess {
     }
 
     public Access require(UUID actor) {
-        identities
-                .findProjectActor(actor)
-                .filter(ProjectActor::enabled)
-                .orElseThrow(RevenueAccessService::forbidden);
-        var user = identities.findProjectUser(actor).orElseThrow(RevenueAccessService::forbidden);
-        var roles = user.roleCodes();
-        boolean creator =
-                roles.stream()
-                        .anyMatch(Set.of("SYSTEM_ADMIN", "GROUP_REVIEWER", "DS_TECH")::contains);
-        boolean reviewer = roles.contains("INTERFACE_REVIEWER");
-        boolean local =
-                roles.stream()
-                        .anyMatch(
-                                Set.of(
-                                                "PROVINCE_REPORTER",
-                                                "PROVINCE_DIGITAL_LEADER",
-                                                "PROVINCE_INTELLIGENT_LEADER",
-                                                "CITY_REPORTER")
-                                        ::contains);
-        boolean national =
-                creator
-                        || roles.stream().anyMatch(Set.of("DS_INTELLIGENCE", "GD_DPASS")::contains);
-        if (!national && !local && !reviewer) throw forbidden();
-        return new Access(user, national, creator, reviewer, local);
+        return action(actor, "revenue:view");
     }
 
-    public void create(UUID actor) {
-        var rights = require(actor);
-        if (!rights.creator() && !rights.reviewer()) throw forbidden();
+    public Access action(UUID actor, String key) {
+        return optional(actor, key).orElseThrow(RolePermissionService::forbidden);
+    }
+
+    public Optional<Access> optional(UUID actor, String key) {
+        var roles = identities.grantingRoleCodes(actor, key);
+        if (roles.isEmpty()) return Optional.empty();
+        return identities.findProjectUser(actor).map(user -> scoped(user, roles));
+    }
+
+    private Access scoped(ProjectUser user, List<String> roles) {
+        var scopedUser = new ProjectUser(user.id(), user.displayName(), user.provinceId(), user.cityId(),
+                roles, user.reviewerProvinceIds());
+        boolean national = roles.stream().anyMatch(Set.of(
+                "SYSTEM_ADMIN", "GROUP_REVIEWER", "DS_TECH", "DS_INTELLIGENCE", "GD_DPASS")::contains);
+        boolean reviewer = roles.contains("INTERFACE_REVIEWER");
+        boolean local = user.provinceId() != null && (roles.stream().anyMatch(PROVINCE_ROLES::contains)
+                || roles.contains("CITY_REPORTER"));
+        return new Access(scopedUser, national, national || local, reviewer, local);
+    }
+
+    public Access create(UUID actor) {
+        return action(actor, "revenue:create");
+    }
+
+    public Access importAccess(UUID actor) {
+        return action(actor, "revenue:import");
     }
 
     public static BusinessException forbidden() {

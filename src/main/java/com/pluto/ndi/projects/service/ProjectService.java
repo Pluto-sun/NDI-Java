@@ -228,7 +228,11 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public Page<ProjectSummary> findProjects(UUID actorId, ProjectQuery query, Pageable pageable) {
-        var scope = readableScope(actorId);
+        return findProjects(readableScope(actorId), query, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ProjectSummary> findProjects(ProjectDataScope scope, ProjectQuery query, Pageable pageable) {
         var expression = sorting == null ? null : sorting.expression("PROJECTS", query.sortField(), query.sortDirection());
         if (expression != null) pageable = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         var projects = projectRepository.findAll(specification(scope, query), pageable);
@@ -245,7 +249,12 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public long countProjects(UUID actorId, ProjectQuery query) {
-        return projectRepository.count(specification(readableScope(actorId), query));
+        return countProjects(readableScope(actorId), query);
+    }
+
+    @Transactional(readOnly = true)
+    public long countProjects(ProjectDataScope scope, ProjectQuery query) {
+        return projectRepository.count(specification(scope, query));
     }
 
     @Transactional(readOnly = true)
@@ -257,7 +266,10 @@ public class ProjectService {
         // 鉴权后只读取本项目关联的姓名；停用账号不再可选，但既有责任信息仍须展示。
         var leaderName = project.provinceLeaderUserId()==null ? null : identityDirectory.findDisplayNames(List.of(project.provinceLeaderUserId()))
                 .get(project.provinceLeaderUserId());
-        return projectMapper.toDetail(project, categories, leaderName,people.find(project.id()));
+        var actor = requireEnabledActor(actorId);
+        return projectMapper.toDetail(project, categories, leaderName, people.find(project.id()),
+                identityDirectory.canAppendProjectProgress(actor, project.provinceId(), project.cityId()),
+                identityDirectory.canUpdateProjectProfile(actor, project.provinceId(), project.cityId()));
     }
 
     private ProjectActor requireEnabledActor(UUID actorId) {
@@ -268,7 +280,7 @@ public class ProjectService {
 
     private ProjectDataScope readableScope(UUID actorId) {
         return identityDirectory.findReadableProjectScope(requireEnabledActor(actorId))
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
     }
 
     private void verifyLocation(CreateProjectCommand command) {
@@ -345,8 +357,7 @@ public class ProjectService {
         var sortExpression = sorting == null ? null : sorting.expression("PROJECTS", query.sortField(), query.sortDirection());
         return (root, criteria, builder) -> {
             var conditions = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
-            if (scope.level() == ProjectDataScope.Level.PROVINCE) conditions.add(root.get("provinceId").in(scope.provinceIds()));
-            if (scope.level() == ProjectDataScope.Level.CITY) conditions.add(builder.equal(root.get("cityId"), scope.organizationId()));
+            conditions.add(com.pluto.ndi.projects.mapper.ProjectScopeCriteria.predicate(scope, root, builder));
             if (query.projectCode() != null) {
                 conditions.add(builder.equal(root.get("projectCode"), query.projectCode()));
             }

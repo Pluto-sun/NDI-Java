@@ -50,7 +50,9 @@ public class ProjectReviewerHandoverService {
 
     public record Pending(UUID requestId, UUID projectId, UUID provinceId, UUID approverId) {}
 
-    private List<Pending> pending(Set<UUID> provinces) {
+    private record Assignment(Pending pending, UUID cityId, String rule) {}
+
+    private List<Assignment> pending(Set<UUID> provinces) {
         if (provinces != null && provinces.isEmpty()) return List.of();
         String restriction = provinces == null ? "" : " AND p.province_id IN (:provinces) ";
         var parameters = new HashMap<String, Object>();
@@ -68,7 +70,8 @@ public class ProjectReviewerHandoverService {
         return jdbc.query(
                 """
 SELECT BIN_TO_UUID(r.id) request_id,BIN_TO_UUID(r.project_id) project_id,
-       BIN_TO_UUID(p.province_id) province_id,BIN_TO_UUID(r.approver_id) approver_id
+       BIN_TO_UUID(p.province_id) province_id,BIN_TO_UUID(r.approver_id) approver_id,
+       BIN_TO_UUID(p.city_id) city_id,r.request_type,r.initiator_level
 FROM project_approval_request r JOIN project_project p ON p.id=r.project_id
 WHERE r.status='PENDING' AND (r.request_type='STAGE_ADVANCEMENT' OR r.initiator_level='PROVINCE')
 """
@@ -76,35 +79,51 @@ WHERE r.status='PENDING' AND (r.request_type='STAGE_ADVANCEMENT' OR r.initiator_
                         + " ORDER BY r.project_id,r.id",
                 parameters,
                 (rs, row) ->
-                        new Pending(
+                        new Assignment(new Pending(
                                 UUID.fromString(rs.getString("request_id")),
                                 UUID.fromString(rs.getString("project_id")),
                                 UUID.fromString(rs.getString("province_id")),
-                                UUID.fromString(rs.getString("approver_id"))));
+                                UUID.fromString(rs.getString("approver_id"))),
+                                rs.getString("city_id") == null ? null : UUID.fromString(rs.getString("city_id")),
+                                ProjectApprovalPermissions.rule(rs.getString("request_type"),
+                                        ProjectInitiatorLevel.valueOf(rs.getString("initiator_level")))));
     }
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void changed(ReviewerScopeChanged event) {
+        handover(event.actorId(), pending(event.provinceIds()));
+    }
+
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void changed(RolePermissionChanged event) {
+        if (!event.changedKeys().contains(ProjectApprovalPermissions.STAGE + ":approve")
+                && !event.changedKeys().contains(ProjectApprovalPermissions.PROVINCE_CHANGE + ":approve")) return;
+        handover(event.actorId(), pending(null).stream()
+                .filter(item -> event.changedKeys().contains(item.rule() + ":approve")).toList());
+    }
+
+    private void handover(UUID actor, List<Assignment> assignments) {
         var at = Instant.now(clock);
-        for (var item : pending(event.provinceIds())) {
-            var candidates = identities.findEligibleStageApprovers(item.provinceId());
-            if (candidates.isEmpty()) continue; // 账号停用不被业务待办阻断；待交接清单保留未分配待办。
-            var target = candidates.getFirst().id();
-            projects.findLockedById(item.projectId()).orElseThrow();
+        for (var assignment : assignments) {
+            var item = assignment.pending();
+            if (eligible(assignment)) continue;
+            var project = projects.findLockedById(item.projectId()).orElseThrow();
             var request = requests.findLockedById(item.requestId()).orElseThrow();
-            if (request.status() != ApprovalStatus.PENDING || request.approverId().equals(target))
-                continue;
-            if (request.initiatorId().equals(target))
-                throw new BusinessException(ProjectErrorCode.SELF_APPROVAL_FORBIDDEN);
+            if (request.status() != ApprovalStatus.PENDING || identities.canApproveProject(
+                    request.approverId(), assignment.rule(), project.provinceId(), project.cityId())) continue;
+            var target = identities.findApprovalCandidates(assignment.rule(), project.provinceId(), project.cityId())
+                    .stream().map(ProjectUser::id).filter(id -> !id.equals(request.initiatorId())).findFirst().orElse(null);
+            if (target == null) continue;
             var previous = request.approverId();
             request.reassign(target);
             actions.save(
                     ProjectApprovalActionEntity.create(
-                            request.id(), "REASSIGNED", event.actorId(), at, "管理员交接接口人负责范围"));
+                            request.id(), "REASSIGNED", actor, at, "管理员交接审批职责"));
             notices.transferred(request, previous, at);
             audit.record(
-                    event.actorId(),
+                    actor,
                     "PROJECT_APPROVAL",
                     request.id(),
                     "PROJECT_APPROVAL_REASSIGNED",
@@ -122,11 +141,11 @@ WHERE r.status='PENDING' AND (r.request_type='STAGE_ADVANCEMENT' OR r.initiator_
     public List<Pending> unassigned(UUID actorId) {
         if (!identities.isSystemAdministrator(actorId))
             throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
-        return pending(null).stream()
-                .filter(
-                        item ->
-                                !identities.isEligibleStageApprover(
-                                        item.approverId(), item.provinceId()))
-                .toList();
+        return pending(null).stream().filter(item -> !eligible(item)).map(Assignment::pending).toList();
+    }
+
+    private boolean eligible(Assignment item) {
+        return identities.canApproveProject(item.pending().approverId(), item.rule(),
+                item.pending().provinceId(), item.cityId());
     }
 }

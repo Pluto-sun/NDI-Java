@@ -31,7 +31,8 @@ import org.testcontainers.junit.jupiter.*;
 @Testcontainers(disabledWithoutDocker = true)
 class IdentityAdministrationIT {
     @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
+            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password")
+            .withCommand("--skip-log-bin");
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
         registry.add("spring.datasource.username", MYSQL::getUsername);
@@ -96,6 +97,153 @@ class IdentityAdministrationIT {
         var other = admin.create(administrator, command("13912345678", "GROUP_REVIEWER", null, null), password);
         assertCode(() -> admin.update(administrator, other.id(), other.version(), new AdminAccountCommand(other.loginName(), "不应保存", first.email(), List.of("GROUP_REVIEWER"), null, null)), "IDENTITY_ACCOUNT_CONFLICT");
         assertThat(admin.list(administrator, other.loginName(), null, 0, 20).getContent().getFirst().displayName()).isEqualTo("测试负责人");
+    }
+
+    @Test void rolePermissionConfigurationIsVersionedAndRestricted() throws Exception {
+        admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+        var reader = loginCookie(phone, password);
+        var manager = loginCookie("admin-test", "admin-test-password");
+        String catalog = "/api/v1/admin/role-permissions";
+        String role = catalog + "/CITY_REPORTER";
+        mvc.perform(get(catalog).cookie(reader)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ROLE_PERMISSION_FORBIDDEN"));
+        mvc.perform(get(catalog).cookie(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roles.length()").value(10))
+                .andExpect(jsonPath("$.data.records.SYSTEM_ADMIN.permissions").isArray());
+        mvc.perform(get(catalog + "/DS_TECH").cookie(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItems(
+                        "capability.gewu_devices:view", "capability.gewu_devices:export")))
+                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.everyItem(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.isOneOf(
+                                "capability.gewu_devices:edit", "capability.gewu_devices:import")))));
+        mvc.perform(get(role).cookie(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.everyItem(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.isOneOf(
+                                "capability.gewu_devices:delete", "capability.agent_reviews:delete")))));
+        for (String invalid : List.of("projects:edit", "admin:view")) {
+            mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("version", 1, "permissions", List.of(invalid)))))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
+                        .content("{\"version\":1,\"permissions\":[],\"admin\":true}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
+                        .content("{\"version\":1,\"permissions\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2))
+                .andExpect(jsonPath("$.data.permissions").isEmpty());
+        mvc.perform(csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
+                        .content("{\"version\":1}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROLE_PERMISSION_VERSION_CONFLICT"));
+        mvc.perform(csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
+                        .content("{\"version\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(3))
+                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("projects:view")));
+    }
+
+    @Test void permissionSaveAndResetWithTheSameVersionHaveOneWinner() throws Exception {
+        var manager = loginCookie("admin-test", "admin-test-password");
+        String role = "/api/v1/admin/role-permissions/GROUP_REVIEWER";
+        var save = csrf(put(role)).cookie(manager).contentType("application/json")
+                .content("{\"version\":1,\"permissions\":[\"projects:view\"]}");
+        var reset = csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
+                .content("{\"version\":1}");
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var saveResult = executor.submit(() -> { start.await(); return mvc.perform(save).andReturn().getResponse().getStatus(); });
+            var resetResult = executor.submit(() -> { start.await(); return mvc.perform(reset).andReturn().getResponse().getStatus(); });
+            start.countDown();
+            assertThat(List.of(saveResult.get(20, TimeUnit.SECONDS), resetResult.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+        mvc.perform(get(role).cookie(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(2));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event
+                WHERE resource_type = 'ROLE_PERMISSION_CONFIG'
+                  AND JSON_UNQUOTE(detail->'$.roleCode') = 'GROUP_REVIEWER'
+                """, Integer.class)).isEqualTo(1);
+        mvc.perform(csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
+                        .content("{\"version\":2}")).andExpect(status().isOk());
+    }
+
+    @Test void failedAuditRollsBackPermissionVersionAndGrants() throws Exception {
+        var manager = loginCookie("admin-test", "admin-test-password");
+        String role = "/api/v1/admin/role-permissions/GD_DPASS";
+        var before = mvc.perform(get(role).cookie(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        jdbc.execute("""
+                CREATE TRIGGER reject_permission_audit BEFORE INSERT ON system_audit_event
+                FOR EACH ROW
+                BEGIN
+                  IF NEW.resource_type = 'ROLE_PERMISSION_CONFIG' THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test audit failure';
+                  END IF;
+                END
+                """);
+        try {
+            mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
+                            .content("{\"version\":1,\"permissions\":[]}"))
+                    .andExpect(status().is5xxServerError());
+        } finally {
+            jdbc.execute("DROP TRIGGER reject_permission_audit");
+        }
+        var after = mvc.perform(get(role).cookie(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(after).path("data")).isEqualTo(json.readTree(before).path("data"));
+    }
+
+    @Test void defaultLedgerReadsAndImportEntrancesMatchExistingAuthorizationForEveryRole() throws Exception {
+        var manager = loginCookie("admin-test", "admin-test-password");
+        String catalog = "/api/v1/admin/role-permissions";
+        var response = mvc.perform(get(catalog).cookie(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var records = json.readTree(response).at("/data/records");
+        var ledgers = Map.of(
+                "projects", "/projects",
+                "production", "/production/plans",
+                "revenue", "/revenue/entries",
+                "capability.gewu", "/capability/gewu-deployments",
+                "capability.gewu_devices", "/capability/gewu-devices",
+                "capability.wangwu", "/capability/wangwu",
+                "capability.agents_live", "/capability/agents-live",
+                "capability.agents_development", "/capability/agents-development",
+                "capability.agent_reviews", "/capability/agent-reviews");
+        for (var role : com.pluto.ndi.identity.domain.AccountRole.values()) {
+            Cookie session = manager;
+            if (role != com.pluto.ndi.identity.domain.AccountRole.SYSTEM_ADMIN) {
+                String login = "136" + String.format("%08d", ThreadLocalRandom.current().nextInt(100000000));
+                UUID homeProvince = switch (role.scope()) {
+                    case CITY, PROVINCE -> province;
+                    default -> null;
+                };
+                var account = admin.create(administrator, command(login, role.name(), homeProvince,
+                        role.scope() == com.pluto.ndi.identity.domain.AccountRole.Scope.CITY ? city : null), password);
+                if (role.scope() == com.pluto.ndi.identity.domain.AccountRole.Scope.REVIEWER) {
+                    admin.saveReviewerMappings(administrator, List.of(
+                            new IdentityAdministrationService.ReviewerMappingCommand(
+                                    account.id(), account.version(), List.of(province))));
+                }
+                session = loginCookie(login, password);
+            }
+            var keys = new HashSet<String>();
+            records.path(role.name()).path("permissions").forEach(key -> keys.add(key.asText()));
+            for (var ledger : ledgers.entrySet()) {
+                var path = "/api/v1" + ledger.getValue();
+                var imports = path + "/imports/task";
+                assertRoleAccess(session, path, role.name(), keys.contains(ledger.getKey() + ":view"));
+                assertRoleAccess(session, imports, role.name(), keys.contains(ledger.getKey() + ":import"));
+            }
+            assertThat(keys.stream().filter(key -> key.endsWith(":delete")).count())
+                    .as(role.name()).isEqualTo(role.name().equals("SYSTEM_ADMIN") ? ledgers.size() : 0);
+        }
+    }
+
+    private void assertRoleAccess(Cookie session, String path, String role, boolean granted) throws Exception {
+        assertThat(mvc.perform(get(path).cookie(session)).andReturn().getResponse().getStatus())
+                .as("%s %s", role, path).isEqualTo(granted ? 200 : 403);
     }
 
     private String columnBody(List<String> fixed) throws Exception {

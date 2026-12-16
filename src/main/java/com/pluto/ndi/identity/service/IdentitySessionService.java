@@ -5,6 +5,7 @@ import java.util.*;
 import com.pluto.ndi.identity.domain.IdentityErrorCode;
 import com.pluto.ndi.identity.domain.entity.*;
 import com.pluto.ndi.identity.repository.*;
+import com.pluto.ndi.identity.dto.CurrentIdentity;
 import com.pluto.ndi.identity.util.SessionTokens;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.security.*;
@@ -24,12 +25,14 @@ public class IdentitySessionService implements ActorSessionDirectory {
     private final AuditWriter audit;
     private final Clock clock;
     private final String dummyHash;
+    private final RolePermissionService permissions;
 
     public IdentitySessionService(UserAccountRepository accounts, UserSessionRepository sessions,
             IdentityProfileService profiles, PasswordEncoder passwords, AuthenticationProperties properties,
-            AuditWriter audit, Clock clock) {
+            AuditWriter audit, Clock clock, RolePermissionService permissions) {
         this.accounts = accounts; this.sessions = sessions; this.profiles = profiles;
         this.passwords = passwords; this.properties = properties; this.audit = audit; this.clock = clock;
+        this.permissions = permissions;
         this.dummyHash = passwords.encode(SessionTokens.generate());
     }
 
@@ -44,9 +47,22 @@ public class IdentitySessionService implements ActorSessionDirectory {
         var now = Instant.now(clock);
         var expires = now.plus(Duration.ofHours(properties.sessionTtlHours()));
         var token = SessionTokens.generate();
-        sessions.save(UserSessionEntity.issue(user, SessionTokens.hash(token), now, expires));
+        var session = UserSessionEntity.issue(user, SessionTokens.hash(token), now, expires);
+        session.initializePermissions(permissions.keys(user.id()));
+        sessions.save(session);
         audit.record(user.id(), "IDENTITY_ACCOUNT", user.id(), "IDENTITY_LOGIN", Map.of());
         return new LoginResult(token, profiles.current(user.id()), expires);
+    }
+
+    public CurrentIdentity current(UUID actor, String token) {
+        if (properties.mode() == AuthenticationProperties.Mode.LOCAL_ACTOR) {
+            return new CurrentIdentity(profiles.current(actor), permissions.keys(actor));
+        }
+        if (!SessionTokens.valid(token)) throw new BusinessException(IdentityErrorCode.SESSION_INVALID);
+        var session = sessions.lockActiveSession(actor, SessionTokens.hash(token), Instant.now(clock))
+                .orElseThrow(() -> new BusinessException(IdentityErrorCode.SESSION_INVALID));
+        if (session.permissions() == null) session.initializePermissions(permissions.keys(actor));
+        return new CurrentIdentity(profiles.current(actor), session.permissions());
     }
 
     @Override

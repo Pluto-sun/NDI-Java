@@ -19,13 +19,10 @@ class IdentityPermissionService implements IdentityDirectory {
 
     private static final Set<String> PROVINCE_LEADER_ROLES =
             Set.of("PROVINCE_REPORTER", "PROVINCE_DIGITAL_LEADER", "PROVINCE_INTELLIGENT_LEADER");
-    private static final Set<String> PROVINCE_PROJECT_CREATOR_ROLES = PROVINCE_LEADER_ROLES;
     private static final String CITY_PROJECT_CREATOR_ROLE = "CITY_REPORTER";
     private static final String INTERFACE_PROJECT_READER_ROLE = "INTERFACE_REVIEWER";
     private static final String SYSTEM_ADMIN_ROLE = "SYSTEM_ADMIN";
-    private static final Set<String> NATIONAL_PROJECT_READ_ROLES =
-            Set.of("GROUP_REVIEWER", "DS_TECH", "DS_INTELLIGENCE", "GD_DPASS", SYSTEM_ADMIN_ROLE);
-
+    private final RolePermissionService permissions;
     private final UserAccountRepository userAccountRepository;
     private final UserRoleRepository userRoleRepository;
     private final com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers;
@@ -33,7 +30,8 @@ class IdentityPermissionService implements IdentityDirectory {
     IdentityPermissionService(
             UserAccountRepository userAccountRepository,
             UserRoleRepository userRoleRepository,
-            com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers) {
+            com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers, RolePermissionService permissions) {
+        this.permissions = permissions;
         this.userAccountRepository = userAccountRepository;
         this.userRoleRepository = userRoleRepository;
         this.reviewers = reviewers;
@@ -117,33 +115,32 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public List<ProjectUser> findEligibleStageApprovers(UUID provinceId) {
-        return toProjectUsers(
-                        userAccountRepository.findAllById(reviewers.reviewers(provinceId)).stream()
-                                .filter(UserAccountEntity::enabled)
-                                .toList())
-                .stream()
-                .filter(
-                        user ->
-                                user.roleCodes().contains(INTERFACE_PROJECT_READER_ROLE)
-                                        && !user.roleCodes().contains(SYSTEM_ADMIN_ROLE))
-                .toList();
+        return findApprovalCandidates(ProjectApprovalPermissions.STAGE, provinceId, null);
     }
 
     @Override
-    public List<ProjectUser> findEligibleMajorChangeApprovers(
-            UUID provinceId, ProjectInitiatorLevel initiatorLevel) {
-        if (initiatorLevel == ProjectInitiatorLevel.PROVINCE)
-            return findEligibleStageApprovers(provinceId);
-        return provinceUsers(provinceId).stream()
-                .filter(user -> !user.roleCodes().contains(SYSTEM_ADMIN_ROLE))
-                .filter(user -> user.roleCodes().stream().anyMatch(PROVINCE_LEADER_ROLES::contains))
-                .toList();
+    public List<ProjectUser> findEligibleMajorChangeApprovers(UUID provinceId, ProjectInitiatorLevel level) {
+        return findApprovalCandidates(ProjectApprovalPermissions.majorChange(level), provinceId, null);
+    }
+
+    @Override
+    public List<ProjectUser> findApprovalCandidates(String rule, UUID province, UUID city) {
+        return findEnabledProjectUsers().stream()
+                .filter(user -> canApproveProject(user.id(), rule, province, city)).toList();
+    }
+
+    @Override
+    public boolean canApproveProject(UUID actor, String rule, UUID province, UUID city) {
+        var scope = findPermissionScope(actor, rule + ":approve").orElse(null);
+        if (scope == null) return false;
+        if (city != null || scope.level() != ProjectDataScope.Level.CITY) {
+            return scope.contains(province, city);
+        }
+        return findProjectUser(actor).filter(user -> province.equals(user.provinceId())).isPresent();
     }
 
     private List<ProjectUser> provinceUsers(UUID provinceId) {
-        return toProjectUsers(
-                userAccountRepository.findByProvinceIdAndEnabledTrueOrderByDisplayNameAsc(
-                        provinceId));
+        return toProjectUsers(userAccountRepository.findByProvinceIdAndEnabledTrueOrderByDisplayNameAsc(provinceId));
     }
 
     private ProjectUser toProjectUser(UserAccountEntity account) {
@@ -185,59 +182,43 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean canCreateProject(ProjectActor actor, UUID provinceId, UUID cityId) {
-        if (!actor.enabled()) {
-            return false;
-        }
-        var roleCodes = roleCodes(actor.id());
-        if (roleCodes.contains(SYSTEM_ADMIN_ROLE)) return false;
-        boolean provinceCreator =
-                provinceId.equals(actor.provinceId())
-                        && roleCodes.stream().anyMatch(PROVINCE_PROJECT_CREATOR_ROLES::contains);
-        boolean cityCreator =
-                provinceId.equals(actor.provinceId())
-                        && cityId != null && cityId.equals(actor.cityId())
-                        && roleCodes.contains(CITY_PROJECT_CREATOR_ROLE);
-        return roleCodes.contains("GROUP_REVIEWER") || roleCodes.contains("DS_TECH") || provinceCreator || cityCreator
-                || roleCodes.contains(INTERFACE_PROJECT_READER_ROLE)
-                        && reviewers.provinces(actor.id()).contains(provinceId);
+        return actor.enabled() && permissions.scope(actor.id(), "projects:create").contains(provinceId, cityId);
     }
 
     @Override
     public boolean canSaveProjectDraft(ProjectActor actor) {
-        if (!actor.enabled()) return false;
-        var roles = roleCodes(actor.id());
-        if (roles.contains(SYSTEM_ADMIN_ROLE)) return false;
-        return roles.contains("GROUP_REVIEWER") || roles.contains("DS_TECH") || roles.contains(CITY_PROJECT_CREATOR_ROLE)
-                || roles.stream().anyMatch(PROVINCE_PROJECT_CREATOR_ROLES::contains)
-                || roles.contains(INTERFACE_PROJECT_READER_ROLE) && !reviewers.provinces(actor.id()).isEmpty();
+        return actor.enabled() && findPermissionScope(actor.id(), "projects:create").isPresent();
     }
 
     @Override
     public Optional<ProjectDataScope> findReadableProjectScope(ProjectActor actor) {
-        if (!actor.enabled()) {
-            return Optional.empty();
-        }
-        var roleCodes = roleCodes(actor.id());
-        if (roleCodes.stream().anyMatch(NATIONAL_PROJECT_READ_ROLES::contains)) {
-            return Optional.of(new ProjectDataScope(ProjectDataScope.Level.NATIONAL, null));
-        }
-        boolean provinceReader =
-                roleCodes.stream().anyMatch(PROVINCE_PROJECT_CREATOR_ROLES::contains);
-        if (roleCodes.contains(INTERFACE_PROJECT_READER_ROLE)) {
-            var provinces = new java.util.HashSet<>(reviewers.provinces(actor.id()));
-            if (provinceReader && actor.provinceId() != null) provinces.add(actor.provinceId());
-            return provinces.isEmpty()
-                    ? Optional.empty()
+        return actor.enabled() ? findPermissionScope(actor.id(), "projects:view") : Optional.empty();
+    }
+
+    @Override
+    public Optional<ProjectDataScope> findPermissionScope(UUID actor, String key) {
+        var scope = permissions.scope(actor, key);
+        if (key.equals(ProjectApprovalPermissions.CITY_CHANGE + ":approve")) {
+            var user = findProjectUser(actor).orElse(null);
+            if (user == null) return Optional.empty();
+            var provinces = new java.util.HashSet<>(user.reviewerProvinceIds());
+            if (user.provinceId() != null) provinces.add(user.provinceId());
+            if (scope.national()) return provinces.isEmpty() ? Optional.empty()
                     : Optional.of(ProjectDataScope.provinces(provinces));
+            provinces.retainAll(scope.provinces());
+            return new RolePermissionService.Scope(false, provinces, scope.cityProvince(), scope.city()).projectScope();
         }
-        if (provinceReader && actor.provinceId() != null) {
-            return Optional.of(
-                    new ProjectDataScope(ProjectDataScope.Level.PROVINCE, actor.provinceId()));
-        }
-        if (roleCodes.contains(CITY_PROJECT_CREATOR_ROLE) && actor.cityId() != null) {
-            return Optional.of(new ProjectDataScope(ProjectDataScope.Level.CITY, actor.cityId()));
-        }
-        return Optional.empty();
+        return scope.projectScope();
+    }
+
+    @Override
+    public boolean hasPermission(UUID actor, String key) {
+        return permissions.has(actor, key);
+    }
+
+    @Override
+    public List<String> grantingRoleCodes(UUID actor, String key) {
+        return permissions.grantingRoles(actor, key).stream().map(Enum::name).sorted().toList();
     }
 
     @Override
@@ -287,87 +268,35 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean canUseProjectImport(UUID actorId) {
-        var actor = findProjectActor(actorId).filter(ProjectActor::enabled).orElse(null);
-        if (actor == null) return false;
-        var roles = roleCodes(actorId);
-        return roles.contains(SYSTEM_ADMIN_ROLE) || roles.contains("GROUP_REVIEWER") || roles.contains("DS_TECH")
-                || roles.contains(INTERFACE_PROJECT_READER_ROLE)
-                        && !reviewers.provinces(actorId).isEmpty()
-                || actor.provinceId() != null
-                        && (roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains)
-                                || actor.cityId() != null
-                                        && roles.contains(CITY_PROJECT_CREATOR_ROLE));
+        return findPermissionScope(actorId, "projects:import").isPresent();
     }
 
     @Override
     public boolean canImportProject(ProjectActor actor, UUID provinceId, UUID cityId) {
-        if (!actor.enabled()) {
-            return false;
-        }
-        var roles = roleCodes(actor.id());
-        if (roles.contains(SYSTEM_ADMIN_ROLE) || roles.contains("GROUP_REVIEWER") || roles.contains("DS_TECH")) {
-            return true;
-        }
-        if (roles.contains(INTERFACE_PROJECT_READER_ROLE)
-                && reviewers.provinces(actor.id()).contains(provinceId)) return true;
-        if (!provinceId.equals(actor.provinceId())) {
-            return false;
-        }
-        return roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains)
-                || cityId != null && cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
+        return actor.enabled() && permissions.scope(actor.id(), "projects:import").contains(provinceId, cityId);
     }
 
     @Override
-    public boolean canInitiateMajorChange(
-            ProjectActor actor, UUID provinceId, UUID cityId, ProjectInitiatorLevel level) {
-        if (!actor.enabled() || !provinceId.equals(actor.provinceId())) {
-            return false;
-        }
-        var roles = roleCodes(actor.id());
-        if (roles.contains(SYSTEM_ADMIN_ROLE)) {
-            return false;
-        }
-        return switch (level) {
-            case CITY -> cityId != null && cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
-            case PROVINCE -> roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains);
-        };
+    public boolean canInitiateMajorChange(ProjectActor actor, UUID province, UUID city, ProjectInitiatorLevel level) {
+        return actor.enabled() && level != null && (level != ProjectInitiatorLevel.CITY || city != null)
+                && permissions.scope(actor.id(), ProjectApprovalPermissions.majorChange(level) + ":initiate")
+                        .contains(province, city);
     }
 
     @Override
-    public boolean isEligibleMajorChangeApprover(
-            UUID userId, UUID provinceId, ProjectInitiatorLevel initiatorLevel) {
-        if (initiatorLevel == ProjectInitiatorLevel.PROVINCE)
-            return isEligibleStageApprover(userId, provinceId);
-        return findApprovalScope(userId).provinceLeaderProvinceIds().contains(provinceId);
+    public boolean isEligibleMajorChangeApprover(UUID userId, UUID province, ProjectInitiatorLevel level) {
+        return canApproveProject(userId, ProjectApprovalPermissions.majorChange(level), province, null);
     }
 
     @Override
-    public boolean canAdvanceProjectStage(
-            ProjectActor actor, UUID provinceId, UUID cityId, ProjectInitiatorLevel level) {
-        return canInitiateMajorChange(actor, provinceId, cityId, level);
+    public boolean canAdvanceProjectStage(ProjectActor actor, UUID province, UUID city, ProjectInitiatorLevel level) {
+        return actor.enabled() && level != null && (level != ProjectInitiatorLevel.CITY || city != null)
+                && permissions.scope(actor.id(), ProjectApprovalPermissions.STAGE + ":initiate").contains(province, city);
     }
 
     @Override
-    public boolean isEligibleStageApprover(UUID userId, UUID provinceId) {
-        return findApprovalScope(userId).interfaceProvinceIds().contains(provinceId);
-    }
-
-    @Override
-    public ProjectApprovalScope findApprovalScope(UUID actorId) {
-        var actor = findProjectActor(actorId).filter(ProjectActor::enabled).orElse(null);
-        if (actor == null) return ProjectApprovalScope.none();
-        var roles = roleCodes(actorId);
-        if (roles.contains(SYSTEM_ADMIN_ROLE)) return ProjectApprovalScope.none();
-        var interfaceProvinces =
-                roles.contains(INTERFACE_PROJECT_READER_ROLE)
-                        ? Set.copyOf(reviewers.provinces(actorId))
-                        : Set.<UUID>of();
-        var leaderProvinces =
-                actor.provinceId() != null
-                                && roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains)
-                        ? Set.of(actor.provinceId())
-                        : Set.<UUID>of();
-        return new ProjectApprovalScope(interfaceProvinces, leaderProvinces);
+    public boolean isEligibleStageApprover(UUID userId, UUID province) {
+        return canApproveProject(userId, ProjectApprovalPermissions.STAGE, province, null);
     }
 
     @Override
@@ -387,30 +316,12 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean canUpdateProjectProfile(ProjectActor actor, UUID provinceId, UUID cityId) {
-        if (!actor.enabled() || !provinceId.equals(actor.provinceId())) {
-            return false;
-        }
-        var roles = roleCodes(actor.id());
-        if (roles.contains(SYSTEM_ADMIN_ROLE)) {
-            return false;
-        }
-        return roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains)
-                || cityId != null && cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
+        return actor.enabled() && permissions.scope(actor.id(), "projects:edit",
+                Set.of(com.pluto.ndi.identity.domain.AccountRole.INTERFACE_REVIEWER)).contains(provinceId, cityId);
     }
 
     private boolean hasProjectCollaborationScope(ProjectActor actor, UUID provinceId, UUID cityId) {
-        if (!actor.enabled()) {
-            return false;
-        }
-        var roles = roleCodes(actor.id());
-        if (roles.contains(SYSTEM_ADMIN_ROLE)) {
-            return false;
-        }
-        if (roles.contains(INTERFACE_PROJECT_READER_ROLE)
-                && reviewers.provinces(actor.id()).contains(provinceId)) return true;
-        if (!provinceId.equals(actor.provinceId())) return false;
-        return roles.stream().anyMatch(PROVINCE_LEADER_ROLES::contains)
-                || cityId != null && cityId.equals(actor.cityId()) && roles.contains(CITY_PROJECT_CREATOR_ROLE);
+        return actor.enabled() && permissions.scope(actor.id(), "projects:edit").contains(provinceId, cityId);
     }
 
     private Set<String> roleCodes(UUID userId) {
@@ -447,7 +358,9 @@ class IdentityPermissionService implements IdentityDirectory {
                                 .toList();
                 yield assigned.isEmpty() ? leaders.stream().limit(1).toList() : assigned;
             }
-            case INTERFACE -> findEligibleStageApprovers(provinceId);
+            case INTERFACE -> toProjectUsers(userAccountRepository.findAllById(reviewers.reviewers(provinceId))
+                    .stream().filter(UserAccountEntity::enabled).toList()).stream()
+                    .filter(user -> user.roleCodes().contains(INTERFACE_PROJECT_READER_ROLE)).toList();
             case GROUP ->
                     toProjectUsers(
                                     userAccountRepository.findEnabledByRoles(
@@ -484,7 +397,7 @@ class IdentityPermissionService implements IdentityDirectory {
             return Optional.of(new ProjectReminderForwarding("PROVINCE_TO_CITY", recipients));
         }
         String route;
-        if (isEligibleStageApprover(actorId, provinceId)) {
+        if (actor.roleCodes().contains(INTERFACE_PROJECT_READER_ROLE) && actor.reviewerProvinceIds().contains(provinceId)) {
             route = "INTERFACE_TO_PROVINCE";
         } else if (actor.roleCodes().stream()
                 .anyMatch(

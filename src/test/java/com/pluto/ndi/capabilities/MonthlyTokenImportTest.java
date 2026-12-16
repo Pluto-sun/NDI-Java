@@ -23,7 +23,7 @@ class MonthlyTokenImportTest {
         var service = mock(IntelligenceService.class);
         when(service.matchTokenAgents(actor, "", "", "", id.toString())).thenReturn(List.of(
                 new IntelligenceService.Entry(id, UUID.randomUUID(), null, 0, null, Map.of("省分", "广东省"))));
-        when(service.tokens(actor, id)).thenReturn(List.of(
+        when(service.importTokenHistory(actor, id)).thenReturn(List.of(
                 new IntelligenceService.Token(UUID.randomUUID(), "2026-11", "3", null)));
         var imports = new MonthlyTokenImport(service, new ObjectMapper());
         var file = workbook(id);
@@ -44,7 +44,7 @@ class MonthlyTokenImportTest {
             assertThat(sheet.getRow(2).getCell(6).getStringCellValue())
                     .isEqualTo("2026-10：文件内存在同一智能体同月的重复记录");
         }
-        when(service.tokens(actor, id)).thenReturn(List.of(
+        when(service.importTokenHistory(actor, id)).thenReturn(List.of(
                 new IntelligenceService.Token(UUID.randomUUID(), "2026-12", "99", null)));
         assertThatThrownBy(() -> imports.originalFailedRows(actor, file, preview.sheet(), 2026, preview.fingerprint()))
                 .hasMessageContaining("重新预检");

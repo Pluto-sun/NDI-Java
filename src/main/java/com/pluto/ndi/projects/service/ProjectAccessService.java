@@ -27,14 +27,9 @@ public class ProjectAccessService {
         var project = requireProject(projectId);
         var actor = requireActor(actorId);
         var scope = identityDirectory.findReadableProjectScope(actor)
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        boolean inScope = switch (scope.level()) {
-            case NATIONAL -> true;
-            case PROVINCE -> scope.provinceIds().contains(project.provinceId());
-            case CITY -> scope.organizationId().equals(project.cityId());
-        };
-        if (!inScope) {
-            throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
+        if (!scope.contains(project.provinceId(), project.cityId())) {
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         }
         return project;
     }

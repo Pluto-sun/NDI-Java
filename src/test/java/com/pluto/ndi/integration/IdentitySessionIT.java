@@ -72,6 +72,189 @@ class IdentitySessionIT {
         assertThat(result.getResponse().getContentAsString()).doesNotContain(password, hash, session.getValue());
     }
 
+    @Test void permissionsStayInTheSessionSnapshotWhileRequestsUseTheCurrentGrant() throws Exception {
+        var current = login(password);
+        var manager = mvc.perform(withCsrf(post("/api/v1/auth/sessions")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of(
+                                "loginName", "bootstrap-admin", "password", "bootstrap-test-password"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getCookie(SessionCookieSupport.COOKIE_NAME);
+        String config = "/api/v1/admin/role-permissions/GROUP_REVIEWER";
+        try {
+            mvc.perform(get("/api/v1/auth/me").cookie(current)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("projects:view")));
+            mvc.perform(withCsrf(put(config)).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"version\":1,\"permissions\":[]}"))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/api/v1/projects").cookie(current)).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ROLE_PERMISSION_FORBIDDEN"));
+            for (String endpoint : java.util.List.of("/api/v1/auth/me", "/api/v1/projects/me")) {
+                mvc.perform(get(endpoint).cookie(current)).andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("projects:view")));
+                mvc.perform(get(endpoint).cookie(login(password))).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.permissions").isEmpty());
+            }
+        } finally {
+            var read = mvc.perform(get(config).cookie(manager)).andReturn().getResponse().getContentAsString();
+            long version = json.readTree(read).at("/data/version").asLong();
+            mvc.perform(withCsrf(post(config + "/reset")).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(java.util.Map.of("version", version))))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test void deliveryRoleCanUseGrantedDeviceActionsUntilTheGrantIsReset() throws Exception {
+        jdbc.update("UPDATE identity_user_role SET role_code='DS_TECH' WHERE user_id=UUID_TO_BIN(?)", user.toString());
+        var current = login(password);
+        var manager = mvc.perform(withCsrf(post("/api/v1/auth/sessions")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of(
+                                "loginName", "bootstrap-admin", "password", "bootstrap-test-password"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getCookie(SessionCookieSupport.COOKIE_NAME);
+        var parent = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO capability_gewu_deployment (id, province_id, city_id, details, updated_at)
+                SELECT UUID_TO_BIN(?), province_id, id, JSON_OBJECT('项目名称', '权限测试'), UTC_TIMESTAMP(6)
+                FROM organization_city WHERE enabled = TRUE ORDER BY id LIMIT 1
+                """, parent.toString());
+        String records = "/api/v1/capability/gewu-deployments/" + parent + "/devices";
+        String imports = "/api/v1/capability/gewu-devices/imports/task";
+        String config = "/api/v1/admin/role-permissions/DS_TECH";
+        var fields = new java.util.HashMap<String, String>();
+        for (String field : com.pluto.ndi.capabilities.device.domain.DeviceFields.REQUIRED) fields.put(field, "测试");
+        fields.put("当月新增接入设备数量", "2");
+        fields.put("日均数据采集量（条）", "100");
+        fields.put("设备是否可直接连网", "是");
+        String input = json.writeValueAsString(java.util.Map.of("month", "2026-12", "fields", fields));
+        mvc.perform(get(imports).cookie(current)).andExpect(status().isForbidden());
+        mvc.perform(withCsrf(post(records)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(input))
+                .andExpect(status().isForbidden());
+        mvc.perform(withCsrf(put(config)).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":1,"permissions":["capability.gewu_devices:view",
+                                    "capability.gewu_devices:edit","capability.gewu_devices:import"]}
+                                """)).andExpect(status().isOk());
+        try {
+            mvc.perform(get(imports).cookie(current)).andExpect(status().isOk());
+            var created = mvc.perform(withCsrf(post(records)).cookie(current)
+                            .contentType(MediaType.APPLICATION_JSON).content(input))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            String id = json.readTree(created).at("/data/id").asText();
+            mvc.perform(withCsrf(delete(records + "/" + id)).param("version", "0").cookie(current))
+                    .andExpect(status().isForbidden());
+        } finally {
+            mvc.perform(withCsrf(post(config + "/reset")).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"version\":2}")).andExpect(status().isOk());
+        }
+        mvc.perform(get(imports).cookie(current)).andExpect(status().isForbidden());
+        mvc.perform(withCsrf(post(records)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(input))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/auth/me").cookie(current)).andExpect(status().isOk());
+    }
+
+    @Test void nationalReadDoesNotExpandCityWriteOrBatchDeletion() throws Exception {
+        var locations = jdbc.query("""
+                SELECT BIN_TO_UUID(province_id), BIN_TO_UUID(id)
+                FROM organization_city WHERE enabled ORDER BY province_id, id LIMIT 2
+                """, (rs, row) -> java.util.List.of(rs.getString(1), rs.getString(2)));
+        var home = locations.getFirst();
+        var outside = locations.getLast();
+        jdbc.update("UPDATE identity_user_role SET role_code='DS_INTELLIGENCE' WHERE user_id=UUID_TO_BIN(?)", user.toString());
+        jdbc.update("UPDATE identity_user_account SET province_id=UUID_TO_BIN(?),city_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                home.getFirst(), home.getLast(), user.toString());
+        jdbc.update("INSERT INTO identity_user_role (user_id, role_code) VALUES (UUID_TO_BIN(?), 'CITY_REPORTER')", user.toString());
+        var actor = login(password);
+        var manager = mvc.perform(withCsrf(post("/api/v1/auth/sessions")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of(
+                                "loginName", "bootstrap-admin", "password", "bootstrap-test-password"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getCookie(SessionCookieSupport.COOKIE_NAME);
+        String plans = "/api/v1/production/plans";
+        var local = productionPlan(home);
+        var remote = productionPlan(outside);
+        String localId = createdPlan(actor, local);
+        String outsideId = createdPlan(manager, remote);
+        mvc.perform(get(plans + "/" + outsideId).cookie(actor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.writable").value(false));
+        mvc.perform(withCsrf(put(plans + "/" + outsideId)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of("version", 0, "plan", remote))))
+                .andExpect(status().isForbidden());
+        mvc.perform(withCsrf(post(plans)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(productionPlan(outside))))
+                .andExpect(status().isForbidden());
+
+        String batch = "/api/v1/record-deletions/PRODUCTION";
+        var own = java.util.Map.of("id", localId, "version", 0);
+        var other = java.util.Map.of("id", outsideId, "version", 0);
+        mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of("records", java.util.List.of(own)))))
+                .andExpect(status().isForbidden());
+        String config = "/api/v1/admin/role-permissions/CITY_REPORTER";
+        var catalog = mvc.perform(get(config).cookie(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var saved = json.readTree(catalog).path("data");
+        long version = saved.path("version").asLong();
+        var grants = new java.util.ArrayList<String>();
+        saved.path("permissions").forEach(key -> grants.add(key.asText()));
+        grants.add("production:delete");
+        mvc.perform(withCsrf(put(config)).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of("version", version, "permissions", grants))))
+                .andExpect(status().isOk());
+        try {
+            mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(java.util.Map.of("records", java.util.List.of(own, other)))))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(plans + "/" + localId).cookie(actor)).andExpect(status().isOk());
+            mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(java.util.Map.of("records", java.util.List.of(own)))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data").value(1));
+            mvc.perform(get(plans + "/" + localId).cookie(actor)).andExpect(status().isNotFound());
+            assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM production_plan WHERE id=UUID_TO_BIN(?)",
+                    Boolean.class, localId)).isTrue();
+        } finally {
+            mvc.perform(withCsrf(post(config + "/reset")).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(java.util.Map.of("version", version + 1))))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    private java.util.Map<String, Object> productionPlan(java.util.List<String> location) {
+        return java.util.Map.of("reviewerName", "测试接口人", "planMonth", "2026-12",
+                "provinceId", location.getFirst(), "cityId", location.getLast(),
+                "projectName", "权限测试-" + UUID.randomUUID(), "networkOrderAmount", 10);
+    }
+
+    private String createdPlan(Cookie account, java.util.Map<String, Object> plan) throws Exception {
+        var response = mvc.perform(withCsrf(post("/api/v1/production/plans")).cookie(account)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(plan)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(response).at("/data/id").asText();
+    }
+
+    @Test void concurrentMeRequestsInitializeOneSnapshotForAnUpgradedSession() throws Exception {
+        var session = login(password);
+        jdbc.update("UPDATE identity_user_session SET permission_snapshot=NULL WHERE user_id=UUID_TO_BIN(?)", user.toString());
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> {
+                start.await();
+                return mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString();
+            });
+            var second = pool.submit(() -> {
+                start.await();
+                return mvc.perform(get("/api/v1/projects/me").cookie(session)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString();
+            });
+            start.countDown();
+            var one = json.readTree(first.get(20, java.util.concurrent.TimeUnit.SECONDS)).at("/data/permissions");
+            var two = json.readTree(second.get(20, java.util.concurrent.TimeUnit.SECONDS)).at("/data/permissions");
+            assertThat(one.isArray()).isTrue();
+            assertThat(two).isEqualTo(one);
+            assertThat(jdbc.queryForObject("""
+                    SELECT JSON_LENGTH(permission_snapshot) FROM identity_user_session WHERE user_id=UUID_TO_BIN(?)
+                    """, Integer.class, user.toString())).isEqualTo(one.size());
+        }
+    }
+
     @Test void logsOutOnlyThePresentedSessionAndRejectsExpiredDisabledOrRevokedCredentials() throws Exception {
         var first = login(password); var second = login(password);
         mvc.perform(withCsrf(delete("/api/v1/auth/sessions/current")).cookie(first)).andExpect(status().isOk());

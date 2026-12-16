@@ -99,14 +99,15 @@ public class ProjectApprovalService {
         if (command == null || command.changeType() == null || command.initiatorLevel() == null
                 || !identityDirectory.canInitiateMajorChange(
                         actor, project.provinceId(), project.cityId(), command.initiatorLevel())) {
-            throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         }
         if (ProjectStage.TERMINATED.name().equals(project.currentStageCode())) {
             throw new BusinessException(ProjectErrorCode.INVALID_MAJOR_CHANGE);
         }
         if (command.approverId() == null || actorId.equals(command.approverId())
-                || !identityDirectory.isEligibleMajorChangeApprover(
-                        command.approverId(), project.provinceId(), command.initiatorLevel())) {
+                || !identityDirectory.canApproveProject(command.approverId(),
+                        com.pluto.ndi.identity.service.ProjectApprovalPermissions.majorChange(command.initiatorLevel()),
+                        project.provinceId(), project.cityId())) {
             throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
         }
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireNoPending(
@@ -134,9 +135,15 @@ public class ProjectApprovalService {
 
     @Transactional(readOnly = true)
     public ApprovalSummary findApproval(UUID actorId, UUID requestId) {
+        if (!identityDirectory.hasPermission(actorId, "approvals:view"))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         var request = approvalRepository.findById(requestId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.APPROVAL_NOT_FOUND));
-        var project = projectAccess.requireReadable(actorId, request.projectId());
+        var project = projectRepository.findById(request.projectId())
+                .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
+        if (identityDirectory.findPermissionScope(actorId, "approvals:view")
+                .filter(scope -> scope.contains(project.provinceId(), project.cityId())).isEmpty())
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         return ApprovalSummary.from(request, request.status() == ApprovalStatus.PENDING
                 && actorId.equals(request.approverId()) && isEligibleApprover(actorId, project, request));
     }
@@ -147,7 +154,11 @@ public class ProjectApprovalService {
         if (!actorId.equals(request.initiatorId())) {
             throw new BusinessException(ProjectErrorCode.APPROVAL_FORBIDDEN);
         }
-        enabledActor(actorId);
+        var rule = com.pluto.ndi.identity.service.ProjectApprovalPermissions.rule(
+                request.requestType(), request.initiatorLevel());
+        // The initiator may cancel their own request after reassignment, without recovering project reads.
+        if (!identityDirectory.hasPermission(actorId, rule + ":initiate"))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         var at = Instant.now(clock);
         request.finish(ApprovalStatus.WITHDRAWN, null, at);
         actionRepository.save(ProjectApprovalActionEntity.create(requestId, "WITHDRAWN", actorId, at, null));
@@ -160,9 +171,9 @@ public class ProjectApprovalService {
         var locked = pendingRequestAfterProjectLock(requestId);
         var request = locked.request();
         var project = locked.project();
-        if (!actorId.equals(request.approverId()) || !isEligibleApprover(actorId, project, request)) {
-            throw new BusinessException(ProjectErrorCode.APPROVAL_FORBIDDEN);
-        }
+        if (!actorId.equals(request.approverId())) throw new BusinessException(ProjectErrorCode.APPROVAL_FORBIDDEN);
+        if (!isEligibleApprover(actorId, project, request))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireOpinion(approved, opinion,
                 () -> new BusinessException(ProjectErrorCode.INVALID_MAJOR_CHANGE));
         var at = Instant.now(clock);
@@ -228,12 +239,9 @@ public class ProjectApprovalService {
     }
 
     private boolean isEligibleApprover(UUID actorId, ProjectEntity project, ProjectApprovalRequestEntity request) {
-        return switch (request.requestType()) {
-            case "MAJOR_CHANGE" -> identityDirectory.isEligibleMajorChangeApprover(
-                    actorId, project.provinceId(), request.initiatorLevel());
-            case "STAGE_ADVANCEMENT" -> identityDirectory.isEligibleStageApprover(actorId, project.provinceId());
-            default -> false;
-        };
+        return !actorId.equals(request.initiatorId()) && identityDirectory.canApproveProject(
+                actorId, com.pluto.ndi.identity.service.ProjectApprovalPermissions.rule(
+                        request.requestType(), request.initiatorLevel()), project.provinceId(), project.cityId());
     }
 
     private ProjectActor enabledActor(UUID actorId) {

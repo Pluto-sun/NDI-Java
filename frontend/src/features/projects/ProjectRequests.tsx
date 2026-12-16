@@ -1,3 +1,4 @@
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { createPortal } from 'react-dom';
 import { Select } from '../../shared/ui/Select';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -24,22 +25,6 @@ const evidencePurpose: Record<string, string | undefined> = {
   SIGNED: 'AWARD_NOTICE',
 };
 
-function levels(me: ProjectUser, project: ProjectDetail): InitiatorLevel[] {
-  const result: InitiatorLevel[] = [];
-  if (me.roleCodes.includes('SYSTEM_ADMIN')) return result;
-  if (me.provinceId !== project.provinceId) return result;
-  if (me.roleCodes.includes('CITY_REPORTER') && me.cityId === project.cityId) result.push('CITY');
-  if (
-    me.roleCodes.some((role) =>
-      ['PROVINCE_REPORTER', 'PROVINCE_DIGITAL_LEADER', 'PROVINCE_INTELLIGENT_LEADER'].includes(
-        role,
-      ),
-    )
-  )
-    result.push('PROVINCE');
-  return result;
-}
-
 export function ProjectRequests({
   project,
   me,
@@ -53,8 +38,16 @@ export function ProjectRequests({
   documentsVersion: number;
   pageActions: HTMLDivElement | null;
 }) {
-  const availableLevels = levels(me, project);
-  const [level, setLevel] = useState<InitiatorLevel>(availableLevels[0] ?? 'CITY');
+  const { hasPermission } = usePermissions();
+  const canStage = hasPermission('approval.project_stage:initiate');
+  const canCityChange = !!project.cityId && hasPermission('approval.project_city_change:initiate');
+  const canProvinceChange = hasPermission('approval.project_province_change:initiate');
+  const availableLevels: InitiatorLevel[] = [];
+  if (canCityChange || (canStage && !!project.cityId && me.cityId === project.cityId))
+    availableLevels.push('CITY');
+  if (canProvinceChange || (canStage && !availableLevels.length)) availableLevels.push('PROVINCE');
+  const [level, setLevel] = useState<InitiatorLevel>(availableLevels[0] ?? 'PROVINCE');
+  const canChange = level === 'CITY' ? canCityChange : canProvinceChange;
   const [stageApprovers, setStageApprovers] = useState<ProjectUser[]>([]);
   const [changeApprovers, setChangeApprovers] = useState<ProjectUser[]>([]);
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
@@ -80,9 +73,15 @@ export function ProjectRequests({
     if (!availableLevels.length) return;
     let active = true;
     Promise.all([
-      projectsApi.stageApprovers(project.provinceId),
-      projectsApi.majorChangeApprovers(project.provinceId, level),
-      projectsApi.documents(project.id),
+      canStage
+        ? projectsApi.stageApprovers(project.provinceId, project.cityId)
+        : Promise.resolve([]),
+      canChange
+        ? projectsApi.majorChangeApprovers(project.provinceId, level, project.cityId)
+        : Promise.resolve([]),
+      canStage && hasPermission('projects:view')
+        ? projectsApi.documents(project.id)
+        : Promise.resolve([]),
     ])
       .then(([stageUsers, changeUsers, files]) => {
         if (!active) return;
@@ -96,7 +95,16 @@ export function ProjectRequests({
     return () => {
       active = false;
     };
-  }, [project.id, project.provinceId, level, documentsVersion, availableLevels.length]);
+  }, [
+    project.id,
+    project.provinceId,
+    project.cityId,
+    level,
+    documentsVersion,
+    canStage,
+    canChange,
+    availableLevels.length,
+  ]);
 
   useEffect(() => {
     setStageApproverId('');
@@ -146,7 +154,7 @@ export function ProjectRequests({
           ))}
         </Select>
       </label>
-      {target && (
+      {canStage && target && (
         <button
           type="button"
           className="primary-button"
@@ -276,20 +284,22 @@ export function ProjectRequests({
           </form>
         </Modal>
       )}
-      <MajorChangeForm
-        project={project}
-        level={level}
-        approvers={changeApprovers}
-        reference={reference}
-        busy={busy}
-        disabled={!!requestId}
-        triggerContainer={pageActions}
-        onBusyChange={setBusy}
-        onSubmitted={(id) => {
-          setError('');
-          setRequestId(id);
-        }}
-      />
+      {canChange && (
+        <MajorChangeForm
+          project={project}
+          level={level}
+          approvers={changeApprovers}
+          reference={reference}
+          busy={busy}
+          disabled={!!requestId}
+          triggerContainer={pageActions}
+          onBusyChange={setBusy}
+          onSubmitted={(id) => {
+            setError('');
+            setRequestId(id);
+          }}
+        />
+      )}
     </div>
   );
 }

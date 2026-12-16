@@ -37,7 +37,7 @@ public class RevenueImportService extends TabularImportEngine<RevenueFields.Sour
     }
 
     protected void authorize(UUID actor) {
-        access.create(actor);
+        access.importAccess(actor);
     }
 
     protected List<String> fields() {

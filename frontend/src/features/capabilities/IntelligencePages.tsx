@@ -23,6 +23,7 @@ import { Select } from '../../shared/ui/Select';
 import { LiveAgentImportTabs } from './LiveAgentImportTabs';
 import { MonthlyTokenImportDialog } from './MonthlyTokenImportDialog';
 import { sha256Hex } from '../../shared/util/crypto';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import './gewu-deployments.css';
 
 export const intelligenceTitles = {
@@ -171,6 +172,16 @@ function RecordList({
     },
   );
   const listFields = reference.fields.filter((field) => field !== '智能体功能简述');
+  const { hasPermission } = usePermissions();
+  const permPrefix =
+    kind === 'wangwu'
+      ? 'capability.wangwu'
+      : kind === 'agents-live'
+        ? 'capability.agents_live'
+        : 'capability.agents_development';
+  const canExport = hasPermission(`${permPrefix}:export`);
+  const canImport = hasPermission(`${permPrefix}:import`);
+  const canCreate = hasPermission(`${permPrefix}:create`);
   return (
     <LedgerListPage>
       <div className="page-heading gewu-page-heading">
@@ -186,13 +197,19 @@ function RecordList({
           </p>
         </div>
         <div className="gewu-actions">
-          <CsvExportButton root={root(kind)} query={query} filename={intelligenceTitles[kind]} />
-          <Link className="secondary-button" to={base(kind) + '/import'}>
-            Excel 导入
-          </Link>
-          <button className="primary-button" onClick={() => setEditor('new')}>
-            新增记录
-          </button>
+          {canExport && (
+            <CsvExportButton root={root(kind)} query={query} filename={intelligenceTitles[kind]} />
+          )}
+          {canImport && (
+            <Link className="secondary-button" to={base(kind) + '/import'}>
+              Excel 导入
+            </Link>
+          )}
+          {canCreate && (
+            <button className="primary-button" onClick={() => setEditor('new')}>
+              新增记录
+            </button>
+          )}
         </div>
       </div>
       <form
@@ -340,6 +357,8 @@ function display(field: string, value?: string) {
 }
 
 function RecordDetail({ kind, reference }: { kind: Kind; reference: Reference }) {
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission(`capability.${kind.replaceAll('-', '_')}:edit`);
   const { id } = useParams();
   const location = useLocation();
   const [edit, setEdit] = useState<Entry | null>(null);
@@ -362,7 +381,7 @@ function RecordDetail({ kind, reference }: { kind: Kind; reference: Reference })
         >
           返回列表
         </Link>
-        {entry && !edit && (
+        {canEdit && entry && !edit && (
           <button className="secondary-button" onClick={() => setEdit(entry)}>
             编辑
           </button>
@@ -533,6 +552,8 @@ function RecordEditor({
 function TokenPanel({ agent, onUpdated }: { agent: string; onUpdated: () => Promise<void> }) {
   const endpoint = '/' + agent + '/tokens';
   const [editor, setEditor] = useState<Token | 'new' | null>(null);
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('capability.agents_live:edit');
   const [uploadTarget, setUploadTarget] = useState<Token | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -584,15 +605,17 @@ function TokenPanel({ agent, onUpdated }: { agent: string; onUpdated: () => Prom
     <section className="panel" style={{ marginTop: 16 }}>
       <div className="page-heading">
         <h2>月度 Token 记录</h2>
-        <button
-          className="secondary-button"
-          onClick={() => {
-            setError('');
-            setEditor('new');
-          }}
-        >
-          新增月度记录
-        </button>
+        {canEdit && (
+          <button
+            className="secondary-button"
+            onClick={() => {
+              setError('');
+              setEditor('new');
+            }}
+          >
+            新增月度记录
+          </button>
+        )}
       </div>
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
       {error && !editor && !uploadTarget && <Feedback tone="error">{error}</Feedback>}
@@ -635,27 +658,31 @@ function TokenPanel({ agent, onUpdated }: { agent: string; onUpdated: () => Prom
                           {action}截图
                         </button>
                       ))}
+                    {canEdit && (
+                      <button
+                        className="text-button"
+                        onClick={() => {
+                          setError('');
+                          setUploadTarget(item);
+                        }}
+                      >
+                        {item.screenshotId ? '替换截图' : '上传截图'}
+                      </button>
+                    )}
+                  </div>
+                </td>
+                <td>
+                  {canEdit && (
                     <button
                       className="text-button"
                       onClick={() => {
                         setError('');
-                        setUploadTarget(item);
+                        setEditor(item);
                       }}
                     >
-                      {item.screenshotId ? '替换截图' : '上传截图'}
+                      编辑
                     </button>
-                  </div>
-                </td>
-                <td>
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      setError('');
-                      setEditor(item);
-                    }}
-                  >
-                    编辑
-                  </button>
+                  )}
                 </td>
               </tr>
             ))}

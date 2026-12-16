@@ -119,27 +119,21 @@ public class GewuDeploymentService {
         this.clock = clock;
     }
 
-    ProjectDataScope scope(UUID actor) {
-        return identities
-                .findProjectActor(actor)
-                .flatMap(identities::findReadableProjectScope)
-                .orElseThrow(() -> failure(HttpStatus.FORBIDDEN, "无格物部署维护权限"));
-    }
-
-    private boolean contains(ProjectDataScope scope, UUID province, UUID city) {
-        return switch (scope.level()) {
-            case NATIONAL -> true;
-            case PROVINCE -> scope.provinceIds().contains(province);
-            case CITY -> scope.organizationId().equals(city);
-        };
+    ProjectDataScope scope(UUID actor, String key) {
+        return identities.findPermissionScope(actor, key)
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
     }
 
     @Transactional(readOnly = true)
     public Reference reference(UUID actor) {
-        var scope = scope(actor);
+        return reference(actor, "capability.gewu:view");
+    }
+
+    Reference reference(UUID actor, String key) {
+        var scope = scope(actor, key);
         var cities =
                 organizations.findEnabledCities().stream()
-                        .filter(city -> contains(scope, city.provinceId(), city.id()))
+                        .filter(city -> scope.contains(city.provinceId(), city.id()))
                         .toList();
         var provinces = cities.stream().map(CityOption::provinceId).collect(Collectors.toSet());
         return new Reference(
@@ -150,8 +144,8 @@ public class GewuDeploymentService {
                 OPTIONS);
     }
 
-    private StringBuilder restriction(UUID actor, MapSqlParameterSource args) {
-        var scope = scope(actor);
+    private StringBuilder restriction(UUID actor, MapSqlParameterSource args, String key) {
+        var scope = scope(actor, key);
         var where = new StringBuilder(" WHERE d.deleted_at IS NULL");
         switch (scope.level()) {
             case CITY -> {
@@ -159,7 +153,14 @@ public class GewuDeploymentService {
                 args.addValue("scopeCity", scope.organizationId().toString());
             }
             case PROVINCE -> {
-                where.append(" AND BIN_TO_UUID(d.province_id) IN (:scopeProvinces)");
+                if (scope.additionalCity() == null) {
+                    where.append(" AND BIN_TO_UUID(d.province_id) IN (:scopeProvinces)");
+                } else {
+                    where.append(" AND (BIN_TO_UUID(d.province_id) IN (:scopeProvinces) OR"
+                            + " (d.province_id=UUID_TO_BIN(:scopeCityProvince) AND d.city_id=UUID_TO_BIN(:scopeCity)))");
+                    args.addValue("scopeCityProvince", scope.additionalCityProvince().toString());
+                    args.addValue("scopeCity", scope.additionalCity().toString());
+                }
                 args.addValue(
                         "scopeProvinces",
                         scope.provinceIds().stream().map(UUID::toString).toList());
@@ -175,7 +176,7 @@ public class GewuDeploymentService {
         return DashboardSummary.quantities(jdbc.query("""
                 SELECT p.province_name, COUNT(*) AS records
                 FROM capability_gewu_deployment d JOIN organization_province p ON p.id=d.province_id
-                """ + restriction(actor, args) + " GROUP BY p.province_name ORDER BY records DESC, p.province_name",
+                """ + restriction(actor, args, "cockpit.gewu:view") + " GROUP BY p.province_name ORDER BY records DESC, p.province_name",
                 args, (rs, row) -> new Metric(rs.getString("province_name"), rs.getLong("records"), (String) null)));
     }
 
@@ -201,6 +202,17 @@ public class GewuDeploymentService {
             List<String> connected,
             int page,
             int size, String sortField, String sortDirection) {
+        return list(actor, provinces, cities, search, version, connected, page, size, sortField, sortDirection, "view");
+    }
+
+    @Transactional(readOnly = true)
+    public Listing exportRows(UUID actor, List<UUID> provinces, List<UUID> cities, String search,
+            String version, List<String> connected, int page, int size, String sortField, String sortDirection) {
+        return list(actor, provinces, cities, search, version, connected, page, size, sortField, sortDirection, "export");
+    }
+
+    private Listing list(UUID actor, List<UUID> provinces, List<UUID> cities, String search,
+            String version, List<String> connected, int page, int size, String sortField, String sortDirection, String action) {
         if (page < 0
                 || page > 100000
                 || size < 1
@@ -209,7 +221,7 @@ public class GewuDeploymentService {
                 || version.length() > 100
                ) throw invalid("筛选或分页参数无效");
         var args = new MapSqlParameterSource();
-        var where = restriction(actor, args);
+        var where = restriction(actor, args, "capability.gewu:" + action);
         if (!cities.isEmpty()) {
             var locations = organizations.findEnabledCities().stream().collect(
                     java.util.stream.Collectors.toMap(CityOption::id, CityOption::provinceId));
@@ -270,7 +282,7 @@ public class GewuDeploymentService {
     public byte[] export(UUID actor, List<UUID> provinces, List<UUID> cities, String search, String version, List<String> connected) throws java.io.IOException {
         var rows = new ArrayList<Map<String,String>>();
         for (int page=0;;page++) {
-            var result = list(actor,provinces,cities,search,version,connected,page,100);
+            var result = exportRows(actor, provinces, cities, search, version, connected, page, 100, null, null);
             result.items().forEach(item -> rows.add(item.fields()));
             if (page+1>=result.totalPages()) break;
         }
@@ -291,11 +303,17 @@ public class GewuDeploymentService {
 
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public Input validate(UUID actor, Input input) {
+        return validate(actor, input, "import");
+    }
+
+    private Input validate(UUID actor, Input input, String action) {
+        var scope = scope(actor, "capability.gewu:" + action);
         if (input == null || input.fields() == null) throw invalid("请填写部署信息");
         var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
         if (input.provinceId() == null || input.cityId() == null) errors.add("省份和地市", "须匹配启用的组织");
         else {
-            errors.get("省份/地市权限", () -> { requireScope(actor, input.provinceId(), input.cityId()); return true; });
+            if (!scope.contains(input.provinceId(), input.cityId()))
+                throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
             if (organizations.findEnabledLocation(input.provinceId(), input.cityId()).isEmpty()) errors.add("省份和地市", "须匹配启用的组织");
         }
         var fields = new LinkedHashMap<String, String>();
@@ -342,7 +360,15 @@ public class GewuDeploymentService {
     }
 
     public Deployment create(UUID actor, Input input) {
-        var value = validate(actor, input);
+        return create(actor, input, "create");
+    }
+
+    Deployment createImported(UUID actor, Input input) {
+        return create(actor, input, "import");
+    }
+
+    private Deployment create(UUID actor, Input input, String action) {
+        var value = validate(actor, input, action);
         var id = UUID.randomUUID();
         CapabilityBusinessKey.save(duplicate(value, null), () -> jdbc.update(
                 """
@@ -355,8 +381,8 @@ VALUES(UUID_TO_BIN(:id),UUID_TO_BIN(:province),UUID_TO_BIN(:city),CAST(:fields A
     }
 
     public Deployment update(UUID actor, UUID id, long version, Input input) {
-        lock(actor, id, version);
-        var value = validate(actor, input);
+        lock(actor, id, version, "edit");
+        var value = validate(actor, input, "edit");
         CapabilityBusinessKey.save(duplicate(value, id), () -> jdbc.update(
                 """
                 UPDATE capability_gewu_deployment SET province_id=UUID_TO_BIN(:province),
@@ -374,10 +400,7 @@ VALUES(UUID_TO_BIN(:id),UUID_TO_BIN(:province),UUID_TO_BIN(:city),CAST(:fields A
     }
 
     public void delete(UUID actor, UUID id, long version) {
-        if (identities.findProjectUser(actor)
-                .filter(user -> user.roleCodes().contains("SYSTEM_ADMIN")).isEmpty())
-            throw failure(HttpStatus.FORBIDDEN, "仅系统管理员可删除部署记录");
-        lock(actor, id, version);
+        lock(actor, id, version, "delete");
         jdbc.update(
                 "UPDATE capability_gewu_deployment SET deleted_at=:at WHERE id=UUID_TO_BIN(:id)",
                 Map.of("at", Timestamp.from(Instant.now(clock)), "id", id.toString()));
@@ -392,8 +415,13 @@ VALUES(UUID_TO_BIN(:id),UUID_TO_BIN(:province),UUID_TO_BIN(:city),CAST(:fields A
     @Transactional(readOnly = true)
     public Deployment detail(UUID actor, UUID id) {
         var deployment = get(id, false);
-        requireScope(actor, deployment.provinceId(), deployment.cityId());
+        requireScope(actor, deployment.provinceId(), deployment.cityId(), "view");
         return deployment;
+    }
+
+    /** Device operations validate their own grants against the parent location. */
+    public Deployment deviceParent(UUID id, boolean lock) {
+        return get(id, lock);
     }
 
     private Deployment get(UUID id, boolean lock) {
@@ -409,15 +437,15 @@ VALUES(UUID_TO_BIN(:id),UUID_TO_BIN(:province),UUID_TO_BIN(:city),CAST(:fields A
                 .orElseThrow(() -> failure(HttpStatus.NOT_FOUND, "部署记录不存在"));
     }
 
-    private void lock(UUID actor, UUID id, long version) {
+    private void lock(UUID actor, UUID id, long version, String action) {
         var item = get(id, true);
-        requireScope(actor, item.provinceId(), item.cityId());
+        requireScope(actor, item.provinceId(), item.cityId(), action);
         if (item.version() != version) throw failure(HttpStatus.CONFLICT, "记录已变更，请刷新后重试");
     }
 
-    private void requireScope(UUID actor, UUID province, UUID city) {
-        if (!contains(scope(actor), province, city))
-            throw failure(HttpStatus.FORBIDDEN, "记录超出账号维护范围");
+    private void requireScope(UUID actor, UUID province, UUID city, String action) {
+        if (!scope(actor, "capability.gewu:" + action).contains(province, city))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     }
 
     private MapSqlParameterSource parameters(UUID id, Input input) {

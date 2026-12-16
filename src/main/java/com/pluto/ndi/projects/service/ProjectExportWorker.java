@@ -35,7 +35,7 @@ public class ProjectExportWorker {
         exportService.claimPending().ifPresent(work -> {
             try {
                 exportService.verifyScope(work);
-                var page = projectService.findProjects(work.actorId(), work.query(),
+                var page = projectService.findProjects(work.scope(), work.query(),
                         PageRequest.of(0, ProjectExportService.MAX_ROWS + 1,
                                 Sort.by(Sort.Direction.DESC, "createdAt", "id")));
                 if (page.getTotalElements() > ProjectExportService.MAX_ROWS) {

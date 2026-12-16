@@ -85,7 +85,7 @@ public class GewuDeviceLedgerController extends ImportControllerBase {
     @GetMapping("/export.csv")
     public ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
-      return csv.download(actor(auth),"GEWU_DEVICE",GewuDeviceLedgerService.FIELDS,page -> ledger.list(actor(auth),new GewuDeviceLedgerService.Filter(q.getFirst("from"),q.getFirst("to"),q.getFirst("provinceId")==null||q.getFirst("provinceId").isBlank()?null:UUID.fromString(q.getFirst("provinceId")),q.getFirst("project"),q.getFirst("customer"),page,100)).items().stream().map(e -> {
+      return csv.download(actor(auth),"GEWU_DEVICE",GewuDeviceLedgerService.FIELDS,page -> ledger.exportRows(actor(auth),new GewuDeviceLedgerService.Filter(q.getFirst("from"),q.getFirst("to"),q.getFirst("provinceId")==null||q.getFirst("provinceId").isBlank()?null:UUID.fromString(q.getFirst("provinceId")),q.getFirst("project"),q.getFirst("customer"),page,100)).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.fields());
         row.put("统计月份",e.month());row.put("接口人",e.reviewerName());row.put("所属省分",e.provinceName());row.put("所属地市",e.cityName());row.put("客户名称",e.customerName());row.put("项目名称",e.projectName());row.put("所属行业",e.industry());
         return (Map<String,String>)row;

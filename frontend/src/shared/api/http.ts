@@ -108,9 +108,11 @@ export async function requestAt<T>(
       return requestAt(root, path, init, false);
     }
     notifyExpired(response.status, body?.code);
+    const fallbackMessage =
+      response.status === 403 ? '当前角色没有该操作权限' : `请求失败（${response.status}）`;
     throw new ApiError(
       body?.code ?? 'HTTP_ERROR',
-      body?.message ?? body?.detail ?? body?.title ?? `请求失败（${response.status}）`,
+      body?.message ?? body?.detail ?? body?.title ?? fallbackMessage,
       response.status,
     );
   }
@@ -146,9 +148,11 @@ export async function requestBlobAt(
       return requestBlobAt(root, path, init, false);
     }
     notifyExpired(response.status, body?.code);
+    const fallbackMessage =
+      response.status === 403 ? '当前角色没有该操作权限' : `下载失败（${response.status}）`;
     throw new ApiError(
       body?.code ?? 'HTTP_ERROR',
-      body?.detail ?? body?.title ?? `下载失败（${response.status}）`,
+      body?.detail ?? body?.title ?? fallbackMessage,
       response.status,
     );
   }

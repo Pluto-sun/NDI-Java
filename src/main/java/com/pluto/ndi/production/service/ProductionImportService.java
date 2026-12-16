@@ -44,8 +44,11 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
     }
 
     protected void authorize(UUID actor) {
-        if (!access.require(actor).writable())
-            throw new BusinessException(ProductionError.forbidden());
+        requireImport(actor);
+    }
+
+    public void requireImport(UUID actor) {
+        access.importScope(actor);
     }
 
     protected List<String> fields() {
@@ -123,7 +126,7 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
 
     @Override
     protected java.util.function.Function<Map<String, String>, ProductionPlan.Command> batchValidator(UUID actor) {
-        var scope = access.require(actor);
+        var scope = access.importScope(actor);
         var locations = new HashMap<List<String>, Optional<OrganizationLocation>>();
         return cells -> {
             var key = Arrays.asList(cells.get("省分"), cells.get("地市"));

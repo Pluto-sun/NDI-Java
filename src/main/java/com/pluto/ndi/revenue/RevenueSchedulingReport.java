@@ -20,7 +20,7 @@ public class RevenueSchedulingReport {
     }
 
     public Result load(UUID actor, MonthRange range) {
-        var scope = access.require(actor);
+        var scope = access.action(actor, "cockpit.scheduling:view");
         return new Result(scope.national(), revenue.schedulingOverview(scope, range));
     }
 

@@ -1,3 +1,4 @@
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { AgentReviewPending } from '../capabilities/AgentReviewSignals';
 import './message-center.css';
@@ -330,6 +331,7 @@ export function ApprovalDetailPage({
   me: ProjectUser;
   reference: ReferenceData;
 }) {
+  const { hasPermission } = usePermissions();
   const { id } = useParams();
   const [item, setItem] = useState<ApprovalSummary | null>(null);
   const [opinion, setOpinion] = useState('');
@@ -420,6 +422,13 @@ export function ApprovalDetailPage({
       setBusy(false);
     }
   }
+
+  const rule =
+    item?.requestType === 'STAGE_ADVANCEMENT'
+      ? 'approval.project_stage'
+      : item?.initiatorLevel === 'CITY'
+        ? 'approval.project_city_change'
+        : 'approval.project_province_change';
 
   return (
     <section>
@@ -560,7 +569,7 @@ export function ApprovalDetailPage({
           {item.status === 'PENDING' &&
             item.canReview &&
             item.approverId === me.id &&
-            !me.roleCodes.includes('SYSTEM_ADMIN') && (
+            hasPermission(`${rule}:approve`) && (
               <form
                 className="request-form"
                 onSubmit={(event) => {
@@ -592,18 +601,20 @@ export function ApprovalDetailPage({
                 </div>
               </form>
             )}
-          {item.status === 'PENDING' && item.initiatorId === me.id && (
-            <div className="form-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={() => setWithdrawOpen(true)}
-              >
-                撤销申请
-              </button>
-            </div>
-          )}
+          {item.status === 'PENDING' &&
+            item.initiatorId === me.id &&
+            hasPermission(`${rule}:initiate`) && (
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => setWithdrawOpen(true)}
+                >
+                  撤销申请
+                </button>
+              </div>
+            )}
           {withdrawOpen && (
             <ApprovalDecisionDialog
               title="撤销审批申请"

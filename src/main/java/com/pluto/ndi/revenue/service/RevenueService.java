@@ -24,6 +24,8 @@ import java.util.*;
 @Service
 @Transactional
 public class RevenueService implements RevenueRecordDeletion {
+    static final String INITIATE_RECOGNITION = "approval.revenue_recognition:initiate";
+    static final String APPROVE_RECOGNITION = "approval.revenue_recognition:approve";
     private final RevenueMapper mapper;
     private final RevenueAccessService access;
     private final RevenueFields fields;
@@ -53,7 +55,7 @@ public class RevenueService implements RevenueRecordDeletion {
 
     @Transactional(readOnly = true)
     public DashboardSummary dashboard(UUID actor, String from, String to) {
-        return mapper.dashboard(access.require(actor), DashboardSummary.MonthRange.parse(from, to));
+        return mapper.dashboard(access.action(actor, "cockpit.revenue:view"), DashboardSummary.MonthRange.parse(from, to));
     }
 
     public record Reference(
@@ -77,26 +79,43 @@ public class RevenueService implements RevenueRecordDeletion {
 
     @Transactional(readOnly = true)
     public Reference reference(UUID actor) {
-        var rights = access.require(actor);
+        return reference(actor, access.require(actor));
+    }
+
+    @Transactional(readOnly = true)
+    public Reference importReference(UUID actor) {
+        return reference(actor, access.importAccess(actor));
+    }
+
+    private Reference reference(UUID actor, RevenueAccessService.Access rights) {
         var provinces = organizations.findEnabledProvinces();
         var filterProvinces = rights.national() ? provinces : provinces.stream().filter(province ->
                 rights.reviewer() && rights.user().reviewerProvinceIds().contains(province.id())
                 || rights.local() && province.id().equals(rights.user().provinceId())).toList();
         return new Reference(provinces, organizations.findEnabledCities(), RevenueFields.FIELDS,
                 RevenueFields.FIELDS.stream().filter(RevenueFields.REQUIRED::contains).toList(),
-                rights.creator() || rights.reviewer(), RevenueSourceOptions.FIXED_ORGANIZATIONS,
+                identities.hasPermission(actor, "revenue:create"), RevenueSourceOptions.FIXED_ORGANIZATIONS,
                 filterProvinces, rights.national() || rights.reviewer(), directRecognition(actor));
     }
 
     @Transactional(readOnly = true)
     public RevenueMapper.Listing list(UUID actor, RevenueMapper.Filter f) {
+        return list(access.require(actor), access.optional(actor, INITIATE_RECOGNITION).orElse(null), f);
+    }
+
+    @Transactional(readOnly = true)
+    public RevenueMapper.Listing exportRows(UUID actor, RevenueMapper.Filter f) {
+        return list(access.action(actor, "revenue:export"), null, f);
+    }
+
+    private RevenueMapper.Listing list(RevenueAccessService.Access rights, RevenueAccessService.Access recognition, RevenueMapper.Filter f) {
         if (f.page() < 0
                 || f.page() > 100000
                 || f.size() < 1
                 || f.size() > 100
                 || f.search() != null && f.search().length() > 300
                 || f.organization() != null && f.organization().length() > 300) throw invalid("查询条件无效");
-        return mapper.list(access.require(actor), f);
+        return mapper.list(rights, recognition, f);
     }
 
     @Transactional(readOnly = true)
@@ -107,16 +126,16 @@ public class RevenueService implements RevenueRecordDeletion {
     private Entry require(UUID actor, UUID id, boolean lock) {
         var a = access.require(actor);
         var e =
-                mapper.find(id, a, lock)
+                mapper.find(id, a, access.optional(actor, INITIATE_RECOGNITION).orElse(null), lock)
                         .orElseThrow(() -> new BusinessException(RevenueError.notFound()));
         return e;
     }
 
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public RevenueFields.Source validate(UUID actor, Map<String, String> values) {
-        access.create(actor);
+        var rights = access.create(actor);
         var source = fields.normalize(values);
-        requireCreateScope(actor, source);
+        requireSourceScope(rights, source);
         return source;
     }
 
@@ -143,12 +162,12 @@ public class RevenueService implements RevenueRecordDeletion {
     public ValidatedImport validateImport(UUID actor, Map<String, String> values) {
         var sourceValues = new LinkedHashMap<>(values);
         sourceValues.keySet().removeAll(List.of(RevenueImport.AMOUNT, RevenueImport.PROJECT, RevenueImport.STATUS, RevenueImport.PROVINCE));
-        access.create(actor);
+        var rights = access.importAccess(actor);
         var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
         var source = errors.get("来源字段", () -> fields.normalizeImport(sourceValues));
-        if (source != null) errors.get("导入权限", () -> { requireCreateScope(actor, source); return true; });
+        if (source != null) errors.get("导入权限", () -> { requireSourceScope(rights, source); return true; });
         var network = Revenue.NETWORK.equals(values.get(Revenue.CATEGORY_FIELD));
-        if (network && !directRecognition(actor))
+        if (network && (source == null || !directRecognition(actor, source)))
             errors.add("导入权限", "网络化条目仅允许系统管理员或集团导入");
         var recognition = errors.get("认定信息", () -> importRecognition(values, network));
         if (network && recognition == null)
@@ -179,25 +198,48 @@ public class RevenueService implements RevenueRecordDeletion {
     }
 
     public boolean directRecognition(UUID actor) {
-        var rights = access.require(actor);
-        return rights.administrator() || rights.groupApprover();
+        return identities.hasPermission(actor, "revenue:direct_recognize");
     }
 
-    private void requireCreateScope(UUID actor, RevenueFields.Source source) {
-        if (!directRecognition(actor) && access.require(actor).reviewer()
-                && !mapper.canCreateInScope(access.require(actor), source)) throw RevenueAccessService.forbidden();
+    private boolean directRecognition(UUID actor, RevenueFields.Source source) {
+        return access.optional(actor, "revenue:direct_recognize")
+                .filter(rights -> mapper.canWriteSource(rights, source)).isPresent();
+    }
+
+    private void requireSourceScope(RevenueAccessService.Access rights, RevenueFields.Source source) {
+        if (!mapper.canWriteSource(rights, source))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     }
 
     public List<Approver> creationApprovers(UUID actor) {
-        access.create(actor);
-        return identities.findEnabledProjectUsers().stream()
-                .filter(u -> !u.id().equals(actor) && u.roleCodes().contains("GROUP_REVIEWER"))
-                .map(u -> new Approver(u.id(), u.displayName())).toList();
+        if (access.optional(actor, "revenue:create").isEmpty()) access.importAccess(actor);
+        access.action(actor, INITIATE_RECOGNITION);
+        return candidates(actor, null);
     }
 
-    private void verifyApprover(UUID actor, UUID approver) {
-        if (approver == null || creationApprovers(actor).stream().noneMatch(u -> u.id().equals(approver)))
-            throw invalid("请选择一名已启用的集团审核人，且不能选择本人");
+    List<Approver> candidates(UUID actor, RevenueFields.Source source) {
+        return identities.findEnabledProjectUsers().stream()
+                .filter(user -> !user.id().equals(actor))
+                .filter(user -> access.optional(user.id(), APPROVE_RECOGNITION)
+                        .filter(rights -> source == null || mapper.canWriteSource(rights, source)).isPresent())
+                .map(user -> new Approver(user.id(), user.displayName())).toList();
+    }
+
+    private void verifyApprover(UUID actor, UUID approver, RevenueFields.Source source) {
+        if (approver == null || approver.equals(actor) || access.optional(approver, APPROVE_RECOGNITION)
+                .filter(rights -> mapper.canWriteSource(rights, source)).isEmpty())
+            throw invalid("请选择覆盖来源范围且具备审批权限的账号，不能选择本人");
+    }
+
+    private void requireRecognitionInitiator(UUID actor, RevenueFields.Source source) {
+        var rights = access.action(actor, INITIATE_RECOGNITION);
+        if (!(rights.national() || rights.reviewer()) || !mapper.canWriteSource(rights, source))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    }
+
+    static RevenueFields.Source sourceOf(Entry entry) {
+        return new RevenueFields.Source(entry.source(), entry.month(), entry.provinceId(),
+                entry.specificOrganization(), entry.contractNo(), entry.clauseNo(), entry.clauseAmount(), entry.sourceAmount());
     }
 
     public Entry create(UUID actor, Map<String, String> values, Recognition recognition, UUID approver) {
@@ -210,14 +252,15 @@ public class RevenueService implements RevenueRecordDeletion {
     }
 
     private Entry createWithRecognition(UUID actor, RevenueFields.Source source, Recognition value, UUID approver, boolean imported) {
-        boolean direct = directRecognition(actor);
+        boolean direct = directRecognition(actor, source);
         if (value != null && !direct) {
-            if (!access.require(actor).reviewer()) throw RevenueAccessService.forbidden();
-            verifyApprover(actor, approver);
+            requireRecognitionInitiator(actor, source);
+            verifyApprover(actor, approver, source);
         }
         var entry = create(actor, source, direct ? value : null);
         if (value != null && !direct) {
-            if (!entry.canRecognize()) throw RevenueAccessService.forbidden();
+            if (!Revenue.REVIEWED_CATEGORIES.contains(source.fields().get(Revenue.CATEGORY_FIELD)))
+                throw RevenueAccessService.forbidden();
             var at = clock.instant();
             var request = UUID.randomUUID();
             mapper.submit(request, entry, actor, approver, value, at);
@@ -293,9 +336,8 @@ public class RevenueService implements RevenueRecordDeletion {
 
     @Override
     public void delete(UUID actor, UUID id, long version) {
-        var entry = require(actor, id, true);
-        if (entry.version() != version) throw conflict();
-        if (entry.pendingRequestId() != null)
+        var entry = lockDeletion(actor, id, version);
+        if (mapper.lockPendingRecognition(id))
             throw new BusinessException(new RevenueError(org.springframework.http.HttpStatus.CONFLICT,
                     "REVENUE_DELETE_PENDING", "存在待审批的计收记录，请先处理审批"));
         deleteChecked(actor, entry);
@@ -303,11 +345,18 @@ public class RevenueService implements RevenueRecordDeletion {
 
     @Override
     public boolean deleteUnlessPending(UUID actor, UUID id, long version) {
-        var entry = require(actor, id, true);
+        var entry = lockDeletion(actor, id, version);
         if (mapper.lockPendingRecognition(id)) return false;
-        if (entry.version() != version) throw conflict();
         deleteChecked(actor, entry);
         return true;
+    }
+
+    private Entry lockDeletion(UUID actor, UUID id, long version) {
+        var scope = access.action(actor, "revenue:delete");
+        var entry = require(actor, id, true);
+        requireSourceScope(scope, sourceOf(entry));
+        if (entry.version() != version) throw conflict();
+        return entry;
     }
 
     private void deleteChecked(UUID actor, Entry entry) {
@@ -325,29 +374,26 @@ public class RevenueService implements RevenueRecordDeletion {
     @Transactional(readOnly = true)
     public List<Approver> approvers(UUID actor, UUID id, Long version) {
         var entry = require(actor, id, false);
-        requireRecognitionScope(entry);
+        requireRecognitionScope(actor, entry);
         if (version != null && !com.pluto.ndi.shared.approval.ApprovalWorkflow.sameVersion(entry.version(), version)) throw conflict();
-        return identities.findEnabledProjectUsers().stream()
-                .filter(user -> !user.id().equals(actor) && user.roleCodes().contains("GROUP_REVIEWER"))
-                .map(user -> new Approver(user.id(), user.displayName()))
-                .toList();
+        return candidates(actor, sourceOf(entry));
     }
 
-    private void requireRecognitionScope(Entry entry) {
-        if (!entry.canRecognize()) throw RevenueAccessService.forbidden();
+    private void requireRecognitionScope(UUID actor, Entry entry) {
+        requireRecognitionInitiator(actor, sourceOf(entry));
+        if (!Revenue.REVIEWED_CATEGORIES.contains(entry.source().getOrDefault(Revenue.CATEGORY_FIELD, ""))
+                || entry.pendingRequestId() != null)
+            throw RevenueAccessService.forbidden();
     }
 
     public Entry recognize(UUID actor, UUID id, long version, Recognition input, UUID approver) {
         var e = require(actor, id, true);
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireNoPending(
                 e.pendingRequestId() != null, RevenueService::conflict);
-        requireRecognitionScope(e);
+        requireRecognitionScope(actor, e);
         if (!com.pluto.ndi.shared.approval.ApprovalWorkflow.sameVersion(e.version(), version))
             throw conflict();
-        if (approver == null || approver.equals(actor) || identities.findProjectUser(approver)
-                .filter(user -> user.roleCodes().contains("GROUP_REVIEWER")).isEmpty()
-                || identities.findProjectActor(approver).filter(com.pluto.ndi.identity.service.ProjectActor::enabled).isEmpty())
-            throw invalid("请选择一名已启用的集团审核人，且不能选择本人");
+        verifyApprover(actor, approver, sourceOf(e));
         var value = fields.recognition(input);
         var at = Instant.now(clock);
         UUID request = UUID.randomUUID();
@@ -378,7 +424,13 @@ public class RevenueService implements RevenueRecordDeletion {
         var initial = request(requestId, false);
         var e = require(actor, initial.entryId(), true);
         var r = request(requestId, true);
-        var a = access.require(actor);
+        if (decision.equals("WITHDRAWN")) {
+            if (!r.initiatorId().equals(actor)) throw RevenueAccessService.forbidden();
+            requireSourceScope(access.action(actor, INITIATE_RECOGNITION), sourceOf(e));
+        } else {
+            if (actor.equals(r.initiatorId()) || !actor.equals(r.approverId())) throw RevenueAccessService.forbidden();
+            requireSourceScope(access.action(actor, APPROVE_RECOGNITION), sourceOf(e));
+        }
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requirePending(
                 r.status(), RevenueService::conflict);
         if (e.version() != entryVersion
@@ -391,8 +443,8 @@ public class RevenueService implements RevenueRecordDeletion {
         if (decision.equals("WITHDRAWN")) {
             if (!r.initiatorId().equals(actor)) throw RevenueAccessService.forbidden();
         } else {
-            if (!a.groupApprover() || actor.equals(r.initiatorId()) || !actor.equals(r.approverId())
-                    || (!"SOURCE_CHANGE".equals(r.requestType()) && !Revenue.REVIEWED_CATEGORIES.contains(e.source().getOrDefault(Revenue.CATEGORY_FIELD, ""))))
+            if (!"SOURCE_CHANGE".equals(r.requestType())
+                    && !Revenue.REVIEWED_CATEGORIES.contains(e.source().getOrDefault(Revenue.CATEGORY_FIELD, "")))
                 throw RevenueAccessService.forbidden();
             com.pluto.ndi.shared.approval.ApprovalWorkflow.requireOpinion(
                     !decision.equals("REJECTED"), text, () -> invalid("驳回必须填写审核意见"));
@@ -431,8 +483,7 @@ public class RevenueService implements RevenueRecordDeletion {
     }
 
     private Recognition validatedProposal(Request request, Entry entry) {
-        var initiator = access.require(request.initiatorId());
-        if (!mapper.canProcess(initiator, entry.id())) throw RevenueAccessService.forbidden();
+        requireRecognitionInitiator(request.initiatorId(), sourceOf(entry));
         return mapper.importedRequest(request.id())
                 ? fields.importRecognition(request.proposed(), false) : fields.recognition(request.proposed());
     }
@@ -458,7 +509,7 @@ public class RevenueService implements RevenueRecordDeletion {
                 || page > 100000
                 || size < 1
                 || size > 100) throw invalid("审批查询条件无效");
-        return mapper.requestPage(access.require(actor), view, page, size);
+        return mapper.requestPage(access.action(actor, "approvals:view"), view, page, size);
     }
 
     @Transactional(readOnly = true)
@@ -469,22 +520,28 @@ public class RevenueService implements RevenueRecordDeletion {
 
     @Transactional(readOnly = true)
     public List<Request> pending(UUID actor) {
-        var a = access.require(actor);
-        return a.groupApprover() ? mapper.assigned(actor) : List.of();
+        var inbox = access.action(actor, "approvals:view");
+        return access.optional(actor, APPROVE_RECOGNITION)
+                .map(approval -> mapper.assigned(approval, inbox)).orElseGet(List::of);
     }
 
     @Transactional(readOnly = true)
     public List<Notice> notices(UUID actor) {
-        return mapper.notices(access.require(actor));
+        return mapper.notices(access.action(actor, "notifications:view"));
     }
 
     @Transactional(readOnly = true)
     public RevenueMapper.Counts counts(UUID actor) {
-        return mapper.counts(access.require(actor));
+        long unread = access.optional(actor, "notifications:view")
+                .map(mapper::unreadCount).orElse(0L);
+        long pending = access.optional(actor, "approvals:view")
+                .flatMap(inbox -> access.optional(actor, APPROVE_RECOGNITION)
+                        .map(approval -> mapper.pendingCount(approval, inbox))).orElse(0L);
+        return new RevenueMapper.Counts(unread, pending);
     }
 
     public void read(UUID actor, UUID notice) {
-        mapper.read(access.require(actor), notice, Instant.now(clock));
+        mapper.read(access.action(actor, "notifications:view"), notice, Instant.now(clock));
     }
 
     private static BusinessException invalid(String text) {

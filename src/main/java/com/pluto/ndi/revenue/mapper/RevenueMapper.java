@@ -209,27 +209,40 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
 
     // 办理范围只取接口人责任省份和来源归属，独立的全国读取角色不能扩大该范围。
     private static String reviewerScope(Access access, MapSqlParameterSource args) {
+        return reviewerScope(access, args, "");
+    }
+
+    private static String reviewerScope(Access access, MapSqlParameterSource args, String prefix) {
         if (!access.reviewer()) return "FALSE";
         var provinces = access.user().reviewerProvinceIds();
-        args.addValue("reviewerDigitalTech", com.pluto.ndi.revenue.util.RevenueSourceOptions.DIGITAL_TECH);
-        if (!provinces.isEmpty()) args.addValue("reviewerProvinces", provinces.stream().map(UUID::toString).toList());
-        String standard = provinces.isEmpty() ? "" : " OR BIN_TO_UUID(e.province_id) IN (:reviewerProvinces)";
-        String assigned = provinces.isEmpty() ? "" : " AND BIN_TO_UUID(m.province_id) NOT IN (:reviewerProvinces)";
+        args.addValue(prefix + "reviewerDigitalTech", com.pluto.ndi.revenue.util.RevenueSourceOptions.DIGITAL_TECH);
+        if (!provinces.isEmpty()) args.addValue(prefix + "reviewerProvinces", provinces.stream().map(UUID::toString).toList());
+        String standard = provinces.isEmpty() ? "" : " OR BIN_TO_UUID(e.province_id) IN (:" + prefix + "reviewerProvinces)";
+        String assigned = provinces.isEmpty() ? "" : " AND BIN_TO_UUID(m.province_id) NOT IN (:" + prefix + "reviewerProvinces)";
         return """
                 ((e.specific_organization=FALSE AND (e.province_id IS NULL%s))
                  OR (e.specific_organization=TRUE AND
-                     (JSON_VALUE(e.source_fields,'$."省份名称"')=:reviewerDigitalTech
+                     (JSON_VALUE(e.source_fields,'$."省份名称"')=:%sreviewerDigitalTech
                       OR NOT EXISTS (SELECT 1 FROM revenue_organization_province m
                           WHERE m.organization_key=e.source_organization_key%s))))
-                """.formatted(standard, assigned);
+                """.formatted(standard, prefix, assigned);
     }
 
     private static String readScope(Access access, MapSqlParameterSource args) {
+        return readScope(access, args, "");
+    }
+
+    private static String readScope(Access access, MapSqlParameterSource args, String prefix) {
         if (access.national()) return "TRUE";
-        String reviewer = reviewerScope(access, args);
+        String reviewer = reviewerScope(access, args, prefix);
         if (!access.local() || access.user().provinceId() == null) return reviewer;
-        args.addValue("scope", str(access.user().provinceId()));
-        return "(" + reviewer + " OR " + provinceScope(":scope", access.readsAssignedOrganizations()) + ")";
+        args.addValue(prefix + "scope", str(access.user().provinceId()));
+        return "(" + reviewer + " OR " + provinceScope(":" + prefix + "scope", access.readsAssignedOrganizations()) + ")";
+    }
+
+    private static String recognitionScope(Access rights, MapSqlParameterSource args) {
+        if (rights == null) return "FALSE";
+        return rights.national() ? "TRUE" : reviewerScope(rights, args, "recognition_");
     }
 
     private record Where(String sql, MapSqlParameterSource args) {}
@@ -300,7 +313,7 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
         return new Where(sql.toString(), args);
     }
 
-    public Listing list(Access a, Filter f) {
+    public Listing list(Access a, Access recognition, Filter f) {
         var w = where(a, f);
         long total =
                 jdbc.queryForObject(
@@ -325,7 +338,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
         w.args().addValue("limit", f.size()).addValue("offset", f.page() * f.size());
         var items =
                 jdbc.query(
-                        SELECT.formatted(reviewerScope(a, w.args()), "TRUE")
+                        SELECT.formatted(recognitionScope(recognition, w.args()), "TRUE")
                                 + w.sql()
                                 + " ORDER BY " + sorting.sql("REVENUE", f.sortField(), f.sortDirection(), "e.account_month DESC,e.created_at DESC,e.id", "e.id") + " LIMIT"
                                 + " :limit OFFSET :offset",
@@ -341,8 +354,12 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
     }
 
     public Optional<Entry> find(UUID id, Access access, boolean lock) {
+        return find(id, access, null, lock);
+    }
+
+    public Optional<Entry> find(UUID id, Access access, Access recognition, boolean lock) {
         var args = new MapSqlParameterSource("id", str(id));
-        var sql = SELECT.formatted(reviewerScope(access, args), readScope(access, args));
+        var sql = SELECT.formatted(recognitionScope(recognition, args), readScope(access, args));
         return jdbc.query(sql + " WHERE e.id=UUID_TO_BIN(:id) AND e.active_key=1" + (lock ? " FOR UPDATE" : ""),
                         args, (r, n) -> entry(r)).stream().findFirst();
     }
@@ -423,6 +440,21 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
         var mapped = jdbc.query("SELECT BIN_TO_UUID(province_id) FROM revenue_organization_province WHERE organization_key=:key AND province_id IS NOT NULL",
                 new MapSqlParameterSource().addValue("key", key, Types.BINARY), (rs,n) -> UUID.fromString(rs.getString(1)));
         return mapped.isEmpty() || access.user().reviewerProvinceIds().contains(mapped.getFirst());
+    }
+
+    public boolean canWriteSource(Access access, Source source) {
+        if (access.national() || canCreateInScope(access, source)) return true;
+        if (!access.local()) return false;
+        var province = access.user().provinceId();
+        if (!source.organization()) return province != null && province.equals(source.provinceId());
+        if (!access.readsAssignedOrganizations()
+                || !"具体组织".equals(source.fields().get("省份名称"))) return false;
+        var key = RevenueOrganizationNames.key(source.fields().get("地市/组织名称"));
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM revenue_organization_province
+                WHERE organization_key=:key AND province_id=UUID_TO_BIN(:province))
+                """, new MapSqlParameterSource().addValue("key", key, Types.BINARY)
+                .addValue("province", str(province)), Boolean.class));
     }
 
     public boolean canProcess(Access access, UUID id) {
@@ -578,13 +610,18 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
         return new Page<>(values, total, (int) ((total + size - 1) / size), page, size);
     }
 
-    public List<Request> assigned(UUID actor) {
-        return jdbc.query(
-                REQUEST_SELECT
-                        + " WHERE r.approver_id=UUID_TO_BIN(:id) AND r.status='PENDING' AND EXISTS (SELECT 1 FROM revenue_entry e WHERE e.id=r.entry_id AND e.active_key=1) ORDER BY"
-                        + " r.created_at,r.id LIMIT 1000",
-                Map.of("id", str(actor)),
-                (r, n) -> request(r));
+    public List<Request> assigned(Access approval, Access inbox) {
+        var args = new MapSqlParameterSource("actor", str(approval.user().id()));
+        return jdbc.query(REQUEST_SELECT + pendingCondition(approval, inbox, args)
+                + " ORDER BY r.created_at,r.id LIMIT 1000", args, (r, n) -> request(r));
+    }
+
+    private String pendingCondition(Access approval, Access inbox, MapSqlParameterSource args) {
+        var approvalScope = readScope(approval, args);
+        var inboxScope = readScope(inbox, args, "inbox_");
+        return " JOIN revenue_entry e ON e.id=r.entry_id WHERE r.approver_id=UUID_TO_BIN(:actor)"
+                + " AND r.initiator_id<>UUID_TO_BIN(:actor) AND r.status='PENDING' AND e.active_key=1"
+                + " AND " + approvalScope + " AND " + inboxScope;
     }
 
     public void submit(UUID id, Entry e, UUID actor, UUID approver, Recognition value, Instant at) {
@@ -679,22 +716,18 @@ FROM revenue_recognition_history h JOIN identity_user_account a ON a.id=h.actor_
 
     public record Counts(long unread, long pending) {}
 
-    public Counts counts(Access access) {
+    public long unreadCount(Access access) {
         var parameters = new MapSqlParameterSource("actor", str(access.user().id()));
-        String scope = " AND e.active_key=1 AND " + readScope(access, parameters);
-        long unread =
-                jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM revenue_notification n JOIN revenue_entry e ON"
-                                + " e.id=n.entry_id WHERE n.recipient_id=UUID_TO_BIN(:actor) AND"
-                                + " n.read_at IS NULL"
-                                + scope,
-                        parameters,
-                        Long.class);
-        long pending = access.groupApprover() ? jdbc.queryForObject(
-                "SELECT COUNT(*) FROM revenue_recognition_request r JOIN revenue_entry e ON e.id=r.entry_id"
-                    + " WHERE r.approver_id=UUID_TO_BIN(:actor) AND r.status='PENDING' AND e.active_key=1",
-                parameters, Long.class) : 0;
-        return new Counts(unread, pending);
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM revenue_notification n JOIN revenue_entry e ON e.id=n.entry_id
+                WHERE n.recipient_id=UUID_TO_BIN(:actor) AND n.read_at IS NULL AND e.active_key=1 AND
+                """ + readScope(access, parameters), parameters, Long.class);
+    }
+
+    public long pendingCount(Access approval, Access inbox) {
+        var args = new MapSqlParameterSource("actor", str(approval.user().id()));
+        return jdbc.queryForObject("SELECT COUNT(*) FROM revenue_recognition_request r"
+                + pendingCondition(approval, inbox, args), args, Long.class);
     }
 
     public String encode(Object value) {

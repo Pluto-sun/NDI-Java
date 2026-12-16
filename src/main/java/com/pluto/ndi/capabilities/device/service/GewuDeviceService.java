@@ -9,19 +9,15 @@ import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.web.*;
 import java.time.*;
 import java.util.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
 public class GewuDeviceService {
-  private static final Set<String> PROVINCE =
-      Set.of("PROVINCE_REPORTER", "PROVINCE_DIGITAL_LEADER", "PROVINCE_INTELLIGENT_LEADER");
   private final GewuDeploymentService parents;
   private final GewuDeviceMapper mapper;
-  private final IdentityDirectory identity;
-  private final JdbcTemplate jdbc;
+  private final RolePermissionService grants;
   private final DocumentDirectory documents;
   private final AuditWriter audit;
   private final Clock clock;
@@ -29,15 +25,13 @@ public class GewuDeviceService {
   public GewuDeviceService(
       GewuDeploymentService parents,
       GewuDeviceMapper mapper,
-      IdentityDirectory identity,
-      JdbcTemplate jdbc,
+      RolePermissionService grants,
       DocumentDirectory documents,
       AuditWriter audit,
       Clock clock) {
     this.parents = parents;
     this.mapper = mapper;
-    this.identity = identity;
-    this.jdbc = jdbc;
+    this.grants = grants;
     this.documents = documents;
     this.audit = audit;
     this.clock = clock;
@@ -48,83 +42,50 @@ public class GewuDeviceService {
   }
 
   public boolean canMaintain(UUID actor, UUID parent) {
-    var p = parents.detail(actor, parent);
-    var user = identity.findProjectUser(actor).orElseThrow();
-    var a = identity.findProjectActor(actor).filter(ProjectActor::enabled).orElseThrow();
-    var roles = user.roleCodes();
-    return (roles.contains("SYSTEM_ADMIN") || roles.contains("GROUP_REVIEWER"))
-        || roles.stream().anyMatch(PROVINCE::contains) && p.provinceId().equals(a.provinceId())
-        || roles.contains("CITY_REPORTER") && p.cityId().equals(a.cityId())
-        || roles.contains("INTERFACE_REVIEWER")
-            && jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM identity_reviewer_province WHERE"
-                        + " reviewer_id=UUID_TO_BIN(?) AND province_id=UUID_TO_BIN(?)",
-                    Long.class,
-                    actor.toString(),
-                    p.provinceId().toString())
-                > 0;
+    return allows(actor, parents.deviceParent(parent, false), "edit");
   }
 
-  /** 主列表已完成读取授权，一次读取账号与责任范围，避免逐行重复查目录。 */
+  public boolean canDelete(UUID actor, UUID parent) {
+    return allows(actor, parents.deviceParent(parent, false), "delete");
+  }
+
+  private boolean allows(UUID actor, GewuDeploymentService.Deployment parent, String action) {
+    return grants.scope(actor, "capability.gewu_devices:" + action).contains(parent.provinceId(), parent.cityId());
+  }
+
+  private void requireParent(UUID actor, UUID parent, String action, boolean lock) {
+    grants.require(actor, "capability.gewu_devices:" + action);
+    if (!allows(actor, parents.deviceParent(parent, lock), action)) throw RolePermissionService.forbidden();
+  }
+
+  /** 主列表已完成读取授权，一次读取设备动作的授权范围。 */
   public Map<UUID, Boolean> permissions(UUID actor, List<GewuDeploymentService.Deployment> rows) {
-    var a = identity.findProjectActor(actor).filter(ProjectActor::enabled).orElseThrow();
-    var roles = identity.findProjectUser(actor).orElseThrow().roleCodes();
-    var provinces =
-        new HashSet<>(
-            jdbc.query(
-                "SELECT BIN_TO_UUID(province_id) FROM identity_reviewer_province WHERE"
-                    + " reviewer_id=UUID_TO_BIN(?)",
-                (rs, n) -> UUID.fromString(rs.getString(1)),
-                actor.toString()));
+    var scope = grants.scope(actor, "capability.gewu_devices:edit");
     var result = new HashMap<UUID, Boolean>();
-    for (var p : rows)
-      result.put(
-          p.id(),
-          (roles.contains("SYSTEM_ADMIN") || roles.contains("GROUP_REVIEWER"))
-              || roles.stream().anyMatch(PROVINCE::contains)
-                  && p.provinceId().equals(a.provinceId())
-              || roles.contains("CITY_REPORTER") && p.cityId().equals(a.cityId())
-              || roles.contains("INTERFACE_REVIEWER") && provinces.contains(p.provinceId()));
+    for (var parent : rows) result.put(parent.id(), scope.contains(parent.provinceId(), parent.cityId()));
     return result;
   }
 
-  private void lockParent(UUID parent) {
-    if (jdbc.queryForList(
-            "SELECT id FROM capability_gewu_deployment WHERE id=UUID_TO_BIN(?) AND deleted_at IS"
-                + " NULL FOR UPDATE",
-            parent.toString())
-        .isEmpty()) throw com.pluto.ndi.capabilities.util.CapabilityErrors.missing();
-  }
-
   private void lockFileWrite(UUID actor, UUID parent, UUID id) {
-    maintain(actor, parent);
-    lockParent(parent);
-    mapper
-        .find(parent, id, true)
-        .orElseThrow(() -> com.pluto.ndi.capabilities.util.CapabilityErrors.missing());
-  }
-
-  private void maintain(UUID actor, UUID parent) {
-    if (!canMaintain(actor, parent))
-      throw new BusinessException(com.pluto.ndi.shared.security.SecurityErrorCode.FORBIDDEN);
+    requireParent(actor, parent, "edit", true);
+    existing(parent, id, true);
   }
 
   public GewuDeviceMapper.Listing list(UUID actor, UUID parent, String month, int page, int size) {
-    parents.detail(actor, parent);
+    requireParent(actor, parent, "view", false);
     if (page < 0 || page > 100000 || size < 1 || size > 100) throw invalid("分页参数无效");
-    return mapper.list(
-        parent,
-        month == null || month.isBlank() ? null : month(month),
-        page,
-        size,
-        canMaintain(actor, parent));
+    return mapper.list(parent, month == null || month.isBlank() ? null : month(month), page, size,
+        canMaintain(actor, parent), canDelete(actor, parent));
   }
 
   public GewuDeviceMapper.Device detail(UUID actor, UUID parent, UUID id) {
-    parents.detail(actor, parent);
-    return mapper
-        .find(parent, id, false)
-        .orElseThrow(() -> com.pluto.ndi.capabilities.util.CapabilityErrors.missing());
+    requireParent(actor, parent, "view", false);
+    return existing(parent, id, false);
+  }
+
+  private GewuDeviceMapper.Device existing(UUID parent, UUID id, boolean lock) {
+    return mapper.find(parent, id, lock)
+        .orElseThrow(com.pluto.ndi.capabilities.util.CapabilityErrors::missing);
   }
 
   private String month(String value) {
@@ -140,10 +101,16 @@ public class GewuDeviceService {
 
   public GewuDeviceMapper.Device save(
       UUID actor, UUID parent, UUID id, Long version, DeviceFields.Input input) {
-    maintain(actor, parent);
-    // 锁定主记录，串行化明细维护和主记录删除；不更新主记录汇总字段。
-    lockParent(parent);
-    parents.detail(actor, parent);
+    return save(actor, parent, id, version, input, "edit");
+  }
+
+  public UUID saveImported(UUID actor, UUID parent, DeviceFields.Input input) {
+    return save(actor, parent, null, null, input, "import").id();
+  }
+
+  private GewuDeviceMapper.Device save(
+      UUID actor, UUID parent, UUID id, Long version, DeviceFields.Input input, String action) {
+    requireParent(actor, parent, action, true);
     if (id != null) {
       var old =
           mapper
@@ -161,7 +128,7 @@ public class GewuDeviceService {
         key,
         id == null ? "CREATED" : "UPDATED",
         Map.of("deploymentId", parent, "fields", fields));
-    return detail(actor, parent, key);
+    return existing(parent, key, false);
   }
 
   @Transactional(readOnly=true, noRollbackFor=BusinessException.class)
@@ -191,16 +158,19 @@ public class GewuDeviceService {
     return fields;
   }
 
+  public void delete(UUID actor, UUID id, long version) {
+    grants.require(actor, "capability.gewu_devices:delete");
+    var parent = mapper.parentId(id).orElseThrow(com.pluto.ndi.capabilities.util.CapabilityErrors::missing);
+    delete(actor, parent, id, version);
+  }
+
   public void delete(UUID actor, UUID parent, UUID id, long version) {
-    maintain(actor, parent);
-    var old =
-        mapper
-            .find(parent, id, true)
-            .orElseThrow(() -> com.pluto.ndi.capabilities.util.CapabilityErrors.missing());
+    requireParent(actor, parent, "delete", true);
+    var old = existing(parent, id, true);
     if (old.version() != version) throw new BusinessException(CommonErrorCode.CONFLICT);
     for (var scope : List.of("GEWU_DEVICE_PHOTO", "GEWU_DEVICE_MATERIAL"))
       documents.deleteScope(scope, id);
-    mapper.delete(id);
+    mapper.delete(parent, id, version, actor, clock.instant());
     audit.record(actor, "GEWU_DEVICE", id, "DELETED", Map.of("deploymentId", parent));
   }
 

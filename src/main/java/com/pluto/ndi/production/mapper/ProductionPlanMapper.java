@@ -77,7 +77,14 @@ SELECT BIN_TO_UUID(p.id) id,p.*,BIN_TO_UUID(p.province_id) province,BIN_TO_UUID(
         switch (access.scope().level()) {
             case NATIONAL -> {}
             case PROVINCE -> {
-                where.append(" AND p.province_id IN (:scope)");
+                if (access.scope().additionalCity() == null) {
+                    where.append(" AND p.province_id IN (:scope)");
+                } else {
+                    where.append(" AND (p.province_id IN (:scope) OR (p.province_id=UUID_TO_BIN(:cityProvince)"
+                            + " AND p.city_id=UUID_TO_BIN(:scopeCity)))");
+                    args.addValue("cityProvince", access.scope().additionalCityProvince().toString());
+                    args.addValue("scopeCity", access.scope().additionalCity().toString());
+                }
                 args.addValue(
                         "scope",
                         access.scope().provinceIds().stream()
@@ -198,7 +205,7 @@ SELECT BIN_TO_UUID(p.id) id,p.*,BIN_TO_UUID(p.province_id) province,BIN_TO_UUID(
                                 + " ORDER BY " + sorting.sql("PRODUCTION", filter.sortField(), filter.sortDirection(), "p.plan_month DESC,p.created_at DESC,p.id", "p.id") + " LIMIT :limit"
                                 + " OFFSET :offset",
                         args,
-                        (rs, n) -> row(rs, access.writable()));
+                        (rs, n) -> row(rs, access.canEdit(readUuid(rs, "province"), readUuid(rs, "city"))));
         return new Result(
                 rows,
                 count,
@@ -315,6 +322,18 @@ UPDATE production_plan SET version_no=version_no+1,reviewer_name=:reviewer,plan_
                 "UPDATE production_plan SET deleted_at=:now,updated_at=:now,version_no=version_no+1"
                     + " WHERE id=UUID_TO_BIN(:id)",
                 Map.of("id", id.toString(), "now", java.sql.Timestamp.from(now)));
+    }
+
+    public Optional<ProductionPlan> find(UUID id, boolean lock, Access access) {
+        return jdbc.query(SELECT + " WHERE p.id=UUID_TO_BIN(:id) AND p.deleted_at IS NULL"
+                        + (lock ? " FOR UPDATE" : ""), Map.of("id", id.toString()),
+                (rs, n) -> row(rs, access.canEdit(readUuid(rs, "province"), readUuid(rs, "city"))))
+                .stream().findFirst();
+    }
+
+    private UUID readUuid(ResultSet row, String column) throws SQLException {
+        var value = row.getString(column);
+        return value == null ? null : UUID.fromString(value);
     }
 
     private ProductionPlan row(ResultSet rs, boolean writable) throws SQLException {

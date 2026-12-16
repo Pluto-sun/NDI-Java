@@ -12,11 +12,7 @@ public final class ProjectApprovalSpecifications {
     public static Specification<ProjectApprovalRequestEntity> readable(ProjectDataScope scope) {
         return (request, query, builder) -> {
             var project = query.from(ProjectEntity.class);
-            var authorized = switch (scope.level()) {
-                case NATIONAL -> builder.conjunction();
-                case PROVINCE -> project.get("provinceId").in(scope.provinceIds());
-                case CITY -> builder.equal(project.get("cityId"), scope.organizationId());
-            };
+            var authorized = ProjectScopeCriteria.predicate(scope, project, builder);
             return builder.and(builder.equal(project.get("id"), request.get("projectId")), authorized);
         };
     }

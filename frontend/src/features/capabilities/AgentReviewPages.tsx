@@ -1,3 +1,4 @@
+import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { CapabilityFormError } from './CapabilityFormError';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
@@ -16,6 +17,7 @@ import { ListPagination } from '../../shared/ui/ListPagination';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 import { CapabilityAttachments, type CapabilityFile } from './CapabilityAttachments';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import './device-review.css';
 export const canReadAgentReviews = (roles: string[]) =>
   roles.some((role) =>
@@ -180,18 +182,30 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
     '状态',
     '更新时间',
   ];
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('capability.agent_reviews:export');
+  const canImport = hasPermission('capability.agent_reviews:import');
+  const canCreate = hasPermission('capability.agent_reviews:create');
+  const canDelete = hasPermission('capability.agent_reviews:delete') && view === 'DRAFT';
+  const batch = useBatchDelete(
+    canDelete,
+    'AGENT_REVIEWS',
+    query,
+    result.data?.items ?? [],
+    result.refresh,
+  );
   return (
     <LedgerListPage className="agent-review-list">
       <div className="page-heading">
         <p>申请与评审分区办理，正式结果包含通过与未通过。</p>
         <div className="inline-actions">
-          <CsvExportButton root={root} query={query} filename="智能体评审结果" />
-          {reference.canImport && (
+          {canExport && <CsvExportButton root={root} query={query} filename="智能体评审结果" />}
+          {reference.canImport && canImport && (
             <Link className="secondary-button" to={base + '/import'}>
               评审结果导入
             </Link>
           )}
-          {reference.canCreate && (
+          {reference.canCreate && canCreate && (
             <button className="primary-button" onClick={() => setCreating(true)}>
               新增申请
             </button>
@@ -199,21 +213,23 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
         </div>
       </div>
       <div className="action-row" role="group" aria-label="评审记录视图">
-        {['REVIEWED', 'DRAFT', 'PENDING_REVIEW'].map((v) => (
-          <button
-            key={v}
-            className="secondary-button"
-            aria-pressed={view === v}
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              next.set('view', v);
-              next.delete('page');
-              setParams(next);
-            }}
-          >
-            {v === 'DRAFT' ? '草稿／退回' : v === 'REVIEWED' ? '正式评审结果' : '待评审'}
-          </button>
-        ))}
+        {['REVIEWED', 'DRAFT', ...(hasPermission('approvals:view') ? ['PENDING_REVIEW'] : [])].map(
+          (v) => (
+            <button
+              key={v}
+              className="secondary-button"
+              aria-pressed={view === v}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.set('view', v);
+                next.delete('page');
+                setParams(next);
+              }}
+            >
+              {v === 'DRAFT' ? '草稿／退回' : v === 'REVIEWED' ? '正式评审结果' : '待评审'}
+            </button>
+          ),
+        )}
       </div>
       <form
         className="filter-bar"
@@ -254,6 +270,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
           重置
         </button>
       </form>
+      {batch.toolbar}
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       <section className="panel table-panel">
@@ -268,6 +285,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
             scrollLabel="可滚动的智能体评审记录"
             scrollRef={scroll.table}
             rows={result.data?.items ?? []}
+            selection={canDelete ? batch : undefined}
             columns={fields.map((k) => ({
               id: k,
               label: k,
@@ -286,7 +304,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
                 >
                   详情
                 </Link>
-                {e.canDeleteDraft && (
+                {canDelete && e.canDeleteDraft && (
                   <button
                     type="button"
                     className="text-button danger"
@@ -429,6 +447,11 @@ function ReviewDetail({ reference }: { reference: Reference }) {
   const { id = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('capability.agent_reviews:edit');
+  const canDelete = hasPermission('capability.agent_reviews:delete');
+  const canInitiate = hasPermission('approval.agent_review:initiate');
+  const canApprove = hasPermission('approval.agent_review:approve');
   const [deleting, setDeleting] = useState(false);
   const load = useCallback((signal: AbortSignal) => api<View>('/' + id, { signal }), [id]);
   const result = useLiveQuery(load, '评审记录加载失败');
@@ -450,17 +473,17 @@ function ReviewDetail({ reference }: { reference: Reference }) {
           {e?.fields['智能体应用项目名称'] || '评审申请'}
         </strong>
         {e && <span className="status-tag">{states[e.status]}</span>}
-        {v?.canEdit && !editing && (
-          <>
-            <button className="secondary-button" onClick={() => setEditing(true)}>
-              编辑申请
-            </button>
-            <button className="primary-button" onClick={() => setAction('submit')}>
-              提交评审
-            </button>
-          </>
+        {canEdit && v?.canEdit && !editing && (
+          <button className="secondary-button" onClick={() => setEditing(true)}>
+            编辑申请
+          </button>
         )}
-        {e?.canDeleteDraft && !editing && (
+        {canInitiate && e && ['DRAFT', 'RETURNED'].includes(e.status) && !editing && (
+          <button className="primary-button" onClick={() => setAction('submit')}>
+            提交评审
+          </button>
+        )}
+        {canDelete && e?.canDeleteDraft && !editing && (
           <button
             type="button"
             className="secondary-button danger"
@@ -469,7 +492,7 @@ function ReviewDetail({ reference }: { reference: Reference }) {
             删除草稿
           </button>
         )}
-        {v?.canReview && (
+        {canApprove && v?.canReview && (
           <>
             <button className="secondary-button" onClick={() => setAction('return')}>
               退回修改
@@ -552,7 +575,7 @@ function ReviewDetail({ reference }: { reference: Reference }) {
               <CapabilityAttachments
                 endpoint={root + '/' + id + '/materials'}
                 files={v.materials}
-                editable={v.canEdit}
+                editable={canEdit && v.canEdit}
                 refresh={result.refresh}
                 label="评审材料"
               />

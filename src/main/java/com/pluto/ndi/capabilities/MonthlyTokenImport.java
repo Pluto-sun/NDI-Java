@@ -36,7 +36,7 @@ class MonthlyTokenImport {
 
     @Transactional(readOnly = true)
     public Preview preview(UUID actor, byte[] file, String sheet, int year) {
-        agents.scope(actor);
+        agents.scope(actor, IntelligenceKind.AGENTS_LIVE, "import");
         var workbook = workbook(file, sheet, year);
         var rows = check(actor, workbook, year).stream().map(Checked::row).toList();
         return new Preview(workbook.sheet(), workbook.sheets(), rows,
@@ -47,7 +47,7 @@ class MonthlyTokenImport {
     public byte[] originalFailedRows(UUID actor, byte[] file, String sheet, int year,
             String expectedFingerprint) throws IOException {
         // 月度导入不持久化任务，重新校验并核对屏幕上的预检版本。
-        agents.scope(actor);
+        agents.scope(actor, IntelligenceKind.AGENTS_LIVE, "import");
         var workbook = workbook(file, sheet, year);
         var checked = check(actor, workbook, year);
         var rows = checked.stream().map(Checked::row).toList();
@@ -76,7 +76,7 @@ class MonthlyTokenImport {
 
     @Transactional
     public int confirm(UUID actor, byte[] file, String sheet, int year, List<String> selection) {
-        agents.scope(actor);
+        agents.scope(actor, IntelligenceKind.AGENTS_LIVE, "import");
         if (selection == null || selection.isEmpty()
                 || new HashSet<>(selection).size() != selection.size())
             throw invalid("请至少选择一条通过预检的记录");
@@ -130,7 +130,7 @@ class MonthlyTokenImport {
             if (error.isEmpty()) {
                 try {
                     var amount = parsedAmount;
-                    var old = history.computeIfAbsent(agentId, id -> agents.tokens(actor, id)).stream()
+                    var old = history.computeIfAbsent(agentId, id -> agents.importTokenHistory(actor, id)).stream()
                             .filter(item -> item.month().equals(month)).findFirst().orElse(null);
                     if (old == null) {
                         status = "READY";

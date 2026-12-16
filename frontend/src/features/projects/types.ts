@@ -28,6 +28,11 @@ export interface ProjectUser {
   roleCodes: string[];
   reviewerProvinceIds: string[];
 }
+export interface CurrentProjectUser extends ProjectUser {
+  permissions: string[];
+  loginName: string;
+  email: string | null;
+}
 export interface ReferenceData {
   readableProvinceIds: string[];
   readableCityIds: string[];
@@ -155,6 +160,8 @@ export interface ProjectResponsiblePerson {
   accountEnabled: boolean;
 }
 export interface ProjectDetail extends Omit<ProjectSummary, 'version'> {
+  canCollaborate: boolean;
+  canEditProfile: boolean;
   collaborationProvinceId: string | null;
   collaborationProvinceName: string | null;
   supportIndustryExpert: string | null;
@@ -244,6 +251,7 @@ export type ProjectChangeField =
   | 'STAGE';
 export interface ApprovalSummary {
   canReview: boolean;
+  initiatorLevel: InitiatorLevel;
   id: string;
   projectId: string;
   requestType: 'STAGE_ADVANCEMENT' | 'MAJOR_CHANGE';

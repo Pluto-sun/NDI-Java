@@ -17,6 +17,7 @@ import { ProjectRequests } from './ProjectRequests';
 import { ProjectProfileForm } from './ProjectProfileForm';
 import { ProjectPeoplePanel } from './ProjectPeoplePanel';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { ProjectHistory } from './ProjectHistory';
 import { ProjectInactivityAuditPanel } from './ProjectInactivityAuditPanel';
 import { ProjectOperationAuditPanel } from './ProjectOperationAuditPanel';
@@ -109,18 +110,8 @@ export function ProjectDetailPage({
 
   const label = (code: string) =>
     reference.stages.find((item) => item.code === code)?.label ?? code;
-  const canCollaborate =
-    !!detail &&
-    !me.roleCodes.includes('SYSTEM_ADMIN') &&
-    ((me.roleCodes.includes('INTERFACE_REVIEWER') &&
-      me.reviewerProvinceIds.includes(detail.provinceId)) ||
-      (me.provinceId === detail.provinceId &&
-        (me.roleCodes.some((role) =>
-          ['PROVINCE_REPORTER', 'PROVINCE_DIGITAL_LEADER', 'PROVINCE_INTELLIGENT_LEADER'].includes(
-            role,
-          ),
-        ) ||
-          (me.roleCodes.includes('CITY_REPORTER') && me.cityId === detail.cityId))));
+  const { hasPermission } = usePermissions();
+  const canCollaborate = !!detail?.canCollaborate && hasPermission('projects:edit');
   const assignedProvince = reference.provinces.find((item) => item.id === detail?.provinceId);
   const assignedCity = reference.cities.find((item) => item.id === detail?.cityId);
   const canProgress = canCollaborate && detail?.currentStageCode !== 'TERMINATED';
@@ -266,16 +257,18 @@ export function ProjectDetailPage({
                   版本 {detail.versionNo} · 更新于 {dateTime(detail.updatedAt)}
                 </p>
               </div>
-              {canProgress && (
-                <ProjectProfileForm
-                  project={detail}
-                  reference={reference}
-                  onSaved={(project) => {
-                    setDetail(project);
-                    refreshNotificationCounts();
-                  }}
-                />
-              )}
+              {detail.canEditProfile &&
+                hasPermission('projects:edit') &&
+                detail.currentStageCode !== 'TERMINATED' && (
+                  <ProjectProfileForm
+                    project={detail}
+                    reference={reference}
+                    onSaved={(project) => {
+                      setDetail(project);
+                      refreshNotificationCounts();
+                    }}
+                  />
+                )}
               <div className="detail-grid">
                 <div className="panel">
                   <h2>项目进展</h2>
@@ -426,7 +419,10 @@ export function ProjectDetailPage({
                   readOnly={!canCollaborate || detail.currentStageCode === 'TERMINATED'}
                   onChanged={() => setDocumentsVersion((value) => value + 1)}
                 />
-                {canCollaborate && (
+                {(canCollaborate ||
+                  hasPermission('approval.project_stage:initiate') ||
+                  hasPermission('approval.project_city_change:initiate') ||
+                  hasPermission('approval.project_province_change:initiate')) && (
                   <ProjectRequests
                     project={detail}
                     me={me}

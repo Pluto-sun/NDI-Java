@@ -36,7 +36,6 @@ export function useNotificationCounts(actorId: string) {
         const counts = {
           ...project,
           count: project.count + revenue.unread + agentReview.unread,
-          approvalUnreadCount: project.approvalUnreadCount + revenue.unread + agentReview.unread,
           pendingApprovalCount:
             project.pendingApprovalCount + revenue.pending + agentReview.pending,
         };

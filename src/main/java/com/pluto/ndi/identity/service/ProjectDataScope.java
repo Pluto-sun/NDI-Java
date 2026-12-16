@@ -5,9 +5,13 @@ import java.util.UUID;
 import java.util.Set;
 
 /** 省分按完整集合授权；组织编号仅保留单省／地市兼容值，多省时为空。 */
-public record ProjectDataScope(Level level, UUID organizationId, Set<UUID> provinceIds) {
+public record ProjectDataScope(Level level, UUID organizationId, Set<UUID> provinceIds, UUID additionalCityProvince, UUID additionalCity) {
 
     public ProjectDataScope(Level level, UUID organizationId) { this(level, organizationId, Set.of()); }
+
+    public ProjectDataScope(Level level, UUID organizationId, Set<UUID> provinceIds) {
+        this(level, organizationId, provinceIds, null, null);
+    }
 
     public ProjectDataScope {
         Objects.requireNonNull(level, "项目数据范围层级不得为空");
@@ -24,6 +28,20 @@ public record ProjectDataScope(Level level, UUID organizationId, Set<UUID> provi
     }
 
     public static ProjectDataScope provinces(Set<UUID> ids) { return new ProjectDataScope(Level.PROVINCE, null, ids); }
+
+    public static ProjectDataScope provinces(Set<UUID> ids, UUID cityProvince, UUID city) {
+        return city == null || ids.contains(cityProvince)
+                ? provinces(ids) : new ProjectDataScope(Level.PROVINCE, null, ids, cityProvince, city);
+    }
+
+    public boolean contains(UUID province, UUID city) {
+        return switch (level) {
+            case NATIONAL -> true;
+            case PROVINCE -> province != null && (provinceIds.contains(province)
+                    || province.equals(additionalCityProvince) && city != null && city.equals(additionalCity));
+            case CITY -> organizationId.equals(city);
+        };
+    }
 
     /** 数据范围的组织层级。 */
     public enum Level {

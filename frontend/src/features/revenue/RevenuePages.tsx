@@ -25,10 +25,16 @@ import { RevenueFieldsForm } from './RevenueFieldsForm';
 import { revenueApi, stateLabels, money, type Reference, type Listing, type Entry } from './api';
 import './revenue.css';
 import { ListPagination } from '../../shared/ui/ListPagination';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 export { RevenueDetailPage } from './RevenueDetailPage';
 const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败，请稍后重试');
 
 export function RevenueListPage({ admin, accountId }: { admin: boolean; accountId: string }) {
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('revenue:export');
+  const canImport = hasPermission('revenue:import');
+  const canCreate = hasPermission('revenue:create');
+  const canInitiate = hasPermission('approval.revenue_recognition:initiate');
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const draft = useLedgerFilterDraft(query);
@@ -80,16 +86,18 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
     <LedgerListPage>
       <div className="page-heading revenue-list-heading">
         <div className="inline-actions">
-          <CsvExportButton root="/api/v1/revenue/entries" query={query} filename="计收列表" />
-          {reference?.canCreate && (
-            <>
-              <Link className="secondary-button" to="/revenue/import">
-                计收导入
-              </Link>
-              <Link className="primary-button" to="/revenue/new">
-                新增计收
-              </Link>
-            </>
+          {canExport && (
+            <CsvExportButton root="/api/v1/revenue/entries" query={query} filename="计收列表" />
+          )}
+          {canImport && (
+            <Link className="secondary-button" to="/revenue/import">
+              计收导入
+            </Link>
+          )}
+          {canCreate && (
+            <Link className="primary-button" to="/revenue/new">
+              新增计收
+            </Link>
           )}
         </div>
       </div>
@@ -351,7 +359,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                   >
                     详情
                   </Link>
-                  {e.canRecognize && (
+                  {canInitiate && e.canRecognize && (
                     <button
                       type="button"
                       className="secondary-button compact-button"
@@ -392,6 +400,9 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   );
 }
 export function NewRevenuePage() {
+  const { hasPermission } = usePermissions();
+  const canImport = hasPermission('revenue:import');
+  const canRecognizeDirectly = hasPermission('revenue:direct_recognize');
   const [recognition, setRecognition] = useState<Record<string, string>>({});
   const [approverId, setApproverId] = useState('');
 
@@ -448,7 +459,7 @@ export function NewRevenuePage() {
           <Link className="secondary-button" to="/revenue">
             返回计收列表
           </Link>
-          {reference?.canCreate && (
+          {canImport && (
             <Link className="primary-button" to="/revenue/import">
               计收导入
             </Link>
@@ -507,11 +518,11 @@ export function NewRevenuePage() {
                 </label>
               ))}
             </div>
-            {!reference.directRecognition && !!recognition['认定金额'] && (
+            {!canRecognizeDirectly && !!recognition['认定金额'] && (
               <CreationApprover value={approverId} onChange={setApproverId} />
             )}
             <p className="subtle">
-              {reference.directRecognition
+              {canRecognizeDirectly
                 ? '完整有效的认定信息保存后直接生效。'
                 : '认定信息由指定集团审核人审核通过后生效。'}
             </p>

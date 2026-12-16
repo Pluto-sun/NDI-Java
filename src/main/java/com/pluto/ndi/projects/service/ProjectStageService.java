@@ -72,10 +72,11 @@ public class ProjectStageService {
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
         if (command == null || command.initiatorLevel() == null || !identityDirectory.canAdvanceProjectStage(
                 actor, project.provinceId(), project.cityId(), command.initiatorLevel())) {
-            throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         }
         if (command.approverId() == null || actorId.equals(command.approverId())
-                || !identityDirectory.isEligibleStageApprover(command.approverId(), project.provinceId())) {
+                || !identityDirectory.canApproveProject(command.approverId(),
+                        com.pluto.ndi.identity.service.ProjectApprovalPermissions.STAGE, project.provinceId(), project.cityId())) {
             throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
         }
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireNoPending(

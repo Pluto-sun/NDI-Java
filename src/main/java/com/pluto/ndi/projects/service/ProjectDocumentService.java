@@ -88,7 +88,7 @@ public class ProjectDocumentService {
                 .filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
         if (!identityDirectory.canUploadProjectDocument(actor, project.provinceId(), project.cityId())) {
-            throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         }
         if (ProjectStage.TERMINATED.name().equals(project.currentStageCode())) {
             throw new BusinessException(ProjectErrorCode.TERMINATED_READ_ONLY);

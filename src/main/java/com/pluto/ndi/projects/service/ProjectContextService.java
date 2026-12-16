@@ -43,16 +43,40 @@ public class ProjectContextService {
         var actor = currentUser(actorId);
         var scope = identities.findReadableProjectScope(new com.pluto.ndi.identity.service.ProjectActor(
                 actor.id(), actor.provinceId(), actor.cityId(), true)).orElse(null);
+        if (!identities.hasPermission(actorId, "projects:view"))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+        return referenceData(scope);
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectReferenceData importReferenceData(UUID actorId) {
+        return referenceData(identities.findPermissionScope(actorId, "projects:import")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden));
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectReferenceData cockpitReferenceData(UUID actorId) {
+        var scope = identities.findPermissionScope(actorId, "cockpit.projects:view")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
+        return referenceData(scope);
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectReferenceData adminReferenceData(UUID actorId) {
+        if (!identities.isSystemAdministrator(actorId))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+        return referenceData(new com.pluto.ndi.identity.service.ProjectDataScope(
+                com.pluto.ndi.identity.service.ProjectDataScope.Level.NATIONAL, null));
+    }
+
+    private ProjectReferenceData referenceData(com.pluto.ndi.identity.service.ProjectDataScope scope) {
         var provinces = organizations.findEnabledProvinces();
         var cities = organizations.findEnabledCities();
-        var readableCities = cities.stream().filter(city -> scope != null && switch (scope.level()) {
-            case NATIONAL -> true;
-            case PROVINCE -> scope.provinceIds().contains(city.provinceId());
-            case CITY -> city.id().equals(scope.organizationId());
-        }).toList();
+        var readableCities = cities.stream()
+                .filter(city -> scope != null && scope.contains(city.provinceId(), city.id())).toList();
         var readableProvinces = provinces.stream().filter(province -> scope != null && switch (scope.level()) {
             case NATIONAL -> true;
-            case PROVINCE -> scope.provinceIds().contains(province.id());
+            case PROVINCE -> scope.provinceIds().contains(province.id()) || province.id().equals(scope.additionalCityProvince());
             case CITY -> readableCities.stream().anyMatch(city -> city.provinceId().equals(province.id()));
         }).map(province -> province.id()).toList();
         var industryOptions = industries.findByEnabledTrueOrderByIndustryCodeAsc().stream()
@@ -71,36 +95,37 @@ public class ProjectContextService {
 
     @Transactional(readOnly = true)
     public List<ProjectUser> provinceLeaders(UUID actorId, UUID provinceId) {
-        requireProvinceScope(actorId, provinceId);
+        var scope = identities.findPermissionScope(actorId, "projects:create")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
+        var actor = currentUser(actorId);
+        if (!(scope.level() == com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY
+                ? provinceId.equals(actor.provinceId())
+                : scope.contains(provinceId, scope.additionalCity()))) {
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+        }
         return identities.findEligibleProvinceLeaders(provinceId);
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectUser> stageApprovers(UUID actorId, UUID provinceId) {
-        requireProvinceScope(actorId, provinceId);
-        return identities.findEligibleStageApprovers(provinceId).stream()
-                .filter(user -> !user.id().equals(actorId)).toList();
+    public List<ProjectUser> stageApprovers(UUID actor, UUID provinceId, UUID cityId) {
+        return approvalCandidates(actor, provinceId, cityId, com.pluto.ndi.identity.service.ProjectApprovalPermissions.STAGE);
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectUser> majorChangeApprovers(UUID actorId, UUID provinceId, ProjectInitiatorLevel level) {
-        requireProvinceScope(actorId, provinceId);
-        return identities.findEligibleMajorChangeApprovers(provinceId, level).stream()
-                .filter(user -> !user.id().equals(actorId)).toList();
+    public List<ProjectUser> majorChangeApprovers(UUID actor, UUID provinceId, UUID cityId, ProjectInitiatorLevel level) {
+        return approvalCandidates(actor, provinceId, cityId,
+                com.pluto.ndi.identity.service.ProjectApprovalPermissions.majorChange(level));
     }
 
-    private void requireProvinceScope(UUID actorId, UUID provinceId) {
-        var actor = currentUser(actorId);
-        var scope = identities.findReadableProjectScope(new com.pluto.ndi.identity.service.ProjectActor(actor.id(), actor.provinceId(), actor.cityId(), true))
-                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        boolean allowed = switch (scope.level()) {
-            case NATIONAL -> true;
-            case PROVINCE -> scope.provinceIds().contains(provinceId);
-            case CITY -> provinceId.equals(actor.provinceId());
-        };
-        if (!allowed) {
-            throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
-        }
+    private List<ProjectUser> approvalCandidates(UUID actor, UUID province, UUID city, String rule) {
+        var scope = identities.findPermissionScope(actor, rule + ":initiate")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
+        boolean allowed = scope.contains(province, city)
+                || city == null && scope.level() == com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY
+                   && province.equals(currentUser(actor).provinceId());
+        if (!allowed) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+        return identities.findApprovalCandidates(rule, province, city).stream()
+                .filter(user -> !user.id().equals(actor)).toList();
     }
 
     @Transactional(readOnly = true)

@@ -96,7 +96,7 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
     }
 
     protected byte[] templateBytes(UUID actor) throws java.io.IOException {
-        plans.reference(actor);
+        imports.requireImport(actor);
         return ExcelWorkbook.template(ProductionImport.templateFields());
     }
 
@@ -111,7 +111,9 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
     public ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
       var fields = new ArrayList<>(ProductionImport.templateFields()); fields.add("三化类别");
-      return csv.download(actor(auth), "PRODUCTION", fields, page -> list(auth,q.getFirst("sortField"),q.getFirst("sortDirection"),q.get("month"),q.get("provinceId"),q.get("cityId"),Objects.toString(q.getFirst("search"),""),q.get("category"),page,100).data().items().stream().map(e -> {
+      return csv.download(actor(auth), "PRODUCTION", fields, page -> plans.exportRows(actor(auth), new ProductionPlanMapper.Filter(Objects.toString(q.getFirst("search"), ""),
+              page, 100, q.get("month"), ListFilters.ids(q.get("provinceId")), ListFilters.ids(q.get("cityId")),
+              q.get("category"), q.getFirst("sortField"), q.getFirst("sortDirection"))).items().stream().map(e -> {
         var row = new LinkedHashMap<String,String>();
         row.put("接口人",e.reviewerName()); row.put("排产月份",e.planMonth()); row.put("省分",e.provinceName()); row.put("地市",e.cityName()); row.put("项目名称",e.projectName()); row.put("客户名称",e.customerName()); row.put("项目状态",e.projectStatus()); row.put("产品简介",e.productIntroduction()); row.put("备注",e.remark()); row.put("三化类别",String.join("；",e.categories()));
         var amounts = Arrays.asList(e.networkOrderAmount(),e.gewuOrderAmount(),e.gewuRevenueAmount(),e.bigDataOrderAmount(),e.bigDataRevenueAmount(),e.wangwuOrderAmount(),e.wangwuRevenueAmount());

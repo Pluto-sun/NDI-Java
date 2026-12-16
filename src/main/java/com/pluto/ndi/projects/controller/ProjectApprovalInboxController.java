@@ -90,7 +90,8 @@ public class ProjectApprovalInboxController {
     }
 
     @GetMapping("/notification-counts")
-    public ApiResponse<com.pluto.ndi.projects.service.ProjectNotificationCounts> notificationCounts(Authentication authentication) {
+    public ApiResponse<com.pluto.ndi.projects.service.ProjectNotificationCounts> notificationCounts(Authentication authentication, jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
         return responseFactory.success(notificationCounts.counts(actorId(authentication)));
     }
 

@@ -44,7 +44,7 @@ class ProjectActivityServiceTest {
         var since = Instant.parse("2026-09-21T02:00:00Z");
         var page = PageRequest.of(0, 500);
         when(identities.findProjectActor(actorId)).thenReturn(Optional.of(actor));
-        when(identities.findReadableProjectScope(actor)).thenReturn(Optional.of(
+        when(identities.findPermissionScope(actorId, "cockpit.projects:view")).thenReturn(Optional.of(
                 new ProjectDataScope(ProjectDataScope.Level.PROVINCE, provinceId)));
         when(events.findRecentActivities(since, "PROVINCE", provinceId, java.util.Set.of(provinceId), page)).thenReturn(List.of(
                 row(projectId, NOW.minusSeconds(10), "STAGE_ADVANCEMENT_APPROVED",

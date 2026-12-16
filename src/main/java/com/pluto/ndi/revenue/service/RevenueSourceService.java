@@ -33,16 +33,17 @@ public class RevenueSourceService {
   }
   private boolean direct(RevenueAccessService.Access rights) { return rights.administrator() || rights.groupApprover(); }
   private boolean allowed(UUID actor, Entry entry) {
-    var rights=access.require(actor);
-    if(direct(rights))return true;
+    var rights=access.optional(actor, "revenue:edit").orElse(null);
+    if (rights == null) return false;
+    if(rights.national())return true;
     if(rights.reviewer() && entries.canProcess(rights,entry.id()))return true;
     var source=new RevenueFields.Source(entry.source(),entry.month(),entry.provinceId(),entry.specificOrganization(),entry.contractNo(),entry.clauseNo(),entry.clauseAmount(),entry.sourceAmount());
     return rights.local() && (!source.organization() || rights.readsAssignedOrganizations())
         && sources.assignedProvince(source).filter(p->p.equals(rights.user().provinceId())).isPresent();
   }
   private void targetScope(UUID actor,RevenueFields.Source source) {
-    var rights=access.require(actor);
-    if(direct(rights) || rights.reviewer() && entries.canCreateInScope(rights,source))return;
+    var rights=access.action(actor, "revenue:edit");
+    if(rights.national() || rights.reviewer() && entries.canCreateInScope(rights,source))return;
     if(rights.local() && (!source.organization() || rights.readsAssignedOrganizations())
         && sources.assignedProvince(source).filter(p->p.equals(rights.user().provinceId())).isPresent())return;
     throw RevenueAccessService.forbidden();
@@ -52,21 +53,30 @@ public class RevenueSourceService {
   public Permissions permissions(UUID actor,UUID id) {
     var e=find(actor,id,false);boolean can=allowed(actor,e) && e.pendingRequestId()==null;
     boolean approval=e.recognition()!=null && !direct(access.require(actor));
-    var candidates=can && approval?identities.findEnabledProjectUsers().stream()
-        .filter(u->!u.id().equals(actor) && u.roleCodes().contains("GROUP_REVIEWER"))
-        .map(u->new RevenueService.Approver(u.id(),u.displayName())).toList():List.<RevenueService.Approver>of();
+    if (approval) can = can && access.optional(actor, RevenueService.INITIATE_RECOGNITION)
+        .filter(rights -> entries.canWriteSource(rights, RevenueService.sourceOf(e))).isPresent();
+    var candidates = can && approval ? identities.findEnabledProjectUsers().stream()
+        .filter(user -> !user.id().equals(actor))
+        .filter(user -> canApproveSource(user.id(), RevenueService.sourceOf(e)))
+        .map(user -> new RevenueService.Approver(user.id(), user.displayName())).toList()
+        : List.<RevenueService.Approver>of();
     return new Permissions(can,approval,candidates);
   }
   public Entry update(UUID actor,UUID id,long version,Map<String,String> proposed,UUID approver) {
     var e=find(actor,id,true);
-    if(!allowed(actor,e))throw RevenueAccessService.forbidden();
+    if(!allowed(actor,e))throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     if(e.version()!=version || e.pendingRequestId()!=null)throw new BusinessException(CommonErrorCode.CONFLICT);
     var source=fields.normalizeImport(proposed);targetScope(actor,source);
     if(sources.duplicate(id,source))throw invalid("费用账期、合同、条款、业务号码、自然客户和产品编码组合已存在");
     if(e.source().equals(source.fields()))return e;
     var at=clock.instant();
     if(e.recognition()!=null && !direct(access.require(actor))) {
-      if(approver==null || permissions(actor,id).approvers().stream().noneMatch(u->u.id().equals(approver)))throw invalid("请选择已启用的集团审核人，且禁止自审");
+      var initiation = access.action(actor, RevenueService.INITIATE_RECOGNITION);
+      if (!entries.canWriteSource(initiation, RevenueService.sourceOf(e)) || !entries.canWriteSource(initiation, source))
+        throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+      if (approver == null || approver.equals(actor) || !canApproveSource(approver, RevenueService.sourceOf(e))
+          || !canApproveSource(approver, source))
+        throw invalid("请选择覆盖来源范围且具备审批权限的账号，不能选择本人");
       var request=UUID.randomUUID();
       entries.submit(request,e,actor,approver,e.recognition(),at);
       sources.markRequest(request,e.source(),source);
@@ -76,11 +86,22 @@ public class RevenueSourceService {
     entries.bump(id,at);
     return find(actor,id,false);
   }
+  private boolean canApproveSource(UUID actor, RevenueFields.Source source) {
+    return access.optional(actor, RevenueService.APPROVE_RECOGNITION)
+        .filter(rights -> entries.canWriteSource(rights, source)).isPresent();
+  }
+
   public void approve(UUID reviewer,Entry e,Request request) {
-    if(!access.require(reviewer).groupApprover() || !reviewer.equals(request.approverId()) || reviewer.equals(request.initiatorId()))throw RevenueAccessService.forbidden();
+    if (!reviewer.equals(request.approverId()) || reviewer.equals(request.initiatorId()))
+      throw RevenueAccessService.forbidden();
     var original=find(request.initiatorId(),e.id(),false);
     if(!allowed(request.initiatorId(),original))throw RevenueAccessService.forbidden();
-    var proposed=fields.normalizeImport(request.proposedSource());targetScope(request.initiatorId(),proposed);
+    var proposed=fields.normalizeImport(request.proposedSource());
+    targetScope(request.initiatorId(),proposed);
+    var initiation = access.action(request.initiatorId(), RevenueService.INITIATE_RECOGNITION);
+    if (!entries.canWriteSource(initiation, RevenueService.sourceOf(original)) || !entries.canWriteSource(initiation, proposed)
+        || !canApproveSource(reviewer, RevenueService.sourceOf(original)) || !canApproveSource(reviewer, proposed))
+      throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     if(sources.duplicate(e.id(),proposed))throw invalid("修改后的六字段组合已存在，请撤销申请并修正");
     apply(reviewer,e,proposed,request.id());
   }

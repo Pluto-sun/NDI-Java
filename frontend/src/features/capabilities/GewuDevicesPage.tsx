@@ -1,3 +1,4 @@
+import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { useCallback, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -16,9 +17,11 @@ import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { DeviceEditor, DeviceFiles, deviceFields } from './GewuDeviceDetails';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 const root = '/api/v1/capability/gewu-devices';
 type Row = {
   id: string;
+  version: number;
   deploymentId: string;
   month: string;
   provinceName: string;
@@ -50,6 +53,10 @@ type Listing = {
   canMaintain: boolean;
 };
 export function GewuDevicesPage({ accountId }: { accountId: string }) {
+  const { hasPermission } = usePermissions();
+  const canExport = hasPermission('capability.gewu_devices:export');
+  const canImport = hasPermission('capability.gewu_devices:import');
+  const canDelete = hasPermission('capability.gewu_devices:delete');
   const [params, setParams] = useSearchParams(),
     query = params.toString(),
     draft = useLedgerFilterDraft(query);
@@ -67,6 +74,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   const scroll = useLedgerScroll(!result.busy && !!result.data);
   const data = result.data?.[0],
     reference = result.data?.[1];
+  const batch = useBatchDelete(canDelete, 'GEWU_DEVICE', query, data?.items ?? [], result.refresh);
   const exportRows = async () => {
     setBusy(true);
     setError('');
@@ -94,15 +102,17 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
     <LedgerListPage>
       <div className="page-heading">
         <div className="inline-actions">
-          <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />
-          {reference?.canMaintain && (
+          {canExport && <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />}
+          {canImport && (
             <Link className="primary-button" to="/capability/gewu-devices/import">
               设备明细导入
             </Link>
           )}
-          <button className="secondary-button" disabled={busy || !data} onClick={exportRows}>
-            导出 Excel
-          </button>
+          {canExport && (
+            <button className="secondary-button" disabled={busy || !data} onClick={exportRows}>
+              导出 Excel
+            </button>
+          )}
         </div>
       </div>
       <p className="subtle">
@@ -174,6 +184,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
           重置
         </button>
       </form>
+      {batch.toolbar}
       {(error || result.error) && <Feedback tone="error">{error || result.error}</Feedback>}
       {data ? (
         <section className="panel">
@@ -183,6 +194,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             list="GEWU_DEVICE"
             accountId={accountId}
             rows={data.items}
+            selection={canDelete ? batch : undefined}
             label="已部署格物项目明细"
             scrollRef={scroll.table}
             columns={[
@@ -228,16 +240,20 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   );
 }
 export function GewuDeviceDetailPage() {
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('capability.gewu_devices:edit');
+  const canDelete = hasPermission('capability.gewu_devices:delete');
   const { id } = useParams(),
     [params] = useSearchParams();
   const load = useCallback(
     (signal: AbortSignal) =>
       Promise.all([
-        requestAt<{ device: Device; parentFields: Record<string, string>; canMaintain: boolean }>(
-          root,
-          '/' + id,
-          { signal },
-        ),
+        requestAt<{
+          device: Device;
+          parentFields: Record<string, string>;
+          canMaintain: boolean;
+          canDelete: boolean;
+        }>(root, '/' + id, { signal }),
         requestAt<Reference>(root, '/reference-data', { signal }),
       ]),
     [id],
@@ -245,6 +261,15 @@ export function GewuDeviceDetailPage() {
   const result = useLiveQuery(load, '设备详情加载失败'),
     [editing, setEditing] = useState(false);
   const item = result.data?.[0].device;
+  const deletion = useBatchDelete(
+    canDelete && !!result.data?.[0].canDelete,
+    'GEWU_DEVICE',
+    id ?? '',
+    item ? [item] : [],
+    result.refresh,
+    undefined,
+    true,
+  );
   const returnValue = params.get('fromList') || '/capability/gewu-devices';
   const back = returnValue.startsWith('/capability/gewu-devices?')
     ? returnValue
@@ -255,12 +280,18 @@ export function GewuDeviceDetailPage() {
         <Link className="secondary-button" to={back}>
           返回明细列表
         </Link>
-        {result.data?.[0].canMaintain && item && (
+        {canDelete && result.data?.[0].canDelete && item && (
+          <button className="secondary-button danger" onClick={() => deletion.deleteOne(item)}>
+            删除明细
+          </button>
+        )}
+        {canEdit && result.data?.[0].canMaintain && item && (
           <button className="primary-button" onClick={() => setEditing(true)}>
             编辑明细
           </button>
         )}
       </div>
+      {deletion.toolbar}
       <div className="ledger-detail-body">
         {result.error && <Feedback tone="error">{result.error}</Feedback>}
         {item && (
@@ -286,7 +317,7 @@ export function GewuDeviceDetailPage() {
             </dl>
             <DeviceFiles
               endpoint={`/api/v1/capability/gewu-deployments/${item.deploymentId}/devices/${item.id}/files`}
-              editable={!!result.data?.[0].canMaintain}
+              editable={canEdit && !!result.data?.[0].canMaintain}
             />
           </section>
         )}

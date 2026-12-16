@@ -6,7 +6,15 @@ import { Modal } from './Modal';
 
 type RecordVersion = { id: string; version: number };
 type Register =
-  'PROJECTS' | 'REVENUE' | 'PRODUCTION' | 'GEWU' | 'WANGWU' | 'AGENTS_LIVE' | 'AGENTS_DEVELOPMENT';
+  | 'PROJECTS'
+  | 'REVENUE'
+  | 'PRODUCTION'
+  | 'GEWU'
+  | 'GEWU_DEVICE'
+  | 'WANGWU'
+  | 'AGENTS_LIVE'
+  | 'AGENTS_DEVELOPMENT'
+  | 'AGENT_REVIEWS';
 
 type FilteredList = {
   count: number;
@@ -37,9 +45,10 @@ export function useBatchDelete(
   rows: readonly RecordVersion[],
   reload: () => Promise<void> | void,
   filtered?: FilteredList,
+  single = false,
 ) {
   const blocking = useBlockingOperation();
-  const selectable = admin && register !== 'PROJECTS';
+  const selectable = admin && !single;
   const [selection, setSelection] = useState<{ query: string; records: RecordVersion[] }>({
     query,
     records: [],
@@ -82,7 +91,7 @@ export function useBatchDelete(
       setNotice('');
       try {
         const result = await requestAt<number | { deleted: number; skippedPending: number }>(
-          '/api/v1/admin/record-deletions',
+          '/api/v1/record-deletions',
           `/${register}${confirm === 'filtered' ? '/filtered' : ''}`,
           {
             method: 'POST',
@@ -216,5 +225,11 @@ export function useBatchDelete(
       )}
     </div>
   );
-  return { head, cell, toolbar };
+  function deleteOne(row: RecordVersion) {
+    if (!admin) return;
+    select([row]);
+    setError('');
+    setConfirm('selected');
+  }
+  return { head, cell, toolbar, deleteOne };
 }
