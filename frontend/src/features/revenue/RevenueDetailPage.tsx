@@ -105,20 +105,20 @@ export function RecognitionForm({
         {error && <Feedback tone="error">{error}</Feedback>}
         <p>
           条款金额 {money(entry.clauseAmount)} 元；来源本月计收 {money(entry.sourceAmount)} 元。
-          指定集团审核人，审核通过前保留当前认定结果。
+          指定审核人，审核通过前保留当前认定结果。
         </p>
-        {approvers?.length === 0 && <Feedback tone="error">当前没有可选的集团审核人。</Feedback>}
+        {approvers?.length === 0 && <Feedback tone="error">当前没有可选的审核人。</Feedback>}
         <fieldset className="recognition-fields" disabled={confirming}>
           <div className="form-grid">
             <label>
-              集团审核人
+              审核人
               <Select
                 required
                 disabled={!approvers?.length}
                 value={approverId}
                 onChange={(event) => setApproverId(event.target.value)}
               >
-                <option value="">请选择集团审核人</option>
+                <option value="">请选择审核人</option>
                 {approvers?.map((user) => (
                   <option key={user.id} value={user.id}>
                     {user.displayName}
@@ -366,7 +366,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                           撤销申请
                         </button>
                       )}
-                      {r.approverId === me.id && canApprove && r.initiatorId !== me.id && (
+                      {r.approverId === me.id && canApprove && (
                         <>
                           <button
                             className="primary-button"

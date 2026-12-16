@@ -74,7 +74,7 @@ public class ProjectStageService {
                 actor, project.provinceId(), project.cityId(), command.initiatorLevel())) {
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         }
-        if (command.approverId() == null || actorId.equals(command.approverId())
+        if (command.approverId() == null
                 || !identityDirectory.canApproveProject(command.approverId(),
                         com.pluto.ndi.identity.service.ProjectApprovalPermissions.STAGE, project.provinceId(), project.cityId())) {
             throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);

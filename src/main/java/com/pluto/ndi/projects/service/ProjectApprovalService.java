@@ -104,7 +104,7 @@ public class ProjectApprovalService {
         if (ProjectStage.TERMINATED.name().equals(project.currentStageCode())) {
             throw new BusinessException(ProjectErrorCode.INVALID_MAJOR_CHANGE);
         }
-        if (command.approverId() == null || actorId.equals(command.approverId())
+        if (command.approverId() == null
                 || !identityDirectory.canApproveProject(command.approverId(),
                         com.pluto.ndi.identity.service.ProjectApprovalPermissions.majorChange(command.initiatorLevel()),
                         project.provinceId(), project.cityId())) {
@@ -239,7 +239,7 @@ public class ProjectApprovalService {
     }
 
     private boolean isEligibleApprover(UUID actorId, ProjectEntity project, ProjectApprovalRequestEntity request) {
-        return !actorId.equals(request.initiatorId()) && identityDirectory.canApproveProject(
+        return identityDirectory.canApproveProject(
                 actorId, com.pluto.ndi.identity.service.ProjectApprovalPermissions.rule(
                         request.requestType(), request.initiatorLevel()), project.provinceId(), project.cityId());
     }

@@ -219,16 +219,15 @@ public class RevenueService implements RevenueRecordDeletion {
 
     List<Approver> candidates(UUID actor, RevenueFields.Source source) {
         return identities.findEnabledProjectUsers().stream()
-                .filter(user -> !user.id().equals(actor))
-                .filter(user -> access.optional(user.id(), APPROVE_RECOGNITION)
+                        .filter(user -> access.optional(user.id(), APPROVE_RECOGNITION)
                         .filter(rights -> source == null || mapper.canWriteSource(rights, source)).isPresent())
                 .map(user -> new Approver(user.id(), user.displayName())).toList();
     }
 
     private void verifyApprover(UUID actor, UUID approver, RevenueFields.Source source) {
-        if (approver == null || approver.equals(actor) || access.optional(approver, APPROVE_RECOGNITION)
+        if (approver == null || access.optional(approver, APPROVE_RECOGNITION)
                 .filter(rights -> mapper.canWriteSource(rights, source)).isEmpty())
-            throw invalid("请选择覆盖来源范围且具备审批权限的账号，不能选择本人");
+            throw invalid("请选择覆盖来源范围且具备审批权限的账号");
     }
 
     private void requireRecognitionInitiator(UUID actor, RevenueFields.Source source) {
@@ -428,7 +427,7 @@ public class RevenueService implements RevenueRecordDeletion {
             if (!r.initiatorId().equals(actor)) throw RevenueAccessService.forbidden();
             requireSourceScope(access.action(actor, INITIATE_RECOGNITION), sourceOf(e));
         } else {
-            if (actor.equals(r.initiatorId()) || !actor.equals(r.approverId())) throw RevenueAccessService.forbidden();
+            if (!actor.equals(r.approverId())) throw RevenueAccessService.forbidden();
             requireSourceScope(access.action(actor, APPROVE_RECOGNITION), sourceOf(e));
         }
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requirePending(

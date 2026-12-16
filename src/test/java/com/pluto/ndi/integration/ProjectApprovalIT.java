@@ -158,6 +158,95 @@ class ProjectApprovalIT {
         addUser(interfaceUserId, "INTERFACE_REVIEWER", false);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"CITY", "PROVINCE", "STAGE"})
+    void selfApprovalRequiresLiveGrantAndCompletesThroughHttp(String kind) throws Exception {
+        var admin = UUID.randomUUID();
+        addUser(admin, "SYSTEM_ADMIN", false);
+        var path = "/api/v1/admin/role-permissions/CITY_REPORTER";
+        var record = permissionRecord(admin, path);
+        var keys = permissionKeys(record);
+        var rule = kind.equals("STAGE") ? "approval.project_stage" : kind.equals("CITY")
+                ? "approval.project_city_change" : "approval.project_province_change";
+        keys.add(rule + ":approve");
+        keys.add(rule + ":initiate");
+        try {
+            saveRolePermissions(admin, path, record.path("version").asLong(), keys);
+            mockMvc.perform(get(kind.equals("STAGE") ? "/api/v1/projects/stage-approvers" : "/api/v1/projects/major-change-approvers")
+                            .header("X-NDI-Actor-Id", cityUserId.toString())
+                            .param("provinceId", provinceId.toString()).param("cityId", cityId.toString())
+                            .param("initiatorLevel", kind.equals("PROVINCE") ? "PROVINCE" : "CITY"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[?(@.id == '%s')]".formatted(cityUserId)).isNotEmpty());
+            var project = createProject();
+            for (var suffix : List.of(":initiate", ":approve")) {
+                var current = permissionRecord(admin, path);
+                var missing = new java.util.HashSet<>(keys);
+                missing.remove(rule + suffix);
+                saveRolePermissions(admin, path, current.path("version").asLong(), missing);
+                mockMvc.perform(selfApprovalSubmission(kind, project))
+                        .andExpect(suffix.equals(":initiate") ? status().isForbidden() : status().isBadRequest());
+                current = permissionRecord(admin, path);
+                saveRolePermissions(admin, path, current.path("version").asLong(), keys);
+            }
+            var response = mockMvc.perform(selfApprovalSubmission(kind, project))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+            var request = UUID.fromString(json.readTree(response).path("data").path("id").asText());
+            assertThat(inboxService.findPending(cityUserId, PageRequest.of(0, 20)).getContent())
+                    .extracting(task -> task.requestId()).containsExactly(request);
+            assertThat(inboxService.counts(cityUserId).pendingCount()).isEqualTo(1);
+            mockMvc.perform(post("/api/v1/projects/approvals/{id}/decision", request)
+                            .header("X-NDI-Actor-Id", cityUserId.toString()).contentType("application/json")
+                            .content("{\"approved\":true}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
+            assertThat(inboxService.counts(cityUserId).pendingCount()).isZero();
+            if (kind.equals("STAGE"))
+                assertThat(projectService.findDetail(cityUserId, project).currentStageCode()).isEqualTo("BIDDING");
+            else assertThat(projectService.findDetail(cityUserId, project).projectName()).isEqualTo("本人审批生效");
+            var pendingProject = createProject();
+            var pendingResponse = mockMvc.perform(selfApprovalSubmission(kind, pendingProject))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+            var pendingRequest = UUID.fromString(json.readTree(pendingResponse).path("data").path("id").asText());
+            var otherCity = UUID.randomUUID();
+            jdbc.update("INSERT INTO organization_city (id,province_id,city_code,city_name,enabled) VALUES (UUID_TO_BIN(?),UUID_TO_BIN(?),?,?,true)",
+                    otherCity.toString(), provinceId.toString(), otherCity.toString().replace("-", ""), "其他地市");
+            jdbc.update("UPDATE identity_user_account SET city_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                    otherCity.toString(), cityUserId.toString());
+            assertThat(inboxService.findPending(cityUserId, PageRequest.of(0, 20))).isEmpty();
+            mockMvc.perform(selfApprovalSubmission(kind, project)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/projects/approvals/{id}", pendingRequest)
+                            .header("X-NDI-Actor-Id", cityUserId.toString())).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/projects/approvals/{id}/decision", pendingRequest)
+                            .header("X-NDI-Actor-Id", cityUserId.toString()).contentType("application/json")
+                            .content("{\"approved\":true}")).andExpect(status().isForbidden());
+            jdbc.update("UPDATE identity_user_account SET city_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                    cityId.toString(), cityUserId.toString());
+            // Revocation is effective for this already signed-in actor on the next request.
+            var current = permissionRecord(admin, path);
+            var revoked = permissionKeys(current);
+            revoked.remove(rule + ":approve");
+            saveRolePermissions(admin, path, current.path("version").asLong(), revoked);
+            assertThat(inboxService.findPending(cityUserId, PageRequest.of(0, 20))).isEmpty();
+            mockMvc.perform(post("/api/v1/projects/approvals/{id}/decision", pendingRequest)
+                            .header("X-NDI-Actor-Id", cityUserId.toString()).contentType("application/json")
+                            .content("{\"approved\":true}"))
+                    .andExpect(status().isForbidden());
+        } finally {
+            resetRolePermissions(admin, path);
+        }
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder selfApprovalSubmission(
+            String kind, UUID project) throws Exception {
+        return post(kind.equals("STAGE") ? "/api/v1/projects/{id}/stage-advancements" : "/api/v1/projects/{id}/major-changes", project)
+                            .header("X-NDI-Actor-Id", cityUserId.toString()).contentType("application/json")
+                            .content(json.writeValueAsString(kind.equals("STAGE")
+                                    ? Map.of("initiatorLevel", "CITY", "targetStage", "BIDDING", "approverId", cityUserId,
+                                            "stageOccurredOn", LocalDate.now().toString(), "plannedBidMonth", "2026-12")
+                                    : Map.of("changeType", "PROJECT_NAME", "initiatorLevel", kind, "approverId", cityUserId,
+                                            "reason", "本人确认", "projectName", "本人审批生效")));
+    }
+
     @Test
     void draftIsPrivateAndConsumedWhenProjectIsCreated() throws Exception {
         var response = mockMvc.perform(post("/api/v1/projects/drafts")

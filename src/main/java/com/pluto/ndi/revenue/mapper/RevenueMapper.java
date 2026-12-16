@@ -620,7 +620,7 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
         var approvalScope = readScope(approval, args);
         var inboxScope = readScope(inbox, args, "inbox_");
         return " JOIN revenue_entry e ON e.id=r.entry_id WHERE r.approver_id=UUID_TO_BIN(:actor)"
-                + " AND r.initiator_id<>UUID_TO_BIN(:actor) AND r.status='PENDING' AND e.active_key=1"
+                + " AND r.status='PENDING' AND e.active_key=1"
                 + " AND " + approvalScope + " AND " + inboxScope;
     }
 

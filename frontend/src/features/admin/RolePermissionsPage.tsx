@@ -498,7 +498,7 @@ export function RolePermissionsPage() {
                     <h2 id="approval-permission-heading">二、审批流转权限</h2>
                     <p className="subtle">
                       控制 5
-                      组业务审批的发起与审批人资格；审批人候选列表与待办箱实时联动，并沿用“审批人不可选申请人本人”回避规则。
+                      组业务审批的发起与审批人资格；审批人候选列表与待办箱实时联动。项目与计收审批在满足既有发起业务资格、同时具备发起与审批权限且组织范围合法时可选择本人。
                     </p>
                   </div>
                 </div>

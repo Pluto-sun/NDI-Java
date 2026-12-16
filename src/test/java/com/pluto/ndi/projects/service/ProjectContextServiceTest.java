@@ -84,16 +84,16 @@ class ProjectContextServiceTest {
     }
 
     @Test
-    void excludesCurrentActorFromStageApprovers() {
+    void includesCurrentActorWhenEligibleForStageApproval() {
         var reviewer = new ProjectUser(UUID.randomUUID(), "接口人", provinceId, null,
                 List.of("INTERFACE_REVIEWER"));
         var rule = com.pluto.ndi.identity.service.ProjectApprovalPermissions.STAGE;
         when(identities.findPermissionScope(actorId, rule + ":initiate")).thenReturn(Optional.of(
                 com.pluto.ndi.identity.service.ProjectDataScope.provinces(java.util.Set.of(provinceId))));
-        when(identities.findApprovalCandidates(rule, provinceId, null)).thenReturn(List.of(reviewer,
-                new ProjectUser(actorId, "本人", provinceId, null, List.of("INTERFACE_REVIEWER"))));
+        var self = new ProjectUser(actorId, "本人", provinceId, null, List.of("INTERFACE_REVIEWER"));
+        when(identities.findApprovalCandidates(rule, provinceId, null)).thenReturn(List.of(reviewer, self));
 
-        assertThat(service.stageApprovers(actorId, provinceId, null)).containsExactly(reviewer);
+        assertThat(service.stageApprovers(actorId, provinceId, null)).containsExactly(reviewer, self);
     }
 
     @Test

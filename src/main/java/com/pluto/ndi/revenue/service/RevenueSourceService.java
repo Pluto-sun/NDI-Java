@@ -56,7 +56,6 @@ public class RevenueSourceService {
     if (approval) can = can && access.optional(actor, RevenueService.INITIATE_RECOGNITION)
         .filter(rights -> entries.canWriteSource(rights, RevenueService.sourceOf(e))).isPresent();
     var candidates = can && approval ? identities.findEnabledProjectUsers().stream()
-        .filter(user -> !user.id().equals(actor))
         .filter(user -> canApproveSource(user.id(), RevenueService.sourceOf(e)))
         .map(user -> new RevenueService.Approver(user.id(), user.displayName())).toList()
         : List.<RevenueService.Approver>of();
@@ -74,9 +73,9 @@ public class RevenueSourceService {
       var initiation = access.action(actor, RevenueService.INITIATE_RECOGNITION);
       if (!entries.canWriteSource(initiation, RevenueService.sourceOf(e)) || !entries.canWriteSource(initiation, source))
         throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-      if (approver == null || approver.equals(actor) || !canApproveSource(approver, RevenueService.sourceOf(e))
+      if (approver == null || !canApproveSource(approver, RevenueService.sourceOf(e))
           || !canApproveSource(approver, source))
-        throw invalid("请选择覆盖来源范围且具备审批权限的账号，不能选择本人");
+        throw invalid("请选择覆盖来源范围且具备审批权限的账号");
       var request=UUID.randomUUID();
       entries.submit(request,e,actor,approver,e.recognition(),at);
       sources.markRequest(request,e.source(),source);
@@ -92,7 +91,7 @@ public class RevenueSourceService {
   }
 
   public void approve(UUID reviewer,Entry e,Request request) {
-    if (!reviewer.equals(request.approverId()) || reviewer.equals(request.initiatorId()))
+    if (!reviewer.equals(request.approverId()))
       throw RevenueAccessService.forbidden();
     var original=find(request.initiatorId(),e.id(),false);
     if(!allowed(request.initiatorId(),original))throw RevenueAccessService.forbidden();

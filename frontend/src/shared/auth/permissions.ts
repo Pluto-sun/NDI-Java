@@ -279,7 +279,7 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
     label: '项目管理 - 阶段推进',
     initiateKey: 'approval.project_stage:initiate',
     approveKey: 'approval.project_stage:approve',
-    scopeHint: '叠加角色固有组织范围，审批人不可选申请人本人',
+    scopeHint: '叠加授予审批权限的角色组织范围，具备权限时可选本人',
   },
   {
     id: 'project-city-change',
@@ -287,7 +287,7 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
     label: '项目管理 - 地市级重大变更',
     initiateKey: 'approval.project_city_change:initiate',
     approveKey: 'approval.project_city_change:approve',
-    scopeHint: '地市级发起后由同省具备审批权限的角色处理',
+    scopeHint: '地市级发起后由组织范围覆盖项目且具备审批权限的账号处理',
   },
   {
     id: 'project-province-change',
@@ -295,7 +295,7 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
     label: '项目管理 - 省分级重大变更',
     initiateKey: 'approval.project_province_change:initiate',
     approveKey: 'approval.project_province_change:approve',
-    scopeHint: '省分级发起后由覆盖该省的集团/接口人审批角色处理',
+    scopeHint: '省分级发起后由组织范围覆盖项目且具备审批权限的账号处理',
   },
   {
     id: 'revenue-recognition',

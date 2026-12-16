@@ -85,7 +85,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await recognition
     .getByRole('combobox', { name: '对应省分（集成）', exact: true })
     .selectOption('数科');
-  await recognition.getByRole('combobox', { name: '集团审核人' }).selectOption(group);
+  await recognition.getByRole('combobox', { name: '审核人' }).selectOption(group);
   await submitRecognition(recognition);
   await expect(recognition).toHaveCount(0);
   await expect(
@@ -114,7 +114,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await page.getByRole('button', { name: '修改认定', exact: true }).click();
   const edit = page.getByRole('dialog', { name: '修改认定', exact: true });
   await edit.getByLabel('认定金额（元）', { exact: true }).fill('90');
-  await edit.getByRole('combobox', { name: '集团审核人' }).selectOption(group);
+  await edit.getByRole('combobox', { name: '审核人' }).selectOption(group);
   await submitRecognition(edit);
   await expect(edit).toHaveCount(0);
   await expect(current).toContainText('180.00');
@@ -205,7 +205,7 @@ test('具体组织由集团审核，省分不能因集成省分而取得权限',
   await page.goto('/revenue/' + entry.id);
   await page.getByRole('button', { name: '首次认定', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '首次认定', exact: true });
-  await dialog.getByRole('combobox', { name: '集团审核人' }).selectOption(group);
+  await dialog.getByRole('combobox', { name: '审核人' }).selectOption(group);
   await dialog.getByLabel('认定金额（元）', { exact: true }).fill('0');
   await dialog.getByLabel('通报项目名称', { exact: true }).fill('组织通报');
   await dialog

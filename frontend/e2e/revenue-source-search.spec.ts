@@ -116,13 +116,13 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   await page.getByRole('button', { name: '修改来源信息', exact: true }).click();
   const form = page.getByRole('dialog', { name: '修改来源信息', exact: true });
   await expect(form).toContainText('审核通过前保留原来源信息');
-  await form.getByRole('combobox', { name: /集团审核人/ }).selectOption(group);
+  await form.getByRole('combobox', { name: /审核人/ }).selectOption(group);
   await form.getByRole('button', { name: '提交来源修改申请', exact: true }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByText('来源信息未发生变化', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '修改来源信息', exact: true }).click();
   await form.getByLabel('项目名称（选填）', { exact: true }).fill('来源修改待审');
-  await form.getByRole('combobox', { name: /集团审核人/ }).selectOption(group);
+  await form.getByRole('combobox', { name: /审核人/ }).selectOption(group);
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     const submit = form.getByRole('button', { name: '提交来源修改申请', exact: true });
