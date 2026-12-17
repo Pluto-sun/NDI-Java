@@ -7,31 +7,36 @@ export async function closeOpenDialogs(page: Page) {
     const count = await dialogs.count();
     if (count === 0) break;
     const dialog = dialogs.nth(count - 1);
-    const beforeUrl = page.url();
-    const beforeLabel = (await dialog.getAttribute('aria-label').catch(() => '')) ?? '';
-    const beforeHeading =
-      (await dialog
-        .locator('.modal-heading-title')
-        .textContent()
-        .catch(() => '')) ?? '';
-    await expect(dialog.locator('.modal-close-button')).toBeEnabled();
-    await dialog.locator('.modal-close-button').click();
-    await expect
-      .poll(async () => {
-        const nextCount = await dialogs.count();
-        if (nextCount < count) return true;
-        if (page.url() !== beforeUrl) return true;
-        const top = dialogs.nth(nextCount - 1);
-        const nextLabel = (await top.getAttribute('aria-label').catch(() => '')) ?? '';
-        if (nextLabel !== beforeLabel) return true;
-        const nextHeading =
-          (await top
-            .locator('.modal-heading-title')
-            .textContent()
-            .catch(() => '')) ?? '';
-        return nextHeading !== beforeHeading;
-      })
-      .toBe(true);
+    const handle = await dialog.elementHandle();
+    if (!handle) continue;
+    try {
+      const before = await handle.evaluate((el) => ({
+        open: el.isConnected && el.hasAttribute('open'),
+        label: el.getAttribute('aria-label') ?? '',
+        heading: el.querySelector('.modal-heading-title')?.textContent ?? '',
+      }));
+      if (!before.open) continue;
+      const closeButton = dialog.locator('.modal-close-button');
+      await expect(closeButton).toBeEnabled();
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await closeButton.click();
+      await expect
+        .poll(async () =>
+          handle.evaluate(
+            (el, prev) => {
+              if (!el.isConnected || !el.hasAttribute('open')) return true;
+              const nextLabel = el.getAttribute('aria-label') ?? '';
+              if (nextLabel !== prev.label) return true;
+              const nextHeading = el.querySelector('.modal-heading-title')?.textContent ?? '';
+              return nextHeading !== prev.heading;
+            },
+            { label: before.label, heading: before.heading },
+          ),
+        )
+        .toBe(true);
+    } finally {
+      await handle.dispose();
+    }
   }
   await expect(dialogs).toHaveCount(0);
 }

@@ -60,6 +60,14 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await amount('格物工业互联网平台', revenue).fill('8');
   await expect(dialog.getByLabel('格物工业互联网平台总排产金额', { exact: true })).toHaveText('28');
   await save.click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByLabel('项目 / 客户 / 接口人', { exact: true }).fill(name);
+  const queried = page.waitForResponse((result) => {
+    const url = new URL(result.url());
+    return url.pathname === '/api/v1/production/plans' && url.searchParams.get('search') === name;
+  });
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  expect((await queried).ok()).toBeTruthy();
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(row).toContainText('新增备注');
@@ -77,13 +85,6 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(row).toContainText('产品简介验收');
   await expect(row.locator('td[data-column-id="category"]')).toHaveText('格物');
   await expect(row.locator('td.numeric')).toHaveText(['0', '28', '—', '—']);
-  await page.getByLabel('项目 / 客户 / 接口人', { exact: true }).fill(name);
-  const queried = page.waitForResponse((result) => {
-    const url = new URL(result.url());
-    return url.pathname === '/api/v1/production/plans' && url.searchParams.get('search') === name;
-  });
-  await page.getByRole('button', { name: '查询', exact: true }).click();
-  expect((await queried).ok()).toBeTruthy();
   const scroll = page.getByRole('region', { name: '排产明细横向滚动区域', exact: true });
   await expect
     .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))

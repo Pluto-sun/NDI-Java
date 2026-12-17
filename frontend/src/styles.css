@@ -2439,12 +2439,12 @@ select:disabled {
   min-height: 0;
   max-height: none;
 }
-/* 项目列表保底表格面板最低高度，矮视口下由浏览器纵向滚动查看列表。 */
-.ledger-list-page.project-list-page {
+/* 项目列表与计收列表保底表格面板最低高度，矮视口下由浏览器纵向滚动查看列表。 */
+.ledger-list-page:is(.project-list-page, .revenue-list-page) {
   height: auto;
   min-height: calc(100dvh - var(--ledger-list-top, 90px) - 12px);
 }
-.ledger-list-page.project-list-page > .panel:has(.personalized-table) {
+.ledger-list-page:is(.project-list-page, .revenue-list-page) > .panel:has(.personalized-table) {
   min-height: 480px;
 }
 .ledger-list-page .panel-top {

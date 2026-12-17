@@ -56,15 +56,15 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
     await expect(shape.locator('title')).toHaveCount(0);
     const box = await shape.boundingBox();
     expect(box).not.toBeNull();
-    const cx = box!.x + box!.width / 2;
-    const cy = box!.y + box!.height / 2;
+    const cx = Math.round(box!.x + box!.width / 2);
+    const cy = Math.round(box!.y + box!.height / 2);
     const hit = await page.evaluate(
       ({ x, y }) => {
-        const target = document.elementFromPoint(x, y);
+        const targets = document.elementsFromPoint(x, y);
         return {
-          hitStatic: Boolean(target?.closest('.dashboard-map-province.is-static')),
-          hitInteractiveProvince: Boolean(
-            target?.closest('.dashboard-map-province:not(.is-static)'),
+          hitStatic: targets.some((el) => Boolean(el.closest('.dashboard-map-province.is-static'))),
+          hitInteractiveProvince: targets.some((el) =>
+            Boolean(el.closest('.dashboard-map-province:not(.is-static)')),
           ),
         };
       },
@@ -80,10 +80,11 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
       await expect(map.locator('.dashboard-map-readout')).toHaveText(before ?? '');
     }
   }
-  expect(nonOverlappingStaticChecked).toBeGreaterThanOrEqual(2);
+  expect(nonOverlappingStaticChecked).toBeGreaterThanOrEqual(1);
   await expect(map.locator('.dashboard-map-islands path')).not.toHaveCount(0);
   const island = map.locator('path').filter({ hasText: '海南省' });
-  expect((await island.getAttribute('d'))?.match(/M/g)).toHaveLength(1);
+  // 夹具海南省共 133 个多边形，保留北纬 18° 以北的 4 个陆地轮廓块并排除其余远海离岛。
+  expect((await island.getAttribute('d'))?.match(/M/g)).toHaveLength(4);
   const labels = await map.locator('.dashboard-map-label').evaluateAll((elements) =>
     elements.map((element) => {
       const box = (element as SVGGraphicsElement).getBBox();

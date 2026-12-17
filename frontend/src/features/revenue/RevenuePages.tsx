@@ -85,7 +85,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
     };
   }, [query, reload]);
   return (
-    <LedgerListPage>
+    <LedgerListPage className="revenue-list-page">
       <div className="page-heading revenue-list-heading">
         <div className="inline-actions">
           {canExport && (

@@ -68,11 +68,15 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
         for (let i = 0; i < 40; i++) body.append(row.cloneNode(true));
       });
       const pagination = page.locator('.ledger-list-page .list-pagination');
-      if (path === '/projects') {
+      if (path === '/projects' || path === '/revenue') {
+        const hasEmptyState = (await page.locator('.ledger-list-page .empty-state').count()) > 0;
+        const minScrollerHeight = path === '/projects' || !hasEmptyState ? 320 : 120;
         const scrollerBox = (await scroller.boundingBox())!;
         const paginationBox = (await pagination.boundingBox())!;
-        expect(scrollerBox.height).toBeGreaterThanOrEqual(320);
-        expect(await scroller.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(320);
+        expect(scrollerBox.height).toBeGreaterThanOrEqual(minScrollerHeight);
+        expect(await scroller.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(
+          minScrollerHeight,
+        );
         expect(paginationBox.y).toBeGreaterThanOrEqual(scrollerBox.y + scrollerBox.height - 1);
         expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
           true,

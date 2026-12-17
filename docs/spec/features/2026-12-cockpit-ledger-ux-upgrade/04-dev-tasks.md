@@ -95,3 +95,10 @@
   - `frontend/src/shared/ui/LedgerListPage.tsx`：测量 `--ledger-list-top` 时叠加 `window.scrollY`，防止页面纵向滚动后触发重测导致偏移量失真（其余 6 张列表 `scrollY=0` 行为不变）。
 - E2E 同步：`frontend/e2e/project-list-viewport.spec.ts` 仅更新 `/projects` 滚动方式断言（校验表格区高度与 `clientHeight >= 320px`、分页栏位于表格区下方无重叠、矮视口出现浏览器级纵向滚动且下滑后分页可见并支持表体滚轮滚动），其余 6 张列表原视口断言未弱化；未修改其余 19 项 E2E 文件、后端、权限、口径或迁移。
 - 轻量自测：`cd frontend && npm run format:check && npm run build` 退出 0，`node --test tests/*.test.mjs` 9/9 通过，`NDI_E2E_ENABLED=1 npx playwright test --list e2e/project-list-viewport.spec.ts --project=desktop` 收集 1 项通过，`bash scripts/check-doc-budget.sh docs/spec/features/2026-12-cockpit-ledger-ux-upgrade` 与 `git diff --check` 通过；未跑全量 E2E 或 `*IT`，请 QA 在 1440×850 / 1120×850 复验 `/projects` 与 `project-list-viewport.spec.ts`。
+
+## 11. 第 5 轮 QA 剩余 5 项收口（2026-12-17，待 QA 复验）
+- `support/modals.ts`：`closeOpenDialogs` 取消按 URL 提前返回，改为点击前持有顶层 `dialog[open]` 的 `ElementHandle` 并等待非 `aria-busy` 后点击关闭，轮询该具体元素变为 `!el.isConnected || !el.hasAttribute('open')`（同容器复用的路由浮窗则校验 `aria-label`/标题变化）并最终断言 `dialog[open]` 为 0。
+- `production.spec.ts`：新建 `2026-10` 排产并关闭弹窗后，先按唯一项目名筛选查询定位再校验新建行，避免被前序 `2099-11` 批量导入记录挤出首页；后续编辑、刷新、滚动、删除与零值/空值断言保持不变。
+- `project-ui-layout.spec.ts`：保持地图产品代码不变；海南轮廓断言对齐夹具北纬 18° 以北的 4 个陆地轮廓块（仍排除其余 129 个远海离岛）；静态轮廓点击前改用 `document.elementsFromPoint` 配合取整中心坐标跳过穿透命中交互省分的轮廓，保留 3 个 `.is-static` 属性与不激活断言及非重叠静态轮廓（台湾）点击读数不变断言。
+- `/revenue` 窄矮视口空态折叠修复：`RevenuePages.tsx` 为 `<LedgerListPage>` 增加 `revenue-list-page`，`styles.css` 按负责人统一规则将 `.project-list-page` 的 `height: auto; min-height: calc(100dvh - ...)` 与面板 `min-height: 480px` 同步扩展至 `.revenue-list-page`；`project-list-viewport.spec.ts` 同步 `/revenue` 最小高度、防重叠与浏览器级纵向滚动校验（其余 5 张列表视口锁定断言不变）。
+- 轻量自测：`cd frontend && npm run format:check && npm run build`、`node --test tests/*.test.mjs`、受影响 spec `playwright --list`、`check-doc-budget.sh` 与 `git diff --check` 全过；未跑全量 E2E 或 `*IT`，待独立 QA 复验。
