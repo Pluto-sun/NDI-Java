@@ -20,6 +20,10 @@ import {
   type RoleDefinition,
   type RolePermissionRecord,
 } from '../../shared/auth/permissions';
+import {
+  AGENT_PROMOTION_PERMISSION_KEYS,
+  selectAgentPromotionPermissions,
+} from './agentPromotionPermissions';
 import './RolePermissionsPage.css';
 
 function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -58,6 +62,8 @@ export function RolePermissionsPage() {
   const currentRecord = selectedRole ? records[selectedRole.code] : undefined;
   const savedSet = useMemo(() => new Set(currentRecord?.permissions ?? []), [currentRecord]);
   const isDirty = useMemo(() => !setsEqual(draft, savedSet), [draft, savedSet]);
+
+  const promotionSelected = AGENT_PROMOTION_PERMISSION_KEYS.every((key) => draft.has(key));
 
   const filteredRoles = useMemo(() => {
     const keyword = roleSearch.trim().toLowerCase();
@@ -127,6 +133,14 @@ export function RolePermissionsPage() {
     setNotice('');
     setError('');
     setDraft((current) => togglePagePermission(current, item, action, checked));
+  }
+
+  function handleSelectPromotion() {
+    if (!selectedRole || !currentRecord || loading || saving || resetting || promotionSelected)
+      return;
+    setDraft(selectAgentPromotionPermissions);
+    setError('');
+    setNotice('已勾选开发中转已上线所需的四项权限，请点击「保存配置」生效');
   }
 
   function handleToggleApproval(key: string, checked: boolean) {
@@ -221,6 +235,21 @@ export function RolePermissionsPage() {
           <button
             type="button"
             className="secondary-button"
+            disabled={
+              !selectedRole || !currentRecord || loading || saving || resetting || promotionSelected
+            }
+            onClick={handleSelectPromotion}
+            title={
+              promotionSelected
+                ? '所需四项权限已全部勾选；未保存修改仍需保存配置'
+                : '仅修改当前角色草稿，保存配置后生效'
+            }
+          >
+            快捷勾选：开发中转已上线
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
             disabled={!selectedRole || saving || resetting}
             onClick={() => {
               setError('');
@@ -240,6 +269,11 @@ export function RolePermissionsPage() {
         </div>
       </div>
 
+      {selectedRole && promotionSelected && (
+        <p className="subtle" role="status">
+          开发中转已上线所需四项权限已全部勾选
+        </p>
+      )}
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
 
