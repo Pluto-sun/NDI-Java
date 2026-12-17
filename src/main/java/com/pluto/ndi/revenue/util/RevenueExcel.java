@@ -63,7 +63,7 @@ public final class RevenueExcel {
             var dropdowns = new ExcelDropdowns(book, sheet, com.pluto.ndi.revenue.domain.RevenueImport.fields());
             var provinces =
                     new ArrayList<>(reference.provinces().stream().map(p -> p.name()).toList());
-            provinces.add("具体组织");
+            if (reference.specialSources()) provinces.add("具体组织");
             provinces.addAll(reference.fixedOrganizations().keySet());
             dropdowns.list("省份名称", provinces);
             reference

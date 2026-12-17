@@ -93,6 +93,8 @@ export const projectsApi = {
     request<Page<ProjectOperationAudit>>(`/${id}/operation-audit?page=${page}&size=20`),
   localActors: () => request<ProjectUser[]>('/dev/actors'),
   me: (signal?: AbortSignal) => request<CurrentProjectUser>('/me', { signal }),
+  importReference: (signal?: AbortSignal) =>
+    request<ReferenceData>('/reference-data?purpose=import', { signal }),
   referenceData: (signal?: AbortSignal) => request<ReferenceData>('/reference-data', { signal }),
   cockpitReferenceData: (signal?: AbortSignal) =>
     request<ReferenceData>('/workbench/reference-data', { signal }),

@@ -83,9 +83,10 @@ export function IntelligencePages(
   const showMonthlyImport = kind === 'agents-live' && params.get('type') === 'monthly-token';
   const switchImport = (monthly: boolean) =>
     setParams(monthly ? { type: 'monthly-token' } : {}, { replace: true });
+  const referencePath = mode === 'import' ? '/reference-data?purpose=import' : '/reference-data';
   const load = useCallback(
-    (signal: AbortSignal) => requestAt<Reference>(root(kind), '/reference-data', { signal }),
-    [kind],
+    (signal: AbortSignal) => requestAt<Reference>(root(kind), referencePath, { signal }),
+    [kind, referencePath],
   );
   const reference = useLiveQuery(load, '组织字典加载失败');
   if (reference.error) return <Feedback tone="error">{reference.error}</Feedback>;

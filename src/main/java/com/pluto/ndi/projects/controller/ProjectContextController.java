@@ -47,8 +47,11 @@ public class ProjectContextController {
     }
 
     @GetMapping("/reference-data")
-    public ApiResponse<ProjectReferenceData> referenceData(Authentication authentication) {
-        return responses.success(service.referenceData(actorId(authentication)));
+    public ApiResponse<ProjectReferenceData> referenceData(Authentication authentication,
+            @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "import") String purpose) {
+        return responses.success("import".equals(purpose)
+                ? service.importReferenceData(actorId(authentication))
+                : service.referenceData(actorId(authentication)));
     }
 
     @GetMapping("/workbench/reference-data")

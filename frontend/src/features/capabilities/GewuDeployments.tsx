@@ -583,7 +583,8 @@ function DeploymentEditor({
 }
 
 const importApi = tabularImportApi(root);
-const loadImportReference = (signal: AbortSignal) => api<Reference>('/reference-data', { signal });
+const loadImportReference = (signal: AbortSignal) =>
+  api<Reference>('/reference-data?purpose=import', { signal });
 export function ImportGewuDeploymentsPage() {
   const { data: reference, error } = useLiveQuery(loadImportReference, '组织目录加载失败');
   if (error) return <Feedback tone="error">{error}</Feedback>;

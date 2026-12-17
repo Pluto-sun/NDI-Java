@@ -79,23 +79,35 @@ public class RevenueService implements RevenueRecordDeletion {
 
     @Transactional(readOnly = true)
     public Reference reference(UUID actor) {
-        return reference(actor, access.require(actor));
-    }
-
-    @Transactional(readOnly = true)
-    public Reference importReference(UUID actor) {
-        return reference(actor, access.importAccess(actor));
-    }
-
-    private Reference reference(UUID actor, RevenueAccessService.Access rights) {
+        var rights = access.require(actor);
         var provinces = organizations.findEnabledProvinces();
         var filterProvinces = rights.national() ? provinces : provinces.stream().filter(province ->
                 rights.reviewer() && rights.user().reviewerProvinceIds().contains(province.id())
                 || rights.local() && province.id().equals(rights.user().provinceId())).toList();
-        return new Reference(provinces, organizations.findEnabledCities(), RevenueFields.FIELDS,
+        return reference(actor, provinces, organizations.findEnabledCities(), filterProvinces,
+                rights.national() || rights.reviewer(), RevenueSourceOptions.FIXED_ORGANIZATIONS);
+    }
+
+    @Transactional(readOnly = true)
+    public Reference importReference(UUID actor) {
+        var rights = access.importAccess(actor);
+        var user = rights.user();
+        var locations = ImportLocations.enabled(organizations, (province, city) ->
+                rights.national() || rights.reviewer() && user.reviewerProvinceIds().contains(province)
+                || rights.local() && province.equals(user.provinceId())
+                    && (rights.readsAssignedOrganizations() || city != null && city.equals(user.cityId())));
+        // 省级角色只能写入映射到本省的具体组织，固定数科来源仅限全国或接口人。
+        boolean fixed = rights.national() || rights.reviewer();
+        return reference(actor, locations.provinces(), locations.cities(), locations.provinces(),
+                fixed || rights.readsAssignedOrganizations(), fixed ? RevenueSourceOptions.FIXED_ORGANIZATIONS : Map.of());
+    }
+
+    private Reference reference(UUID actor, List<ProvinceOption> provinces, List<CityOption> cities,
+            List<ProvinceOption> filterProvinces, boolean special, Map<String, String> fixed) {
+        return new Reference(provinces, cities, RevenueFields.FIELDS,
                 RevenueFields.FIELDS.stream().filter(RevenueFields.REQUIRED::contains).toList(),
-                identities.hasPermission(actor, "revenue:create"), RevenueSourceOptions.FIXED_ORGANIZATIONS,
-                filterProvinces, rights.national() || rights.reviewer(), directRecognition(actor));
+                identities.hasPermission(actor, "revenue:create"),
+                fixed, filterProvinces, special, directRecognition(actor));
     }
 
     @Transactional(readOnly = true)

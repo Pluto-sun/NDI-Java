@@ -64,8 +64,11 @@ public class RevenueController {
     }
 
     @GetMapping("/reference-data")
-    public ApiResponse<RevenueService.Reference> reference(Authentication auth) {
-        return responses.success(service.reference(actor(auth)));
+    public ApiResponse<RevenueService.Reference> reference(Authentication auth,
+            @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "import") String purpose) {
+        return responses.success("import".equals(purpose)
+                ? service.importReference(actor(auth))
+                : service.reference(actor(auth)));
     }
 
     public record Create(@NotNull Map<String, String> source, Recognition recognition, UUID approverId) {}

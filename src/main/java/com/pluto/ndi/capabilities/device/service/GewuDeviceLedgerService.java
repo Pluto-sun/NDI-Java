@@ -223,6 +223,12 @@ public class GewuDeviceLedgerService {
     return reference(actor, "view");
   }
 
+  public Map<String, Object> importReference(UUID actor) {
+    var locations = ImportLocations.enabled(organizations, scope(actor, "import")::contains);
+    return Map.of("provinces", locations.provinces(), "cities", locations.cities(),
+        "canMaintain", true);
+  }
+
   private Map<String, Object> reference(UUID actor, String action) {
     var s = scope(actor, action);
     var cities =
@@ -290,7 +296,7 @@ public class GewuDeviceLedgerService {
 
   public byte[] template(UUID actor) throws java.io.IOException {
     authorizeImport(actor);
-    var ref = reference(actor, "import");
+    var ref = importReference(actor);
     @SuppressWarnings("unchecked")
     var provinces = (List<ProvinceOption>) ref.get("provinces");
     @SuppressWarnings("unchecked")

@@ -60,11 +60,12 @@ public abstract class IntelligenceController extends ImportControllerBase {
     }
 
     @GetMapping("/reference-data")
-    public ApiResponse<?> reference(Authentication auth) {
+    public ApiResponse<?> reference(Authentication auth,
+            @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "import") String purpose) {
         return responses.success(
                 Map.of(
                         "provinces",
-                        service.provinces(actor(auth), kind, "view"),
+                        service.provinces(actor(auth), kind, "import".equals(purpose) ? "import" : "view"),
                         "fields",
                         kind.fields,
                         "required",

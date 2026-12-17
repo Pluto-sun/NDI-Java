@@ -64,8 +64,11 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
     }
 
     @GetMapping("/reference-data")
-    public ApiResponse<ProductionPlanService.Reference> reference(Authentication auth) {
-        return responses.success(plans.reference(actor(auth)));
+    public ApiResponse<ProductionPlanService.Reference> reference(Authentication auth,
+            @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "import") String purpose) {
+        return responses.success("import".equals(purpose)
+                ? plans.importReference(actor(auth))
+                : plans.reference(actor(auth)));
     }
 
     @GetMapping("/{id}")

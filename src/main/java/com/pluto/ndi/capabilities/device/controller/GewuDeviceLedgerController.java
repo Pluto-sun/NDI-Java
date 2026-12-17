@@ -51,8 +51,11 @@ public class GewuDeviceLedgerController extends ImportControllerBase {
   }
 
   @GetMapping("/reference-data")
-  public ApiResponse<?> reference(Authentication a) {
-    return responses.success(ledger.reference(actor(a)));
+  public ApiResponse<?> reference(Authentication a,
+      @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "import") String purpose) {
+    return responses.success("import".equals(purpose)
+        ? ledger.importReference(actor(a))
+        : ledger.reference(actor(a)));
   }
 
   @GetMapping("/{id}")

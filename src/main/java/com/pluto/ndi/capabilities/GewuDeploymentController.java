@@ -84,8 +84,11 @@ public class GewuDeploymentController extends ImportControllerBase {
     }
 
     @GetMapping("/reference-data")
-    public ApiResponse<Reference> reference(Authentication auth) {
-        return responses.success(deployments.reference(actor(auth)));
+    public ApiResponse<Reference> reference(Authentication auth,
+            @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "import") String purpose) {
+        return responses.success("import".equals(purpose)
+                ? deployments.reference(actor(auth), "capability.gewu:import")
+                : deployments.reference(actor(auth)));
     }
 
     @GetMapping("/{id}")
@@ -130,7 +133,7 @@ public class GewuDeploymentController extends ImportControllerBase {
                         Collectors.mapping(CityOption::name, Collectors.toList())));
         var citiesByProvinceName = new LinkedHashMap<String, List<String>>();
         for (var province : reference.provinces()) {
-            citiesByProvinceName.put(province.name(), citiesByProvince.get(province.id()));
+            citiesByProvinceName.put(province.name(), citiesByProvince.getOrDefault(province.id(), List.of()));
         }
         return ExcelWorkbook.template(FIELDS, Set.of(), dropdowns -> {
             dropdowns.dependent("省份", "地市", citiesByProvinceName);

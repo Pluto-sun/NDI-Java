@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 import { requestAt } from '../../shared/api/http';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
-import { Feedback } from '../../shared/ui/Feedback';
+import { Feedback, Loading } from '../../shared/ui/Feedback';
 
 const root = '/api/v1/admin/historical-snapshots';
 const api = tabularImportApi(root);
@@ -35,7 +35,14 @@ function wholeMonthSelectionError(batch: ImportBatch, selected: ReadonlySet<numb
     : '';
 }
 
-export function HistoricalSnapshotWizard({ reference }: { reference: ReferenceData }) {
+export function HistoricalSnapshotWizard({
+  loadReference,
+}: {
+  loadReference: (signal: AbortSignal) => Promise<ReferenceData>;
+}) {
+  const { data: reference, error } = useLiveQuery(loadReference, '历史快照字典加载失败');
+  if (error) return <Feedback tone="error">{error}</Feedback>;
+  if (!reference) return <Loading />;
   return (
     <ImportWizardPage
       config={{

@@ -553,7 +553,7 @@ export function ImportRevenuePage() {
     let active = true;
     setError('');
     revenueApi
-      .reference()
+      .importReference()
       .then((value) => {
         if (active) setReference(value);
       })
@@ -594,7 +594,7 @@ export function ImportRevenuePage() {
               ]
             : field === '项目状态'
               ? ['', ...revenueProjectStatuses]
-              : sourceFieldOptions(field, values, reference),
+              : sourceFieldOptions(field, values, reference, reference.specialSources),
         changeRowField: (values, field, value) =>
           changeSourceField(values, field, value, reference),
         amountFields: ['条款金额', '产品本月计收不含税额/标品含税收入', '认定金额'],

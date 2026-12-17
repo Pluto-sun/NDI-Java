@@ -338,12 +338,13 @@ export function GewuDeviceDetailPage() {
 }
 export function ImportGewuDevicesPage() {
   const load = useCallback(
-      (signal: AbortSignal) => requestAt<Reference>(root, '/reference-data', { signal }),
+      (signal: AbortSignal) =>
+        requestAt<Reference>(root, '/reference-data?purpose=import', { signal }),
       [],
     ),
     reference = useLiveQuery(load, '设备字典加载失败');
-  if (!reference.data)
-    return reference.error ? <Feedback tone="error">{reference.error}</Feedback> : <Loading />;
+  if (reference.error) return <Feedback tone="error">{reference.error}</Feedback>;
+  if (!reference.data) return <Loading />;
   return (
     <ImportWizardPage
       config={{

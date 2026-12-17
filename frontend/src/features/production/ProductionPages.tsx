@@ -565,7 +565,7 @@ export function ImportProductionPage() {
   useEffect(() => {
     let active = true;
     productionApi
-      .reference()
+      .importReference()
       .then((result) => {
         if (active) setReference(result);
       })

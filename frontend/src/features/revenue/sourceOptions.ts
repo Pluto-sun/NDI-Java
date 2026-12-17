@@ -22,12 +22,13 @@ export function sourceFieldOptions(
   field: string,
   values: Record<string, string>,
   reference: Reference,
+  allowSpecificOrganization = true,
 ) {
   if (field === '省份名称')
     return [
       '',
       ...reference.provinces.map((p) => p.name),
-      '具体组织',
+      ...(allowSpecificOrganization ? ['具体组织'] : []),
       ...Object.keys(reference.fixedOrganizations ?? {}),
     ];
   const fixed = reference.fixedOrganizations?.[values['省份名称']];

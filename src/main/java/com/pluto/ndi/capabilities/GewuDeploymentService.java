@@ -132,6 +132,10 @@ public class GewuDeploymentService {
 
     Reference reference(UUID actor, String key) {
         var scope = scope(actor, key);
+        if (key.endsWith(":import")) {
+            var locations = ImportLocations.enabled(organizations, scope::contains);
+            return new Reference(locations.provinces(), locations.cities(), OPTIONS);
+        }
         var cities =
                 organizations.findEnabledCities().stream()
                         .filter(city -> scope.contains(city.provinceId(), city.id()))
