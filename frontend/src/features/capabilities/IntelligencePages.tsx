@@ -107,6 +107,7 @@ export function IntelligencePages(
         config={{
           api: tabularImportApi(root(kind)),
           title: intelligenceTitles[kind],
+          province: { field: '省分', names: ref.provinces.map(({ name }) => name) },
           backTo: base(kind),
           amountFields: [],
           rowLocationFields: ['省分'],

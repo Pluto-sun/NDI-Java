@@ -121,6 +121,7 @@ export function AgentReviewPages({
         config={{
           api: tabularImportApi(root),
           title: '智能体评审结果',
+          province: { field: '省分', names: reference.data.provinces.map(({ name }) => name) },
           backTo: base,
           amountFields: ['申请认定金额（万元）', '认定金额（万元）'],
           amountUnit: '万元',

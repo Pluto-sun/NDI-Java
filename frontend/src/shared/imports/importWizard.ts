@@ -1,3 +1,4 @@
+import type { ImportWizardConfig } from './context';
 import type { ImportBatch, ImportConfiguration, ImportNameReview, ImportTask } from './types';
 
 export function sourceCells(value: string | null): Record<string, string> {
@@ -14,6 +15,50 @@ export function sourceCells(value: string | null): Record<string, string> {
     return {};
   }
 }
+export function editImportCells(json: string | null, config: ImportWizardConfig) {
+  const values = sourceCells(json);
+  const { province } = config;
+  if (!province) return values;
+  for (const field of [province.field, province.secondaryField]) {
+    if (!field) continue;
+    const value = values[field];
+    if (!value?.trim()) continue;
+    const options = config.fieldOptions?.(field, values) ?? [];
+    if (options.includes(value)) continue;
+    const alias = provinceAlias(value);
+    if (!alias) continue;
+    const matches = province.names.filter(
+      (name) => options.includes(name) && provinceAlias(name) === alias,
+    );
+    if (matches.length === 1) values[field] = matches[0];
+  }
+  return values;
+}
+
+export function changeImportCell(
+  config: ImportWizardConfig,
+  cells: Record<string, string>,
+  field: string,
+  value: string,
+) {
+  if (config.changeRowField) return config.changeRowField(cells, field, value);
+  const next = { ...cells, [field]: value };
+  const { province } = config;
+  if (province?.cityField && field === province.field && value !== cells[field]) {
+    next[province.cityField] = '';
+  }
+  return next;
+}
+
+export function importRowChanges(row: ImportRow, cells: Record<string, string>) {
+  const before = sourceCells(row.sourceCellsJson);
+  return Object.fromEntries(Object.entries(cells).filter(([key, value]) => value !== before[key]));
+}
+
+function provinceAlias(name: string) {
+  return name.trim().replace(/(特别行政区|维吾尔自治区|壮族自治区|回族自治区|自治区|省|市)$/, '');
+}
+
 export function rowErrors(value: string): string[] {
   try {
     const parsed: unknown = JSON.parse(value);

@@ -582,6 +582,12 @@ export function ImportRevenuePage() {
           <CreationApprover value={approverId} onChange={setApproverId} optional />
         ) : undefined,
         title: '计收',
+        province: {
+          field: '省份名称',
+          secondaryField: '对应省分（集成）',
+          names: reference.provinces.map(({ name }) => name),
+          cityField: '地市/组织名称',
+        },
         amountUnit: '元',
         emptyValueLabel: '--',
         backTo: '/revenue',
@@ -594,7 +600,7 @@ export function ImportRevenuePage() {
               ]
             : field === '项目状态'
               ? ['', ...revenueProjectStatuses]
-              : sourceFieldOptions(field, values, reference, reference.specialSources),
+              : sourceFieldOptions(field, values, reference, 'import'),
         changeRowField: (values, field, value) =>
           changeSourceField(values, field, value, reference),
         amountFields: ['条款金额', '产品本月计收不含税额/标品含税收入', '认定金额'],

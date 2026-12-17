@@ -58,6 +58,12 @@ export interface ImportWizardConfig {
   emptyValueLabel?: string;
   fieldLabel?: (field: string) => string;
   multipleFieldOptions?: (field: string) => { code: string; label: string }[] | undefined;
+  province?: {
+    field: string;
+    secondaryField?: string;
+    names: string[];
+    cityField?: string;
+  };
   fieldOptions?: (field: string, values: Record<string, string>) => string[] | undefined;
   changeRowField?: (
     values: Record<string, string>,

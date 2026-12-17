@@ -6,7 +6,14 @@ import { Modal } from '../ui/Modal';
 import { Feedback } from '../ui/Feedback';
 import { useImportWizard } from './context';
 import type { ImportBatch } from './types';
-import { sourceCells, rowErrors, type ImportRow } from './importWizard';
+import {
+  changeImportCell,
+  importRowChanges,
+  editImportCells,
+  sourceCells,
+  rowErrors,
+  type ImportRow,
+} from './importWizard';
 
 export function ImportRowDialog({
   batchId,
@@ -29,7 +36,10 @@ export function ImportRowDialog({
   const config = useImportWizard();
   const { api: projectsApi } = config;
   const [cells, setCells] = useState(() => {
-    const values = sourceCells(row.sourceCellsJson);
+    const values =
+      mode === 'edit'
+        ? editImportCells(row.sourceCellsJson, config)
+        : sourceCells(row.sourceCellsJson);
     const format = config.formatAmount;
     if (format)
       for (const key of config.amountFields)
@@ -64,10 +74,7 @@ export function ImportRowDialog({
             signal,
           );
         else {
-          const before = sourceCells(row.sourceCellsJson);
-          const changes = Object.fromEntries(
-            Object.entries(cells).filter(([key, value]) => value !== before[key]),
-          );
+          const changes = importRowChanges(row, cells);
           if (!Object.keys(changes).length) {
             setError('请先修改至少一个字段。');
             return;
@@ -166,6 +173,15 @@ export function ImportRowDialog({
                       .map((item) => multiple.find(({ label }) => label === item)?.code ?? item)
                   : [];
                 const options = config.fieldOptions?.(field, cells);
+                const province =
+                  field === config.province?.field || field === config.province?.secondaryField;
+                const change = (value: string) =>
+                  setCells((current) => changeImportCell(config, current, field, value));
+                const originalOnly = Boolean(
+                  value &&
+                  (province || config.province?.cityField === field) &&
+                  !options?.includes(value),
+                );
                 return (
                   <label key={field}>
                     {config.fieldLabel?.(field) ?? field}
@@ -196,19 +212,12 @@ export function ImportRowDialog({
                       </select>
                     ) : options ? (
                       <Select
+                        initialSearch={originalOnly ? (province ? value : '') : undefined}
                         value={value}
-                        onChange={(event) =>
-                          setCells(
-                            (current) =>
-                              config.changeRowField?.(current, field, event.target.value) ?? {
-                                ...current,
-                                [field]: event.target.value,
-                              },
-                          )
-                        }
+                        onChange={(event) => change(event.target.value)}
                       >
                         {!options.includes(value) && (
-                          <option value={value}>
+                          <option value={value} disabled={originalOnly} hidden={originalOnly}>
                             {value || config.emptyValueLabel || '请选择'}
                           </option>
                         )}
@@ -229,15 +238,7 @@ export function ImportRowDialog({
                         }
                         value={config.emptyValueLabel && !value.trim() ? '' : value}
                         maxLength={['首条项目进展', '下一步动作'].includes(field) ? 10000 : 4000}
-                        onChange={(event) =>
-                          setCells(
-                            (current) =>
-                              config.changeRowField?.(current, field, event.target.value) ?? {
-                                ...current,
-                                [field]: event.target.value,
-                              },
-                          )
-                        }
+                        onChange={(event) => change(event.target.value)}
                       />
                     )}
                   </label>

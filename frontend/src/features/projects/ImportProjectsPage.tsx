@@ -4,9 +4,6 @@ import { projectsApi } from './api';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 
-const provinceName = (name: string) =>
-  name.trim().replace(/(特别行政区|维吾尔自治区|壮族自治区|回族自治区|自治区|省|市)$/, '');
-
 export function ImportProjectsPage() {
   const { data: reference, error } = useLiveQuery(projectsApi.importReference, '导入字典加载失败');
   if (error) return <Feedback tone="error">{error}</Feedback>;
@@ -22,9 +19,7 @@ export function ImportProjectsPage() {
   };
   const fieldOptions = (field: string, values: Record<string, string>) => {
     if (field !== '地市') return options[field] ? ['', ...options[field]] : undefined;
-    const province = reference.provinces.find(
-      ({ name }) => provinceName(name) === provinceName(values['省分'] ?? ''),
-    );
+    const province = reference.provinces.find(({ name }) => name === values['省分']);
     return [
       '',
       ...reference.cities
@@ -46,9 +41,13 @@ export function ImportProjectsPage() {
         fieldOptions,
         multipleFieldOptions: (field) =>
           field === '应用场景' ? reference.applicationScenarios : undefined,
-        changeRowField: (values, field, value) =>
-          field === '省分' ? { ...values, 省分: value, 地市: '' } : { ...values, [field]: value },
         title: '项目',
+        province: {
+          field: '省分',
+          secondaryField: '协作省份',
+          names: provinces,
+          cityField: '地市',
+        },
         backTo: '/projects',
         amountFields: ['项目总金额（万）'],
         noDuplicateMessage: '未发现相似项目',

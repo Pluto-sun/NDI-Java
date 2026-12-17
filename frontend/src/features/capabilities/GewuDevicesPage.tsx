@@ -350,6 +350,11 @@ export function ImportGewuDevicesPage() {
       config={{
         api: tabularImportApi(root),
         title: '已部署格物项目明细',
+        province: {
+          field: '所属省分',
+          names: reference.data.provinces.map(({ name }) => name),
+          cityField: '所属地市',
+        },
         backTo: '/capability/gewu-devices',
         amountFields: [],
         rowTitleFields: ['项目名称', '接入设备名称'],
@@ -372,8 +377,6 @@ export function ImportGewuDevicesPage() {
                     )
                     .map((c) => c.name)
                 : undefined,
-        changeRowField: (v, f, value) =>
-          f === '所属省分' ? { ...v, [f]: value, 所属地市: '' } : { ...v, [f]: value },
       }}
     />
   );

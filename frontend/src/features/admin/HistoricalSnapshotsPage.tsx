@@ -48,6 +48,11 @@ export function HistoricalSnapshotWizard({
       config={{
         api,
         title: '历史快照',
+        province: {
+          field: '月末归属省分',
+          names: reference.provinces.map(({ name }) => name),
+          cityField: '地市',
+        },
         displayCell: (field, value) =>
           field === '月末阶段' ? displayImportedProjectStage(value) : value,
         fieldOptions: (field, values) =>
