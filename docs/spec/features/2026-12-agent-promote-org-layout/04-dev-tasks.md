@@ -14,7 +14,7 @@
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | SLICE-01 | 无 | AC-01～05 / promoteDevelopmentAgentLive | intelligence_capability、system_audit_event；capabilities/IntelligencePages.tsx、新增 PromoteLiveModal.tsx 与同域 API | HTTP 事务/授权测试；列表和详情各转化一次、跳转目标 | `[v]` |
 | SLICE-02 | SLICE-01（串行调度） | AC-06 / 复用 PUT role-permissions，无增量 operationId | identity_role_permission_*；admin/RolePermissionsPage.tsx | 四项草稿勾选、未保存刷新、保存重登可转化 | `[v]` |
-| SLICE-03 | SLICE-02（串行调度） | AC-07 / 无 API 变更 | 无表变更；revenue/RevenueOrganizationsPage.tsx、styles.css | 1440×1000/850 首末行、滚动到底保存 | `[ ]` |
+| SLICE-03 | SLICE-02（串行调度） | AC-07 / 无 API 变更 | 无表变更；revenue/RevenueOrganizationsPage.tsx、styles.css | 1440×1000/850 首末行、滚动到底保存 | `[v]` |
 
 ## 4. 源码锚点与边界
 - `IntelligenceKind.java:9`：11 必填含 provinceId，12 公共字段比对通过；复用枚举和月份字典。
@@ -50,4 +50,6 @@
 - SESSION E2E 已补源码但未运行；列表/详情真实浏览器交互及 CSRF 留独立 QA，`[v]` 不代表 QA 通过。
 - SLICE-02 已开发自测：草稿四键精确增补、保留其他草稿、幂等及部分已选补全的 Node 定点测试 2/2；前端 format:check/build 通过。
 - SLICE-02 已扩展 role-permissions.spec.ts，验证草稿刷新丢弃、失败保留及重试保存；未运行浏览器，保存重登、按钮及直调授权留独立 QA。
-- SLICE-03 未实施；不 push、不合并、不清理 Worktree。
+- SLICE-03 已完成局部 CSS：面板最低 480px、表格最低 320px，工作区允许浏览器纵向滚动。
+- SLICE-03 format:check/build、diff 检查通过；按本轮授权不新增布局镜像测试、不运行 E2E，Chrome/Firefox、SESSION/CSRF 和矮屏留独立 QA，`[v]` 仅开发静态自测。
+- 不 push、不合并、不清理 Worktree；最终日志由 QA 后收口 Worker 处理。

@@ -2639,6 +2639,28 @@ select:disabled {
   min-height: 0;
   max-height: none;
 }
+/* 组织归属页保留表格可用高度，矮视口由浏览器纵向滚动承接。 */
+.admin-workspace:has(> .revenue-organization-panel) {
+  height: auto;
+  min-height: calc(100dvh - 70px);
+  overflow: visible;
+}
+.admin-workspace > .revenue-organization-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 480px;
+  overflow: visible;
+}
+.revenue-organization-panel > :not(.table-scroll) {
+  flex-shrink: 0;
+}
+.admin-workspace .revenue-organization-panel > .table-scroll {
+  flex: 1 1 320px;
+  height: 320px;
+  min-height: 320px;
+  max-height: none;
+}
 .admin-workspace .reminder-config-page {
   grid-template-rows: auto auto auto minmax(100px, 1fr) auto;
 }
