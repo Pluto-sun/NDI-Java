@@ -86,7 +86,11 @@ public class IntelligenceService {
             UUID cityId,
             long version,
             Instant updatedAt,
-            Map<String, String> fields) {}
+            Map<String, String> fields, boolean promotionAllowed) {
+        public Entry(UUID id, UUID provinceId, UUID cityId, long version, Instant updatedAt, Map<String, String> fields) {
+            this(id, provinceId, cityId, version, updatedAt, fields, false);
+        }
+    }
 
     public record Listing(
             List<Entry> items, long totalElements, int totalPages, int page, int size) {}
@@ -252,6 +256,47 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
         }
     }
 
+    /** Both operations use their own live permission scope; deletion authority is not required. */
+    public Entry promoteLive(UUID actor, UUID id, long version, Input input) {
+        scope(actor, IntelligenceKind.AGENTS_LIVE, "create");
+        var source = detail(actor, IntelligenceKind.AGENTS_DEVELOPMENT, id, true, "edit");
+        if (source.version() != version) throw failure(HttpStatus.CONFLICT, "记录已变更，请刷新后重试");
+        if (!"已完成".equals(source.fields().get("状态")))
+            throw failure(HttpStatus.CONFLICT, "仅已完成状态的开发中智能体可转为已上线");
+        if (version < 0 || input == null || input.fields() == null) throw invalid("请求格式无效");
+        if (input.fields().keySet().stream().anyMatch(field -> field.equals("省分") || !IntelligenceKind.AGENTS_LIVE.fields.contains(field)))
+            throw invalid("仅可提交已上线字段");
+        // Reuse validation, create-scope city derivation and the database unique-key guard.
+        var target = save(actor, IntelligenceKind.AGENTS_LIVE, null, null, input, "create");
+        int changed = jdbc.update("""
+                UPDATE intelligence_capability SET deleted_at=:at, updated_at=:at, version_no=version_no+1
+                WHERE id=UUID_TO_BIN(:id) AND kind='AGENTS_DEVELOPMENT' AND active_key=1 AND version_no=:version
+                """, new MapSqlParameterSource("id", id.toString()).addValue("version", version)
+                        .addValue("at", Timestamp.from(clock.instant())));
+        if (changed != 1) throw failure(HttpStatus.CONFLICT, "记录已变更，请刷新后重试");
+        var snapshot = new LinkedHashMap<String, String>();
+        for (var field : List.of("状态", "开发进度", "智能体开发开始时间")) snapshot.put(field, source.fields().get(field));
+        audit.record(actor, "AGENTS_DEVELOPMENT", id, "INTELLIGENCE_CAPABILITY_PROMOTED_LIVE",
+                Map.of("sourceId", id, "targetId", target.id(), "sourceFields", snapshot));
+        return target;
+    }
+
+    private java.util.function.Predicate<Entry> promotionScope(UUID actor, IntelligenceKind kind) {
+        if (kind != IntelligenceKind.AGENTS_DEVELOPMENT) return entry -> false;
+        try {
+            var sourceScope = scope(actor, kind, "edit");
+            scope(actor, IntelligenceKind.AGENTS_LIVE, "create");
+            return entry -> sourceScope.contains(entry.provinceId(), entry.cityId());
+        } catch (BusinessException denied) {
+            if (denied.errorCode().status() != HttpStatus.FORBIDDEN) throw denied;
+            return entry -> false;
+        }
+    }
+
+    private Entry promotionEntry(Entry entry, java.util.function.Predicate<Entry> allowed) {
+        return new Entry(entry.id(), entry.provinceId(), entry.cityId(), entry.version(), entry.updatedAt(), entry.fields(), allowed.test(entry));
+    }
+
     public void delete(UUID actor, IntelligenceKind kind, UUID id, long version) {
         var entry = detail(actor, kind, id, true, "delete");
         if (entry.version() != version) throw failure(HttpStatus.CONFLICT, "记录已变更，请刷新后重试");
@@ -342,6 +387,8 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                                 + " ORDER BY " + sorting.sql(switch (kind) { case WANGWU -> "WANGWU"; case AGENTS_LIVE -> "AGENTS_LIVE"; case AGENTS_DEVELOPMENT -> "AGENTS_DEVELOPMENT"; }, sortField, sortDirection, "e.updated_at DESC,e.id", "e.id") + " LIMIT :size OFFSET :offset",
                         args.addValue("size", size).addValue("offset", (long) page * size),
                         this::row);
+        var promotion = promotionScope(actor, kind);
+        items = items.stream().map(entry -> promotionEntry(entry, promotion)).toList();
         return new Listing(items, count, (int) ((count + size - 1) / size), page, size);
     }
 
@@ -365,7 +412,7 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                 .orElseThrow(() -> failure(HttpStatus.NOT_FOUND, "记录不存在或超出维护范围"));
         if (!scope.contains(entry.provinceId(), entry.cityId()))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-        return entry;
+        return promotionEntry(entry, promotionScope(actor, kind));
     }
 
     public Entry save(UUID actor, IntelligenceKind kind, UUID id, Long version, Input input) {
