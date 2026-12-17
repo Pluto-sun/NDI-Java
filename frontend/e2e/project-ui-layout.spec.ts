@@ -80,7 +80,7 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
       await expect(map.locator('.dashboard-map-readout')).toHaveText(before ?? '');
     }
   }
-  expect(nonOverlappingStaticChecked).toBeGreaterThanOrEqual(1);
+  expect(nonOverlappingStaticChecked).toBeGreaterThanOrEqual(2);
   await expect(map.locator('.dashboard-map-islands path')).not.toHaveCount(0);
   const island = map.locator('path').filter({ hasText: '海南省' });
   // 夹具海南省共 133 个多边形，保留北纬 18° 以北的 4 个陆地轮廓块并排除其余远海离岛。
@@ -104,7 +104,7 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
   }
   expect(
     await map
-      .locator('svg')
+      .locator('.dashboard-map-scroll > svg')
       .evaluate((svg) => svg.lastElementChild?.classList.contains('dashboard-map-labels')),
   ).toBeTruthy();
   const row = page.locator('.dashboard-ranking tr').filter({ hasText: '广东省' });

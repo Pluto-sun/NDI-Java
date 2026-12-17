@@ -2445,7 +2445,13 @@ select:disabled {
   min-height: calc(100dvh - var(--ledger-list-top, 90px) - 12px);
 }
 .ledger-list-page:is(.project-list-page, .revenue-list-page) > .panel:has(.personalized-table) {
+  flex: 1 0 auto;
   min-height: 480px;
+}
+.ledger-list-page:is(.project-list-page, .revenue-list-page) .ledger-table-scroll {
+  flex: 1 1 320px;
+  height: 320px;
+  min-height: 320px;
 }
 .ledger-list-page .panel-top {
   padding-block: 10px;

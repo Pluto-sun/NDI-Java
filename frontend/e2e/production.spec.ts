@@ -114,6 +114,13 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '—', '—']);
   await expect(row).toContainText('修改备注');
   await page.screenshot({ path: testInfo.outputPath('production-list.png'), fullPage: true });
+  await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
+  const destination = page.url();
+  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await chooseActor(page, ids.admin);
+  await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
+  await page.goto(destination);
+  await expect(row).toBeVisible();
   await row.getByRole('button', { name: '删除', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '删除排产', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '确认删除', exact: true }).click();
