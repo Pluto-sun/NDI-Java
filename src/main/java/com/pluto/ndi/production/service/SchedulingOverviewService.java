@@ -38,12 +38,30 @@ public class SchedulingOverviewService {
 
     @Transactional(readOnly = true)
     public SchedulingOverview load(UUID actor, String from, String to) {
-        var planScope = productionAccess.cockpit(actor);
+        return load(actor, from, to, false);
+    }
+
+    @Transactional(readOnly = true)
+    public SchedulingOverview loadYear(UUID actor, int year) {
+        if (year < 1000 || year > 9999) throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
+        return load(actor, year + "-01", year + "-12", false);
+    }
+
+    @Transactional(readOnly = true)
+    public SchedulingOverview nationalSummary(UUID actor) {
+        int year = java.time.Year.now(java.time.ZoneId.of("Asia/Shanghai")).getValue();
+        return load(actor, year + "-01", year + "-12", true);
+    }
+
+    private SchedulingOverview load(UUID actor, String from, String to, boolean national) {
+        var planScope = national ? productionAccess.require(actor) : productionAccess.cockpit(actor);
+        if (national) planScope = new ProductionAccessService.Access(new com.pluto.ndi.identity.service.ProjectDataScope(
+                com.pluto.ndi.identity.service.ProjectDataScope.Level.NATIONAL, null), false);
         var range = MonthRange.parse(from, to);
         if (range.from() == null || range.to() == null) throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         var start = YearMonth.from(LocalDate.parse(range.from()));
         var finish = YearMonth.from(LocalDate.parse(range.to()));
-        var revenueReport = revenue.load(actor, range);
+        var revenueReport = national ? revenue.nationalForProduction(actor, range) : revenue.load(actor, range);
         var recognized = revenueReport.source();
         var plan = production.schedulingOverview(planScope, range);
         var totals = new Aggregates();
@@ -60,17 +78,20 @@ public class SchedulingOverviewService {
                     previous == null ? null : decimal(current.recognized.subtract(previous.recognized))));
             previous = current;
         }
-        var provinces = totals.provinces.entrySet().stream()
-                .sorted(Map.Entry.<Region, RegionTotals>comparingByValue(
-                        Comparator.comparing((RegionTotals item) -> item.total.recognized).reversed())
-                        .thenComparing(entry -> entry.getKey().name).thenComparing(entry -> entry.getKey().key))
-                .map(entry -> {
-                    var region = entry.getKey();
-                    var values = entry.getValue();
-                    return new Province(region.key, region.name, region.province ? adcodes.province(region.name) : null,
-                            region.province, values.total.view(),
-                            recent.stream().map(month -> values.months.getOrDefault(month, ZERO).view()).toList());
-                }).toList();
+        var mapped = new HashMap<String, RegionTotals>();
+        totals.provinces.forEach((region, values) -> {
+            var code = region.province ? adcodes.province(region.name) : null;
+            if (code == null) return;
+            var merged = mapped.computeIfAbsent(code, ignored -> new RegionTotals());
+            merged.total = merged.total.plus(values.total);
+            values.months.forEach((month, amount) -> merged.months.merge(month, amount, Totals::plus));
+        });
+        var provinces = adcodes.mainlandProvinces().entrySet().stream().map(entry -> {
+            var values = mapped.getOrDefault(entry.getValue(), new RegionTotals());
+            return new Province(entry.getValue(), entry.getKey(), entry.getValue(), true, values.total.view(),
+                    recent.stream().map(month -> values.months.getOrDefault(month, ZERO).view()).toList());
+        }).sorted(Comparator.comparing((Province row) -> new BigDecimal(row.total().recognized())).reversed()
+                .thenComparing(Province::key)).toList();
         var categories = CATEGORIES.stream()
                 .map(name -> new Category(name, totals.categories.getOrDefault(name, ZERO).view())).toList();
         return new SchedulingOverview(plan.projectCount(), recognized.projectCount(), totals.total.view(),

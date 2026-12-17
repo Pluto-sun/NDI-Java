@@ -1,24 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 
-test('七个模块、多级菜单、占位页及个人中心可用', async ({ page }, testInfo) => {
+test('六个模块与顶栏消息、多级菜单、占位页及个人中心可用', async ({ page }, testInfo) => {
   await page.goto('/workbench');
   await expect(page.getByRole('img', { name: '联通格物', exact: true })).toBeVisible();
   await expect(page).toHaveTitle('联通格物 · 运营管理平台');
   await chooseActor(page, ids.admin);
   const nav = page.getByRole('navigation', { name: '模块导航', exact: true });
-  await expect(nav.locator('.nav-module')).toHaveCount(7);
-  for (const title of [
-    '驾驶舱',
-    '项目管理',
-    '计收管理',
-    '排产管理',
-    '能力指标管理',
-    '消息与审批',
-    '个人中心',
-  ]) {
+  await expect(nav.locator('.nav-module')).toHaveCount(6);
+  for (const title of ['驾驶舱', '项目管理', '计收管理', '排产管理', '能力指标管理', '个人中心']) {
     await expect(nav.getByRole('button', { name: title, exact: true })).toBeVisible();
   }
+  await expect(page.getByRole('button', { name: /^消息与审批，共/ })).toBeVisible();
   for (const [link, title] of [
     ['计收列表', '计收列表'],
     ['排产计划', '排产计划'],

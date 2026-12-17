@@ -284,6 +284,8 @@ public class ProjectImportWizardService {
                             String rule = required.contains(field) ? "REQUIRED" : "OPTIONAL",
                                     hint = "未提供时可留空";
                             if (required.contains(field)) hint = "每行必填，可在预检中修正";
+                            if (field.equals("是否共创标杆")) hint = "填写是或否；缺列、未映射或空白均默认否";
+                            if (field.equals("客户所属行业")) hint = "九项标准行业；缺列、未映射或空白均默认其他";
                             if (field.equals("项目负责人")) {
                                 rule = "REQUIRED";
                                 hint = "至少一位，分号分隔；导入后在详情配置职责，不自动绑定账号";

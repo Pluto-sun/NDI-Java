@@ -8,7 +8,7 @@ test('页面级压缩包待上传、删除、正式上传、权限与带时间�
   page,
   request,
 }, info) => {
-  await page.goto('/capability/gewu');
+  await page.goto('/capability/gewu-devices');
   await chooseActor(page, ids.reporter);
   await page.getByRole('button', { name: '上传压缩包', exact: true }).click();
   const modal = page.getByRole('dialog', {

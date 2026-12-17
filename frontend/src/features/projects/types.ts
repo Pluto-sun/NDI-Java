@@ -76,6 +76,7 @@ export interface CreateProjectInput {
   projectName: string;
   customerName: string;
   industryCode: string;
+  coCreationBenchmark?: boolean;
   customerNeed: string;
   constructionContentRaw: string;
   productPromotionContent: string;
@@ -107,6 +108,7 @@ export interface ProjectDraftData {
   projectName: string;
   customerName: string;
   industryCode: string;
+  coCreationBenchmark?: boolean;
   customerNeed: string;
   constructionContentRaw?: string;
   productPromotionContent?: string;
@@ -145,6 +147,7 @@ export interface ProjectSummary {
   projectName: string;
   customerName: string;
   industryCode: string;
+  coCreationBenchmark?: boolean;
   totalAmount: number;
   currentStageCode: string;
   categoryAmounts: CategoryAmount[];

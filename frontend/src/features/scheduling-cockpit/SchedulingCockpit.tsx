@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../shared/api/http';
-import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { businessDate } from '../../shared/ui/format';
-import { CockpitChart } from './CockpitChart';
-import { CockpitMap, ProvinceMonthly, ProvinceRanking } from './CockpitRegions';
+import { CockpitMap, ProvinceRanking } from './CockpitRegions';
+import { ProvinceComboChart } from './ProvinceComboChart';
 import { fetchOverview, formatMoney, formatRate, type Overview } from './overview';
 import monitor from './assets/monitor.svg';
 import calendar from './assets/calendar.svg';
@@ -19,8 +18,8 @@ import layers from './assets/layers.svg';
 import brain from './assets/brain-circuit.svg';
 import { CockpitBoard, Panel } from '../../shared/ui/CockpitBoard';
 
-const title = '工业互联网“三化”排产与计收监控驾驶舱';
-const monthPattern = /^(?:19\d{2}|[2-9]\d{3})-(?:0[1-9]|1[0-2])$/;
+const title = '工业三化排产驾驶舱';
+const yearPattern = /^(?:19\d{2}|[2-9]\d{3})$/;
 const scopeNames = { NATIONAL: '全国', PROVINCE: '本账号可见省分', CITY: '本账号可见地市' };
 const categoryIcons = { 网络化: radio, 数字化: layers, 智能化: brain } as const;
 
@@ -126,17 +125,25 @@ function Categories({ categories }: { categories: Overview['categories'] }) {
 }
 
 export default function SchedulingCockpit() {
+  useEffect(() => {
+    const previous = document.title;
+    document.title = '工业三化排产驾驶舱 · 联通格物';
+    return () => {
+      document.title = previous;
+    };
+  }, []);
   const [search, setSearch] = useSearchParams();
-  const now = businessDate(new Date().toISOString()).slice(0, 7);
-  const from = search.get('from') ?? now.slice(0, 4) + '-01';
-  const to = search.get('to') ?? now;
-  const valid = monthPattern.test(from) && monthPattern.test(to) && from <= to;
+  const currentYear = Number(businessDate(new Date().toISOString()).slice(0, 4));
+  const rawYear = search.get('year') ?? String(currentYear);
+  const year = yearPattern.test(rawYear) ? rawYear : String(currentYear);
+  const yearOptions = Array.from({ length: 6 }, (_, i) => String(currentYear + 1 - i));
+  const from = `${year}-01`;
+  const to = `${year}-12`;
   const [view, setView] = useState<{ key: string; data?: Overview; error?: string }>({ key: '' });
   const [attempt, setAttempt] = useState(0);
-  const key = from + ':' + to + ':' + attempt;
+  const key = year + ':' + attempt;
 
   useEffect(() => {
-    if (!valid) return;
     const controller = new AbortController();
     fetchOverview(from, to, controller.signal)
       .then((data) => {
@@ -153,49 +160,31 @@ export default function SchedulingCockpit() {
         setView({ key, error });
       });
     return () => controller.abort();
-  }, [from, to, key, valid]);
+  }, [from, to, key]);
 
-  const result = valid && view.key === key ? view.data : undefined;
-  const error = !valid
-    ? '请输入有效的月份范围，起始月份不得晚于结束月份。'
-    : view.key === key
-      ? view.error
-      : undefined;
-
-  function changeMonth(field: 'from' | 'to', value: string) {
-    setSearch(
-      { from: field === 'from' ? value : from, to: field === 'to' ? value : to },
-      { replace: true },
-    );
-  }
+  const result = view.key === key ? view.data : undefined;
+  const error = view.key === key ? view.error : undefined;
 
   return (
-    <CockpitBoard label="排产驾驶舱" testId="scheduling-board" height={960}>
+    <CockpitBoard label="工业三化排产驾驶舱" testId="scheduling-board" height={960}>
       <header className="sc-header">
         <img src={monitor} alt="" width="32" height="32" />
         <h1>{title}</h1>
         <span className="sc-active-view">总体概览</span>
-        <div className="sc-period" aria-label="统计月份范围">
+        <label className="sc-period sc-year-filter" aria-label="统计年份">
           <img src={calendar} alt="" width="18" height="18" />
-          <MonthPicker
-            portal
-            required
-            min="1900-01"
-            max={monthPattern.test(to) ? to : undefined}
-            aria-label="起始月份"
-            value={from}
-            onChange={(value) => changeMonth('from', value)}
-          />
-          <span>至</span>
-          <MonthPicker
-            portal
-            required
-            min={monthPattern.test(from) ? from : '1900-01'}
-            aria-label="结束月份"
-            value={to}
-            onChange={(value) => changeMonth('to', value)}
-          />
-        </div>
+          <select
+            aria-label="统计年份"
+            value={year}
+            onChange={(event) => setSearch({ year: event.target.value }, { replace: true })}
+          >
+            {yearOptions.map((item) => (
+              <option key={item} value={item}>
+                {item} 年
+              </option>
+            ))}
+          </select>
+        </label>
       </header>
       {result ? (
         <>
@@ -217,34 +206,25 @@ export default function SchedulingCockpit() {
                 nationwide={result.revenueScope === 'NATIONAL'}
               />
             </Panel>
-            <Panel title="月度排产与计收趋势" className="sc-trend-panel">
-              <CockpitChart months={result.months} />
-              <div className="sc-panel-note">排产月份 / 费用账期</div>
+            <Panel title="省分排产计收 TOP 10" note="按累计计收排序 · 金额单位：亿元">
+              <ProvinceRanking provinces={result.provinces} />
             </Panel>
           </div>
-          <div className="sc-bottom">
-            <Panel title="省分排产计收 TOP 10" note="按累计计收排序">
-              <ProvinceRanking provinces={result.provinces} />
-              <div className="sc-panel-note">金额单位 · 亿元</div>
-            </Panel>
-            <Panel title="各省三化月度排产与计收情况" note="金额单位 · 万元">
-              <ProvinceMonthly key={key} overview={result} />
-            </Panel>
-            <Panel title="月度增量分析" note="较上月 · 亿元">
-              <CockpitChart months={result.months} increments />
-              <div className="sc-panel-note">月度金额较上月的变化，可为负值</div>
+          <div className="sc-bottom sc-bottom-single">
+            <Panel title="各省排产与计收" note={`${year} 年 · 按累计计收降序 · 31 省`}>
+              <ProvinceComboChart provinces={result.provinces} />
             </Panel>
           </div>
           <footer className="sc-footer">
-            排产按排产月份，计收按费用账期 · 排产范围：{scopeNames[result.productionScope]} ·
-            计收范围：{scopeNames[result.revenueScope]}
-            {result.empty && ' · 所选时间范围内暂无数据'}
+            按 {year} 年度统计 · 排产按排产月份，计收按费用账期 · 排产范围：
+            {scopeNames[result.productionScope]} · 计收范围：{scopeNames[result.revenueScope]}
+            {result.empty && ' · 所选年度内暂无数据'}
           </footer>
         </>
       ) : (
         <div className="sc-status" role={error ? 'alert' : 'status'}>
           <p>{error || '正在加载总体概览…'}</p>
-          {valid && error && (
+          {error && (
             <button
               type="button"
               className="secondary-button"

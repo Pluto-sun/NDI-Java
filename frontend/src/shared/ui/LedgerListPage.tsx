@@ -13,7 +13,10 @@ export function LedgerListPage({
     const element = page.current;
     if (!element) return;
     const measure = () =>
-      element.style.setProperty('--ledger-list-top', element.getBoundingClientRect().top + 'px');
+      element.style.setProperty(
+        '--ledger-list-top',
+        element.getBoundingClientRect().top + window.scrollY + 'px',
+      );
     const observer = new ResizeObserver(measure);
     if (element.parentElement) observer.observe(element.parentElement);
     window.addEventListener('resize', measure);

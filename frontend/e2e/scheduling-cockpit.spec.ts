@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { formatMoney } from '../src/features/scheduling-cockpit/overview';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { requiredRevenueFields } from './support/revenue';
@@ -6,33 +7,18 @@ import type { ReferenceData } from '../src/features/projects/types';
 
 const path = '/workbench/scheduling';
 const api = 'http://127.0.0.1:18080/api/v1/production/plans';
-const title = '工业互联网“三化”排产与计收监控驾驶舱';
+const title = '工业三化排产驾驶舱';
 const headers = { 'X-NDI-Actor-Id': ids.admin };
 
-async function chooseEndMonth(page: Page, month: number) {
-  const field = page.getByLabel('结束月份', { exact: true });
-  await field.click();
-  const panel = page.getByRole('group', { name: '结束月份选项' });
-  await expect(panel).toBeInViewport();
-  const anchor = (await field.boundingBox())!;
-  const popup = (await panel.boundingBox())!;
-  expect(popup.x).toBeLessThan(anchor.x + anchor.width);
-  expect(popup.x + popup.width).toBeGreaterThan(anchor.x);
-  expect(
-    Math.min(
-      Math.abs(popup.y - anchor.y - anchor.height),
-      Math.abs(popup.y + popup.height - anchor.y),
-    ),
-  ).toBeLessThan(8);
-  await panel.getByRole('button', { name: month + '月', exact: true }).click();
-  await expect(panel).toBeHidden();
+async function chooseYear(page: Page, year: string) {
+  await page.getByRole('combobox', { name: '统计年份', exact: true }).selectOption(year);
 }
 
 test('同一入口复用独立标签页，拦截后可手动打开', async ({ page, context }) => {
   await page.goto('/projects?stage=EXCHANGE');
   await chooseActor(page, ids.admin);
   const mainUrl = page.url();
-  const entry = page.getByRole('link', { name: '排产驾驶舱', exact: true });
+  const entry = page.getByRole('link', { name: '工业三化排产驾驶舱', exact: true });
   const popupPromise = context.waitForEvent('page');
   await entry.click();
   const popup = await popupPromise;
@@ -42,9 +28,10 @@ test('同一入口复用独立标签页，拦截后可手动打开', async ({ pa
   await entry.click({ clickCount: 2 });
   expect(context.pages()).toHaveLength(2);
 
-  await chooseEndMonth(popup, 1);
+  const previousYear = String(new Date().getFullYear() - 1);
+  await chooseYear(popup, previousYear);
   const chosen = popup.url();
-  expect(chosen).toMatch(/to=\d{4}-01/);
+  expect(chosen).toContain('year=' + previousYear);
   const sentinel = await popup.evaluate(() => {
     return ((window as Window & { cockpitSentinel?: number }).cockpitSentinel = Date.now());
   });
@@ -60,7 +47,9 @@ test('同一入口复用独立标签页，拦截后可手动打开', async ({ pa
   ).toBe(sentinel);
 
   await popup.reload();
-  await expect(popup.getByLabel('结束月份', { exact: true })).toHaveText(/\d{4}-01/);
+  await expect(popup.getByRole('combobox', { name: '统计年份', exact: true })).toHaveValue(
+    previousYear,
+  );
   await popup.close();
   const reopen = context.waitForEvent('page');
   await entry.click();
@@ -75,7 +64,7 @@ test('同一入口复用独立标签页，拦截后可手动打开', async ({ pa
   await entry.click();
   await expect(page.getByText('浏览器阻止了新标签页。')).toBeVisible();
   const fallbackPopup = context.waitForEvent('page');
-  await page.getByRole('link', { name: '打开排产驾驶舱' }).click();
+  await page.getByRole('link', { name: '打开工业三化排产驾驶舱' }).click();
   const fallback = await fallbackPopup;
   await expect(fallback.getByRole('heading', { name: title })).toBeVisible();
   await expect(page).toHaveURL(/\/scheduling$/);
@@ -90,7 +79,6 @@ async function seedRevenue(
   category: string,
 ) {
   const root = 'http://127.0.0.1:18080/api/v1/revenue';
-  const reviewer = '55555555-5555-4555-8555-555555555555';
   const approver = '77777777-7777-4777-8777-777777777777';
   const created = await request.post(root + '/entries', {
     headers,
@@ -120,8 +108,31 @@ async function seedRevenue(
     data: { provinceId },
   });
   expect(mapped.ok(), await mapped.text()).toBeTruthy();
+  const phone = `139${randomInt(10000000, 99999999)}`;
+  const account = await request.post('http://127.0.0.1:18080/api/v1/admin/users', {
+    headers,
+    data: {
+      account: {
+        loginName: phone,
+        displayName: '排产统计验收接口人',
+        email: `review-${phone}@example.com`,
+        roleCodes: ['INTERFACE_REVIEWER'],
+        provinceId: null,
+        cityId: null,
+      },
+      password: 'Cockpit-E2e-2026!',
+    },
+  });
+  expect(account.ok(), await account.text()).toBeTruthy();
+  const createdReviewer = (await account.json()).data;
+  const assignedReviewer = createdReviewer.id;
+  const assignment = await request.put(
+    'http://127.0.0.1:18080/api/v1/admin/users/' + assignedReviewer + '/reviewer-provinces',
+    { headers, data: { version: createdReviewer.version, provinceIds: [provinceId] } },
+  );
+  expect(assignment.ok(), await assignment.text()).toBeTruthy();
   const pending = await request.post(root + '/entries/' + id + '/recognition', {
-    headers: { 'X-NDI-Actor-Id': reviewer },
+    headers: { 'X-NDI-Actor-Id': assignedReviewer },
     data: {
       version,
       approverId: approver,
@@ -149,7 +160,7 @@ async function seedRevenue(
   expect(approved.ok(), await approved.text()).toBeTruthy();
 }
 
-test('真实排产汇总驱动六张卡、地图、趋势和表内分页', async ({ page, request }, info) => {
+test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图', async ({ page, request }, info) => {
   const year = info.project.name === 'desktop' ? '2085' : '2086';
   const ref = await get<ReferenceData>(request, ids.admin, '/reference-data');
   const provinces = [
@@ -187,7 +198,7 @@ test('真实排产汇总驱动六张卡、地图、趋势和表内分页', async
       index % 2 ? '智能化' : '数字化',
     );
   }
-  const range = `?from=${year}-01&to=${year}-10`;
+  const range = `?year=${year}`;
   await page.goto(path + range);
   await expect(page.getByRole('banner')).toHaveCount(0);
   await chooseActor(page, ids.admin);
@@ -199,66 +210,70 @@ test('真实排产汇总驱动六张卡、地图、趋势和表内分页', async
   await expect(metrics.getByText('11.48', { exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: '全国省分排产计收地图' })).toBeVisible();
   const first = page.getByRole('region', { name: '全国三化排产计收区域分布' });
-  const second = page.getByRole('region', { name: '月度排产与计收趋势' });
-  const layouts =
-    info.project.name === 'small-screen'
-      ? [[375, 812]]
-      : [
-          [1920, 1080],
-          [1680, 960],
-          [1366, 768],
-        ];
-  for (const [width, height] of layouts) {
+  const second = page.getByRole('region', { name: '省分排产计收 TOP 10' });
+  const third = page.getByRole('region', { name: '各省排产与计收', exact: true });
+  await expect(first).toBeVisible();
+  await expect(second.locator('tbody tr')).toHaveCount(10);
+  await expect(third.locator('.sc-combo-prov')).toHaveCount(31);
+  const fullNames = await third.locator('.sc-combo-prov').allTextContents();
+  expect(fullNames).toContain('广东省');
+  expect(fullNames.some((name) => /香港|澳门|台湾/.test(name))).toBe(false);
+  const before = await board.boundingBox();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const after = await board.boundingBox();
+  expect(after!.width).toBeGreaterThan(before!.width);
+  await expect(third).toBeInViewport();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  for (const [width, height] of [
+    [1920, 1080],
+    [1680, 960],
+    [1366, 768],
+    [1280, 900],
+  ]) {
     await page.setViewportSize({ width, height });
     await expect
       .poll(async () => Math.round((await board.boundingBox())!.width))
-      .toBe(Math.round(Math.min(width, (height * 1680) / 960)));
-    const bounds = (await board.boundingBox())!;
-    expect(bounds.x).toBeGreaterThanOrEqual(-1);
-    expect(bounds.y).toBeGreaterThanOrEqual(-1);
-    expect(bounds.x * 2 + bounds.width).toBeCloseTo(width, 0);
-    expect(bounds.y * 2 + bounds.height).toBeCloseTo(height, 0);
-    expect((await first.boundingBox())?.height).toBeCloseTo(
-      (await second.boundingBox())!.height,
-      0,
-    );
+      .toBe(await page.locator('.sc-viewport').evaluate((e) => e.clientWidth));
+    expect((await board.boundingBox())!.x).toBeGreaterThanOrEqual(-1);
     expect(
-      await page.evaluate(() => ({
-        x: document.documentElement.scrollWidth - innerWidth,
-        y: document.documentElement.scrollHeight - innerHeight,
-      })),
-    ).toEqual({ x: 0, y: 0 });
-    for (const section of await page.locator('.sc-bottom .sc-data').all()) {
-      expect(
-        await section.evaluate(
-          (element) => element.scrollWidth <= element.parentElement!.clientWidth,
-        ),
-      ).toBe(true);
-    }
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    ).toBeTruthy();
+    await expect(third.locator('.sc-combo-prov')).toHaveCount(31);
+    await page.locator('.sc-viewport').evaluate((e) => {
+      e.scrollTop = e.scrollHeight;
+    });
+    await expect(third).toBeInViewport();
     await page.screenshot({ path: info.outputPath(`scheduling-${width}x${height}.png`) });
   }
-
-  const table = page.getByRole('region', { name: '各省三化月度排产与计收情况' });
-  await expect(table.locator('tbody tr')).toHaveCount(6);
-  await table.getByRole('button', { name: '省分月度表下一页' }).click();
-  await expect(table.locator('tbody tr')).toHaveCount(5);
-  await expect(table.getByText('2 / 2')).toBeVisible();
-  const graph = second.getByRole('group', { name: '月度金额柱状图与兑现率折线图' });
-  const january = graph.locator('g[tabindex]').first();
-  await january.focus();
-  await expect(second.getByRole('tooltip')).toContainText('13,000 万元');
+  const snapshot = await request.get(
+    'http://127.0.0.1:18080/api/v1/production/cockpit/overview' + range,
+    { headers },
+  );
+  expect(snapshot.ok()).toBeTruthy();
+  const data = (await snapshot.json()).data;
+  expect(data.provinces).toHaveLength(31);
+  const recognized = data.provinces.map((row: { total: { recognized: string } }) =>
+    Number(row.total.recognized),
+  );
+  expect(recognized).toEqual([...recognized].sort((a, b) => b - a));
+  await expect(second.locator('tbody tr').first()).toContainText(data.provinces[0].name);
+  const graphItem = third.locator('g[tabindex]').filter({ hasText: '广东省' });
+  await graphItem.focus();
+  await expect(third.getByRole('tooltip')).toContainText('广东省');
   expect(formatMoney('150')).toBe('0.02');
   expect(formatMoney('150.125', '万')).toBe('150.13');
   expect(formatMoney('-0.001', '万')).toBe('0');
-  await january.hover();
-  await expect(second.getByRole('tooltip')).toContainText(year + '-01');
-
-  await chooseEndMonth(page, 1);
-  await expect(metrics.getByText('1.30', { exact: true }).first()).toBeVisible();
-  await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(page.getByText('区间内没有可比较的上月。')).toBeVisible();
-
-  await page.route('**/production/plans/scheduling-overview?*', (route) =>
+  await graphItem.hover();
+  await expect(third.getByRole('tooltip')).toContainText('亿元');
+  await chooseYear(page, String(new Date().getFullYear() - 1));
+  await expect(page).toHaveURL(/year=\d{4}/);
+  await expect(
+    page.getByRole('region', { name: '各省排产与计收', exact: true }).locator('.sc-combo-prov'),
+  ).toHaveCount(31);
+  await expect(page.getByLabel('结束月份', { exact: true })).toHaveCount(0);
+  await page.route('**/production/cockpit/overview?*', (route) =>
     route.fulfill({
       status: 403,
       json: { code: 'PRODUCTION_FORBIDDEN', message: '拒绝访问' },
@@ -266,6 +281,8 @@ test('真实排产汇总驱动六张卡、地图、趋势和表内分页', async
   );
   await page.reload();
   await expect(page.getByRole('alert')).toHaveText(/没有查看排产驾驶舱的权限/);
-  const unauthorized = await request.get(api + '/scheduling-overview' + range);
+  const unauthorized = await request.get(
+    'http://127.0.0.1:18080/api/v1/production/cockpit/overview' + range,
+  );
   expect([401, 403]).toContain(unauthorized.status());
 });

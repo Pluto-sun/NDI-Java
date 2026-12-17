@@ -176,6 +176,20 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.modal-heading-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.modal-close-button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .modal-heading strong {
   font-size: 16px;
@@ -573,4 +587,195 @@
 .topbar-message-dropdown-error {
   background: #fff6f0;
   color: #9a3412;
+}
+
+/* 业务台账统一居中浮窗（参考 03 详情浮窗：深色半透明遮罩 + 紧凑字号与表单控件） */
+.ledger-route-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: min(1040px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  border-radius: 10px;
+  border: 1px solid #e4dfe2;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+}
+
+.ledger-route-modal::backdrop {
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(2px);
+}
+
+.ledger-route-modal .modal-heading {
+  flex: 0 0 auto;
+  padding: 11px 20px;
+  background: #fff;
+  border-bottom: 1px solid #ece7ea;
+  gap: 12px;
+}
+
+.ledger-route-modal .ledger-modal-header-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ledger-route-modal .ledger-modal-header-actions:empty {
+  display: none;
+}
+
+.ledger-route-modal .ledger-modal-header-actions:not(:empty) {
+  padding-right: 10px;
+  border-right: 1px solid #e7e1e4;
+}
+
+.ledger-route-modal .modal-heading .primary-button,
+.ledger-route-modal .modal-heading .secondary-button {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ledger-route-modal .modal-heading .inline-actions {
+  gap: 8px;
+}
+
+.ledger-route-modal .modal-heading .project-detail-page-actions {
+  gap: 8px;
+}
+
+.ledger-route-modal .modal-heading .project-detail-page-actions .request-level {
+  gap: 6px;
+  font-size: 12px;
+}
+
+.ledger-route-modal .modal-heading .project-detail-page-actions .request-level select,
+.ledger-route-modal .modal-heading .filter-select-control {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.ledger-route-modal .modal-heading strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.ledger-route-modal .modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px 20px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.ledger-route-modal .ledger-detail-page {
+  max-height: none;
+}
+
+.ledger-route-modal .modal-content .page-heading {
+  margin-bottom: 14px;
+  gap: 10px;
+}
+
+.ledger-route-modal .modal-content .page-heading h1 {
+  font-size: 17px;
+  margin: 0;
+}
+
+.ledger-route-modal .modal-content .page-heading p {
+  font-size: 12px;
+}
+
+.ledger-route-modal .modal-content h2 {
+  font-size: 14px;
+  margin: 0 0 10px;
+}
+
+.ledger-route-modal .modal-content h3 {
+  font-size: 13px;
+}
+
+.ledger-route-modal .modal-content .panel {
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  border: 1px solid #ede7e9;
+  box-shadow: none;
+}
+
+.ledger-route-modal .modal-content input,
+.ledger-route-modal .modal-content select,
+.ledger-route-modal .modal-content .filter-select-control {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  border-radius: 6px;
+}
+
+.ledger-route-modal .modal-content textarea {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  border-radius: 6px;
+}
+
+.ledger-route-modal .modal-content label {
+  font-size: 12px;
+  gap: 4px;
+}
+
+.ledger-route-modal .modal-content .form-grid {
+  gap: 12px;
+}
+
+.ledger-route-modal .modal-content .primary-button,
+.ledger-route-modal .modal-content .secondary-button {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+
+.ledger-route-modal .modal-content table {
+  font-size: 12px;
+}
+
+.ledger-route-modal .modal-content th,
+.ledger-route-modal .modal-content td {
+  padding: 7px 10px;
+}
+
+.ledger-route-modal .modal-content .detail-grid,
+.ledger-route-modal .modal-content dl {
+  gap: 10px 16px;
+}
+
+.ledger-route-modal .modal-content dt {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ledger-route-modal .modal-content dd {
+  font-size: 12.5px;
+}
+
+.ledger-route-modal .project-detail-title:empty::before {
+  content: '项目详情';
+  font-size: 15px;
+  font-weight: 700;
+  color: #1f2937;
+}
+.ledger-route-modal .project-detail-title h1 {
+  font-size: 15px;
+  margin: 0;
+}
+
+.ledger-modal-backdrop-list {
+  pointer-events: none;
 }

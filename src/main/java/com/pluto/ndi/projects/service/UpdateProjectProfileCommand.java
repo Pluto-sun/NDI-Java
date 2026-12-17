@@ -17,7 +17,21 @@ public record UpdateProjectProfileCommand(
         String plannedBidMonth,
         List<String> applicationScenarioCodes,
         ProjectNarrative narrative
-) {
+,
+        Boolean coCreationBenchmark) {
+    public UpdateProjectProfileCommand(long expectedVersion,
+        String customerName,
+        String industryCode,
+        String customerNeed,
+        UUID provinceLeaderUserId,
+        String cityAccountManagerName,
+        List<String> productSupportExpertNames,
+        String plannedBidMonth,
+        List<String> applicationScenarioCodes,
+        ProjectNarrative narrative) {
+        this(expectedVersion, customerName, industryCode, customerNeed, provinceLeaderUserId, cityAccountManagerName, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, narrative, null);
+    }
+
     public UpdateProjectProfileCommand(long expectedVersion, String customerName, String industryCode,
             String customerNeed, UUID provinceLeaderUserId, String cityAccountManagerName,
             List<String> productSupportExpertNames, String plannedBidMonth,

@@ -21,43 +21,53 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
   await expect(page.locator('.brand-logo-frame img')).toHaveAttribute('src', '/brand-logo.png');
   await page.getByRole('link', { name: '新增排产', exact: true }).click();
-  await page.getByRole('link', { name: '返回排产计划', exact: true }).click();
+  await page.getByRole('dialog').last().locator('.modal-close-button').click();
   await expect(page).toHaveURL(/\/scheduling\?month=2026-10$/);
   await page.getByRole('link', { name: '新增排产', exact: true }).click();
+  const dialog = page.locator('dialog[open]').last();
+  await expect(dialog).toBeVisible();
 
-  await page.getByRole('combobox', { name: '省份 *', exact: true }).selectOption(ids.province);
-  await page.getByRole('combobox', { name: '地市 *', exact: true }).selectOption(ids.city);
-  await page.getByLabel('接口人 *', { exact: true }).fill('文本接口人');
-  await page.getByLabel('排产月份 *', { exact: true }).fill('2026-10');
-  await page.getByLabel('项目名称 *', { exact: true }).fill(name);
-  await expect(page.getByLabel('客户名称', { exact: true })).toHaveValue('');
-  await expect(page.getByRole('link', { name: '排产导入', exact: true })).toHaveCount(0);
+  await dialog.getByRole('combobox', { name: '省份 *', exact: true }).selectOption(ids.province);
+  await dialog.getByRole('combobox', { name: '地市（选填）', exact: true }).selectOption(ids.city);
+  await dialog.getByLabel('接口人 *', { exact: true }).fill('文本接口人');
+  await dialog.getByLabel('排产月份 *', { exact: true }).fill('2026-10');
+  await dialog.getByLabel('项目名称 *', { exact: true }).fill(name);
+  await expect(dialog.getByLabel('客户名称', { exact: true })).toHaveValue('');
+  await expect(dialog.getByRole('link', { name: '排产导入', exact: true })).toHaveCount(0);
   const amount = (product: string, field: string) =>
-    page.getByRole('group', { name: product, exact: true }).getByLabel(field, { exact: true });
+    dialog.getByRole('group', { name: product, exact: true }).getByLabel(field, { exact: true });
   const order = '政企运营平台预计下单金额';
   const revenue = '数智业务管理系统预计计收金额';
-  const save = page.getByRole('button', { name: '保存排产', exact: true });
+  const save = dialog.getByRole('button', { name: '保存排产', exact: true });
   await save.click();
-  await expect(page.getByRole('alert')).toContainText('至少填写一项大于 0 的排产金额');
+  await expect(dialog.getByRole('alert')).toContainText('至少填写一项大于 0 的排产金额');
   for (const invalid of ['-1', '0.00001']) {
     await amount('格物工业互联网平台', revenue).fill(invalid);
     await save.click();
-    await expect(page.getByRole('alert')).toContainText('最多四位小数');
+    await expect(dialog.getByRole('alert')).toContainText('最多四位小数');
   }
   await amount('格物工业互联网平台', revenue).fill('');
   await amount('5G工业专网', order).fill('0');
   await save.click();
-  await expect(page.getByRole('alert')).toContainText('至少填写一项大于 0 的排产金额');
+  await expect(dialog.getByRole('alert')).toContainText('至少填写一项大于 0 的排产金额');
   await amount('5G工业专网', order).fill('1E+4');
   await amount('5G工业专网', order).blur();
   await expect(amount('5G工业专网', order)).toHaveValue('10000');
   await amount('5G工业专网', order).fill('0');
-  await page.getByLabel('产品简介（选填）', { exact: true }).fill('产品简介验收');
-  await page.getByLabel('备注（选填）', { exact: true }).fill('新增备注');
+  await dialog.getByLabel('产品简介（选填）', { exact: true }).fill('产品简介验收');
+  await dialog.getByLabel('备注（选填）', { exact: true }).fill('新增备注');
   await amount('格物工业互联网平台', order).fill('20');
   await amount('格物工业互联网平台', revenue).fill('8');
-  await expect(page.getByLabel('格物工业互联网平台总排产金额', { exact: true })).toHaveText('28');
-  await page.getByRole('button', { name: '保存排产', exact: true }).click();
+  await expect(dialog.getByLabel('格物工业互联网平台总排产金额', { exact: true })).toHaveText('28');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByLabel('项目 / 客户 / 接口人', { exact: true }).fill(name);
+  const queried = page.waitForResponse((result) => {
+    const url = new URL(result.url());
+    return url.pathname === '/api/v1/production/plans' && url.searchParams.get('search') === name;
+  });
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  expect((await queried).ok()).toBeTruthy();
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(row).toContainText('新增备注');
@@ -75,13 +85,6 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(row).toContainText('产品简介验收');
   await expect(row.locator('td[data-column-id="category"]')).toHaveText('格物');
   await expect(row.locator('td.numeric')).toHaveText(['0', '28', '—', '—']);
-  await page.getByLabel('项目 / 客户 / 接口人', { exact: true }).fill(name);
-  const queried = page.waitForResponse((result) => {
-    const url = new URL(result.url());
-    return url.pathname === '/api/v1/production/plans' && url.searchParams.get('search') === name;
-  });
-  await page.getByRole('button', { name: '查询', exact: true }).click();
-  expect((await queried).ok()).toBeTruthy();
   const scroll = page.getByRole('region', { name: '排产明细横向滚动区域', exact: true });
   await expect
     .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
@@ -97,20 +100,27 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await expect(page).not.toHaveURL(/mode=edit/);
   await expect(page.getByRole('heading', { name: '产品金额（万元）' })).toBeVisible();
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await dialog.getByRole('button', { name: '编辑', exact: true }).click();
   await expect(amount('格物工业互联网平台', order)).toHaveValue('20');
   await expect(amount('格物工业互联网平台', revenue)).toHaveValue('8');
-  await page.getByLabel('备注（选填）', { exact: true }).fill('修改备注');
+  await dialog.getByLabel('备注（选填）', { exact: true }).fill('修改备注');
   await amount('格物工业互联网平台', order).fill('');
   await amount('格物工业互联网平台', revenue).fill('123.45');
-  await page.getByRole('button', { name: '保存排产', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '基本信息', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '返回列表', exact: true }).click();
+  await save.click();
+  await expect(dialog.getByRole('heading', { name: '基本信息', exact: true })).toBeVisible();
+  await dialog.locator('.modal-close-button').click();
   await expect(page).toHaveURL((url) => url.searchParams.get('search') === name);
   await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(scrollLeft);
   await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '—', '—']);
   await expect(row).toContainText('修改备注');
   await page.screenshot({ path: testInfo.outputPath('production-list.png'), fullPage: true });
+  await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
+  const destination = page.url();
+  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await chooseActor(page, ids.admin);
+  await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
+  await page.goto(destination);
+  await expect(row).toBeVisible();
   await row.getByRole('button', { name: '删除', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '删除排产', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '确认删除', exact: true }).click();

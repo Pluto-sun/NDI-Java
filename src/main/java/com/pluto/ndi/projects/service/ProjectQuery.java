@@ -37,7 +37,33 @@ public record ProjectQuery(
         List<String> industryCodes,
         List<String> signingSubjectCodes,
         String sortField, String sortDirection
-) {
+,
+        Boolean coCreationBenchmark) {
+    public ProjectQuery(String projectCode,
+        String projectName,
+        ProjectStage stage,
+        String industryCode,
+        UUID provinceId,
+        UUID cityId,
+        boolean includeTerminated,
+        String signingSubjectCode,
+        String provinceLeaderName,
+        String cityAccountManagerName,
+        String productSupportExpertName,
+        String keyword,
+        LocalDate opportunityDateStart,
+        LocalDate opportunityDateEnd,
+        String responsiblePersonName,
+        List<UUID> provinceIds,
+        List<UUID> cityIds,
+        List<String> productCodes,
+        List<ProjectStage> stages,
+        List<String> industryCodes,
+        List<String> signingSubjectCodes,
+        String sortField, String sortDirection) {
+        this(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, sortField, sortDirection, null);
+    }
+
 
     public ProjectQuery(
         String projectCode,
@@ -65,7 +91,11 @@ public record ProjectQuery(
     }
 
     public ProjectQuery sorted(String field, String direction) {
-        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, field, direction);
+        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, field, direction, coCreationBenchmark);
+    }
+
+    public ProjectQuery benchmark(Boolean value) {
+        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, sortField, sortDirection, value);
     }
 
     public ProjectQuery {

@@ -47,7 +47,7 @@ public class GewuArchiveService {
   }
 
   private void requireAction(UUID actor, String action) {
-    if (!identities.hasPermission(actor, "capability.gewu:" + action))
+    if (!identities.hasPermission(actor, "capability.gewu_devices:" + action))
       throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
   }
 

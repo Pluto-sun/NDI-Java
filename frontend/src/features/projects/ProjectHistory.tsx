@@ -3,23 +3,11 @@ import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { projectsApi } from './api';
-import type {
-  ApprovalSummary,
-  MonthlyRevision,
-  ProjectChange,
-  ProjectUser,
-  ReferenceData,
-} from './types';
+import type { ApprovalSummary, MonthlyRevision, ProjectUser, ReferenceData } from './types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { dateTime, previousBusinessMonth } from '../../shared/ui/format';
 import type { Page } from '../../shared/api/http';
 
-const eventLabels: Record<string, string> = {
-  PROJECT_CREATED: '项目创建',
-  PROJECT_PROFILE_UPDATED: '普通信息维护',
-  STAGE_ADVANCEMENT_APPROVED: '阶段推进通过',
-  MAJOR_CHANGE_APPROVED: '重大变更通过',
-};
 const statusLabels: Record<string, string> = {
   PENDING: '待审批',
   APPROVED: '已通过',
@@ -27,14 +15,6 @@ const statusLabels: Record<string, string> = {
   WITHDRAWN: '已撤销',
   CONFLICT: '数据冲突',
 };
-
-function readablePayload(value: string) {
-  try {
-    return JSON.stringify(JSON.parse(value), null, 2);
-  } catch {
-    return value;
-  }
-}
 
 const categoryKeys = ['network', 'gewu', 'bigData', 'wangwu'] as const;
 function hasCategoryChanges(item: MonthlyRevision) {
@@ -56,7 +36,6 @@ export function ProjectHistory({
 }) {
   const [page, setPage] = useState(0);
   const [approvals, setApprovals] = useState<Page<ApprovalSummary> | null>(null);
-  const [changes, setChanges] = useState<Page<ProjectChange> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [month, setMonth] = useState(previousBusinessMonth);
@@ -65,14 +44,11 @@ export function ProjectHistory({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    Promise.all([
-      projectsApi.projectApprovals(projectId, page),
-      projectsApi.projectChanges(projectId, page),
-    ])
-      .then(([requests, events]) => {
+    projectsApi
+      .projectApprovals(projectId, page)
+      .then((requests) => {
         if (active) {
           setApprovals(requests);
-          setChanges(events);
           setError('');
         }
       })
@@ -153,41 +129,12 @@ export function ProjectHistory({
             </table>
           </div>
           {!approvals?.items.length && <div className="empty-state">暂无审批申请</div>}
-          <h3>正式数据变更</h3>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>变更</th>
-                  <th>版本</th>
-                  <th>时间</th>
-                  <th>内容</th>
-                </tr>
-              </thead>
-              <tbody>
-                {changes?.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>{eventLabels[item.eventType] ?? item.eventType}</td>
-                    <td>{item.aggregateVersion}</td>
-                    <td>{dateTime(item.occurredAt)}</td>
-                    <td>
-                      <details>
-                        <summary>查看变更记录</summary>
-                        <pre className="json-preview">{readablePayload(item.payload)}</pre>
-                      </details>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!changes?.items.length && <div className="empty-state">暂无正式变更记录</div>}
-          {Math.max(approvals?.totalPages ?? 0, changes?.totalPages ?? 0) > 1 && (
+          {(approvals?.totalPages ?? 0) > 1 && (
             <ListPagination
               label="项目历史"
               page={page}
-              totalPages={Math.max(approvals?.totalPages ?? 0, changes?.totalPages ?? 0)}
-              totalElements={Math.max(approvals?.totalElements ?? 0, changes?.totalElements ?? 0)}
+              totalPages={approvals?.totalPages ?? 0}
+              totalElements={approvals?.totalElements ?? 0}
               onPageChange={setPage}
             />
           )}

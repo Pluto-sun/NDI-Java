@@ -24,9 +24,12 @@ test('项目 Excel 的 multipart 上限包含边界工作簿和额外字段', as
   }
 });
 
-test('计收导入关闭返回列表，管理员可恢复且接口人无导入权限', async ({ page, request }) => {
+test('计收导入关闭返回列表，管理员可恢复且地市上报账号无计收导入权限', async ({
+  page,
+  request,
+}) => {
   const base = 'http://127.0.0.1:18080/api/v1/revenue/entries';
-  const reviewer = { 'X-NDI-Actor-Id': '55555555-5555-4555-8555-555555555555' };
+  const reviewer = { 'X-NDI-Actor-Id': ids.reporter };
   expect((await request.post(base, { headers: reviewer, data: { source: {} } })).status()).toBe(
     403,
   );
@@ -59,13 +62,20 @@ test('计收导入关闭返回列表，管理员可恢复且接口人无导入�
   ).toBeTruthy();
 });
 
-test('2001 和 4200 条以上排产数据均可整批预检、选择和确认', async ({ page, request }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', '相同后端规模在桌面验收中执行一次');
-  test.setTimeout(180_000);
+test('2001和4200条排产数据按服务端每批最多确认2000行分批完整导入', async ({
+  page,
+  request,
+}, info) => {
+  test.setTimeout(180000);
   const headers = { 'X-NDI-Actor-Id': ids.admin };
   await page.goto('/scheduling/import');
   await page.getByLabel('账号', { exact: true }).selectOption(ids.admin);
   await page.getByRole('button', { name: '进入项目管理', exact: true }).click();
+  const ref = (
+    await (
+      await request.get('http://127.0.0.1:18080/api/v1/projects/reference-data', { headers })
+    ).json()
+  ).data;
   await page.route('**/production/plans/imports/task', async (route) => {
     if (route.request().method() === 'PUT' && route.request().postDataJSON().step === 3)
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -75,73 +85,147 @@ test('2001 和 4200 条以上排产数据均可整批预检、选择和确认', 
     await new Promise((resolve) => setTimeout(resolve, 500));
     await route.continue();
   });
-  for (const count of [2001, 4200]) {
-    const started = Date.now();
-    const tag = `排产规模验收-${Date.now()}-`;
-    const failed = count === 2001 ? 0 : 1;
-    const rows = Array.from({ length: count + failed }, (_, index) => ({
-      接口人: '验收接口人',
-      排产月份: '2099-11',
-      省分: '本地演示省',
-      地市: '本地演示市',
-      项目名称: tag + index,
-      工业专网产品收入排产: index === count ? '0' : '1',
-    }));
-    const buffer = importWorkbook(rows);
-    expect(buffer.length).toBeLessThan(20 * 1024 * 1024);
-    await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
-      name: '大批次排产.xlsx',
-      buffer,
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    await page
-      .getByRole('button', { name: '下一步：字段映射', exact: true })
-      .click({ timeout: 45_000 });
-    await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: '正在处理' })).toContainText('正在预检 Excel…');
-    await expect(
-      page.getByText(
-        new RegExp(`总计 ${count + failed} 行.*字段通过 ${count} 行.*失败 ${failed} 行`),
-      ),
-    ).toBeVisible({ timeout: 60_000 });
-    if (failed) {
-      await expect(page.getByRole('button', { name: '导出预检失败原始数据' })).toBeVisible();
-      await page
-        .getByRole('group', { name: '预检状态筛选' })
-        .getByRole('button', { name: '失败', exact: true })
-        .click();
-      await expect(page.getByRole('table', { name: '排产导入预检结果' })).toContainText('大于 0');
-    }
-    await page.getByRole('button', { name: '选择全部通过行', exact: true }).click();
-    const importing = page.waitForResponse(
-      (response) => /\/production\/plans\/imports\/[^/]+\/confirm$/.test(response.url()),
-      { timeout: 90_000 },
-    );
-    await page.getByRole('button', { name: `确认导入 ${count} 行并结束任务`, exact: true }).click();
-    await expect(page.getByRole('dialog', { name: '正在处理' })).toContainText('正在确认导入…');
-    const completed = await importing;
-    expect(completed.ok(), await completed.text()).toBeTruthy();
-    expect((await completed.json()).data).toMatchObject({
-      importedRows: count,
-      failedRows: failed,
-    });
-    await expect(page.getByRole('heading', { name: '导入任务已完成' })).toBeVisible({
-      timeout: 30_000,
-    });
-    const listing = await request.get('http://127.0.0.1:18080/api/v1/production/plans', {
+  const province = ref.provinces.find((p: { id: string }) => p.id === ids.province).name;
+  const city = ref.cities.find((p: { id: string }) => p.id === ids.city).name;
+  // 排产限制在确认选择，不是上传/预检；先用2001条通过行验证整批确认拒绝。
+  await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+    name: '超限确认.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: importWorkbook(
+      Array.from({ length: 2001 }, (_, i) => ({
+        接口人: '验收接口人',
+        排产月份: '2099-11',
+        省分: province,
+        地市: city,
+        项目名称: '超限确认-' + info.testId + '-' + i,
+        工业专网产品收入排产: '1',
+      })),
+    ),
+  });
+  await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+  await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await expect(page.getByText(/总计 2001 行.*字段通过 2001 行.*失败 0 行/)).toBeVisible({
+    timeout: 60000,
+  });
+  const taskUrl = 'http://127.0.0.1:18080/api/v1/production/plans/imports/task';
+  const active = (await (await request.get(taskUrl, { headers })).json()).data;
+  const rejected = await request.post(
+    'http://127.0.0.1:18080/api/v1/production/plans/imports/' + active.batch.batchId + '/confirm',
+    {
       headers,
-      params: { search: tag, size: 1 },
-    });
-    expect(listing.ok()).toBeTruthy();
-    expect((await listing.json()).data.totalElements).toBe(count);
-    console.info(
-      `排产验证 ${count + failed} 行，文件 ${buffer.length} 字节，含界面操作耗时 ${Date.now() - started} ms`,
+      data: {
+        selectedRowNumbers: active.batch.rows.map((row: { rowNumber: number }) => row.rowNumber),
+      },
+    },
+  );
+  expect(rejected.status()).toBe(400);
+  expect(
+    (
+      await (
+        await request.get(
+          'http://127.0.0.1:18080/api/v1/production/plans?search=' +
+            encodeURIComponent('超限确认-' + info.testId),
+          { headers },
+        )
+      ).json()
+    ).data.totalElements,
+  ).toBe(0);
+  expect(
+    (
+      await request.delete(taskUrl, {
+        headers,
+        params: { expectedTaskId: active.id, expectedVersion: active.version },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  for (const total of [2001, 4200]) {
+    const tag = '排产规模-' + Date.now() + '-';
+    let imported = 0;
+    for (let start = 0; start < total; start += 2000) {
+      const count = Math.min(2000, total - start);
+      const failed = start + count === total ? 1 : 0;
+      await page.goto('/scheduling/import');
+      const restart = page.getByRole('button', { name: '从头导入', exact: true });
+      if (await restart.isVisible()) await restart.click();
+      const rows = Array.from({ length: count + failed }, (_, i) => ({
+        接口人: '验收接口人',
+        排产月份: '2099-11',
+        省分: province,
+        地市: city,
+        项目名称: tag + (start + i),
+        工业专网产品收入排产: i === count ? '0' : '1',
+      }));
+      const buffer = importWorkbook(rows);
+      expect(buffer.length).toBeLessThan(20 * 1024 * 1024);
+      await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+        name: '排产分批.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer,
+      });
+      await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+      await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: '正在处理' })).toContainText('正在预检 Excel…');
+      await expect(
+        page.getByRole('button', { name: '处理中…', exact: true, includeHidden: true }),
+      ).toBeDisabled();
+      await expect(
+        page.getByText(
+          new RegExp(
+            '总计 ' + (count + failed) + ' 行.*字段通过 ' + count + ' 行.*失败 ' + failed + ' 行',
+          ),
+        ),
+      ).toBeVisible({ timeout: 60000 });
+      if (failed) {
+        await expect(page.getByRole('button', { name: '导出预检失败原始数据' })).toBeVisible();
+        await page
+          .getByRole('group', { name: '预检状态筛选' })
+          .getByRole('button', { name: '失败', exact: true })
+          .click();
+        await expect(page.getByRole('table', { name: '排产导入预检结果' })).toContainText('大于 0');
+      }
+      await page.getByRole('button', { name: '选择全部通过行', exact: true }).click();
+      const done = page.waitForResponse(
+        (r) => /\/production\/plans\/imports\/[^/]+\/confirm$/.test(r.url()),
+        { timeout: 90000 },
+      );
+      await page
+        .getByRole('button', { name: '确认导入 ' + count + ' 行并结束任务', exact: true })
+        .click();
+      await expect(page.getByRole('dialog', { name: '正在处理' })).toContainText('正在确认导入…');
+      await expect(
+        page.getByRole('button', {
+          name: '正在导入…',
+          exact: true,
+          includeHidden: true,
+        }),
+      ).toBeDisabled();
+      const response = await done;
+      expect(response.ok(), await response.text()).toBeTruthy();
+      expect((await response.json()).data).toMatchObject({
+        importedRows: count,
+        failedRows: failed,
+      });
+      imported += count;
+      await expect(
+        page.getByRole('heading', { name: '导入任务已完成', exact: true }),
+      ).toBeVisible();
+      const task = await request.get(
+        'http://127.0.0.1:18080/api/v1/production/plans/imports/task',
+        { headers },
+      );
+      expect((await task.json()).data).toBeNull();
+    }
+    expect(imported).toBe(total);
+    const listing = await request.get(
+      'http://127.0.0.1:18080/api/v1/production/plans?search=' + tag,
+      { headers },
     );
-    await page.getByRole('button', { name: '开始新的导入', exact: true }).click();
+    expect((await listing.json()).data.totalElements).toBe(total);
   }
+  await page.screenshot({ path: info.outputPath('production-large-import.png') });
 });
 
-test('月度 Token 接受 2001 源行和 2004 条展开记录', async ({ request }, info) => {
+test('月度 Token 拒绝超限源行，分批导入2001行并允许2004条展开记录', async ({ request }, info) => {
   test.skip(info.project.name !== 'desktop', '真实入库规模在桌面项目运行一次');
   test.setTimeout(180_000);
   const headers = { 'X-NDI-Actor-Id': ids.admin };
@@ -191,8 +275,22 @@ test('月度 Token 接受 2001 源行和 2004 条展开记录', async ({ request
       monthKeys.map((_, index) => index),
     ),
   );
+  const oversized = await request.post(root + '/token-import/preview', {
+    headers,
+    multipart: {
+      file: {
+        name: '超限.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer: importWorkbook(split, {}, undefined, false),
+      },
+      year: '2099',
+    },
+  });
+  expect(oversized.status()).toBe(400);
+  expect(await oversized.text()).toContain('单次最多 2000 条数据行');
   for (const { rows, count, year } of [
-    { rows: split, count: 2001, year: '2099' },
+    { rows: split.slice(0, 2000), count: 2000, year: '2099' },
+    { rows: split.slice(2000), count: 1, year: '2099' },
     { rows: wide, count: 2004, year: '2098' },
   ]) {
     const buffer = importWorkbook(rows, {}, undefined, false);

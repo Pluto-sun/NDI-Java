@@ -43,7 +43,46 @@ public record ProjectDetailSummary(
         String collaborationProvinceName,
         boolean canCollaborate,
         boolean canEditProfile
-) {
+,
+        boolean coCreationBenchmark) {
+    public ProjectDetailSummary(UUID id,
+        String projectCode,
+        UUID provinceId,
+        UUID cityId,
+        String projectName,
+        String customerName,
+        String industryCode,
+        String customerNeed,
+        String constructionContentRaw,
+        String productPromotionContent,
+        String remark,
+        BigDecimal totalAmount,
+        String contractNo,
+        BigDecimal signedAmount,
+        String currentStageCode,
+        UUID provinceLeaderUserId,
+        String cityAccountManagerName,
+        String signingSubjectCode,
+        List<String> productSupportExpertNames,
+        LocalDate plannedBidMonth,
+        List<String> applicationScenarioCodes,
+        long versionNo,
+        List<ProjectSummary.CategoryAmount> categoryAmounts,
+        Instant createdAt,
+        Instant updatedAt,
+        Instant opportunityDate,
+        String importanceCode,
+        LocalDate attributionMonth,
+        String provinceLeaderName,
+        String supportIndustryExpert,
+        List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
+        UUID collaborationProvinceId,
+        String collaborationProvinceName,
+        boolean canCollaborate,
+        boolean canEditProfile) {
+        this(id, projectCode, provinceId, cityId, projectName, customerName, industryCode, customerNeed, constructionContentRaw, productPromotionContent, remark, totalAmount, contractNo, signedAmount, currentStageCode, provinceLeaderUserId, cityAccountManagerName, signingSubjectCode, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, versionNo, categoryAmounts, createdAt, updatedAt, opportunityDate, importanceCode, attributionMonth, provinceLeaderName, supportIndustryExpert, responsiblePersons, collaborationProvinceId, collaborationProvinceName, canCollaborate, canEditProfile, false);
+    }
+
     public ProjectDetailSummary {
         categoryAmounts = List.copyOf(categoryAmounts);
         productSupportExpertNames = List.copyOf(productSupportExpertNames);

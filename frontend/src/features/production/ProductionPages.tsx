@@ -1,6 +1,7 @@
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
+import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { MonthMultiSelect, MultiSelect } from '../../shared/ui/MultiSelect';
 import { filterPage, useLedgerFilterDraft, locationOptions } from '../../shared/ui/ledgerFilters';
 import {
@@ -20,6 +21,7 @@ import { Modal } from '../../shared/ui/Modal';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { productionApi, productionImportApi, categories, type Plan, type Reference } from './api';
 import { PlanForm } from './PlanForm';
+import { SchedulingNationalKpis } from '../../shared/ui/ListNationalKpis';
 import { expandScientificAmount, plainAmount } from './amounts';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 
@@ -124,6 +126,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       </div>
       {error && !action && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
+      <SchedulingNationalKpis />
       <form
         className="filter-bar production-filters"
         aria-label="排产筛选"
@@ -360,7 +363,6 @@ export function ProductionDetailPage() {
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('production:edit');
   const { id = '' } = useParams();
-  const backTo = useProductionListReturn();
   const [params, setParams] = useSearchParams();
   const [editSnapshot, setEditSnapshot] = useState<Plan | null>(null);
   const editMode = params.get('mode') === 'edit';
@@ -409,10 +411,7 @@ export function ProductionDetailPage() {
   ];
   return (
     <section className="ledger-detail-page">
-      <div className="page-heading ledger-detail-actions">
-        <Link className="secondary-button" to={backTo}>
-          返回列表
-        </Link>
+      <LedgerDetailActions>
         {canEdit && plan?.writable && !editing && (
           <button
             className="secondary-button"
@@ -425,7 +424,7 @@ export function ProductionDetailPage() {
             编辑
           </button>
         )}
-      </div>
+      </LedgerDetailActions>
       <div className="ledger-detail-body">
         {result.error && <Feedback tone="error">{result.error}</Feedback>}
         {notice && <Feedback tone="success">{notice}</Feedback>}
@@ -526,14 +525,6 @@ export function NewProductionPage() {
   }, []);
   return (
     <div className="form-page">
-      <div className="page-heading">
-        <div>
-          <p>填写项目和产品金额，分类按金额自动识别。</p>
-        </div>
-        <Link className="secondary-button" to={backTo}>
-          返回排产计划
-        </Link>
-      </div>
       {error ? (
         <Feedback tone="error">{error}</Feedback>
       ) : !reference ? (

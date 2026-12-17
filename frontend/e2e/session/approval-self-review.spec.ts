@@ -30,7 +30,7 @@ test('真实会话动态授权后选本人推进项目并从本人待办审批',
     const name = '本人审批-' + randomUUID();
     await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(name);
     await page.getByRole('textbox', { name: '客户名称', exact: true }).fill(name);
-    await page.getByRole('combobox', { name: '客户所属行业', exact: true }).selectOption('C25');
+    await page.getByRole('combobox', { name: '所属行业', exact: true }).selectOption('P07');
     await page.getByRole('spinbutton', { name: '项目总金额（万元）', exact: true }).fill('100');
     await page.getByRole('textbox', { name: '客户需求', exact: true }).fill('自审全链路验收');
     await page.getByRole('textbox', { name: '项目负责人', exact: true }).fill('验收经理');

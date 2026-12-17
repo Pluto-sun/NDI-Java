@@ -35,7 +35,7 @@ export async function createProject(request: APIRequestContext, projectName: str
     cityId: ids.city,
     projectName,
     customerName: '验收客户',
-    industryCode: 'C25',
+    industryCode: 'P07',
     customerNeed: '验证项目管理全流程',
     totalAmount: '100.00',
     provinceLeaderUserId: ids.leader,

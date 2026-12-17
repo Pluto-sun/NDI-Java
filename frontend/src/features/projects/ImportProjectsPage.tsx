@@ -9,6 +9,7 @@ const provinceName = (name: string) =>
 export function ImportProjectsPage({ reference }: { reference: ReferenceData }) {
   const provinces = reference.provinces.map(({ name }) => name);
   const options: Record<string, string[]> = {
+    是否共创标杆: ['是', '否'],
     省分: provinces,
     协作省份: provinces,
     客户所属行业: reference.industries.map(({ label }) => label),
@@ -44,7 +45,7 @@ export function ImportProjectsPage({ reference }: { reference: ReferenceData }) 
         changeRowField: (values, field, value) =>
           field === '省分' ? { ...values, 省分: value, 地市: '' } : { ...values, [field]: value },
         title: '项目',
-        backTo: '/projects/new',
+        backTo: '/projects',
         amountFields: ['项目总金额（万）'],
         noDuplicateMessage: '未发现相似项目',
         uploadHint:

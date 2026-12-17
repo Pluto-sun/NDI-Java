@@ -27,7 +27,30 @@ public record ProjectSummary(
         LocalDate attributionMonth,
         List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
         long version
-) {
+,
+        boolean coCreationBenchmark) {
+    public ProjectSummary(UUID id,
+        String projectCode,
+        String projectName,
+        String customerName,
+        String industryCode,
+        BigDecimal totalAmount,
+        String currentStageCode,
+        List<CategoryAmount> categoryAmounts,
+        Instant createdAt,
+        Instant opportunityDate,
+        String importanceCode,
+        UUID provinceId,
+        UUID cityId,
+        UUID provinceLeaderUserId,
+        String provinceLeaderName,
+        String signingSubjectCode,
+        LocalDate attributionMonth,
+        List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
+        long version) {
+        this(id, projectCode, projectName, customerName, industryCode, totalAmount, currentStageCode, categoryAmounts, createdAt, opportunityDate, importanceCode, provinceId, cityId, provinceLeaderUserId, provinceLeaderName, signingSubjectCode, attributionMonth, responsiblePersons, version, false);
+    }
+
 
     public ProjectSummary {
         categoryAmounts = List.copyOf(categoryAmounts);

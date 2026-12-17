@@ -38,9 +38,19 @@ export function RevenueTrend({ months }: { months: Month[] }) {
     const amount = interval * (firstTick + index);
     return { amount, label: amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) };
   });
-  const axisLeft = Math.max(54, ...ticks.map(({ label }) => label.length * 6 + 8));
-  const x = (index: number) => axisLeft + ((index + 0.5) * (954 - axisLeft)) / months.length;
-  const y = (amount: number) => 146 - ((amount - floor) / (ceiling - floor)) * 126;
+  const width = 1002;
+  const height = 112;
+  const padTop = 18;
+  const padBottom = 18;
+  const padRight = 12;
+  const axisLeft = Math.max(46, ...ticks.map(({ label }) => label.length * 6 + 10));
+  const plotRight = width - padRight;
+  const yBottom = height - padBottom;
+  const plotH = yBottom - padTop;
+  const slotW = (plotRight - axisLeft) / months.length;
+  const barW = Math.min(32, slotW * 0.42);
+  const x = (index: number) => axisLeft + (index + 0.5) * slotW;
+  const y = (amount: number) => yBottom - ((amount - floor) / (ceiling - floor)) * plotH;
   const path = months
     .map(({ occurred, money }, index) =>
       occurred
@@ -67,17 +77,21 @@ export function RevenueTrend({ months }: { months: Month[] }) {
         </span>
       </div>
       <div className="rc-trend sc-chart">
-        <svg viewBox="0 0 966 176" role="group" aria-label="三化计收堆叠柱与合计折线图">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          role="group"
+          aria-label="三化计收堆叠柱与合计折线图"
+        >
           {ticks.map(({ amount, label }) => (
             <g key={amount}>
               <line
                 className={amount === 0 ? 'sc-zero-line' : 'sc-gridline'}
                 x1={axisLeft}
-                x2={954}
+                x2={plotRight}
                 y1={y(amount)}
                 y2={y(amount)}
               />
-              <text x={axisLeft - 5} y={y(amount) + 3} textAnchor="end">
+              <text x={axisLeft - 6} y={y(amount) + 3} textAnchor="end">
                 {label}
               </text>
             </g>
@@ -94,10 +108,10 @@ export function RevenueTrend({ months }: { months: Month[] }) {
             >
               <rect
                 className="sc-chart-hit"
-                x={x(index) - 29}
-                y={15}
-                width={58}
-                height={152}
+                x={x(index) - slotW / 2}
+                y={padTop - 4}
+                width={slotW}
+                height={height - padTop}
                 fill={active === index ? '#e7edf8' : 'transparent'}
               />
               {row.occurred &&
@@ -105,8 +119,8 @@ export function RevenueTrend({ months }: { months: Month[] }) {
                   <rect
                     key={item.code}
                     data-series={item.code}
-                    x={x(index) - 13}
-                    width={26}
+                    x={x(index) - barW / 2}
+                    width={barW}
                     y={Math.min(y(from), y(to))}
                     height={Math.abs(y(from) - y(to))}
                     fill={item.color}
@@ -115,7 +129,7 @@ export function RevenueTrend({ months }: { months: Month[] }) {
                 ))}
               <text
                 x={x(index)}
-                y={163}
+                y={height - 5}
                 textAnchor="middle"
                 className={row.occurred ? '' : 'rc-future'}
               >
@@ -131,12 +145,12 @@ export function RevenueTrend({ months }: { months: Month[] }) {
                   <circle
                     cx={x(i)}
                     cy={y(Number(row.money.total))}
-                    r="3"
+                    r="2.8"
                     className="sc-rate-point rc-total-line"
                   />
                   <text
                     x={x(i)}
-                    y={y(Number(row.money.total)) - 8}
+                    y={Math.max(10, y(Number(row.money.total)) - 7)}
                     textAnchor="middle"
                     className="rc-total-label"
                   >

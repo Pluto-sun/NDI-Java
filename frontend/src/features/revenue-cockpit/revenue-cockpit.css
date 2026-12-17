@@ -21,15 +21,18 @@
   gap: 12px;
 }
 .rc-middle {
-  grid-template-columns: 750px minmax(0, 1fr);
+  grid-template-columns: 600px minmax(0, 1fr);
 }
 .rc-analysis {
-  grid-template-rows: 211px minmax(0, 1fr);
+  grid-template-rows: 176px minmax(0, 1fr);
 }
 .rc-bottom {
   grid-template-columns: 401px minmax(0, 1fr);
 }
 
+.rc-trend-panel {
+  position: relative;
+}
 .rc-legend {
   display: flex;
   align-items: center;
@@ -38,6 +41,13 @@
   color: var(--sc-muted);
   font-size: 11px;
   margin-bottom: 3px;
+}
+.rc-trend-panel .rc-legend {
+  position: absolute;
+  top: 12px;
+  right: 48px;
+  height: 21px;
+  margin-bottom: 0;
 }
 .rc-legend span {
   display: inline-flex;
@@ -250,4 +260,34 @@
 .rc-gewu dd strong {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.rc-national-bar {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 5px;
+  background: #f5f9ff;
+}
+.rc-national-bar svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.rc-national-bar .rc-bar-group {
+  cursor: pointer;
+  outline: none;
+}
+.rc-national-bar .rc-bar-axis {
+  fill: var(--sc-muted);
+  font-size: 9px;
+}
+.rc-national-bar .rc-bar-val {
+  fill: #1b2f4d;
+  font-size: 7.5px;
+  font-weight: 700;
+}
+.rc-national-bar .rc-bar-prov {
+  fill: #1a2d49;
+  font-size: 9px;
+  font-weight: 600;
 }

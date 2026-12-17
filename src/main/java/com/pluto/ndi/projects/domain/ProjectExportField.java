@@ -8,6 +8,7 @@ import com.pluto.ndi.shared.web.BusinessException;
 /** 导出字段白名单及稳定代码；枚举顺序同时作为字段选择器的展示顺序。 */
 public enum ProjectExportField {
     PROJECT_CODE("projectCode", "项目编号"), PROJECT_NAME("projectName", "项目名称"),
+    CO_CREATION_BENCHMARK("coCreationBenchmark", "是否共创标杆"),
     CUSTOMER_NAME("customerName", "客户名称"), INDUSTRY_CODE("industryCode", "行业代码"),
     TOTAL_AMOUNT("totalAmount", "项目总金额"), CURRENT_STAGE_CODE("currentStageCode", "阶段代码"),
     NETWORK_AMOUNT("networkAmount", "5G工业专网金额"), GEWU_AMOUNT("gewuAmount", "格物工业互联网平台金额"),
@@ -19,9 +20,9 @@ public enum ProjectExportField {
     CUSTOMER_INDUSTRY("customerIndustry", "客户所属行业"), CATEGORIES("categories", "三化类别"),
     UPDATED_AT("updatedAt", "最近更新时间"), RESPONSIBLE_PERSONS("responsiblePersons","项目负责人");
 
-    public static final int MAX_FIELDS = 23;
+    public static final int MAX_FIELDS = 24;
     private static final List<ProjectExportField> DEFAULTS = List.of(PROJECT_CODE, PROJECT_NAME, CUSTOMER_NAME,
-            INDUSTRY_CODE, TOTAL_AMOUNT, CURRENT_STAGE_NAME, NETWORK_AMOUNT, GEWU_AMOUNT, BIG_DATA_AMOUNT, WANGWU_AMOUNT, CREATED_AT);
+            INDUSTRY_CODE, CO_CREATION_BENCHMARK, TOTAL_AMOUNT, CURRENT_STAGE_NAME, NETWORK_AMOUNT, GEWU_AMOUNT, BIG_DATA_AMOUNT, WANGWU_AMOUNT, CREATED_AT);
     private final String code;
     private final String label;
     ProjectExportField(String code, String label) { this.code = code; this.label = label; }

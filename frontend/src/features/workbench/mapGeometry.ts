@@ -35,6 +35,51 @@ function rings(geometry: { type?: string; coordinates?: unknown } | undefined): 
   });
 }
 
+export const NON_INTERACTIVE_ADCODES = new Set(['710000', '810000', '820000']);
+
+/** 主图保留全部省级区划（含港澳台），南海诸岛九段线及海南离岛拆至插图。 */
+export function chinaMapBoundaries(input: unknown): { main: MapShape[]; islands: MapShape[] } {
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    !('features' in input) ||
+    !Array.isArray((input as { features?: unknown }).features)
+  ) {
+    return { main: [], islands: [] };
+  }
+  type RawFeature = {
+    type?: string;
+    properties?: { adcode?: number | string; name?: string; center?: Point; centroid?: Point };
+    geometry?: { type?: string; coordinates?: unknown };
+  };
+  const features = (input as { features: RawFeature[] }).features;
+  const main: RawFeature[] = [];
+  const islands: RawFeature[] = [];
+  for (const feature of features) {
+    if (!feature?.geometry || !feature.properties) continue;
+    const adcode = String(feature.properties.adcode ?? '');
+    if (feature.properties.name?.includes('南海诸岛') || !/^\d{6}$/.test(adcode)) {
+      islands.push(feature);
+      continue;
+    }
+    if (adcode === '460000' && feature.geometry.type === 'MultiPolygon') {
+      const polygons = feature.geometry.coordinates as Point[][][];
+      const onshore = polygons.filter((p) => p[0]?.some((point) => point[1] >= 18));
+      const offshore = polygons.filter((p) => p[0]?.every((point) => point[1] < 18));
+      main.push({ ...feature, geometry: { type: 'MultiPolygon', coordinates: onshore } });
+      if (offshore.length) {
+        islands.push({ ...feature, geometry: { type: 'MultiPolygon', coordinates: offshore } });
+      }
+    } else {
+      main.push(feature);
+    }
+  }
+  return {
+    main: mapShapes({ features: main }),
+    islands: mapShapes({ features: islands }),
+  };
+}
+
 /** 只计算 SVG 投影，区域数值仍来自受权限约束的业务接口。 */
 export function mapShapes(geoJson: unknown, mainland = false): MapShape[] {
   if (!geoJson || typeof geoJson !== 'object' || !('features' in geoJson)) return [];

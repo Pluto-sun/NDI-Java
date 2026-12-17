@@ -38,6 +38,32 @@ public class RevenueAnnualOverviewService {
     }
 
     @Transactional(readOnly = true)
+    public com.pluto.ndi.revenue.dto.RevenueNationalSummary nationalSummary(UUID actor) {
+        return national(access.action(actor, "revenue:view"));
+    }
+
+    private com.pluto.ndi.revenue.dto.RevenueNationalSummary national(RevenueAccessService.Access permitted) {
+        var now = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
+        // This aggregate-only path is an explicit PRD exception to row-level scope.
+        var scope = new RevenueAccessService.Access(permitted.user(), true, false, false, false);
+        var total = new Totals();
+        var grouped = new HashMap<String, Totals>();
+        for (var row : revenue.annualRecognitions(scope, now.getYear())) {
+            total.add(row);
+            var code = row.provinceId() == null ? null : adcodes.province(row.provinceName());
+            if (code != null) grouped.computeIfAbsent(code, ignored -> new Totals()).add(row);
+        }
+        var rows = adcodes.mainlandProvinces().entrySet().stream().map(entry -> {
+            var values = grouped.getOrDefault(entry.getValue(), new Totals());
+            return new Region(entry.getValue(), entry.getKey(), entry.getValue(), true, false,
+                    values.hasRevenue, values.months(now.getMonthValue()), values.total(), null);
+        }).sorted(Comparator.comparing((Region row) -> row.total().total()).reversed()
+                .thenComparing(Region::key)).toList();
+        return new com.pluto.ndi.revenue.dto.RevenueNationalSummary(now.getYear(), now.getMonthValue(),
+                (int) rows.stream().filter(Region::hasRevenue).count(), total.total(), total.months(now.getMonthValue()), rows);
+    }
+
+    @Transactional(readOnly = true)
     public RevenueAnnualOverview load(UUID actor) {
         var now = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
         var scope = access.action(actor, "cockpit.revenue:view");
@@ -86,7 +112,8 @@ public class RevenueAnnualOverviewService {
         int coverage = (int) rows.stream().filter(row -> row.geographic() && row.hasRevenue()).count();
         conflicts.sort(Comparator.comparing(Conflict::contract));
         return new RevenueAnnualOverview(now.getYear(), current, scope.national(), signed.scope().name(), coverage,
-                total.total(), total.months(current), rows, total.gewu(), List.copyOf(conflicts));
+                total.total(), total.months(current), rows, total.gewu(), List.copyOf(conflicts),
+                national(scope).nationalProvinces());
     }
 
     private static Bucket bucket(AnnualRecognition row) {

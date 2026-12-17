@@ -10,6 +10,7 @@ export function useLiveQuery<T>(
   const [data, setData] = useState<T | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [accessDenied, setAccessDenied] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const refreshRef = useRef<() => Promise<void>>(async () => {});
   const refresh = useCallback(() => refreshRef.current(), []);
@@ -18,6 +19,7 @@ export function useLiveQuery<T>(
     setData(null);
     setUpdatedAt(null);
     setError('');
+    setAccessDenied(false);
     if (!enabled) {
       setBusy(false);
       refreshRef.current = async () => {};
@@ -35,12 +37,14 @@ export function useLiveQuery<T>(
         const result = await load(controller.signal);
         if (!active) return;
         setData(result);
+        setAccessDenied(false);
         setError('');
         setUpdatedAt(new Date().toISOString());
       } catch (cause) {
         if (active) {
           // 旧值仅用于临时网络失败；权限失效时不能继续展示缓存的业务数据。
           if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
+            setAccessDenied(true);
             setData(null);
             setUpdatedAt(null);
           }
@@ -68,5 +72,5 @@ export function useLiveQuery<T>(
     };
   }, [load, failureMessage, enabled]);
 
-  return { data, busy, error, updatedAt, refresh };
+  return { data, busy, error, accessDenied, updatedAt, refresh };
 }

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { projectsApi } from '../projects/api';
-import { mapShapes } from '../workbench/mapGeometry';
+import { chinaMapBoundaries, NON_INTERACTIVE_ADCODES } from '../workbench/mapGeometry';
 import {
   amountDescription,
   formatMoney,
@@ -23,6 +23,8 @@ const coastLabels: Record<string, [number, number]> = {
   '110000': [23, -12],
   '120000': [29, 7],
   '310000': [30, 10],
+  '810000': [26, 11],
+  '820000': [-18, 16],
 };
 
 type MapProvince = Pick<OverviewProvince, 'adcode' | 'name' | 'total'>;
@@ -42,18 +44,22 @@ export function CockpitMap({
   palette?: typeof bands;
   mapAmountDivisor?: number;
 }) {
-  const [shapes, setShapes] = useState<ReturnType<typeof mapShapes>>([]);
+  const [boundaries, setBoundaries] = useState<ReturnType<typeof chinaMapBoundaries>>({
+    main: [],
+    islands: [],
+  });
+  const shapes = boundaries.main;
   const [boundary, setBoundary] = useState<'loading' | 'ready' | 'error'>('loading');
   const [active, setActive] = useState<MapProvince | null>(null);
   useEffect(() => {
     let current = true;
     projectsApi
       .mapBoundary('100000')
-      .then(async (blob) => mapShapes(JSON.parse(await blob.text()), true))
+      .then(async (blob) => chinaMapBoundaries(JSON.parse(await blob.text())))
       .then((result) => {
         if (!current) return;
-        setShapes(result);
-        setBoundary(result.length ? 'ready' : 'error');
+        setBoundaries(result);
+        setBoundary(result.main.length ? 'ready' : 'error');
       })
       .catch(() => {
         if (current) setBoundary('error');
@@ -81,25 +87,30 @@ export function CockpitMap({
             aria-label={mapLabel ?? (nationwide ? '全国' : '可见范围') + '省分排产计收地图'}
           >
             {shapes.map((shape) => {
-              const row = byCode.get(shape.adcode);
+              const isStatic = NON_INTERACTIVE_ADCODES.has(shape.adcode);
+              const row = isStatic ? undefined : byCode.get(shape.adcode);
               const amount = Number(row?.total.recognized ?? 0) / mapAmountDivisor;
               const accessible = row ? row.name + ' · ' + describe(row) : shape.name;
               return (
                 <path
                   key={shape.adcode}
                   d={shape.path}
-                  aria-label={accessible}
-                  tabIndex={row ? 0 : undefined}
+                  className={isStatic ? 'sc-map-static' : undefined}
+                  aria-label={isStatic ? undefined : accessible}
+                  aria-hidden={isStatic ? true : undefined}
+                  tabIndex={!isStatic && row ? 0 : undefined}
                   fill={
-                    row || nationwide
-                      ? displayedBands.find((band) => amount < band.below)?.color
-                      : '#e5ebf4'
+                    isStatic
+                      ? '#e5ebf4'
+                      : row || nationwide
+                        ? displayedBands.find((band) => amount < band.below)?.color
+                        : '#e5ebf4'
                   }
                   fillRule="evenodd"
-                  onPointerEnter={() => setActive(row ?? null)}
-                  onPointerLeave={() => setActive(null)}
-                  onFocus={() => setActive(row ?? null)}
-                  onBlur={() => setActive(null)}
+                  onPointerEnter={isStatic ? undefined : () => setActive(row ?? null)}
+                  onPointerLeave={isStatic ? undefined : () => setActive(null)}
+                  onFocus={isStatic ? undefined : () => setActive(row ?? null)}
+                  onBlur={isStatic ? undefined : () => setActive(null)}
                 />
               );
             })}
@@ -115,13 +126,13 @@ export function CockpitMap({
                       <line
                         x1={shape.labelX}
                         y1={shape.labelY}
-                        x2={x - 10}
+                        x2={x - (shift[0] >= 0 ? 10 : -10)}
                         y2={y - 3}
                         className="sc-map-label-line"
                       />
                     )}
                     <text x={x} y={y}>
-                      {shape.name.replace(/(?:维吾尔|壮族|回族)?自治区$|[省市]$/g, '')}
+                      {shape.name.replace(/(?:维吾尔|壮族|回族)?自治区$|特别行政区$|[省市]$/g, '')}
                     </text>
                   </g>
                 );
@@ -131,6 +142,16 @@ export function CockpitMap({
           <p>
             {boundary === 'loading' ? '正在加载省界' : '省界暂不可用，统计数据可在下方表格查看。'}
           </p>
+        )}
+        {boundary === 'ready' && boundaries.islands.length > 0 && (
+          <div className="sc-map-islands" aria-hidden="true">
+            <svg viewBox="0 0 680 440">
+              {boundaries.islands.map((shape) => (
+                <path key={shape.adcode} d={shape.path} fillRule="evenodd" />
+              ))}
+            </svg>
+            <span>南海诸岛</span>
+          </div>
         )}
         {active && (
           <div className="sc-chart-tooltip" role="tooltip">

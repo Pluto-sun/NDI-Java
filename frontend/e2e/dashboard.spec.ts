@@ -31,6 +31,7 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
   });
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
+  await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
   const tabs = page.getByRole('group', { name: '项目阶段快捷筛选', exact: true });
   await expect(tabs.getByRole('button')).toHaveCount(5);
   const heading = page.getByRole('heading', { name: '项目管理驾驶舱', exact: true });
@@ -69,7 +70,7 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
     ...(testInfo.project.name === 'desktop'
       ? [
           { width: 1366, height: 900 },
-          { width: 1024, height: 900 },
+          { width: 1280, height: 900 },
         ]
       : []),
   ]) {
@@ -112,8 +113,15 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
   await lineToggle.click();
   const rank = page.getByRole('region', { name: '省分分布', exact: true });
   await rank.getByRole('button').first().click();
-  await expect(page.getByRole('heading', { name: '地市分布', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '返回全国', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '地市分布', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '返回全国', exact: true })).toHaveCount(0);
+  // The local demo province has no geographic boundary. Exercise readout on a real shape.
+  const map = page.getByRole('group', { name: '省分项目分布地图', exact: true });
+  await map.locator('.dashboard-map-province').filter({ hasText: '北京市' }).hover();
+  await expect(page.locator('.dashboard-map-readout strong')).toHaveText('北京市');
+  await expect(page.locator('.dashboard-map-readout span')).toContainText(
+    /万元|无数据或不在授权范围/,
+  );
   await expect(rank).toBeVisible();
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -171,7 +179,7 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
     window.scrollTo(0, 0);
   });
   await page.screenshot({ path: testInfo.outputPath('dashboard-solution.png'), fullPage: true });
-  await page.getByRole('link', { name: '查看项目清单', exact: true }).click();
+  await page.goto('/projects?stage=SOLUTION_EXCHANGE');
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
   const stages = page.getByRole('button', { name: '当前阶段', exact: true });
   await expect(stages).toHaveText('方案交流');

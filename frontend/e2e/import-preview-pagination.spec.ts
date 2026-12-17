@@ -6,7 +6,7 @@ import type { ReferenceData } from '../src/features/projects/types';
 import { importWorkbook } from './support/importWorkbook';
 
 for (const module of [
-  { title: '项目', path: '/projects/new', root: '/api/v1/projects', actor: ids.reporter },
+  { title: '项目', path: '/projects', root: '/api/v1/projects', actor: ids.reporter },
   { title: '排产', path: '/scheduling', root: '/api/v1/production/plans', actor: ids.reporter },
   { title: '计收', path: '/revenue/new', root: '/api/v1/revenue/entries', actor: ids.admin },
 ])
@@ -23,7 +23,7 @@ for (const module of [
           省分: ref.provinces.find((p) => p.id === ids.province)!.name,
           地市: ref.cities.find((c) => c.id === ids.city)!.name,
           客户名称: '分页客户',
-          客户所属行业: ref.industries.find((i) => i.code === 'C25')!.label,
+          客户所属行业: ref.industries.find((i) => i.code === 'P07')!.label,
           项目名称: invalid ? '' : name,
           客户需求: '筛选验证',
           项目负责人: '负责人',

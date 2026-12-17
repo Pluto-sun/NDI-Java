@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { requestAt, jsonBody } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
+import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
@@ -465,14 +466,7 @@ function ReviewDetail({ reference }: { reference: Reference }) {
   const back = new URLSearchParams(location.search).get('from') ?? location.state?.listSearch ?? '';
   return (
     <section className="ledger-detail-page agent-review-detail">
-      <div className="page-heading ledger-detail-actions">
-        <Link className="secondary-button" to={{ pathname: base, search: back }}>
-          返回列表
-        </Link>
-        <strong className="review-detail-title" title={e?.fields['智能体应用项目名称']}>
-          {e?.fields['智能体应用项目名称'] || '评审申请'}
-        </strong>
-        {e && <span className="status-tag">{states[e.status]}</span>}
+      <LedgerDetailActions>
         {canEdit && v?.canEdit && !editing && (
           <button className="secondary-button" onClick={() => setEditing(true)}>
             编辑申请
@@ -502,8 +496,14 @@ function ReviewDetail({ reference }: { reference: Reference }) {
             </button>
           </>
         )}
-      </div>
+      </LedgerDetailActions>
       <div className="ledger-detail-body">
+        <div className="page-heading">
+          <strong className="review-detail-title" title={e?.fields['智能体应用项目名称']}>
+            {e?.fields['智能体应用项目名称'] || '评审申请'}
+          </strong>
+          {e && <span className="status-tag">{states[e.status]}</span>}
+        </div>
         {(result.error || error) && <Feedback tone="error">{result.error || error}</Feedback>}
         {notice && <Feedback tone="success">{notice}</Feedback>}
         {!v && <Loading />}
@@ -763,13 +763,13 @@ function DecisionForm({
             onChange={(e) => setExplanation(e.target.value)}
           />
         </label>
-        {action === 'review' && passed && (
+        {action === 'review' && passed === '是' && (
           <label>
             认定金额（万元）
             <input
               autoComplete="off"
-              required={passed === '是'}
-              placeholder={passed === '否' ? '未通过时留空或填0' : '最多6位小数，超出自动截断'}
+              required
+              placeholder="最多6位小数，超出自动截断"
               inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}

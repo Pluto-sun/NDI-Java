@@ -37,6 +37,7 @@ public final class ProjectCsvWriter {
             case PROJECT_NAME -> project.projectName();
             case CUSTOMER_NAME -> project.customerName();
             case INDUSTRY_CODE -> project.industryCode();
+            case CO_CREATION_BENCHMARK -> project.coCreationBenchmark() ? "是" : "否";
             case TOTAL_AMOUNT -> project.totalAmount().toPlainString();
             case CURRENT_STAGE_CODE -> project.currentStageCode();
             case CURRENT_STAGE_NAME -> ProjectStage.valueOf(project.currentStageCode()).label();

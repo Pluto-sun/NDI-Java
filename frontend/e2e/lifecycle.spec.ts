@@ -1,3 +1,4 @@
+import { closeOpenDialogs } from './support/modals';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { ids, get, chooseActor } from './support/projects';
@@ -7,8 +8,12 @@ const submittedLink = (page: Page) =>
   page.getByRole('status').getByRole('link', { name: '查看申请', exact: true });
 
 async function switchActor(page: Page, actor: string) {
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  const destination = page.url();
+  await closeOpenDialogs(page);
+  const button = page.getByRole('button', { name: '切换测试账号', exact: true });
+  if (await button.isVisible()) await button.click();
   await chooseActor(page, actor);
+  await page.goto(destination);
 }
 
 async function approve(page: Page, actor: string) {
@@ -30,7 +35,7 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
   await chooseActor(page, ids.reporter);
   await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(name);
   await page.getByRole('textbox', { name: '客户名称', exact: true }).fill(name);
-  await page.getByRole('combobox', { name: '客户所属行业', exact: true }).selectOption('C25');
+  await page.getByRole('combobox', { name: '所属行业', exact: true }).selectOption('P07');
   await page.getByRole('spinbutton', { name: '项目总金额（万元）', exact: true }).fill('100');
   await page.getByRole('textbox', { name: '客户需求', exact: true }).fill('验证完整项目生命周期');
   await page
@@ -142,4 +147,24 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBeTruthy();
   await page.screenshot({ path: testInfo.outputPath('lifecycle-terminated.png'), fullPage: true });
+});
+
+test('五类导入深链接只有一个浮窗且关闭回对应列表', async ({ page }) => {
+  await page.goto('/projects');
+  await chooseActor(page, ids.admin);
+  for (const list of [
+    '/projects',
+    '/revenue',
+    '/scheduling',
+    '/capability/gewu',
+    '/capability/gewu-devices',
+  ]) {
+    await page.goto(list + '/import');
+    const modal = page.getByRole('dialog');
+    await expect(modal).toHaveCount(1);
+    await expect(modal.locator('[aria-busy="true"]')).toHaveCount(0);
+    await modal.locator('.modal-close-button').click();
+    await expect(page).toHaveURL(new RegExp(list + '$'));
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
 });

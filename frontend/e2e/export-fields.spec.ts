@@ -13,7 +13,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
     cityId: ids.city,
     projectName: name,
     customerName: '字段验收客户',
-    industryCode: 'C25',
+    industryCode: 'P07',
     customerNeed: '验证导出字段选择',
     totalAmount: '100',
     provinceLeaderUserId: ids.leader,
@@ -34,7 +34,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
   await expect(page.locator('.export-field-picker')).toHaveCount(0);
   await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
   const group = page.getByRole('group', { name: '导出字段选择', exact: true });
-  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(11);
+  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(12);
   await page.getByRole('button', { name: '清空导出字段', exact: true }).click();
   await expect(page.getByText('请至少选择一个导出字段。', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '生成导出文件', exact: true })).toBeDisabled();
@@ -94,7 +94,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
   await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
   await expect(group.getByRole('checkbox', { name: '地市客户经理', exact: true })).toBeChecked();
   await page.getByRole('button', { name: '恢复默认导出字段', exact: true }).click();
-  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(11);
+  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(12);
   await expect(page.getByRole('button', { name: '下载 CSV', exact: true })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(

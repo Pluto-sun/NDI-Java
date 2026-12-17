@@ -93,9 +93,6 @@ export function ProjectPeoplePanel({
           </button>
         )}
       </div>
-      <p className="subtle">
-        至少一位负责人；职责和账号关联均可不配置，不授予查看、编辑或审批权限。
-      </p>
       <ul className="project-person-list">
         {project.responsiblePersons.map((person) => (
           <li key={person.id}>

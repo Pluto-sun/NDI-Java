@@ -25,7 +25,7 @@ test('计收和排产使用各自具名标签页，刷新主页面后仍复用',
   await entry.click({ clickCount: 2 });
   expect(context.pages()).toHaveLength(2);
   const openingScheduling = context.waitForEvent('page');
-  await page.getByRole('link', { name: '排产驾驶舱', exact: true }).click();
+  await page.getByRole('link', { name: '工业三化排产驾驶舱', exact: true }).click();
   const scheduling = await openingScheduling;
   await expect(scheduling.getByTestId('scheduling-board')).toBeVisible();
   expect(context.pages()).toHaveLength(3);
@@ -175,7 +175,7 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
     await page.setViewportSize({ width, height });
     await expect
       .poll(async () => Math.round((await board.boundingBox())!.width))
-      .toBe(Math.round(Math.min(width, (height * 1680) / 944)));
+      .toBe(await page.locator('.sc-viewport').evaluate((element) => element.clientWidth));
     expect(
       await page.evaluate(() => [
         document.documentElement.scrollWidth,
@@ -192,6 +192,10 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
         ),
       ).toBe(true);
     }
+    await page.locator('.sc-viewport').evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect(details).toBeInViewport();
     await page.screenshot({ path: info.outputPath(`revenue-${width}x${height}.png`) });
   }
   await expect(details.getByRole('button', { name: '下一页' })).toHaveCount(0);

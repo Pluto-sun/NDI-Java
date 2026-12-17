@@ -3,7 +3,6 @@ import { revenueAmount, revenueCardAmount } from './format';
 import { CockpitBoard, Panel } from '../../shared/ui/CockpitBoard';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { CockpitMap } from '../scheduling-cockpit/CockpitRegions';
-import { formatRate } from '../scheduling-cockpit/overview';
 import monitor from '../scheduling-cockpit/assets/monitor.svg';
 import database from '../scheduling-cockpit/assets/database.svg';
 import calendar from './assets/calendar-days.svg';
@@ -13,7 +12,8 @@ import intelligent from '../scheduling-cockpit/assets/brain-circuit.svg';
 import provinces from './assets/map-pin.svg';
 import { RevenueTrend } from './RevenueTrend';
 import { RevenueDetails, RevenueRanking } from './RevenueTables';
-import { loadAnnualOverview, type AnnualOverview, type Gewu } from './annualOverview';
+import { NationalRevenueBarChart } from './NationalRevenueBarChart';
+import { loadAnnualOverview, type AnnualOverview } from './annualOverview';
 import './revenue-cockpit.css';
 
 const mapPalette = [
@@ -75,72 +75,6 @@ function Metrics({ data }: { data: AnnualOverview }) {
   );
 }
 
-function GewuComparisons({ value }: { value: Gewu }) {
-  const metrics = [
-    {
-      label: '项目数量差距',
-      signed: value.signedCount,
-      recognized: value.recognizedCount,
-      gap: count(value.countGap),
-      count: true,
-      rate: value.countGapRate,
-    },
-    {
-      label: '项目金额差距',
-      signed: value.signedAmount,
-      recognized: value.recognizedAmount,
-      gap: revenueAmount(value.amountGap),
-      count: false,
-      rate: value.amountGapRate,
-    },
-  ];
-  return (
-    <div className="rc-gewu">
-      {metrics.map((metric) => {
-        const maximum = Math.max(
-          1,
-          Math.abs(Number(metric.signed)),
-          Math.abs(Number(metric.recognized)),
-        );
-        const unit = metric.count ? '个' : '万元';
-        return (
-          <article key={metric.label}>
-            <div className="rc-gewu-series">
-              <h3>{metric.label}</h3>
-              <dl>
-                {[metric.signed, metric.recognized].map((amount, index) => (
-                  <div key={index}>
-                    <dt>{index === 0 ? '格物签约' : '格物计收'}</dt>
-                    <dd>
-                      <span className="rc-gewu-track" aria-hidden="true">
-                        <i
-                          className={Number(amount) < 0 ? 'rc-offset-bar' : undefined}
-                          style={{ width: (Math.abs(Number(amount)) / maximum) * 100 + '%' }}
-                        />
-                      </span>
-                      <strong>
-                        {typeof amount === 'number' ? count(amount) : revenueAmount(amount)}{' '}
-                        <small>{unit}</small>
-                      </strong>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-            <div className="rc-gap">
-              <span>差距</span>
-              <strong>
-                {metric.gap} <small>{unit}</small>
-              </strong>
-              <span>{formatRate(metric.rate)}</span>
-            </div>
-          </article>
-        );
-      })}
-    </div>
-  );
-}
-
 export default function RevenueCockpit() {
   useEffect(() => {
     const previous = document.title;
@@ -195,11 +129,11 @@ export default function RevenueCockpit() {
               />
             </Panel>
             <div className="rc-analysis">
-              <Panel title="1–12 月三化计收趋势" note="万元">
+              <Panel title="1–12 月三化计收趋势" note="万元" className="rc-trend-panel">
                 <RevenueTrend months={data.months} />
               </Panel>
-              <Panel title="格物签约与计收差距分析">
-                <GewuComparisons value={data.gewu} />
+              <Panel title="全国各省计收金额" note="单位：万元">
+                <NationalRevenueBarChart regions={data.nationalProvinces} />
               </Panel>
             </div>
           </div>

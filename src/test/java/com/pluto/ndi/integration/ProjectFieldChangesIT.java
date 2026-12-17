@@ -255,7 +255,7 @@ class ProjectFieldChangesIT {
     }
     private MajorChangeItem item(ProjectChangeField code, String value) { return new MajorChangeItem(code, value); }
     private UUID create(String name) {
-        return projects.createProject(reporter, new CreateProjectCommand(province, city, name, "客户", "C25", "客户需求",
+        return projects.createProject(reporter, new CreateProjectCommand(province, city, name, "客户", "P01", "客户需求",
                 new BigDecimal("100.00"), leader, "经理",
                 List.of(new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))),
                 "已开始交流", "继续跟进", null, true, "独立组合变更测试项目")).id();

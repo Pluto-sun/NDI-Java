@@ -502,7 +502,7 @@ class ProjectImportIT {
         try (var book = new XSSFWorkbook(new java.io.ByteArrayInputStream(imports.template(fixture.actor())));
                 var output = new ByteArrayOutputStream()) {
             var sheet = book.getSheet("导入数据");
-            assertThat(sheet.getDataValidations()).hasSize(6);
+            assertThat(sheet.getDataValidations()).hasSize(7);
             int industryColumn = java.util.stream.StreamSupport.stream(sheet.getRow(0).spliterator(), false)
                     .filter(cell -> cell.getStringCellValue().equals("客户所属行业"))
                     .findFirst().orElseThrow().getColumnIndex();
@@ -523,7 +523,7 @@ class ProjectImportIT {
             var values = Map.ofEntries(
                     Map.entry("省分", province), Map.entry("地市", city),
                     Map.entry("客户名称", "下拉模板验收客户"),
-                    Map.entry("客户所属行业", "计算机、通信和其他电子设备制造业"),
+                    Map.entry("客户所属行业", "电子"),
                     Map.entry("项目名称", fixture.name()), Map.entry("项目负责人", "外部负责人"),
                     Map.entry("客户需求", "下拉模板建设需求"), Map.entry("项目阶段", "方案交流"),
                     Map.entry("项目总金额（万）", "0"), Map.entry(com.pluto.ndi.projects.util.ProjectImportAmounts.HEADERS.get("NETWORK"), "0"),
@@ -1039,7 +1039,7 @@ VALUES (UUID_TO_BIN(?),?,?,UUID_TO_BIN(?),?,true)
                                         "广东省",
                                         "广州市",
                                         "某客户",
-                                        "计算机、通信和其他电子设备制造业",
+                                        "电子",
                                         rowIndex == 3 ? "缺金额项目" : "首条项目",
                                         "省分负责人",
                                         "张经理",

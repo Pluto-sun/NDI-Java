@@ -150,6 +150,23 @@ class ProjectServiceTest {
         org.mockito.Mockito.verify(projectRepository, org.mockito.Mockito.never()).saveAndFlush(any());
     }
 
+    @Test
+    void createsBenchmarkAndDefaultsMissingIndustryToOther() {
+        when(industryReferenceRepository.existsByIndustryCodeAndEnabledTrue("P09")).thenReturn(true);
+        var base = commandWithAttributes(null, null);
+        var command = new CreateProjectCommand(base.provinceId(), base.cityId(), base.projectName(),
+                base.customerName(), null, base.customerNeed(), base.totalAmount(),
+                base.provinceLeaderUserId(), base.cityAccountManagerName(), base.categoryAmounts(),
+                base.initialProgress(), base.nextAction(), base.draftId(), base.confirmNew(),
+                base.duplicateReason(), base.signingSubjectCode(), base.productSupportExpertNames(),
+                base.plannedBidMonth(), base.applicationScenarioCodes(), base.narrative(),
+                base.importanceCode(), base.initialProgressOwnerName(), base.responsiblePersonNames(),
+                base.collaborationProvinceId(), true);
+        var result = service.createProject(actorId, command);
+        assertThat(result.industryCode()).isEqualTo("P09");
+        assertThat(result.coCreationBenchmark()).isTrue();
+    }
+
     private CreateProjectCommand commandWithAttributes(String importance, String owner) {
         var base = validCommand(new BigDecimal("100.00"), List.of(
                 new CreateProjectCommand.CategoryAmount("NETWORK", new BigDecimal("60.00"))));

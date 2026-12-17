@@ -6,6 +6,7 @@ import { requestAt, requestBlobAt, jsonBody } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
+import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
@@ -17,6 +18,7 @@ import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { DeviceEditor, DeviceFiles, deviceFields } from './GewuDeviceDetails';
+import { GewuArchiveUpload } from './GewuArchiveUpload';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 const root = '/api/v1/capability/gewu-devices';
 type Row = {
@@ -57,6 +59,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   const canExport = hasPermission('capability.gewu_devices:export');
   const canImport = hasPermission('capability.gewu_devices:import');
   const canDelete = hasPermission('capability.gewu_devices:delete');
+  const canEdit = hasPermission('capability.gewu_devices:edit');
   const [params, setParams] = useSearchParams(),
     query = params.toString(),
     draft = useLedgerFilterDraft(query);
@@ -102,6 +105,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
     <LedgerListPage>
       <div className="page-heading">
         <div className="inline-actions">
+          {canEdit && <GewuArchiveUpload key={accountId} />}
           {canExport && <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />}
           {canImport && (
             <Link className="primary-button" to="/capability/gewu-devices/import">
@@ -243,8 +247,7 @@ export function GewuDeviceDetailPage() {
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('capability.gewu_devices:edit');
   const canDelete = hasPermission('capability.gewu_devices:delete');
-  const { id } = useParams(),
-    [params] = useSearchParams();
+  const { id } = useParams();
   const load = useCallback(
     (signal: AbortSignal) =>
       Promise.all([
@@ -270,16 +273,9 @@ export function GewuDeviceDetailPage() {
     undefined,
     true,
   );
-  const returnValue = params.get('fromList') || '/capability/gewu-devices';
-  const back = returnValue.startsWith('/capability/gewu-devices?')
-    ? returnValue
-    : '/capability/gewu-devices';
   return (
     <section className="ledger-detail-page">
-      <div className="page-heading ledger-detail-actions">
-        <Link className="secondary-button" to={back}>
-          返回明细列表
-        </Link>
+      <LedgerDetailActions>
         {canDelete && result.data?.[0].canDelete && item && (
           <button className="secondary-button danger" onClick={() => deletion.deleteOne(item)}>
             删除明细
@@ -290,7 +286,7 @@ export function GewuDeviceDetailPage() {
             编辑明细
           </button>
         )}
-      </div>
+      </LedgerDetailActions>
       {deletion.toolbar}
       <div className="ledger-detail-body">
         {result.error && <Feedback tone="error">{result.error}</Feedback>}

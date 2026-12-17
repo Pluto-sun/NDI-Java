@@ -701,7 +701,8 @@ public class ProjectImportService {
                 actor, location.get().provinceId(), location.get().cityId())) {
             errors.add("无此省市项目导入权限");
         }
-        var industry = industries.findByIndustryNameAndEnabledTrue(row.get("客户所属行业"));
+        if (!java.util.Set.of("", "是", "否").contains(row.get("是否共创标杆"))) errors.add("是否共创标杆须填写是或否");
+        var industry = industries.findByIndustryNameAndEnabledTrue(row.get("客户所属行业").isBlank() ? "其他" : row.get("客户所属行业"));
         if (!row.get("客户所属行业").isBlank() && industry.isEmpty()) errors.add("行业名称未匹配有效代码");
         UUID collaborationProvinceId = null;
         String collaborationName = row.get("协作省份");
@@ -799,7 +800,7 @@ public class ProjectImportService {
                 location.get().cityId(),
                 row.get("项目名称"),
                 row.get("客户名称"),
-                industry.map(item -> item.industryCode()).orElse(null),
+                industry.map(item -> item.industryCode()).orElse("P09"),
                 row.get("客户需求"),
                 total,
                 null,
@@ -817,7 +818,7 @@ public class ProjectImportService {
                 signedAmount,
                 importAttributes,
                 responsibleNames,
-                null, collaborationProvinceId);
+                null, collaborationProvinceId, "是".equals(row.get("是否共创标杆")));
     }
 
     private void required(ProjectExcelReader.ExcelRow row, List<String> errors, String... headers) {

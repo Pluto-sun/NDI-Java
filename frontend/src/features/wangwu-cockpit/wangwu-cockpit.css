@@ -368,8 +368,11 @@
 .ww-ranking ol {
   list-style: none;
   margin: 8px 0 0;
-  padding: 0;
+  padding: 0 10px 0 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #2f7fa3 rgba(8, 32, 57, 0.45);
+  scrollbar-gutter: stable;
 }
 .ww-ranking li {
   display: grid;
@@ -417,7 +420,33 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-color: #397c9b #0a233a;
+  padding-right: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #2f7fa3 rgba(8, 32, 57, 0.45);
+  scrollbar-gutter: stable;
+}
+.ww-token-scroll::-webkit-scrollbar,
+.ww-ranking ol::-webkit-scrollbar,
+.ww-region-data > div::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.ww-token-scroll::-webkit-scrollbar-track,
+.ww-ranking ol::-webkit-scrollbar-track,
+.ww-region-data > div::-webkit-scrollbar-track {
+  background: rgba(8, 32, 57, 0.45);
+  border-radius: 3px;
+}
+.ww-token-scroll::-webkit-scrollbar-thumb,
+.ww-ranking ol::-webkit-scrollbar-thumb,
+.ww-region-data > div::-webkit-scrollbar-thumb {
+  background: #2f7fa3;
+  border-radius: 3px;
+}
+.ww-token-scroll::-webkit-scrollbar-thumb:hover,
+.ww-ranking ol::-webkit-scrollbar-thumb:hover,
+.ww-region-data > div::-webkit-scrollbar-thumb:hover {
+  background: #49daef;
 }
 .ww-tokens table {
   width: 100%;

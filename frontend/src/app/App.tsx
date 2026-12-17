@@ -37,6 +37,7 @@ import { schedulingCockpitPath, revenueCockpitPath, wangwuCockpitPath } from './
 import { pageTitle } from './pageTitle';
 import { ProjectStageTabs } from '../shared/ui/ProjectStageTabs';
 import { Modal } from '../shared/ui/Modal';
+import { LedgerRouteModal } from '../shared/ui/LedgerRouteModal';
 import {
   home,
   rememberLogout,
@@ -399,12 +400,47 @@ export function App() {
     location.pathname === '/projects/new' && !canCreate && canImport
       ? '项目创建'
       : pageTitle(location.pathname);
-  const projectDetailRoute =
-    /^\/projects\/[^/]+$/.test(location.pathname) &&
-    !['/projects/new', '/projects/import'].includes(location.pathname);
   const revenueListRoute = location.pathname === '/revenue' || location.pathname === '/revenue/';
   const hasStages = location.pathname === '/workbench';
   const stage = new URLSearchParams(location.search).get('stage') ?? '';
+  const fullWidthRoute =
+    location.pathname.startsWith('/projects') ||
+    location.pathname.startsWith('/revenue') ||
+    location.pathname.startsWith('/scheduling') ||
+    location.pathname.startsWith('/capability') ||
+    location.pathname.startsWith('/approvals') ||
+    location.pathname.startsWith('/notifications');
+  const adminWorkspaceRoute = [
+    '/admin/list-columns',
+    '/admin/accounts',
+    '/admin/permissions',
+    '/admin/reviewer-provinces',
+    '/revenue/organizations',
+    '/admin/reminder-recipients',
+  ].includes(location.pathname);
+
+  const revenueListBg = can('revenue:view') ? (
+    <RevenueListPage accountId={me.id} admin={can('revenue:delete')} />
+  ) : null;
+  const productionListBg = can('production:view') ? (
+    <ProductionListPage accountId={me.id} admin={can('production:delete')} />
+  ) : null;
+  const projectsListBg = can('projects:view') ? (
+    <ProjectsPage reference={reference} userId={me.id} admin={can('projects:delete')} />
+  ) : null;
+  const gewuListBg = can('capability.gewu:view') ? (
+    <GewuDeploymentsPage accountId={me.id} admin={can('capability.gewu:delete')} />
+  ) : null;
+  const gewuDevicesListBg = can('capability.gewu_devices:view') ? (
+    <GewuDevicesPage accountId={me.id} />
+  ) : null;
+  const agentReviewsListBg = can('capability.agent_reviews:view') ? (
+    <AgentReviewPages mode="list" accountId={me.id} />
+  ) : null;
+  const approvalsListBg = can('approvals:view') ? (
+    <ApprovalsPage reviewAccess={can('capability.agent_reviews:view')} reference={reference} />
+  ) : null;
+
   return (
     <PermissionProvider permissions={effectivePermissions} isAdmin={isAdmin}>
       <div className="app-shell">
@@ -421,22 +457,11 @@ export function App() {
           />
         </aside>
         <div className="main-shell">
-          <header
-            className={
-              projectDetailRoute
-                ? 'topbar project-detail-topbar'
-                : revenueListRoute
-                  ? 'topbar revenue-list-topbar'
-                  : 'topbar'
-            }
-          >
+          <header className={revenueListRoute ? 'topbar revenue-list-topbar' : 'topbar'}>
             <div className="topbar-main">
               <div className="topbar-breadcrumb">
                 <span className="topbar-title">工业三化运营管理平台</span>
-                {projectDetailRoute && (
-                  <div id="project-detail-title" className="project-detail-title" />
-                )}
-                {title && !projectDetailRoute && (
+                {title && (
                   <>
                     <span aria-hidden="true">/</span>
                     <h1>{title}</h1>
@@ -505,16 +530,11 @@ export function App() {
           )}
           <main
             className={
-              [
-                '/admin/list-columns',
-                '/admin/accounts',
-                '/admin/permissions',
-                '/admin/reviewer-provinces',
-                '/revenue/organizations',
-                '/admin/reminder-recipients',
-              ].includes(location.pathname)
+              adminWorkspaceRoute
                 ? 'content admin-workspace'
-                : 'content'
+                : fullWidthRoute
+                  ? 'content full-width-workspace'
+                  : 'content'
             }
             id="main-content"
           >
@@ -664,7 +684,13 @@ export function App() {
                   path="/revenue/new"
                   element={
                     can('revenue:create') ? (
-                      <NewRevenuePage />
+                      <LedgerRouteModal
+                        title="新增计收"
+                        fallbackPath="/revenue"
+                        background={revenueListBg}
+                      >
+                        <NewRevenuePage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -674,7 +700,14 @@ export function App() {
                   path="/revenue/import"
                   element={
                     can('revenue:import') ? (
-                      <ImportRevenuePage />
+                      <LedgerRouteModal
+                        contentOwnsModal
+                        title="计收导入"
+                        fallbackPath="/revenue"
+                        background={revenueListBg}
+                      >
+                        <ImportRevenuePage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -684,7 +717,13 @@ export function App() {
                   path="/revenue/:id"
                   element={
                     can('revenue:view') ? (
-                      <RevenueDetailPage me={me} />
+                      <LedgerRouteModal
+                        title="计收详情"
+                        fallbackPath="/revenue"
+                        background={revenueListBg}
+                      >
+                        <RevenueDetailPage me={me} />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -704,7 +743,13 @@ export function App() {
                   path="/scheduling/new"
                   element={
                     can('production:create') ? (
-                      <NewProductionPage />
+                      <LedgerRouteModal
+                        title="新增排产"
+                        fallbackPath="/scheduling"
+                        background={productionListBg}
+                      >
+                        <NewProductionPage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -714,7 +759,14 @@ export function App() {
                   path="/scheduling/import"
                   element={
                     can('production:import') ? (
-                      <ImportProductionPage />
+                      <LedgerRouteModal
+                        contentOwnsModal
+                        title="排产导入"
+                        fallbackPath="/scheduling"
+                        background={productionListBg}
+                      >
+                        <ImportProductionPage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -724,7 +776,13 @@ export function App() {
                   path="/scheduling/:id"
                   element={
                     can('production:view') ? (
-                      <ProductionDetailPage />
+                      <LedgerRouteModal
+                        title="排产详情"
+                        fallbackPath="/scheduling"
+                        background={productionListBg}
+                      >
+                        <ProductionDetailPage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -743,10 +801,20 @@ export function App() {
                           ? 'capability.agent_reviews:import'
                           : 'capability.agent_reviews:view',
                       ) ? (
-                        <AgentReviewPages
-                          mode={mode as 'list' | 'import' | 'detail'}
-                          accountId={me.id}
-                        />
+                        mode === 'list' ? (
+                          <AgentReviewPages mode="list" accountId={me.id} />
+                        ) : (
+                          <LedgerRouteModal
+                            title={mode === 'import' ? '评审结果导入' : '智能体评审详情'}
+                            fallbackPath="/capability/agent-reviews"
+                            background={agentReviewsListBg}
+                          >
+                            <AgentReviewPages
+                              mode={mode as 'import' | 'detail'}
+                              accountId={me.id}
+                            />
+                          </LedgerRouteModal>
+                        )
                       ) : (
                         <Navigate to={fallbackRoute} replace />
                       )
@@ -791,7 +859,14 @@ export function App() {
                   path="/capability/gewu-devices/import"
                   element={
                     can('capability.gewu_devices:import') ? (
-                      <ImportGewuDevicesPage />
+                      <LedgerRouteModal
+                        contentOwnsModal
+                        title="设备明细导入"
+                        fallbackPath="/capability/gewu-devices"
+                        background={gewuDevicesListBg}
+                      >
+                        <ImportGewuDevicesPage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -801,7 +876,13 @@ export function App() {
                   path="/capability/gewu-devices/:id"
                   element={
                     can('capability.gewu_devices:view') ? (
-                      <GewuDeviceDetailPage />
+                      <LedgerRouteModal
+                        title="设备明细详情"
+                        fallbackPath="/capability/gewu-devices"
+                        background={gewuDevicesListBg}
+                      >
+                        <GewuDeviceDetailPage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -811,7 +892,14 @@ export function App() {
                   path="/capability/gewu/import"
                   element={
                     can('capability.gewu:import') ? (
-                      <ImportGewuDeploymentsPage />
+                      <LedgerRouteModal
+                        contentOwnsModal
+                        title="格物部署导入"
+                        fallbackPath="/capability/gewu"
+                        background={gewuListBg}
+                      >
+                        <ImportGewuDeploymentsPage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -821,7 +909,13 @@ export function App() {
                   path="/capability/gewu/:id"
                   element={
                     can('capability.gewu:view') ? (
-                      <GewuDeploymentDetailPage />
+                      <LedgerRouteModal
+                        title="格物部署详情"
+                        fallbackPath="/capability/gewu"
+                        background={gewuListBg}
+                      >
+                        <GewuDeploymentDetailPage />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -835,6 +929,15 @@ export function App() {
                         : kind === 'agents-live'
                           ? 'capability.agents_live'
                           : 'capability.agents_development';
+                    const intelligenceBg = can(`${permPrefix}:view`) ? (
+                      <IntelligencePages
+                        key={kind + '-bg'}
+                        kind={kind}
+                        mode="list"
+                        accountId={me.id}
+                        admin={can(`${permPrefix}:delete`)}
+                      />
+                    ) : null;
                     return [
                       <Route
                         key={kind}
@@ -858,7 +961,13 @@ export function App() {
                         path={`/capability/${kind}/import`}
                         element={
                           can(`${permPrefix}:import`) ? (
-                            <IntelligencePages key={kind + '-import'} kind={kind} mode="import" />
+                            <LedgerRouteModal
+                              title={`${intelligenceTitles[kind]}导入`}
+                              fallbackPath={`/capability/${kind}`}
+                              background={intelligenceBg}
+                            >
+                              <IntelligencePages key={kind + '-import'} kind={kind} mode="import" />
+                            </LedgerRouteModal>
                           ) : (
                             <Navigate to={fallbackRoute} replace />
                           )
@@ -869,7 +978,13 @@ export function App() {
                         path={`/capability/${kind}/:id`}
                         element={
                           can(`${permPrefix}:view`) ? (
-                            <IntelligencePages key={kind + '-detail'} kind={kind} mode="detail" />
+                            <LedgerRouteModal
+                              title={`${intelligenceTitles[kind]}详情`}
+                              fallbackPath={`/capability/${kind}`}
+                              background={intelligenceBg}
+                            >
+                              <IntelligencePages key={kind + '-detail'} kind={kind} mode="detail" />
+                            </LedgerRouteModal>
                           ) : (
                             <Navigate to={fallbackRoute} replace />
                           )
@@ -896,23 +1011,23 @@ export function App() {
                   path="/projects/new"
                   element={
                     canCreate ? (
-                      <CreateProjectPage me={me} reference={reference} canImport={canImport} />
+                      <LedgerRouteModal
+                        title="新建项目"
+                        fallbackPath="/projects"
+                        background={projectsListBg}
+                      >
+                        <CreateProjectPage me={me} reference={reference} />
+                      </LedgerRouteModal>
                     ) : canImport ? (
-                      <section>
-                        <div className="page-heading">
-                          <div>
-                            <p>通过 Excel 批量导入项目。</p>
-                          </div>
-                          <div className="inline-actions">
-                            <Link className="primary-button" to="/projects/import">
-                              项目导入
-                            </Link>
-                            <Link className="secondary-button" to="/projects">
-                              返回项目列表
-                            </Link>
-                          </div>
-                        </div>
-                      </section>
+                      <LedgerRouteModal
+                        title="项目创建"
+                        fallbackPath="/projects"
+                        background={projectsListBg}
+                      >
+                        <section className="form-page project-create-page">
+                          <p className="subtle">请通过项目导入入口批量导入项目。</p>
+                        </section>
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -922,7 +1037,14 @@ export function App() {
                   path="/projects/import"
                   element={
                     canImport ? (
-                      <ImportProjectsPage reference={reference} />
+                      <LedgerRouteModal
+                        contentOwnsModal
+                        title="项目导入"
+                        fallbackPath="/projects"
+                        background={projectsListBg}
+                      >
+                        <ImportProjectsPage reference={reference} />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -932,7 +1054,16 @@ export function App() {
                   path="/projects/:id"
                   element={
                     can('projects:view') ? (
-                      <ProjectDetailPage reference={reference} me={me} />
+                      <LedgerRouteModal
+                        title="项目详情"
+                        fallbackPath="/projects"
+                        background={projectsListBg}
+                        renderHeading={() => (
+                          <div id="project-detail-title" className="project-detail-title" />
+                        )}
+                      >
+                        <ProjectDetailPage reference={reference} me={me} />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )
@@ -974,7 +1105,13 @@ export function App() {
                   path="/approvals/:id"
                   element={
                     can('approvals:view') ? (
-                      <ApprovalDetailPage me={me} reference={reference} />
+                      <LedgerRouteModal
+                        title="审批详情"
+                        fallbackPath="/approvals"
+                        background={approvalsListBg}
+                      >
+                        <ApprovalDetailPage me={me} reference={reference} />
+                      </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />
                     )

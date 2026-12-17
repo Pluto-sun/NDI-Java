@@ -6,7 +6,8 @@ import java.util.List;
 
 /** API 金额单位为万元。 */
 public record RevenueAnnualOverview(int year, int currentMonth, boolean nationalRevenue, String projectScope,
-        int coveredProvinces, Money total, List<Month> months, List<Region> regions, Gewu gewu, List<Conflict> conflicts) {
+        int coveredProvinces, Money total, List<Month> months, List<Region> regions, Gewu gewu, List<Conflict> conflicts,
+        List<Region> nationalProvinces) {
     public record Money(
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal network,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal digital,

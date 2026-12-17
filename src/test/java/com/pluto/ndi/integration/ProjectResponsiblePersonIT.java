@@ -107,7 +107,7 @@ class ProjectResponsiblePersonIT {
                         f.city(),
                         "人员项目" + UUID.randomUUID(),
                         "客户",
-                        "C25",
+                        "P01",
                         "需求",
                         BigDecimal.TEN,
                         null,
@@ -234,7 +234,7 @@ class ProjectResponsiblePersonIT {
                 f.reporter(),
                 created.id(),
                 new UpdateProjectProfileCommand(
-                        multiple.versionNo(), "客户新名", "C25", "新需求", null, null, null));
+                        multiple.versionNo(), "客户新名", "P01", "新需求", null, null, null));
         assertThat(projects.findDetail(f.reporter(), created.id()).responsiblePersons()).hasSize(2);
         jdbc.update(
                 "UPDATE project_project SET current_stage_code='TERMINATED' WHERE"

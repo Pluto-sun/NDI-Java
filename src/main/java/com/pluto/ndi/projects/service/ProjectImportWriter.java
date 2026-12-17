@@ -179,6 +179,7 @@ public class ProjectImportWriter {
                 throw new BusinessException(ProjectErrorCode.INVALID_COLLABORATION_PROVINCE);
             }
             project.initializeCollaborationProvince(collaboration);
+            project.updateBenchmark(candidate.coCreationBenchmark(), actorId, now);
             project.recordOpportunityDate(now);
             project.initializeImportAttributes(
                     candidate.importAttributes() == null

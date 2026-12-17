@@ -41,7 +41,8 @@ public record CreateProjectRequest(
         @com.fasterxml.jackson.annotation.JsonAlias("progressOwnerName")
         @Size(max = 100, message = "首条进展负责人不得超过100个字符") String initialProgressOwnerName,
         @Size(min=1,max=100) List<@NotBlank @Size(max=100) String> responsiblePersonNames,
-        UUID collaborationProvinceId
+        UUID collaborationProvinceId,
+        Boolean coCreationBenchmark
 ) {
 
     CreateProjectCommand toCommand() {
@@ -70,7 +71,7 @@ public record CreateProjectRequest(
                 new ProjectNarrative(constructionContentRaw, productPromotionContent, remark),
                 importanceCode,
                 initialProgressOwnerName,
-                responsiblePersonNames, collaborationProvinceId
+                responsiblePersonNames, collaborationProvinceId, Boolean.TRUE.equals(coCreationBenchmark)
         );
     }
 

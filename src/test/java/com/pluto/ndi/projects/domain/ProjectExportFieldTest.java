@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Test;
 import com.pluto.ndi.shared.web.BusinessException;
 
 class ProjectExportFieldTest {
-    @Test void defaultsRemainTheElevenSummaryColumns() {
-        assertThat(ProjectExportField.defaultCodes()).hasSize(11).startsWith("projectCode", "projectName")
+    @Test void defaultsIncludeBenchmarkAlongsideSummaryColumns() {
+        assertThat(ProjectExportField.defaultCodes()).hasSize(12).contains("coCreationBenchmark").startsWith("projectCode", "projectName")
                 .endsWith("createdAt");
         assertThat(ProjectExportField.values()).hasSize(ProjectExportField.MAX_FIELDS);
         assertThat(ProjectExportField.select(null)).extracting(ProjectExportField::code).containsExactlyElementsOf(ProjectExportField.defaultCodes());

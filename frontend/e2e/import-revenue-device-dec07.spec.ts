@@ -64,15 +64,16 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   await page.locator('.ledger-detail-body').evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-  await expect(page.getByRole('link', { name: '返回明细列表' })).toBeInViewport();
-  await expect(page.getByText('客户全称', { exact: true })).toBeVisible();
+  const detailDialog = page.getByRole('dialog', { name: '设备明细详情' });
+  await expect(detailDialog.locator('.modal-close-button')).toBeInViewport();
+  await expect(detailDialog.getByText('客户全称', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '编辑明细' }).click();
   const editor = page.getByRole('dialog', { name: '修改设备明细' });
   await editor.getByLabel('接入设备名称', { exact: false }).fill('已修改设备');
   await editor.getByRole('button', { name: '保存明细' }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '已修改设备' })).toBeVisible();
-  await page.getByRole('link', { name: '返回明细列表' }).click();
+  await page.getByRole('dialog').last().locator('.modal-close-button').click();
   await expect(page).toHaveURL(/from=2026-10/);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出 Excel' }).click();
@@ -163,7 +164,7 @@ test('月度 Token 新增同时补截图，零用量、查看下载和更新时�
   });
   expect((await updated.json()).data.updatedAt > agent.updatedAt).toBeTruthy();
   await table.getByRole('button', { name: '查看截图', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '月度截图', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   const download = page.waitForEvent('download');
   await table.getByRole('button', { name: '下载截图', exact: true }).click();

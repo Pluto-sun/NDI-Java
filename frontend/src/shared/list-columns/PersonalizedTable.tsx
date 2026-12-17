@@ -213,15 +213,33 @@ function ColumnTable<Row extends { id: string }>({
     },
   });
   const visible = table.getVisibleLeafColumns();
+  const baseTotal = visible.reduce((sum, column) => sum + column.getSize(), 0);
+  const targetTotal = Math.max(0, viewport - leftWidth - actionWidth);
+  const sizes = new Map<string, number>();
+  if (baseTotal > 0 && targetTotal > baseTotal) {
+    let remaining = targetTotal;
+    visible.forEach((column, index) => {
+      const base = column.getSize();
+      const width =
+        index === visible.length - 1
+          ? remaining
+          : Math.max(base, Math.floor((base / baseTotal) * targetTotal));
+      sizes.set(column.id, width);
+      remaining -= width;
+    });
+  } else {
+    for (const column of visible) sizes.set(column.id, column.getSize());
+  }
+  const sizeOf = (id: string) => sizes.get(id) ?? 0;
   let left = leftWidth;
   const offsets = new Map<string, number>();
   for (const column of visible) {
     if (!fixed.includes(column.id)) break;
     offsets.set(column.id, left);
-    left += column.getSize();
+    left += sizeOf(column.id);
   }
   const width =
-    leftWidth + visible.reduce((sum, column) => sum + column.getSize(), 0) + actionWidth;
+    leftWidth + visible.reduce((sum, column) => sum + sizeOf(column.id), 0) + actionWidth;
   const resizeInfo = table.getState().columnSizingInfo;
   const resizing = resizeInfo.isResizingColumn
     ? table.getColumn(resizeInfo.isResizingColumn)
@@ -293,7 +311,7 @@ function ColumnTable<Row extends { id: string }>({
           <colgroup>
             {selection && <col style={{ width: leftWidth }} />}
             {visible.map((column) => (
-              <col key={column.id} style={{ width: column.getSize() }} />
+              <col key={column.id} style={{ width: sizeOf(column.id) }} />
             ))}
             <col style={{ width: actionWidth }} />
           </colgroup>
@@ -306,7 +324,7 @@ function ColumnTable<Row extends { id: string }>({
                 .map((header) => {
                   const id = header.column.id;
                   const column = lookup.get(id)!;
-                  const size = header.column.getSize();
+                  const baseSize = header.column.getSize();
                   const low = header.column.columnDef.minSize!;
                   const high = header.column.columnDef.maxSize!;
                   return (
@@ -343,9 +361,9 @@ function ColumnTable<Row extends { id: string }>({
                           event.preventDefault();
                           const next = Math.max(
                             low,
-                            Math.min(high, size + (event.key === 'ArrowLeft' ? -10 : 10)),
+                            Math.min(high, baseSize + (event.key === 'ArrowLeft' ? -10 : 10)),
                           );
-                          if (size !== next)
+                          if (baseSize !== next)
                             save({ ...preferences, widths: { ...preferences.widths, [id]: next } });
                         }}
                       >

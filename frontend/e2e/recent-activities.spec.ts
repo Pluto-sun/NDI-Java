@@ -29,7 +29,7 @@ test('近期动态遵守地市和省分范围，待审驳回撤销不展示，�
     cityId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     projectName: `动态乙-${suffix}`,
     customerName: '动态范围客户',
-    industryCode: 'C25',
+    industryCode: 'P07',
     customerNeed: '核对动态权限',
     totalAmount: '100',
     provinceLeaderUserId: ids.leader,
@@ -72,30 +72,26 @@ test('近期动态遵守地市和省分范围，待审驳回撤销不展示，�
   const approved = await submit(approvedName);
   await page.goto('/workbench');
   await chooseActor(page, ids.reporter);
-  await page
-    .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })
-    .click();
-  const activities = page.getByRole('region', { name: '近期项目变动', exact: true });
+  await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
+  const activities = page.locator('.dashboard-activities');
   const ownRows = activities
     .getByRole('row')
     .filter({ has: page.locator(`a[href="/projects/${own.id}"]`) });
   await expect(activities.locator(`a[href="/projects/${own.id}"]`)).toHaveCount(initial);
   await expect(activities.locator(`a[href="/projects/${other.id}"]`)).toHaveCount(0);
-  await expect(ownRows.getByText(/重大变更审批通过/)).toHaveCount(0);
+  await expect(ownRows.getByText(/重大变更/)).toHaveCount(0);
   await post(request, ids.leader, `/approvals/${approved.id}/decision`, {
     approved: true,
     opinion: '',
   });
-  await activities.getByRole('button', { name: '刷新动态', exact: true }).click();
+  await activities.getByRole('button', { name: '查询变动', exact: true }).click();
   await expect(activities.locator(`a[href="/projects/${own.id}"]`)).toHaveCount(initial + 1);
-  await expect(ownRows.getByText('重大变更审批通过', { exact: true })).toBeVisible();
+  await expect(ownRows.getByText('重大变更', { exact: true })).toBeVisible();
   await expect(activities.getByRole('link', { name: approvedName, exact: true })).toHaveCount(2);
   expect(await count()).toBe(initial + 1);
   await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
   await chooseActor(page, ids.leader);
-  await page
-    .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })
-    .click();
+  await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
   await expect(activities.locator(`a[href="/projects/${own.id}"]`)).toHaveCount(2);
   await expect(activities.locator(`a[href="/projects/${other.id}"]`)).toHaveCount(1);
   await activities.locator(`a[href="/projects/${other.id}"]`).click();

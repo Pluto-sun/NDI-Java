@@ -25,7 +25,7 @@ test('停用负责人保留项目姓名和责任信息，维护时仍须改选�
     cityId: ids.city,
     projectName: `负责人保留-${randomUUID()}`,
     customerName: '客户',
-    industryCode: 'C25',
+    industryCode: 'P07',
     customerNeed: '验证账号停用不隐藏责任信息',
     totalAmount: 100,
     provinceLeaderUserId: leader.id,

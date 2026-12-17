@@ -4,6 +4,8 @@ import { chooseActor, ids } from './support/projects';
 test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({ page }, info) => {
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
+  await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
+  await expect(page.locator('table.personalized-table')).toBeVisible();
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 850 });
     for (const path of [
@@ -38,7 +40,7 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
         const controls = page.locator(
           '.project-list-filters > label, .project-list-filters > .multi-select-field',
         );
-        await expect(controls).toHaveCount(11);
+        await expect(controls).toHaveCount(12);
         const positions = await controls.evaluateAll((nodes) =>
           nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
         );
@@ -65,15 +67,34 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
         }
         for (let i = 0; i < 40; i++) body.append(row.cloneNode(true));
       });
-      await scroller.hover();
-      await page.mouse.wheel(0, 2500);
-      await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-      expect((await filter.boundingBox())!.y).toBeCloseTo(top, 0);
-      await expect(page.locator('.ledger-list-page .list-pagination')).toBeInViewport();
+      const pagination = page.locator('.ledger-list-page .list-pagination');
+      if (path === '/projects' || path === '/revenue') {
+        const scrollerBox = (await scroller.boundingBox())!;
+        const paginationBox = (await pagination.boundingBox())!;
+        expect(scrollerBox.height).toBeGreaterThanOrEqual(320);
+        expect(await scroller.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(320);
+        expect(paginationBox.y).toBeGreaterThanOrEqual(scrollerBox.y + scrollerBox.height - 1);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
+          true,
+        );
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+        await expect(pagination).toBeInViewport();
+        await scroller.hover();
+        await page.mouse.wheel(0, 2500);
+        await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+        await expect(pagination).toBeInViewport();
+      } else {
+        await scroller.hover();
+        await page.mouse.wheel(0, 2500);
+        await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+        expect((await filter.boundingBox())!.y).toBeCloseTo(top, 0);
+        await expect(pagination).toBeInViewport();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 2),
+        ).toBe(true);
+      }
       await expect(page.locator('.ledger-horizontal-scroll')).toHaveCount(0);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 2),
-      ).toBe(true);
       await scroller.evaluate((el) => {
         el.scrollLeft = el.scrollWidth;
       });
