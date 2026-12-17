@@ -317,16 +317,19 @@ public final class ExcelWorkbook {
         var formatter = new DataFormatter(Locale.CHINA);
         for (int i = 0; i < row.getLastCellNum(); i++) {
             var name = value(row.getCell(i), formatter);
-            if (name.isBlank() || !includeHeader.test(name)) continue;
-            if (counts.merge(name, 1, Integer::sum) > 1 && !distinguishDuplicateHeaders)
+            var title = ExcelHeader.title(name);
+            if (title.isBlank() || !includeHeader.test(title)) continue;
+            // 支持重名的计收表只给原文完全相同的列加后缀，保证已保存的列键不变。
+            var key = distinguishDuplicateHeaders ? name : title;
+            if (counts.merge(key, 1, Integer::sum) > 1 && !distinguishDuplicateHeaders)
                 throw new IllegalArgumentException("重复表头：" + name);
             titles.put(i, name);
         }
 
         var names = new LinkedHashMap<String, Integer>();
-        var reserved = new HashSet<>(counts.keySet());
+        var reserved = new HashSet<>(titles.values());
         titles.forEach((column, name) -> {
-            if (counts.get(name) > 1) {
+            if (distinguishDuplicateHeaders && counts.get(name) > 1) {
                 var suffix = "（" + CellReference.convertNumToColString(column) + "列）";
                 do {
                     name += suffix;

@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.util;
 
+import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.excel.ExcelImportLimits;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 
@@ -80,19 +81,20 @@ public class ProjectExcelReader {
 
     private static boolean containsRequired(Collection<String> headers) {
         return headers.stream()
+                .map(ExcelHeader::title)
                 .map(ProjectExcelReader::currentField)
                 .collect(java.util.stream.Collectors.toSet())
                 .containsAll(REQUIRED);
     }
 
-    private static String defaultSource(String field, Map<String, Integer> headers) {
-        if (headers.containsKey(field)) return field;
+    private static String defaultSource(String field, Map<String, String> sources) {
+        if (sources.containsKey(field)) return sources.get(field);
         return FIELD_ALIASES.entrySet().stream()
                 .filter(
                         alias ->
                                 alias.getValue().equals(field)
-                                        && headers.containsKey(alias.getKey()))
-                .map(Map.Entry::getKey)
+                                        && sources.containsKey(alias.getKey()))
+                .map(alias -> sources.get(alias.getKey()))
                 .findFirst()
                 .orElse(field);
     }
@@ -119,11 +121,13 @@ public class ProjectExcelReader {
             var formatter = new DataFormatter();
             var sourceHeaders = headers(sheet.getRow(headerIndex), formatter);
             // 兼容旧客户端和暂存映射；已停用字段不再读取，也不参与重复映射校验。
+            var sources = new LinkedHashMap<String, String>();
+            sourceHeaders.keySet().forEach(key -> sources.put(ExcelHeader.title(key), key));
             fieldMapping = currentFields(fieldMapping);
             var peopleSource = fieldMapping.getOrDefault("项目负责人", "");
             if (peopleSource != null
                     && List.of("省分负责人", "地市客户经理", "产品单位支撑专家").stream()
-                            .anyMatch(peopleSource::contains))
+                            .anyMatch(ExcelHeader.title(peopleSource)::contains))
                 throw new IllegalArgumentException("请使用新的项目负责人列，旧职责列不能作为负责人来源");
             var mappedSources = fieldMapping.values().stream()
                     .filter(value -> value != null && !value.isBlank()).toList();
@@ -139,12 +143,12 @@ public class ProjectExcelReader {
                                         .filter(
                                                 name ->
                                                         !sourceHeaders.containsKey(
-                                                                defaultSource(name, sourceHeaders)))
+                                                                defaultSource(name, sources)))
                                         .toList());
             }
             if (fieldMapping.isEmpty()
                     && ProjectImportAmounts.fields().stream()
-                            .noneMatch(field -> sourceHeaders.containsKey(defaultSource(field, sourceHeaders)))) {
+                            .noneMatch(field -> sourceHeaders.containsKey(defaultSource(field, sources)))) {
                 throw new IllegalArgumentException("导入模板至少需要一项三化预计金额列");
             }
             var headers = new LinkedHashMap<String, Integer>();
@@ -154,12 +158,12 @@ public class ProjectExcelReader {
                 var source =
                         required.equals("地市") && !fieldMapping.isEmpty()
                                 ? fieldMapping.getOrDefault(required, "")
-                                : fieldMapping.getOrDefault(required, defaultSource(required, sourceHeaders));
+                                : fieldMapping.getOrDefault(required, defaultSource(required, sources));
                 if (fieldMapping.containsKey(required) && !source.isBlank()
                         && !sourceHeaders.containsKey(source)) {
                     throw new IllegalArgumentException("映射来源列不存在：" + source);
                 }
-                if (required.equals("签约主体")) signingFlag = source.equals("是否数科总投总签");
+                if (required.equals("签约主体")) signingFlag = ExcelHeader.title(source).equals("是否数科总投总签");
                 int column = source.isBlank() ? -1 : sourceHeaders.getOrDefault(source, -1);
                 if (column >= 0 && !usedColumns.add(column)) {
                     throw new IllegalArgumentException("同一 Excel 列不能映射到多个业务字段");
@@ -167,8 +171,8 @@ public class ProjectExcelReader {
                 headers.put(required, column);
             }
             for (var source : sourceHeaders.entrySet()) {
-                if (PROGRESS_DATE.matcher(source.getKey()).matches()) {
-                    headers.put(source.getKey(), source.getValue());
+                if (PROGRESS_DATE.matcher(ExcelHeader.title(source.getKey())).matches()) {
+                    headers.put(ExcelHeader.title(source.getKey()), source.getValue());
                 }
             }
             var result = new ArrayList<ExcelRow>();
@@ -243,7 +247,8 @@ public class ProjectExcelReader {
         for (int index = 0; index <= Math.min(sheet.getLastRowNum(), 7); index++) {
             var row = sheet.getRow(index);
             if (row == null) continue;
-            Set<String> names = candidateHeaders(row, formatter).keySet();
+            var names = candidateHeaders(row, formatter).keySet().stream()
+                    .map(ExcelHeader::title).toList();
             if (names.contains("项目名称") && names.contains("省分")) return index;
         }
         throw new IllegalArgumentException("未识别到项目表头，请选择表头行并设置字段映射");
@@ -251,12 +256,16 @@ public class ProjectExcelReader {
 
     private Map<String, Integer> headers(Row row, DataFormatter formatter) {
         var result = new LinkedHashMap<String, Integer>();
+        var seen = new HashSet<String>();
         if (row.getLastCellNum() > 128) throw new IllegalArgumentException("表头列数不得超过 128");
         for (int column = 0; column < row.getLastCellNum(); column++) {
             var name = value(row.getCell(column), formatter);
-            if (!name.isBlank() && result.putIfAbsent(name, column) != null) {
+            var title = ExcelHeader.title(name);
+            if (title.isBlank()) continue;
+            if (!seen.add(title)) {
                 throw new IllegalArgumentException("模板存在重复表头：" + name);
             }
+            result.put(name, column);
         }
         return result;
     }

@@ -1,4 +1,4 @@
-import { allowedMappingSource } from './importWizard';
+import { allowedMappingSource, isCategorySlot } from './importWizard';
 import { Select } from '../ui/Select';
 import { useImportWizard } from './context';
 import type { ImportConfiguration, ImportTask } from './types';
@@ -73,10 +73,9 @@ export function ImportFieldMapping({
                     }
                   >
                     <option value="">不映射</option>
-                    {rule.name === '三化类别' &&
-                      headers.some((h) => /^三化类别[一二三四]$/.test(h)) && (
-                        <option value="__CATEGORY_SLOTS__">合并三化类别一至四</option>
-                      )}
+                    {rule.name === '三化类别' && headers.some(isCategorySlot) && (
+                      <option value="__CATEGORY_SLOTS__">合并三化类别一至四</option>
+                    )}
                     {headers.map((header) => (
                       <option
                         key={header}

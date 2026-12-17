@@ -92,7 +92,7 @@ export function allowedMappingSource(field: string, header: string) {
   return (
     field !== '项目负责人' ||
     !['省分负责人', '地市客户经理', '产品单位支撑专家'].some((name) =>
-      normalized(header).includes(normalized(name)),
+      normalized(sourceTitle(header)).includes(normalized(name)),
     )
   );
 }
@@ -134,15 +134,36 @@ function headerSimilarity(a: string, b: string) {
   return (winkler + 1 - previous[b.length] / Math.max(a.length, b.length)) / 2;
 }
 
-const sourceTitle = (header: string) => header.replace(/(?:（[A-Z]+列）)+$/, '');
+const withoutColumn = (key: string) =>
+  key
+    .trim()
+    .replace(/(?:（[A-Z]+列）)+$/, '')
+    .trimEnd();
+const cleanTitle = (title: string) =>
+  title
+    .replace(/^[*＊]/, '')
+    .replace(/（(?:必填|选填|条件必填，.+?)，例：.+）$/s, '')
+    .trim();
+const sourceTitle = (key: string) => cleanTitle(withoutColumn(key));
+export const isCategorySlot = (key: string) => /^三化类别[一二三四]$/.test(sourceTitle(key));
 
 /** 先占用精确表头，再按源列顺序匹配带列号的同名表头和别名。 */
 export function suggestMapping(fields: string[], headers: string[]) {
   const result: Record<string, string> = Object.fromEntries(fields.map((field) => [field, '']));
   const used = new Set<string>();
   for (const field of fields) {
-    const exact = headers.find((header) => normalized(header) === normalized(field));
+    const exact = headers.find((header) => cleanTitle(header.trim()) === field);
     if (exact && !used.has(exact)) {
+      result[field] = exact;
+      used.add(exact);
+    }
+  }
+  for (const field of fields) {
+    if (result[field]) continue;
+    const exact = headers.find(
+      (header) => !used.has(header) && normalized(cleanTitle(header.trim())) === normalized(field),
+    );
+    if (exact) {
       result[field] = exact;
       used.add(exact);
     }
@@ -171,7 +192,7 @@ export function suggestMapping(fields: string[], headers: string[]) {
           .map((header) => ({
             field,
             header,
-            score: headerSimilarity(normalized(field), normalized(header)),
+            score: headerSimilarity(normalized(field), normalized(sourceTitle(header))),
           })),
       )
       .filter(({ score }) => score >= 0.5)
@@ -183,11 +204,7 @@ export function suggestMapping(fields: string[], headers: string[]) {
       }
     }
   }
-  if (
-    fields.includes('三化类别') &&
-    !result['三化类别'] &&
-    headers.some((header) => /^三化类别[一二三四]$/.test(header))
-  )
+  if (fields.includes('三化类别') && !result['三化类别'] && headers.some(isCategorySlot))
     result['三化类别'] = '__CATEGORY_SLOTS__';
   return result;
 }

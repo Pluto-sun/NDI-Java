@@ -223,4 +223,27 @@ class ProjectExcelReaderTest {
             return output.toByteArray();
         }
     }
+
+    @Test
+    void annotatedHeadersKeepInspectionKeysAndResolveOldAliases() throws Exception {
+        var reader = new ProjectExcelReader();
+        try (var book = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
+            var sheet = book.createSheet("导入数据");
+            var header = sheet.createRow(0);
+            var row = sheet.createRow(1);
+            for (int i = 0; i < HEADERS.size(); i++) {
+                header.createCell(i).setCellValue("* " + HEADERS.get(i) + "（必填，例：省分负责人）");
+                row.createCell(i).setCellValue("值" + i);
+            }
+            book.write(out);
+            var bytes = out.toByteArray();
+            var keys = reader.inspect(bytes, "模板.xlsx").sheets().getFirst().headerCandidates().getFirst().headers();
+            assertThat(keys.get(5)).isEqualTo("* 项目负责人（必填，例：省分负责人）");
+            assertThat(reader.read(bytes).getFirst().get("客户需求")).isEqualTo("值7");
+            var mapping = Map.of("项目负责人", keys.get(5), "项目建设内容", keys.get(7));
+            assertThat(reader.read(bytes, "导入数据", 1, mapping).getFirst().get("客户需求")).isEqualTo("值7");
+            assertThatThrownBy(() -> reader.read(bytes, "导入数据", 1, Map.of("项目负责人", keys.get(6))))
+                    .hasMessageContaining("旧职责列");
+        }
+    }
 }
