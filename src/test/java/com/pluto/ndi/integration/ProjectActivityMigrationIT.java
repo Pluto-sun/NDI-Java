@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -10,16 +13,13 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** 既有库升级采用最近正式变更或进展时间，且不改审批版本。 */
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectActivityMigrationIT {
-    @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
+class ProjectActivityMigrationIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("projectactivitymigrationit_mysql");
 
     @Test
     void backfillsLatestActivityWithoutChangingProjectVersionOrExistingProgress() {

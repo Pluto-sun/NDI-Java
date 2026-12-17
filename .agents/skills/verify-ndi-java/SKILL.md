@@ -23,9 +23,19 @@ description: 验证 NDI-Java 的 PC Web 用户流程。用于项目、导入、�
 NDI_E2E_AUTH_MODE=SESSION .agents/skills/verify-ndi-java/helpers/run.sh logout-resume.spec.ts --grep '取消保持会话' --project=desktop
 ```
 
+只读探针在全部服务就绪并通过 Doctor 后执行，成功或失败均清理本次资源并保留退出码（Bash 3.2 兼容）：
+
+```sh
+.agents/skills/verify-ndi-java/helpers/run.sh --exec 'curl -fsS "$NDI_E2E_BACKEND_URL/actuator/health"'
+NDI_E2E_AUTH_MODE=SESSION .agents/skills/verify-ndi-java/helpers/run.sh --exec 'node .agents/skills/verify-ndi-java/helpers/doctor.mjs'
+.agents/skills/verify-ndi-java/helpers/run.sh --exec 'exit 37'
+```
+
+命令从 Worktree 根目录执行，可用 `NDI_E2E_BACKEND_URL`、`NDI_E2E_FRONTEND_URL`、`NDI_E2E_MYSQL_PORT`；保持单实例限制。探针通过仅证明执行的检查，不能代替浏览器旅程验收。
+
 helper 复用 `scripts/run-project-e2e.sh`：构建当前后端 JAR，临时复制 JAR，启动地图边界 fixture、隔离 MySQL/MinIO，等待 TCP 应用库健康，启动 local profile 后端、执行 Flyway 并等待 `/actuator/health`；依次灌入 `seed-local-project-demo.sql`、`seed-project-e2e.sql`、`seed-project-history-e2e.sql`，SESSION 额外灌入 `seed-session-e2e.sql`，再启动 Vite、运行 Doctor 和浏览器操作。无需另跑指向日常库 3307 的 `seed-local-project-demo.sh`，此处复用它的 SQL。可用标准是 Doctor 通过且种子账号能通过 UI 进入目标页。
 
-固定隔离端口：后端 18080、前端 15173、地图 fixture 18081、MySQL 13317、MinIO 19000。Compose 项目名固定 `ndi-java-e2e`，仅允许一条验收实例；不能并发多 Worktree、LOCAL_ACTOR 与 SESSION。runner 拒绝已有验收容器或后端/地图端口；前端 `strictPort` 且不复用现存服务。端口冲突时停止并识别占用者，不能接管或杀掉别人的进程。日常 8080/5173/3307/9000 不参与验收。
+固定隔离端口：后端 18080、前端 15173、地图 fixture 18081、MySQL 13317、MinIO 19000。Compose 项目名固定 `ndi-java-e2e`，用 `/tmp/ndi-java-e2e.lock/owner` 记录本次 PID 和 Worktree 并互斥启动，仅允许一条验收实例；不能并发多 Worktree、LOCAL_ACTOR 与 SESSION。runner 拒绝已有验收容器或后端/地图端口；前端 `strictPort` 且不复用现存服务。端口冲突时停止并识别占用者，不能接管或杀掉别人的进程。日常 8080/5173/3307/9000 不参与验收。
 
 不要设置 `NDI_E2E_SKIP_BUILD=1`，除非已证明当前 JAR 对应本次源码。默认离线地图 fixture；`NDI_E2E_LIVE_MAP=1` 只用于另行明确要求的真实地图连通性验收。首次构建依赖/容器/浏览器下载属于开发环境准备，产品不得引入公网 CDN。
 
@@ -43,7 +53,7 @@ NDI_E2E_AUTH_MODE=SESSION node .agents/skills/verify-ndi-java/helpers/doctor.mjs
 
 ## Drive
 
-选择 [features/README.md](features/README.md) 中的旅程；优先复用真实 E2E selectors。不要用 API 写入或内部状态设置替代待验证的用户操作。`--grep` 按实际中文测试标题筛选，不允许 `--pass-with-no-tests`。默认只跑 Chromium desktop（1440×1000）；QA 终验或大样式修改运行三浏览器 desktop：
+选择 [features/README.md](features/README.md) 中的旅程；优先复用真实 E2E selectors。不要用 API 写入或内部状态设置替代待验证的用户操作。`--grep` 按实际中文测试标题筛选，不允许 `--pass-with-no-tests`。默认只跑 Chromium desktop（1440×850）；QA 终验或大样式修改运行三浏览器 desktop：
 
 ```sh
 NDI_E2E_BROWSER_MATRIX=1 .agents/skills/verify-ndi-java/helpers/run.sh lifecycle.spec.ts

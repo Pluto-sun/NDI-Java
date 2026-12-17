@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.capabilities.cockpit.mapper.WangwuCockpitMapper;
 import com.pluto.ndi.capabilities.cockpit.service.WangwuCockpitService;
@@ -10,16 +13,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
 import java.time.Clock;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 @Testcontainers(disabledWithoutDocker=true)
-class WangwuCockpitIT {
-    @Container static final MySQLContainer<?> MYSQL=new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
+class WangwuCockpitIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("wangwucockpitit_mysql");
     @Test void sqlAppliesNationalProvinceInterfaceAndCityScopesBeforeAggregatingTokens() {
         var source=new DriverManagerDataSource(MYSQL.getJdbcUrl(),MYSQL.getUsername(),MYSQL.getPassword());
         Flyway.configure().dataSource(source).load().migrate();

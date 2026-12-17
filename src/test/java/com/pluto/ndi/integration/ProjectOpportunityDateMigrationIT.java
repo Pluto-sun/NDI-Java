@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -8,15 +11,13 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** 验证升级时重建项目日期，且不把旧库迁移时刻当成旧项目日期。 */
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectOpportunityDateMigrationIT {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
+class ProjectOpportunityDateMigrationIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("projectopportunitydatemigrationit_mysql");
 
     @Test
     void reconstructsKnownDatesButLeavesUnrecoverableLegacyDatesUnknown() {

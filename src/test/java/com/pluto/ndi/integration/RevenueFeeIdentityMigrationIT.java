@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.*;
 
 import java.util.UUID;
@@ -7,17 +10,11 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
 @Testcontainers(disabledWithoutDocker = true)
-class RevenueFeeIdentityMigrationIT {
-  @Container
-  static final MySQLContainer<?> MYSQL =
-      new MySQLContainer<>("mysql:8.4")
-          .withDatabaseName("ndi")
-          .withUsername("ndi")
-          .withPassword("ndi_test_password");
+class RevenueFeeIdentityMigrationIT extends SharedMySqlIT {
+  static final TestDatabase MYSQL = isolatedDatabase("revenuefeeidentitymigrationit_mysql");
 
   @Test
   void refusesHistoricalNewKeyConflictsWithoutChangingBusinessValues() {

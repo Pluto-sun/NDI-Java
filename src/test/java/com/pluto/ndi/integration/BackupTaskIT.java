@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.NdiApplication;
 import com.pluto.ndi.backup.domain.*;
@@ -26,25 +28,22 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(classes = NdiApplication.class, properties = {
-        "ndi.backup.enabled=true", "ndi.backup.initial-delay-ms=600000", "ndi.backup.max-uncompressed-bytes=1048576",
-        "ndi.projects.export.initial-delay-ms=600000", "ndi.approvals.reminders-enabled=false", "ndi.projects.inactivity.enabled=false"
+        "ndi.backup.enabled=true", "ndi.backup.initial-delay-ms=600000", "ndi.backup.max-uncompressed-bytes=1048576", "ndi.approvals.reminders-enabled=false", "ndi.projects.inactivity.enabled=false"
 })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class BackupTaskIT {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4").withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
+class BackupTaskIT extends ApplicationMySqlIT {
+
     @TempDir static Path directory;
-    @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
+
+    @DynamicPropertySource
+    static void backupDirectory(DynamicPropertyRegistry registry) {
         registry.add("ndi.backup.directory", () -> directory.toString());
     }
     @Autowired BackupTaskService tasks;
@@ -126,7 +125,7 @@ class BackupTaskIT {
     }
     @Test void serializesWorkerRecoveryAndExecutionWithDatabaseLock() throws Exception {
         var id = tasks.create(admin,UUID.randomUUID()).id();
-        String lock = "ndi.backup.worker." + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest("ndi".getBytes(StandardCharsets.UTF_8))).substring(0,32);
+        String lock = "ndi.backup.worker." + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest("application_it".getBytes(StandardCharsets.UTF_8))).substring(0,32);
         try (var connection = source.getConnection(); var statement = connection.prepareStatement("SELECT GET_LOCK(?,0)")) {
             statement.setString(1,lock); statement.executeQuery().close();
             try { worker.runPending(); assertThat(tasks.find(admin,id).status()).isEqualTo("PENDING"); }

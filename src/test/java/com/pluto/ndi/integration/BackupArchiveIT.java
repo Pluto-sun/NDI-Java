@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.NdiApplication;
 import com.pluto.ndi.backup.config.BackupProperties;
@@ -29,7 +32,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.*;
 import static org.assertj.core.api.Assertions.*;
@@ -39,13 +41,10 @@ import static com.pluto.ndi.backup.domain.BackupFailure.Reason.*;
         "ndi.projects.export.initial-delay-ms=600000", "ndi.approvals.reminders-enabled=false", "ndi.projects.inactivity.enabled=false"
 })
 @Testcontainers(disabledWithoutDocker = true)
-class BackupArchiveIT {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
-    @Container static final MySQLContainer<?> RESTORED = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi_restored").withUsername("ndi").withPassword("ndi_test_password");
-    @Container static final MySQLContainer<?> EMPTY_GUARD = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi_empty_guard").withUsername("ndi").withPassword("ndi_test_password");
+class BackupArchiveIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("ndi");
+    static final TestDatabase RESTORED = isolatedDatabase("ndi_restored");
+    static final TestDatabase EMPTY_GUARD = isolatedDatabase("ndi_empty_guard");
     private static GenericContainer<?> minio() {
         return new GenericContainer<>("netiedge/minio:RELEASE.2025-01-20T14-49-07Z@sha256:e6c282005f6c8496256f8fd07e9a8b82073344c217ea87436d9af888db67eb0e")
                 .withExposedPorts(9000).withEnv("MINIO_ROOT_USER", "ndi_backup_test")
@@ -307,12 +306,12 @@ class BackupArchiveIT {
         assertThat(output).doesNotContain(":: Spring Boot ::");
         return new CommandResult(process.exitValue(),output);
     }
-    private Map<String,String> restoreEnvironment(MySQLContainer<?> database,GenericContainer<?> storage) {
+    private Map<String,String> restoreEnvironment(TestDatabase database,GenericContainer<?> storage) {
         return Map.of("NDI_RESTORE_JDBC_URL",database.getJdbcUrl(),"NDI_RESTORE_DB_USERNAME",database.getUsername(),"NDI_RESTORE_DB_PASSWORD",database.getPassword(),
                 "NDI_RESTORE_MINIO_ENDPOINT",endpoint(storage),"NDI_RESTORE_MINIO_ACCESS_KEY","ndi_backup_test","NDI_RESTORE_MINIO_SECRET_KEY","ndi_backup_test_password");
     }
     private void coldStartAndReadProject() throws Exception {
-        try(var context=new org.springframework.boot.builder.SpringApplicationBuilder(NdiApplication.class).profiles("local").run(
+        try(var context=new org.springframework.boot.builder.SpringApplicationBuilder(NdiApplication.class, com.pluto.ndi.testsupport.TestSchedulingConfiguration.class).profiles("local").run(
                 "--server.port=0","--spring.datasource.url="+RESTORED.getJdbcUrl(),"--spring.datasource.username="+RESTORED.getUsername(),"--spring.datasource.password="+RESTORED.getPassword(),
                 "--ndi.storage.endpoint="+endpoint(RESTORED_MINIO),"--ndi.storage.public-endpoint="+endpoint(RESTORED_MINIO),"--ndi.storage.access-key=ndi_backup_test","--ndi.storage.secret-key=ndi_backup_test_password",
                 "--ndi.storage.bucket=ndi-backup-it","--ndi.auth.mode=LOCAL_ACTOR","--ndi.backup.enabled=false","--ndi.approvals.reminders-enabled=false","--ndi.projects.inactivity.enabled=false",

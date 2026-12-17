@@ -39,3 +39,15 @@
 - **核心变更**：落地项目共创标杆与 P01～P09 九项标准行业；三列表全国聚合指标与计收驾驶舱 31 省视图（排产驾驶舱保持账号 Scope）；格物压缩包归档权限对齐 capability.gewu_devices:view/edit；业务详情/新增/导入居中浮窗保留深链接，/projects 与 /revenue 矮视口保证表格最低高度并启用浏览器级纵向滚动，港澳台地图轮廓静默展示。
 - **架构与迁移注意点**：含 Flyway V84 迁移（新增 project_project.co_creation_benchmark NOT NULL DEFAULT FALSE，停用旧 41 项行业并新增 P01～P09，存量 industry_code 归 P09，历史快照不回刷）；格物归档写权限调整为 capability.gewu_devices:edit；全国聚合例外仅影响汇总卡片/视图，明细与导出仍按组织 Scope；发布前须做好全量逻辑备份。
 - **验收结论**：第 7 轮独立 QA 验收通过（冻结 HEAD eaf174031c31151c61af7891dc6190b5fcf6864a，报告 8b40a8902d5da1b7f63dbd77085ff006b1c0177e），负责人已确认高危变更并批准收口合入。
+
+### 2026-12-17 | [快捷通道] 统一 IT MySQL 基座并并行 CI
+- **分支 / 需求目录**：`chore/speedup-it-and-ci`（`无`）
+- **核心变更**：共享单例 MySQL；普通库迁移一次且每例恢复；仅测试侧关闭调度；CI 前后端并行保留汇总门禁
+- **架构与迁移注意点**：生产业务代码和迁移不变；经批准专测保留独立 schema，38 批单独统计；保留必要上下文
+- **验收结论**：全量 test 135 与 verify 135+261 全通过、零跳过；verify 589.56s→202.75s，MySQL41→1，池22→16，无30秒强杀
+
+### 2026-12-17 | [快捷通道] 增强 verify-ndi-java 自定义探针入口
+- **分支 / 需求目录**：`chore/speedup-it-and-ci`（`无`）
+- **核心变更**：增加 Bash 3.2 --exec、Doctor、就绪环境导出、PID 树清理、互斥锁及端口预检；默认桌面1440×850
+- **架构与迁移注意点**：保留原 Playwright 入口及 SESSION/LOCAL_ACTOR；只操作本次隔离服务，证据零入库
+- **验收结论**：只读健康检查退出0、SESSION失败码37保留且无端口/容器/锁残留；原SESSION UI 1/1；前端格式构建通过

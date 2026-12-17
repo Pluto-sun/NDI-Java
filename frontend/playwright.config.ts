@@ -22,10 +22,10 @@ export default defineConfig({
   projects:
     process.env.NDI_E2E_BROWSER_MATRIX === '1'
       ? [
-          { name: 'chrome', use: { channel: 'chrome', viewport: { width: 1440, height: 1000 } } },
+          { name: 'chrome', use: { channel: 'chrome', viewport: { width: 1440, height: 850 } } },
           {
             name: 'firefox',
-            use: { browserName: 'firefox', viewport: { width: 1440, height: 1000 } },
+            use: { browserName: 'firefox', viewport: { width: 1440, height: 850 } },
           },
           {
             name: 'edge',
@@ -33,11 +33,11 @@ export default defineConfig({
               ...(process.env.NDI_E2E_EDGE_PATH
                 ? { launchOptions: { executablePath: process.env.NDI_E2E_EDGE_PATH } }
                 : { channel: 'msedge' }),
-              viewport: { width: 1440, height: 1000 },
+              viewport: { width: 1440, height: 850 },
             },
           },
         ]
-      : [{ name: 'desktop', use: { viewport: { width: 1440, height: 1000 } } }],
+      : [{ name: 'desktop', use: { viewport: { width: 1440, height: 850 } } }],
   webServer: {
     command: 'npm run dev -- --port 15173 --strictPort',
     url: 'http://127.0.0.1:15173',

@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import static org.assertj.core.api.Assertions.*;
 
 import com.pluto.ndi.NdiApplication;
@@ -19,7 +21,6 @@ import org.springframework.test.context.*;
 import org.testcontainers.containers.*;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.*;
-import org.testcontainers.junit.jupiter.Container;
 
 import java.io.ByteArrayOutputStream;
 import java.util.*;
@@ -28,39 +29,7 @@ import java.util.concurrent.*;
 /** 六字段唯一键在手工创建、导入和并发写入中使用相同口径。 */
 @SpringBootTest(classes = NdiApplication.class)
 @Testcontainers(disabledWithoutDocker = true)
-class RevenueBusinessKeyIT {
-    @Container
-    static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>("mysql:8.4")
-                    .withDatabaseName("ndi")
-                    .withUsername("ndi")
-                    .withPassword("ndi_test_password");
-
-    @Container
-    static final GenericContainer<?> MINIO =
-            new GenericContainer<>("netiedge/minio:RELEASE.2025-01-20T14-49-07Z")
-                    .withEnv("MINIO_ROOT_USER", "ndi_test_admin")
-                    .withEnv("MINIO_ROOT_PASSWORD", "ndi_test_password")
-                    .withCommand("server /data")
-                    .withExposedPorts(9000)
-                    .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
-
-    @DynamicPropertySource
-    static void properties(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        r.add("spring.datasource.username", MYSQL::getUsername);
-        r.add("spring.datasource.password", MYSQL::getPassword);
-        r.add(
-                "ndi.storage.endpoint",
-                () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
-        r.add(
-                "ndi.storage.public-endpoint",
-                () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
-        r.add("ndi.storage.access-key", () -> "ndi_test_admin");
-        r.add("ndi.storage.secret-key", () -> "ndi_test_password");
-        r.add("ndi.storage.auto-create-bucket", () -> "true");
-        r.add("ndi.projects.export.initial-delay-ms", () -> "600000");
-    }
+class RevenueBusinessKeyIT extends ApplicationMySqlIT {
 
     @Autowired RevenueService service;
     @Autowired RevenueImportService imports;

@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import com.pluto.ndi.projects.domain.*;
 import com.pluto.ndi.projects.mapper.ProjectTrendImportMapper;
 import com.pluto.ndi.projects.repository.ProjectMonthlySnapshotRepository;
@@ -12,12 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.*;
@@ -30,22 +28,8 @@ import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest
 @Testcontainers(disabledWithoutDocker = true)
-class HistoricalTrendImportIT {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
-    @Container static final GenericContainer<?> MINIO = new GenericContainer<>("netiedge/minio:RELEASE.2025-01-20T14-49-07Z")
-            .withEnv("MINIO_ROOT_USER", "ndi_test_admin").withEnv("MINIO_ROOT_PASSWORD", "ndi_test_password")
-            .withCommand("server /data").withExposedPorts(9000).waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        r.add("spring.datasource.username", MYSQL::getUsername);
-        r.add("spring.datasource.password", MYSQL::getPassword);
-        r.add("ndi.storage.endpoint", () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
-        r.add("ndi.storage.public-endpoint", () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
-        r.add("ndi.storage.access-key", () -> "ndi_test_admin");
-        r.add("ndi.storage.secret-key", () -> "ndi_test_password");
-        r.add("ndi.storage.auto-create-bucket", () -> "true");
-    }
+class HistoricalTrendImportIT extends ApplicationMySqlIT {
+
     @Autowired HistoricalSnapshotImport imports;
     @Autowired ProjectTrendImportMapper metrics;
     @Autowired ProjectMonthlySnapshotRepository snapshots;

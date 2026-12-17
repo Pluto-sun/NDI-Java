@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
@@ -8,16 +11,13 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** 验证既有 Java 项目升级后保留数据并获得默认重要性。 */
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectImportanceMigrationIT {
-    @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
+class ProjectImportanceMigrationIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("projectimportancemigrationit_mysql");
 
     @Test
     void defaultsExistingProjectsWhenUpgradingFromVersion32() {

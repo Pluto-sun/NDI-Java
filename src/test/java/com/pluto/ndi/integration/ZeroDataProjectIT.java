@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import static org.assertj.core.api.Assertions.*;
 import java.math.BigDecimal;
 import java.util.List;
@@ -14,10 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.MySQLContainer;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** 使用标准省级目录和首次管理员配置，从空业务库开始，不执行演示 SQL。 */
@@ -27,14 +25,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
     "ndi.projects.inactivity.enabled=false", "ndi.approvals.reminders-enabled=false"
 })
 @Testcontainers(disabledWithoutDocker = true)
-class ZeroDataProjectIT {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
-    @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
-    }
+class ZeroDataProjectIT extends ApplicationMySqlIT {
+
     @Autowired IdentityAdministrationService admin;
     @Autowired IdentitySessionService sessions;
     @Autowired ProjectService projects;

@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
@@ -10,17 +13,14 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** 验证已有 V21 历史快照升级后仍保留分类金额。 */
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectCategorySnapshotMigrationIT {
+class ProjectCategorySnapshotMigrationIT extends SharedMySqlIT {
 
-    @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
+    static final TestDatabase MYSQL = isolatedDatabase("projectcategorysnapshotmigrationit_mysql");
 
     @Test
     void backfillsExistingBaselineAndCompletedSnapshot() {
