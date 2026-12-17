@@ -1,5 +1,6 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.testsupport.ApplicationMySqlIT;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -488,7 +489,7 @@ class ProjectImportIT extends ApplicationMySqlIT {
             var sheet = book.getSheet("导入数据");
             assertThat(sheet.getDataValidations()).hasSize(7);
             int industryColumn = java.util.stream.StreamSupport.stream(sheet.getRow(0).spliterator(), false)
-                    .filter(cell -> cell.getStringCellValue().equals("客户所属行业"))
+                    .filter(cell -> ExcelHeader.title(cell.getStringCellValue()).equals("客户所属行业"))
                     .findFirst().orElseThrow().getColumnIndex();
             var industryValidation = sheet.getDataValidations().stream()
                     .filter(value -> value.getRegions().getCellRangeAddresses()[0].getFirstColumn() == industryColumn)
@@ -515,7 +516,7 @@ class ProjectImportIT extends ApplicationMySqlIT {
                     Map.entry("签约主体", "省分签约"));
             var row = sheet.createRow(1);
             for (var cell : sheet.getRow(0))
-                row.createCell(cell.getColumnIndex()).setCellValue(values.getOrDefault(cell.getStringCellValue(), ""));
+                row.createCell(cell.getColumnIndex()).setCellValue(values.getOrDefault(ExcelHeader.title(cell.getStringCellValue()), ""));
             book.write(output);
             bytes = output.toByteArray();
         }
@@ -530,7 +531,7 @@ class ProjectImportIT extends ApplicationMySqlIT {
         try (var book =
                 new XSSFWorkbook(new java.io.ByteArrayInputStream(imports.template(f.actor())))) {
             var fields = new java.util.ArrayList<String>();
-            book.getSheetAt(0).getRow(0).forEach(cell -> fields.add(cell.getStringCellValue()));
+            book.getSheetAt(0).getRow(0).forEach(cell -> fields.add(ExcelHeader.title(cell.getStringCellValue())));
             assertThat(fields)
                     .containsExactlyElementsOf(
                             com.pluto.ndi.projects.util.ProjectExcelReader.mappableHeaders());
@@ -680,7 +681,7 @@ class ProjectImportIT extends ApplicationMySqlIT {
                                 new java.io.ByteArrayInputStream(
                                         imports.failedRows(actor, preview.batchId())))) {
             assertThat(template.getSheet("导入数据").getRow(0).getCell(0).getStringCellValue())
-                    .isEqualTo("省分");
+                    .isEqualTo("省分（必填，例：广东省）");
             assertThat(template.getSheet("填写说明")).isNotNull();
             assertThat(failed.getSheet("预检未通过").getPhysicalNumberOfRows()).isEqualTo(3);
             assertThat(failed.getSheet("预检未通过").getRow(1).getCell(1).getStringCellValue())

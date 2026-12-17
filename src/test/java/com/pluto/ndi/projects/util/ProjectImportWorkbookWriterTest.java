@@ -1,5 +1,19 @@
 package com.pluto.ndi.projects.util;
 
+import com.pluto.ndi.shared.excel.ExcelHeader;
+import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.identity.service.IdentityDirectory;
+import com.pluto.ndi.identity.service.ProjectUser;
+import com.pluto.ndi.organization.service.OrganizationDirectory;
+import com.pluto.ndi.projects.controller.HistoricalSnapshotImportController;
+import com.pluto.ndi.projects.service.HistoricalSnapshotImport;
+import com.pluto.ndi.shared.security.ActorPrincipal;
+import com.pluto.ndi.shared.web.BusinessException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.organization.service.CityOption;
 import com.pluto.ndi.organization.service.ProvinceOption;
@@ -26,6 +40,10 @@ class ProjectImportWorkbookWriterTest {
             .mapToObj(index -> "系统行业分类第" + index + "项").toList();
 
     private byte[] template() {
+        return template(industries);
+    }
+
+    private byte[] template(List<String> industries) {
         var reference = new ProjectReferenceData(
                 List.of(new ProvinceOption(guangdong, "广东省"), new ProvinceOption(zhejiang, "浙江省"),
                         new ProvinceOption(beijing, "北京市", true)),
@@ -38,6 +56,45 @@ class ProjectImportWorkbookWriterTest {
                 List.of(), List.of(new ProjectReferenceData.CodeLabel("SOLUTION_EXCHANGE", "方案交流"),
                         new ProjectReferenceData.CodeLabel("TERMINATED", "已终止")), List.of());
         return new ProjectImportWorkbookWriter(new ObjectMapper()).template(reference);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"new", "plain", "star"})
+    void roundTripsEveryProjectColumn(String version) throws Exception {
+        try (var book = new XSSFWorkbook(new ByteArrayInputStream(template()));
+             var output = new java.io.ByteArrayOutputStream()) {
+            var sheet = book.getSheetAt(0);
+            var fields = ProjectExcelReader.mappableHeaders();
+            var row = sheet.createRow(1);
+            for (int i = 0; i < fields.size(); i++) {
+                var header = sheet.getRow(0).getCell(i);
+                String title = header.getStringCellValue();
+                assertThat(ExcelHeader.title(title)).isEqualTo(fields.get(i));
+                String requirement = switch (fields.get(i)) {
+                    case "省分", "项目名称", "项目负责人", "客户需求", "项目阶段", "项目总金额（万）" -> "必填";
+                    case "地市", "合同编号", "签约金额（万）" -> "条件必填，.+";
+                    default -> fields.get(i).endsWith("预计金额（万）") ? "条件必填，.+至少.+一项" : "选填";
+                };
+                assertThat(title).matches(".+（" + requirement + "，例：.+）");
+                assertThat(header.getCellStyle().getWrapText()).isTrue();
+                assertThat(sheet.getColumnWidth(i)).isGreaterThanOrEqualTo(title.length() * 256);
+                assertThat(row.createCell(i).getCellStyle().getDataFormatString()).isEqualTo("General");
+                row.getCell(i).setCellValue("值" + i);
+                if (!version.equals("new")) header.setCellValue((version.equals("star") ? "*" : "") + fields.get(i));
+            }
+            if (version.equals("new")) {
+                assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("省分（必填，例：广东省）");
+                assertThat(sheet.getRow(0).getCell(fields.indexOf("合同编号")).getStringCellValue())
+                        .contains("条件必填，待计收", "HT-2026-001");
+            }
+            assertThat(options(book, "是否共创标杆")).containsExactly("是", "否");
+            assertThat(options(book, "协作省份")).containsExactly("广东省", "浙江省", "北京市");
+            assertThat(java.util.stream.StreamSupport.stream(book.getSheet("填写说明").spliterator(), false)
+                    .map(line -> line.getCell(0).getStringCellValue())).anyMatch(note -> note.contains("是否共创标杆"));
+            book.write(output);
+            var cells = new ProjectExcelReader().read(output.toByteArray()).getFirst().cells();
+            for (int i = 0; i < fields.size(); i++) assertThat(cells.get(fields.get(i))).isEqualTo("值" + i);
+        }
     }
 
     @Test
@@ -164,8 +221,101 @@ class ProjectImportWorkbookWriterTest {
         }
     }
 
+    private final List<String> enabled = List.of("能源", "化工", "电子", "轻工", "矿山", "汽车", "装备", "钢铁", "其他");
+    private final UUID actor = UUID.randomUUID();
+    private final IdentityDirectory identities = mock(IdentityDirectory.class);
+    private final OrganizationDirectory organizations = mock(OrganizationDirectory.class);
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+
+    private HistoricalSnapshotImport history() {
+        when(organizations.findEnabledProvinces()).thenReturn(List.of(new ProvinceOption(guangdong, "广东省")));
+        when(organizations.findEnabledCities()).thenReturn(List.of(new CityOption(UUID.randomUUID(), guangdong, "广州市")));
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<String>>any()))
+                .thenAnswer(call -> call.getArgument(0, String.class).contains("WHERE enabled = TRUE")
+                        ? enabled : List.of("停用行业"));
+        return new HistoricalSnapshotImport(null, jdbc, null, new ObjectMapper(),
+                java.time.Clock.fixed(java.time.Instant.parse("2026-06-01T00:00:00Z"), java.time.ZoneOffset.UTC),
+                null, organizations, identities, null, null);
+    }
+
+    @Test
+    void historyDownloadRechecksAdministratorAndBindsOnlyEnabledOptions() throws Exception {
+        var imports = history();
+        var controller = new HistoricalSnapshotImportController(imports, null);
+        var auth = new UsernamePasswordAuthenticationToken(new ActorPrincipal(actor), null);
+        when(identities.findProjectUser(actor))
+                .thenReturn(java.util.Optional.of(new ProjectUser(actor, "管理员", null, null, List.of("SYSTEM_ADMIN"))))
+                .thenReturn(java.util.Optional.of(new ProjectUser(actor, "填报人", guangdong, null, List.of("CITY_REPORTER"))));
+        var bytes = controller.template(auth).getBody();
+        try (var project = new XSSFWorkbook(new ByteArrayInputStream(template(enabled)))) {
+            assertThat(options(project, "客户所属行业")).containsExactlyElementsOf(enabled);
+            assertThat(options(project, "省分")).containsExactly("广东省", "浙江省", "北京市");
+        }
+        assertThatThrownBy(() -> controller.template(auth)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> imports.upload(actor, "历史.xlsx", bytes, null, null)).isInstanceOf(BusinessException.class);
+        try (var book = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            var sheet = book.getSheetAt(0);
+            assertThat(options(book, "月末客户所属行业")).containsExactlyElementsOf(enabled);
+            assertThat(options(book, "月末阶段")).containsExactly("方案交流", "招投标", "签约", "待计收", "已终止");
+            assertThat(options(book, "月末归属省分")).containsExactly("广东省");
+            assertThat(book.isSheetHidden(book.getSheetIndex("导入选项"))).isTrue();
+            assertThat(sheet.getDataValidations()).hasSize(4).allSatisfy(rule -> {
+                var area = rule.getRegions().getCellRangeAddresses()[0];
+                assertThat(area.getFirstRow()).isEqualTo(1);
+                assertThat(area.getLastRow()).isEqualTo(SpreadsheetVersion.EXCEL2007.getLastRowIndex());
+            });
+            var city = sheet.getDataValidations().stream()
+                    .filter(rule -> rule.getRegions().getCellRangeAddresses()[0].getFirstColumn() == 3)
+                    .findFirst().orElseThrow().getValidationConstraint().getFormula1();
+            assertThat(city).contains("$C2").doesNotContain("$C$2");
+            var row = sheet.createRow(1);
+            row.createCell(2).setCellValue("广东省");
+            var formula = row.createCell(12);
+            formula.setCellFormula("INDEX(" + city + ",1)");
+            assertThat(book.getCreationHelper().createFormulaEvaluator().evaluate(formula).getStringValue())
+                    .isEqualTo("广州市");
+            assertThat(java.util.stream.StreamSupport.stream(book.getSheet("填写说明").spliterator(), false)
+                    .map(line -> line.getCell(0).getStringCellValue())).anyMatch(note -> note.contains("已结束"));
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"new", "plain", "star"})
+    void historyMapsOriginalColumnKeysAndNormalizesClosedMonth(String version) throws Exception {
+        var imports = history();
+        var fields = imports.fields();
+        try (var book = new XSSFWorkbook(new ByteArrayInputStream(imports.template()));
+             var output = new java.io.ByteArrayOutputStream()) {
+            var sheet = book.getSheetAt(0);
+            var row = sheet.createRow(1);
+            var values = List.of("202605", "待计收", "广东省", "广州市", "100", "25", "25", "25", "25", "装备");
+            for (int i = 0; i < fields.size(); i++) {
+                var header = sheet.getRow(0).getCell(i);
+                String title = header.getStringCellValue();
+                assertThat(title).isEqualTo(fields.get(i) + (i == 9 ? "（选填，例：" : "（必填，例：")
+                        + (i == 0 ? "2026-05" : values.get(i)) + "）");
+                assertThat(header.getCellStyle().getWrapText()).isTrue();
+                assertThat(sheet.getColumnWidth(i)).isGreaterThanOrEqualTo(title.length() * 256);
+                assertThat(row.createCell(i).getCellStyle().getDataFormatString()).isEqualTo("General");
+                row.getCell(i).setCellValue(values.get(i));
+                if (!version.equals("new")) header.setCellValue((version.equals("star") ? "*" : "") + fields.get(i));
+            }
+            book.write(output);
+            var bytes = output.toByteArray();
+            var headers = ExcelWorkbook.inspect("历史.xlsx", bytes, fields).sheets().getFirst()
+                    .headerCandidates().getFirst().headers();
+            var mapping = headers.stream().collect(java.util.stream.Collectors.toMap(ExcelHeader::title, key -> key));
+            assertThat(mapping.keySet()).containsExactlyInAnyOrderElementsOf(fields);
+            var cells = ExcelWorkbook.read(bytes, "导入数据", 1, mapping, fields).getFirst().cells();
+            assertThat(cells.get("快照月份")).isEqualTo("2026-05");
+            for (int i = 1; i < fields.size(); i++) assertThat(cells.get(fields.get(i))).isEqualTo(values.get(i));
+        }
+    }
+
     private List<String> options(XSSFWorkbook book, String field) {
-        int column = ProjectExcelReader.mappableHeaders().indexOf(field);
+        int column = java.util.stream.StreamSupport.stream(book.getSheetAt(0).getRow(0).spliterator(), false)
+                .filter(cell -> ExcelHeader.title(cell.getStringCellValue()).equals(field))
+                .findFirst().orElseThrow().getColumnIndex();
         var validation = book.getSheet("导入数据").getDataValidations().stream()
                 .filter(value -> value.getRegions().getCellRangeAddresses()[0].getFirstColumn() == column)
                 .findFirst().orElseThrow();

@@ -9,6 +9,8 @@ import com.pluto.ndi.projects.repository.ProjectMonthlySnapshotRepository;
 import com.pluto.ndi.projects.mapper.ProjectTrendImportMapper;
 import com.pluto.ndi.shared.imports.ImportModels.Row;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.shared.excel.ExcelHeader;
+import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.imports.*;
 import com.pluto.ndi.shared.imports.ImportModels.Rule;
 import com.pluto.ndi.shared.web.BusinessException;
@@ -85,13 +87,32 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
         var groups = new LinkedHashMap<String, List<String>>();
         organizations.findEnabledProvinces().forEach(province -> groups.put(province.name(),
                 cities.stream().filter(city -> city.provinceId().equals(province.id())).map(city -> city.name()).toList()));
-        var industries = jdbc.query("SELECT industry_name FROM project_industry_reference ORDER BY industry_code",
+        var industries = jdbc.query("SELECT industry_name FROM project_industry_reference WHERE enabled = TRUE ORDER BY industry_code",
                 (row, index) -> row.getString(1));
-        return com.pluto.ndi.shared.excel.ExcelWorkbook.template(fields(), Set.of(MONTH), dropdowns -> {
+        var headers = fields().stream().map(this::templateHeader).toList();
+        var instructions = List.of(
+                "仅系统管理员可补录已结束的月份。快照月份按 YYYY-MM 填写，已有真实快照或已完成真实月末计算的月份禁止补录。",
+                "每行计一个项目，不去重。同月须全量填写并全部选中，确认后整月替换该月旧补录，其他月份不变。",
+                "月末阶段、月末归属省分、地市必填，月末客户所属行业选填。请从启用的下拉选项选择，修改省分后重新选择地市。",
+                "月末项目总金额和四项产品月末金额均必填，单位为万元，非负且最多两位小数。未使用的产品填 0，产品合计不得超过总金额。");
+        return ExcelWorkbook.guidedTemplate(headers, instructions, dropdowns -> {
             dropdowns.list(STAGE, Arrays.stream(ProjectStage.values()).map(ProjectStage::label).toList());
             dropdowns.dependent(PROVINCE, CITY, groups);
             dropdowns.list(INDUSTRY, industries);
         });
+    }
+
+    private String templateHeader(String field) {
+        return switch (field) {
+            case MONTH -> ExcelHeader.required(field,
+                    YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai"))).minusMonths(1).toString());
+            case STAGE -> ExcelHeader.required(field, ProjectStage.COLLECTION.label());
+            case PROVINCE -> ExcelHeader.required(field, "广东省");
+            case CITY -> ExcelHeader.required(field, "广州市");
+            case INDUSTRY -> ExcelHeader.optional(field, "装备");
+            case TOTAL -> ExcelHeader.required(field, "100");
+            default -> ExcelHeader.required(field, "25");
+        };
     }
 
     private YearMonth closedMonth(String text) {

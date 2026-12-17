@@ -6,6 +6,7 @@ import com.pluto.ndi.projects.domain.entity.ProjectImportRowEntity;
 import com.pluto.ndi.projects.service.ProjectReferenceData;
 import com.pluto.ndi.shared.excel.ExcelDropdowns;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.excel.ImportCellValues;
 
 import org.apache.poi.ss.usermodel.FillPatternType;
@@ -30,11 +31,38 @@ public class ProjectImportWorkbookWriter {
         this.json = json;
     }
 
+    private static String templateHeader(String field) {
+        if (ProjectImportAmounts.fields().contains(field))
+            return ExcelHeader.conditional(field, "四类预计金额至少填一项", "25");
+        return switch (field) {
+            case "省分" -> ExcelHeader.required(field, "广东省");
+            case "地市" -> ExcelHeader.conditional(field, "仅有地市权限时必填", "广州市");
+            case "项目名称" -> ExcelHeader.required(field, "智能工厂专网建设");
+            case "项目负责人" -> ExcelHeader.required(field, "张三；李四");
+            case "客户需求" -> ExcelHeader.required(field, "建设厂区专网");
+            case "项目阶段" -> ExcelHeader.required(field, "待计收");
+            case "项目总金额（万）" -> ExcelHeader.required(field, "100");
+            case "首条项目进展" -> ExcelHeader.optional(field, "已完成交付");
+            case "下一步动作" -> ExcelHeader.optional(field, "跟进计收");
+            case "是否共创标杆" -> ExcelHeader.optional(field, "否");
+            case "客户名称" -> ExcelHeader.optional(field, "示例制造有限公司");
+            case "客户所属行业" -> ExcelHeader.optional(field, "装备");
+            case "协作省份" -> ExcelHeader.optional(field, "浙江省");
+            case "签约主体" -> ExcelHeader.optional(field, "省分签约");
+            case "拟招标月份" -> ExcelHeader.optional(field, "2026-05");
+            case "应用场景" -> ExcelHeader.optional(field, "设备监控运维，质量精准追溯");
+            case "备注" -> ExcelHeader.optional(field, "补充说明");
+            case "合同编号" -> ExcelHeader.conditional(field, "待计收阶段或已填签约金额时必填", "HT-2026-001");
+            case "签约金额（万）" -> ExcelHeader.conditional(field, "待计收阶段或已填合同编号时必填", "100");
+            default -> throw new IllegalArgumentException("未配置模板字段：" + field);
+        };
+    }
+
     public byte[] template(ProjectReferenceData reference) {
-        var headers = new ArrayList<>(ProjectExcelReader.mappableHeaders());
+        var headers = ProjectExcelReader.mappableHeaders().stream().map(ProjectImportWorkbookWriter::templateHeader).toList();
         try (var book = new XSSFWorkbook()) {
             var sheet = book.createSheet("导入数据");
-            writeHeader(book, sheet, headers);
+            writeHeader(book, sheet, headers, true);
             var dropdowns = new ExcelDropdowns(book, sheet, headers);
             var regions = new java.util.LinkedHashMap<String, List<String>>();
             for (var province : reference.provinces()) {
@@ -68,7 +96,8 @@ public class ProjectImportWorkbookWriter {
                             "负责人不必为系统账号，职责和账号绑定不授予项目权限；重复项目仅保留同地市同名的第一条。",
                             "拟招标月份选填；日期单元格按实际日期识别，文本支持 YYYY-MM、YYYY-MM-DD 及相应斜杠格式，系统按月份保存；应用场景可选填多个，用逗号分隔。",
                             "备注选填；项目负责人必须使用统一字段，不再接受旧人员列。",
-                            "省分、地市、协作省份、客户所属行业、项目阶段、签约主体提供下拉，覆盖第2至2001行；地市按同一行省分联动，修改省分后须重新选择地市。直辖市的省分填写市名，地市选择区县简称，例如北京市、昌平；预检也接受区县全称。",
+                            "省分、地市、协作省份、客户所属行业、项目阶段、签约主体、是否共创标杆提供下拉，从第2行开始；地市按同一行省分联动，修改省分后须重新选择地市。直辖市的省分填写市名，地市选择区县简称，例如北京市、昌平；预检也接受区县全称。",
+                            "是否共创标杆选是或否，留空默认否。行业留空默认其他。省市按当前导入权限提供，仅有地市权限时请填写授权地市。",
                             "选项来自下载时系统启用的字典，字典更新后请重新下载模板；粘贴可能绕过Excel校验，最终以系统预检结果为准。",
                             "应用场景仍支持多选，按系统场景名称用逗号分隔；拟招标月份可填写日期单元格或合法日期文本，不作为固定字典下拉。");
             for (int index = 0; index < notes.size(); index++) {
@@ -77,7 +106,7 @@ public class ProjectImportWorkbookWriter {
                 cell.setCellValue(notes.get(index));
                 cell.setCellStyle(style);
             }
-            instructions.setColumnWidth(0, 110 * 256);
+            instructions.setColumnWidth(0, notes.stream().mapToInt(ExcelHeader::width).max().orElse(110 * 256));
             return bytes(book);
         } catch (IOException exception) {
             throw new IllegalStateException("生成项目导入模板失败", exception);
@@ -111,7 +140,7 @@ public class ProjectImportWorkbookWriter {
             columns.add("Excel行号");
             columns.add("错误原因");
             columns.addAll(headers);
-            writeHeader(book, sheet, columns);
+            writeHeader(book, sheet, columns, false);
             int index = 0;
             for (var row : rows) {
                 if (!"FAILED".equals(row.status())) continue;
@@ -131,12 +160,13 @@ public class ProjectImportWorkbookWriter {
         }
     }
 
-    private void writeHeader(XSSFWorkbook book, org.apache.poi.ss.usermodel.Sheet sheet, List<String> headers) {
+    private void writeHeader(XSSFWorkbook book, org.apache.poi.ss.usermodel.Sheet sheet, List<String> headers, boolean template) {
         var font = book.createFont();
         font.setFontName("Arial");
         font.setBold(true);
         var style = book.createCellStyle();
         style.setFont(font);
+        style.setWrapText(template);
         style.setFillForegroundColor(IndexedColors.PALE_BLUE.getIndex());
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         var row = sheet.createRow(0);
@@ -144,7 +174,7 @@ public class ProjectImportWorkbookWriter {
             var cell = row.createCell(index);
             cell.setCellValue(headers.get(index));
             cell.setCellStyle(style);
-            sheet.setColumnWidth(index, Math.min(38, Math.max(18, headers.get(index).length() * 2)) * 256);
+            sheet.setColumnWidth(index, template ? ExcelHeader.width(headers.get(index)) : Math.min(38, Math.max(18, headers.get(index).length() * 2)) * 256);
         }
         sheet.createFreezePane(0, 1);
     }

@@ -10,6 +10,23 @@ public final class ExcelHeader {
 
     private ExcelHeader() {}
 
+    public static String required(String field, String example) {
+        return field + "（必填，例：" + example + "）";
+    }
+
+    public static String optional(String field, String example) {
+        return field + "（选填，例：" + example + "）";
+    }
+
+    public static String conditional(String field, String condition, String example) {
+        return field + "（条件必填，" + condition + "，例：" + example + "）";
+    }
+
+    public static int width(String title) {
+        int units = title.codePoints().map(c -> c < 128 ? 1 : 2).sum();
+        return Math.min(255, Math.max(18, units + 5)) * 256;
+    }
+
     public static String title(String key) {
         var name = COLUMN.matcher(key.strip()).replaceFirst("").stripTrailing();
         if (name.startsWith("*") || name.startsWith("＊")) name = name.substring(1).stripLeading();

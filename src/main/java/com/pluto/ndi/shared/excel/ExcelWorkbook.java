@@ -192,23 +192,47 @@ public final class ExcelWorkbook {
     public static byte[] template(
             List<String> fields, Set<String> textFields, Consumer<ExcelDropdowns> configureDropdowns)
             throws IOException {
+        return template(fields, textFields, configureDropdowns, List.of());
+    }
+
+    /** 规范表头模板使用常规数据列，附加业务填写说明。 */
+    public static byte[] guidedTemplate(List<String> headers, List<String> instructions,
+            Consumer<ExcelDropdowns> configureDropdowns) throws IOException {
+        return template(headers, Set.of(), configureDropdowns, instructions);
+    }
+
+    private static byte[] template(List<String> fields, Set<String> textFields,
+            Consumer<ExcelDropdowns> configureDropdowns, List<String> instructions) throws IOException {
         try (var wb = new XSSFWorkbook();
                 var out = new ByteArrayOutputStream()) {
             var sheet = wb.createSheet("导入数据");
             var row = sheet.createRow(0);
+            var headerStyle = wb.createCellStyle();
+            headerStyle.setWrapText(true);
             var textStyle = wb.createCellStyle();
-            textStyle.setDataFormat(wb.createDataFormat().getFormat("@"));
+            if (!textFields.isEmpty()) textStyle.setDataFormat(wb.createDataFormat().getFormat("@"));
             for (int i = 0; i < fields.size(); i++) {
                 if (textFields.contains(fields.get(i))) sheet.setDefaultColumnStyle(i, textStyle);
-                row.createCell(i).setCellValue(fields.get(i));
-                sheet.setColumnWidth(i, 24 * 256);
+                var cell = row.createCell(i);
+                cell.setCellValue(fields.get(i));
+                if (ExcelHeader.title(fields.get(i)).equals(fields.get(i))) {
+                    sheet.setColumnWidth(i, 24 * 256);
+                } else {
+                    cell.setCellStyle(headerStyle);
+                    sheet.setColumnWidth(i, ExcelHeader.width(fields.get(i)));
+                }
             }
             sheet.createFreezePane(0, 1);
             if (configureDropdowns != null)
                 configureDropdowns.accept(new ExcelDropdowns(wb, sheet, fields));
             var guide = wb.createSheet("填写说明");
             guide.createRow(0).createCell(0).setCellValue("Excel 文件最大 20 MB。请填写“导入数据”工作表。");
-            guide.setColumnWidth(0, 58 * 256);
+            int width = 58 * 256;
+            for (String instruction : instructions) {
+                guide.createRow(guide.getLastRowNum() + 1).createCell(0).setCellValue(instruction);
+                width = Math.max(width, ExcelHeader.width(instruction));
+            }
+            guide.setColumnWidth(0, width);
             wb.write(out);
             return out.toByteArray();
         }
