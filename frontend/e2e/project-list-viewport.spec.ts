@@ -65,15 +65,34 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
         }
         for (let i = 0; i < 40; i++) body.append(row.cloneNode(true));
       });
-      await scroller.hover();
-      await page.mouse.wheel(0, 2500);
-      await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-      expect((await filter.boundingBox())!.y).toBeCloseTo(top, 0);
-      await expect(page.locator('.ledger-list-page .list-pagination')).toBeInViewport();
+      const pagination = page.locator('.ledger-list-page .list-pagination');
+      if (path === '/projects') {
+        const scrollerBox = (await scroller.boundingBox())!;
+        const paginationBox = (await pagination.boundingBox())!;
+        expect(scrollerBox.height).toBeGreaterThanOrEqual(320);
+        expect(await scroller.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(320);
+        expect(paginationBox.y).toBeGreaterThanOrEqual(scrollerBox.y + scrollerBox.height - 1);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
+          true,
+        );
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+        await expect(pagination).toBeInViewport();
+        await scroller.hover();
+        await page.mouse.wheel(0, 2500);
+        await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+        await expect(pagination).toBeInViewport();
+      } else {
+        await scroller.hover();
+        await page.mouse.wheel(0, 2500);
+        await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+        expect((await filter.boundingBox())!.y).toBeCloseTo(top, 0);
+        await expect(pagination).toBeInViewport();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 2),
+        ).toBe(true);
+      }
       await expect(page.locator('.ledger-horizontal-scroll')).toHaveCount(0);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 2),
-      ).toBe(true);
       await scroller.evaluate((el) => {
         el.scrollLeft = el.scrollWidth;
       });

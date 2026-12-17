@@ -87,3 +87,11 @@
 - 实际验证：`node --test tests/session-destination-revoked.test.mjs tests/workbench-contract-alignment.test.mjs` 4 项通过；`npm run format:check`、`npm run build`、`git diff --check` 均退出 0。保留既有 SSR title 提示及 Vite 包体积警告。
 - 规格收集：`NDI_E2E_ENABLED=1 npx playwright test --list` 指定四份非 SESSION 文件共 20 项；`NDI_E2E_AUTH_MODE=SESSION` 指定 logout-resume 共 3 项。仅收集，未跑完整浏览器 E2E/矩阵/全量 IT；新增浏览器断言与 SESSION 快照夹具待独立 QA 实跑，P1-2/整体 QA 仍未通过，HIGH_RISK 门禁保留。
 - 独立 QA 五项包、精确冻结 SHA、原 QA 脚本路径见主仓 `.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/repair-final/five-file-handoff.md`；原 `05-qa-report.md` 不改写，不替代独立 QA 结论。
+
+## 10. P1-布局短修复（2026-12-17，待 QA 复验）
+- 缺陷背景：`05-qa-report.md` 第 6 节 `P1-布局`——`/projects` 在 1440×850 视口下 KPI 卡+阶段分布+筛选区占满 `.ledger-list-page` 固定视口高度，导致 `.ledger-table-scroll` 被压至 `clientHeight=0px` 且分页栏重叠。
+- 布局变更（按负责人裁决，仅作用于 `/projects`，其余 6 张列表保持原视口锁定）：
+  - `frontend/src/styles.css`：为 `.ledger-list-page.project-list-page` 设为 `height: auto; min-height: calc(100dvh - var(--ledger-list-top, 90px) - 12px)`，并为 `.ledger-list-page.project-list-page > .panel:has(.personalized-table)` 设定 `min-height: 480px`（含表头 40px 与分页栏 71px 后，表格区 `.ledger-table-scroll` 保底约 367px，处于 320px～400px 区间且不与分页栏重叠）；矮视口（如 1440×850 / 1120×850）超出视口高度时由浏览器级纵向滚动条下滑查看，高视口或收起指标卡时仍贴合视口填充；顶部 KPI 卡、阶段分布与筛选区顺序及视觉样式不变。
+  - `frontend/src/shared/ui/LedgerListPage.tsx`：测量 `--ledger-list-top` 时叠加 `window.scrollY`，防止页面纵向滚动后触发重测导致偏移量失真（其余 6 张列表 `scrollY=0` 行为不变）。
+- E2E 同步：`frontend/e2e/project-list-viewport.spec.ts` 仅更新 `/projects` 滚动方式断言（校验表格区高度与 `clientHeight >= 320px`、分页栏位于表格区下方无重叠、矮视口出现浏览器级纵向滚动且下滑后分页可见并支持表体滚轮滚动），其余 6 张列表原视口断言未弱化；未修改其余 19 项 E2E 文件、后端、权限、口径或迁移。
+- 轻量自测：`cd frontend && npm run format:check && npm run build` 退出 0，`node --test tests/*.test.mjs` 9/9 通过，`NDI_E2E_ENABLED=1 npx playwright test --list e2e/project-list-viewport.spec.ts --project=desktop` 收集 1 项通过，`bash scripts/check-doc-budget.sh docs/spec/features/2026-12-cockpit-ledger-ux-upgrade` 与 `git diff --check` 通过；未跑全量 E2E 或 `*IT`，请 QA 在 1440×850 / 1120×850 复验 `/projects` 与 `project-list-viewport.spec.ts`。
