@@ -47,6 +47,7 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
   const staticRegions = map.locator('.dashboard-map-province.is-static');
   await expect(staticRegions).toHaveCount(3);
   await map.scrollIntoViewIfNeeded();
+  let nonOverlappingStaticChecked = 0;
   for (const shape of await staticRegions.all()) {
     await expect(shape).toHaveAttribute('aria-hidden', 'true');
     await expect(shape).not.toHaveAttribute('role', 'button');
@@ -55,12 +56,31 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
     await expect(shape.locator('title')).toHaveCount(0);
     const box = await shape.boundingBox();
     expect(box).not.toBeNull();
+    const cx = box!.x + box!.width / 2;
+    const cy = box!.y + box!.height / 2;
+    const hit = await page.evaluate(
+      ({ x, y }) => {
+        const target = document.elementFromPoint(x, y);
+        return {
+          hitStatic: Boolean(target?.closest('.dashboard-map-province.is-static')),
+          hitInteractiveProvince: Boolean(
+            target?.closest('.dashboard-map-province:not(.is-static)'),
+          ),
+        };
+      },
+      { x: cx, y: cy },
+    );
+    expect(hit.hitStatic).toBe(false);
     const before = await map.locator('.dashboard-map-readout').textContent();
-    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.move(cx, cy);
+    await page.mouse.click(cx, cy);
     await expect(shape).not.toHaveClass(/is-active/);
-    await expect(map.locator('.dashboard-map-readout')).toHaveText(before ?? '');
+    if (!hit.hitInteractiveProvince) {
+      nonOverlappingStaticChecked += 1;
+      await expect(map.locator('.dashboard-map-readout')).toHaveText(before ?? '');
+    }
   }
+  expect(nonOverlappingStaticChecked).toBeGreaterThanOrEqual(2);
   await expect(map.locator('.dashboard-map-islands path')).not.toHaveCount(0);
   const island = map.locator('path').filter({ hasText: '海南省' });
   expect((await island.getAttribute('d'))?.match(/M/g)).toHaveLength(1);

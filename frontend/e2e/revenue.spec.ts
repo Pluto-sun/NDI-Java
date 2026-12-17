@@ -51,6 +51,7 @@ async function switchActor(page: Page, actor: string) {
   const button = page.getByRole('button', { name: '切换测试账号', exact: true });
   if (await button.isVisible()) await button.click();
   await chooseActor(page, actor);
+  await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
   await page.goto(destination);
 }
 const source = (name: string) => ({
@@ -168,7 +169,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await expect(page.locator('tbody tr')).toHaveCount(1);
 });
 
-test('集团三步导入33字段、修正重复条款、只导入一次；接口人无导入权限', async ({
+test('集团三步导入33字段、修正重复条款、只导入一次；省市填报角色无导入权限', async ({
   page,
   request,
 }, testInfo) => {
@@ -218,14 +219,20 @@ test('集团三步导入33字段、修正重复条款、只导入一次；接口
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue?search=' + contract);
   await expect(page.locator('tbody tr')).toHaveCount(2);
-  await switchActor(page, reviewer);
+  await switchActor(page, ids.reporter);
   await page.goto('/revenue');
+  await expect(page.locator('table.personalized-table')).toBeVisible();
+  await expect(page.getByText('正在加载…')).toHaveCount(0);
   await expect(page.getByRole('link', { name: '计收导入', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '新增计收', exact: true })).toHaveCount(0);
   const denied = await request.get(root + '/imports/task', {
-    headers: { 'X-NDI-Actor-Id': reviewer },
+    headers: { 'X-NDI-Actor-Id': ids.reporter },
   });
   expect(denied.status()).toBe(403);
+  const leaderDenied = await request.get(root + '/imports/task', {
+    headers: { 'X-NDI-Actor-Id': ids.leader },
+  });
+  expect(leaderDenied.status()).toBe(403);
 });
 
 test('具体组织由集团审核，省分不能因集成省分而取得权限', async ({ page, request }, testInfo) => {
@@ -772,17 +779,19 @@ test('混合工作簿预检按归属和分类校验地市，并导入负金额�
     },
   });
   expect(plan.ok(), await plan.text()).toBe(true);
-  await page.goto('/workbench/scheduling?from=2097-02&to=2097-02');
-  const trend = page.getByRole('region', { name: '月度排产与计收趋势' });
-  const graph = trend.getByRole('group', { name: '月度金额柱状图与兑现率折线图' });
-  await graph.locator('g[tabindex]').first().focus();
-  await expect(trend.getByRole('tooltip')).toContainText('计收 -74.07 万元');
-  await expect(trend.getByRole('tooltip')).toContainText('兑现率 -74.1%');
-  const point = graph.locator('circle.sc-rate-point');
-  await expect(point).toHaveCount(1);
-  const ratePosition = Number(await point.getAttribute('cy'));
-  expect(ratePosition).toBeGreaterThan(24);
-  expect(ratePosition).toBeLessThan(289);
+  await page.goto('/workbench/scheduling?year=2097');
+  const metrics = page.getByRole('region', { name: '累计指标' });
+  await expect(metrics.getByRole('heading')).toHaveCount(6);
+  const recognizedMetric = metrics.locator('.sc-metric').filter({ hasText: '累计计收金额' });
+  await expect(recognizedMetric.locator('.sc-metric-reading')).toHaveAttribute(
+    'title',
+    '-74.07 万元',
+  );
+  await expect(recognizedMetric).toContainText('-0.01');
+  const rateMetric = metrics.locator('.sc-metric').filter({ hasText: '兑现率' });
+  await expect(rateMetric).toContainText('-74.1%');
+  await expect(page.getByRole('region', { name: '各省排产与计收', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '月度排产与计收趋势' })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('scheduling-negative-trend.png') });
 });
 

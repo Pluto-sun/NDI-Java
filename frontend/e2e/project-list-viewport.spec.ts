@@ -4,6 +4,8 @@ import { chooseActor, ids } from './support/projects';
 test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({ page }, info) => {
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
+  await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
+  await expect(page.locator('table.personalized-table')).toBeVisible();
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 850 });
     for (const path of [
