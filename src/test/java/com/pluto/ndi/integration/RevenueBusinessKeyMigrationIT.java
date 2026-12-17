@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.*;
 
 import org.flywaydb.core.Flyway;
@@ -7,20 +10,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
 import java.util.UUID;
 
 /** 从三字段旧约束升级，历史主档、认定和版本均保持原值。 */
 @Testcontainers(disabledWithoutDocker = true)
-class RevenueBusinessKeyMigrationIT {
-    @Container
-    static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>("mysql:8.4")
-                    .withDatabaseName("ndi")
-                    .withUsername("ndi")
-                    .withPassword("ndi_test_password");
+class RevenueBusinessKeyMigrationIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("revenuebusinesskeymigrationit_mysql");
 
     @Test
     void upgradesExistingEntriesAndBackfillsMissingBusinessNumbers() {

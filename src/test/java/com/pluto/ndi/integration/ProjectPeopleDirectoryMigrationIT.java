@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.flywaydb.core.Flyway;
@@ -7,7 +10,6 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -15,13 +17,8 @@ import java.util.UUID;
 
 /** 以旧业务记录演练升级，校验人员回填和行政区划不改变原主键。 */
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectPeopleDirectoryMigrationIT {
-    @Container
-    static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>("mysql:8.4")
-                    .withDatabaseName("ndi")
-                    .withUsername("ndi")
-                    .withPassword("ndi_test_password");
+class ProjectPeopleDirectoryMigrationIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("projectpeopledirectorymigrationit_mysql");
 
     @Test
     void preservesLegacyPeopleAmountsAndLocationIdentifiers() {

@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -20,7 +22,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
 @SpringBootTest(classes = NdiApplication.class, properties = {
@@ -30,14 +31,8 @@ import org.testcontainers.junit.jupiter.*;
 })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class IdentitySessionIT {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
-    @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
-    }
+class IdentitySessionIT extends ApplicationMySqlIT {
+
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;

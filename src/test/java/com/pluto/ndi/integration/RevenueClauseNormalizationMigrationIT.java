@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.*;
 
 import com.pluto.ndi.revenue.util.RevenueSourceNormalizer;
@@ -10,7 +13,6 @@ import org.junit.jupiter.api.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
 import java.util.List;
@@ -18,13 +20,8 @@ import java.util.UUID;
 
 /** 历史归一化保留认定和待审记录，冲突时在写入前停止，不自动合并财务明细。 */
 @Testcontainers(disabledWithoutDocker = true)
-class RevenueClauseNormalizationMigrationIT {
-    @Container
-    static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>("mysql:8.4")
-                    .withDatabaseName("ndi")
-                    .withUsername("ndi")
-                    .withPassword("ndi_test_password");
+class RevenueClauseNormalizationMigrationIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("revenueclausenormalizationmigrationit_mysql");
 
     DriverManagerDataSource source;
     JdbcTemplate jdbc;

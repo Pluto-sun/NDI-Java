@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -23,27 +25,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.MySQLContainer;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** 验证唯一归属、审批事务、统计去重和数据范围，不用月末快照代替所属月份。 */
 @SpringBootTest(classes = {NdiApplication.class, ProjectMonthlySnapshotIT.FixedClockConfiguration.class})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectAttributionIT {
-    @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi").withUsername("ndi").withPassword("ndi_test_password");
-    @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
-        registry.add("ndi.projects.export.initial-delay-ms", () -> "600000");
-    }
+class ProjectAttributionIT extends ApplicationMySqlIT {
+
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired ProjectService projects;

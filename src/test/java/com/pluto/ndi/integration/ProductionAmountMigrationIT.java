@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -9,19 +12,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.UUID;
 
 @Testcontainers(disabledWithoutDocker = true)
-class ProductionAmountMigrationIT {
-    @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi")
-            .withUsername("ndi")
-            .withPassword("ndi_test_password");
+class ProductionAmountMigrationIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("productionamountmigrationit_mysql");
 
     @Test
     void migratesEveryOriginalAmountToOrderPreservingNullAndZero() {

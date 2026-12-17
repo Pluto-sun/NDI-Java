@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -18,11 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.MySQLContainer;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.ByteArrayOutputStream;
@@ -32,21 +30,7 @@ import java.util.UUID;
 
 @SpringBootTest(classes = NdiApplication.class)
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectImportIT {
-    @Container
-    static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>("mysql:8.4")
-                    .withDatabaseName("ndi")
-                    .withUsername("ndi")
-                    .withPassword("ndi_test_password");
-
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
-        registry.add("ndi.projects.export.initial-delay-ms", () -> "600000");
-    }
+class ProjectImportIT extends ApplicationMySqlIT {
 
     @Autowired private ProjectImportService imports;
     @Autowired private com.pluto.ndi.projects.service.ProjectService projectService;

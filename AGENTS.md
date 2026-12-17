@@ -26,8 +26,11 @@
 4. **Git Worktree 与参考库红线**：严禁越出当前分配的 Worktree 改动主工作区；严禁 `git stash`、`git push --force`；客户参考目录绝对只读，严禁修改或整包复制。
 5. **证据零入库与离线合规**：UI 截图与 QA 证据统一写入主仓库 `<主仓库>/.orca-artifacts/<需求代号>/`（已 `.gitignore`，不进 Git）；`DELIVERY_MODE=offline` 时严禁引入任何公网 CDN 资源。
 
+- **日志输出**：命令完整日志落文件，终端只输出摘要或尾部；禁止整篇 cat 大文件，按行段或关键词读取。
+
 ## 4. 架构与代码规范（核心红线）
 - **存量与增量原则**：只规范新增与本次修改涉及的代码，**禁止借业务需求顺手大规模重构或移动历史文件**（历史例外已在 `ApplicationArchitectureTest` 白名单冻结，只减不增）。
+- **集成测试**：新增 MySQL `*IT` 必须继承 `testsupport/ApplicationMySqlIT`（普通应用测试）或 `testsupport/SharedMySqlIT`（迁移、恢复专测）；普通库只迁移一次，专测在同容器的独立 schema 保留必要迁移并单独统计；禁止不必要的 `@DirtiesContext`、独立 `@TestPropertySource` 和 `@MockitoBean` 造成上下文分裂。测试默认关闭实际定时调度，仅调度专测局部开启。
 - **后端分层与命名**：新模块严格使用 `controller / service / repository / mapper / entity / dto` 分包；`controller/` 只放 `*Controller` 且禁止直连 Repository/Mapper，请求与响应 DTO 统一放入 `dto/`；单文件尽量不超过 400 行。
 - **后端数据访问双轨**：简单 CRUD/单表操作走 Spring Data JPA (`*Repository`，实体带 `deleted_at`/`active_key` 软删规范)；复杂报表、多表聚合或批量导入走 `JdbcTemplate` (`*Mapper` / `*QueryDao`)，**禁止混用且禁止拼接 SQL**（一律命名参数/占位符）。
 - **后端安全与表结构**：新接口必须显式配鉴权（默认 `anyRequest().denyAll()`）；变更表结构必须新增 Flyway 迁移脚本（`ddl-auto=validate`），并按高风险路径上报审批。
@@ -44,6 +47,7 @@
 
 ## 6. `verify-<app>` 验证底座前置设定（已与负责人确认）
 - **核心验证底座**：以 `scripts/run-project-e2e.sh`（隔离端口 `18080/15173`）为主；`scripts/package-release.sh --verify` 过重，不纳入日常 `verify-<app>`，仅留给阶段四 `@私有化交付运维` 发版终审。
+- **桌面列表**：默认增加 1440×850 矮屏验证，检查表格滚动区与页面滚动。
 - **浏览器矩阵**：仅保留 desktop，去除 `small-screen`（375×812）；兼容 Chrome / Firefox / Edge。日常自测默认跑 Chromium desktop；QA 最终验收或大样式改动时开启 `NDI_E2E_BROWSER_MATRIX=1` 跑三浏览器 desktop 矩阵。
 - **前后端验证命令**：前端日常跑 `npm run format:check && npm run build`（不每次执行 `npm ci`，仅依赖变更时执行）；后端日常定点跑 `./mvnw -q test -Dtest=XxxTest`，收口跑 `./mvnw -q test`。
 - **数据与认证模式**：常规功能冒烟默认 `./scripts/seed-local-project-demo.sh` + `LOCAL_ACTOR`；涉及登录/权限/安全/CSRF 改动及核心冒烟链路时覆盖 1 条 `SESSION` 模式验证。

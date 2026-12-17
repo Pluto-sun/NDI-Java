@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -78,11 +80,7 @@ import org.springframework.data.domain.PageRequest;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.MySQLContainer;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -94,21 +92,7 @@ import static org.mockito.ArgumentMatchers.eq;
 @SpringBootTest(classes = NdiApplication.class)
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectApprovalIT {
-
-    @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
-            .withDatabaseName("ndi")
-            .withUsername("ndi")
-            .withPassword("ndi_test_password");
-
-    @DynamicPropertySource
-    static void configure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
-        registry.add("ndi.projects.export.initial-delay-ms", () -> "600000");
-    }
+class ProjectApprovalIT extends ApplicationMySqlIT {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MockMvc mockMvc;

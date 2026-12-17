@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+
 import static org.assertj.core.api.Assertions.*;
 
 import com.pluto.ndi.NdiApplication;
@@ -17,7 +19,6 @@ import org.springframework.context.annotation.*;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
 import java.math.BigDecimal;
@@ -34,20 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger;
                     "ndi.projects.inactivity.enabled=false", "ndi.approvals.reminders-enabled=false"
         })
 @Testcontainers(disabledWithoutDocker = true)
-class ReviewerProvinceScopeIT {
-    @Container
-    static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>("mysql:8.4")
-                    .withDatabaseName("ndi")
-                    .withUsername("ndi")
-                    .withPassword("ndi_test_password");
-
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
-    }
+class ReviewerProvinceScopeIT extends ApplicationMySqlIT {
 
     @TestConfiguration
     static class TimeConfiguration {

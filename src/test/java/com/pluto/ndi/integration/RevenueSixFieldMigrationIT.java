@@ -1,5 +1,8 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.testsupport.SharedMySqlIT;
+import com.pluto.ndi.testsupport.TestDatabase;
+
 import static org.assertj.core.api.Assertions.*;
 
 import org.flywaydb.core.Flyway;
@@ -7,20 +10,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
 import java.util.UUID;
 
 /** 从四字段约束升级，空值历史兼容且数据库独立阻断六字段重复。 */
 @Testcontainers(disabledWithoutDocker = true)
-class RevenueSixFieldMigrationIT {
-    @Container
-    static final MySQLContainer<?> MYSQL =
-            new MySQLContainer<>("mysql:8.4")
-                    .withDatabaseName("ndi")
-                    .withUsername("ndi")
-                    .withPassword("ndi_test_password");
+class RevenueSixFieldMigrationIT extends SharedMySqlIT {
+    static final TestDatabase MYSQL = isolatedDatabase("revenuesixfieldmigrationit_mysql");
 
     @Test
     void preservesHistoricalDataAndEnforcesEachNewDimension() {
