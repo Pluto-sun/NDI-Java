@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 
-test('项目创建卡片对齐，主要操作和返回按钮统一，侧栏保留创建入口', async ({ page }, info) => {
+test('项目创建卡片对齐，主要操作和返回按钮统一，列表提供创建入口、侧栏移除创建入口', async ({
+  page,
+}, info) => {
   await page.goto('/projects');
   await chooseActor(page, ids.reporter);
   const nav = page.getByRole('navigation', { name: '模块导航' });
-  await expect(page.getByRole('main').getByRole('link', { name: '新建项目' })).toHaveCount(0);
-  await nav.getByRole('link', { name: '项目创建', exact: true }).click();
-  const main = page.getByRole('main');
+  await expect(nav.getByRole('link', { name: '项目创建', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: '新建项目', exact: true }).click();
+  const main = page.getByRole('dialog', { name: '新建项目', exact: true });
   const drafts = main.getByRole('region', { name: '我的项目草稿' });
   const basics = main.getByRole('form', { name: '基本信息' });
   await expect(drafts).toBeVisible();
@@ -15,19 +17,23 @@ test('项目创建卡片对齐，主要操作和返回按钮统一，侧栏保�
   const boxes = await Promise.all([drafts.boundingBox(), basics.boundingBox()]);
   expect(boxes[0]!.x).toBe(boxes[1]!.x);
   expect(boxes[0]!.width).toBe(boxes[1]!.width);
-  if (page.viewportSize()!.width > 620) {
-    const owner = await basics.getByRole('textbox', { name: '项目负责人' }).boundingBox();
-    const subject = await basics.getByRole('combobox', { name: '签约主体' }).boundingBox();
-    expect(owner!.y).toBeCloseTo(subject!.y, 0);
-    expect(owner!.width).toBeCloseTo(subject!.width, 0);
+  for (const field of [
+    basics.getByRole('textbox', { name: '项目负责人' }),
+    basics.getByRole('combobox', { name: '签约主体' }),
+  ]) {
+    const box = (await field.boundingBox())!;
+    const modal = (await main.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(modal.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(modal.x + modal.width);
   }
 
   const create = basics.getByRole('button', { name: '创建项目' });
   const save = basics.getByRole('button', { name: '保存草稿' });
-  const back = main.getByRole('link', { name: '返回列表' });
+  const back = main.locator('.modal-close-button');
   await expect(create).toHaveCSS('background-color', 'rgb(216, 39, 53)');
   await expect(save).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  for (const action of [create, save, back]) await expect(action).toHaveCSS('height', '36px');
+  for (const action of [create, save]) await expect(action).toHaveCSS('height', '32px');
+  await expect(back).toBeInViewport();
   await page.screenshot({ path: info.outputPath('project-create.png'), fullPage: true });
   await back.click();
   await expect(page).toHaveURL('/projects');
@@ -74,8 +80,16 @@ test('各模块常用页面在桌面与窄屏保持内容宽度', async ({ page 
   page.on('pageerror', (error) => errors.push(error.message));
   for (const route of routes) {
     await page.goto(route);
-    await expect(page.locator('.topbar h1'), route).toBeVisible();
-    const content = page.locator('#main-content');
+    const independent = ['/workbench/revenue', '/workbench/scheduling'].includes(route);
+    const content = independent
+      ? page.locator('.sc-board')
+      : (await page.getByRole('dialog').count())
+        ? page.getByRole('dialog').last()
+        : page.locator('#main-content');
+    await expect(
+      independent ? content.getByRole('heading', { level: 1 }) : page.locator('.topbar h1'),
+      route,
+    ).toBeVisible();
     await expect(content, route).not.toBeEmpty();
     await expect(content.getByText('正在加载…', { exact: true }), route).toHaveCount(0);
     await expect

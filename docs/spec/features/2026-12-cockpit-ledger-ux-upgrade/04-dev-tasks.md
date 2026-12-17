@@ -51,3 +51,12 @@
 - 待 QA：重跑 13 类受影响 IT 与本节前端浏览器规格，确认五个导入关闭和来源页回退、年度 URL 会话恢复、轮询/撤权、全称标签在 1920/1680/1366/1280 下无重叠；179 项规格仅收集，不能写成执行通过。
 - 返工证据：主仓 `.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/dev-rework-1/`（失败/通过日志、定点 XML、夹具分析及机械结果）；原 `05-qa-report.md` 和 QA 证据保持不变。
 - 证据限制：主仓未发现 `ui-preview/`，现有 `refs/02-scheduling-cockpit-layout.jpg` 明确显示“广东省”等全称；Edge 未安装，未擅自安装；V84 覆盖风险保持待负责人确认。
+
+## 7. P1-2 限定三项断言修复（2026-12-17）
+- 基点 `3ef8e4f`，启动核实 31 修改 + 3 未跟踪；仅纳入三个目标规格中已审查的同任务浮窗/下线高级分析适配，其余原有 dirty 保留待协调者收口，不作为干净冻结交付。
+- NETWORK：已选方案交流时仅一条图例，精确断言名称及选中态；全部阶段的四条图例和切换覆盖仍由 dashboard 规格保留。依据 `WorkbenchPage.tsx` 的 trendStages 与 AC-11。
+- 地图：原节点仍存在；本地演示省无真实轮廓，排行点击不产生 activeShape。改为 fixture 北京市轮廓 hover，精确验证北京市读数，保留暂停下钻断言；不改生产地图或 Scope。
+- 按钮：按 UI 定稿 `shell.css` 浮窗规则 32px 精确断言创建/保存按钮，保留颜色、边界及关闭覆盖，不改样式。
+- 接缝：`workbench-contract-alignment.test.mjs` 使用真实 StageTrendChart SSR 验证单阶段/全部阶段 1/4 条图例，并检查 E2E 与冻结 CSS、地理 fixture 的一致性；三项先红后绿。含既有六个回归脚本共 9 项通过；format:check、build、diff-check 通过。
+- 浏览器事件与布局尚未复验，源码一致性检查不能替代浏览器通过；完整 E2E、SESSION、矩阵与原报告未覆盖项交新独立 QA。05 原报告不改，V84/权限/金额口径/生产样式均未改。
+- 证据：主仓 `.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/repair-final/short-slice-{red,green,format,build}.log`；原熔断报告保留。具体衔接及剩余 dirty 见同目录 `short-slice-handoff.md`。

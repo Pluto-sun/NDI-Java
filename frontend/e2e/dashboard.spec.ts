@@ -113,8 +113,15 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
   await lineToggle.click();
   const rank = page.getByRole('region', { name: '省分分布', exact: true });
   await rank.getByRole('button').first().click();
-  await expect(page.getByRole('heading', { name: '地市分布', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '返回全国', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '地市分布', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '返回全国', exact: true })).toHaveCount(0);
+  // The local demo province has no geographic boundary. Exercise readout on a real shape.
+  const map = page.getByRole('group', { name: '省分项目分布地图', exact: true });
+  await map.locator('.dashboard-map-province').filter({ hasText: '北京市' }).hover();
+  await expect(page.locator('.dashboard-map-readout strong')).toHaveText('北京市');
+  await expect(page.locator('.dashboard-map-readout span')).toContainText(
+    /万元|无数据或不在授权范围/,
+  );
   await expect(rank).toBeVisible();
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

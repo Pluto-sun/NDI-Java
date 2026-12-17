@@ -1,0 +1,60 @@
+import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+test('selected stage and all-stage trend legends preserve their distinct contracts', async () => {
+  const result = await build({
+    stdin: {
+      contents: `import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {StageTrendChart} from './src/features/workbench/StageTrendChart';
+const stages=['SOLUTION_EXCHANGE','BIDDING','SIGNED','COLLECTION'];
+const points=stages.map(stageCode=>({month:'2026-12',stageCode,projectCount:1,totalExpectedAmount:100,categoryTotals:{network:100,gewu:0,bigData:0,wangwu:0}}));
+for(const selected of [stages.slice(0,1),stages]) {
+ const html=renderToStaticMarkup(<StageTrendChart points={points} stages={selected} stageName={s=>s} metric='network' metricLabel='专网' interactive/>);
+ console.log((html.match(/aria-pressed="true"/g)||[]).length);
+}`,
+      resolveDir: process.cwd(),
+      loader: 'tsx',
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    jsx: 'automatic',
+  });
+  const counts = execFileSync(process.execPath, [], {
+    input: result.outputFiles[0].text,
+    encoding: 'utf8',
+  })
+    .trim()
+    .split('\n')
+    .map(Number);
+  assert.deepEqual(counts, [1, 4]);
+  const spec = readFileSync('e2e/attribution-workbench.spec.ts', 'utf8');
+  const expected = Number(spec.match(/stage-trend-legend button'\)\)\.toHaveCount\((\d+)\)/)[1]);
+  assert.equal(expected, counts[0], 'single-stage E2E must agree with rendered NETWORK legend');
+});
+
+test('creation E2E follows the frozen modal action height', () => {
+  const css = readFileSync('src/app/shell.css', 'utf8');
+  const height = css.match(
+    /\.ledger-route-modal \.modal-content \.secondary-button\s*\{\s*min-height: (\d+)px/,
+  )[1];
+  assert.equal(height, '32');
+  const spec = readFileSync('e2e/design-consistency.spec.ts', 'utf8');
+  assert.ok(spec.includes(`toHaveCSS('height', '${height}px')`));
+});
+
+test('map readout E2E selects a geographic shape instead of the synthetic seed province', () => {
+  const boundary = JSON.parse(readFileSync('e2e/fixtures/national-boundary.json', 'utf8'));
+  assert.ok(boundary.features.some((f) => f.properties.name === '北京市'));
+  assert.ok(!boundary.features.some((f) => f.properties.name === '本地演示省'));
+  const spec = readFileSync('e2e/dashboard.spec.ts', 'utf8');
+  assert.ok(
+    spec.includes("locator('.dashboard-map-province').filter({ hasText: '北京市' }).hover()"),
+    'readout selection must have a matching geographic shape',
+  );
+});
