@@ -1,0 +1,157 @@
+openapi: 3.1.0
+info:
+  title: 开发中智能体转为已上线增量契约
+  version: 1.0.0
+paths:
+  /api/v1/capability/agents-development/{id}/promote-live:
+    post:
+      operationId: promoteDevelopmentAgentLive
+      summary: 单条开发中智能体原子转为已上线
+      description: |
+        实时分别取得 capability.agents_development:edit 与 capability.agents_live:create 的 Scope，
+        前者校验源记录省市，后者校验目标省市；两操作均依赖同域 view。无需 delete 权限。
+        源记录必须为有效 AGENTS_DEVELOPMENT 且状态为已完成。
+        锁定源行后比对 version；目标复用 AGENTS_LIVE 校验与业务唯一键。
+        cityId 不接受客户端输入，按既有新增规则由目标 create Scope 派生。
+        单事务新增目标、源记录软删且版本加一、写审计；任一步失败全部回滚。
+        审计 resourceType=AGENTS_DEVELOPMENT，resourceId=源 ID，
+        event=INTELLIGENCE_CAPABILITY_PROMOTED_LIVE，detail 包含 sourceId、targetId、
+        sourceFields（状态、开发进度、智能体开发开始时间；缺失值记 null）。
+        不提供幂等重放；成功后再次请求按已删除源返回 404，不再新增目标。
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-XSRF-TOKEN
+          in: header
+          description: SESSION 写请求使用既有 CSRF 获取与自动重试机制。
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, entry]
+              properties:
+                version: { type: integer, format: int64, minimum: 0 }
+                entry:
+                  type: object
+                  additionalProperties: false
+                  required: [provinceId, fields]
+                  properties:
+                    provinceId: { type: string, format: uuid }
+                    fields: { $ref: '#/components/schemas/LiveFields' }
+      responses:
+        '200':
+          description: 成功；data 为既有 IntelligenceService.Entry，id 用于详情跳转。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data, requestId, timestamp]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  requestId: { type: string }
+                  timestamp: { type: string, format: date-time }
+                  data:
+                    type: object
+                    required: [id, provinceId, cityId, version, updatedAt, fields]
+                    properties:
+                      id: { type: string, format: uuid }
+                      provinceId: { type: string, format: uuid }
+                      cityId: { type: [string, 'null'], format: uuid }
+                      version: { type: integer, format: int64 }
+                      updatedAt: { type: string, format: date-time }
+                      fields:
+                        type: object
+                        additionalProperties: { type: string }
+        '400':
+          description: 必填、枚举、月份或请求格式错误；返回字段错误时使用 errors。
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: SESSION 未认证或已失效。
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: 缺任一操作权或同域查看权、源/目标组织越权、CSRF 无效。
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: 源不存在、已删除或类型不是 AGENTS_DEVELOPMENT。
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: 源版本过期、状态非已完成或目标业务唯一键冲突；本次事务零写入。
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ndi_session
+      description: 复用项目 SESSION；本地 LOCAL_ACTOR 仅用于隔离自测。
+  schemas:
+    LiveFields:
+      type: object
+      description: |
+        省分以 entry.provinceId 为准，不接受显示名称作为归属依据。
+        文本 trim 后校验；必填不得为空；仅提交已上线字段，不传开发中独有字段。
+        12 个公共字段取自源，省分映射为 provinceId，其余由用户补全后提交。
+      additionalProperties: false
+      required: [接口人, 省分智能化接口人, 环节, 智能体名称, 应用项目名称, 最终客户名称, 智能体功能简述, 是否为三方生态迁移, 是否计收, 是否在计收表中出现]
+      properties:
+        接口人: { $ref: '#/components/schemas/RequiredText' }
+        省分智能化接口人: { $ref: '#/components/schemas/RequiredText' }
+        环节: { type: string, enum: [运营管理, 研发设计, 营销服务, 生产制造] }
+        智能体名称: { $ref: '#/components/schemas/RequiredText' }
+        应用项目名称: { $ref: '#/components/schemas/RequiredText' }
+        最终客户名称: { $ref: '#/components/schemas/RequiredText' }
+        智能体功能简述: { $ref: '#/components/schemas/RequiredText' }
+        智能体包含组件情况: { type: string, maxLength: 4000 }
+        是否为三方生态迁移: { type: string, enum: [是, 否] }
+        是否计收: { type: string, enum: [已计收, 未计收] }
+        是否在计收表中出现: { type: string, enum: [是, 否] }
+        上线月份: { $ref: '#/components/schemas/Month' }
+        计收月份: { $ref: '#/components/schemas/Month' }
+    RequiredText:
+      type: string
+      minLength: 1
+      maxLength: 4000
+      pattern: '\S'
+    Month:
+      type: string
+      description: 选填，省略或空字符串表示未填写；非空为有效自然月。
+      pattern: '^$|^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$'
+    Problem:
+      type: object
+      required: [type, title, status, detail, code, requestId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        requestId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
