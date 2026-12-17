@@ -11,7 +11,7 @@
 ## 2. 本地启动与静默测试（已按代码验真）
 - **技术栈**：Java 21 + Spring Boot 3.5.16 + Spring Modulith 1.4.13 + Spring Security + Spring Data JPA（`ddl-auto=validate`）+ Flyway + MySQL 8.4 + MinIO；前端 React 19 + TypeScript 5.7 + Vite 7 + React Router 7 + TanStack Table 8 + Playwright 1.64（Node 20.19+ / 22.12+）。
 - **后端启动**：`./scripts/start-backend.sh`（等价 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`），默认 `127.0.0.1:8080`。依赖本地 MySQL `127.0.0.1:3307`（先执行 `./scripts/start-local-mysql.sh`）；附件功能需要 MinIO（`docker compose -f docker/compose.yml up -d minio`，9000/9001）。
-- **前端启动**：`cd frontend && npm ci && npm run dev`（或 `./scripts/start-frontend.sh`），默认 `0.0.0.0:5173`，Vite 将 `/api` 代理至 `127.0.0.1:8080`。
+- **前端启动**：`cd frontend &&  npm run dev`（或 `./scripts/start-frontend.sh`），默认 `0.0.0.0:5173`，Vite 将 `/api` 代理至 `127.0.0.1:8080`。
 - **静默测试命令**：
   - 后端单测/架构测试：`./mvnw -q test`（指定用例：`./mvnw -q -Dtest=XxxTest test`）
   - 后端完整验证（含 Testcontainers MySQL 集成测试 `*IT`，需 Docker）：`./mvnw -q verify`
@@ -19,14 +19,15 @@
   - 浏览器 E2E（独立验收库与端口 18080/15173）：`./scripts/run-project-e2e.sh`
 - **客户只读参考目录**：`/Users/alexander/work/项目/格物商机管理工具`（旧系统只读参考，严禁修改或整包复制）
 
-## 3. 五条全局铁律
+## 3. 六条全局铁律
 1. **人类日志绝对禁读**：严禁读取、搜索或分析 `docs/CHANGELOG_HUMAN_ONLY.md`。写入只能调用 `bash scripts/append-changelog.sh`。
 2. **冷热隔离禁读**：已合入历史 `docs/spec/features/` 与存量冷归档 `docs/legacy/` 默认禁读；核实现状请查 `docs/spec/baseline/system-map.md` 并直接读真实源码。
 3. **模板与机械门禁**：所有规格文档须复制 `docs/spec/_templates/` 对应模板填写，受 `.githooks/pre-commit` 与 `scripts/check-doc-budget.sh` 校验；`system-map.md` 超 200 行拆为一级总索引 + `baseline/domains/<域>.md`。
 4. **Git Worktree 与参考库红线**：严禁越出当前分配的 Worktree 改动主工作区；严禁 `git stash`、`git push --force`；客户参考目录绝对只读，严禁修改或整包复制。
 5. **证据零入库与离线合规**：UI 截图与 QA 证据统一写入主仓库 `<主仓库>/.orca-artifacts/<需求代号>/`（已 `.gitignore`，不进 Git）；`DELIVERY_MODE=offline` 时严禁引入任何公网 CDN 资源。
-
-- **日志输出**：命令完整日志落文件，终端只输出摘要或尾部；禁止整篇 cat 大文件，按行段或关键词读取。
+6. **上下文防膨胀（日志落盘与大文件分段读）**：
+   - **终端日志落盘 + 二次截取**：执行构建、测试或大范围搜索时，严禁将数百行完整输出直接倾倒进上下文；优先重定向至 `/tmp/cmd.log` 后仅抽取错误与尾部摘要（如 `rg -n "Failures:|ERROR|Caused by:" /tmp/cmd.log | head -n 40; tail -n 25 /tmp/cmd.log`），摘要不足以定位根因时再用 `sed -n` 按行号补看，避免重跑或全量刷屏。
+   - **大文件分段读取**：超过 250 行的源码或日志文件禁止整篇 `cat`；先用 `rg -n` 定位符号/关键词行号，再用 `sed -n '<起>,<止>p'` 读取前后约 60 行，理解不足时允许按需分段补读相邻区块。
 
 ## 4. 架构与代码规范（核心红线）
 - **存量与增量原则**：只规范新增与本次修改涉及的代码，**禁止借业务需求顺手大规模重构或移动历史文件**（历史例外已在 `ApplicationArchitectureTest` 白名单冻结，只减不增）。
