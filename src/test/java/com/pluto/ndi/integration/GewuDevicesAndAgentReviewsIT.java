@@ -10,6 +10,7 @@ import com.pluto.ndi.capabilities.review.domain.AgentReviewFields;
 import com.pluto.ndi.capabilities.review.domain.AgentReviewFields.*;
 import com.pluto.ndi.capabilities.review.service.*;
 import com.pluto.ndi.documents.service.*;
+import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.imports.ImportModels.*;
 import com.pluto.ndi.shared.web.BusinessException;
 import java.net.*;
@@ -684,13 +685,30 @@ class GewuDevicesAndAgentReviewsIT extends ApplicationMySqlIT {
     assertThat(ledger.list(outsider,filter).items()).isEmpty();
     assertThatThrownBy(()->ledger.detail(outsider,first)).isInstanceOf(BusinessException.class);
     byte[] file;
+    var mapping = new LinkedHashMap<String, String>();
     try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(ledger.template(group)));var output=new java.io.ByteArrayOutputStream()) {
-      var sheet=book.getSheetAt(0);var header=sheet.getRow(0);
-      for(int index=1;index<=2;index++) { var row=sheet.createRow(index);for(int c=0;c<header.getLastCellNum();c++) row.createCell(c).setCellValue(values.getOrDefault(header.getCell(c).getStringCellValue(),"")); }
+      var sheet = book.getSheetAt(0);
+      var header = sheet.getRow(0);
+      var firstRow = sheet.createRow(1);
+      var secondRow = sheet.createRow(2);
+      for (var cell : header) {
+        var column = cell.getStringCellValue();
+        var field = ExcelHeader.title(column);
+        mapping.put(field, column);
+        var value = values.getOrDefault(field, "");
+        firstRow.createCell(cell.getColumnIndex()).setCellValue(value);
+        secondRow.createCell(cell.getColumnIndex()).setCellValue(value);
+      }
+      assertThat(mapping).hasSize(header.getLastCellNum());
+      for (int index = 1; index <= 2; index++) {
+        assertThat(sheet.getRow(index).getCell(0).getStringCellValue()).isEqualTo("2098-01");
+      }
       book.write(output); file=output.toByteArray();
     }
     var task=deviceImports.upload(group,"设备明细.xlsx",file,null,null);
-    var mapping=new LinkedHashMap<String,String>();com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.FIELDS.forEach(f->mapping.put(f,f));
+    assertThat(mapping.keySet()).containsExactlyElementsOf(
+        com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.FIELDS);
+    assertThat(mapping).containsEntry("统计月份", "统计月份（必填，例：2026-05）");
     var config=new com.pluto.ndi.shared.imports.ImportModels.Configuration("导入数据",1,mapping);
     task=deviceImports.save(group,task.id(),task.version(),2,config,null);task=deviceImports.save(group,task.id(),task.version(),3,config,null);
     var batch=task.batch().batchId();assertThat(task.batch().validRows()).isEqualTo(2);
