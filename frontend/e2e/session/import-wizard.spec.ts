@@ -19,7 +19,16 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole('link', { name: '项目导入', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '新建项目', exact: true })).toHaveCount(0);
+  const reference = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return (
+      url.pathname === '/api/v1/projects/reference-data' &&
+      url.searchParams.get('purpose') === 'import' &&
+      r.request().method() === 'GET'
+    );
+  });
   await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  expect((await reference).status()).toBe(200);
   await expect(page).toHaveURL(/\/projects\/import$/);
   const row = {
     省分: '广东省',
@@ -38,7 +47,11 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
     '大数据预计金额（万）': '',
     '万悟预计金额（万）': '',
   };
-  const buffer = importWorkbook([row]);
+  const titles = {
+    省分: '*省分（必填，例：广东省）',
+    '项目总金额（万）': '项目总金额（万）（必填，例：100）',
+  };
+  const buffer = importWorkbook([row], titles);
   const denied = await page.request.post('/api/v1/projects/imports/task', {
     multipart: {
       file: {
@@ -55,6 +68,10 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
     buffer,
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+  for (const [key, title] of Object.entries(titles))
+    await expect(page.getByRole('combobox', { name: '映射：' + key, exact: true })).toHaveValue(
+      title,
+    );
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(page.getByRole('table', { name: '项目导入预检结果', exact: true })).toBeVisible();
   const task = (await (await page.request.get('/api/v1/projects/imports/task')).json())

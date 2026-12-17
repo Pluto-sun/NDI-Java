@@ -34,13 +34,18 @@ test('计收导入关闭返回列表，管理员可恢复且地市上报账号�
     403,
   );
   expect((await request.get(base + '/imports/task', { headers: reviewer })).status()).toBe(403);
+  expect(
+    (await request.get(base + '/reference-data?purpose=import', { headers: reviewer })).status(),
+  ).toBe(403);
   await page.goto('/revenue/import');
   await page.getByLabel('账号', { exact: true }).selectOption(ids.admin);
   await page.getByRole('button', { name: '进入项目管理', exact: true }).click();
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '计收返回验收.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: importWorkbook([{ 月账期: '2026-11', 三化分类: '数字化' }]),
+    buffer: importWorkbook([{ 月账期: '202611', 三化分类: '数字化' }], {
+      三化分类: '三化分类（必填，例：数字化）',
+    }),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   await expect(page.getByRole('heading', { name: '第二步：字段映射' })).toBeVisible();
@@ -49,6 +54,9 @@ test('计收导入关闭返回列表，管理员可恢复且地市上报账号�
   await page.goto('/revenue/import');
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByRole('heading', { name: '第二步：字段映射' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '映射：三化分类', exact: true })).toHaveValue(
+    '三化分类（必填，例：数字化）',
+  );
   const headers = { 'X-NDI-Actor-Id': ids.admin };
   const path = base + '/imports/task';
   const active = (await (await request.get(path, { headers })).json()).data;
@@ -293,7 +301,12 @@ test('月度 Token 拒绝超限源行，分批导入2001行并允许2004条展�
     { rows: split.slice(2000), count: 1, year: '2099' },
     { rows: wide, count: 2004, year: '2098' },
   ]) {
-    const buffer = importWorkbook(rows, {}, undefined, false);
+    const buffer = importWorkbook(
+      rows,
+      year === '2098' ? { '12月Token量（万）': '12月Token量（万）（选填，例：50）' } : {},
+      undefined,
+      false,
+    );
     expect(buffer.length).toBeLessThan(20 * 1024 * 1024);
     const file = {
       name: 'Token规模验收.xlsx',

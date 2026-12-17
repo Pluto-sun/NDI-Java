@@ -298,6 +298,11 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
     await page.setViewportSize({ width, height: 900 });
     await page.screenshot({ path: info.outputPath('review-import-' + width + '.png') });
   }
+  await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+  await expect(editor.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(row.省分);
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
   const corrected = await request.put(
     root + `/capability/agent-reviews/imports/${task.batch.batchId}/rows/3`,
     {

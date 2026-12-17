@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { importWorkbook } from './support/importWorkbook';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, ids } from './support/projects';
 const root = 'http://127.0.0.1:18080/api/v1';
@@ -27,19 +28,20 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
       上一周期是否已接设备: '是',
     },
   });
+  const deviceFields = {
+    接入设备名称: '长设备名称'.repeat(12),
+    当月新增接入设备数量: '2',
+    设备是否可直接连网: '是',
+    设备连网方式: '工业网关',
+    '接入协议（平台侧）': 'MQTT',
+    '接入协议（设备侧）': 'Modbus',
+    '日均数据采集量（条）': '1000',
+    使用物模型名称: '标准设备物模型',
+    '物模型 TDL': '{code:00001}',
+  };
   const device = await post(request, `/capability/gewu-deployments/${parent.id}/devices`, {
     month: '2026-10',
-    fields: {
-      接入设备名称: '长设备名称'.repeat(12),
-      当月新增接入设备数量: '2',
-      设备是否可直接连网: '是',
-      设备连网方式: '工业网关',
-      '接入协议（平台侧）': 'MQTT',
-      '接入协议（设备侧）': 'Modbus',
-      '日均数据采集量（条）': '1000',
-      使用物模型名称: '标准设备物模型',
-      '物模型 TDL': '{code:00001}',
-    },
+    fields: deviceFields,
   });
   await page.goto(
     '/capability/gewu-devices?project=' + encodeURIComponent(name) + '&from=2026-10&to=2026-10',
@@ -79,6 +81,39 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   await page.getByRole('button', { name: '导出 Excel' }).click();
   expect((await download).suggestedFilename()).toContain('已部署格物项目明细');
   expect(page.context().pages()).toHaveLength(1);
+  await page.goto('/capability/gewu-devices/import');
+  await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+    name: '设备明细.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: importWorkbook(
+      [
+        {
+          统计月份: '202610',
+          所属省分: '本地演示',
+          所属地市: '本地演示市',
+          客户名称: '客户全称',
+          项目名称: name,
+          ...deviceFields,
+        },
+      ],
+      { 所属省分: '所属省分（必填，例：广东省）' },
+    ),
+  });
+  await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+  await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
+  const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+  await expect(correction.getByRole('combobox', { name: '所属省分', exact: true })).toHaveValue(
+    '本地演示省',
+  );
+  await expect(correction.getByRole('combobox', { name: '所属地市', exact: true })).toHaveValue(
+    '本地演示市',
+  );
+  await correction.getByRole('button', { name: '保存并重新校验', exact: true }).click();
+  await expect(correction).toHaveCount(0);
+  await page.getByRole('button', { name: '选择全部通过行', exact: true }).click();
+  await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
 });
 test('计收新建显示新的必填与认定区，未填来源金额可保存', async ({ page }, info) => {
   await page.goto('/revenue/new');

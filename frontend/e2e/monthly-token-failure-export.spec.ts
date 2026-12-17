@@ -60,7 +60,7 @@ test('月度 Token 导出合并失败月份，重新预检后隐藏已通过批�
   expect(download.suggestedFilename()).toBe('月度 Token 导入预检失败原始数据.xlsx');
   expect(await download.failure()).toBeNull();
   await expect(ready).toBeVisible();
-  await chooseFile([{ 系统ID: id, '12月Token量（万）': '0' }]);
+  await chooseFile([{ '*系统ID（必填，例：12）': id, '12月Token量（万）（选填，例：50）': '0' }]);
   await page.getByRole('button', { name: '开始预检', exact: true }).click();
   await expect(ready.getByRole('row').filter({ hasText: /2026-12.*通过/ })).toHaveCount(1);
   await expect(exportButton).toHaveCount(0);

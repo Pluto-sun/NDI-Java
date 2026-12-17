@@ -334,7 +334,11 @@ test('创建和导入统一按七字段查重，费用账期不同可共存', as
   const city = locationDialog.getByRole('combobox', { name: '地市/组织名称', exact: true });
   await province.selectOption('');
   await expect(city).toHaveValue('');
-  await province.selectOption('本地演示省');
+  await province.click();
+  const popup = page.getByRole('dialog', { name: '选择选项', exact: true });
+  await popup.getByRole('textbox', { name: '搜索选项' }).fill('本地演示');
+  await popup.getByRole('option', { name: '本地演示省', exact: true }).click();
+  await expect(popup).toHaveCount(0);
   await city.selectOption('本地演示市');
   await page.keyboard.press('Escape');
   await expect(locationDialog).toHaveCount(0);
