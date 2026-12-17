@@ -3,7 +3,6 @@ package com.pluto.ndi.capabilities;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.documents.service.ImportWorkbookDirectory;
 import com.pluto.ndi.shared.audit.AuditWriter;
-import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.imports.*;
 import com.pluto.ndi.shared.imports.ImportModels.*;
 import com.pluto.ndi.shared.web.BusinessException;
@@ -13,17 +12,11 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.time.format.DateTimeParseException;
-import java.util.regex.Pattern;
 import java.util.function.Predicate;
 import java.util.*;
 
 @Transactional
 public class IntelligenceImport extends TabularImportEngine<IntelligenceService.Input> {
-    private static final Pattern MONTH_TEXT =
-            Pattern.compile("^([0-9]{4})(?:[-/.]([0-9]{1,2})|年([0-9]{1,2})月)$");
     private final IntelligenceService service;
     private final IntelligenceKind kind;
 
@@ -108,39 +101,5 @@ public class IntelligenceImport extends TabularImportEngine<IntelligenceService.
         return kind == IntelligenceKind.AGENTS_LIVE
                 ? header -> !MonthlyTokenWorkbook.isMonthlyColumn(header)
                 : super.sourceHeaders();
-    }
-
-    @Override
-    protected List<ExcelWorkbook.Line> read(byte[] bytes, Configuration cfg)
-            throws java.io.IOException {
-        var dateFields = new HashSet<>(IntelligenceKind.MONTHS);
-        dateFields.add("版本更新日期");
-        return ExcelWorkbook.read(
-                bytes,
-                cfg.sheetName(),
-                cfg.headerRowNo(),
-                cfg.fieldMapping(),
-                fields(),
-                dateFields,
-                sourceHeaders()).stream().map(line -> {
-                    for (var field : IntelligenceKind.MONTHS) {
-                        line.cells().computeIfPresent(field, (key, value) -> normalizeMonth(value));
-                    }
-                    return line;
-                }).toList();
-    }
-
-    static String normalizeMonth(String value) {
-        var matcher = MONTH_TEXT.matcher(value);
-        if (matcher.matches()) {
-            var month = Objects.requireNonNullElseGet(matcher.group(2), () -> matcher.group(3));
-            return "%s-%02d".formatted(matcher.group(1), Integer.parseInt(month));
-        }
-        // Excel 日期单元格已经转成 ISO 日期，导入月份字段只保留年月。
-        try {
-            return YearMonth.from(LocalDate.parse(value)).toString();
-        } catch (DateTimeParseException exception) {
-            return value;
-        }
     }
 }

@@ -4,6 +4,7 @@ package com.pluto.ndi.shared.imports;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.shared.excel.ImportCellValues;
 import com.pluto.ndi.shared.imports.ImportModels.*;
 import com.pluto.ndi.shared.web.BusinessException;
 
@@ -282,7 +283,7 @@ public abstract class TabularImportEngine<C> {
             if (row.revisionNo() != revision) throw conflict();
             found = true;
             var cells = cells(row);
-            cells.putAll(changes);
+            changes.forEach((field, value) -> cells.put(field, ImportCellValues.text(field, value)));
             rows.add(new Row(rowNo, "", "[]", null, encode(cells), revision + 1, null));
         }
         if (!found) throw conflict();

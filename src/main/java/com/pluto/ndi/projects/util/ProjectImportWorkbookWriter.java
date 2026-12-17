@@ -6,6 +6,7 @@ import com.pluto.ndi.projects.domain.entity.ProjectImportRowEntity;
 import com.pluto.ndi.projects.service.ProjectReferenceData;
 import com.pluto.ndi.shared.excel.ExcelDropdowns;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.shared.excel.ImportCellValues;
 
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.IndexedColors;
@@ -60,6 +61,7 @@ public class ProjectImportWorkbookWriter {
                             "必填：省分、项目名称、项目负责人、客户需求、项目阶段、项目总金额。",
                             "三化类别根据四类预计金额自动识别：有值（含0）代表包含该类别，空值代表不包含；至少填写一项，合计不得超过项目总金额，单位为万元。",
                             "项目阶段支持方案交流、招投标、签约、待计收和已终止；待计收阶段必须填写合同编号和签约金额（万元）。",
+                            ImportCellValues.IDENTIFIER_HINT,
                             "合同编号全局唯一，最长100个字符；签约或已终止项目可保留合同信息，填写时编号和金额须同时提供；方案交流和招投标阶段不得填写。",
                             "首条项目进展与下一步动作均选填，各不超过10000字；任一项有值时按导入时点保存，均为空时不生成空进展；额外历史进展仍可使用“项目进展（YYYY年M月D日）”日期列。",
                             "项目负责人至少一人，多人以中英文分号分隔，允许“角色：姓名”并只保留姓名，导入后在项目详情配置职责并按需绑定账号。",

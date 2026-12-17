@@ -3,11 +3,11 @@ package com.pluto.ndi.projects.util;
 import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.excel.ExcelImportLimits;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.shared.excel.ImportCellValues;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
-import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -291,13 +291,8 @@ public class ProjectExcelReader {
         if (cell.getCellType() == CellType.FORMULA) {
             throw new IllegalArgumentException("导入模板不得包含公式，位置：" + cell.getAddress());
         }
-        // 日期仅在招标月份字段中按原始单元格读取，避免显示格式和时区改变日期含义。
-        if ("拟招标月份".equals(field) && cell.getCellType() == CellType.NUMERIC
-                && DateUtil.isCellDateFormatted(cell)) {
-            var date = cell.getLocalDateTimeCellValue();
-            if (date != null) return date.toLocalDate().toString();
-        }
-        return formatter.formatCellValue(cell).strip();
+        var parsed = ImportCellValues.numeric(field, cell);
+        return parsed != null ? parsed : ImportCellValues.text(field, formatter.formatCellValue(cell).strip());
     }
 
     public static List<ProgressColumn> progressColumns(Map<String, String> cells) {

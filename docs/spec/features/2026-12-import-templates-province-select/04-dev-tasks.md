@@ -28,7 +28,7 @@
 - `shared/excel/ExcelWorkbook.headers/read`、`ProjectExcelReader`、`MonthlyTokenWorkbook.isMonthlyColumn/read` 与前端 `sourceTitle/suggestMapping/allowedMappingSource` 用同组向量。先识别列号尾缀，再去前导星和末尾完整要求注释。保留万、万元、集成等本体括号。比较用逻辑名，提交用 inspection 原键，保留旧别名优先级、重名消歧和禁止复用。
 - 用 `ProjectExcelReaderTest`、`MonthlyTokenWorkbookTest` 加旧映射恢复、同月重复拒绝、截图相邻列、公式拒绝。Token 走独立上传，无单独模板 GET。
 - 在共享读取器及项目专用读取器按字段类型解析，沿各域 Import 的预检、修正重检复用。POI 内存表参数化覆盖 PRD B.4 全部文本、日期样式及 General 数值序列，按工作簿 1900/1904 制，六位年月优先，严格校验闰日和非法月，避免非法年月落入序列分支。
-- 月字段取年月（含 IntelligenceKind.MONTHS），日字段保留日，纯年月转日拟取当月 01 日（AC-06 未指定日，实施前核对业务口径）。审签日期保留时间输入与 -- 空值。编号读原数值转普通十进制，文本保留原精度，条款编号沿原规则。百分比按样式转换一次，覆盖 50% 与 50。说明提示超长编号或前导零用单引号输入，Excel 已截精度无法恢复。
+- AC-06 月字段取年月（含 IntelligenceKind.MONTHS），仅拟招标月份由 ProjectPlanningFields.parseBidMonth 落库为首日。日字段仅收完整合法日期，拒绝纯年月（含数字 202605），保留原日。审签日期保留时间输入与 -- 空值。编号读原数值转普通十进制，文本保留原精度，条款编号沿原规则。百分比按样式转换一次，覆盖 50% 与 50。说明提示超长编号或前导零用单引号输入，Excel 已截精度无法恢复。
 
 ### 03～04 组织候选与修正
 - 现有 reference-data 增加可选导入用途，调用方隔离缓存，加载失败禁用修正，禁止回退 App.tsx 的查看全集。历史沿用管理员参考。模板和修正复用后端同一裁剪逻辑，按实时授予导入权的角色范围并集过滤，保留省级无地市、地市级及附加地市边界。

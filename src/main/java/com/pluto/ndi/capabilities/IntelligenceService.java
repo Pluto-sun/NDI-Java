@@ -1,5 +1,6 @@
 package com.pluto.ndi.capabilities;
 
+import com.pluto.ndi.shared.excel.ImportCellValues;
 import com.pluto.ndi.shared.filter.ListFilters;
 
 import static com.pluto.ndi.capabilities.GewuDeploymentService.*;
@@ -153,12 +154,10 @@ public class IntelligenceService {
             if (IntelligenceKind.MONTHS.contains(field)) value = month(value, field);
             if (field.equals("版本更新日期")) {
                 try {
-                    value =
-                            LocalDate.parse(
-                                            value.replace('/', '-').replace('.', '-'),
-                                            DateTimeFormatter.ofPattern("uuuu-M-d")
-                                                    .withResolverStyle(ResolverStyle.STRICT))
-                                    .toString();
+                    var day = "import".equals(action) ? ImportCellValues.completeDay(value)
+                            : LocalDate.parse(value.replace('/', '-').replace('.', '-'),
+                                    DateTimeFormatter.ofPattern("uuuu-M-d").withResolverStyle(ResolverStyle.STRICT));
+                    value = day.toString();
                     if (!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || value.startsWith("0000"))
                         throw invalid(field + "无效");
                 } catch (DateTimeException e) {

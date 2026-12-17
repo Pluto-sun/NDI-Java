@@ -136,6 +136,11 @@ public final class ExcelWorkbook {
                 for (var field : fields) {
                     var column = source.get(mapping.getOrDefault(field, ""));
                     var cell = column == null ? null : dataRow.getCell(column);
+                    var parsed = ImportCellValues.numeric(field, cell);
+                    if (parsed != null) {
+                        cells.put(field, parsed);
+                        continue;
+                    }
                     if ((dateFields.contains(field) || decimalFields.contains(field))
                             && cell instanceof XSSFCell numeric && cell.getCellType() == CellType.NUMERIC) {
                         boolean date = DateUtil.isCellDateFormatted(cell);
@@ -152,7 +157,7 @@ public final class ExcelWorkbook {
                     }
                     var formatted = cell != null && cell.getCellType() == CellType.NUMERIC
                             ? formatNumericCell.apply(field, cell) : null;
-                    cells.put(field, formatted != null ? formatted : value(cell, formatter));
+                    cells.put(field, formatted != null ? formatted : ImportCellValues.text(field, value(cell, formatter)));
                 }
                 if (cells.values().stream().allMatch(String::isBlank)) continue;
                 result.add(new Line(i + 1, cells));

@@ -47,6 +47,7 @@ class RevenueSourceNormalizerTest {
     void malformedDatesAndIllegalTimesCannotBeSilentlyTruncated() {
         for (var raw :
                 List.of(
+                        "202605", "2026/05", "2026-05",
                         "2026-02-30",
                         "2026/2/29",
                         "2026-13-20",

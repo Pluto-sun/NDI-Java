@@ -2,6 +2,7 @@ package com.pluto.ndi.capabilities.review.util;
 
 import com.pluto.ndi.capabilities.review.domain.AgentReviewFields;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.shared.excel.ImportCellValues;
 import java.io.*;
 import java.util.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -35,6 +36,7 @@ public final class AgentReviewTemplate {
               admin
                   ? "申请完整且评审字段全空时导入草稿；评审完整有效时导入历史正式结果；部分评审字段报错。未通过时认定金额可空或0，评审说明选填。"
                   : "仅支持负责省份内的申请字段，导入后为草稿，不自动提交评审。",
+              ImportCellValues.IDENTIFIER_HINT,
               "合同编号去除首尾空白后全局判重，不覆盖既有记录。");
       int index = guide.getLastRowNum() + 2;
       for (var note : notes) {

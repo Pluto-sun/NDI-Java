@@ -1,6 +1,7 @@
 package com.pluto.ndi.capabilities;
 
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.shared.excel.ImportCellValues;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -139,12 +140,12 @@ class MonthlyTokenWorkbookTest {
 
     @Test
     void normalizesOnlyMonthsWithYearsAndValidIsoDates() {
-        assertThat(IntelligenceImport.normalizeMonth("2026-08")).isEqualTo("2026-08");
-        assertThat(IntelligenceImport.normalizeMonth("2026-08-01")).isEqualTo("2026-08");
-        assertThat(IntelligenceImport.normalizeMonth("2026年8月")).isEqualTo("2026-08");
-        assertThat(IntelligenceImport.normalizeMonth("2026/8")).isEqualTo("2026-08");
-        assertThat(IntelligenceImport.normalizeMonth("7月")).isEqualTo("7月");
-        assertThat(IntelligenceImport.normalizeMonth("2026-08-99")).isEqualTo("2026-08-99");
+        assertThat(ImportCellValues.text("上线月份", "2026-08")).isEqualTo("2026-08");
+        assertThat(ImportCellValues.text("上线月份", "2026-08-01")).isEqualTo("2026-08");
+        assertThat(ImportCellValues.text("上线月份", "2026年8月")).isEqualTo("2026-08");
+        assertThat(ImportCellValues.text("上线月份", "2026/8")).isEqualTo("2026-08");
+        assertThat(ImportCellValues.text("上线月份", "7月")).isEqualTo("7月");
+        assertThat(ImportCellValues.text("上线月份", "2026-08-99")).isEqualTo("2026-08-99");
     }
 
     @Test
