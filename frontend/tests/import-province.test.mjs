@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { createElement as h } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+// Render the actual row dialog inline on Node, without a browser portal target.
+const require = createRequire(import.meta.url);
+const { outputFiles } = await build({
+  stdin: {
+    contents: `export * from './src/shared/imports/ImportRowDialog';
+      export * from './src/shared/imports/context';
+      export * from './src/shared/imports/importWizard';
+      export * from './src/features/revenue/sourceOptions';
+      export { projectsApi } from './src/features/projects/api';
+      export { productionApi } from './src/features/production/api';
+      export { revenueApi } from './src/features/revenue/api';
+      export { searchSelectOptions } from './src/shared/ui/Select';`,
+    resolveDir: process.cwd(),
+  },
+  loader: { '.css': 'empty' },
+  jsx: 'automatic',
+  packages: 'external',
+  platform: 'node',
+  bundle: true,
+  write: false,
+});
+const output = {};
+const requests = [];
+let respond;
+new Function('require', 'module', 'document', 'sessionStorage', 'fetch', outputFiles[0].text)(
+  (name) =>
+    name === 'react-dom' ? { ...require(name), createPortal: (node) => node } : require(name),
+  output,
+  { body: {} },
+  { getItem: () => null },
+  (url, init) => {
+    requests.push({ url, init });
+    return new Promise((resolve) => {
+      respond = resolve;
+    });
+  },
+);
+
+const api = output.exports;
+const names = ['吉林省', '广西壮族自治区', '北京市'];
+const config = {
+  province: { field: '省分', secondaryField: '协作省份', names, cityField: '地市' },
+  amountFields: [],
+  fieldOptions: (field, values) => {
+    if (field === '地市') return values.省分 === '吉林省' ? ['长春市', '吉林市'] : [];
+    if (['省分', '协作省份'].includes(field)) return names;
+  },
+};
+function render(cells, settings = config) {
+  return renderToStaticMarkup(
+    h(
+      api.ImportWizardProvider,
+      { value: settings },
+      h(api.ImportRowDialog, {
+        batchId: 'batch',
+        mode: 'edit',
+        fieldOrder: Object.keys(cells),
+        row: {
+          sourceCellsJson: JSON.stringify(cells),
+          rowNumber: 3,
+          revisionNo: 7,
+          errorsJson: '[]',
+        },
+      }),
+    ),
+  );
+}
+const row = { 省分: '吉林', 地市: '长春市', 协作省份: '广西', 省分负责人: '北京' };
+const html = render(row);
+assert.match(html, /value="吉林省" selected=""/);
+assert.match(html, /value="广西壮族自治区" selected=""/);
+assert.match(html, /value="长春市" selected=""/);
+assert.match(html, /value="吉林市"/);
+assert.match(html, />北京<\/textarea>/);
+
+for (const raw of ['吉', '吉淋', '浙江省', '吉林']) {
+  const settings =
+    raw === '吉林'
+      ? { ...config, province: { ...config.province, names: [] }, fieldOptions: () => [] }
+      : config;
+  const unmatched = render({ 省分: raw }, settings);
+  assert.match(unmatched, /<option[^>]*disabled=""[^>]*hidden=""[^>]*selected=""/);
+}
+
+const revenue = {
+  provinces: [
+    { id: '1', name: '同名省' },
+    { id: '2', name: '同名市' },
+  ],
+  cities: [
+    { provinceId: '1', name: '甲市' },
+    { provinceId: '2', name: '乙市' },
+  ],
+  fixedOrganizations: { 数科: '联通数字科技有限公司本部' },
+};
+assert.deepEqual(api.sourceFieldOptions('地市/组织名称', { 省份名称: '同名' }, revenue, 'import'), [
+  '',
+]);
+assert.deepEqual(
+  api.sourceFieldOptions('地市/组织名称', { 省份名称: '同名市' }, revenue, 'import'),
+  ['', '乙市'],
+);
+assert.deepEqual(api.sourceFieldOptions('地市/组织名称', { 省份名称: '数科' }, revenue, 'import'), [
+  '联通数字科技有限公司本部',
+]);
+
+const source = { sourceCellsJson: JSON.stringify(row), rowNumber: 3, revisionNo: 7 };
+const opened = api.editImportCells(source.sourceCellsJson, config);
+assert.deepEqual(api.importRowChanges(source, opened), {
+  省分: '吉林省',
+  协作省份: '广西壮族自治区',
+});
+assert.equal(api.changeImportCell(config, opened, '省分', '北京市').地市, '');
+assert.equal(api.changeImportCell(config, opened, '省分', '吉林省').地市, '长春市');
+assert.equal(api.changeImportCell(config, opened, '协作省份', '北京市').地市, '长春市');
+assert.deepEqual(api.editImportCells(JSON.stringify({ 省分: '北京' }), config), { 省分: '北京市' });
+assert.deepEqual(api.editImportCells(source.sourceCellsJson, config), opened);
+assert.deepEqual(JSON.parse(source.sourceCellsJson), row);
+
+function normalize(value, names, options = names) {
+  return api.editImportCells(JSON.stringify({ 省分: value }), {
+    province: { field: '省分', names },
+    fieldOptions: () => options,
+  }).省分;
+}
+for (const [short, full] of [
+  ['新疆', '新疆维吾尔自治区'],
+  ['内蒙古', '内蒙古自治区'],
+  ['香港', '香港特别行政区'],
+  ['宁夏', '宁夏回族自治区'],
+  [' 广西 ', '广西壮族自治区'],
+  ['吉林市', '吉林省'],
+])
+  assert.equal(normalize(short, [full]), full);
+for (const value of ['吉', '吉淋', '浙江', '省', '', '  '])
+  assert.equal(normalize(value, names), value);
+assert.equal(normalize('同名', ['同名市', '同名省']), '同名');
+assert.equal(normalize('同名市', ['同名市', '同名省']), '同名市');
+assert.equal(normalize('吉林', names, []), '吉林');
+assert.equal(normalize('吉林', [], names), '吉林');
+assert.equal(normalize('宁夏', names, [...names, '宁夏市']), '宁夏');
+assert.equal(normalize('数科', ['数科市'], ['数科市', '数科']), '数科');
+assert.equal(normalize('具体组织', names, [...names, '具体组织']), '具体组织');
+
+const options = [
+  { label: '吉', hidden: true, disabled: true },
+  ...names.map((label) => ({ label })),
+];
+const search = (term) => api.searchSelectOptions(options, term, true).map(({ index }) => index);
+assert.deepEqual(search('吉'), [1]);
+assert.deepEqual(search('吉淋'), []);
+assert.deepEqual(search(''), [1, 2, 3]);
+assert.deepEqual(search('北京'), [3]);
+assert.equal(api.searchSelectOptions(options, '', false).length, 4);
+
+for (const [load, url] of [
+  [api.projectsApi.importReference, '/api/v1/projects/reference-data?purpose=import'],
+  [api.projectsApi.adminReferenceData, '/api/v1/projects/admin/reference-data'],
+  [api.productionApi.importReference, '/api/v1/production/plans/reference-data?purpose=import'],
+  [api.revenueApi.importReference, '/api/v1/revenue/entries/reference-data?purpose=import'],
+]) {
+  const pending = load();
+  assert.equal(requests.shift().url, url);
+  respond(Response.json({ code: 'OK', data: { provinces: [], cities: [] } }));
+  assert.deepEqual(await pending, { provinces: [], cities: [] });
+  const denied = load();
+  assert.equal(requests.shift().url, url);
+  respond(Response.json({ code: 'DENIED' }, { status: 403 }));
+  await assert.rejects(denied, { status: 403 });
+  assert.equal(requests.length, 0);
+}
+
+const revision = api.projectsApi.reviseImportRow(
+  'batch',
+  source.rowNumber,
+  source.revisionNo,
+  api.importRowChanges(source, opened),
+);
+const { url, init } = requests.shift();
+assert.equal(url, '/api/v1/projects/imports/batch/rows/3');
+assert.equal(init.method, 'PUT');
+assert.deepEqual(JSON.parse(init.body), {
+  expectedRevision: 7,
+  changes: { 省分: '吉林省', 协作省份: '广西壮族自治区' },
+});
+respond(Response.json({ code: 'OK', data: {} }));
+await revision;

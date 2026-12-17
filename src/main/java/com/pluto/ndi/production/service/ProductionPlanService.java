@@ -92,6 +92,14 @@ public class ProductionPlanService implements ProductionRecordDeletion {
                 a.writable(), a.scope().level() == com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY);
     }
 
+    @Transactional(readOnly = true)
+    public Reference importReference(UUID actor) {
+        var accessScope = access.importScope(actor);
+        var locations = ImportLocations.enabled(organizations, accessScope::contains);
+        return new Reference(locations.provinces(), locations.cities(), accessScope.writable(),
+                accessScope.scope().level() == com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY);
+    }
+
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public ProductionPlan.Command validate(UUID actor, ProductionPlan.Command input) {
         return validate(actor, input, "import");

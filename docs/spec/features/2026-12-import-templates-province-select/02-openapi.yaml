@@ -1,0 +1,326 @@
+openapi: 3.0.3
+info:
+  title: 导入工作簿与修正候选增量
+  version: '1.0.0'
+  description: |
+    AC-01～07。沿用各操作现有认证、CSRF、权限键、错误封装和每次请求的实时组织校验。
+    不新增路径。下载变更 XLSX 内容，上传识别和预检扩展输入兼容性，沿用原 JSON 结构。
+    参考查询新增可选 purpose=import，保留原访问门槛并校验同域导入权，仅返回获授导入角色
+    Scope 内的启用组织，保留各域原响应形状与非组织选项。省级范围不强制附带地市。
+    缺省保持原查看语义。历史快照继续走管理员参考数据和管理员导入校验。
+    既有行修正 changes、revisionNo 和普通确认协议不变，客户端归一化不代替服务端重检。
+components:
+  parameters:
+    Purpose:
+      name: purpose
+      in: query
+      required: false
+      schema: {type: string, enum: [import]}
+  responses:
+    Workbook:
+      description: 导入数据与填写说明，规范表头、General 数据列、启用字典与导入范围内的下拉
+      content:
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema: {type: string, format: binary}
+    Reference:
+      description: 原域 ApiResponse，导入用途的省市与组织候选和模板同源
+    Denied:
+      description: 无当前导入权限，禁止回退到查看范围
+    Task:
+      description: 原任务视图，上传返回工作表检查结果，保存映射进入预检后返回逐行结果，保留源列键
+  requestBodies:
+    Upload:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file: {type: string, format: binary}
+              expectedTaskId: {type: string, format: uuid}
+              expectedVersion: {type: integer, format: int64}
+    Save:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [expectedTaskId, expectedVersion, step, configuration]
+            properties:
+              expectedTaskId: {type: string, format: uuid}
+              expectedVersion: {type: integer, format: int64, minimum: 0}
+              step: {type: integer, minimum: 1, maximum: 3}
+              selectedRowNumbers: {type: array, items: {type: integer}}
+              configuration:
+                type: object
+                properties:
+                  sheetName: {type: string}
+                  headerRowNo: {type: integer}
+                  fieldMapping: {type: object, additionalProperties: {type: string}, description: 系统字段到原始可区分列键}
+paths:
+  /api/v1/projects/reference-data:
+    get:
+      operationId: referenceProject
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/projects/imports/template:
+    get:
+      operationId: templateProject
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/projects/imports/task:
+    post:
+      operationId: uploadProject
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveProject
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/admin/historical-snapshots/imports/template:
+    get:
+      operationId: templateHistory
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/admin/historical-snapshots/imports/task:
+    post:
+      operationId: uploadHistory
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveHistory
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/production/plans/reference-data:
+    get:
+      operationId: referenceProduction
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/production/plans/imports/template:
+    get:
+      operationId: templateProduction
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/production/plans/imports/task:
+    post:
+      operationId: uploadProduction
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveProduction
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/revenue/entries/reference-data:
+    get:
+      operationId: referenceRevenue
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/revenue/entries/imports/template:
+    get:
+      operationId: templateRevenue
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/revenue/entries/imports/task:
+    post:
+      operationId: uploadRevenue
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveRevenue
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/gewu-deployments/reference-data:
+    get:
+      operationId: referenceGewu
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/gewu-deployments/imports/template:
+    get:
+      operationId: templateGewu
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/gewu-deployments/imports/task:
+    post:
+      operationId: uploadGewu
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveGewu
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/gewu-devices/reference-data:
+    get:
+      operationId: referenceDevice
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/gewu-devices/imports/template:
+    get:
+      operationId: templateDevice
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/gewu-devices/imports/task:
+    post:
+      operationId: uploadDevice
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveDevice
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/wangwu/reference-data:
+    get:
+      operationId: referenceWangwu
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/wangwu/imports/template:
+    get:
+      operationId: templateWangwu
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/wangwu/imports/task:
+    post:
+      operationId: uploadWangwu
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveWangwu
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agents-live/reference-data:
+    get:
+      operationId: referenceLive
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agents-live/imports/template:
+    get:
+      operationId: templateLive
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agents-live/imports/task:
+    post:
+      operationId: uploadLive
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveLive
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agents-development/reference-data:
+    get:
+      operationId: referenceDevelopment
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agents-development/imports/template:
+    get:
+      operationId: templateDevelopment
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agents-development/imports/task:
+    post:
+      operationId: uploadDevelopment
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveDevelopment
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agent-reviews/reference-data:
+    get:
+      operationId: referenceReview
+      parameters: [{$ref: '#/components/parameters/Purpose'}]
+      responses: {'200': {$ref: '#/components/responses/Reference'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agent-reviews/imports/template:
+    get:
+      operationId: templateReview
+      responses: {'200': {$ref: '#/components/responses/Workbook'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/capability/agent-reviews/imports/task:
+    post:
+      operationId: uploadReview
+      requestBody: {$ref: '#/components/requestBodies/Upload'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+    put:
+      operationId: saveReview
+      requestBody: {$ref: '#/components/requestBodies/Save'}
+      responses: {'200': {$ref: '#/components/responses/Task'}, '403': {$ref: '#/components/responses/Denied'}}
+  /api/v1/projects/imports/inspect:
+    post:
+      operationId: inspectProject
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '200':
+          description: 原工作表检查结果，识别新旧表头
+  /api/v1/projects/imports/preview:
+    post:
+      operationId: previewProject
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                sheetName: {type: string}
+                headerRowNo: {type: integer}
+                mappingJson: {type: string}
+                replacesBatchId: {type: string, format: uuid}
+      responses:
+        '201':
+          description: 项目预检批次，按逻辑字段解析日期和月份
+  /api/v1/capability/agents-live/token-import/preview:
+    post:
+      operationId: previewToken
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, year]
+              properties:
+                file: {type: string, format: binary}
+                year: {type: integer}
+                sheet: {type: string}
+      responses:
+        '200':
+          description: 原月度预检结果，兼容新旧用量和截图列
+  /api/v1/capability/agents-live/token-import/failed-rows/original:
+    post:
+      operationId: failedToken
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, year, sheet, fingerprint]
+              properties:
+                file: {type: string, format: binary}
+                year: {type: integer}
+                sheet: {type: string}
+                fingerprint: {type: string}
+      responses:
+        '200':
+          description: 按原指纹校验并导出原始失败行
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: {type: string, format: binary}
+  /api/v1/capability/agents-live/token-import/confirm:
+    post:
+      operationId: confirmToken
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, year, sheet, selection]
+              properties:
+                file: {type: string, format: binary}
+                year: {type: integer}
+                sheet: {type: string}
+                selection: {type: array, items: {type: string}}
+      responses:
+        '200':
+          description: 按相同列规则复读并返回导入数量

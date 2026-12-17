@@ -565,7 +565,7 @@ export function ImportProductionPage() {
   useEffect(() => {
     let active = true;
     productionApi
-      .reference()
+      .importReference()
       .then((result) => {
         if (active) setReference(result);
       })
@@ -595,6 +595,11 @@ export function ImportProductionPage() {
       config={{
         api: productionImportApi,
         title: '排产',
+        province: {
+          field: '省分',
+          names: reference.provinces.map(({ name }) => name),
+          cityField: '地市',
+        },
         backTo,
         fieldOptions: (field, values) => {
           if (field === '省分') return ['', ...reference.provinces.map((item) => item.name)];
@@ -607,8 +612,6 @@ export function ImportProductionPage() {
               .map((city) => city.name),
           ];
         },
-        changeRowField: (values, field, value) =>
-          field === '省分' ? { ...values, 省分: value, 地市: '' } : { ...values, [field]: value },
         entryHint: '从排产计划列表开始导入 Excel。',
         formatAmount: expandScientificAmount,
         hiddenRowFields: ['三化类别'],

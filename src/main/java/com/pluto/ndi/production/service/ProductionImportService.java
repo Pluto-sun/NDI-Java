@@ -9,6 +9,7 @@ import com.pluto.ndi.production.mapper.ProductionImportMapper;
 import com.pluto.ndi.production.util.ProductionRules;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.shared.excel.ImportCellValues;
 import com.pluto.ndi.shared.imports.*;
 import com.pluto.ndi.shared.imports.ImportModels.*;
 import com.pluto.ndi.shared.web.BusinessException;
@@ -114,7 +115,7 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
             var value=errors.get(field,()->amount(cells,index));
             if(value!=null && (value.signum()<0 || value.stripTrailingZeros().scale()>4 || value.compareTo(new BigDecimal("10000000000000000"))>=0)) errors.add(field,"须为非负数，最多四位小数，整数部分最多十六位");
         }
-        if(!cells.getOrDefault("排产月份", "").isBlank()) errors.get("排产月份", () -> java.time.YearMonth.parse(planMonth(cells.get("排产月份"))));
+        if(!cells.getOrDefault("排产月份", "").isBlank()) errors.get("排产月份", () -> planMonth(cells.get("排产月份")));
         for (var entry : Map.of("项目名称",300,"客户名称",300,"接口人",100,"项目状态",200,"备注",2000,"产品简介",2000).entrySet())
             if (Objects.toString(cells.get(entry.getKey()), "").strip().length()>entry.getValue()) errors.add(entry.getKey(),"最多"+entry.getValue()+"字");
         messages.addAll(errors.messages()); return messages;
@@ -221,15 +222,12 @@ public class ProductionImportService extends TabularImportEngine<ProductionPlan.
     }
 
     private String planMonth(String value) {
-        String month =
-                Objects.toString(value, "")
-                        .strip()
-                        .replace("年", "-")
-                        .replace("月", "")
-                        .replace("/", "-");
-        if (month.matches("[0-9]{4}-[0-9]"))
-            month = month.substring(0, 5) + "0" + month.substring(5);
-        if (month.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) month = month.substring(0, 7);
+        var month = ImportCellValues.text("排产月份", Objects.toString(value, ""));
+        try {
+            java.time.YearMonth.parse(month);
+        } catch (java.time.DateTimeException exception) {
+            throw invalid("排产月份须为有效月份");
+        }
         return month;
     }
 

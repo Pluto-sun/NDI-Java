@@ -12,6 +12,7 @@ import com.pluto.ndi.capabilities.GewuDeploymentController;
 import com.pluto.ndi.capabilities.GewuImportService;
 import com.pluto.ndi.capabilities.LiveAgentController;
 import com.pluto.ndi.capabilities.WangwuController;
+import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.imports.ImportControllerBase;
 import com.pluto.ndi.shared.security.ActorPrincipal;
 import com.pluto.ndi.shared.web.BusinessException;
@@ -145,9 +146,12 @@ class GewuImportIT extends ApplicationMySqlIT {
                     var output = new ByteArrayOutputStream()) {
                 var sheet = book.getSheetAt(0);
                 var header = sheet.getRow(0);
+                for (var cell : header) {
+                    assertThat(cell.getStringCellValue()).matches(".+（(?:必填|选填)，例：.+）");
+                }
                 assertThat(sheet.getDataValidations()).extracting(rule ->
-                        header.getCell(rule.getRegions().getCellRangeAddresses()[0].getFirstColumn())
-                                .getStringCellValue()).containsExactlyInAnyOrderElementsOf(item.getValue());
+                        ExcelHeader.title(header.getCell(rule.getRegions().getCellRangeAddresses()[0].getFirstColumn())
+                                .getStringCellValue())).containsExactlyInAnyOrderElementsOf(item.getValue());
                 assertThat(book.isSheetHidden(1)).isTrue();
                 if (controller == gewu) continue;
                 var row = sheet.createRow(1);
@@ -157,7 +161,12 @@ class GewuImportIT extends ApplicationMySqlIT {
                         new MockMultipartFile("file", "测试.xlsx", null, output.toByteArray()),
                         null, null).data();
                 var mapping = new java.util.LinkedHashMap<String, String>();
-                for (var cell : header) mapping.put(cell.getStringCellValue(), cell.getStringCellValue());
+                for (var cell : header) {
+                    var column = cell.getStringCellValue();
+                    mapping.put(ExcelHeader.title(column), column);
+                }
+                assertThat(mapping).hasSize(header.getLastCellNum())
+                        .containsEntry("省分", header.getCell(1).getStringCellValue());
                 var config = new Configuration(sheet.getSheetName(), 1, mapping);
                 var mapped = controller.save(auth,
                         new ImportControllerBase.Save(upload.id(), upload.version(), 2, config, null)).data();

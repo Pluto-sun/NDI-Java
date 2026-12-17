@@ -1,5 +1,6 @@
 package com.pluto.ndi.capabilities;
 
+import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.excel.ExcelImportLimits;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 
@@ -24,7 +25,7 @@ final class MonthlyTokenWorkbook {
     record Content(String sheet, List<String> sheets, List<Line> lines) {}
 
     static boolean isMonthlyColumn(String header) {
-        var title = header.replaceAll("\\s+", "");
+        var title = ExcelHeader.title(header).replaceAll("\\s+", "");
         return AMOUNT.matcher(title).matches() || SCREENSHOT.matcher(title).matches();
     }
 
@@ -47,7 +48,7 @@ final class MonthlyTokenWorkbook {
             var screenshots = new HashMap<Integer, Integer>();
             var names = new HashMap<String, Integer>();
             for (var cell : header) {
-                var title = formatter.formatCellValue(cell).replaceAll("\\s+", "");
+                var title = ExcelHeader.title(formatter.formatCellValue(cell)).replaceAll("\\s+", "");
                 int column = cell.getColumnIndex();
                 var amount = AMOUNT.matcher(title);
                 var screenshot = SCREENSHOT.matcher(title);

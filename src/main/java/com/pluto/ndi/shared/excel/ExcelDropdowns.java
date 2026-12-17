@@ -21,7 +21,7 @@ public final class ExcelDropdowns {
     public ExcelDropdowns(XSSFWorkbook book, XSSFSheet target, List<String> headers) {
         this.book = book;
         this.target = target;
-        this.headers = List.copyOf(headers);
+        this.headers = headers.stream().map(ExcelHeader::title).toList();
         this.options = book.createSheet("导入选项");
         book.setSheetVisibility(book.getSheetIndex(options), SheetVisibility.HIDDEN);
     }

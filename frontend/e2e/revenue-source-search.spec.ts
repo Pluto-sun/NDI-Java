@@ -67,7 +67,7 @@ test('省市单选、多选和导入修正可搜索，清空文字不改变选�
       {
         接口人: '测试',
         排产月份: '2026-12',
-        省分: '北京市',
+        省分: '山',
         地市: '大兴区',
         项目名称: '搜索修正-' + randomUUID(),
         工业专网产品收入排产: 'invalid',
@@ -82,9 +82,11 @@ test('省市单选、多选和导入修正可搜索，清空文字不改变选�
     .click();
   const revise = page.getByRole('dialog', { name: /修正第/ });
   await revise.getByRole('combobox', { name: '省分', exact: true }).click();
-  await popup.getByRole('textbox', { name: '搜索选项' }).fill('山');
+  await expect(search).toHaveValue('山');
   await expect(popup.getByRole('option')).toHaveCount(2);
   await popup.getByRole('option', { name: '山东省', exact: true }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(revise.getByRole('combobox', { name: '地市', exact: true })).toHaveValue('');
   await expect(revise.getByRole('combobox', { name: '省分', exact: true })).toHaveValue('山东省');
   await page.screenshot({ path: info.outputPath('row-correction-search.png') });
 });

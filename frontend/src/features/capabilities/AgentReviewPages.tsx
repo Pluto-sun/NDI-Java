@@ -97,6 +97,8 @@ const timestamp = (v: string) =>
     hour12: false,
   }).format(new Date(v));
 const referenceLoad = (signal: AbortSignal) => api<Reference>('/reference-data', { signal });
+const importReferenceLoad = (signal: AbortSignal) =>
+  api<Reference>('/reference-data?purpose=import', { signal });
 export function AgentReviewPages({
   mode,
   accountId,
@@ -104,7 +106,10 @@ export function AgentReviewPages({
   mode: 'list' | 'detail' | 'import';
   accountId: string;
 }) {
-  const reference = useLiveQuery(referenceLoad, '评审权限加载失败');
+  const reference = useLiveQuery(
+    mode === 'import' ? importReferenceLoad : referenceLoad,
+    '评审权限加载失败',
+  );
   if (reference.error) return <Feedback tone="error">{reference.error}</Feedback>;
   if (!reference.data) return <Loading />;
   if (mode === 'detail') return <ReviewDetail reference={reference.data} />;
@@ -116,6 +121,7 @@ export function AgentReviewPages({
         config={{
           api: tabularImportApi(root),
           title: '智能体评审结果',
+          province: { field: '省分', names: reference.data.provinces.map(({ name }) => name) },
           backTo: base,
           amountFields: ['申请认定金额（万元）', '认定金额（万元）'],
           amountUnit: '万元',

@@ -162,18 +162,18 @@ class ProjectExcelReaderTest {
                     cell.setCellStyle(style);
                 });
                 var rows = new ProjectExcelReader().read(data);
-                assertThat(rows.getFirst().get("拟招标月份")).isEqualTo("2026-11-20");
+                assertThat(rows.getFirst().get("拟招标月份")).isEqualTo("2026-11");
                 assertThat(ProjectPlanningFields.parseBidMonth(rows.getFirst().get("拟招标月份")))
                         .isEqualTo(java.time.LocalDate.of(2026, 11, 1));
                 var mapped = new ProjectExcelReader().read(data, "导入数据", 1,
                         Map.of("拟招标月份", "拟招标日期"));
-                assertThat(mapped.getFirst().get("拟招标月份")).isEqualTo("2026-11-20");
+                assertThat(mapped.getFirst().get("拟招标月份")).isEqualTo("2026-11");
             }
         }
     }
 
     @Test
-    void keepsTextAndUnformattedNumbersForStrictBidMonthValidation() throws Exception {
+    void distinguishesNumericSerialFromTextAndValidatesFullBidDate() throws Exception {
         for (var text : List.of("2026/11/20", "2026-02-30", "11/20/2026", "46346")) {
             var rows = new ProjectExcelReader().read(bidWorkbook(false, cell -> {
                 cell.setCellValue(text);
@@ -181,7 +181,7 @@ class ProjectExcelReaderTest {
                 style.setDataFormat((short) 14);
                 cell.setCellStyle(style);
             }));
-            assertThat(rows.getFirst().get("拟招标月份")).isEqualTo(text);
+            assertThat(rows.getFirst().get("拟招标月份")).isEqualTo(text.equals("2026/11/20") ? "2026-11" : text);
             if (text.equals("2026/11/20"))
                 assertThat(ProjectPlanningFields.parseBidMonth(text)).isEqualTo(java.time.LocalDate.of(2026, 11, 1));
             else
@@ -189,9 +189,9 @@ class ProjectExcelReaderTest {
                         .isInstanceOf(IllegalArgumentException.class);
         }
         var numeric = new ProjectExcelReader().read(bidWorkbook(false, cell -> cell.setCellValue(46346)));
-        assertThat(numeric.getFirst().get("拟招标月份")).isEqualTo("46346");
-        assertThatThrownBy(() -> ProjectPlanningFields.parseBidMonth(numeric.getFirst().get("拟招标月份")))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(numeric.getFirst().get("拟招标月份")).isEqualTo("2026-11");
+        var compact = new ProjectExcelReader().read(bidWorkbook(false, cell -> cell.setCellValue(202605)));
+        assertThat(compact.getFirst().get("拟招标月份")).isEqualTo("2026-05");
         assertThatThrownBy(() -> new ProjectExcelReader().read(
                 bidWorkbook(false, cell -> cell.setCellFormula("DATE(2026,11,20)"))))
                 .hasMessageContaining("不得包含公式");
@@ -221,6 +221,29 @@ class ProjectExcelReaderTest {
             if (formula) row.createCell(10).setCellFormula("1+1");
             book.write(output);
             return output.toByteArray();
+        }
+    }
+
+    @Test
+    void annotatedHeadersKeepInspectionKeysAndResolveOldAliases() throws Exception {
+        var reader = new ProjectExcelReader();
+        try (var book = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
+            var sheet = book.createSheet("导入数据");
+            var header = sheet.createRow(0);
+            var row = sheet.createRow(1);
+            for (int i = 0; i < HEADERS.size(); i++) {
+                header.createCell(i).setCellValue("* " + HEADERS.get(i) + "（必填，例：省分负责人）");
+                row.createCell(i).setCellValue("值" + i);
+            }
+            book.write(out);
+            var bytes = out.toByteArray();
+            var keys = reader.inspect(bytes, "模板.xlsx").sheets().getFirst().headerCandidates().getFirst().headers();
+            assertThat(keys.get(5)).isEqualTo("* 项目负责人（必填，例：省分负责人）");
+            assertThat(reader.read(bytes).getFirst().get("客户需求")).isEqualTo("值7");
+            var mapping = Map.of("项目负责人", keys.get(5), "项目建设内容", keys.get(7));
+            assertThat(reader.read(bytes, "导入数据", 1, mapping).getFirst().get("客户需求")).isEqualTo("值7");
+            assertThatThrownBy(() -> reader.read(bytes, "导入数据", 1, Map.of("项目负责人", keys.get(6))))
+                    .hasMessageContaining("旧职责列");
         }
     }
 }

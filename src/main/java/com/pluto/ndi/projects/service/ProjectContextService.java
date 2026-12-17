@@ -8,6 +8,9 @@ import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectUser;
 import com.pluto.ndi.identity.service.ProjectInitiatorLevel;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
+import com.pluto.ndi.organization.service.ImportLocations;
+import com.pluto.ndi.organization.service.ProvinceOption;
+import com.pluto.ndi.organization.service.CityOption;
 import com.pluto.ndi.projects.domain.ProjectCategory;
 import com.pluto.ndi.projects.domain.ProjectApplicationScenario;
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
@@ -50,8 +53,11 @@ public class ProjectContextService {
 
     @Transactional(readOnly = true)
     public ProjectReferenceData importReferenceData(UUID actorId) {
-        return referenceData(identities.findPermissionScope(actorId, "projects:import")
-                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden));
+        var scope = identities.findPermissionScope(actorId, "projects:import")
+                .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
+        var locations = ImportLocations.enabled(organizations, scope::contains);
+        return referenceData(locations.provinces(), locations.cities(),
+                locations.provinces().stream().map(ProvinceOption::id).toList(), locations.cities());
     }
 
     @Transactional(readOnly = true)
@@ -79,6 +85,11 @@ public class ProjectContextService {
             case PROVINCE -> scope.provinceIds().contains(province.id()) || province.id().equals(scope.additionalCityProvince());
             case CITY -> readableCities.stream().anyMatch(city -> city.provinceId().equals(province.id()));
         }).map(province -> province.id()).toList();
+        return referenceData(provinces, cities, readableProvinces, readableCities);
+    }
+
+    private ProjectReferenceData referenceData(List<ProvinceOption> provinces, List<CityOption> cities,
+            List<UUID> readableProvinces, List<CityOption> readableCities) {
         var industryOptions = industries.findByEnabledTrueOrderByIndustryCodeAsc().stream()
                 .map(item -> new ProjectReferenceData.CodeLabel(item.industryCode(), item.industryName()))
                 .toList();

@@ -53,8 +53,11 @@ public class AgentReviewController extends ImportControllerBase {
   }
 
   @GetMapping("/reference-data")
-  public ApiResponse<?> reference(Authentication a) {
-    return responses.success(service.reference(actor(a)));
+  public ApiResponse<?> reference(Authentication a,
+      @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "import") String purpose) {
+    return responses.success("import".equals(purpose)
+        ? service.reference(actor(a), "import")
+        : service.reference(actor(a)));
   }
 
   @GetMapping

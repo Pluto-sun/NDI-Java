@@ -1,6 +1,7 @@
 package com.pluto.ndi.capabilities;
 
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.shared.excel.ImportCellValues;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -139,11 +140,37 @@ class MonthlyTokenWorkbookTest {
 
     @Test
     void normalizesOnlyMonthsWithYearsAndValidIsoDates() {
-        assertThat(IntelligenceImport.normalizeMonth("2026-08")).isEqualTo("2026-08");
-        assertThat(IntelligenceImport.normalizeMonth("2026-08-01")).isEqualTo("2026-08");
-        assertThat(IntelligenceImport.normalizeMonth("2026年8月")).isEqualTo("2026-08");
-        assertThat(IntelligenceImport.normalizeMonth("2026/8")).isEqualTo("2026-08");
-        assertThat(IntelligenceImport.normalizeMonth("7月")).isEqualTo("7月");
-        assertThat(IntelligenceImport.normalizeMonth("2026-08-99")).isEqualTo("2026-08-99");
+        assertThat(ImportCellValues.text("上线月份", "2026-08")).isEqualTo("2026-08");
+        assertThat(ImportCellValues.text("上线月份", "2026-08-01")).isEqualTo("2026-08");
+        assertThat(ImportCellValues.text("上线月份", "2026年8月")).isEqualTo("2026-08");
+        assertThat(ImportCellValues.text("上线月份", "2026/8")).isEqualTo("2026-08");
+        assertThat(ImportCellValues.text("上线月份", "7月")).isEqualTo("7月");
+        assertThat(ImportCellValues.text("上线月份", "2026-08-99")).isEqualTo("2026-08-99");
+    }
+
+    @Test
+    void annotatedMonthlyColumnsKeepAdjacentScreenshotAndRejectDuplicateMonth() throws Exception {
+        try (var book = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
+            var sheet = book.createSheet("月度");
+            var header = sheet.createRow(0);
+            header.createCell(0).setCellValue("*系统ID（必填，例：12）");
+            var title = "*5月Token量（万）（选填，例：50）";
+            header.createCell(1).setCellValue(title);
+            header.createCell(2).setCellValue("Token量-截图（条件必填，有用量时，例：图片）");
+            var row = sheet.createRow(1);
+            row.createCell(0).setCellValue("12");
+            row.createCell(1).setCellFormula("1+1");
+            book.write(out);
+            assertThat(MonthlyTokenWorkbook.isMonthlyColumn(title)).isTrue();
+            var line = MonthlyTokenWorkbook.read(out.toByteArray(), null).lines().getFirst();
+            assertThat(line.systemId()).isEqualTo("12");
+            assertThat(line.screenshotColumn()).isEqualTo(2);
+            assertThat(line.error()).contains("公式");
+            header.createCell(3).setCellValue("5月Token量（万）");
+            out.reset();
+            book.write(out);
+            assertThatThrownBy(() -> MonthlyTokenWorkbook.read(out.toByteArray(), null))
+                    .hasMessageContaining("同一月份");
+        }
     }
 }

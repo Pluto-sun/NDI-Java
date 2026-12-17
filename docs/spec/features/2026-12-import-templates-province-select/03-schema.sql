@@ -1,0 +1,3 @@
+-- 2026-12-import-templates-province-select | AC-01～07 无增量 DDL，无 Flyway 迁移或数据回填。
+-- 复用 organization_province、organization_city 与 V84 的 project_industry_reference.enabled。
+-- 保留原导入任务、原文件、列映射、行修订号及审计结构，读取时兼容旧表头，不改历史快照。

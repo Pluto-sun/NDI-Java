@@ -1,5 +1,6 @@
 package com.pluto.ndi.capabilities;
 
+import com.pluto.ndi.shared.excel.ImportCellValues;
 import com.pluto.ndi.shared.filter.ListFilters;
 
 import com.pluto.ndi.shared.reporting.DashboardSummary;
@@ -131,6 +132,10 @@ public class GewuDeploymentService {
 
     Reference reference(UUID actor, String key) {
         var scope = scope(actor, key);
+        if (key.endsWith(":import")) {
+            var locations = ImportLocations.enabled(organizations, scope::contains);
+            return new Reference(locations.provinces(), locations.cities(), OPTIONS);
+        }
         var cities =
                 organizations.findEnabledCities().stream()
                         .filter(city -> scope.contains(city.provinceId(), city.id()))
@@ -342,9 +347,10 @@ public class GewuDeploymentService {
         }
         if (fields.containsKey("设备接入日期")) {
             try {
-                fields.put(
-                        "设备接入日期",
-                        LocalDate.parse(fields.get("设备接入日期").replace('/', '-'), DATE).toString());
+                var raw = fields.get("设备接入日期");
+                var day = "import".equals(action) ? ImportCellValues.completeDay(raw)
+                        : LocalDate.parse(raw.replace('/', '-'), DATE);
+                fields.put("设备接入日期", day.toString());
             } catch (DateTimeException failure) {
                 errors.add("设备接入日期", "须为有效日期");
             }

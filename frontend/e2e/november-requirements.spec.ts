@@ -245,10 +245,20 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
     excel,
     { ...excel, 项目名称: importedName },
     { ...excel, 项目名称: importedName },
+    { ...excel, 项目名称: importedName + '-缺日', 设备接入日期: '2026-02' },
   ]);
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
   await expect(page.getByText(/与文件内前序记录重复/)).toBeVisible();
+  await expect(page.getByText(/设备接入日期.*须为有效日期/)).toBeVisible();
+  await page.getByRole('button', { name: '查看／修正第 6 行', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: '修正第 6 行', exact: true });
+  await expect(editor.getByRole('combobox', { name: '省份', exact: true })).toHaveValue(
+    provinceName,
+  );
+  await expect(editor.getByRole('combobox', { name: '地市', exact: true })).toHaveValue(local.name);
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto(`/capability/gewu?search=${encodeURIComponent(name)}`);

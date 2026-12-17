@@ -23,7 +23,7 @@ async function preview(page: Page, rows: Record<string, string>[]) {
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '历史快照.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: importWorkbook(rows),
+    buffer: importWorkbook(rows, { 快照月份: '快照月份（必填，例：2026-05）' }),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   await expect(page.getByText('系统项目编号', { exact: true })).toHaveCount(0);
@@ -118,8 +118,19 @@ test('同月失败或漏选不能覆盖，修正与暂存恢复沿用最新预�
   await page.getByRole('button', { name: '导出预检失败原始数据', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/预检失败原始数据\.xlsx$/);
   await page.getByRole('button', { name: '查看／修正第 4 行', exact: true }).click();
-  await page.getByLabel('格物工业互联网平台月末金额', { exact: true }).fill('10');
+  const editor = page.getByRole('dialog', { name: '修正第 4 行', exact: true });
+  await expect(editor.getByRole('combobox', { name: '月末归属省分', exact: true })).toHaveValue(
+    '本地演示省',
+  );
+  await expect(editor.getByRole('combobox', { name: '地市', exact: true })).toHaveValue(
+    '本地演示市',
+  );
+  await editor.getByLabel('格物工业互联网平台月末金额', { exact: true }).fill('10');
   await page.getByRole('button', { name: '保存并重新校验', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '确认导入 2 行并结束任务', exact: true }),
+  ).toBeEnabled();
   await page.reload();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await page.getByRole('button', { name: '选择全部通过行', exact: true }).click();

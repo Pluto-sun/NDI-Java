@@ -136,6 +136,11 @@ public final class ExcelWorkbook {
                 for (var field : fields) {
                     var column = source.get(mapping.getOrDefault(field, ""));
                     var cell = column == null ? null : dataRow.getCell(column);
+                    var parsed = ImportCellValues.numeric(field, cell);
+                    if (parsed != null) {
+                        cells.put(field, parsed);
+                        continue;
+                    }
                     if ((dateFields.contains(field) || decimalFields.contains(field))
                             && cell instanceof XSSFCell numeric && cell.getCellType() == CellType.NUMERIC) {
                         boolean date = DateUtil.isCellDateFormatted(cell);
@@ -152,7 +157,7 @@ public final class ExcelWorkbook {
                     }
                     var formatted = cell != null && cell.getCellType() == CellType.NUMERIC
                             ? formatNumericCell.apply(field, cell) : null;
-                    cells.put(field, formatted != null ? formatted : value(cell, formatter));
+                    cells.put(field, formatted != null ? formatted : ImportCellValues.text(field, value(cell, formatter)));
                 }
                 if (cells.values().stream().allMatch(String::isBlank)) continue;
                 result.add(new Line(i + 1, cells));
@@ -187,23 +192,47 @@ public final class ExcelWorkbook {
     public static byte[] template(
             List<String> fields, Set<String> textFields, Consumer<ExcelDropdowns> configureDropdowns)
             throws IOException {
+        return template(fields, textFields, configureDropdowns, List.of());
+    }
+
+    /** 规范表头模板使用常规数据列，附加业务填写说明。 */
+    public static byte[] guidedTemplate(List<String> headers, List<String> instructions,
+            Consumer<ExcelDropdowns> configureDropdowns) throws IOException {
+        return template(headers, Set.of(), configureDropdowns, instructions);
+    }
+
+    private static byte[] template(List<String> fields, Set<String> textFields,
+            Consumer<ExcelDropdowns> configureDropdowns, List<String> instructions) throws IOException {
         try (var wb = new XSSFWorkbook();
                 var out = new ByteArrayOutputStream()) {
             var sheet = wb.createSheet("导入数据");
             var row = sheet.createRow(0);
+            var headerStyle = wb.createCellStyle();
+            headerStyle.setWrapText(true);
             var textStyle = wb.createCellStyle();
-            textStyle.setDataFormat(wb.createDataFormat().getFormat("@"));
+            if (!textFields.isEmpty()) textStyle.setDataFormat(wb.createDataFormat().getFormat("@"));
             for (int i = 0; i < fields.size(); i++) {
                 if (textFields.contains(fields.get(i))) sheet.setDefaultColumnStyle(i, textStyle);
-                row.createCell(i).setCellValue(fields.get(i));
-                sheet.setColumnWidth(i, 24 * 256);
+                var cell = row.createCell(i);
+                cell.setCellValue(fields.get(i));
+                if (ExcelHeader.title(fields.get(i)).equals(fields.get(i))) {
+                    sheet.setColumnWidth(i, 24 * 256);
+                } else {
+                    cell.setCellStyle(headerStyle);
+                    sheet.setColumnWidth(i, ExcelHeader.width(fields.get(i)));
+                }
             }
             sheet.createFreezePane(0, 1);
             if (configureDropdowns != null)
                 configureDropdowns.accept(new ExcelDropdowns(wb, sheet, fields));
             var guide = wb.createSheet("填写说明");
             guide.createRow(0).createCell(0).setCellValue("Excel 文件最大 20 MB。请填写“导入数据”工作表。");
-            guide.setColumnWidth(0, 58 * 256);
+            int width = 58 * 256;
+            for (String instruction : instructions) {
+                guide.createRow(guide.getLastRowNum() + 1).createCell(0).setCellValue(instruction);
+                width = Math.max(width, ExcelHeader.width(instruction));
+            }
+            guide.setColumnWidth(0, width);
             wb.write(out);
             return out.toByteArray();
         }
@@ -317,16 +346,19 @@ public final class ExcelWorkbook {
         var formatter = new DataFormatter(Locale.CHINA);
         for (int i = 0; i < row.getLastCellNum(); i++) {
             var name = value(row.getCell(i), formatter);
-            if (name.isBlank() || !includeHeader.test(name)) continue;
-            if (counts.merge(name, 1, Integer::sum) > 1 && !distinguishDuplicateHeaders)
+            var title = ExcelHeader.title(name);
+            if (title.isBlank() || !includeHeader.test(title)) continue;
+            // 支持重名的计收表只给原文完全相同的列加后缀，保证已保存的列键不变。
+            var key = distinguishDuplicateHeaders ? name : title;
+            if (counts.merge(key, 1, Integer::sum) > 1 && !distinguishDuplicateHeaders)
                 throw new IllegalArgumentException("重复表头：" + name);
             titles.put(i, name);
         }
 
         var names = new LinkedHashMap<String, Integer>();
-        var reserved = new HashSet<>(counts.keySet());
+        var reserved = new HashSet<>(titles.values());
         titles.forEach((column, name) -> {
-            if (counts.get(name) > 1) {
+            if (distinguishDuplicateHeaders && counts.get(name) > 1) {
                 var suffix = "（" + CellReference.convertNumToColString(column) + "列）";
                 do {
                     name += suffix;

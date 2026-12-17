@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectUser;
+import com.pluto.ndi.identity.service.ProjectDataScope;
 import com.pluto.ndi.organization.service.CityOption;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.organization.service.ProvinceOption;
@@ -41,6 +42,34 @@ class ProjectContextServiceTest {
                 actorId, "省分负责人", provinceId, null, List.of("PROVINCE_REPORTER"))));
         when(identities.findReadableProjectScope(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(
                 new com.pluto.ndi.identity.service.ProjectDataScope(com.pluto.ndi.identity.service.ProjectDataScope.Level.PROVINCE, provinceId)));
+    }
+
+    @Test
+    void importUsesOnlyGrantedProvincesAndAdditionalCityAndRechecksRevocation() {
+        var home = new ProvinceOption(provinceId, "本省");
+        var assigned = new ProvinceOption(UUID.randomUUID(), "负责省");
+        var other = new ProvinceOption(UUID.randomUUID(), "外省");
+        var city = new CityOption(cityId, provinceId, "本市");
+        when(organizations.findEnabledProvinces()).thenReturn(List.of(home, assigned, other));
+        when(organizations.findEnabledCities()).thenReturn(List.of(city,
+                new CityOption(UUID.randomUUID(), provinceId, "邻市"),
+                new CityOption(UUID.randomUUID(), other.id(), "外市")));
+        when(identities.hasPermission(actorId, "projects:view")).thenReturn(true);
+        when(identities.findPermissionScope(actorId, "projects:import"))
+                .thenReturn(Optional.of(ProjectDataScope.provinces(java.util.Set.of(assigned.id()), provinceId, cityId)))
+                .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.CITY, cityId)))
+                .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.NATIONAL, null)))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.referenceData(actorId).provinces()).containsExactly(home, assigned, other);
+        var mixed = service.importReferenceData(actorId);
+        assertThat(mixed.provinces()).containsExactly(home, assigned);
+        assertThat(mixed.cities()).containsExactly(city);
+        var local = service.importReferenceData(actorId);
+        assertThat(local.provinces()).containsExactly(home);
+        assertThat(local.cities()).containsExactly(city);
+        assertThat(service.importReferenceData(actorId).provinces()).containsExactly(home, assigned, other);
+        assertThat(catchThrowable(() -> service.importReferenceData(actorId))).isInstanceOf(BusinessException.class);
     }
 
     @Test

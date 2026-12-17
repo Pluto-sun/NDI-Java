@@ -139,7 +139,7 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
   const ref = await call<{
     provinces: { id: string; name: string }[];
     cities: { id: string; name: string }[];
-  }>(request, '/reference-data');
+  }>(request, '/reference-data?purpose=import');
   const name = `排产导入-${randomUUID()}`;
   const headers = [
     '工业专网产品收入排产',
@@ -170,7 +170,12 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
     buffer: importWorkbook([
       line,
       { ...line },
-      { ...line, 项目名称: name + '修正', ...Object.fromEntries(headers.map((h) => [h, ''])) },
+      {
+        ...line,
+        排产月份: '2026年10月',
+        项目名称: name + '修正',
+        ...Object.fromEntries(headers.map((h) => [h, ''])),
+      },
     ]),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
@@ -219,8 +224,10 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
   await page
     .getByRole('button', { name: `查看／修正第 ${invalid.rowNumber} 行`, exact: true })
     .click();
-  const city = page.getByRole('combobox', { name: '地市', exact: true });
-  const province = page.getByRole('combobox', { name: '省分', exact: true });
+  const editor = page.getByRole('dialog', { name: `修正第 ${invalid.rowNumber} 行`, exact: true });
+  const city = editor.getByRole('combobox', { name: '地市', exact: true });
+  const province = editor.getByRole('combobox', { name: '省分', exact: true });
+  await expect(city).toHaveValue(line.地市);
   await province.selectOption('');
   await expect(city).toHaveValue('');
   await province.selectOption(line.省分);

@@ -9,8 +9,25 @@ import {
 import { createPortal } from 'react-dom';
 import { useAnchoredPanel } from './useAnchoredPanel';
 
+export function searchSelectOptions(
+  options: HTMLOptionElement[],
+  search: string,
+  excludeHidden: boolean,
+) {
+  const term = search.trim().toLocaleLowerCase();
+  return options
+    .map((option, index) => ({ option, index }))
+    .filter(
+      ({ option }) =>
+        (!excludeHidden || !option.hidden) && option.label.toLocaleLowerCase().includes(term),
+    );
+}
+
 /** 搜索仅过滤目录选项，实际值仍通过原生控件提交，保留表单必填与变更事件。 */
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({
+  initialSearch,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { initialSearch?: string }) {
   const control = useRef<HTMLSelectElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -31,10 +48,8 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
     if (expanded) searchInput.current?.focus({ preventScroll: true });
     else setSearch('');
   }, [expanded]);
-  const term = search.trim().toLocaleLowerCase();
-  const visible = options
-    .map((option, index) => ({ option, index }))
-    .filter(({ option }) => option.label.toLocaleLowerCase().includes(term));
+  const excludeHidden = initialSearch !== undefined;
+  const visible = searchSelectOptions(options, search, excludeHidden);
   const activeId = visible.some(({ index }) => index === active) ? `${id}-${active}` : undefined;
   const close = () => {
     setOpen(false);
@@ -42,9 +57,13 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   };
   function show() {
     if (props.disabled || !control.current) return;
-    setOptions(Array.from(control.current.options));
-    setActive(control.current.selectedIndex);
-    setSearch('');
+    const choices = Array.from(control.current.options);
+    setOptions(choices);
+    if (initialSearch) changeSearch(initialSearch, choices);
+    else {
+      setActive(control.current.selectedIndex);
+      setSearch('');
+    }
     setOpen(true);
   }
   function choose(index: number) {
@@ -55,15 +74,12 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
     element.dispatchEvent(new Event('change', { bubbles: true }));
     close();
   }
-  function changeSearch(value: string) {
+  function changeSearch(value: string, choices = options) {
     setSearch(value);
-    setActive(
-      options.findIndex(
-        (option) =>
-          !option.disabled &&
-          option.label.toLocaleLowerCase().includes(value.trim().toLocaleLowerCase()),
-      ),
+    const first = searchSelectOptions(choices, value, excludeHidden).find(
+      ({ option }) => !option.disabled,
     );
+    setActive(first?.index ?? -1);
   }
   function move(key: string) {
     const enabled = visible.filter(({ option }) => !option.disabled).map(({ index }) => index);

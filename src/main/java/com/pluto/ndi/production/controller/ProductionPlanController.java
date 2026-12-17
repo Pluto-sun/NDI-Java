@@ -6,7 +6,7 @@ import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.production.domain.*;
 import com.pluto.ndi.production.mapper.ProductionPlanMapper;
 import com.pluto.ndi.production.service.*;
-import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.production.util.ProductionExcel;
 import com.pluto.ndi.shared.imports.ImportModels.*;
 import com.pluto.ndi.shared.security.ActorPrincipal;
 import com.pluto.ndi.shared.web.*;
@@ -64,8 +64,11 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
     }
 
     @GetMapping("/reference-data")
-    public ApiResponse<ProductionPlanService.Reference> reference(Authentication auth) {
-        return responses.success(plans.reference(actor(auth)));
+    public ApiResponse<ProductionPlanService.Reference> reference(Authentication auth,
+            @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "import") String purpose) {
+        return responses.success("import".equals(purpose)
+                ? plans.importReference(actor(auth))
+                : plans.reference(actor(auth)));
     }
 
     @GetMapping("/{id}")
@@ -97,7 +100,7 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
 
     protected byte[] templateBytes(UUID actor) throws java.io.IOException {
         imports.requireImport(actor);
-        return ExcelWorkbook.template(ProductionImport.templateFields());
+        return ProductionExcel.template(plans.importReference(actor));
     }
 
     protected UUID actor(Authentication auth) {

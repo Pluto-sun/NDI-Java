@@ -23,6 +23,7 @@ import com.pluto.ndi.projects.util.ProjectImportWorkbookWriter;
 import com.pluto.ndi.projects.util.ProjectNameMatcher;
 import com.pluto.ndi.projects.util.ProjectNarrativeText;
 import com.pluto.ndi.projects.util.ProjectPlanningFields;
+import com.pluto.ndi.shared.excel.ImportCellValues;
 import com.pluto.ndi.shared.imports.ImportWorkflow;
 import com.pluto.ndi.shared.web.BusinessException;
 
@@ -426,7 +427,7 @@ public class ProjectImportService {
                             .contains(change.getKey()) ? 10_000 : 4000)) {
                 throw new BusinessException(ProjectErrorCode.IMPORT_ROW_INVALID);
             }
-            corrected.put(change.getKey(), change.getValue().strip());
+            corrected.put(change.getKey(), ImportCellValues.text(change.getKey(), change.getValue().strip()));
         }
         if (corrected.equals(source))
             throw new BusinessException(ProjectErrorCode.IMPORT_ROW_INVALID);

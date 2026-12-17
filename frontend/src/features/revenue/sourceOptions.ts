@@ -22,12 +22,13 @@ export function sourceFieldOptions(
   field: string,
   values: Record<string, string>,
   reference: Reference,
+  purpose?: 'import',
 ) {
   if (field === '省份名称')
     return [
       '',
       ...reference.provinces.map((p) => p.name),
-      '具体组织',
+      ...(purpose !== 'import' || reference.specialSources ? ['具体组织'] : []),
       ...Object.keys(reference.fixedOrganizations ?? {}),
     ];
   const fixed = reference.fixedOrganizations?.[values['省份名称']];
@@ -39,7 +40,9 @@ export function sourceFieldOptions(
     value.replace(/(特别行政区|维吾尔自治区|壮族自治区|回族自治区|自治区|省|市)$/, '');
   const province =
     reference.provinces.find((p) => p.name === name) ??
-    reference.provinces.find((p) => shortName(p.name) === name);
+    (purpose === 'import'
+      ? undefined
+      : reference.provinces.find((p) => shortName(p.name) === name));
   return [
     '',
     ...new Set(

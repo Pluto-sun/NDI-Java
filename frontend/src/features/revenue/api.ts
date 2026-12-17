@@ -96,6 +96,8 @@ export const revenueApi = {
     }),
   counts: (signal?: AbortSignal) =>
     request<{ unread: number; pending: number }>('/counts', { signal }),
+  importReference: (signal?: AbortSignal) =>
+    request<Reference>('/reference-data?purpose=import', { signal }),
   reference: () => request<Reference>('/reference-data'),
   list: (query: URLSearchParams) => {
     const filters = new URLSearchParams(query);

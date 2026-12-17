@@ -153,8 +153,39 @@ test('从创建页进入三步导入，修正合同后一次完成，下一次�
   expect(imported.currentStageCode).toBe('COLLECTION');
 });
 
+test('省分简称打开即归一，保留地市并只提交省分重检', async ({ page, request }) => {
+  const row = await sourceRow(request, randomUUID());
+  await enter(page);
+  await upload(page, [{ ...row, 省分: '本地演示' }]);
+  await preview(page);
+  const batch = (await get<ImportTask>(request, ids.reporter, '/imports/task')).batch!;
+  const original = batch.rows.find((item) => item.rowNumber === 3)!;
+  expect(JSON.parse(original.sourceCellsJson ?? '{}').省分).toBe('本地演示');
+  await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+  await expect(editor.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(row.省分);
+  const city = editor.getByRole('combobox', { name: '地市', exact: true });
+  await expect(city).toHaveValue(row.地市);
+  await expect(city.locator('option:checked')).toBeEnabled();
+  const saved = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'PUT' &&
+      new URL(r.url()).pathname === `/api/v1/projects/imports/${batch.batchId}/rows/3`,
+  );
+  await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
+  const response = await saved;
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON()).toEqual({
+    expectedRevision: original.revisionNo,
+    changes: { 省分: row.省分 },
+  });
+  await expect(editor).toHaveCount(0);
+  await page.getByRole('checkbox', { name: '选择第 3 行', exact: true }).check();
+  expect((await finish(page, 1)).importedRows).toBe(1);
+});
+
 test('预检修正使用字典选项并联动省市', async ({ page, request }) => {
-  const ref = await get<ReferenceData>(request, ids.reporter, '/reference-data');
+  const ref = await get<ReferenceData>(request, ids.reporter, '/reference-data?purpose=import');
   const row = await sourceRow(request, `修正枚举-${randomUUID()}`);
   const scenario = ref.applicationScenarios[0];
   await enter(page);
@@ -190,10 +221,31 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
     '项目进展（2026年10月1日）',
   ]);
   const field = (name: string) => editor.getByRole('combobox', { name, exact: true });
-  await field('省分').selectOption(row.省分);
+  const popup = page.getByRole('dialog', { name: '选择选项', exact: true });
+  const search = popup.getByRole('textbox', { name: '搜索选项' });
+  await field('省分').click();
+  await expect(search).toHaveValue('无效省分');
+  await expect(popup.getByRole('option')).toHaveCount(0);
+  await popup.getByRole('button', { name: '清空搜索文字' }).click();
+  await expect(field('省分')).toHaveValue('无效省分');
+  await expect(popup.getByRole('option', { name: '无效省分' })).toHaveCount(0);
+  await expect(popup.getByRole('option')).toHaveText([
+    '未填写',
+    ...ref.provinces.map((p) => p.name),
+  ]);
+  await expect(popup.getByRole('option', { name: row.省分, exact: true })).toBeVisible();
+  await search.fill(row.省分);
+  await search.press('Enter');
+  await expect(popup).toHaveCount(0);
+  await expect(field('省分')).toHaveValue(row.省分);
   await expect(field('地市')).toHaveValue('');
   await field('地市').selectOption(row.地市);
-  await field('协作省份').selectOption('');
+  await field('协作省份').click();
+  await expect(search).toHaveValue('无效省份');
+  await popup.getByRole('button', { name: '清空搜索文字' }).click();
+  await popup.getByRole('option', { name: '未填写', exact: true }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(field('地市')).toHaveValue(row.地市);
   await field('客户所属行业').selectOption('');
   await field('项目阶段').selectOption('方案交流');
   await field('签约主体').selectOption('数科签约');

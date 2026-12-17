@@ -583,7 +583,8 @@ function DeploymentEditor({
 }
 
 const importApi = tabularImportApi(root);
-const loadImportReference = (signal: AbortSignal) => api<Reference>('/reference-data', { signal });
+const loadImportReference = (signal: AbortSignal) =>
+  api<Reference>('/reference-data?purpose=import', { signal });
 export function ImportGewuDeploymentsPage() {
   const { data: reference, error } = useLiveQuery(loadImportReference, '组织目录加载失败');
   if (error) return <Feedback tone="error">{error}</Feedback>;
@@ -593,6 +594,11 @@ export function ImportGewuDeploymentsPage() {
       config={{
         api: importApi,
         title: '格物部署',
+        province: {
+          field: '省份',
+          names: reference.provinces.map(({ name }) => name),
+          cityField: '地市',
+        },
         backTo: '/capability/gewu',
         amountUnit: '',
         amountFields: [],
@@ -615,10 +621,6 @@ export function ImportGewuDeploymentsPage() {
           const options = reference.options[field];
           return options ? ['', ...options] : undefined;
         },
-        changeRowField: (values, field, value) =>
-          field === '省份' && value !== values[field]
-            ? { ...values, [field]: value, 地市: '' }
-            : { ...values, [field]: value },
       }}
     />
   );

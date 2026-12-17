@@ -180,6 +180,7 @@ for (const [kind, fields] of [
       await expect(tabs).toHaveText(tabNames);
       await expect(tabs.nth(0)).toHaveAttribute('aria-pressed', 'true');
     }
+    const deployment = { ...row, 版本更新日期: '2026/4/14' };
     const legacyLiveExcelRow = {
       ...Object.fromEntries(Object.entries(row).filter(([key]) => key !== '是否在计收表中出现')),
       是否在子辉的计收表出现: '否',
@@ -196,7 +197,12 @@ for (const [kind, fields] of [
               { ...row, 开发进度: '101%' },
             ]
           : kind === 'wangwu'
-            ? [{ ...row, 具体名称: reviewer + '-导入' }, { ...row, 部署地点: '' }, row]
+            ? [
+                { ...deployment, 具体名称: reviewer + '-导入' },
+                { ...deployment, 部署地点: '' },
+                deployment,
+                { ...deployment, 具体名称: reviewer + '-缺日', 版本更新日期: '202605' },
+              ]
             : [legacyLiveExcelRow, { ...legacyLiveExcelRow, 应用项目名称: '测试应用项目' }],
       ),
     });
@@ -204,15 +210,30 @@ for (const [kind, fields] of [
     await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
     if (kind === 'agents-live') {
       await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
+      await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
+      const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
+        province,
+      );
+      await expect(
+        correction.getByRole('textbox', { name: '省分智能化接口人', exact: true }),
+      ).toHaveValue('省分接口');
+      await page.keyboard.press('Escape');
+      await expect(correction).toHaveCount(0);
     }
     if (kind === 'wangwu') {
+      await expect(page.getByText(/版本更新日期须为有效日期/)).toBeVisible();
       await expect(page.getByText(/部署地点不能为空/)).toBeVisible();
       await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
-      const correction = page.getByRole('dialog');
+      const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
+        province,
+      );
       await expect(correction.getByRole('textbox', { name: '部署地点' })).toHaveValue('广东省');
       await expect(correction.getByRole('combobox', { name: '部署进度' })).toBeVisible();
       await page.keyboard.press('Escape');
+      await expect(correction).toHaveCount(0);
     }
     if (kind === 'agents-development') {
       await expect(page.getByText(/智能体开发开始时间须填写年份和月份/)).toBeVisible();
@@ -221,7 +242,10 @@ for (const [kind, fields] of [
       await page.getByRole('button', { name: '导出预检失败原始数据' }).click();
       expect((await failureExport).suggestedFilename()).toMatch(/导入预检失败原始数据\.xlsx$/);
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
-      const correction = page.getByRole('dialog');
+      const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
+        province,
+      );
       await expect(correction.getByRole('combobox', { name: '状态', exact: true })).toHaveValue(
         '待开发',
       );
@@ -232,6 +256,7 @@ for (const [kind, fields] of [
           .getByRole('option', { name: '生产制造', exact: true }),
       ).toBeAttached();
       await page.keyboard.press('Escape');
+      await expect(correction).toHaveCount(0);
       expect(
         (await (await request.get(root + '/' + first.id, { headers: admin })).json()).data
           .updatedAt,

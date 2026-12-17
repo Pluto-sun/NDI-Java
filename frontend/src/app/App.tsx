@@ -549,7 +549,9 @@ export function App() {
                     />
                     <Route
                       path="/admin/historical-snapshots/import"
-                      element={<HistoricalSnapshotWizard reference={reference} />}
+                      element={
+                        <HistoricalSnapshotWizard loadReference={projectsApi.adminReferenceData} />
+                      }
                     />
                   </>
                 )}
@@ -810,6 +812,7 @@ export function App() {
                             background={agentReviewsListBg}
                           >
                             <AgentReviewPages
+                              key={mode}
                               mode={mode as 'import' | 'detail'}
                               accountId={me.id}
                             />
@@ -1043,7 +1046,7 @@ export function App() {
                         fallbackPath="/projects"
                         background={projectsListBg}
                       >
-                        <ImportProjectsPage reference={reference} />
+                        <ImportProjectsPage />
                       </LedgerRouteModal>
                     ) : (
                       <Navigate to={fallbackRoute} replace />

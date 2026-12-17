@@ -57,6 +57,8 @@ const request = <T>(path: string, init?: RequestInit) => requestAt<T>(root, path
 export const productionApi = {
   list: (query: URLSearchParams) => request<Page<Plan>>(`?${query}`),
   detail: (id: string, signal?: AbortSignal) => request<Plan>(`/${id}`, { signal }),
+  importReference: (signal?: AbortSignal) =>
+    request<Reference>('/reference-data?purpose=import', { signal }),
   reference: () => request<Reference>('/reference-data'),
   create: (plan: PlanValues) => request<Plan>('', { method: 'POST', ...jsonBody(plan) }),
   update: (plan: Plan, values: PlanValues) =>
