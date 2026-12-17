@@ -60,3 +60,11 @@
 - 接缝：`workbench-contract-alignment.test.mjs` 使用真实 StageTrendChart SSR 验证单阶段/全部阶段 1/4 条图例，并检查 E2E 与冻结 CSS、地理 fixture 的一致性；三项先红后绿。含既有六个回归脚本共 9 项通过；format:check、build、diff-check 通过。
 - 浏览器事件与布局尚未复验，源码一致性检查不能替代浏览器通过；完整 E2E、SESSION、矩阵与原报告未覆盖项交新独立 QA。05 原报告不改，V84/权限/金额口径/生产样式均未改。
 - 证据：主仓 `.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/repair-final/short-slice-{red,green,format,build}.log`；原熔断报告保留。具体衔接及剩余 dirty 见同目录 `short-slice-handoff.md`。
+
+## 8. 既有 dirty 审查收口（2026-12-17）
+- 起点 e52fe49638e3fbdfd47f3dc8d8339e224a97c353；28 修改+3 未跟踪逐文件审查；既有适配提交 d607ac3（26 文件）。未新增逻辑修复或格式改动。
+- 已纳入：浮窗关闭/来源列表与选择器适配，共创导出和筛选数量，设备归档入口，顶栏消息入口，真实省份评审账号夹具，撤权数据清除断言；AgentReviewPages 仅通过时显示必填金额的既有 TS 分支修正；support/modals 和两份既有定点脚本。未发现新增临时绝对路径、真实秘密或权限绕过；测试账号密码为本地 E2E 夹具。
+- 保留五项 dirty 阻塞：import-limits.spec.ts 删除 skip 且改单批规模为分批；session/logout-resume.spec.ts 将原拒绝详情恢复首页场景替换为关闭后恢复列表；project-ui-layout.spec.ts 排除港澳台标签重叠检查且未实际验证静默轮廓；workbench.spec.ts 减少实时地图路径数量断言；revenue.spec.ts 更改必填字段及错误场景，归属本需求未明确。均未改动、未暂存，须负责人裁决，不能称干净冻结。
+- 本次实际执行 frontend 内 node tests/{agent-review-decision,session-destination-revoked,import-route-modal,modal-cancel-boundary,workbench-access-revocation,workbench-contract-alignment,cockpit-negative-amounts}.test.mjs 七脚本全部退出 0（契约脚本含3子测试）；npm run format:check、npm run build、git diff --check、git diff --cached --check 均退出 0。SSR 有既有 SVG title children 提示，Vite 有 >500kB 警告，未修复。
+- 未执行全量 IT、完整 E2E、SESSION 或浏览器矩阵；P1-2 与整体 QA 仍待独立真实浏览器复验，05 原始报告不变；V84、Scope、定稿样式与业务口径不变。未 push、合入、清理或部署。
+- 五项 QA 衔接包与逐文件阻塞：主仓 .orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/repair-final/dirty-review-handoff.md；此提交为记录，候选代码 d607ac3 仍叠有上述五文件未审定 dirty。
