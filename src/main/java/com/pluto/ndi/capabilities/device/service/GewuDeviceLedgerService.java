@@ -5,6 +5,8 @@ import com.pluto.ndi.capabilities.device.mapper.GewuDeviceMapper;
 import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.organization.service.*;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.capabilities.util.CapabilityHeaders;
+import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.excel.TabularWorkbook;
 import com.pluto.ndi.shared.imports.ValidationErrors;
 import com.pluto.ndi.shared.web.*;
@@ -310,28 +312,19 @@ public class GewuDeviceLedgerService {
                     .filter(c -> c.provinceId().equals(p.id()))
                     .map(CityOption::name)
                     .toList()));
-    var bytes =
-        com.pluto.ndi.shared.excel.ExcelWorkbook.template(
-            FIELDS,
-            Set.copyOf(FIELDS),
-            d -> {
-              d.dependent("所属省分", "所属地市", regions);
-              d.list("设备是否可直接连网", List.of("是", "否"));
-            });
-    try (var book =
-            new org.apache.poi.xssf.usermodel.XSSFWorkbook(
-                new java.io.ByteArrayInputStream(bytes));
-        var out = new java.io.ByteArrayOutputStream()) {
-      var notes = book.getSheet("填写说明");
-      notes
-          .createRow(1)
-          .createCell(0)
-          .setCellValue(
-              "统计月份与省市、客户名称、项目名称须填写完整；按四字段精确匹配已有项目。重复导入将新增明细，仅导入文字和设备数据，不包含附件。最多2000条数据行，文件20 MB。");
-      notes.setColumnWidth(0, 100 * 256);
-      book.write(out);
-      return out.toByteArray();
-    }
+    var names = List.copyOf(regions.keySet());
+    var headers = CapabilityHeaders.titles(FIELDS,
+        field -> field.equals("统计月份") || MATCH.contains(field) || DeviceFields.REQUIRED.contains(field),
+        names, names.isEmpty() ? List.of() : regions.get(names.getFirst()));
+    return ExcelWorkbook.guidedTemplate(headers, List.of(
+        "数据列为常规格式。统计月份填写年月，例如 2026-05。最多 2000 条数据行。",
+        "先选所属省分再选所属地市，修改省分后请重新选择地市。设备是否可直接连网请从下拉列表选择。",
+        "所属省分、所属地市、客户名称、项目名称须精确匹配已有部署项目。接口人和所属行业如填写须与项目一致。",
+        "当月新增接入设备数量和日均数据采集量（条）须为 1–2147483647 的正整数。",
+        "重复导入将新增明细，仅导入文字和设备数据，不包含附件。"), d -> {
+          d.dependent("所属省分", "所属地市", regions);
+          d.list("设备是否可直接连网", List.of("是", "否"));
+        });
   }
 
   public java.util.function.Function<Map<String, String>, Command> batchValidator(UUID actor) {

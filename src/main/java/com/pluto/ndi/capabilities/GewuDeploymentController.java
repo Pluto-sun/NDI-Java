@@ -6,6 +6,7 @@ import static com.pluto.ndi.capabilities.GewuDeploymentService.*;
 
 import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.organization.service.CityOption;
+import com.pluto.ndi.capabilities.util.CapabilityHeaders;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.imports.ImportControllerBase;
 import com.pluto.ndi.shared.security.ActorPrincipal;
@@ -18,7 +19,6 @@ import org.springframework.web.bind.annotation.*;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -135,7 +135,14 @@ public class GewuDeploymentController extends ImportControllerBase {
         for (var province : reference.provinces()) {
             citiesByProvinceName.put(province.name(), citiesByProvince.getOrDefault(province.id(), List.of()));
         }
-        return ExcelWorkbook.template(FIELDS, Set.of(), dropdowns -> {
+        var provinces = List.copyOf(citiesByProvinceName.keySet());
+        var headers = CapabilityHeaders.titles(FIELDS, REQUIRED::contains, provinces,
+                provinces.isEmpty() ? List.of() : citiesByProvinceName.get(provinces.getFirst()));
+        return ExcelWorkbook.guidedTemplate(headers, List.of(
+                "数据列为常规格式。先选省份再选地市，修改省份后请重新选择地市。",
+                "上一周期是否已接设备、是否最新工具包、是否可升级工具包请从下拉列表选择。",
+                "物模型总数、接入设备总数量、协议数量、日均上报数据量须为非负整数。",
+                "设备接入日期须完整到日，例如 2026-05-15。"), dropdowns -> {
             dropdowns.dependent("省份", "地市", citiesByProvinceName);
             reference.options().forEach(dropdowns::list);
         });

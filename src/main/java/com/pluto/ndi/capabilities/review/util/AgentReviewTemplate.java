@@ -1,50 +1,53 @@
 package com.pluto.ndi.capabilities.review.util;
 
 import com.pluto.ndi.capabilities.review.domain.AgentReviewFields;
+import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.excel.ImportCellValues;
-import java.io.*;
-import java.util.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import java.io.IOException;
+import java.util.List;
 
-/** 在公共模板上补充本流程说明，保留公共下拉范围和文本单元格策略。 */
 public final class AgentReviewTemplate {
   private AgentReviewTemplate() {}
 
   public static byte[] build(boolean admin, List<String> provinces) throws IOException {
     var fields = admin ? AgentReviewFields.ALL : AgentReviewFields.APPLICATION;
-    var bytes =
-        ExcelWorkbook.template(
-            fields,
-            Set.of("合同编号"),
-            dropdowns -> {
-              dropdowns.list("省分", provinces);
-              AgentReviewFields.OPTIONS.forEach(
-                  (k, v) -> {
-                    if (fields.contains(k)) dropdowns.list(k, v);
-                  });
-            });
-    try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes));
-        var output = new ByteArrayOutputStream()) {
-      var guide = workbook.getSheet("填写说明");
-      var notes =
-          List.of(
-              "申请字段均必填；单次最多 2000 条数据行，文件最多 20 MB。",
-              "申请认定金额与认定金额单位为万元，通过时大于 0、小数最多6位且超出自动截断，认定金额不得超过申请金额。",
-              "项目名称须由填报人核对与合同完全一致，系统不会核验外部合同。",
-              "评审材料是否提交由实际有效附件自动计算，无需映射；Excel 不会创建材料附件。",
-              admin
-                  ? "申请完整且评审字段全空时导入草稿；评审完整有效时导入历史正式结果；部分评审字段报错。未通过时认定金额可空或0，评审说明选填。"
-                  : "仅支持负责省份内的申请字段，导入后为草稿，不自动提交评审。",
-              ImportCellValues.IDENTIFIER_HINT,
-              "合同编号去除首尾空白后全局判重，不覆盖既有记录。");
-      int index = guide.getLastRowNum() + 2;
-      for (var note : notes) {
-        guide.createRow(index++).createCell(0).setCellValue(note);
-      }
-      guide.setColumnWidth(0, 100 * 256);
-      workbook.write(output);
-      return output.toByteArray();
-    }
+    var headers = fields.stream().map(field -> title(field, provinces)).toList();
+    var notes = List.of(
+        "数据列为常规格式。申请字段均必填，省分、项目状态请从下拉列表选择。单次最多 2000 条数据行。",
+        "申请认定金额单位为万元，须大于 0。金额小数超过 6 位自动截断。",
+        "项目名称须由填报人核对与合同完全一致，系统不会核验外部合同。",
+        "评审材料是否提交由实际有效附件自动计算，无需映射。Excel 不会创建材料附件。",
+        admin
+            ? "评审字段全空时导入草稿。导入历史正式结果时须选择是否通过评阅和智能体状态，评审说明选填。"
+            : "仅支持负责省份内的申请字段，导入后为草稿，不自动提交评审。",
+        admin
+            ? "通过时认定金额（万元）须大于 0 且不得超过申请金额，未通过时留空或填 0。"
+            : "请在导入后核对草稿。",
+        ImportCellValues.IDENTIFIER_HINT,
+        "合同编号去除首尾空白后全局判重，不覆盖既有记录。");
+    return ExcelWorkbook.guidedTemplate(headers, notes, dropdowns -> {
+      dropdowns.list("省分", provinces);
+      AgentReviewFields.OPTIONS.forEach((field, options) -> {
+        if (fields.contains(field)) dropdowns.list(field, options);
+      });
+    });
+  }
+
+  private static String title(String field, List<String> provinces) {
+    return switch (field) {
+      case "接口人" -> ExcelHeader.required(field, "张明");
+      case "省分" -> ExcelHeader.required(field, provinces.isEmpty() ? "暂无可选省分" : provinces.getFirst());
+      case "合同编号" -> ExcelHeader.required(field, "HT-2026-001");
+      case "智能体应用项目名称" -> ExcelHeader.required(field, "冲压车间智能改造");
+      case "最终客户名称" -> ExcelHeader.required(field, "示例汽车有限公司");
+      case "项目状态" -> ExcelHeader.required(field, "已立项");
+      case "申请认定金额（万元）" -> ExcelHeader.required(field, "12.5");
+      case "是否通过评阅" -> ExcelHeader.conditional(field, "导入正式评审结果时必填", "是");
+      case "智能体状态" -> ExcelHeader.conditional(field, "导入正式评审结果时必填", "已上线");
+      case "评审说明" -> ExcelHeader.optional(field, "材料齐全");
+      case "认定金额（万元）" -> ExcelHeader.conditional(field, "通过评阅时必填", "10");
+      default -> throw new IllegalArgumentException("缺少评审导入示例：" + field);
+    };
   }
 }

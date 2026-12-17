@@ -4,6 +4,7 @@ import com.pluto.ndi.shared.filter.ListFilters;
 
 import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.documents.service.*;
+import com.pluto.ndi.capabilities.util.CapabilityHeaders;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.imports.ImportControllerBase;
 import com.pluto.ndi.shared.security.ActorPrincipal;
@@ -97,10 +98,26 @@ public abstract class IntelligenceController extends ImportControllerBase {
     }
 
     protected byte[] templateBytes(UUID actor) throws IOException {
-        var textFields = new HashSet<>(IntelligenceKind.MONTHS);
-        textFields.add("开发进度");
-        return ExcelWorkbook.template(kind.fields, textFields, dropdowns -> {
-            dropdowns.list("省分", service.provinces(actor, kind, "import").stream().map(p -> p.name()).toList());
+        var provinces = service.provinces(actor, kind, "import").stream().map(p -> p.name()).toList();
+        var headers = CapabilityHeaders.titles(kind.fields, kind.required::contains, provinces, List.of());
+        var notes = new ArrayList<String>();
+        notes.add("数据列为常规格式。省分请从当前账号可导入的省分中选择。");
+        switch (kind) {
+            case WANGWU -> notes.add("部署进度请从下拉列表选择。版本更新日期须完整到日，例如 2026-05-15。");
+            case AGENTS_LIVE -> {
+                notes.add("环节、是否为三方生态迁移、是否计收、是否在计收表中出现请从下拉列表选择。");
+                notes.add("上线月份、计收月份填写年月，例如 2026-05。");
+                notes.add("月度 Token 单独导入，首行填写系统ID或省分和智能体名称，以及用量列，例如 5月Token量（万）。");
+                notes.add("每月用量只填一列，单位为万。公式请粘贴为值，Token量-截图列的图片不会导入。");
+            }
+            case AGENTS_DEVELOPMENT -> {
+                notes.add("环节、状态、是否为三方生态迁移、是否计收请从下拉列表选择。");
+                notes.add("开发进度范围为 0–100%，50% 与 50 表示相同进度。");
+                notes.add("智能体开发开始时间、计收月份填写年月，例如 2026-05。");
+            }
+        }
+        return ExcelWorkbook.guidedTemplate(headers, notes, dropdowns -> {
+            dropdowns.list("省分", provinces);
             for (var field : kind.fields) {
                 var options = IntelligenceKind.OPTIONS.get(field);
                 if (options != null) dropdowns.list(field, options);
