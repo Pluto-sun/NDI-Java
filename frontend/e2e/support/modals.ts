@@ -2,11 +2,14 @@ import { expect, type Page } from '@playwright/test';
 
 /** Follow the visible close buttons; never click through a native modal's backdrop. */
 export async function closeOpenDialogs(page: Page) {
-  for (let depth = 0; depth < 5 && (await page.locator('dialog[open]').count()); depth++) {
-    const dialog = page.getByRole('dialog').last();
+  const dialogs = page.locator('dialog[open]');
+  for (let depth = 0; depth < 5; depth++) {
+    const count = await dialogs.count();
+    if (count === 0) break;
+    const dialog = dialogs.nth(count - 1);
     await expect(dialog.locator('.modal-close-button')).toBeEnabled();
     await dialog.locator('.modal-close-button').click();
-    await expect(dialog).not.toBeVisible();
+    await expect.poll(() => dialogs.count()).toBeLessThan(count);
   }
-  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(dialogs).toHaveCount(0);
 }

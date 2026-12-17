@@ -74,8 +74,15 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   const messages = page.getByRole('menuitem', { name: /消息通知/ }).locator('.nav-count');
   const approvals = page.getByRole('menuitem', { name: /审批待办/ }).locator('.nav-count');
   async function showCounts() {
+    const menu = page.getByRole('menu', { name: '消息与审批入口' });
+    if (/^\/approvals\/[^/]+$/.test(new URL(page.url()).pathname)) {
+      await expect(page.locator('dialog[open]').first()).toBeVisible();
+    }
     await closeOpenDialogs(page);
-    if (!(await page.getByRole('menu', { name: '消息与审批入口' }).count())) await bell.click();
+    if (!(await menu.count())) {
+      await bell.click();
+      await expect(menu).toBeVisible();
+    }
   }
   await showCounts();
   await showCounts();
@@ -106,6 +113,7 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   await expect(approvals).toHaveText('0');
   await page.getByRole('menuitem', { name: /消息通知/ }).click();
   await page.getByRole('link', { name: '申请已通过', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '审批详情', exact: true })).toBeVisible();
   await showCounts();
   await expect(messages).toHaveText('0');
 

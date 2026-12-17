@@ -46,14 +46,18 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
   }
   const staticRegions = map.locator('.dashboard-map-province.is-static');
   await expect(staticRegions).toHaveCount(3);
+  await map.scrollIntoViewIfNeeded();
   for (const shape of await staticRegions.all()) {
     await expect(shape).toHaveAttribute('aria-hidden', 'true');
     await expect(shape).not.toHaveAttribute('role', 'button');
+    await expect(shape).toHaveCSS('pointer-events', 'none');
     await expect(shape.locator('path')).toHaveAttribute('d', /^M.+Z$/);
     await expect(shape.locator('title')).toHaveCount(0);
+    const box = await shape.boundingBox();
+    expect(box).not.toBeNull();
     const before = await map.locator('.dashboard-map-readout').textContent();
-    await shape.hover();
-    await shape.click();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
     await expect(shape).not.toHaveClass(/is-active/);
     await expect(map.locator('.dashboard-map-readout')).toHaveText(before ?? '');
   }

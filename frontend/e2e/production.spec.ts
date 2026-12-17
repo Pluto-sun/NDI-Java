@@ -26,7 +26,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await page.getByRole('link', { name: '新增排产', exact: true }).click();
 
   await page.getByRole('combobox', { name: '省份 *', exact: true }).selectOption(ids.province);
-  await page.getByRole('combobox', { name: '地市 *', exact: true }).selectOption(ids.city);
+  await page.getByRole('combobox', { name: '地市（选填）', exact: true }).selectOption(ids.city);
   await page.getByLabel('接口人 *', { exact: true }).fill('文本接口人');
   await page.getByLabel('排产月份 *', { exact: true }).fill('2026-10');
   await page.getByLabel('项目名称 *', { exact: true }).fill(name);

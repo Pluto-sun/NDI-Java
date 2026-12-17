@@ -98,7 +98,9 @@ test('产品筛选按 OR 去重，保存到列表 URL 并交给导出', async ({
   await chooseListOptions(page, '产品类别', ['5G工业专网', '格物工业互联网平台']);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.getAll('productCodes').length === 2);
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1);
+  await expect(
+    page.getByRole('table', { name: '项目清单', exact: true }).locator('tbody tr'),
+  ).toHaveCount(1);
   await page.getByRole('link', { name: /^详情：/ }).click();
   await page.goBack();
   await expect(products).toHaveText('5G工业专网；格物工业互联网平台');

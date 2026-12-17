@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
+import { closeOpenDialogs } from '../support/modals';
 import { importWorkbook } from '../support/importWorkbook';
 import type { ImportTask, ImportBatch } from '../../src/features/projects/types';
 
@@ -15,9 +16,11 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
   await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '项目创建', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '新建项目', exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.getByRole('link', { name: '项目导入', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '新建项目', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await expect(page).toHaveURL(/\/projects\/import$/);
   const row = {
     省分: '广东省',
     地市: '广州市',
@@ -75,7 +78,10 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
     await reader.getByRole('button', { name: '登录', exact: true }).click();
     await expect(reader).toHaveURL(/\/projects\/new$/);
     await expect(reader.getByRole('heading', { name: '新建项目', exact: true })).toBeVisible();
+    await closeOpenDialogs(reader);
+    await expect(reader).toHaveURL(/\/projects$/);
     await reader.getByRole('link', { name: '项目导入', exact: true }).click();
+    await expect(reader).toHaveURL(/\/projects\/import$/);
     expect((await context.request.get('/api/v1/projects/imports/task')).status()).toBe(200);
   } finally {
     await context.close();

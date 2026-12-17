@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { formatMoney } from '../src/features/scheduling-cockpit/overview';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { requiredRevenueFields } from './support/revenue';
@@ -108,13 +108,14 @@ async function seedRevenue(
     data: { provinceId },
   });
   expect(mapped.ok(), await mapped.text()).toBeTruthy();
+  const phone = `139${randomInt(10000000, 99999999)}`;
   const account = await request.post('http://127.0.0.1:18080/api/v1/admin/users', {
     headers,
     data: {
       account: {
-        loginName: 'review-' + randomUUID(),
+        loginName: phone,
         displayName: '排产统计验收接口人',
-        email: '',
+        email: `review-${phone}@example.com`,
         roleCodes: ['INTERFACE_REVIEWER'],
         provinceId: null,
         cityId: null,

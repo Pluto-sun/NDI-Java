@@ -64,8 +64,9 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   await page.locator('.ledger-detail-body').evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-  await expect(page.getByRole('dialog').last().locator('.modal-close-button')).toBeInViewport();
-  await expect(page.getByText('客户全称', { exact: true })).toBeVisible();
+  const detailDialog = page.getByRole('dialog', { name: '设备明细详情' });
+  await expect(detailDialog.locator('.modal-close-button')).toBeInViewport();
+  await expect(detailDialog.getByText('客户全称', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '编辑明细' }).click();
   const editor = page.getByRole('dialog', { name: '修改设备明细' });
   await editor.getByLabel('接入设备名称', { exact: false }).fill('已修改设备');
