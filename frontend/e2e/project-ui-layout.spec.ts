@@ -18,12 +18,14 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
     body.data.provinces = [
       {
         id: 'guangdong',
+        adcode: '440000',
         name: '广东省',
         cities: [],
         summary: { ...body.data.current, totalAmount: 994 },
       },
       {
         id: 'zhejiang',
+        adcode: '330000',
         name: '浙江省',
         cities: [],
         summary: { ...body.data.current, totalAmount: 6 },
@@ -34,14 +36,28 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
   const map = page.locator('.dashboard-map');
-  await expect(map.locator('.dashboard-map-label')).toHaveCount(31);
-  await expect(map.locator('.dashboard-map-callout')).toHaveCount(3);
+  await expect(map.locator('.dashboard-map-label')).toHaveCount(34);
+  await expect(map.locator('.dashboard-map-callout')).toHaveCount(5);
   for (const name of ['北京', '天津', '上海']) {
     await expect(map.locator('.dashboard-map-label').filter({ hasText: name })).toHaveCount(1);
   }
   for (const name of ['台湾', '香港', '澳门']) {
-    await expect(map.locator('.dashboard-map-label').filter({ hasText: name })).toHaveCount(0);
+    await expect(map.locator('.dashboard-map-label').filter({ hasText: name })).toHaveCount(1);
   }
+  const staticRegions = map.locator('.dashboard-map-province.is-static');
+  await expect(staticRegions).toHaveCount(3);
+  for (const shape of await staticRegions.all()) {
+    await expect(shape).toHaveAttribute('aria-hidden', 'true');
+    await expect(shape).not.toHaveAttribute('role', 'button');
+    await expect(shape.locator('path')).toHaveAttribute('d', /^M.+Z$/);
+    await expect(shape.locator('title')).toHaveCount(0);
+    const before = await map.locator('.dashboard-map-readout').textContent();
+    await shape.hover();
+    await shape.click();
+    await expect(shape).not.toHaveClass(/is-active/);
+    await expect(map.locator('.dashboard-map-readout')).toHaveText(before ?? '');
+  }
+  await expect(map.locator('.dashboard-map-islands path')).not.toHaveCount(0);
   const island = map.locator('path').filter({ hasText: '海南省' });
   expect((await island.getAttribute('d'))?.match(/M/g)).toHaveLength(1);
   const labels = await map.locator('.dashboard-map-label').evaluateAll((elements) =>
@@ -82,8 +98,9 @@ test('全国地图标签不重叠且位于省界上层，99.4%占比使用完整
   expect(ratio).toBeCloseTo(0.994, 2);
   await map.getByRole('button', { name: '放大地图', exact: true }).click();
   await map.getByText('广东', { exact: true }).click();
-  await expect(page.getByRole('heading', { name: '地市分布', exact: true })).toBeVisible();
-  await map.getByRole('button', { name: '返回全国', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '地市分布', exact: true })).toHaveCount(0);
+  await expect(map.getByRole('button', { name: '返回全国', exact: true })).toHaveCount(0);
+  await expect(map.locator('.dashboard-map-readout')).toContainText('广东省');
   await expect(page.getByRole('heading', { name: '省分分布', exact: true })).toBeVisible();
   await page
     .locator('.dashboard-region-grid')

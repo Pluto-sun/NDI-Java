@@ -68,3 +68,22 @@
 - 本次实际执行 frontend 内 node tests/{agent-review-decision,session-destination-revoked,import-route-modal,modal-cancel-boundary,workbench-access-revocation,workbench-contract-alignment,cockpit-negative-amounts}.test.mjs 七脚本全部退出 0（契约脚本含3子测试）；npm run format:check、npm run build、git diff --check、git diff --cached --check 均退出 0。SSR 有既有 SVG title children 提示，Vite 有 >500kB 警告，未修复。
 - 未执行全量 IT、完整 E2E、SESSION 或浏览器矩阵；P1-2 与整体 QA 仍待独立真实浏览器复验，05 原始报告不变；V84、Scope、定稿样式与业务口径不变。未 push、合入、清理或部署。
 - 五项 QA 衔接包与逐文件阻塞：主仓 .orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/repair-final/dirty-review-handoff.md；此提交为记录，候选代码 d607ac3 仍叠有上述五文件未审定 dirty。
+
+
+## 9. 五文件限定收口（2026-12-17，独立 QA 待复验）
+- 授权：负责人 item:23 e225；限定五份 E2E 与本记录，不改生产代码、V84、Scope、金额或定稿布局；本地提交，不 push/合入/部署。承接 HEAD `8a55024797bad1c5983bda3e851767031d5e420c` 的五项 dirty，未 reset/checkout/stash。
+- 既有规则证据：`baseline/system-map.md` 排产/计收/公共导入入口；`git show main:src/main/java/com/pluto/ndi/shared/excel/ExcelImportLimits.java` 与 `RevenueFields.java` 均与当前逐字相同，`git diff main...HEAD -- <两路径>` 为空。总账及本需求 01/01b/02 无相反约定；这是既有规则，非本需求新增/负责人重新确认。
+- 边界细分：排产 `shared/imports/TabularImportEngine.java:confirm` 限制选中行数最多 2000，上传/预检可超过；`capabilities/MonthlyTokenWorkbook.java` 限源行数 2000，允许 2004 条月度展开记录。计收 `revenue/util/RevenueFields.java` 四必填为费用账期/省份名称/产品名称/三化分类，数字化/智能化合同号条件必填。
+- Red 证据为改前静态覆盖审计：拒绝详情恢复首页断言已被替换；港澳台 shape locator 未使用且标签排除三地；实时地图 path 数量断言缺失。旧单批确认大于 2000 与六必填断言由 main 既有校验直接证明失配；本切片未运行旧浏览器测试，不能称浏览器失败复现。
+
+| 文件 | 原覆盖与最小等价映射 |
+| :--- | :--- |
+| `import-limits.spec.ts` | 保留 multipart 字节边界、关闭/恢复及无导入权；2001 条通过预检后整批确认 400 且零落库；2001/4200 总量多批全量落库；预检/确认处理中禁重入；失败行筛选/导出、通过行选择、成功/失败数量及任务清除；Token 2001 源行拒绝、分批完整导入与 2004 展开保留。未新增 skip，既有 Token desktop 去重 skip 保留。 |
+| `session/logout-resume.spec.ts` | 保留取消退出、筛选恢复、换账号首页与关闭详情恢复列表；新增真实退出后的同账号快照详情夹具，403/404 都断言实际详情读取一次、首页内容、无详情浮窗，覆盖原恢复首页场景。 |
+| `project-ui-layout.spec.ts` | 恢复全部 34 标签无重叠检查；三静默轮廓实际 path 非空、无 button/title、hover/click 不激活且读数不变；保留南海插图、海南单主环、99.4%轨道、长文本和详情布局。 |
+| `workbench.spec.ts` | 高级分析下线按定稿适配；保留键盘缩放/平移/复位、筛选和动态跳转；LIVE_MAP 验证真实 FeatureCollection、34 省级轮廓、31 普通+3 静默 path、非空几何及南海插图与无错误占位，保留 MultiPolygon 检查。 |
+| `revenue.spec.ts` | 浮窗及选填标签按既有行为适配；四必填分别验证 UI required/API 400，数字化/智能化无合同号拒绝、网络化无合同号和其他选填值接受；导入仍验证缺产品名称失败、修正、重复条款和仅导一次，不以空条款金额作为错误夹具。 |
+
+- 实际验证：`node --test tests/session-destination-revoked.test.mjs tests/workbench-contract-alignment.test.mjs` 4 项通过；`npm run format:check`、`npm run build`、`git diff --check` 均退出 0。保留既有 SSR title 提示及 Vite 包体积警告。
+- 规格收集：`NDI_E2E_ENABLED=1 npx playwright test --list` 指定四份非 SESSION 文件共 20 项；`NDI_E2E_AUTH_MODE=SESSION` 指定 logout-resume 共 3 项。仅收集，未跑完整浏览器 E2E/矩阵/全量 IT；新增浏览器断言与 SESSION 快照夹具待独立 QA 实跑，P1-2/整体 QA 仍未通过，HIGH_RISK 门禁保留。
+- 独立 QA 五项包、精确冻结 SHA、原 QA 脚本路径见主仓 `.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/repair-final/five-file-handoff.md`；原 `05-qa-report.md` 不改写，不替代独立 QA 结论。

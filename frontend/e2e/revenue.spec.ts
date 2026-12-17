@@ -1,3 +1,4 @@
+import { closeOpenDialogs } from './support/modals';
 import { submitRecognition } from './support/listFilters';
 import { requiredRevenueFields } from './support/revenue';
 import { randomUUID } from 'node:crypto';
@@ -22,9 +23,12 @@ async function api<T>(
   return (await response.json()).data as T;
 }
 async function switchActor(page: Page, actor: string) {
-  const switchButton = page.getByRole('button', { name: '切换测试账号', exact: true });
-  if (await switchButton.isVisible()) await switchButton.click();
+  const destination = page.url();
+  await closeOpenDialogs(page);
+  const button = page.getByRole('button', { name: '切换测试账号', exact: true });
+  if (await button.isVisible()) await button.click();
   await chooseActor(page, actor);
+  await page.goto(destination);
 }
 const source = (name: string) => ({
   ...requiredRevenueFields,
@@ -58,7 +62,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
       await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption(value);
     else if (field === '地市/组织名称')
       await page
-        .getByRole('combobox', { name: '地市/组织名称 *', exact: true })
+        .getByRole('combobox', { name: '地市/组织名称（选填）', exact: true })
         .selectOption(value);
     else
       await page
@@ -132,7 +136,10 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await page.goto('/revenue?search=' + contract);
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await page.getByRole('link', { name: '详情', exact: true }).click();
-  await page.getByRole('link', { name: '返回计收列表', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: '计收详情', exact: true })
+    .locator('.modal-close-button')
+    .click();
   await expect(page).toHaveURL(new RegExp('search=' + contract));
   await expect(page.locator('tbody tr')).toHaveCount(1);
 });
@@ -147,7 +154,7 @@ test('集团三步导入33字段、修正重复条款、只导入一次；接口
   const first = Object.fromEntries(
     reference.fields.map((f) => [f, source(contract)[f as keyof ReturnType<typeof source>] ?? '']),
   );
-  const second = { ...first, 条款金额: '' };
+  const second = { ...first, 产品名称: '' };
   await page.goto('/revenue');
   await switchActor(page, group);
   await page.getByRole('link', { name: '计收导入', exact: true }).click();
@@ -158,20 +165,20 @@ test('集团三步导入33字段、修正重复条款、只导入一次；接口
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   await expect(page.getByRole('combobox', { name: '映射：认定金额', exact: true })).toHaveValue('');
-  const amountMapping = page.getByRole('combobox', { name: '映射：条款金额', exact: true });
+  const amountMapping = page.getByRole('combobox', { name: '映射：产品名称', exact: true });
   await amountMapping.selectOption('');
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await amountMapping.selectOption('条款金额');
+  await amountMapping.selectOption('产品名称');
   const categoryMapping = page.getByRole('combobox', { name: '映射：三化分类', exact: true });
   await categoryMapping.selectOption('');
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
   await categoryMapping.selectOption('三化分类');
 
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-  await expect(page.getByText('条款金额必填', { exact: true })).toBeVisible();
+  await expect(page.getByText('产品名称必填', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '查看／修正第 5 行', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '修正第 5 行', exact: true });
-  await dialog.getByLabel('条款金额', { exact: true }).fill('100');
+  await dialog.getByLabel('产品名称', { exact: true }).fill('修正产品');
   await dialog.getByLabel('条款编号', { exact: true }).fill('0002');
   await dialog.getByRole('button', { name: '保存并重新校验', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -249,7 +256,7 @@ test('创建和导入统一按七字段查重，费用账期不同可共存', as
       await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption(value);
     else if (field === '地市/组织名称')
       await page
-        .getByRole('combobox', { name: '地市/组织名称 *', exact: true })
+        .getByRole('combobox', { name: '地市/组织名称（选填）', exact: true })
         .selectOption(value);
     else
       await page
@@ -310,19 +317,19 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
   await page.goto('/revenue/new');
   await switchActor(page, ids.admin);
   await page.getByRole('combobox', { name: '省份名称 *', exact: true }).selectOption('数科');
-  const organization = page.getByRole('combobox', { name: '地市/组织名称 *', exact: true });
+  const organization = page.getByRole('combobox', { name: '地市/组织名称（选填）', exact: true });
   await expect(organization).toHaveValue('联通数字科技有限公司本部');
   await expect(organization.locator('option')).toHaveCount(1);
-  await page.getByLabel('月账期 *', { exact: true }).fill('2026-11');
+  await page.getByLabel('月账期（选填）', { exact: true }).fill('2026-11');
   await page.getByLabel('合同编号 *', { exact: true }).fill(contract);
   await page.getByLabel('费用账期 *', { exact: true }).fill('2026-10');
-  await page.getByLabel('业务号码/项目编号 *', { exact: true }).fill('000042');
+  await page.getByLabel('业务号码/项目编号（选填）', { exact: true }).fill('000042');
   await page.getByLabel('产品名称 *', { exact: true }).fill('数科产品');
   await page.getByLabel('条款编号（选填）', { exact: true }).fill('001');
   await page.getByLabel('自然客户名称（选填）', { exact: true }).fill('数科自然客户');
   await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption('数字化');
-  await page.getByLabel('条款金额 *', { exact: true }).fill('100');
-  await page.getByLabel('产品本月计收不含税额/标品含税收入 *', { exact: true }).fill('10');
+  await page.getByLabel('条款金额（选填）', { exact: true }).fill('100');
+  await page.getByLabel('产品本月计收不含税额/标品含税收入（选填）', { exact: true }).fill('10');
   await page.getByText('其他来源字段（选填）', { exact: true }).click();
   await page.getByLabel('审签日期（选填）', { exact: true }).fill('--');
   await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
@@ -396,7 +403,7 @@ test('数字条款归一后四字段查重，创建与导入支持常见审签�
       await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption(value);
     else if (field === '地市/组织名称')
       await page
-        .getByRole('combobox', { name: '地市/组织名称 *', exact: true })
+        .getByRole('combobox', { name: '地市/组织名称（选填）', exact: true })
         .selectOption(value);
     else
       await page
@@ -454,18 +461,11 @@ test('数字条款归一后四字段查重，创建与导入支持常见审签�
   expect(list.items[0].source['审签日期']).toBe('2026-07-20');
 });
 
-test('计收新增校验六个必填来源字段，导入可修正缺失的产品名称', async ({ page, request }) => {
+test('计收新增校验必填及条件必填来源字段，导入可修正缺失的产品名称', async ({ page, request }) => {
   const contract = 'REQUIRED-' + randomUUID();
   await page.goto('/revenue/new');
   await switchActor(page, ids.admin);
-  for (const field of [
-    '费用账期',
-    '省份名称',
-    '地市/组织名称',
-    '业务号码/项目编号',
-    '合同编号',
-    '产品名称',
-  ]) {
+  for (const field of ['费用账期', '省份名称', '三化分类', '产品名称']) {
     await expect(
       page
         .locator('label')
@@ -479,9 +479,39 @@ test('计收新增校验六个必填来源字段，导入可修正缺失的产�
     expect(invalid.status()).toBe(400);
     expect(await invalid.text()).toContain(field + '必填');
   }
+  // 既有规则：合同号仅数字化/智能化必填，网络化可以留空。
+  for (const category of ['数字化', '智能化', '网络化']) {
+    await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption(category);
+    const contractInput = page.getByLabel(
+      category === '网络化' ? '合同编号（选填）' : '合同编号 *',
+      { exact: true },
+    );
+    if (category === '网络化') await expect(contractInput).not.toHaveAttribute('required');
+    else await expect(contractInput).toHaveAttribute('required', '');
+    const response = await request.post(root, {
+      headers: { 'X-NDI-Actor-Id': ids.admin },
+      data: {
+        source: {
+          ...source(contract),
+          三化分类: category,
+          合同编号: '',
+          '地市/组织名称': '',
+          '业务号码/项目编号': '',
+          月账期: '',
+          条款金额: '',
+          '产品本月计收不含税额/标品含税收入': '',
+        },
+      },
+    });
+    if (category === '网络化') expect(response.ok(), await response.text()).toBeTruthy();
+    else {
+      expect(response.status()).toBe(400);
+      expect(await response.text()).toContain('合同编号必填');
+    }
+  }
   await page.goto('/revenue/import');
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
-    name: '六个来源字段.xlsx',
+    name: '必填来源字段.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: importWorkbook([{ ...source(contract), 产品名称: '--' }]),
   });

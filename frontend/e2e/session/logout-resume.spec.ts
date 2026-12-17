@@ -1,3 +1,4 @@
+import { closeOpenDialogs } from '../support/modals';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -8,6 +9,7 @@ async function login(page: Page, loginName = 'e2e_admin') {
 }
 
 async function logout(page: Page) {
+  await closeOpenDialogs(page);
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await page
     .getByRole('dialog', { name: '确认退出登录' })
@@ -23,6 +25,7 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   const list = page.getByRole('heading', { name: '排产计划', exact: true });
   await expect(list).toBeVisible();
   const original = page.url();
+  await closeOpenDialogs(page);
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await page
     .getByRole('dialog', { name: '确认退出登录' })
@@ -43,18 +46,49 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();
 });
 
-test('同账号退出后记录失效或访问被拒绝时返回首页', async ({ page }) => {
+test('关闭失效或被拒绝的详情后退出，同账号恢复可访问列表', async ({ page }) => {
   await page.goto('/projects');
   await login(page);
   await expect(page).toHaveURL(/\/projects$/);
   for (const status of [404, 403]) {
     const path = '/projects/' + randomUUID();
-    await page.goto(path);
-    await logout(page);
     await page.route('**/api/v1' + path, (route) =>
       route.fulfill({ status, json: { code: 'REJECTED' } }),
     );
+    await page.goto(path);
+    const modal = page.getByRole('dialog', { name: '项目详情', exact: true });
+    await expect(modal.getByRole('alert')).toBeVisible();
+    await closeOpenDialogs(page);
+    await expect(page).toHaveURL(/\/projects$/);
+    await logout(page);
+    await login(page);
+    await expect(page).toHaveURL(/\/projects$/);
+    await page.unroute('**/api/v1' + path);
+  }
+});
+
+// 浮窗关闭后才可操作顶栏；用真实退出产生的同账号快照模拟已保存详情。
+test('同账号恢复已保存详情时，403和404均实际校验并返回首页', async ({ page }) => {
+  await page.goto('/projects');
+  await login(page);
+  await expect(page).toHaveURL(/\/projects$/);
+  for (const status of [403, 404]) {
+    const path = '/projects/' + randomUUID();
+    await logout(page);
+    await page.evaluate((path) => {
+      const saved = JSON.parse(sessionStorage.getItem('ndi.logout-destination')!);
+      sessionStorage.setItem('ndi.logout-destination', JSON.stringify({ ...saved, path }));
+    }, path);
+    let reads = 0;
+    await page.route('**/api/v1' + path, (route) => {
+      reads++;
+      return route.fulfill({ status, json: { code: 'REJECTED' } });
+    });
     await login(page);
     await expect(page).toHaveURL(/\/workbench$/);
+    expect(reads).toBe(1);
+    await expect(page.getByRole('region', { name: '经营总览', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '项目详情', exact: true })).toHaveCount(0);
+    await page.unroute('**/api/v1' + path);
   }
 });
