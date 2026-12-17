@@ -1,0 +1,5 @@
+-- 本需求无增量 DDL；不执行 SQL，不新增空 Flyway 迁移。
+-- 复用 intelligence_capability（V54/V55/V56）：kind、details JSON、province_id、city_id、
+-- version_no、deleted_at、active_key，以及 (kind,business_key,active_key) 唯一键。
+-- 复用 system_audit_event.detail JSON 保存双 ID 与开发中独有字段快照。
+-- 角色快捷勾选复用现有角色权限保存接口与表；组织页面仅布局调整。

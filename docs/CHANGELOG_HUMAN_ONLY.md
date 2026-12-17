@@ -51,3 +51,9 @@
 - **核心变更**：增加 Bash 3.2 --exec、Doctor、就绪环境导出、PID 树清理、互斥锁及端口预检；默认桌面1440×850
 - **架构与迁移注意点**：保留原 Playwright 入口及 SESSION/LOCAL_ACTOR；只操作本次隔离服务，证据零入库
 - **验收结论**：只读健康检查退出0、SESSION失败码37保留且无端口/容器/锁残留；原SESSION UI 1/1；前端格式构建通过
+
+### 2026-12-17 | [标准闭环] 开发中智能体转上线、权限快捷勾选与组织归属页布局收口
+- **分支 / 需求目录**：`feat/2026-12-agent-promote-org-layout`（`docs/spec/features/2026-12-agent-promote-org-layout`）
+- **核心变更**：已实现单条原子转上线、角色四权限草稿快捷勾选及组织归属页全高滚动
+- **架构与迁移注意点**：复用现有表，无增量 DDL；转化分别实时校验源编辑与目标新增 Scope；默认授权矩阵不变；HIGH_RISK=YES
+- **验收结论**：独立 QA 二轮验收通过，Chrome/Firefox SESSION spec 8/8 PASS，P0/P1 清零；待负责人明确高危合入确认，尚未合入、push 或部署

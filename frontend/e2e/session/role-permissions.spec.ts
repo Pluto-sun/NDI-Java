@@ -96,3 +96,90 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
     await adminContext.close();
   }
 });
+
+test('快捷勾选四项仅修改草稿，刷新丢弃，保存失败保留并可重试持久化', async ({ page }) => {
+  await page.goto('/admin/permissions');
+  await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
+  await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === '/admin/permissions');
+  await expect(page.getByRole('region', { name: '角色权限配置', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '系统角色（10）', exact: true })).toBeVisible();
+  const role = page.getByRole('option').filter({ hasText: 'CITY_REPORTER' });
+  const shortcut = page.getByRole('button', { name: '快捷勾选：开发中转已上线', exact: true });
+  const save = page.getByRole('button', { name: '保存配置', exact: true });
+  const devView = page.getByRole('checkbox', {
+    name: '开发中智能体指标追踪 - 页面访问',
+    exact: true,
+  });
+  const devEdit = page.getByRole('checkbox', {
+    name: '开发中智能体指标追踪 - 编辑/维护',
+    exact: true,
+  });
+  const liveView = page.getByRole('checkbox', {
+    name: '已上线智能体指标追踪 - 页面访问',
+    exact: true,
+  });
+  const liveCreate = page.getByRole('checkbox', {
+    name: '已上线智能体指标追踪 - 新增',
+    exact: true,
+  });
+  await role.click();
+  const originalResponse = await page.request.get('/api/v1/admin/role-permissions/CITY_REPORTER');
+  expect(originalResponse.ok()).toBeTruthy();
+  const original = (await originalResponse.json()).data;
+  async function persist() {
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith('/role-permissions/CITY_REPORTER') && r.request().method() === 'PUT',
+    );
+    await save.click();
+    expect((await response).status()).toBe(200);
+    await expect(save).toBeDisabled();
+  }
+  try {
+    await devView.uncheck();
+    await liveView.uncheck();
+    await persist();
+    await shortcut.click();
+    for (const checkbox of [devView, devEdit, liveView, liveCreate])
+      await expect(checkbox).toBeChecked();
+    await expect(shortcut).toBeDisabled();
+    await expect(page.getByText('存在未保存修改', { exact: true })).toBeVisible();
+    await page.reload();
+    await role.click();
+    await expect(devView).not.toBeChecked();
+    await expect(liveView).not.toBeChecked();
+    await shortcut.click();
+    const path = '**/api/v1/admin/role-permissions/CITY_REPORTER';
+    await page.route(path, async (route) => {
+      if (route.request().method() === 'PUT')
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ detail: '验收模拟保存失败' }),
+        });
+      else await route.continue();
+    });
+    await save.click();
+    await expect(save).toBeEnabled();
+    for (const checkbox of [devView, devEdit, liveView, liveCreate])
+      await expect(checkbox).toBeChecked();
+    await page.unroute(path);
+    await persist();
+    await page.reload();
+    await role.click();
+    for (const checkbox of [devView, devEdit, liveView, liveCreate])
+      await expect(checkbox).toBeChecked();
+    await expect(shortcut).toBeDisabled();
+  } finally {
+    const latest = (
+      await (await page.request.get('/api/v1/admin/role-permissions/CITY_REPORTER')).json()
+    ).data;
+    const token = (await (await page.request.get('/api/v1/auth/csrf')).json()).data.token;
+    const restored = await page.request.put('/api/v1/admin/role-permissions/CITY_REPORTER', {
+      headers: { 'X-XSRF-TOKEN': token },
+      data: { version: latest.version, permissions: original.permissions },
+    });
+    expect(restored.ok()).toBeTruthy();
+  }
+});

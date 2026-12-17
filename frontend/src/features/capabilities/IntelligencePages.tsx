@@ -1,3 +1,5 @@
+import { PromoteLiveButton, PromoteLiveModal, PromotionFeedback } from './PromoteLiveModal';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { LedgerListPage } from '../../shared/ui/LedgerListPage';
 import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
@@ -11,7 +13,7 @@ import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { downloadAttachment } from '../../shared/util/downloadAttachment';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { jsonBody, requestAt, type Page } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
@@ -39,6 +41,7 @@ interface Entry {
   provinceId: string;
   fields: Fields;
   version: number;
+  promotionAllowed?: boolean;
   updatedAt: string;
 }
 interface Reference {
@@ -141,12 +144,23 @@ function RecordList({
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const draft = useLedgerFilterDraft(query);
+  const [promotion, setPromotion] = useState<Entry | null>(null);
+  const [promotedId, setPromotedId] = useState('');
+  const location = useLocation();
+  const successId = promotedId;
   const [editor, setEditor] = useState<'new' | null>(null);
   const load = useCallback(
     (signal: AbortSignal) => requestAt<Page<Entry>>(root(kind), '?' + query, { signal }),
     [kind, query],
   );
   const listing = useLiveQuery(load, '清单加载失败');
+  const incomingPromotion = (location.state as { promotedId?: string } | null)?.promotedId;
+  useEffect(() => {
+    if (incomingPromotion) {
+      setPromotedId(incomingPromotion);
+      void listing.refresh();
+    }
+  }, [incomingPromotion, listing.refresh]);
   const data = listing.data;
   const listScroll = useLedgerScroll(!!data);
   const register = {
@@ -185,6 +199,18 @@ function RecordList({
   const canCreate = hasPermission(`${permPrefix}:create`);
   return (
     <LedgerListPage>
+      {successId && <PromotionFeedback id={successId} />}
+      {promotion && (
+        <PromoteLiveModal
+          entry={promotion}
+          onClose={() => setPromotion(null)}
+          onSaved={(id) => {
+            setPromotion(null);
+            setPromotedId(id);
+            void listing.refresh();
+          }}
+        />
+      )}
       <div className="page-heading gewu-page-heading">
         <div>
           <p>
@@ -313,6 +339,9 @@ function RecordList({
             ]}
             actions={(item) => (
               <div className="gewu-actions">
+                {kind === 'agents-development' && (
+                  <PromoteLiveButton entry={item} onClick={() => setPromotion(item)} />
+                )}
                 <Link
                   className="secondary-button compact-button"
                   to={{
@@ -361,6 +390,9 @@ function RecordDetail({ kind, reference }: { kind: Kind; reference: Reference })
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission(`capability.${kind.replaceAll('-', '_')}:edit`);
   const { id } = useParams();
+  const navigate = useNavigate();
+  const [detailParams] = useSearchParams();
+  const [promotion, setPromotion] = useState(false);
   const [edit, setEdit] = useState<Entry | null>(null);
   const load = useCallback(
     (signal: AbortSignal) => requestAt<Entry>(root(kind), '/' + id, { signal }),
@@ -370,7 +402,22 @@ function RecordDetail({ kind, reference }: { kind: Kind; reference: Reference })
   const entry = result.data;
   return (
     <section className="ledger-detail-page">
+      {promotion && entry && (
+        <PromoteLiveModal
+          entry={entry}
+          onClose={() => setPromotion(false)}
+          onSaved={(promotedId) => {
+            void navigate(
+              { pathname: base(kind), search: detailParams.get('from') ?? '' },
+              { replace: true, state: { promotedId } },
+            );
+          }}
+        />
+      )}
       <LedgerDetailActions>
+        {kind === 'agents-development' && entry && !edit && (
+          <PromoteLiveButton entry={entry} onClick={() => setPromotion(true)} />
+        )}
         {canEdit && entry && !edit && (
           <button className="secondary-button" onClick={() => setEdit(entry)}>
             编辑
