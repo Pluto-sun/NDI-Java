@@ -176,7 +176,7 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   await page.goto('/projects');
   await chooseActor(page, ids.reporter);
   await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(prefix);
-  await page.getByText('更多筛选条件', { exact: true }).click();
+  await expect(page.getByText('更多筛选条件', { exact: true })).toHaveCount(0);
   await page.getByRole('textbox', { name: '项目负责人', exact: true }).fill('返回验收负责人');
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await page.getByRole('button', { name: '下一页', exact: true }).click();
@@ -208,7 +208,7 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
     .getByRole('link')
     .first()
     .click();
-  await page.getByRole('link', { name: '← 返回项目列表', exact: true }).click();
+  await page.getByRole('dialog').last().locator('.modal-close-button').click();
   await expect(page).toHaveURL(appliedUrl);
   await expect(page.getByRole('textbox', { name: '项目名称', exact: true })).toHaveValue(
     `${prefix}-未查询`,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { formatMoney } from '../src/features/scheduling-cockpit/overview';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { requiredRevenueFields } from './support/revenue';
@@ -63,7 +64,7 @@ test('同一入口复用独立标签页，拦截后可手动打开', async ({ pa
   await entry.click();
   await expect(page.getByText('浏览器阻止了新标签页。')).toBeVisible();
   const fallbackPopup = context.waitForEvent('page');
-  await page.getByRole('link', { name: '打开排产驾驶舱' }).click();
+  await page.getByRole('link', { name: '打开工业三化排产驾驶舱' }).click();
   const fallback = await fallbackPopup;
   await expect(fallback.getByRole('heading', { name: title })).toBeVisible();
   await expect(page).toHaveURL(/\/scheduling$/);
@@ -78,7 +79,6 @@ async function seedRevenue(
   category: string,
 ) {
   const root = 'http://127.0.0.1:18080/api/v1/revenue';
-  const reviewer = '55555555-5555-4555-8555-555555555555';
   const approver = '77777777-7777-4777-8777-777777777777';
   const created = await request.post(root + '/entries', {
     headers,
@@ -108,8 +108,30 @@ async function seedRevenue(
     data: { provinceId },
   });
   expect(mapped.ok(), await mapped.text()).toBeTruthy();
+  const account = await request.post('http://127.0.0.1:18080/api/v1/admin/users', {
+    headers,
+    data: {
+      account: {
+        loginName: 'review-' + randomUUID(),
+        displayName: '排产统计验收接口人',
+        email: '',
+        roleCodes: ['INTERFACE_REVIEWER'],
+        provinceId: null,
+        cityId: null,
+      },
+      password: 'Cockpit-E2e-2026!',
+    },
+  });
+  expect(account.ok(), await account.text()).toBeTruthy();
+  const createdReviewer = (await account.json()).data;
+  const assignedReviewer = createdReviewer.id;
+  const assignment = await request.put(
+    'http://127.0.0.1:18080/api/v1/admin/users/' + assignedReviewer + '/reviewer-provinces',
+    { headers, data: { version: createdReviewer.version, provinceIds: [provinceId] } },
+  );
+  expect(assignment.ok(), await assignment.text()).toBeTruthy();
   const pending = await request.post(root + '/entries/' + id + '/recognition', {
-    headers: { 'X-NDI-Actor-Id': reviewer },
+    headers: { 'X-NDI-Actor-Id': assignedReviewer },
     data: {
       version,
       approverId: approver,

@@ -345,5 +345,5 @@ test('详情定时刷新后，编辑仍使用开始编辑时的版本', async ({
   await page.getByRole('button', { name: '保存排产', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('记录或任务已变化');
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(page.getByText('其他账号先保存', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('其他账号先保存', { exact: true })).toBeVisible();
 });

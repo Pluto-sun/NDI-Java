@@ -7,7 +7,7 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
   page,
   browser,
 }, testInfo) => {
-  await page.goto('/projects/new');
+  await page.goto('/projects');
   await expect(page.getByRole('img', { name: '联通格物', exact: true })).toBeVisible();
   await expect(page).toHaveTitle('联通格物 · 运营管理平台');
   await expect(page.getByText('NDI ACCOUNT', { exact: true })).toHaveCount(0);

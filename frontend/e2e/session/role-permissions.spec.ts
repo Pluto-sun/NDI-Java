@@ -1,3 +1,4 @@
+import { closeOpenDialogs } from '../support/modals';
 import { expect, test } from '@playwright/test';
 
 test('管理员保存角色权限、刷新核对及恢复升级默认', async ({ page }, testInfo) => {
@@ -79,6 +80,7 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
     expect((await page.request.get('/api/v1/auth/me')).status()).toBe(200);
     await page.screenshot({ path: testInfo.outputPath('online-revocation-403.png') });
 
+    await closeOpenDialogs(page);
     await page.getByRole('button', { name: '退出登录', exact: true }).click();
     await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await login(page, '/scheduling', 'local_city');

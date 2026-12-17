@@ -198,7 +198,7 @@ test('评审草稿、无材料提交、退回重提与未通过正式结果', as
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     const bar = page.locator('.ledger-detail-actions');
-    await expect(bar.getByRole('link', { name: '返回列表' })).toBeInViewport();
+    await expect(page.getByRole('dialog').last().locator('.modal-close-button')).toBeInViewport();
     await page.screenshot({ path: info.outputPath('review-detail-' + width + '.png') });
   }
   const city = await request.get(root + `/capability/agent-reviews/${v.entry.id}`, {
@@ -220,7 +220,7 @@ test('评审列表列配置、筛选恢复与三种视图区分', async ({ page,
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await table.getByRole('link', { name: '详情' }).click();
   await expect(page.getByRole('button', { name: '编辑申请' })).toBeVisible();
-  await page.getByRole('link', { name: '返回列表' }).click();
+  await page.getByRole('dialog').last().locator('.modal-close-button').click();
   await expect(page).toHaveURL(new RegExp('view=DRAFT'));
   await expect(table.locator('tbody tr')).toHaveCount(1);
   for (const width of [1440, 1120]) {

@@ -6,7 +6,7 @@ import type { ReferenceData } from '../src/features/projects/types';
 import { importWorkbook } from './support/importWorkbook';
 
 for (const module of [
-  { title: '项目', path: '/projects/new', root: '/api/v1/projects', actor: ids.reporter },
+  { title: '项目', path: '/projects', root: '/api/v1/projects', actor: ids.reporter },
   { title: '排产', path: '/scheduling', root: '/api/v1/production/plans', actor: ids.reporter },
   { title: '计收', path: '/revenue/new', root: '/api/v1/revenue/entries', actor: ids.admin },
 ])

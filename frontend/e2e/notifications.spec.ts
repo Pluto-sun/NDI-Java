@@ -1,3 +1,4 @@
+import { closeOpenDialogs } from './support/modals';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { ids, post, chooseActor } from './support/projects';
@@ -69,37 +70,56 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   });
   await page.goto('/notifications');
   await chooseActor(page, leader);
-  const messages = page.getByRole('link', { name: '消息通知', exact: true }).locator('.nav-count');
-  const approvals = page.getByRole('link', { name: '审批待办', exact: true }).locator('.nav-count');
+  const bell = page.getByRole('button', { name: /^消息与审批，共/ });
+  const messages = page.getByRole('menuitem', { name: /消息通知/ }).locator('.nav-count');
+  const approvals = page.getByRole('menuitem', { name: /审批待办/ }).locator('.nav-count');
+  async function showCounts() {
+    await closeOpenDialogs(page);
+    if (!(await page.getByRole('menu', { name: '消息与审批入口' }).count())) await bell.click();
+  }
+  await showCounts();
+  await showCounts();
   await expect(messages).toHaveText('2');
+  await showCounts();
   await expect(approvals).toHaveText('1');
   await page.getByRole('button', { name: '标记已读', exact: true }).click();
+  await showCounts();
   await expect(messages).toHaveText('1');
+  await showCounts();
   await expect(approvals).toHaveText('1');
   await expect(page.getByText('暂无通知', { exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: '仅看未读审批通知' }).uncheck();
   await page.getByRole('link', { name: '有新的审批申请', exact: true }).click();
   await page.getByRole('button', { name: '审批通过', exact: true }).click();
   await expect(page.getByText('审批已通过，项目正式数据已更新。', { exact: true })).toBeVisible();
+  await showCounts();
   await expect(messages).toHaveText('0');
+  await showCounts();
   await expect(approvals).toHaveText('0');
 
+  await closeOpenDialogs(page);
   await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
   await chooseActor(page, reporter);
+  await showCounts();
   await expect(messages).toHaveText('1');
+  await showCounts();
   await expect(approvals).toHaveText('0');
-  await page.getByRole('link', { name: '消息通知', exact: true }).click();
+  await page.getByRole('menuitem', { name: /消息通知/ }).click();
   await page.getByRole('link', { name: '申请已通过', exact: true }).click();
+  await showCounts();
   await expect(messages).toHaveText('0');
 
   await page.route('**/api/v1/projects/notification-counts', (route) =>
     route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }),
   );
   await page.evaluate(() => window.dispatchEvent(new Event('ndi:notification-counts-changed')));
+  await showCounts();
   await expect(messages).toHaveText('!');
-  await expect(messages).toHaveAttribute('title', /暂不可用/);
+  await showCounts();
+  await expect(page.getByRole('menu').getByRole('alert')).toContainText('数量暂不可用');
   await page.unroute('**/api/v1/projects/notification-counts');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await showCounts();
   await expect(messages).toHaveText('0');
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

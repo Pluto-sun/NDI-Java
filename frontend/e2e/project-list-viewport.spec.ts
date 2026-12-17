@@ -38,7 +38,7 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
         const controls = page.locator(
           '.project-list-filters > label, .project-list-filters > .multi-select-field',
         );
-        await expect(controls).toHaveCount(11);
+        await expect(controls).toHaveCount(12);
         const positions = await controls.evaluateAll((nodes) =>
           nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
         );

@@ -763,13 +763,13 @@ function DecisionForm({
             onChange={(e) => setExplanation(e.target.value)}
           />
         </label>
-        {action === 'review' && passed && (
+        {action === 'review' && passed === '是' && (
           <label>
             认定金额（万元）
             <input
               autoComplete="off"
-              required={passed === '是'}
-              placeholder={passed === '否' ? '未通过时留空或填0' : '最多6位小数，超出自动截断'}
+              required
+              placeholder="最多6位小数，超出自动截断"
               inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}

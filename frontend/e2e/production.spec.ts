@@ -21,7 +21,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
   await expect(page.locator('.brand-logo-frame img')).toHaveAttribute('src', '/brand-logo.png');
   await page.getByRole('link', { name: '新增排产', exact: true }).click();
-  await page.getByRole('link', { name: '返回排产计划', exact: true }).click();
+  await page.getByRole('dialog').last().locator('.modal-close-button').click();
   await expect(page).toHaveURL(/\/scheduling\?month=2026-10$/);
   await page.getByRole('link', { name: '新增排产', exact: true }).click();
 
@@ -105,7 +105,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await amount('格物工业互联网平台', revenue).fill('123.45');
   await page.getByRole('button', { name: '保存排产', exact: true }).click();
   await expect(page.getByRole('heading', { name: '基本信息', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '返回列表', exact: true }).click();
+  await page.getByRole('dialog').last().locator('.modal-close-button').click();
   await expect(page).toHaveURL((url) => url.searchParams.get('search') === name);
   await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(scrollLeft);
   await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '—', '—']);

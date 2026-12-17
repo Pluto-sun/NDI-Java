@@ -87,6 +87,8 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   await refresh.click();
   await expect(page.getByRole('alert')).toContainText('读取权限已撤销');
   await expect(count).toHaveCount(0);
+  await expect(page.locator('.dashboard-activities')).toHaveCount(0);
+  await expect(page.locator('.project-dashboard a[href^="/projects/"]')).toHaveCount(0);
   await page.clock.fastForward(30_000);
   await expect(activities.getByRole('link', { name, exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: '项目列表', exact: true }).click();

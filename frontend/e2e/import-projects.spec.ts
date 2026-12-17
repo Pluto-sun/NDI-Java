@@ -1,3 +1,4 @@
+import { closeOpenDialogs } from './support/modals';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test, expect, type Page as BrowserPage, type APIRequestContext } from '@playwright/test';
 import { ids, chooseActor, get, post, createProject } from './support/projects';
@@ -33,7 +34,7 @@ async function sourceRow(request: APIRequestContext, name: string) {
   };
 }
 async function enter(page: BrowserPage, actor: string = ids.reporter) {
-  await page.goto('/projects/new');
+  await page.goto('/projects');
   await chooseActor(page, actor);
   await expect(
     page.getByRole('navigation').getByRole('link', { name: '项目导入', exact: true }),
@@ -470,12 +471,14 @@ test('分类按金额自动识别，零金额计入且不再映射类别，唯�
 });
 
 test('导入字段与模板统一，项目创建和维护只保留备注', async ({ page, request }, testInfo) => {
-  await page.goto('/projects/new');
+  await page.goto('/projects');
   await chooseActor(page, ids.reporter);
+  await page.getByRole('link', { name: '新建项目', exact: true }).click();
   await expect(page.getByText('其他项目资料（选填）', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('原始项目建设内容', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('产品推广内容', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('备注（选填）', { exact: true })).toBeVisible();
+  await closeOpenDialogs(page);
   await page.getByRole('link', { name: '项目导入', exact: true }).click();
   await discardPriorImport(page);
   const { 项目负责人: omitted, ...legacy } = await sourceRow(request, `旧人员-${randomUUID()}`);
@@ -595,11 +598,13 @@ test('直辖市地市须填写实际区县，预检修正可选择区县', async
   expect((await rejected.json()).code).toBe('PROJECT_MUNICIPALITY_DISTRICT_REQUIRED');
 
   const row = await sourceRow(request, `直辖市区县-${randomUUID()}`);
-  await page.goto('/projects/new');
+  await page.goto('/projects');
   await chooseActor(page, reviewer.id);
+  await page.getByRole('link', { name: '新建项目', exact: true }).click();
   const district = page.getByRole('combobox', { name: '归属区县', exact: true });
   await expect(district.locator('option')).toHaveCount(17);
   await expect(district.locator('option', { hasText: municipalityName })).toHaveCount(0);
+  await closeOpenDialogs(page);
   await page.getByRole('link', { name: '项目导入', exact: true }).click();
   await upload(page, [{ ...row, 省分: municipalityName, 地市: municipalityName }]);
   await preview(page);

@@ -1,3 +1,4 @@
+import { closeOpenDialogs } from './support/modals';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { ids, get, chooseActor } from './support/projects';
@@ -7,8 +8,12 @@ const submittedLink = (page: Page) =>
   page.getByRole('status').getByRole('link', { name: '查看申请', exact: true });
 
 async function switchActor(page: Page, actor: string) {
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  const destination = page.url();
+  await closeOpenDialogs(page);
+  const button = page.getByRole('button', { name: '切换测试账号', exact: true });
+  if (await button.isVisible()) await button.click();
   await chooseActor(page, actor);
+  await page.goto(destination);
 }
 
 async function approve(page: Page, actor: string) {

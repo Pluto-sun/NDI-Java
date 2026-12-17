@@ -3,6 +3,17 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 const config = '/api/v1/admin/role-permissions/CITY_REPORTER';
 const counts = '/api/v1/projects/notification-counts';
 
+async function zeroCounts(page: Page) {
+  await page.route('**/api/v1/projects/notification-counts', (route) =>
+    route.fulfill({ json: { data: { count: 0, pendingApprovalCount: 0 } } }),
+  );
+  await page.route('**/api/v1/revenue/entries/counts', (route) =>
+    route.fulfill({ json: { data: { unread: 0, pending: 0 } } }),
+  );
+  await page.route('**/api/v1/capability/agent-reviews/counts', (route) =>
+    route.fulfill({ json: { data: { unread: 0, pending: 0 } } }),
+  );
+}
 async function signIn(page: Page, account: string) {
   await page.goto('/account');
   await page.getByLabel('账号', { exact: true }).fill(account);
@@ -25,6 +36,7 @@ async function save(context: BrowserContext, method: 'PUT' | 'POST', path: strin
 
 test('顶栏按权限展示两类入口、零值、溢出和加载失败', async ({ page, browser }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
+  await zeroCounts(page);
   await signIn(page, 'local_city');
   const trigger = page.getByRole('button', { name: /^消息与审批/ });
   await expect(trigger).toHaveAccessibleName('消息与审批，共 0 项待处理或未读');
@@ -82,6 +94,7 @@ test('顶栏按权限展示两类入口、零值、溢出和加载失败', async
           current.on('request', (request) => {
             if (request.url().endsWith(counts)) requests.push(request.url());
           });
+          await zeroCounts(current);
           await signIn(current, 'local_city');
           const bell = current.getByRole('button', { name: /^消息与审批/ });
           if (allowed === null) {

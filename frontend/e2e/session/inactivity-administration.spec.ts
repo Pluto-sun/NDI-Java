@@ -134,7 +134,7 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
     });
     const userPage = await city.newPage();
     await userPage.goto('/admin/inactivity');
-    await expect(userPage).toHaveURL(/\/projects$/);
+    await expect(userPage).toHaveURL(/\/workbench$/);
     await expect(userPage.getByRole('link', { name: '督办管理', exact: true })).toHaveCount(0);
     await userPage.goto(`/projects/${project.id}`);
     await expect(

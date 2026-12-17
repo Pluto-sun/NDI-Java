@@ -48,18 +48,21 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
   await chooseActor(page, ids.reporter);
   await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(prefix);
   await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(page.getByRole('row')).toHaveCount(4);
-  await expect(page.getByRole('row').filter({ hasText: prefix + '-已结束' })).toContainText(
-    '已终止',
-  );
+  await expect(page.locator('table.personalized-table').getByRole('row')).toHaveCount(4);
+  await expect(
+    page
+      .locator('table.personalized-table')
+      .getByRole('row')
+      .filter({ hasText: prefix + '-已结束' }),
+  ).toContainText('已终止');
   await expect(page.getByRole('checkbox', { name: '含已终止项目', exact: true })).toHaveCount(0);
   await chooseListOptions(page, '当前阶段', ['方案交流']);
-  await expect(page.getByRole('row')).toHaveCount(4);
+  await expect(page.locator('table.personalized-table').getByRole('row')).toHaveCount(4);
   await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(page.getByRole('row')).toHaveCount(3);
+  await expect(page.locator('table.personalized-table').getByRole('row')).toHaveCount(3);
   await chooseListOptions(page, '当前阶段', [], true);
   await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(page.getByRole('row')).toHaveCount(4);
+  await expect(page.locator('table.personalized-table').getByRole('row')).toHaveCount(4);
 
   const filters = page.getByRole('form', { name: '项目筛选' });
   const queryButton = filters.getByRole('button', { name: '查询' });
@@ -90,7 +93,7 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
   await page.getByRole('textbox', { name: '项目负责人', exact: true }).fill('%_专家');
   await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(prefix);
   await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(page.getByRole('row')).toHaveCount(3);
+  await expect(page.locator('table.personalized-table').getByRole('row')).toHaveCount(3);
   await expect(page.getByRole('link', { name: `详情：${prefix}-目标`, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: `详情：${prefix}-其他`, exact: true })).toHaveCount(
     0,
