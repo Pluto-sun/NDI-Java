@@ -98,11 +98,13 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
 });
 
 test('快捷勾选四项仅修改草稿，刷新丢弃，保存失败保留并可重试持久化', async ({ page }) => {
-  await page.goto('/login?redirect=/admin/permissions');
+  await page.goto('/admin/permissions');
   await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/permissions$/);
+  await expect(page).toHaveURL((url) => url.pathname === '/admin/permissions');
+  await expect(page.getByRole('region', { name: '角色权限配置', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '系统角色（10）', exact: true })).toBeVisible();
   const role = page.getByRole('option').filter({ hasText: 'CITY_REPORTER' });
   const shortcut = page.getByRole('button', { name: '快捷勾选：开发中转已上线', exact: true });
   const save = page.getByRole('button', { name: '保存配置', exact: true });
