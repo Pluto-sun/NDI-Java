@@ -1,69 +1,66 @@
 # 测试验收报告（05-qa-report）
 
-- **测试轮次**：第 2 轮（第 1 轮返工后独立复验轮）；首轮报告已原样留档于主仓库 `qa-artifacts/05-qa-report-round1.md`（首轮结论：验收不通过，3 项 P1）。
-- **冻结分支 / HEAD**：`feat/2026-12-cockpit-ledger-ux-upgrade` / `a69335a3ab6a6770c7ee9de67f50d49649d15bf3`（开始前 `git rev-parse HEAD` 一致、`git status --porcelain` 干净；前端 55e09c0、首轮报告提交 5281737）。
-- **验收结论**：**【验收不通过】**（P1-2 未清零：核心 LOCAL_ACTOR 冒烟与大量受影响既有 E2E 实际运行失败；P1-1/P1-3/P2-1/P2-2 已清零）。
-- **高危初筛回执**（`bash scripts/check-high-risk.sh` 原样输出）：`HIGH_RISK=YES | 命中: DDL:docs/spec/features/2026-12-cockpit-ledger-ux-upgrade/03-schema.sql, DDL:src/main/resources/db/migration/V84__project_benchmark_and_standard_industries.sql, AUTH/SEC:frontend/e2e/project-filters.spec.ts, AUTH/SEC:frontend/e2e/session/approval-self-review.spec.ts, AUTH/SEC:frontend/e2e/session/inactivity-administration.spec.ts, AUTH/SEC:frontend/e2e/session/reviewer-provinces.spec.ts, AUTH/SEC:frontend/e2e/session/scheduling-cockpit.spec.ts, SQL_KEYWORD:DDL变更`
-- **本轮证据根目录（不入 Git）**：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/qa-artifacts/round2/`（首轮证据未覆盖）。
+- **测试轮次**：第 3 轮（第 2 次返工/五文件限定收口后独立复验）；第 1/2 轮报告原样留档于主仓库 `qa-artifacts/05-qa-report-round1.md`、`qa-artifacts/05-qa-report-round2.md`。
+- **冻结分支 / HEAD**：`feat/2026-12-cockpit-ledger-ux-upgrade` / `d2fe27618762fddf7322be47a30088e1a84ce840`（旧冻结 `a69335a3ab6a6770c7ee9de67f50d49649d15bf3`；开始前 `git rev-parse HEAD` 一致、`git status --porcelain` 干净；本轮仅更新本报告并本地提交）。
+- **验收结论**：**【验收不通过】**（P1-2 未清零：LOCAL 87 项 18 失败、SESSION 15 项 2 失败；另发现 P1 前端布局缺陷：`/projects` 1440×850 下项目表格高度 0；P1-1/P1-3/P2-1/P2-2 回归通过）。
+- **高危初筛回执**（`bash scripts/check-high-risk.sh` 原样输出）：`HIGH_RISK=YES | 命中: DDL:docs/spec/features/2026-12-cockpit-ledger-ux-upgrade/03-schema.sql, DDL:src/main/resources/db/migration/V84__project_benchmark_and_standard_industries.sql, AUTH/SEC:frontend/e2e/ledger-details-and-anchored-filters.spec.ts, AUTH/SEC:frontend/e2e/project-filters.spec.ts, AUTH/SEC:frontend/e2e/session/approval-self-review.spec.ts, AUTH/SEC:frontend/e2e/session/import-wizard.spec.ts, AUTH/SEC:frontend/e2e/session/inactivity-administration.spec.ts, AUTH/SEC:frontend/e2e/session/logout-resume.spec.ts, AUTH/SEC:frontend/e2e/session/reviewer-provinces.spec.ts, AUTH/SEC:frontend/e2e/session/role-permission-messages.spec.ts, AUTH/SEC:frontend/e2e/session/role-permissions.spec.ts, AUTH/SEC:frontend/e2e/session/scheduling-cockpit.spec.ts, AUTH/SEC:frontend/tests/session-destination-revoked.test.mjs, SQL_KEYWORD:DDL变更`
+- **本轮证据根目录**：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/qa-artifacts/round3/`（round1/round2 证据未覆盖）。
 
-## 1. 首轮缺陷逐项复验与关闭状态
-- **P1-1 [前端逻辑缺陷] 导入路由双层浮窗/错误回退：已关闭**。真实 SESSION 直达 5 个导入路由均仅 1 个可见 dialog，标签为 `Excel 项目导入`/`Excel 计收导入`/`Excel 排产导入`/`Excel 格物部署导入`/`Excel 已部署格物项目明细导入`，关闭后分别回退 `/projects`、`/revenue`、`/scheduling`、`/capability/gewu`、`/capability/gewu-devices`（含 `/projects` 不再跳 `/projects/new`）；5 个列表页按钮打开正常；上传到第二步后关闭回列表、重开提示“存在未完成的导入任务·暂存验收.xlsx·上次停留在第 2 步”、继续恢复原步骤，暂存交互保留。证据：`import-modal-probe.json`、`browser-results.json`（AC10 导入项全过）、`p1-1-pending-results.json`、`screenshots/r2-import-direct-*.png`、`screenshots/p1-1-pending-*.png`。
-- **P1-2 [前端逻辑缺陷] 既有前端 E2E 同步：未关闭（阻断）**。本轮真实执行官方 helper（隔离 18080/15173、当前 HEAD 构建 JAR）：
-  - LOCAL_ACTOR 受影响规格 87 用例（30 个受影响规格 86 项 + 子串命中的 attribution-workbench 1 项）：**36 通过 / 51 失败**（run-3f5Te7NB，24 个规格文件失败）；单独复跑 `lifecycle.spec.ts` 仍 **1 失败 / 1 通过**（run-xTAJ671F）。
-  - 核心冒烟 `lifecycle.spec.ts:23` 失败：阶段推进后详情/审批浮窗遮罩拦截顶部“切换测试账号”点击（locator 已解析但被 `dialog.app-modal` 拦截）。
-  - 明确由本期界面/交互重构触发且未同步的失败：`dashboard.spec.ts:7`（仍断言已下线的 `地市分布/省分分布/dashboard-trend` 高级分析面板）、`attribution-workbench.spec.ts:6`、`recent-activities.spec.ts:5`、`workbench.spec.ts:5`（仍点击已下线“展开高级分析”按钮）、`workbench-refresh.spec.ts:5`（撤权 403 后 30s 轮询仍保留 `.dashboard-activities` 旧链接，期望 0 实得 1）、`scheduling-cockpit.spec.ts:16,140`（复用标签页未触发 popup；seedRevenue 以 local_reviewer 认定映射组织返回 403）、`design-consistency.spec.ts:4,69`（仍找已移除的“项目创建”菜单，且未适配独立驾驶舱无 `.topbar h1`）、`export-fields.spec.ts:6`（默认导出字段 11→实得 12，缺共创标杆）、`gewu-archives.spec.ts:7`（仍找已迁至设备明细页的“上传压缩包”）、`import-projects.spec.ts` 全部 11 项及 `import-preview-pagination.spec.ts` 项目导入（仍从 `/projects/new` 找已删除的“项目导入”链接）、`project-filters.spec.ts:7`（新增指标卡阶段表使 `getByRole('row')` 4→24）、`project-list-viewport.spec.ts:4`（筛选项 11→12）、`project-ui-layout.spec.ts:10`（地图标签 31→34，含港澳台）、`production.spec.ts:17`、`import-revenue-device-dec07.spec.ts:11,118`、`gewu-devices-agent-reviews.spec.ts:144,214`、`ledger-details-and-anchored-filters.spec.ts:73,319`（详情浮窗化及刷新/筛选交互不符）。
-  - 同批执行中其它失败（含疑似基线存量规格断言与级联）：`revenue.spec.ts` 11 项（`地市/组织名称 *` 标签与后端 REQUIRED 不一致，首项失败后遗留导入任务导致后续级联）、`import-limits.spec.ts:27,62,144`、`design-changes.spec.ts:154`（`更多筛选条件` 在 main/HEAD 源码均不存在）、`notifications.spec.ts:5`、`module-navigation.spec.ts:4`（`.nav-module` 7→6）。
-  - SESSION 受影响规格 14 用例（run-9eOjSZed）：**8 通过 / 6 失败**：官方 `project-export-download` 2/2 通过、`session/scheduling-cockpit`（年度 URL 会话恢复）1/1 通过、`session/revenue-cockpit` 1/1 通过、`session/approval-self-review` 2/2 通过；`session/logout-resume.spec.ts:46`（退出登录被“项目详情”浮窗拦截）、`session/role-permissions.spec.ts:40`（退出登录被“新增排产”浮窗拦截）、`session/import-wizard.spec.ts:6`（仍找创建页“项目导入”链接）、`session/inactivity-administration.spec.ts:15`（访问 /admin/inactivity 重定向 /workbench 而非 /projects）、`session/reviewer-provinces.spec.ts:64`、`session/role-permission-messages.spec.ts:26`。
-  - 三浏览器矩阵 `NDI_E2E_BROWSER_MATRIX=1`（SESSION logout-resume `取消保持会话`，run-lbn93PQ6）：Chrome 通过、Firefox 通过、Edge 失败（`msedge` 未安装，列为[环境未覆盖]，未静默绕过）。
-- **P1-3 [后端缺陷] `./mvnw -q verify` 集成测试失败：已关闭**。`./mvnw -q verify` 退出 0：40 个 IT 类 / 259 用例，failures=0 errors=0 skipped=0；13 类受影响 IT 全过（BackupArchiveIT 7、HistoricalTrendImportIT 7、ProjectApprovalIT 53、ProjectAttributionIT 2、ProjectFieldChangesIT 8、ProjectImportIT 17、ProjectImportWizardIT 10、ProjectInactivityIT 14、ProjectMonthlySnapshotIT 1、ProjectResponsiblePersonIT 3、RevenueIT 30、ReviewerProvinceScopeIT 13、ZeroDataProjectIT 1）；`./mvnw -q test` 退出 0（52 类 / 142 用例全过）。审查 55e09c0/a69335a 夹具改动：仅将停用 C25/C26 改为有效 P01/P02、旧行业文本改为九项字典名，并同步共创字段数量断言（6→7 下拉、23→24 字段、默认导出 11→12 且含 `coCreationBenchmark`）；未新增 skip/delete/放宽业务断言；历史快照 C25/C26 手工造数/快照保留且不回刷；金额/省分 Scope/私有性/审批/审计断言保留；RevenueIT 改为真实省名并加强为 31 省、降序、省分合计 9/总额 10、未归省仅入总额、零值 29、城市/接口人 Scope 原断言保留。
-- **P2-1 [后端缺陷] 缺 year 返回 500：已关闭**。真实 SESSION 请求 `GET /api/v1/production/cockpit/overview`：缺失→400 `COMMON_INVALID_ARGUMENT`；`year=999`/`10000`→400 `COMMON_INVALID_ARGUMENT`；`year=abc`→400 `COMMON_TYPE_MISMATCH`；四者均为 `application/problem+json` 且含 code/title/detail/instance/requestId，无 500；合法 year=2026/2025 正常。备注：非数字沿用全局类型不匹配码，与缺失/越界 code 不同（P2 观察项，见第 5 节）。
-- **P2-2 [视觉偏移] 省名简写：已关闭**。接口 31 省为全称（广东省/北京市/内蒙古自治区/广西壮族自治区/宁夏回族自治区/新疆维吾尔自治区/西藏自治区等）；排产 TOP10 与通栏双柱图标签均为全称；1920×1080、1680×960、1366×768、1280×900 下 31 标签无重叠、均在 SVG 内且文本完整不截断、无横向溢出；用简称响应拦截验证图表仍渲染 31 省、地图 34 路径/3 静态/31 可交互/九段线与港澳台轮廓正常。证据：`p2-2-results.json`、`p2-2-layout.json`、`screenshots/p2-2-*.png`、`screenshots/ac05-scheduling-1440.png`。
-
-## 2. 数据层、接口与浏览器实测矩阵
-| 维度 | 结果 | 关键说明 / 证据 |
+## 1. 四层验证矩阵
+| 验证维度 | 结果 | 关键说明 / 证据路径 |
 | :--- | :---: | :--- |
-| 迁移与数据层（真实 MySQL 13317） | PASS | 新库 Flyway 全部 84 迁移成功（V84 `project benchmark and standard industries` success=1）；字典 50 行/启用 9 项（P01 能源…P09 其他，旧 41 行全部 enabled=0）；新列 `co_creation_benchmark tinyint(1) NOT NULL DEFAULT 0`；`ddl-auto=validate` 启动成功；V84 脚本与首轮冻结版 diff 0 文件（sha256 `9cf8a2…`）。首轮 V83→V84 真实升级与历史 C25/C26 快照保留结论仍有效（证据未覆盖）。`migration-checks.txt`、`logs/backend-custom.log`。 |
-| 接口契约与落库（SESSION 18080） | PASS | 等价首轮 API 套件 128 项全过（125 首轮断言 + 3 项 year 错误体一致性；`api-results.json`、`logs/api-round2.log`）。覆盖权限（仅列表权账号可见全国指标、明细/导出按浙江受限、排产驾驶舱保留省 Scope、格物设备编辑权限与旧部署授权 403）、负值（北京 -12000 元→-1200 万）、无省分归属仅入全国总额（省合计 18300/全国 19300）、31 省补零降序、导入缺列/未映射/留空默认与逐行失败、共创标杆普通编辑/乐观锁 409/审计/筛选/导出跟随、模板下拉、AC-01/02/03/04/05/07。 |
-| 浏览器等价套件（Chromium 15173） | PASS | 主套件 135/135（首轮 4 失败清零、131 通过项无回归）、探针 48/48、P2-2 26/26、列表角色探针通过；全并含字体/布局/控制台零错误检查。证据 `browser-results.json`、`browser-probes-results.json`、`browser-roles-fix.json`、`p2-2-results.json`、`screenshots/`（48 张）。 |
-| 官方既有 E2E（helper） | **FAIL** | LOCAL 87 项：36 通过/51 失败（run-3f5Te7NB；单独 lifecycle run-xTAJ671F 1 失败/1 通过）；SESSION 14 项：8 通过/6 失败（run-9eOjSZed）；矩阵 chrome/firefox 通过、edge 环境未安装（run-lbn93PQ6）。 |
-| 交付合规与机械门禁 | PASS | `check-doc-budget.sh` 通过；`git diff --check` OK；`npm run format:check` 退出 0；`npm run build` 退出 0（仅既有 >500kB chunk 警告）；离线扫描：index.html 仅本地资源 `/assets/index-BOijxp62.js` 与 `/assets/index-Cyk5gr43.css`，dist CSS 无远程 url/@import/字体，dist JS 仅库内错误文案/polyfill 说明字符串（react.dev、reactrouter.com、github.com/ungap/url-search-params、localhost），无公网 CDN/外部字体/远程脚本；`import-route-modal.test.mjs`、`cockpit-negative-amounts.test.mjs` 通过。`mechanical-gates.txt`。 |
+| 接口契约与数据落库 | PASS | 复用 round2 API 套件 128/128 全过（`round3/api-results.json`）；fresh MySQL 13317 Flyway 84 迁移成功+`ddl-auto=validate` 启动（`migration-checks-r3.txt`、`logs/backend-custom.log`）。 |
+| 端到端 E2E（PC desktop） | **FAIL** | 官方 helper 当前 HEAD JAR（sha256 `27b3ab98…`）：LOCAL 30 规格/87 项 69 过 18 败（`run-OT2HhzoI`）；SESSION 10 规格/15 项 13 过 2 败（`run-poYmPeuv`）；LIVE_MAP 真实边界 2/2 过（`run-wUC2dx7k`）；矩阵 Chrome/Firefox 过、Edge 缺失（`run-acVuakbN`、`run-C0n8VSP3`）。 |
+| 视觉还原度/布局 | **FAIL** | 三项真浏览器断言全部通过（见第 4 节）；但 `/projects` 1440×850 下 `.ledger-table-scroll` 高度 0px、分页与表格区域重叠（`three-and-layout-probe.json`、`screenshots/r3-probe-project-list-1440x850.png`）。 |
+| 交付合规（offline） | PASS | `format:check`/`build` exit 0；离线扫描 `frontend/dist` 无公网 CDN/远程字体/脚本（仅 `w3.org` 命名空间与 React/Router 错误文案字符串）；7 个 node 测试脚本全过（`mechanical-gates-r3.txt`、`logs/node-tests-and-format.log`）。 |
 
-## 3. AC-01～AC-11 复验矩阵（业务/UI 行为）
-| AC | 结果 | 说明 / 证据 |
-| :--- | :---: | :--- |
-| AC-01 | PASS | 共创标杆默认 false、显式 true/false 落库；普通编辑 versionNo+1、无重大审批、审计+1、旧版本 409；列表筛选/列配置；导出默认含该列且跟随筛选；导入缺列/留空/未映射默认否、非法值逐行失败。`api-results.json`、`screenshots/ac07-projects-kpi-1440.png`。 |
-| AC-02 | PASS | reference-data 仅 P01～P09；新建/编辑/筛选/导入旧代码分别 400/默认 P09；模板行业下拉 9 项；格物设备行业“装备制造”不受影响；V84 字典与存量回填/停用核对。 |
-| AC-03 | PASS | 设备编辑用户 `local_province` 上传/完成/列表/下载/删除全通；`qa_ds_tech`（仅 `capability.gewu:edit`）写操作/下载他人 403、列表 200；非所有者 403、管理员可下载/删除；UI 上传按钮仅设备明细页显示。`api-results.json`、`browser-probes-results.json`、`screenshots/ac03-gewu-devices-upload-button-1440.png`。 |
-| AC-04 | PASS | annual-overview 与兼容端点 fixed 31 省全称、降序、补零、北京 -1200 保留；省合计 18300 < 全国 19300（未归省 1000 仅入总额）；红渐变 31 柱、标签完整、负值/左侧地图完整；1920/1440/1280 无横向溢出。`screenshots/ac04-*.png`。 |
-| AC-05 | PASS | 标题/菜单/页签“工业三化排产驾驶舱”；仅年份下拉（默认 2026、切 2025 真实请求）；TOP10 与通栏 31 省双柱+兑现率折线均为全称、按累计计收降序；1920 一屏完整、无底部重复周期；负值/零分母无 NaN/Infinity；省 Scope 生效。`p2-2-results.json`、`screenshots/ac05-*.png`。 |
-| AC-06 | PASS | 计收/排产/万悟跳转式驾驶舱按视口宽度等比缩放铺满；1440×600 外层纵向滚动查看完整内容；无控制台错误。`browser-results.json`、`screenshots/ac06-*.png`。 |
-| AC-07 | PASS | 项目 4 指标卡+4 阶段卡、计收/排产各 6 卡与接口一致；筛选不变；503 显示“全国指标加载失败，请刷新页面重试。”且不残留假指标；仅列表查看权账号可见全国指标，明细/导出按浙江 Scope，三 national-summary 撤权 403/匿名 401。`browser-results.json`、`screenshots/ac07-*-failure.png`。 |
-| AC-08 | PASS | 万悟客户维度 Token 表 14 行可滚动；深色细滚动条 `thin`、`padding-right:10px`、`scrollbar-gutter:stable`，金额/表格在安全区未遮挡。`screenshots/ac08-wangwu-customer-tokens-1440.png`。 |
-| AC-09 | PASS（fixture 边界） | 三驾驶舱地图 34 省+南海诸岛九段线；台/港/澳 `aria-hidden`、无 role/tabindex/title/交互/hover tooltip/跳转；外部边界接口以仓库 fixture 拦截替代（非实时公网地图验证）。`browser-results.json`、`screenshots/ac09-*.png`、`ac11-workbench-1440.png`。 |
-| AC-10 | PASS（业务/UI，官方既有 E2E 未同步见 P1-2） | 全宽列表（含 1920 项目列表）、左侧导航无“项目创建”、`/projects` 有“项目导入/新建项目”、详情/新增/导入/审批浮窗居中+深色遮罩+12.5px 紧凑字号；直接 URL 单浮窗+底层列表+关闭回退/来源返回；5 个导入路由修复见 P1-1。`browser-results.json`、`import-modal-probe.json`、`p1-1-pending-results.json`。 |
-| AC-11 | PASS | `/workbench` 无“展开高级分析”入口/Analytics 面板；抓包无 `/workbench/history`、`stage-trend`、`overview`、`breakdown` 等高级分析专属请求。`browser-results.json`、`screenshots/ac11-workbench-1440.png`。 |
+## 2. 冻结范围与五文件覆盖等价性核对
+- `git diff --stat a69335a..d2fe276`：42 文件 +945/-327；`src/` diff **0 行**、`src/main/resources/db/migration/` diff **0 文件**；生产前端仅 4 文件（`3ef8e4f` Modal stopPropagation/useLiveQuery accessDenied/WorkbenchPage 403 清空；`d607ac3` AgentReviewPages 认定金额仅通过时显示必填）。未修改 V84/Scope/权限业务口径/金额/定稿布局/样式；未发现删除/跳过/放宽权限、审批、审计、金额断言；无越权生产逻辑改动证据。
+- 五文件覆盖等价性：`import-limits` 4/4 通过（2001 单批确认 400 且零落库、2001/4200 分批完整落库、失败行筛选导出/防重入/任务清除、Token 超 2000 源行拒绝与 2004 展开保留）；`logout-resume` 3/3 通过（含 403/404 真实读取一次后回首页）；`project-ui-layout` 新增 34 标签/三静默 path 断言但 `shape.hover()` 因 `.is-static{pointer-events:none}` 被 Playwright 拦截于 line 55 失败（测试实现缺陷，产品静默行为正确）；`workbench` LIVE_MAP 2/2 通过（真实 FeatureCollection/34 省/31+3 path/环数/南海插图/MultiPolygon）；`revenue` 9 失败（见第 3 节）。
 
-## 4. 实际执行命令、用例数与浏览器/环境
-- 后端：`./mvnw -q verify` → exit 0（IT 40 类/259 用例，0F/0E/0S）；`./mvnw -q test` → exit 0（52 类/142 用例，0F/0E/0S）；V84：真实 MySQL 13317 新库 Flyway 84 迁移 + `ddl-auto=validate` 启动成功。
-- 接口：`TS=1797420000 node round2/scripts/qa-api-tests-r2.cjs`（SESSION 登录 admin/local_province/local_city/qa_listonly/qa_scope/qa_ds_tech）→ 128 项全过（exit 0）。
-- 浏览器自写等价套件（Chromium 1440×1000/1920×1080/1280×900/1680×960/1366×768）：主套件 135/135、探针 48/48、P2-2 26/26、P1-1 暂存 5/5、roles-fix 通过。
-- 官方 helper E2E：LOCAL 受影响 30 规格/87 用例 → 36 通过/51 失败；lifecycle standalone 2 用例 → 1 通过/1 失败；SESSION 10 规格/14 用例 → 8 通过/6 失败；矩阵 `NDI_E2E_BROWSER_MATRIX=1`：Chrome 通过、Firefox 通过、Edge 未安装失败（run-lbn93PQ6）。
-- 环境：隔离端口 13317/19000/18080/18081/15173；Node 22.24.0、Java 21、Chromium/Firefox 可用；Node 版本、Docker MySQL/MinIO 正常；测试后已清理容器与进程。
-- 命令与日志：`logs/`、`mvn-verify-summary.txt`、`mvn-verify-reports/`、`e2e-local-affected-failures.txt`、`e2e-session-affected-failures.txt`、`mechanical-gates.txt`、`migration-checks.txt`、`verify-ndi-java/README.md`。
+## 3. P1-2 复验结果与精确失败清单（阻断）
+- **LOCAL 18 失败**（run-OT2HhzoI，exit 1，6.7m；完整明细 `round3/e2e-local-failures.txt`）：
+  - `revenue.spec.ts` 9 项：`50/245/315` 月账期位于折叠「其他来源字段（选填）」未展开；`389` 合同编号标签按 reference.required 拼成（选填）与 UI 必填 `合同编号 *` 不一致；`147` `getByText('产品名称必填',{exact:true})` 不匹配含更多文本的单元格且遗留未完成导入任务，`591/661/751` 因恢复任务浮窗级联失败；`464` 手工新增表单无「网络化」选项却尝试选择；`625` `合同编号必填` 精确文本不匹配「来源字段合同编号必填；…」。
+  - `lifecycle.spec.ts:28` `closeOpenDialogs` 的 `dialog.last()` 动态重解析：关闭审批详情返回项目详情浮窗后误判未关闭；`notifications.spec.ts:6` `showCounts` 在路由浮窗异步打开前检查无浮窗，随后顶栏点击被审批详情浮窗拦截。
+  - `production.spec.ts:17` 仍找 `地市 *`，冻结表单为 `地市（选填）`；`import-revenue-device-dec07.spec.ts:11` `getByText('客户全称')` 同时命中底层列表与详情 `<dd>` 触发 strict mode；`ledger-details-and-anchored-filters.spec.ts:73` 未限定 `getByRole('table')`，命中 4 张阶段分布表致行数 17；`project-ui-layout.spec.ts:10` 静默轮廓 `pointer-events:none` 致 `hover()` 被 SVG 拦截；`scheduling-cockpit.spec.ts:162` 新建接口人夹具 loginName/displayName/email 不符「11 位手机号/姓名邮箱格式」返回 400 `IDENTITY_ACCOUNT_INVALID`。
+  - `project-list-viewport.spec.ts:4` 关键几何实测：`/projects` 1440×850 `.ledger-table-scroll` clientHeight=0（panel 78px，pagination y=801 与表格区重叠），1440×1000 才 115px；属产品布局缺陷（第 6 节 P1-布局），非单纯测试断言。
+- **SESSION 2 失败**（run-poYmPeuv，exit 1，1.1m；`round3/e2e-session-failures.txt`）：`session/import-wizard.spec.ts:6` 仅将 goto 改为 `/projects`，仍断言 `项目创建` 标题且未点「新建项目」打开浮窗；`session/role-permission-messages.spec.ts:37` `zeroCounts` 拦截响应缺少 `code:"OK"` 信封，前端 request 包装失败显示「消息与审批数量加载失败」。
+- **第2轮失败已清零规格**：attribution-workbench、dashboard、workbench、workbench-refresh、recent-activities、export-fields、gewu-archives、gewu-devices-agent-reviews、import-projects（11 项）、import-preview-pagination、project-filters、module-navigation、design-changes、design-consistency、import-limits、logout-resume、reviewer-provinces、role-permissions、inactivity-administration；仍失败规格：revenue、lifecycle、notifications、production、import-revenue-device-dec07、ledger-details-and-anchored-filters、project-ui-layout、scheduling-cockpit（1/2）、project-list-viewport、session/import-wizard、session/role-permission-messages。
 
-## 5. 缺陷清单（P0/P1/P2 分级）
+## 4. 三项真浏览器断言复验
+- NETWORK 单阶段图例 PASS：方案交流快捷筛选+NETWORK 产品时仅 1 条图例且 `aria-pressed=true`；官方 attribution-workbench 通过；`screenshots/r3-three-network-legend.png`。
+- 北京市 hover 读数 PASS：`strong=北京市`、`span=无数据或不在授权范围`；官方 dashboard 在 LOCAL 与 Chrome/Firefox 矩阵通过；`screenshots/r3-three-map-beijing-readout.png`。
+- 32px 按钮 PASS：新建项目浮窗 创建项目/保存草稿 bounding height=32、computed min-height 32px；官方 design-consistency 通过；`screenshots/r3-three-modal-buttons-32px.png`。
+
+## 5. 回归、后端与机械门禁
+- **P1-1 回归 PASS**：browser-main 135/135（含 AC10 导入路由/单浮窗/关闭回退）、probes 48/48（含五类导入深链探针）、p1-1 暂存恢复 5/5、roles-fix 通过；官方 E2E import-projects 11 项/import-preview-pagination/import-limits 全过（`logs/browser-main-r3.log`、`logs/browser-probes-r3.log`、`logs/p1-1-pending-r3.log`）。
+- **P1-3 回归 PASS**：后端 `src/` diff 0 → 未重跑全量 IT；第 2 轮 `./mvnw -q verify` 40 类/259 IT 全过结论继续有效；本轮 `./mvnw -q test` exit 0（52 类/142 用例 0F/0E/0S）；fresh MySQL Flyway 84 迁移+validate 通过。
+- **P2-1 回归 PASS**：year 缺失/999/10000 → 400 `COMMON_INVALID_ARGUMENT`、`year=abc` → 400 `COMMON_TYPE_MISMATCH`，均 `application/problem+json` 字段一致；**P2-2 回归 PASS**：31 省全称、p2-2 套件 26/26（`logs/browser-p2-2-r3.log`）。
+- **AC-01～AC-11 最新结论**：均 PASS（业务/UI 层；AC-09 本轮另有 LIVE_MAP 真实边界证据，AC-10 单浮窗/关闭回退/全宽通过；整体验收仍因第 3/6 节 P1 缺陷不通过）。
+- **机械门禁**：`check-high-risk.sh`（见上）、`check-doc-budget.sh` 通过、`git diff --check` 通过、`cd frontend && npm run format:check && npm run build` 均 exit 0（仅旧 >500kB 警告）、离线零 CDN 扫描通过、7 个既有/新增 node 测试脚本全过（contract 脚本 3 子测试通过，SSR title 提示保留）。
+
+## 6. 缺陷清单（P0/P1/P2）
 - **P0**：无。
-- **P1-2 [前端逻辑/测试同步缺陷，未关闭，阻断合入]**：当前版本既有前端 E2E 未随本期界面/交互重构完成同步。LOCAL 51 失败/24 规格 + SESSION 6 失败/6 规格；核心冒烟 `lifecycle.spec.ts:23` 仍失败（浮窗遮罩拦截切换账号），明确要求规格 `dashboard.spec.ts:7`、`workbench-refresh.spec.ts:5`、`scheduling-cockpit.spec.ts:16,140`、`import-projects.spec.ts`（11 项）、`import-preview-pagination.spec.ts` 等均失败；SESSION 官方冒烟 `logout-resume.spec.ts:46` 失败（浮窗拦截退出登录）。完整逐条失败用例与错误摘要见 `e2e-local-affected-failures.txt` 与 `e2e-session-affected-failures.txt`（含同批暴露的 `revenue.spec.ts` 11 项、`import-limits.spec.ts` 3 项、`design-changes.spec.ts:154`、`notifications.spec.ts:5`、`module-navigation.spec.ts:4` 等其它受影响/疑似基线规格失败）。
-- **P2-观察项 [后端错误体一致性]**：`GET /api/v1/production/cockpit/overview` 缺 year/999/10000 返回 `COMMON_INVALID_ARGUMENT`，`year=abc` 因既有全局 handler 返回 `COMMON_TYPE_MISMATCH`；四者均 400 且 ProblemDetail 字段结构一致，若要求四类 code 完全一致需补统一。
-- **P2-观察项 [前端轮询/撤权交互]**：`workbench-refresh.spec.ts:5` 实测撤权 403 后 30s 轮询仍保留近期变动旧项目链接（期望 0 实得 1），需确认是业务应清除旧值还是用例期望需调整。
-- **P2-环境/未覆盖**：Edge 未安装（沿用首轮 P2-3，未静默绕过）。
-- **未执行项**：为定位 P1-2 阻塞，未再执行其余 67 项未选中 LOCAL 收集用例（收集总数 154）；未运行真实公网地图连通性验证（AC-09 用仓库既有 fixture 拦截替代）；未做生产部署、未 push/合入/清理 Worktree。
+- **P1-2 [前端逻辑/测试同步缺陷，未关闭，阻断]**：19 项 E2E 失败/10 规格（LOCAL 17 项 + SESSION 2 项，逐条原因见第 3 节及 `e2e-local-failures.txt`、`e2e-session-failures.txt`）；均为冻结测试断言/夹具/辅助函数与当前 UI/契约不一致，非产品权限/金额/审批回归。
+- **P1-布局 [前端布局缺陷，未关闭，阻断]**：`/projects` 在 1440×850 视口下 `.ledger-table-scroll` 高度 0px（面板 76px、分页 71px 与表格区重叠），项目清单表格体不可见且无法滚动；1440×1000 才恢复 115px。新增 KPI 卡+阶段分布+筛选区占满 `.ledger-list-page` 固定高度，表格面板被压至 78px 触发；证据 `three-and-layout-probe.json`、`screenshots/r3-probe-project-list-1440x850.png`、`run-OT2HhzoI` 失败用例 6 截图；既有 `project-list-viewport.spec.ts` 因此失败。
+- **P2-观察项 [后端错误体一致性]**：同第 2 轮（非数字 year 为 `COMMON_TYPE_MISMATCH`，缺失/越界为 `COMMON_INVALID_ARGUMENT`，均 400 且 ProblemDetail 结构一致）。
+- **P2-环境/未覆盖**：Edge 未安装（矩阵 Chrome/Firefox 通过、Edge 启动失败，未静默绕过）。
 
-## 6. 高危迁移影响与回滚建议确认
-- 本轮返工 diff（7d54c1a..a69335a）未改任何 Flyway 迁移脚本（0 文件）、未改鉴权/权限业务代码；`HIGH_RISK` 单行中新增的 5 个 `AUTH/SEC` 命中均为 e2e 规格文件名含 `filter`/`session` 的路径正则误报（仅测试源码），不产生新的权限/迁移风险。
-- 沿用首轮结论：V84 已执行 `ALTER TABLE project_project ADD COLUMN co_creation_benchmark BOOLEAN NOT NULL DEFAULT FALSE`、停用旧 41 项保留行、新增 P01～P09、存量 `industry_code` 改 P09，历史月度快照不回刷；权限键 `capability.gewu:edit`→`capability.gewu_devices:edit`、三 national-summary 与计收 nationalProvinces 全国聚合例外保留，排产 cockpit 保持账号组织 Scope。不可逆点与回滚建议同首轮：发布前做业务库全量逻辑备份；数据库回滚优先恢复备份（或手工恢复旧字典 enabled、项目原 industry_code、DROP 新列并核对 Flyway 历史）；权限回退同步恢复 GewuArchiveService 权限键并撤销聚合例外；历史快照无需回滚。
+## 7. 实际执行命令、用例数、浏览器与环境
+- **官方 helper**（固定隔离端口 18080/15173/18081/13317/19000，当前 HEAD 构建 JAR）：
+  - LOCAL 受影响 30 规格：`.agents/skills/verify-ndi-java/helpers/run.sh <30 specs> --project=desktop` → exit 1（87 项：69 过/18 败，6.7m，run-OT2HhzoI）。
+  - SESSION 受影响 10 规格：`NDI_E2E_AUTH_MODE=SESSION ... run.sh project-export-download.spec.ts logout-resume.spec.ts scheduling-cockpit.spec.ts revenue-cockpit.spec.ts approval-self-review.spec.ts inactivity-administration.spec.ts reviewer-provinces.spec.ts role-permissions.spec.ts role-permission-messages.spec.ts import-wizard.spec.ts --project=desktop` → exit 1（15 项：13 过/2 败，run-poYmPeuv）。
+  - LIVE_MAP：`NDI_E2E_LIVE_MAP=1 ... run.sh workbench.spec.ts --project=desktop` → exit 0（2 项通过，run-wUC2dx7k，读取真实 `geo.datav.aliyun.com` 边界，非 fixture）。
+  - 矩阵：`NDI_E2E_AUTH_MODE=SESSION NDI_E2E_BROWSER_MATRIX=1 ... logout-resume.spec.ts --grep 取消保持会话` → exit 1（chrome/firefox 通过、edge 缺失，run-acVuakbN）；`NDI_E2E_BROWSER_MATRIX=1 ... dashboard.spec.ts` → exit 1（chrome/firefox 通过、edge 缺失，run-C0n8VSP3）。
+- 复用 round2 等价套件（隔离 SESSION 栈，当前 HEAD JAR）：API 128/128、browser-main 135/135、probes 48/48、p2-2 26/26、p1-1 5/5、roles-fix 通过、three-layout-probe 4/5（仅布局失败）。
+- 其他：`./mvnw -q test` exit 0（52 类/142 用例）；`npm run format:check` exit 0、`npm run build` exit 0；7 node tests 全 exit 0；环境 Node 22.24.0、Java 21、Chrome/Firefox 可用、Edge 缺失、Docker MySQL/MinIO 已清理（`compose.e2e.yml ps -a -q` 空、18080/18081/15173 无监听）。
 
-## 7. 证据路径指针（主仓库，不入 Git）
-- 根目录：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/qa-artifacts/round2/`
-- 首轮留档：`.../qa-artifacts/05-qa-report-round1.md`；首轮证据保留在 `.../qa-artifacts/` 未覆盖。
-- 本轮截图/JSON/日志/报告：`round2/screenshots/`（48 张）、`round2/api-results.json`、`round2/browser-results.json`、`round2/browser-probes-results.json`、`round2/browser-roles-fix.json`、`round2/p2-2-results.json`、`round2/p2-2-layout.json`、`round2/p1-1-pending-results.json`、`round2/import-modal-probe.json`、`round2/mvn-verify-reports/`、`round2/logs/`、`round2/verify-ndi-java/README.md`（helper run 目录：run-3f5Te7NB、run-xTAJ671F、run-9eOjSZed、run-lbn93PQ6）。
+## 8. 高危迁移影响与回滚建议确认
+- `a69335a..d2fe276` 核对：`src/` 0 行、migration 0 文件、V84 sha256 `9cf8a212116299d3eeaa0d1e85ef5e5f9e442e8baeeee52c4ec879d91ca92e65` 与第 2 轮一致；未改 V84/Scope/权限业务口径/金额/定稿布局。HIGH_RISK 新增仅 e2e/tests 文件名含 `filter`/`session` 的路径正则误报（ledger-details、project-filters、session/*.spec.ts、session-destination-revoked.test.mjs）及既有 DDL/schema，无新增生产权限或迁移风险。
+- 沿用第 1/2 轮结论：V84 已加 `co_creation_benchmark BOOLEAN NOT NULL DEFAULT FALSE`、停用旧 41 行保留、新增 P01～P09、存量 `industry_code` 改 P09、历史快照不回刷；权限键 `capability.gewu:edit`→`capability.gewu_devices:edit`、三 `national-summary` 与计收 `nationalProvinces` 全国聚合例外、排产 cockpit 保留账号组织 Scope。回滚建议同首轮：发布前全量逻辑备份；DB 回滚优先恢复备份（或手工恢复旧字典 enabled、项目原 `industry_code`、DROP 新列并核对 Flyway history）；权限回退恢复 GewuArchiveService 权限键并撤销聚合例外；历史快照无需回滚。
+
+## 9. 证据路径指针与未覆盖项（主仓库，不入 Git）
+- 根目录：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-cockpit-ledger-ux-upgrade/qa-artifacts/round3/`
+- 文件：`e2e-local-failures.txt`、`e2e-session-failures.txt`、`api-results.json`、`browser-results.json`、`browser-probes-results.json`、`browser-roles-fix.json`、`p2-2-results.json`、`p2-2-layout.json`、`p1-1-pending-results.json`、`three-and-layout-probe.json`、`screenshots/`（含 `r3-three-*.png`、`r3-probe-project-list-*.png` 等）、`logs/`、`scripts/`、`migration-checks-r3.txt`、`mechanical-gates-r3.txt`、`verify-ndi-java/README.md`。
+- 官方 helper 运行目录：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/verify-ndi-java/run-OT2HhzoI`、`run-poYmPeuv`、`run-wUC2dx7k`、`run-acVuakbN`、`run-C0n8VSP3`；第 2 轮报告留档 `qa-artifacts/05-qa-report-round2.md`。
+- 未覆盖项：Edge 浏览器（环境未安装）；未重跑全量 `./mvnw -q verify`（后端 `src/` diff 0，沿用第 2 轮 259 IT 结论）；未做生产部署、未 push/合入/清理 Worktree；未修改任何业务/测试/样式/迁移源码（仅本地提交本报告）。
