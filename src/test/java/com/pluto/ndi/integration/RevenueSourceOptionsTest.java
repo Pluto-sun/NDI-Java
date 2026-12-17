@@ -84,7 +84,7 @@ class RevenueSourceOptionsTest {
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(template))) {
             var sheet = book.getSheetAt(0);
             var validations = sheet.getDataValidations();
-            assertThat(validations).hasSize(4);
+            assertThat(validations).hasSize(5);
             var province = validations.getFirst().getValidationConstraint().getFormula1();
             var range =
                     new org.apache.poi.ss.util.AreaReference(
@@ -100,7 +100,11 @@ class RevenueSourceOptionsTest {
                                                             .getStringCellValue()))
                     .contains("数科", "具体组织");
             assertThat(validations.get(1).getValidationConstraint().getFormula1())
-                    .contains("$C2", "数科", "$D2");
+                    .isEqualTo("IF($C2=\"数科\",_ndi_options_1,$D2)");
+            assertThat(validations.get(1).getRegions().getCellRangeAddress(0).formatAsString())
+                    .isEqualTo("D2:D1048576");
+            assertThat(book.getSheet("导入选项").getRow(1).getCell(1).getStringCellValue())
+                    .isEqualTo("联通数字科技有限公司本部");
             var row = sheet.createRow(1);
             var input = source();
             input.put("审签日期", "--");
@@ -110,7 +114,8 @@ class RevenueSourceOptionsTest {
             try (var out = new java.io.ByteArrayOutputStream()) {
                 book.write(out);
                 var mapping = new LinkedHashMap<String, String>();
-                RevenueFields.FIELDS.forEach(f -> mapping.put(f, f));
+                for (int i = 0; i < RevenueFields.FIELDS.size(); i++)
+                    mapping.put(RevenueFields.FIELDS.get(i), sheet.getRow(0).getCell(i).getStringCellValue());
                 var lines =
                         RevenueExcel.read(
                                 out.toByteArray(),

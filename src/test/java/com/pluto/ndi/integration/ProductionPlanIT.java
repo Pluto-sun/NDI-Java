@@ -228,15 +228,15 @@ class ProductionPlanIT extends ApplicationMySqlIT {
             for (int column = firstAmount; column < header.getLastCellNum() - 3; column++)
                 amountHeaders.add(header.getCell(column).getStringCellValue());
             assertThat(amountHeaders).containsExactly(
-                    "工业专网产品收入排产",
-                    "格物工业互联网平台-政企运营平台预计下单金额",
-                    "格物工业互联网平台-数智业务管理系统预计计收金额",
-                    "工业大数据平台-政企运营平台预计下单金额",
-                    "工业大数据平台-数智业务管理系统预计计收金额",
-                    "万悟工业智能体平台-政企运营平台预计下单金额",
-                    "万悟工业智能体平台-数智业务管理系统预计计收金额");
-            assertThat(header.getCell(header.getLastCellNum() - 2).getStringCellValue()).isEqualTo("产品简介");
-            assertThat(header.getCell(header.getLastCellNum() - 1).getStringCellValue()).isEqualTo("备注");
+                    "工业专网产品收入排产（万元）（条件必填，七项金额至少一项大于0，例：12.3456）",
+                    "格物工业互联网平台-政企运营平台预计下单金额（万元）（条件必填，七项金额至少一项大于0，例：12.3456）",
+                    "格物工业互联网平台-数智业务管理系统预计计收金额（万元）（条件必填，七项金额至少一项大于0，例：12.3456）",
+                    "工业大数据平台-政企运营平台预计下单金额（万元）（条件必填，七项金额至少一项大于0，例：12.3456）",
+                    "工业大数据平台-数智业务管理系统预计计收金额（万元）（条件必填，七项金额至少一项大于0，例：12.3456）",
+                    "万悟工业智能体平台-政企运营平台预计下单金额（万元）（条件必填，七项金额至少一项大于0，例：12.3456）",
+                    "万悟工业智能体平台-数智业务管理系统预计计收金额（万元）（条件必填，七项金额至少一项大于0，例：12.3456）");
+            assertThat(header.getCell(header.getLastCellNum() - 2).getStringCellValue()).isEqualTo("产品简介（选填，例：车间设备联网）");
+            assertThat(header.getCell(header.getLastCellNum() - 1).getStringCellValue()).isEqualTo("备注（选填，例：分两期交付）");
         }
     }
 

@@ -1277,9 +1277,9 @@ class RevenueIT extends ApplicationMySqlIT {
                         new ByteArrayInputStream(
                                 RevenueExcel.template(service.reference(admin))))) {
             assertThat(book.getSheetAt(0).getRow(0).getLastCellNum()).isEqualTo((short) 37);
-            assertThat(book.getSheetAt(0).getDataValidations()).hasSize(4);
+            assertThat(book.getSheetAt(0).getDataValidations()).hasSize(5);
             assertThat(book.getSheetAt(0).getRow(0).getCell(12).getStringCellValue())
-                    .isEqualTo("条款编号");
+                    .isEqualTo("条款编号（选填，例：2）");
         }
     }
     @Test

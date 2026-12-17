@@ -6,7 +6,7 @@ import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.production.domain.*;
 import com.pluto.ndi.production.mapper.ProductionPlanMapper;
 import com.pluto.ndi.production.service.*;
-import com.pluto.ndi.shared.excel.ExcelWorkbook;
+import com.pluto.ndi.production.util.ProductionExcel;
 import com.pluto.ndi.shared.imports.ImportModels.*;
 import com.pluto.ndi.shared.security.ActorPrincipal;
 import com.pluto.ndi.shared.web.*;
@@ -100,7 +100,7 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
 
     protected byte[] templateBytes(UUID actor) throws java.io.IOException {
         imports.requireImport(actor);
-        return ExcelWorkbook.template(ProductionImport.templateFields());
+        return ProductionExcel.template(plans.importReference(actor));
     }
 
     protected UUID actor(Authentication auth) {
