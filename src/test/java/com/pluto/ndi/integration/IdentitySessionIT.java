@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import jakarta.servlet.http.Cookie;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -183,6 +185,37 @@ class IdentitySessionIT extends ApplicationMySqlIT {
         String batch = "/api/v1/record-deletions/PRODUCTION";
         var own = java.util.Map.of("id", localId, "version", 0);
         var other = java.util.Map.of("id", outsideId, "version", 0);
+        String body = json.writeValueAsString(Map.of("records", List.of(own)));
+        String management = "/api/v1/admin/record-deletions/PRODUCTION";
+        for (String endpoint : List.of(batch, management)) {
+            mvc.perform(post(endpoint).cookie(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+            mvc.perform(post(endpoint).cookie(manager, new Cookie("XSRF-TOKEN", "expected"))
+                            .header("X-XSRF-TOKEN", "wrong").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+            var retired = mvc.perform(withCsrf(post(endpoint + "/filtered")).cookie(manager)
+                            .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn();
+            assertThat(retired.getResponse().getRedirectedUrl()).isNull();
+            assertThat(retired.getHandler()).isNotInstanceOf(org.springframework.web.method.HandlerMethod.class);
+            assertThat(retired.getResolvedException())
+                    .isInstanceOf(org.springframework.web.servlet.resource.NoResourceFoundException.class);
+            mvc.perform(get(plans + "/" + localId).cookie(manager)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.version").value(0));
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?)
+                    AND event_type='PRODUCTION_PLAN_DELETED'
+                    """, Integer.class, localId)).isZero();
+            for (String id : List.of(localId, UUID.randomUUID().toString())) {
+                boolean stale = id.equals(localId);
+                String invalid = json.writeValueAsString(Map.of("records", List.of(Map.of("id", id, "version", 1))));
+                mvc.perform(withCsrf(post(endpoint)).cookie(manager).contentType(MediaType.APPLICATION_JSON).content(invalid))
+                        .andExpect(stale ? status().isConflict() : status().isNotFound())
+                        .andExpect(jsonPath("$.code").value(stale ? "PRODUCTION_CONFLICT" : "PRODUCTION_NOT_FOUND"));
+            }
+            mvc.perform(withCsrf(post(endpoint)).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of("records", List.of(own, own)))))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BATCH_DELETE_INVALID"));
+        }
         mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(java.util.Map.of("records", java.util.List.of(own)))))
                 .andExpect(status().isForbidden());
@@ -198,6 +231,8 @@ class IdentitySessionIT extends ApplicationMySqlIT {
                         .content(json.writeValueAsString(java.util.Map.of("version", version, "permissions", grants))))
                 .andExpect(status().isOk());
         try {
+            mvc.perform(withCsrf(post(management)).cookie(actor).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BATCH_DELETE_FORBIDDEN"));
             mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
                             .content(json.writeValueAsString(java.util.Map.of("records", java.util.List.of(own, other)))))
                     .andExpect(status().isForbidden());
@@ -213,6 +248,15 @@ class IdentitySessionIT extends ApplicationMySqlIT {
                             .content(json.writeValueAsString(java.util.Map.of("version", version + 1))))
                     .andExpect(status().isOk());
         }
+        String retained = createdPlan(manager, productionPlan(home));
+        String selection = json.writeValueAsString(Map.of("records", List.of(Map.of("id", retained, "version", 0))));
+        mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON).content(selection))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(plans + "/" + retained).cookie(manager)).andExpect(status().isOk());
+        mvc.perform(withCsrf(delete("/api/v1/auth/sessions/current")).cookie(manager)).andExpect(status().isOk());
+        for (String endpoint : List.of(batch, management))
+            mvc.perform(withCsrf(post(endpoint)).cookie(manager).contentType(MediaType.APPLICATION_JSON).content(selection))
+                    .andExpect(status().isUnauthorized());
     }
 
     private java.util.Map<String, Object> productionPlan(java.util.List<String> location) {

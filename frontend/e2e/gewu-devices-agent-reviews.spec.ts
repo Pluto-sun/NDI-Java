@@ -335,3 +335,27 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
     ).status(),
   ).toBe(403);
 });
+
+test('格物设备详情单删只提交当前版本并保留同部署设备', async ({ page, request }) => {
+  const p = await parent(request);
+  const path = `/capability/gewu-deployments/${p.id}/devices`;
+  const current = await post(request, path, device());
+  const other = await post(request, path, device());
+  await page.goto('/capability/gewu-devices/' + current.id);
+  await chooseActor(page, ids.admin);
+  await page.getByRole('button', { name: '删除明细', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '确认批量删除' });
+  await expect(dialog).toContainText('选中的 1 条记录');
+  const sent = page.waitForRequest('**/api/v1/record-deletions/GEWU_DEVICE');
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    records: [{ id: current.id, version: current.version }],
+  });
+  await expect(dialog).toHaveCount(0);
+  expect((await request.get(root + path + '/' + current.id, { headers: headers() })).status()).toBe(
+    404,
+  );
+  expect((await request.get(root + path + '/' + other.id, { headers: headers() })).status()).toBe(
+    200,
+  );
+});

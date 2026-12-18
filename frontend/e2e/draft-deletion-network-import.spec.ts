@@ -28,11 +28,11 @@ test('草稿列表支持取消与确认删除，保留筛选并释放合同编�
     contract = v.entry.fields['合同编号'];
   const denied = await request.delete(
     api + '/capability/agent-reviews/' + v.entry.id + '?version=' + v.entry.version,
-    { headers: as(ids.admin) },
+    { headers: as(reviewer) },
   );
   expect(denied.status()).toBe(403);
   await page.goto('/capability/agent-reviews?view=DRAFT&search=' + contract);
-  await chooseActor(page, reviewer);
+  await chooseActor(page, ids.admin);
   const table = page.getByRole('table', { name: '智能体评审记录' });
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await table.getByRole('button', { name: '删除草稿', exact: true }).click();
@@ -69,7 +69,7 @@ test('详情删除返回原列表，待评审记录无删除入口并拒绝直�
   await page.goto(
     '/capability/agent-reviews/' + v.entry.id + '?' + new URLSearchParams({ from: query }),
   );
-  await chooseActor(page, reviewer);
+  await chooseActor(page, ids.admin);
   await page.getByRole('button', { name: '删除草稿', exact: true }).click();
   await page
     .getByRole('dialog', { name: '确认删除草稿' })

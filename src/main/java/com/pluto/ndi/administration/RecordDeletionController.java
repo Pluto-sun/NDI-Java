@@ -1,9 +1,7 @@
 package com.pluto.ndi.administration;
 
 import com.pluto.ndi.administration.dto.RegisterDeletion.Batch;
-import com.pluto.ndi.administration.dto.RegisterDeletion.FilteredBatch;
 import com.pluto.ndi.administration.dto.RegisterDeletion.Register;
-import com.pluto.ndi.administration.dto.RegisterDeletion.Result;
 import com.pluto.ndi.administration.service.RegisterDeletionService;
 import com.pluto.ndi.administration.service.RegisterDeletionService.DeletionError;
 import com.pluto.ndi.identity.service.IdentityDirectory;
@@ -29,21 +27,11 @@ class RecordDeletionController {
         this.responses = responses;
     }
 
-    @PostMapping("/{register}/filtered")
-    public ApiResponse<Result> deleteFiltered(@AuthenticationPrincipal ActorPrincipal actor,
-            @PathVariable Register register, @Valid @RequestBody FilteredBatch input) {
-        requireAdministrator(actor);
-        return responses.success(service.delete(actor.userId(), register, input.records(), true));
-    }
-
     @PostMapping("/{register}")
     public ApiResponse<Integer> delete(@AuthenticationPrincipal ActorPrincipal actor,
             @PathVariable Register register, @Valid @RequestBody Batch input) {
         requireAdministrator(actor);
-        if (register == Register.PROJECTS)
-            throw new BusinessException(new DeletionError(HttpStatus.BAD_REQUEST,
-                    "BATCH_DELETE_INVALID", "项目请使用删除筛选结果"));
-        return responses.success(service.delete(actor.userId(), register, input.records(), false).deleted());
+        return responses.success(service.delete(actor.userId(), register, input.records()));
     }
 
     private void requireAdministrator(ActorPrincipal actor) {

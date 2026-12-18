@@ -171,8 +171,12 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
   await chooseActor(page, ids.admin);
   await page.goto('/revenue');
-  await expect(page.getByRole('button', { name: /^删除选中/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: '删除所有筛选后条目', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '批量删除', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /删除筛选结果|删除所有筛选后条目/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole('checkbox', { name: '选择记录 1', exact: true }).check();
+  await expect(page.getByRole('button', { name: '批量删除（1）' })).toBeEnabled();
   await page.goto('/workbench/revenue');
   await expect(
     page.getByRole('heading', { name: '工业三化计收驾驶舱', exact: true }),

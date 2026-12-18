@@ -1,7 +1,7 @@
 import { chooseListOptions } from './support/listFilters';
 import { requiredRevenueFields } from './support/revenue';
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { chooseActor, createProject, ids, post } from './support/projects';
 
 const api = 'http://127.0.0.1:18080/api/v1';
@@ -136,7 +136,59 @@ test('管理员可批量删除六个台账，非管理员与过期版本被拒�
   }
 });
 
-test('按筛选跨页删除排产并保留未命中记录', async ({ page, request }, info) => {
+const allRows = (page: Page) => page.getByRole('checkbox', { name: '选择本页全部记录' });
+const batchButton = (page: Page, count: number) =>
+  page.getByRole('button', { name: count ? `批量删除（${count}）` : '批量删除', exact: true });
+
+async function openConfirmation(page: Page, count: number) {
+  await batchButton(page, count).click();
+  const dialog = page.getByRole('dialog', { name: '确认批量删除' });
+  await expect(dialog).toContainText(`选中的 ${count} 条记录`);
+  return dialog.getByRole('button', { name: '确认删除', exact: true });
+}
+
+for (const actor of [ids.admin, '55555555-5555-4555-8555-555555555555']) {
+  test(`九台账按删除权展示勾选操作 ${actor}`, async ({ page }) => {
+    await page.goto('/projects');
+    await chooseActor(page, actor);
+    await expect(page.getByRole('table').first()).toBeVisible();
+    for (const url of [
+      '/projects',
+      '/revenue',
+      '/scheduling',
+      '/capability/gewu',
+      '/capability/gewu-devices',
+      '/capability/wangwu',
+      '/capability/agents-live',
+      '/capability/agents-development',
+      '/capability/agent-reviews?view=DRAFT',
+    ]) {
+      await page.goto(url);
+      await expect(page.getByRole('table').first()).toBeVisible();
+      await expect(page).toHaveURL((u) => u.pathname === url.split('?')[0]);
+      await expect(
+        page.getByRole('button', { name: /删除筛选结果|删除所有筛选后条目/ }),
+      ).toHaveCount(0);
+      if (actor === ids.admin) {
+        await expect(allRows(page)).toBeVisible();
+        await expect(batchButton(page, 0)).toBeDisabled();
+      } else {
+        await expect(allRows(page)).toHaveCount(0);
+        await expect(page.getByRole('checkbox', { name: /^选择记录 / })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /^批量删除/ })).toHaveCount(0);
+      }
+    }
+    await page.getByRole('button', { name: '正式评审结果' }).click();
+    await expect(page.getByRole('button', { name: '正式评审结果' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(allRows(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^批量删除/ })).toHaveCount(0);
+  });
+}
+
+test('排产跨页只删除当前页勾选项且不拉取分页快照', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop');
   const prefix = '跨页删除-' + randomUUID();
   const [, path, input] = registers(prefix)[1];
@@ -146,29 +198,91 @@ test('按筛选跨页删除排产并保留未命中记录', async ({ page, reque
   }
   await page.goto('/scheduling');
   await chooseActor(page, ids.admin);
-  const button = page.getByRole('button', { name: '删除筛选结果' });
-  await expect(button).toBeDisabled();
+  await expect(batchButton(page, 0)).toBeDisabled();
+  const list = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === '/api/v1' + path &&
+      new URL(r.url()).searchParams.get('page') === '1' &&
+      r.ok(),
+  );
   await page.goto('/scheduling?search=' + encodeURIComponent(prefix) + '&page=1');
-  await button.click();
-  const confirmation = page.getByRole('dialog', { name: '确认删除筛选结果' });
-  await expect(confirmation).toContainText('共匹配 101 条记录');
-  await page.route('**/admin/record-deletions/PRODUCTION/filtered', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+  const rows: Versioned[] = (await (await list).json()).data.items;
+  expect(rows).toHaveLength(20);
+  const reads: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/v1' + path) reads.push(r.url());
+  });
+  await page.getByRole('checkbox', { name: '选择记录 1', exact: true }).check();
+  const confirm = await openConfirmation(page, 1);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/record-deletions/PRODUCTION', async (route) => {
+    await gate;
     await route.continue();
   });
-  await confirmation.getByRole('button', { name: '确认删除', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '正在处理' })).toContainText('正在批量删除记录…');
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: '正在处理' })).toBeVisible();
-  await expect(page.getByText('已删除 101 条记录')).toBeVisible();
+  const sending = page.waitForRequest('**/api/v1/record-deletions/PRODUCTION');
+  await confirm.click();
+  const sent = await sending;
+  try {
+    expect(sent.postDataJSON()).toEqual({
+      records: [{ id: rows[0].id, version: rows[0].version }],
+    });
+    await expect(page.getByRole('dialog', { name: '正在处理' })).toContainText('正在批量删除记录…');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: '正在处理' })).toBeVisible();
+    expect(reads).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(page.getByText('已删除 1 条记录')).toBeVisible();
   const remaining = await request.get(api + path + '?search=' + encodeURIComponent(prefix), {
     headers: admin,
   });
-  expect((await remaining.json()).data.totalElements).toBe(0);
-  expect((await request.get(api + path + '/' + untouched.id, { headers: admin })).ok()).toBe(true);
+  expect((await remaining.json()).data.totalElements).toBe(100);
+  expect((await request.get(api + path + '/' + rows[0].id, { headers: admin })).status()).toBe(404);
+  for (const item of [untouched, rows[1]])
+    expect((await request.get(api + path + '/' + item.id, { headers: admin })).ok()).toBe(true);
 });
 
-test('项目与计收保留待审批条目并删除其他筛选结果', async ({ page, request }) => {
+async function rejectMixedThenDelete(
+  page: Page,
+  register: string,
+  removable: string,
+  pending: string,
+) {
+  const row = (id: string) =>
+    page.locator('tbody tr').filter({ has: page.locator(`a[href*="/${id}"]`) });
+  await expect(row(removable)).toBeVisible();
+  await expect(row(pending)).toBeVisible();
+  await allRows(page).check();
+  const confirm = await openConfirmation(page, 2);
+  const result = page.waitForResponse('**/api/v1/record-deletions/' + register);
+  await confirm.click();
+  const failure = await result;
+  expect(failure.status()).toBe(409);
+  expect((await failure.json()).code).toBe('BATCH_DELETE_PENDING');
+  await expect(page.getByRole('dialog', { name: '确认批量删除' })).toContainText(
+    '存在待审批的记录',
+  );
+  await page
+    .getByRole('dialog', { name: '确认批量删除' })
+    .getByRole('button', { name: '取消' })
+    .click();
+  await allRows(page).uncheck();
+  await row(removable).getByRole('checkbox').check();
+  const accepted = page.waitForRequest('**/api/v1/record-deletions/' + register);
+  await (await openConfirmation(page, 1)).click();
+  expect((await accepted).postDataJSON().records).toEqual([
+    expect.objectContaining({ id: removable }),
+  ]);
+  await expect(page.getByText('已删除 1 条记录')).toBeVisible();
+  await expect(row(removable)).toHaveCount(0);
+  await expect(row(pending)).toBeVisible();
+}
+
+test('项目与计收混合勾选整批阻断，重新勾选后仅删除可删项', async ({ page, request }) => {
   const prefix = '待审批保留-' + randomUUID();
   const pending = await createProject(request, prefix + '-待审');
   const removable = await createProject(request, prefix + '-可删除');
@@ -176,17 +290,12 @@ test('项目与计收保留待审批条目并删除其他筛选结果', async ({
     changeType: 'PROJECT_NAME',
     initiatorLevel: 'CITY',
     approverId: ids.leader,
-    reason: '验证筛选删除保留待审项目',
+    reason: '验证勾选删除阻断待审项目',
     projectName: prefix + '-调整',
   });
   await page.goto('/projects?projectName=' + encodeURIComponent(prefix));
   await chooseActor(page, ids.admin);
-  const button = page.getByRole('button', { name: '删除筛选结果' });
-  await button.click();
-  const confirmation = page.getByRole('dialog', { name: '确认删除筛选结果' });
-  await expect(confirmation).toContainText('待审批条目将保留');
-  await confirmation.getByRole('button', { name: '确认删除', exact: true }).click();
-  await expect(page.getByText('已删除 1 条记录，保留 1 条待审批记录')).toBeVisible();
+  await rejectMixedThenDelete(page, 'PROJECTS', removable.id, pending.id);
   expect((await request.get(api + '/projects/' + removable.id, { headers: admin })).status()).toBe(
     404,
   );
@@ -213,10 +322,7 @@ test('项目与计收保留待审批条目并删除其他筛选结果', async ({
   );
   expect(requestRecognition.ok(), await requestRecognition.text()).toBe(true);
   await page.goto('/revenue?month=2026-09&search=' + encodeURIComponent(prefix));
-  await button.click();
-  await expect(confirmation).toContainText('共匹配 2 条记录');
-  await confirmation.getByRole('button', { name: '确认删除', exact: true }).click();
-  await expect(page.getByText('已删除 1 条记录，保留 1 条待审批记录')).toBeVisible();
+  await rejectMixedThenDelete(page, 'REVENUE', removableRevenue.id, pendingRevenue.id);
   expect(
     (await request.get(api + path + '/' + removableRevenue.id, { headers: admin })).status(),
   ).toBe(404);
@@ -228,21 +334,23 @@ test('项目与计收保留待审批条目并删除其他筛选结果', async ({
   );
 });
 
-test('四个能力指标列表沿用各自筛选删除记录', async ({ page, request }) => {
+test('四个能力指标列表只删除显式勾选记录', async ({ page, request }) => {
   const prefix = randomUUID();
   const entries = registers(prefix).slice(2);
   const untouched = registers(randomUUID()).slice(2);
   await page.goto('/capability/gewu');
   await chooseActor(page, ids.admin);
   for (const [index, [kind, path, input]] of entries.entries()) {
-    await create(request, path, input);
+    const selected = await create(request, path, input);
     const other = await create(request, path, untouched[index][2]);
     const url = kind === 'GEWU' ? '/capability/gewu?search=' : path + '?reviewer=';
     await page.goto(url + prefix);
-    await page.getByRole('button', { name: '删除筛选结果' }).click();
-    const confirmation = page.getByRole('dialog', { name: '确认删除筛选结果' });
-    await expect(confirmation).toContainText('共匹配 1 条记录');
-    await confirmation.getByRole('button', { name: '确认删除', exact: true }).click();
+    await allRows(page).check();
+    const outgoing = page.waitForRequest('**/api/v1/record-deletions/' + kind);
+    await (await openConfirmation(page, 1)).click();
+    expect((await outgoing).postDataJSON()).toEqual({
+      records: [{ id: selected.id, version: selected.version }],
+    });
     await expect(page.getByText('已删除 1 条记录')).toBeVisible();
     expect((await request.get(api + path + '/' + other.id, { headers: admin })).ok()).toBe(true);
   }

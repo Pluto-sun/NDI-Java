@@ -1,6 +1,7 @@
 package com.pluto.ndi.integration;
 
 import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+import com.pluto.ndi.administration.dto.RegisterDeletion.Selected;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -669,6 +670,52 @@ class RevenueIT extends ApplicationMySqlIT {
     }
 
     @Autowired com.pluto.ndi.identity.service.RolePermissionConfigurationService rolePermissions;
+
+    @Test
+    void batchDeleteChecksSourceProvinceOfGrantedReviewer() throws Exception {
+        var role = rolePermissions.get(admin, "INTERFACE_REVIEWER");
+        var keys = new ArrayList<>(role.permissions());
+        keys.add("revenue:delete");
+        var saved = rolePermissions.replace(admin, role.roleCode(),
+                new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), keys));
+        try {
+            jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?), 'GROUP_REVIEWER')",
+                    otherReviewer.toString());
+            var target = entry();
+            assertThat(service.detail(otherReviewer, target.id()).id()).isEqualTo(target.id());
+            String body = json.writeValueAsString(Map.of("records", List.of(new Selected(target.id(), target.version()))));
+            String path = "/api/v1/record-deletions/REVENUE";
+            http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                            .header("X-NDI-Actor-Id", otherReviewer.toString()).contentType("application/json").content(body))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+            http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                            .header("X-NDI-Actor-Id", reviewer.toString()).contentType("application/json").content(body))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        } finally {
+            rolePermissions.reset(admin, role.roleCode(),
+                    new com.pluto.ndi.identity.dto.RolePermissionChange.Reset(saved.version()));
+        }
+    }
+
+    @Test
+    void mixedDeletionRollsBackAndSingleDeleteKeepsRevenueError() throws Exception {
+        var entries = List.of(entry(), entry()).stream().sorted(Comparator.comparing(Entry::id)).toList();
+        var first = entries.getFirst();
+        var last = entries.getLast();
+        var pending = service.recognize(reviewer, last.id(), last.version(), value("20"), group);
+        var error = org.junit.jupiter.api.Assertions.assertThrows(BusinessException.class,
+                () -> service.delete(admin, pending.id(), pending.version()));
+        assertThat(error.errorCode().status().value()).isEqualTo(409);
+        assertThat(error.errorCode().code()).isEqualTo("REVENUE_DELETE_PENDING");
+        new BatchDeletionChecks(http, json, jdbc, admin).verify("REVENUE",
+                new Selected(first.id(), first.version()), new Selected(pending.id(), pending.version()),
+                "REVENUE_ENTRY_DELETED", () -> {
+                    assertThat(service.detail(admin, first.id()).version()).isEqualTo(first.version());
+                    var retained = service.detail(admin, pending.id());
+                    assertThat(retained.version()).isEqualTo(pending.version());
+                    assertThat(retained.pendingRequestId()).isEqualTo(pending.pendingRequestId());
+                });
+    }
 
     @Test
     void configuredApproverRevocationStopsPendingDecisionButKeepsUnreadNotice() {

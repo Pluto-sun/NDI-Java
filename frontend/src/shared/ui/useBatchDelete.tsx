@@ -46,19 +46,13 @@ export function useBatchDelete(
       setError('');
       setNotice('');
       try {
-        // TODO(API): 后端需同步下线 /filtered 接口并移除 /api/v1/admin/record-deletions/PROJECTS 拦截，确保按勾选软删一致
-        const result = await requestAt<number | { deleted: number; skippedPending: number }>(
-          '/api/v1/record-deletions',
-          `/${register}`,
-          {
-            method: 'POST',
-            signal,
-            ...jsonBody({ records }),
-          },
-        );
+        const deleted = await requestAt<number>('/api/v1/record-deletions', `/${register}`, {
+          method: 'POST',
+          signal,
+          ...jsonBody({ records }),
+        });
         select([]);
         setConfirm(false);
-        const deleted = typeof result === 'number' ? result : result.deleted;
         setNotice(`已删除 ${deleted} 条记录`);
         removed = true;
       } catch (cause) {
