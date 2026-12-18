@@ -1,3 +1,4 @@
+import { clearRevenueImportTask } from './support/revenue';
 import { expect, test } from '@playwright/test';
 import { importWorkbook } from './support/importWorkbook';
 import { ids } from './support/projects';
@@ -28,6 +29,7 @@ test('计收导入关闭返回列表，管理员可恢复且地市上报账号�
   page,
   request,
 }) => {
+  await clearRevenueImportTask(request, ids.admin);
   const base = 'http://127.0.0.1:18080/api/v1/revenue/entries';
   const reviewer = { 'X-NDI-Actor-Id': ids.reporter };
   expect((await request.post(base, { headers: reviewer, data: { source: {} } })).status()).toBe(

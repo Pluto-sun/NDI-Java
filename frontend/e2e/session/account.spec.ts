@@ -7,7 +7,7 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
   page,
   browser,
 }, testInfo) => {
-  const loginName = testInfo.project.name === 'desktop' ? 'local_city' : 'local_province';
+  const loginName = 'e2e_account_' + testInfo.project.name;
   await page.goto('/account');
   await expect(page.getByRole('heading', { name: '登录账号', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
@@ -114,7 +114,8 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     expect(renewed.status()).toBe(201);
     await page.getByRole('button', { name: '修改登录账号', exact: true }).click();
     const loginDialog = page.getByRole('dialog', { name: '修改登录账号', exact: true });
-    const newLogin = testInfo.project.name === 'desktop' ? '13990001101' : '13990001102';
+    const newLogin =
+      '1399000110' + (1 + ['desktop', 'chrome', 'firefox', 'edge'].indexOf(testInfo.project.name));
     await loginDialog.getByLabel('新登录账号', { exact: true }).fill(newLogin);
     await loginDialog.getByLabel('当前密码', { exact: true }).fill('incorrect-password');
     await loginDialog.getByRole('button', { name: '保存并重新登录', exact: true }).click();

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-export async function expectRule(page: Page, label: string, text: string) {
+export async function expectRule(page: Page | Locator, label: string, text: string) {
   const trigger = page.getByRole('button', { name: label, exact: true });
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await trigger.focus();
@@ -62,6 +62,7 @@ export async function expectLedgerLayout(page: Page) {
   const ledger = page.locator('.ledger-list-page');
   const top = ledger.locator(':scope > .page-heading');
   const buttons = top.locator(':is(button,a):visible');
+  await expect(top.locator('.primary-button:visible')).toHaveCount(1);
   await expect(buttons.last()).toHaveClass(/primary-button/);
   await expectOneRow(top, buttons);
   const rightInset = await buttons.last().evaluate((el) => {
@@ -84,7 +85,7 @@ export async function expectLedgerLayout(page: Page) {
   if (
     page.viewportSize()?.height === 850 &&
     page.viewportSize()?.width === 1440 &&
-    ['/projects', '/revenue'].includes(new URL(page.url()).pathname)
+    ['/projects', '/revenue', '/scheduling'].includes(new URL(page.url()).pathname)
   ) {
     expect(
       await heading.locator('..').evaluate((el) => el.getBoundingClientRect().height),

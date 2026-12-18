@@ -1,4 +1,4 @@
-import { requiredRevenueFields } from './support/revenue';
+import { requiredRevenueFields, clearRevenueImportTask } from './support/revenue';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { chooseActor, ids, get } from './support/projects';
@@ -14,6 +14,7 @@ for (const module of [
     page,
     request,
   }, testInfo) => {
+    if (module.title === '计收') await clearRevenueImportTask(request, module.actor);
     const ref = await get<ReferenceData>(request, ids.reporter, '/reference-data');
     const rows: Record<string, string>[] = Array.from({ length: 14 }, (_, index) => {
       const name = randomUUID();

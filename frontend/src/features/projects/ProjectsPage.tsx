@@ -330,7 +330,10 @@ export function ProjectsPage({
             </button>
           )}
           {canImport && (
-            <Link className="secondary-button" to="/projects/import">
+            <Link
+              className={canCreate ? 'secondary-button' : 'primary-button'}
+              to="/projects/import"
+            >
               项目导入
             </Link>
           )}

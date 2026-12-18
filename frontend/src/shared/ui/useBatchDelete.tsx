@@ -154,7 +154,7 @@ export function useBatchDelete(
 
   function deleteOne(row: RecordVersion) {
     if (!admin) return;
-    select([row]);
+    select([{ id: row.id, version: row.version }]);
     setError('');
     setConfirm(true);
   }

@@ -1,0 +1,56 @@
+import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+
+const result = await build({
+  stdin: {
+    contents: `
+  import {renderToStaticMarkup} from 'react-dom/server';
+  import {Children, isValidElement} from 'react';
+  import assert from 'node:assert/strict';
+  import {useBatchDelete} from './src/shared/ui/useBatchDelete';
+
+  const device = {id:'selected', version:7, fields:{name:'private'}, deploymentId:'parent'};
+  const sent=[];
+  globalThis.window=globalThis;
+  globalThis.sessionStorage={getItem:()=>null};
+  globalThis.fetch=async (path, init)=>{
+    sent.push({path,method:init.method,body:JSON.parse(init.body)});
+    return Response.json({code:'OK',data:1});
+  };
+
+  function findConfirm(tree) {
+    for(const node of Children.toArray(tree)){
+      if(!isValidElement(node))continue;
+      if(node.type==='button' && node.props.children==='确认删除')return node;
+      const found=findConfirm(node.props.children);
+      if(found)return found;
+    }
+  }
+
+  let confirm;
+  function Detail(){
+    const deletion=useBatchDelete(true,'GEWU_DEVICE','selected',[device,{id:'other',version:8}],()=>{},true);
+    if(!deletion.feedback)deletion.deleteOne(device);
+    else confirm=findConfirm(deletion.feedback);
+    return null;
+  }
+  renderToStaticMarkup(<Detail/>);
+  assert.equal(sent.length,0);
+  assert.equal(confirm.props.disabled,false);
+  confirm.props.onClick();
+  assert.deepEqual(sent,[{path:'/api/v1/record-deletions/GEWU_DEVICE', method:'POST',
+    body:{records:[{id:'selected', version:7}]}}]);
+ `,
+    loader: 'tsx',
+    resolveDir: process.cwd(),
+  },
+  loader: { '.css': 'empty' },
+  platform: 'node',
+  bundle: true,
+  write: false,
+  jsx: 'automatic',
+});
+execFileSync(process.execPath, [], {
+  input: result.outputFiles[0].text,
+  stdio: ['pipe', 'inherit', 'inherit'],
+});

@@ -48,7 +48,7 @@ export function ProjectInactivityNotices() {
   return (
     <section className="inactivity-section" aria-labelledby="inactivity-heading">
       <div className="inactivity-heading">
-        <h2 id="inactivity-heading" className="title-with-tip">
+        <h2 id="inactivity-heading" className="title-with-tip" aria-label="项目超时督办">
           项目超时督办
           <InfoTooltip
             content="连续 30 天未变动发起督办，33 天和 36 天逐级升级。更新项目进展或正式信息后自动闭环。标记已读只清除个人未读提醒，不关闭督办，也不代替转发或更新项目。"

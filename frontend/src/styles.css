@@ -1283,6 +1283,11 @@ select:disabled {
 .revenue-detail > div:is(.facts-span-full, .span-two) dt {
   align-items: flex-start;
 }
+.approval-detail .facts dd > a.secondary-button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .facts dd,
 .revenue-detail dd {
   margin: 0;

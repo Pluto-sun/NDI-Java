@@ -235,7 +235,10 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
         <div className="inline-actions">
           {canExport && <CsvExportButton root={root} query={query} filename="智能体评审结果" />}
           {reference.canImport && canImport && (
-            <Link className="secondary-button" to={base + '/import'}>
+            <Link
+              className={reference.canCreate && canCreate ? 'secondary-button' : 'primary-button'}
+              to={base + '/import'}
+            >
               评审结果导入
             </Link>
           )}

@@ -29,7 +29,9 @@ test('项目日期范围校验、空结果、恢复当前日期与真实 CSV 下
   await expect(end).toBeFocused();
   await start.fill('2030-12-01');
   await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(page.getByRole('row')).toHaveCount(1);
+  const list = page.getByRole('table', { name: '项目清单', exact: true });
+  await expect(list.getByRole('row')).toHaveCount(1);
+  await expect(list.locator('tbody tr')).toHaveCount(0);
   await start.fill(day);
   await end.fill(day);
   await page.getByRole('button', { name: '查询', exact: true }).click();

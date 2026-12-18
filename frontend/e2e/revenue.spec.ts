@@ -1,7 +1,7 @@
 import { expectImportRules } from './support/importRules';
 import { closeOpenDialogs } from './support/modals';
 import { submitRecognition } from './support/listFilters';
-import { requiredRevenueFields } from './support/revenue';
+import { requiredRevenueFields, clearRevenueImportTask } from './support/revenue';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { ids, chooseActor } from './support/projects';
@@ -23,28 +23,15 @@ async function api<T>(
   expect(response.ok(), await response.text()).toBeTruthy();
   return (await response.json()).data as T;
 }
-async function clearImportTask(request: APIRequestContext, actor: string) {
-  const response = await request.get(root + '/imports/task', {
-    headers: { 'X-NDI-Actor-Id': actor },
-  });
-  if (!response.ok()) return;
-  const task = ((await response.json()) as { data?: { id: string; version: number } | null }).data;
-  if (!task) return;
-  const deleted = await request.delete(
-    `${root}/imports/task?expectedTaskId=${task.id}&expectedVersion=${task.version}`,
-    { headers: { 'X-NDI-Actor-Id': actor } },
-  );
-  expect(deleted.ok(), await deleted.text()).toBeTruthy();
-}
 const fieldLabel = (reference: Reference, field: string) =>
   field + (reference.required.includes(field) || field === '合同编号' ? ' *' : '（选填）');
 test.beforeEach(async ({ request }) => {
-  await clearImportTask(request, ids.admin);
-  await clearImportTask(request, group);
+  await clearRevenueImportTask(request, ids.admin);
+  await clearRevenueImportTask(request, group);
 });
 test.afterEach(async ({ request }) => {
-  await clearImportTask(request, ids.admin);
-  await clearImportTask(request, group);
+  await clearRevenueImportTask(request, ids.admin);
+  await clearRevenueImportTask(request, group);
 });
 async function switchActor(page: Page, actor: string) {
   const destination = page.url();
@@ -397,7 +384,12 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
   await page.goto('/revenue?province=DS_TECH&search=' + contract);
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await page.goto('/revenue?province=ORGANIZATION&search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: '计收明细 共 0 条 · 元', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('table', { name: '计收明细清单', exact: true }).locator('tbody tr'),
+  ).toHaveCount(0);
   await page.goto('/revenue/import');
   const record = {
     ...requiredRevenueFields,

@@ -72,6 +72,7 @@ export function InfoTooltip({
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (triggerRef.current?.closest('dialog')) event.preventDefault();
         setOpen(false);
         triggerRef.current?.focus();
       }
@@ -149,7 +150,7 @@ export function InfoTooltip({
           >
             {content}
           </span>,
-          document.body,
+          triggerRef.current?.closest('dialog') ?? document.body,
         )}
     </span>
   );

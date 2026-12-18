@@ -42,6 +42,7 @@ export function RevenueSourceForm({
   const inFlight = useRef(false);
   const form = (
     <form
+      aria-label="修改来源信息"
       aria-busy={busy}
       onSubmit={async (event) => {
         event.preventDefault();

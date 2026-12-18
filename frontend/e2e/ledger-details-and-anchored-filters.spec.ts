@@ -220,11 +220,11 @@ test('弹窗内的下拉跟随滚动并拦截 Escape，关闭下拉后仍可编�
   await dialog.evaluate((element) => {
     element.style.maxHeight = '350px';
   });
-  const trigger = dialog.getByRole('combobox', { name: '省份', exact: true });
+  const trigger = dialog.getByRole('combobox', { name: '省份 *', exact: true });
   await trigger.press('ArrowDown');
   const panel = dialog.getByRole('dialog', { name: '选择选项', exact: true });
   await expect(panel).toBeVisible();
-  await dialog.evaluate((element) => {
+  await dialog.locator('.modal-content').evaluate((element) => {
     element.scrollTop = 25;
   });
   await expect.poll(() => gap(trigger, panel)).toBeLessThanOrEqual(6);
@@ -233,7 +233,7 @@ test('弹窗内的下拉跟随滚动并拦截 Escape，关闭下拉后仍可编�
   await expect(dialog).toBeVisible();
   await trigger.click();
   await expect(panel).toBeVisible();
-  await dialog.evaluate((element) => {
+  await dialog.locator('.modal-content').evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(panel).toHaveCount(0);

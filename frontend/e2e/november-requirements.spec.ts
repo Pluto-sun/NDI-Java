@@ -47,7 +47,7 @@ test('接口人按省份创建商机，项目导入客户可空并转换负责�
     '',
     input,
   );
-  expect(project.industryCode).toBeNull();
+  expect(project.industryCode).toBe('P09');
   const denied = await request.post(`${server}/projects`, {
     headers: { 'X-NDI-Actor-Id': reviewer },
     data: {
@@ -63,6 +63,8 @@ test('接口人按省份创建商机，项目导入客户可空并转换负责�
   const province = page.getByRole('combobox', { name: '归属省分', exact: true });
   await expect(province).toHaveValue(ids.province);
   await expect(province.locator('option')).toHaveCount(2);
+  await page.getByRole('button', { name: '关闭新建项目', exact: true }).click();
+  await expect(page).toHaveURL(/\/projects$/);
   await page.getByRole('link', { name: '项目导入', exact: true }).click();
   const name = `工业采集-${randomUUID()}`;
   await upload(page, [
@@ -99,7 +101,7 @@ test('接口人按省份创建商机，项目导入客户可空并转换负责�
     industryCode: string | null;
     responsiblePersons: { name: string }[];
   }>(request, reviewer, `/${list.items[0].id}`);
-  expect(detail.industryCode).toBeNull();
+  expect(detail.industryCode).toBe('P09');
   expect(detail.signingSubjectCode).toBe('DS_SIGN');
   expect(detail.responsiblePersons.map((person) => person.name)).toEqual([
     '成员甲',
@@ -132,6 +134,8 @@ test('集团可在不同省份新增和导入项目', async ({ page, request }) 
   const provinceSelect = page.getByRole('combobox', { name: '归属省分', exact: true });
   await provinceSelect.selectOption(outside.provinceId);
   await provinceSelect.selectOption(ids.province);
+  await page.getByRole('button', { name: '关闭新建项目', exact: true }).click();
+  await expect(page).toHaveURL(/\/projects$/);
   await page.getByRole('link', { name: '项目导入', exact: true }).click();
   const excel = (province: string, city: string) => ({
     省分: province,
@@ -155,7 +159,9 @@ test('集团可在不同省份新增和导入项目', async ({ page, request }) 
   await confirm(page, 2);
 });
 
-test('数字化导入保持未认定，可独立按地市或组织筛选', async ({ page }, testInfo) => {
+test('数字化导入空值和零保持未认定、完整正负金额认定，可独立按地市或组织筛选', async ({
+  page,
+}, testInfo) => {
   await page.goto('/revenue/import');
   await chooseActor(page, group);
   const organization = `部署服务中心-${randomUUID().slice(0, 8)}`;
@@ -169,24 +175,39 @@ test('数字化导入保持未认定，可独立按地市或组织筛选', async
     三化分类: '数字化',
     条款金额: '100',
     '产品本月计收不含税额/标品含税收入': '20',
-    认定金额: '50',
+    认定金额: '',
     通报项目名称: '生效通报项目',
     '对应省分（集成）': '本地演示省',
   };
   await upload(page, [
-    row,
+    { ...row, 认定金额: '50', 项目状态: '已上线' },
     { ...row, 合同编号: row.合同编号 + '-partial', 通报项目名称: '' },
     { ...row, 合同编号: row.合同编号 + '-zero', 认定金额: '0' },
-    { ...row, 合同编号: row.合同编号 + '-negative', 认定金额: '-1' },
+    { ...row, 合同编号: row.合同编号 + '-negative', 认定金额: '-1', 项目状态: '已上线' },
+    { ...row, 合同编号: row.合同编号 + '-missing', 认定金额: '50', 通报项目名称: '' },
   ]);
-  await confirm(page, 4);
+  await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  const failure = page.getByRole('row').filter({ hasText: '-missing' });
+  await expect(failure).toContainText('通报项目名称必填');
+  await expect(failure).toContainText('项目状态必填');
+  await expect(failure.getByRole('checkbox')).toBeDisabled();
+  await page.getByRole('button', { name: '确认导入 4 行并结束任务', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue');
   await page.getByLabel('地市／组织', { exact: true }).fill(organization);
   await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '省份／具体组织', exact: true })).toHaveValue('');
+  await expect(page.getByRole('button', { name: '省份／具体组织', exact: true })).toHaveText(
+    '全部',
+  );
   const table = page.getByRole('table', { name: '计收明细清单', exact: true });
   await expect(table.locator('tbody tr')).toHaveCount(4);
-  await expect(table.locator('tbody tr').filter({ hasText: '未认定' })).toHaveCount(4);
+  await expect(table.locator('tbody tr').filter({ hasText: '未认定' })).toHaveCount(2);
+  const positive = table.locator('tbody tr').filter({ hasText: '50.00' });
+  await expect(positive).toContainText('已认定');
+  await expect(table.locator('tbody tr').filter({ hasText: '-missing' })).toHaveCount(0);
+  const negative = table.locator('tbody tr').filter({ hasText: '-negative' });
+  await expect(negative).toContainText('已认定');
+  await expect(negative).toContainText('-1.00');
   await page.screenshot({
     path: testInfo.outputPath('revenue-organization-filter.png'),
     fullPage: true,
@@ -221,12 +242,12 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
   await chooseActor(page, group);
   await page.getByRole('button', { name: '新增部署', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '新增格物部署', exact: true });
-  await dialog.getByRole('combobox', { name: '省份', exact: true }).selectOption(ids.province);
-  await dialog.getByRole('combobox', { name: '地市', exact: true }).selectOption(ids.city);
+  await dialog.getByRole('combobox', { name: '省份 *', exact: true }).selectOption(ids.province);
+  await dialog.getByRole('combobox', { name: '地市 *', exact: true }).selectOption(ids.city);
   for (const [label, value] of Object.entries(fields)) {
     if (label === '上一周期是否已接设备')
-      await dialog.getByRole('combobox', { name: label, exact: true }).selectOption(value);
-    else await dialog.getByLabel(label, { exact: true }).fill(value);
+      await dialog.getByRole('combobox', { name: label + ' *', exact: true }).selectOption(value);
+    else await dialog.getByLabel(label + ' *', { exact: true }).fill(value);
   }
   await dialog.getByRole('button', { name: '保存部署', exact: true }).click();
   await expect(dialog).toHaveCount(0);

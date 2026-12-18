@@ -41,13 +41,21 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await row.getByRole('link', { name: '查看申请', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/approvals/${approval.id}$`));
   await expect(page.getByRole('heading', { name: '申请详情', exact: true })).toBeVisible();
-  await expectDescription(page, '变更原因', '审批记录复现');
-  await expectDescription(page, '审核意见', '记录验收驳回');
-  await expectRule(page, '审批生效说明', '审批通过前不更改项目正式数据');
-  await expect(page.getByText('记录验收驳回', { exact: true })).toBeVisible();
+  const detail = page.getByRole('dialog', { name: '审批详情', exact: true });
+  const projectLink = detail.getByRole('link', { name, exact: true });
+  await expect(projectLink).toBeVisible();
+  expect(await projectLink.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expectDescription(detail, '变更原因', '审批记录复现');
+  await expectDescription(detail, '审核意见', '记录验收驳回');
+  await expectRule(detail, '审批生效说明', '审批通过前不更改项目正式数据');
+  await expect(detail).toBeVisible();
+  await expect(detail.getByText('记录验收驳回', { exact: true })).toBeVisible();
+  await detail.getByRole('button', { name: '关闭审批详情', exact: true }).click();
+  await expect(detail).toHaveCount(0);
   await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
   await chooseActor(page, ids.admin);
-  await expect(page.getByText('记录验收驳回', { exact: true })).toBeVisible();
+  await page.goto(`/approvals/${approval.id}`);
+  await expect(detail.getByText('记录验收驳回', { exact: true })).toBeVisible();
   const pending = await post<{ id: string }>(
     request,
     ids.reporter,

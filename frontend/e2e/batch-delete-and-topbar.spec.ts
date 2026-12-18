@@ -420,7 +420,7 @@ test('管理员勾选并删除，项目标题与阶段切换置于固定栏', as
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
     if (url === '/projects') {
       releaseProjectQuery();
-      await expect(page.getByText('项目清单', { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /^项目清单 共 \d+ 个项目$/ })).toBeVisible();
       await page.evaluate(
         () =>
           new Promise((resolve) => {

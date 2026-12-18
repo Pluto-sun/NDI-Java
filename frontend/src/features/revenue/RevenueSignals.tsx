@@ -46,7 +46,7 @@ export function RevenuePending() {
   return (
     <section className="message-section" aria-label="计收审核列表">
       <div className="message-section-heading">
-        <h2 className="title-with-tip">
+        <h2 className="title-with-tip" aria-label="计收审核待办">
           计收审核待办
           <InfoTooltip
             content="查看认定金额、发起人与办理状态，进入计收详情处理申请。"
@@ -187,7 +187,7 @@ export function RevenueNotices() {
   return (
     <section className="panel table-panel message-section" aria-label="计收通知列表">
       <div className="panel-top message-section-heading">
-        <h2 className="title-with-tip">
+        <h2 className="title-with-tip" aria-label="计收通知">
           计收通知
           <InfoTooltip
             content="计收认定、来源修改与审核结果，点击事项查看详情。"

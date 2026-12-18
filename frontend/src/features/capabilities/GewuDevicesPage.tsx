@@ -1,7 +1,7 @@
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { useCallback, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { requestAt, requestBlobAt, jsonBody } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
@@ -260,6 +260,10 @@ export function GewuDeviceDetailPage() {
   const canEdit = hasPermission('capability.gewu_devices:edit');
   const canDelete = hasPermission('capability.gewu_devices:delete');
   const { id } = useParams();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const from = params.get('fromList');
+  const listPath = '/capability/gewu-devices';
   const load = useCallback(
     (signal: AbortSignal) =>
       Promise.all([
@@ -281,7 +285,7 @@ export function GewuDeviceDetailPage() {
     'GEWU_DEVICE',
     id ?? '',
     item ? [item] : [],
-    result.refresh,
+    () => navigate(from?.startsWith(listPath + '?') ? from : listPath, { replace: true }),
     true,
   );
   return (

@@ -368,6 +368,8 @@ test('格物设备详情单删只提交当前版本并保留同部署设备', as
     records: [{ id: current.id, version: current.version }],
   });
   await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/capability\/gewu-devices$/);
+  await expect(page.getByRole('alert')).toHaveCount(0);
   expect((await request.get(root + path + '/' + current.id, { headers: headers() })).status()).toBe(
     404,
   );

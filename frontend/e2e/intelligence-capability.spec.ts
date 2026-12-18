@@ -65,7 +65,8 @@ for (const [kind, fields] of [
     const created = await request.post(root, { headers: groupHeaders, data: input });
     expect(created.ok(), await created.text()).toBeTruthy();
     const first = (await created.json()).data;
-    expect((await request.get(root + '/' + first.id, { headers: city })).status()).toBe(404);
+    expect((await request.get(root + '/' + first.id, { headers: city })).status()).toBe(403);
+    expect((await request.get(root + '/' + randomUUID(), { headers: admin })).status()).toBe(404);
     const edited = await request.put(root + '/' + first.id, {
       headers: admin,
       data: {
@@ -122,7 +123,8 @@ for (const [kind, fields] of [
       const list = (await (await request.get(tokenPath, { headers: admin })).json()).data;
       expect(list).toEqual([{ id: token, month: '2026-07', amount: '0', screenshotId: null }]);
       const shot = tokenPath + '/' + token + '/screenshot';
-      expect((await request.get(shot, { headers: city })).status()).toBe(404);
+      expect((await request.get(shot, { headers: city })).status()).toBe(403);
+      expect((await request.get(shot, { headers: admin })).status()).toBe(404);
       const png = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfoAAAAASUVORK5CYII=',
         'base64',
@@ -299,25 +301,44 @@ for (const [kind, fields] of [
     await expect(matching.first()).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
     const detail = matching.first().getByRole('link', { name: '详情', exact: true });
     await verifyStickyAction(page.getByRole('region', { name: '能力指标明细' }), detail);
+    const listUrl = page.url();
+    const title =
+      {
+        wangwu: '万悟部署情况',
+        'agents-live': '已上线智能体指标追踪',
+        'agents-development': '开发中智能体指标追踪',
+      }[kind] + '详情';
+    const modal = page.getByRole('dialog', { name: title, exact: true });
+    const close = modal.getByRole('button', { name: '关闭' + title, exact: true });
     await detail.click();
+    await expect(modal).toBeVisible();
     await page.reload();
     await expect(page.getByText('更新时间（北京时间）', { exact: true })).toBeVisible();
-    await expectDescription(page, kind === 'wangwu' ? '部署地点' : '智能体功能简述');
+    await expectDescription(modal, kind === 'wangwu' ? '部署地点' : '智能体功能简述');
     if (kind === 'agents-live') {
-      await expect(page.getByText('是否在计收表中出现', { exact: true })).toBeVisible();
+      await expect(modal.getByText('是否在计收表中出现', { exact: true })).toBeVisible();
     }
     if (kind !== 'wangwu') {
       const summary = page.locator('dl > div').filter({ hasText: '智能体功能简述' });
       await expect(summary.locator('dd')).toHaveText(fields.智能体功能简述);
     }
-    await page.getByRole('link', { name: '返回列表' }).click();
+    await close.click();
+    await expect(modal).toHaveCount(0);
+    await expect(page).toHaveURL(listUrl);
     await detail.click();
-    await page.getByRole('button', { name: '编辑', exact: true }).click();
+    await modal
+      .locator('.modal-heading')
+      .getByRole('button', { name: '编辑', exact: true })
+      .click();
     const editor = page.locator('.ledger-detail');
-    await editor.getByLabel('接口人', { exact: true }).fill(reviewer + '-更新');
+    await editor
+      .getByLabel(kind === 'agents-development' ? '接口人' : '接口人 *', { exact: true })
+      .fill(reviewer + '-更新');
     await editor.getByRole('button', { name: '保存记录' }).click();
     await expect(editor.getByRole('button', { name: '保存记录' })).toHaveCount(0);
-    await page.getByRole('link', { name: '返回列表' }).click();
+    await close.click();
+    await expect(modal).toHaveCount(0);
+    await expect(page).toHaveURL(listUrl);
     await page.getByRole('textbox', { name: '接口人', exact: true }).fill(reviewer + '-更新');
     await page.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page.locator('tbody tr').filter({ hasText: reviewer + '-更新' })).toHaveCount(1);

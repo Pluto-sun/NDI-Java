@@ -75,6 +75,7 @@ test('补录无需项目编号、重复行分别计数、重导整月替换并�
   expect(denied.status()).toBe(403);
   await page.goto(route);
   await chooseActor(page, ids.admin);
+  await expect(page.getByRole('link', { name: 'Excel 导入', exact: true })).toBeVisible();
   await preview(page, [row(month, '35'), row(month, '35'), row(month, '0')]);
   await confirm(page, 3, testInfo.outputPath('whole-month-confirmation-desktop.png'));
   const first = (await trend()).trend[0];
@@ -118,6 +119,7 @@ test('同月失败或漏选不能覆盖，修正与暂存恢复沿用最新预�
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.goto(route);
   await chooseActor(page, ids.admin);
+  await expect(page.getByRole('link', { name: 'Excel 导入', exact: true })).toBeVisible();
   await preview(page, [row(month, '30'), row(month, 'bad')]);
   await expect(
     page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }),
