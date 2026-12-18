@@ -14,8 +14,7 @@
 | `SLICE-01` | 无 | AC-06、AC-07、AC-09 / getCurrentIdentity、updateMyProfile、createIdentitySession、getProjectIdentity | identity_user_account、identity_user_role、identity_reviewer_province、organization_province/city，projects/types.ts:30、auth/AccountSettingsPage.tsx:9 | 四响应一致，低权账号、异常目录与强退 | [ ] |
 | `SLICE-02` | 01 | AC-03、AC-04、AC-09 / deleteSelectedRecords、adminDeleteSelectedRecords、移除 deleteFilteredRecords 和 adminDeleteFilteredRecords | 九台账、审批与审计表，shared/ui/useBatchDelete.tsx:49、ProjectsPage | 两入口、三域混合回滚、撤权与越界 | [ ] |
 | `SLICE-03` | 02 | AC-01、AC-02、AC-04、AC-05、AC-07 | 无表变更，PersonalizedTable、九列表、详情、审批消息与管理页 | 桌面列表到详情往返、权限显隐与提示分级 | [ ] |
-| `SLICE-04` | 03 | AC-07、AC-08 | 复用原导入任务，ImportRowDialog、ImportWizardPage、ImportProjectsPage | 八向导修正、错误分流及复检 | [ ] |
-| `SLICE-05` | 04 | AC-09 | 无表变更，跨域回归与 QA 交接 | 桌面矩阵、SESSION、离线交付门禁 | [ ] |
+| `SLICE-04` | 03 | AC-07、AC-08、AC-09 | 复用原导入任务，ImportRowDialog、ImportWizardPage、ImportProjectsPage | 八向导修正、错误分流及复检，跨域回归、桌面矩阵、SESSION、离线交付门禁与 QA 交接 | [ ] |
 
 ## 4. 切片验证与存量用例同步
 以下均待实施。按 01b §2 冻结外观，仅在三个 TODO(API) 接入真实数据并清理关联兜底。E2E 名称相对 frontend/e2e，省略 .spec.ts。保留原有效断言，禁止跳过场景。
@@ -37,10 +36,8 @@
 - project-list-viewport:41 的固定行数按流式实测校准，保留全部条件与滚动断言。核对 project-dates:20 的旧展开入口，保留日期校验。回归 project-filters、project-region-filters、design-changes、ledger-filters-layout、ledger-dec09、export-fields 的 URL、分页与导出。
 - compact-ledgers、project-ui-layout、project-list-summary、revenue-list-design、design-consistency 补查 1280px 两层操作顺序、单行与表格可用高度。ledger-details-and-anchored-filters、approval-records、notifications、message-center 覆盖十详情及内嵌设备长文、空值、无溢出。管理页核对辅助提示与危险确认。
 
-### SLICE-04 导入
+### SLICE-04 导入与交接
 - import-projects:212 按 fieldset/legend 定位组和控件，核对分组顺序、映射字段完整且不重复、动态进展月份先后。保留简称、换省清市、保存重检、相似项目确认与跨页选择。
 - 覆盖默认分组、长文本、双字段 aria-invalid 与内联 alert、整行汇总不漏报及规则折叠展开。回归 historical-snapshots、production、revenue、revenue-source-search、november-requirements、import-revenue-device-dec07、intelligence-capability、gewu-devices-agent-reviews、import-preview-pagination、import-limits、monthly-token-failure-export。
-
-### SLICE-05 收口
 - identity 与删除入口均按高危处理，实施前核准范围，开发和 QA 分别执行 scripts/check-high-risk.sh。开发定点测试与前端 format:check、build，检查零 CDN。新增应用 IT 继承 ApplicationMySqlIT。
-- QA 独立执行 ./mvnw -q verify、NDI_E2E_BROWSER_MATRIX=1 ./scripts/run-project-e2e.sh，覆盖 Chrome / Firefox / Edge 桌面 1440×1000、1440×850 和真实 SESSION/CSRF。证据仅放主仓库 .orca-artifacts/2026-12-ui-standards-overhaul/qa-artifacts/。
+- QA 独立执行定向验证 `./mvnw -q -Dit.test=IdentitySessionIT,ProjectApprovalIT,RevenueIT,GewuDevicesAndAgentReviewsIT verify` 和 `NDI_E2E_BROWSER_MATRIX=1 ./scripts/run-project-e2e.sh`，覆盖 Chrome / Firefox / Edge 桌面 1440×1000、1440×850 和真实 SESSION/CSRF。证据仅放主仓库 .orca-artifacts/2026-12-ui-standards-overhaul/qa-artifacts/。

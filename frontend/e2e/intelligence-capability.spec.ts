@@ -232,8 +232,17 @@ for (const [kind, fields] of [
     }
     if (kind === 'wangwu') {
       await expect(page.getByText(/版本更新日期须为有效日期/)).toBeVisible();
-      await expect(page.getByText(/部署地点不能为空/)).toBeVisible();
-      await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
+      const preview = page.getByRole('table', { name: '万悟部署情况导入预检结果', exact: true });
+      const row = (number: number) =>
+        preview.getByRole('row').filter({
+          has: page.getByRole('button', { name: `查看／修正第 ${number} 行`, exact: true }),
+        });
+      await expect(row(4).getByText(/部署地点不能为空/)).toBeVisible();
+      await expect(row(5)).toContainText('与文件内前序记录重复');
+      for (const number of [4, 5]) {
+        await expect(row(number).getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
+        await expect(row(number).getByRole('checkbox')).toBeDisabled();
+      }
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
       await expect(

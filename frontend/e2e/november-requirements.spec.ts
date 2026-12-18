@@ -194,9 +194,10 @@ test('数字化导入空值和零保持未认定、完整正负金额认定，�
   await page.getByRole('button', { name: '确认导入 4 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue');
-  await page.getByLabel('地市／组织', { exact: true }).fill(organization);
-  await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(page.getByRole('button', { name: '省份／具体组织', exact: true })).toHaveText(
+  const filters = page.getByRole('form', { name: '计收筛选', exact: true });
+  await filters.getByRole('textbox', { name: '地市／组织', exact: true }).fill(organization);
+  await filters.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(filters.getByRole('button', { name: '省份／具体组织', exact: true })).toHaveText(
     '全部',
   );
   const table = page.getByRole('table', { name: '计收明细清单', exact: true });
