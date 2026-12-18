@@ -370,7 +370,7 @@ function RecordList({
             scrollClassName="gewu-scroll"
             scrollLabel="能力指标明细"
             rows={data.items}
-            actionWidth={72}
+            actionWidth={kind === 'agents-development' ? 168 : 72}
             selection={admin ? batch : undefined}
             columns={[
               ...listFields.map<BusinessColumn<Entry>>((field) => ({

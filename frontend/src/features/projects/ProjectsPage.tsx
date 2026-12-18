@@ -6,7 +6,7 @@ import { Select } from '../../shared/ui/Select';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
 import { resolveIndustryLabel, resolveProjectIndustries } from './projectIndustryOptions';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { projectFilterKey, projectsApi } from './api';
 import type { ExportTask, ProjectSummary, ReferenceData } from './types';
@@ -173,6 +173,16 @@ export function ProjectsPage({
     });
   }, [query]);
   const [reload, setReload] = useState(0);
+  const filters = useRef<HTMLFormElement>(null);
+  const keepOpenFilterVisible = useCallback(function keepOpenFilterVisible() {
+    // 指标异步展开可能将已打开的筛选移出视口，在浮层判断锚点离屏前恢复可见。
+    const trigger = filters.current?.querySelector(
+      'button[aria-expanded="true"], select[aria-expanded="true"]',
+    );
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    if (rect.bottom > window.innerHeight) trigger.scrollIntoView({ block: 'center' });
+  }, []);
   const [kpisCollapsed, setKpisCollapsed] = useState(false);
   const [data, setData] = useState<Page<ProjectSummary> | null>(null);
   const [exportTask, setExportTask] = useState<ExportTask | null>(null);
@@ -345,9 +355,14 @@ export function ProjectsPage({
         </div>
       </div>
       {!kpisCollapsed && (
-        <ProjectNationalKpis id="project-kpi-overview" stages={reference.stages} />
+        <ProjectNationalKpis
+          id="project-kpi-overview"
+          stages={reference.stages}
+          onReady={keepOpenFilterVisible}
+        />
       )}
       <form
+        ref={filters}
         className="filter-bar project-list-filters"
         aria-label="项目筛选"
         onSubmit={(event) => {

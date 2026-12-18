@@ -309,7 +309,18 @@ for (const [kind, fields] of [
     }
     await expect(matching.first()).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
     const detail = matching.first().getByRole('link', { name: '详情', exact: true });
-    await verifyStickyAction(page.getByRole('region', { name: '能力指标明细' }), detail);
+    const region = page.getByRole('region', { name: '能力指标明细' });
+    if (kind === 'agents-development') {
+      const cell = matching.first().locator('td.sticky-list-action');
+      await expect(cell.getByRole('button', { name: '转为已上线' })).toBeVisible();
+      const header = region.locator('th.sticky-list-action');
+      expect((await cell.boundingBox())!.width).toBe((await header.boundingBox())!.width);
+      expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await verifyStickyAction(region, detail);
+    await region.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
     const listUrl = page.url();
     const title =
       {
@@ -319,7 +330,20 @@ for (const [kind, fields] of [
       }[kind] + '详情';
     const modal = page.getByRole('dialog', { name: title, exact: true });
     const close = modal.getByRole('button', { name: '关闭' + title, exact: true });
+    const scrollAtClick = await region.evaluateHandle((el) => {
+      const measurement = { left: -1 };
+      el.addEventListener(
+        'click',
+        () => {
+          measurement.left = el.scrollLeft;
+        },
+        { capture: true, once: true },
+      );
+      return measurement;
+    });
     await detail.click();
+    expect(await scrollAtClick.evaluate((measurement) => measurement.left)).toBe(0);
+    await scrollAtClick.dispose();
     await expect(modal).toBeVisible();
     await page.reload();
     await expect(page.getByText('更新时间（北京时间）', { exact: true })).toBeVisible();

@@ -10,12 +10,30 @@ const reviewer = '55555555-5555-4555-8555-555555555555';
 const group = '77777777-7777-4777-8777-777777777777';
 
 test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }, info) => {
+  // 在筛选已打开时交付指标，覆盖加载提示被多行阶段卡片替换的布局变化。
+  let releaseSummary!: () => void;
+  const summaryReady = new Promise<void>((resolve) => {
+    releaseSummary = resolve;
+  });
+  await page.route('**/api/v1/projects/national-summary', async (route) => {
+    await summaryReady;
+    await route.continue();
+  });
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
   await page.setViewportSize({ width: 1140, height: 800 });
   const trigger = page.getByRole('button', { name: '归属省分', exact: true });
   await trigger.click();
   const search = page.getByRole('combobox', { name: '搜索归属省分', exact: true });
+  try {
+    await expect(search).toBeFocused();
+  } finally {
+    releaseSummary();
+  }
+  await expect(page.getByRole('region', { name: '当年全国项目指标与阶段分布' })).toBeVisible();
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport();
   await search.fill('粤粤');
   await expect(page.getByText('无匹配选项')).toBeVisible();
   await search.dispatchEvent('compositionstart', { data: '广' });

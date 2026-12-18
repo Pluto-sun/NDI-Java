@@ -24,3 +24,19 @@ for (const domain of ['project', 'production', 'revenue']) {
     assert.ok(heights['.ledger-table-scroll'] >= 320);
   });
 }
+
+test('评审顶栏嵌套视图按钮组不带额外下边距', () => {
+  const review = postcss.parse(
+    readFileSync(
+      new URL('../src/features/capabilities/device-review.css', import.meta.url),
+      'utf8',
+    ),
+  );
+  let margin;
+  review.walkRules('.agent-review-list .page-heading-start > .action-row', (rule) => {
+    rule.walkDecls('margin-bottom', (decl) => {
+      margin = decl.value;
+    });
+  });
+  assert.equal(margin, '0');
+});

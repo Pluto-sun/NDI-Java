@@ -81,12 +81,15 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
         expect(scrollerBox.height).toBeGreaterThanOrEqual(320);
         expect(await scroller.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(320);
         expect(paginationBox.y).toBeGreaterThanOrEqual(scrollerBox.y + scrollerBox.height - 1);
-        expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
-          true,
-        );
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-        await expect(pagination).toBeInViewport();
+        const viewportHeight = await page.evaluate(() => innerHeight);
+        if (paginationBox.y + paginationBox.height > viewportHeight) {
+          expect(
+            await page.evaluate(() => document.documentElement.scrollHeight > innerHeight),
+          ).toBe(true);
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+        }
+        await expect(pagination).toBeInViewport({ ratio: 1 });
         await scroller.hover();
         await page.mouse.wheel(0, 2500);
         await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
