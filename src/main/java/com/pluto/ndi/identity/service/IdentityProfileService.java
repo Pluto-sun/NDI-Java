@@ -1,5 +1,8 @@
 package com.pluto.ndi.identity.service;
 
+import com.pluto.ndi.identity.domain.AccountRole;
+import com.pluto.ndi.identity.domain.AccountRole.Scope;
+import com.pluto.ndi.organization.service.OrganizationDirectory;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
@@ -23,12 +26,15 @@ public class IdentityProfileService {
     private final AuditWriter audit;
     private final Clock clock;
     private final com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers;
+    private final OrganizationDirectory directory;
+
     public IdentityProfileService(UserAccountRepository accounts, UserRoleRepository roles,
             UserSessionRepository sessions, PasswordEncoder passwords, AuditWriter audit, Clock clock,
-            com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers) {
+            com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers, OrganizationDirectory directory) {
         this.accounts = accounts; this.roles = roles; this.sessions = sessions;
         this.passwords = passwords; this.audit = audit; this.clock = clock;
         this.reviewers = reviewers;
+        this.directory = directory;
     }
 
     @Transactional(readOnly = true)
@@ -100,7 +106,62 @@ public class IdentityProfileService {
                 .orElseThrow(() -> new BusinessException(IdentityErrorCode.SESSION_INVALID));
     }
     private IdentityUserView view(UserAccountEntity user) {
+        var codes = roles.findRoleCodesByUserId(user.id());
+        var assigned = reviewers.provinces(user.id());
+        var labels = new ArrayList<String>();
+        var scopes = new LinkedHashSet<Scope>();
+        for (String code : codes) {
+            try {
+                var role = AccountRole.valueOf(code);
+                labels.add(role.label());
+                scopes.add(role.scope());
+            } catch (IllegalArgumentException unknownRole) {
+                labels.add(code);
+            }
+        }
         return new IdentityUserView(user.id(), user.loginName(), user.displayName(), user.email(),
-                user.provinceId(), user.cityId(), roles.findRoleCodesByUserId(user.id()), reviewers.provinces(user.id()));
+                user.provinceId(), user.cityId(), codes, assigned, labels, scopeLabel(user, scopes, assigned));
+    }
+
+    private String scopeLabel(UserAccountEntity user, Set<Scope> scopes, List<UUID> assigned) {
+        if (scopes.contains(Scope.NATIONAL)) return "全国";
+        if (scopes.isEmpty()) return "未配置组织范围";
+
+        var ids = new LinkedHashSet<UUID>();
+        if (scopes.contains(Scope.REVIEWER)) ids.addAll(assigned);
+        if (user.provinceId() != null && (scopes.contains(Scope.PROVINCE) || scopes.contains(Scope.CITY))) {
+            ids.add(user.provinceId());
+        }
+        var provinces = directory.findProvinceNames(ids);
+        String province = user.provinceId() == null ? null : provinces.get(user.provinceId());
+        var labels = new LinkedHashSet<String>();
+        for (Scope scope : scopes) {
+            labels.add(switch (scope) {
+                case NATIONAL -> "全国";
+                case PROVINCE -> missing(province) ? "本省范围" : province;
+                case CITY -> cityLabel(user.cityId(), province);
+                case REVIEWER -> reviewerLabel(assigned, provinces);
+            });
+        }
+        return String.join("；", labels);
+    }
+
+    private String cityLabel(UUID id, String province) {
+        String city = id == null ? null : directory.findCityNames(List.of(id)).get(id);
+        if (missing(city)) return "本地市范围";
+        return missing(province) ? city : province + " / " + city;
+    }
+
+    private String reviewerLabel(List<UUID> assigned, Map<UUID, String> provinces) {
+        if (assigned.isEmpty()) return "未配置负责范围";
+        var names = assigned.stream().map(provinces::get).toList();
+        if (names.stream().anyMatch(IdentityProfileService::missing)) {
+            return "所负责省分（共 " + assigned.size() + " 省）";
+        }
+        return "负责省分：" + String.join("、", names);
+    }
+
+    private static boolean missing(String name) {
+        return name == null || name.isBlank();
     }
 }

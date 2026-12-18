@@ -3,94 +3,15 @@ import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import './account-settings.css';
 import { useState } from 'react';
 import { authApi, type AccountProfile } from './api';
-import type { ReferenceData } from '../projects/types';
 import { Feedback } from '../../shared/ui/Feedback';
-
-// TODO(API): 待后端 /auth/me 等接口返回 roleLabels 与 organizationScopeLabel 后移除本地推导兜底
-const ROLE_LABELS: Record<string, string> = {
-  SYSTEM_ADMIN: '系统管理员',
-  PROVINCE_REPORTER: '省分三化负责人',
-  PROVINCE_DIGITAL_LEADER: '省分数字化负责人',
-  PROVINCE_INTELLIGENT_LEADER: '省分智能化负责人',
-  CITY_REPORTER: '地市三化负责人',
-  INTERFACE_REVIEWER: '接口人',
-  GROUP_REVIEWER: '集团',
-  DS_TECH: '数科-交付',
-  DS_INTELLIGENCE: '数智',
-  GD_DPASS: '广东 DPASS',
-};
-
-const NATIONAL_ROLES = new Set([
-  'SYSTEM_ADMIN',
-  'GROUP_REVIEWER',
-  'DS_TECH',
-  'DS_INTELLIGENCE',
-  'GD_DPASS',
-]);
-const PROVINCE_ROLES = new Set([
-  'PROVINCE_REPORTER',
-  'PROVINCE_DIGITAL_LEADER',
-  'PROVINCE_INTELLIGENT_LEADER',
-]);
-
-function resolveRoleLabels(profile: AccountProfile): string[] {
-  if (profile.roleLabels?.length) return profile.roleLabels;
-  return profile.roleCodes.map((code) => ROLE_LABELS[code] ?? code);
-}
-
-function resolveOrganizationScopeLabel(
-  profile: AccountProfile,
-  reference?: ReferenceData | null,
-): string {
-  if (profile.organizationScopeLabel?.trim()) return profile.organizationScopeLabel.trim();
-  const roles = profile.roleCodes;
-  if (roles.some((code) => NATIONAL_ROLES.has(code))) return '全国';
-
-  const provinceName = profile.provinceId
-    ? reference?.provinces.find((item) => item.id === profile.provinceId)?.name
-    : undefined;
-  const cityName = profile.cityId
-    ? reference?.cities.find((item) => item.id === profile.cityId)?.name
-    : undefined;
-
-  const parts: string[] = [];
-  if (roles.some((code) => PROVINCE_ROLES.has(code))) {
-    parts.push(provinceName || '本省范围');
-  }
-  if (roles.includes('CITY_REPORTER')) {
-    const cityLabel = [provinceName, cityName].filter(Boolean).join(' / ');
-    parts.push(cityLabel || '本地市范围');
-  }
-  if (roles.includes('INTERFACE_REVIEWER')) {
-    if (!profile.reviewerProvinceIds.length) {
-      parts.push('未配置负责范围');
-    } else {
-      const reviewerNames = profile.reviewerProvinceIds
-        .map((id) => reference?.provinces.find((item) => item.id === id)?.name)
-        .filter((name): name is string => Boolean(name));
-      parts.push(
-        reviewerNames.length
-          ? `负责省分：${reviewerNames.join('、')}`
-          : `所负责省分（共 ${profile.reviewerProvinceIds.length} 省）`,
-      );
-    }
-  }
-
-  const unique = [...new Set(parts.filter(Boolean))];
-  if (unique.length) return unique.join('；');
-  if (provinceName || cityName) return [provinceName, cityName].filter(Boolean).join(' / ');
-  return '未配置组织范围';
-}
 
 export function AccountSettingsPage({
   profile,
-  reference,
   onUpdated,
   onPasswordChanged,
   onLoginNameChanged,
 }: {
   profile: AccountProfile;
-  reference?: ReferenceData | null;
   onUpdated: (user: AccountProfile) => void;
   onPasswordChanged: () => void;
   onLoginNameChanged: () => void;
@@ -108,8 +29,7 @@ export function AccountSettingsPage({
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState<'profile' | 'password' | null>(null);
 
-  const roleLabels = resolveRoleLabels(profile);
-  const organizationScope = resolveOrganizationScopeLabel(profile, reference);
+  const { roleLabels, organizationScopeLabel: organizationScope } = profile;
 
   function closePassword() {
     setPasswordOpen(false);

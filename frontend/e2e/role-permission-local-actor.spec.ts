@@ -39,7 +39,14 @@ test('切换本地账号刷新权限快照，并按可访问页或个人设置�
     const me = await page.request.get('/api/v1/projects/me', {
       headers: { 'X-NDI-Actor-Id': ids.reporter },
     });
-    expect((await me.json()).data.permissions).toEqual([]);
+    const identity = (await me.json()).data;
+    expect(identity.permissions).toEqual([]);
+    expect(identity.roleLabels).toEqual(['地市三化负责人']);
+    expect(identity.organizationScopeLabel).toBe('本地演示省 / 本地演示市');
+    await expect(page.locator('.account-readonly-grid .account-tag')).toHaveText([
+      '地市三化负责人',
+      identity.organizationScopeLabel,
+    ]);
     await page.screenshot({ path: testInfo.outputPath('local-actor-empty-permissions.png') });
     await page.getByRole('button', { name: '切换测试账号' }).click();
     await chooseActor(page, ids.admin);

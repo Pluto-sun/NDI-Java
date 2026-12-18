@@ -1,11 +1,8 @@
 import { clearCsrfToken, jsonBody, requestAt } from '../../shared/api/http';
-import type { CurrentProjectUser, ProjectUser } from '../projects/types';
+import type { CurrentProjectUser, IdentityUserView } from '../projects/types';
 
 export type AuthenticationMode = 'SESSION' | 'LOCAL_ACTOR';
-export interface AccountProfile extends ProjectUser {
-  loginName: string;
-  email: string | null;
-}
+export type AccountProfile = IdentityUserView;
 const root = '/api/v1/auth';
 export const authApi = {
   mode: () => requestAt<{ mode: AuthenticationMode }>(root, '/mode'),
