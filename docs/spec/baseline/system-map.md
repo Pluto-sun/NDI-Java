@@ -16,12 +16,12 @@
 | 公共横切与可观测 | 无页面 | `/actuator/health`、`/actuator/info` | `system_audit_event` | `src/main/java/com/pluto/ndi/shared/`（`web/`、`security/`、`audit/`、`imports/`、`excel/`、`filter/`、`reporting/`） |
 
 ## 核心业务规则与边界
-- **权限实时校验与登录快照**：后端所有接口通过 `RolePermissionService`/`IdentityPermissionService` 实时读取 `identity_role_permission_grant` 并叠加角色组织 Scope（多角色取并集，非审批操作键强依赖同域 `:view`）；`SESSION` 模式登录时写入 `identity_user_session.permission_snapshot` 供 `/api/v1/auth/me` 控制菜单与按钮（改权后接口即时生效、前端重登刷新）；`LOCKED_ADMIN_PAGES` 系统管理页固定仅 `SYSTEM_ADMIN` 可访问。
-- **导入范围与修正**：项目、历史快照、排产、计收、格物部署与设备、万悟、已上线（含月度 Token）与开发中智能体、智能体评审共十套模板、八个导入页。模板省市与 `purpose=import` 参考查询按实时获授本域导入权的角色组织范围取并集，禁止回退到查看范围，历史快照限管理员。修正时省分简称在授权范围内唯一匹配才回填全称并联动地市，换省清市，未匹配或歧义保留原值预填搜索，保存后重检。
+- **权限实时校验与登录快照**：后端所有接口通过 `RolePermissionService`/`IdentityPermissionService` 实时读取 `identity_role_permission_grant` 并叠加角色组织 Scope（多角色取并集，非审批操作键强依赖同域 `:view`）；`SESSION` 模式登录时写入 `identity_user_session.permission_snapshot` 供 `/api/v1/auth/me` 控制菜单与按钮（改权后接口即时生效、前端重登刷新）；`/account` 基本资料以 `IdentityUserView` 的 `roleLabels`、`organizationScopeLabel` 只读展示角色中文名和组织数据范围，由管理员维护，账号安全区独立管理登录名和密码；`LOCKED_ADMIN_PAGES` 系统管理页固定仅 `SYSTEM_ADMIN` 可访问。
+- **导入范围与修正**：项目、历史快照、排产、计收、格物部署与设备、万悟、已上线（含月度 Token）与开发中智能体、智能体评审共十套模板、八个导入页。模板省市与 `purpose=import` 参考查询按实时获授本域导入权的角色组织范围取并集，禁止回退到查看范围，历史快照限管理员。修正弹窗按业务分组，可定位错误在字段内联提示，跨字段与行级错误保留汇总。修正时省分简称在授权范围内唯一匹配才回填全称并联动地市，换省清市，未匹配或歧义保留原值预填搜索，保存后重检。
 - **Excel 导入**：常规格式，新表头标明填写要求和示例，`ExcelHeader` 与 `importWizard.ts` 兼容旧纯名、星号及别名，保留单位与重复列标识。`ImportCellValues` 按字段解析文本和 Excel 序列，六位年月优先，非法年月拒绝。月字段取年月，仅拟招标月份落库为月初。日字段须完整合法，拒绝纯年月，审签日期兼容时间及 `--` 空值。
 - **智能体单条转上线**：开发中列表/详情可将已完成记录转为已上线，弹窗预填公共字段、默认当前月并补齐必填项；后端实时分别校验源 `capability.agents_development:edit` 与目标 `capability.agents_live:create` 的组织 Scope（均依赖同域 `view`，无需 `delete`），目标地市由新增 Scope 派生。锁定源行并校验版本，单事务新增目标、软删源及记录双 ID/开发独有字段审计；唯一键冲突或任一步失败全部回滚，成功后提供目标详情链接。复用现有表，无新增 DDL。入口：`AgentPromotionController`、`IntelligenceService.promoteLive`、`PromoteLiveModal.tsx`。
 - **角色权限快捷勾选**：管理员可将开发中 `view/edit` 与已上线 `view/create` 四键增补至当前角色草稿，保留其余勾选，保存后才持久化；沿用既有保存鉴权、实时撤权与组织 Scope，不改变默认授权矩阵。入口：`RolePermissionsPage.tsx`、`agentPromotionPermissions.ts`。
-- **默认删除权收敛与批量删除**：各模块 `:delete` 默认仅授予 `SYSTEM_ADMIN`（收回历史非管理员默认删除权）；批量软删统一走 `/api/v1/record-deletions/{register}`（按模块 `:delete` 权限与组织范围校验，`/api/v1/admin/record-deletions/*` 保留仅管理员入口），存在待审批记录时按选中/筛选模式分别阻断或跳过。
+- **批量软删**：各模块 `:delete` 默认仅授予 `SYSTEM_ADMIN`。按勾选记录 ID 提交至 `POST /api/v1/record-deletions/{register}`，校验模块删除权和组织范围。管理员专用 `POST /api/v1/admin/record-deletions/{register}` 支持 `PROJECTS`。选中待审批项目整批阻断，智能体评审仅草稿可勾选。两入口的 `/filtered` 子路径均不可用。
 - **顶栏消息与五组审批权限**：`TopbarMessageCenter` 仅在具备 `approvals:view` 或 `notifications:view` 任一权限时展示，两项均无则隐藏；审批聚合涵盖五组规则（项目阶段推进、地市级/省分级重大变更、计收认定、智能体评审），`/api/v1/projects/notification-counts` 在单只读事务内返回聚合计数。
 - **审批自审边界**：项目阶段推进、重大变更以及计收认定、计收来源变更均已放开本人自审（可选本人为审批人、待办可见且可审批），但严格保留既有发起资格、审批权限键与组织/来源 Scope 校验；智能体评审（`approval.agent_review`）仍禁止提交人自审。
 - **计收认定与唯一性**：计收支持免审批直接认定（独立权限键 `revenue:direct_recognize`，默认仅 `SYSTEM_ADMIN`/`GROUP_REVIEWER`）；网内计收在 `business_unique_active_key` 中豁免六字段唯一约束。
@@ -29,6 +29,6 @@
 - **格物压缩包归档**：入口位于设备明细页，归档读写分别校验 `capability.gewu_devices:view` 与 `capability.gewu_devices:edit`；原所有者、集团读取和管理员删除规则保持，文件仍待解密。
 - **项目行业与共创标杆**：项目表使用 `project_project.co_creation_benchmark`（默认 `FALSE`），项目和历史快照模板仅列启用行业，当前为 P01～P09 九项标准行业（存量及默认归 P09 其他），历史月度快照不回刷；共创标杆普通编辑带版本校验与审计，导入支持空白默认值，列表/导出共用筛选。
 - **全国汇总例外**：三列表 `national-summary` 仅要求对应列表查看权，固定当年全国有效数据；计收驾驶舱 `nationalProvinces` 固定全国 31 省。沿用既有归属映射，无归属金额只计入全国总额，31 省合计可小于总额；排产驾驶舱保留账号 Scope，年度省分列表按计收金额降序补零并展示省市自治区全称。明细与导出仍按组织 Scope。
-- **PC 台账与驾驶舱布局**：业务详情/新增/导入使用保留深链接的居中浮窗，列表全宽；`/projects` 与 `/revenue` 列表在矮视口下保证面板最低高度（`min-height: 480px`）与表格滚动区最低高度（`min-height: 320px`）并启用浏览器级纵向滚动（其余列表保持视口锁定）；组织归属省份页 `/revenue/organizations` 自适应占满可用高度，面板/表格最低高度为 480/320px，矮屏由浏览器纵向滚动承接；独立驾驶舱按视口宽度等比缩放并纵向滚动，港澳台地图轮廓静默显示。工作台高级分析入口下线，后端历史数据与管理员导入保留。
+- **PC 台账与驾驶舱布局**：九个台账筛选项左对齐流式排列，表头集中放置勾选批删、排序与列设置，详情采用网格描述表。业务详情/新增/导入使用保留深链接的居中浮窗，列表全宽；`/projects` 与 `/revenue` 列表在矮视口下保证面板最低高度（`min-height: 480px`）与表格滚动区最低高度（`min-height: 320px`）并启用浏览器级纵向滚动（其余列表保持视口锁定）；组织归属省份页 `/revenue/organizations` 自适应占满可用高度，面板/表格最低高度为 480/320px，矮屏由浏览器纵向滚动承接；独立驾驶舱按视口宽度等比缩放并纵向滚动，港澳台地图轮廓静默显示。工作台高级分析入口下线，后端历史数据与管理员导入保留。
 - **项目管理与不活跃督办**：项目与排产均支持仅省分（无地市）归属；项目导出任务持久化多省及附加地市范围；不活跃督办按 `identity_reminder_configuration` 路由接收人并支持逐级转发。
 - **认证与对象存储边界**：生产强制 `NDI_AUTH_MODE=SESSION`（非 `local` 环境启用 `LOCAL_ACTOR` 启动失败），改密/停用/改登录名即时使会话失效；附件经 MinIO 预签名直传 + SHA-256 校验，格物驾驶舱入口需校验 `cockpit.gewu:view`。
