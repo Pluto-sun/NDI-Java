@@ -81,40 +81,44 @@ function LocationFields({
 }) {
   return (
     <>
-      <label>
-        省份
-        <Select
-          required={required}
-          value={value.provinceId}
-          onChange={(event) => onChange({ provinceId: event.target.value, cityId: '' })}
-        >
-          <option value="">{required ? '请选择省份' : '全部省份'}</option>
-          {reference.provinces.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <label>
-        地市
-        <Select
-          required={required}
-          value={value.cityId}
-          disabled={required && !value.provinceId}
-          onChange={(event) =>
-            onChange({ provinceId: value.provinceId, cityId: event.target.value })
-          }
-        >
-          <option value="">{required ? '请选择地市' : '全部地市'}</option>
-          {reference.cities
-            .filter((item) => !value.provinceId || item.provinceId === value.provinceId)
-            .map((item) => (
+      <label className="facts-form-item">
+        <span className="facts-form-label">省份{required ? ' *' : ''}</span>
+        <span className="facts-form-control">
+          <Select
+            required={required}
+            value={value.provinceId}
+            onChange={(event) => onChange({ provinceId: event.target.value, cityId: '' })}
+          >
+            <option value="">{required ? '请选择省份' : '全部省份'}</option>
+            {reference.provinces.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
             ))}
-        </Select>
+          </Select>
+        </span>
+      </label>
+      <label className="facts-form-item">
+        <span className="facts-form-label">地市{required ? ' *' : ''}</span>
+        <span className="facts-form-control">
+          <Select
+            required={required}
+            value={value.cityId}
+            disabled={required && !value.provinceId}
+            onChange={(event) =>
+              onChange({ provinceId: value.provinceId, cityId: event.target.value })
+            }
+          >
+            <option value="">{required ? '请选择地市' : '全部地市'}</option>
+            {reference.cities
+              .filter((item) => !value.provinceId || item.provinceId === value.provinceId)
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+          </Select>
+        </span>
       </label>
     </>
   );
@@ -145,21 +149,10 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
   const cities = ref?.cities ?? [];
   const cityFilter = locationOptions(draft.values('provinceId'), cities, draft.values('cityId'));
   const listScroll = useLedgerScroll(!!data);
-  const batch = useBatchDelete(
-    admin,
-    'GEWU',
-    query,
-    data?.items ?? [],
-    async () => {
-      if (data?.page) setParams(filterPage(params, 0));
-      else await listing.refresh();
-    },
-    {
-      count: listing.busy || listing.error ? 0 : (data?.totalElements ?? 0),
-      filters: ['provinceId', 'cityId', 'search', 'deploymentVersion', 'connected'],
-      load: (params) => api<Page<Deployment>>(`?${params}`),
-    },
-  );
+  const batch = useBatchDelete(admin, 'GEWU', query, data?.items ?? [], async () => {
+    if (data?.page) setParams(filterPage(params, 0));
+    else await listing.refresh();
+  });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setParams(draft.apply());
@@ -173,9 +166,6 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
   return (
     <LedgerListPage>
       <div className="page-heading gewu-page-heading">
-        <div>
-          <p>查看各地部署版本、设备接入情况和工具包状态。</p>
-        </div>
         <div className="gewu-actions">
           {canExport && (
             <>
@@ -220,17 +210,19 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
       {ref && (
         <form className="filter-bar gewu-filters" aria-label="格物部署筛选" onSubmit={submit}>
           <MultiSelect
+            className="filter-w-sm"
             label="省分"
             values={draft.values('provinceId')}
             options={ref.provinces.map(({ id, name }) => ({ value: id, label: name }))}
             onChange={(values) => draft.provinces(values, cities)}
           />
           <MultiSelect
+            className="filter-w-sm"
             label="地市"
             {...cityFilter}
             onChange={(values) => draft.change('cityId', values)}
           />
-          <label>
+          <label className="filter-w-md">
             部署版本
             <input
               value={draft.text('deploymentVersion')}
@@ -239,12 +231,13 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
             />
           </label>
           <MultiSelect
+            className="filter-w-sm"
             label="上一周期设备接入"
             values={draft.values('connected')}
             options={['是', '否'].map((label) => ({ value: label, label }))}
             onChange={(values) => draft.change('connected', values)}
           />
-          <label>
+          <label className="filter-w-lg">
             关键词
             <input
               placeholder="项目、客户或接口人"
@@ -253,7 +246,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
               onChange={(event) => draft.change('search', event.target.value)}
             />
           </label>
-          <div className="gewu-actions">
+          <div className="gewu-actions filter-actions">
             <button className="primary-button" disabled={listing.busy}>
               查询
             </button>
@@ -273,11 +266,10 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
       {!data && listing.busy && <Loading />}
       {data && (
         <section className="panel gewu-register" aria-busy={listing.busy} aria-label="格物部署记录">
-          {batch.toolbar}
           <PersonalizedTable
             heading={
               <h2>
-                部署记录 <span>{data.totalElements} 条</span>
+                部署记录 <span>共 {data.totalElements} 条</span>
               </h2>
             }
             list="GEWU"
@@ -451,7 +443,7 @@ export function GewuDeploymentDetailPage() {
             ) : (
               <dl className="facts">
                 {[...primary, ...optional].map((field) => (
-                  <div key={field}>
+                  <div key={field} className={field === '备注' ? 'facts-span-full' : undefined}>
                     <dt>{field}</dt>
                     <dd>{item.fields[field] || '—'}</dd>
                   </div>
@@ -491,38 +483,45 @@ function DeploymentEditor({
     const change = (value: string) =>
       setInput((current) => ({ ...current, fields: { ...current.fields, [field]: value } }));
     return (
-      <label key={field} className={field === '备注' ? 'span-two' : undefined}>
-        {field}
-        {required ? '' : '（选填）'}
-        {field === '备注' ? (
-          <textarea
-            rows={2}
-            maxLength={2000}
-            value={value}
-            onChange={(event) => change(event.target.value)}
-          />
-        ) : options ? (
-          <Select
-            required={required}
-            value={value}
-            onChange={(event) => change(event.target.value)}
-          >
-            <option value="">请选择</option>
-            {options.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </Select>
-        ) : (
-          <input
-            required={required}
-            value={value}
-            onChange={(event) => change(event.target.value)}
-            type={field === '设备接入日期' ? 'date' : 'text'}
-            inputMode={counters.includes(field) ? 'numeric' : undefined}
-            pattern={counters.includes(field) ? '[0-9]+' : undefined}
-            maxLength={300}
-          />
-        )}
+      <label
+        key={field}
+        className={field === '备注' ? 'facts-form-item facts-span-full' : 'facts-form-item'}
+      >
+        <span className="facts-form-label">
+          {field}
+          {required ? ' *' : '（选填）'}
+        </span>
+        <span className="facts-form-control">
+          {field === '备注' ? (
+            <textarea
+              rows={2}
+              maxLength={2000}
+              value={value}
+              onChange={(event) => change(event.target.value)}
+            />
+          ) : options ? (
+            <Select
+              required={required}
+              value={value}
+              onChange={(event) => change(event.target.value)}
+            >
+              <option value="">请选择</option>
+              {options.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
+            </Select>
+          ) : (
+            <input
+              required={required}
+              value={value}
+              onChange={(event) => change(event.target.value)}
+              type={field === '设备接入日期' ? 'date' : 'text'}
+              inputMode={counters.includes(field) ? 'numeric' : undefined}
+              pattern={counters.includes(field) ? '[0-9]+' : undefined}
+              maxLength={300}
+            />
+          )}
+        </span>
       </label>
     );
   }
@@ -546,9 +545,9 @@ function DeploymentEditor({
         }
       }}
     >
-      <fieldset className="gewu-editor-group">
-        <legend>部署信息</legend>
-        <div className="form-grid">
+      <section className="facts-form-section">
+        <h3>部署信息</h3>
+        <div className="facts-form facts-form-wide-label">
           <LocationFields
             value={input}
             reference={reference}
@@ -557,11 +556,11 @@ function DeploymentEditor({
           />
           {primary.filter((field) => field !== '省份' && field !== '地市').map(fieldInput)}
         </div>
-      </fieldset>
-      <fieldset className="gewu-editor-group">
-        <legend>设备接入和工具包</legend>
-        <div className="form-grid">{optional.map(fieldInput)}</div>
-      </fieldset>
+      </section>
+      <section className="facts-form-section">
+        <h3>设备接入和工具包</h3>
+        <div className="facts-form facts-form-wide-label">{optional.map(fieldInput)}</div>
+      </section>
       {error && <Feedback tone="error">{error}</Feedback>}
       <div className="dialog-actions">
         <button className="secondary-button" type="button" disabled={busy} onClick={onClose}>
@@ -576,7 +575,7 @@ function DeploymentEditor({
   return inline ? (
     form
   ) : (
-    <Modal title="新增格物部署" onClose={onClose} busy={busy}>
+    <Modal title="新增格物部署" className="ledger-form-modal" onClose={onClose} busy={busy}>
       {form}
     </Modal>
   );
@@ -602,6 +601,11 @@ export function ImportGewuDeploymentsPage() {
         backTo: '/capability/gewu',
         amountUnit: '',
         amountFields: [],
+        multilineFields: ['备注'],
+        rowFieldGroups: [
+          { title: '基础与归属', fields: primary },
+          { title: '设备接入与工具包', fields: optional },
+        ],
         rowTitleFields: ['项目名称', '客户名称', '部署版本'],
         rowLocationFields: ['省份', '地市'],
         noDuplicateMessage: '同一项目的多套部署可分别登记。',

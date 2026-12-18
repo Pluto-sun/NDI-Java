@@ -27,6 +27,9 @@ export interface ProjectUser {
   cityId: string | null;
   roleCodes: string[];
   reviewerProvinceIds: string[];
+  // TODO(API): 后端 IdentityUserView（/api/v1/auth/me、PUT /api/v1/auth/me、POST /api/v1/auth/sessions、GET /api/v1/projects/me）增补只读展示字段
+  roleLabels?: string[];
+  organizationScopeLabel?: string;
 }
 export interface CurrentProjectUser extends ProjectUser {
   permissions: string[];

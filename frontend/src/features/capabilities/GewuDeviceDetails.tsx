@@ -8,6 +8,7 @@ import { Modal } from '../../shared/ui/Modal';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { Select } from '../../shared/ui/Select';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { CapabilityAttachments, type CapabilityFile } from './CapabilityAttachments';
 import './device-review.css';
@@ -92,10 +93,10 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
   return (
     <section className="panel device-detail-panel">
       <div className="panel-top">
-        <div>
-          <h2>设备明细</h2>
-          <p className="subtle">独立登记每月设备，不回写部署汇总。</p>
-        </div>
+        <h2 className="title-with-tip">
+          设备明细
+          <InfoTooltip content="独立登记每月设备，不回写部署汇总。" label="设备明细登记说明" />
+        </h2>
         {canEdit && result.data?.canMaintain && (
           <button className="primary-button compact-button" onClick={() => setEditing(null)}>
             新增明细
@@ -109,21 +110,23 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
           update({ deviceMonth: filter, devicePage: '' });
         }}
       >
-        <label>
+        <label className="filter-w-date">
           统计月份
           <MonthPicker value={filter} onChange={setFilter} aria-label="统计月份筛选" />
         </label>
-        <button className="secondary-button">查询明细</button>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => {
-            setFilter('');
-            update({ deviceMonth: '', devicePage: '' });
-          }}
-        >
-          重置
-        </button>
+        <div className="filter-actions">
+          <button className="secondary-button">查询明细</button>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              setFilter('');
+              update({ deviceMonth: '', devicePage: '' });
+            }}
+          >
+            重置
+          </button>
+        </div>
       </form>
       {(result.error || error) && <Feedback tone="error">{result.error || error}</Feedback>}
       {result.busy && !result.data && <Loading />}
@@ -213,14 +216,17 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
         />
       )}
       {viewing && (
-        <Modal title="设备明细详情" onClose={() => setViewing(null)}>
+        <Modal title="设备明细详情" className="ledger-form-modal" onClose={() => setViewing(null)}>
           <dl className="facts">
             <div>
               <dt>统计月份</dt>
               <dd>{viewing.month}</dd>
             </div>
             {deviceFields.map((f) => (
-              <div key={f}>
+              <div
+                key={f}
+                className={f === '物模型 TDL' || f === '主要工艺' ? 'facts-span-full' : undefined}
+              >
                 <dt>{f}</dt>
                 <dd>{viewing.fields[f] || '—'}</dd>
               </div>
@@ -304,7 +310,12 @@ export function DeviceEditor({
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   return (
-    <Modal title={item ? '修改设备明细' : '新增设备明细'} busy={busy} onClose={onClose}>
+    <Modal
+      title={item ? '修改设备明细' : '新增设备明细'}
+      className="ledger-form-modal"
+      busy={busy}
+      onClose={onClose}
+    >
       <form
         className="device-editor"
         onSubmit={async (e) => {
@@ -331,37 +342,56 @@ export function DeviceEditor({
       >
         <CapabilityFormError message={error} />
         <p className="subtle">文本最多 500 字，物模型 TDL 最多 2000 字。数量范围 1–2147483647。</p>
-        <div className="form-grid">
-          <label>
-            统计月份 *
-            <MonthPicker value={month} onChange={setMonth} required aria-label="统计月份" />
-          </label>
-          {deviceFields.map((k) => (
-            <label key={k}>
-              {k}
-              {required.has(k) ? ' *' : '（选填）'}
-              {k === '设备是否可直接连网' ? (
-                <Select
-                  required
-                  value={values[k] ?? ''}
-                  onChange={(e) => setValues({ ...values, [k]: e.target.value })}
-                >
-                  <option value="">请选择</option>
-                  <option>是</option>
-                  <option>否</option>
-                </Select>
-              ) : (
-                <input
-                  autoComplete="off"
-                  required={required.has(k)}
-                  inputMode={counts.has(k) ? 'numeric' : 'text'}
-                  maxLength={k === '物模型 TDL' ? 2000 : 500}
-                  value={values[k] ?? ''}
-                  onChange={(e) => setValues({ ...values, [k]: e.target.value })}
-                />
-              )}
-            </label>
-          ))}
+        <div className="facts-form facts-form-wide-label">
+          <div className="facts-form-item">
+            <span className="facts-form-label">统计月份 *</span>
+            <div className="facts-form-control">
+              <MonthPicker value={month} onChange={setMonth} required aria-label="统计月份" />
+            </div>
+          </div>
+          {deviceFields.map((k) => {
+            const full = k === '物模型 TDL' || k === '主要工艺';
+            return (
+              <label
+                key={k}
+                className={full ? 'facts-form-item facts-span-full' : 'facts-form-item'}
+              >
+                <span className="facts-form-label">
+                  {k}
+                  {required.has(k) ? ' *' : '（选填）'}
+                </span>
+                <span className="facts-form-control">
+                  {k === '设备是否可直接连网' ? (
+                    <Select
+                      required
+                      value={values[k] ?? ''}
+                      onChange={(e) => setValues({ ...values, [k]: e.target.value })}
+                    >
+                      <option value="">请选择</option>
+                      <option>是</option>
+                      <option>否</option>
+                    </Select>
+                  ) : k === '物模型 TDL' ? (
+                    <textarea
+                      rows={3}
+                      maxLength={2000}
+                      value={values[k] ?? ''}
+                      onChange={(e) => setValues({ ...values, [k]: e.target.value })}
+                    />
+                  ) : (
+                    <input
+                      autoComplete="off"
+                      required={required.has(k)}
+                      inputMode={counts.has(k) ? 'numeric' : 'text'}
+                      maxLength={500}
+                      value={values[k] ?? ''}
+                      onChange={(e) => setValues({ ...values, [k]: e.target.value })}
+                    />
+                  )}
+                </span>
+              </label>
+            );
+          })}
         </div>
         <div className="dialog-actions">
           <button type="button" className="secondary-button" onClick={onClose} disabled={busy}>

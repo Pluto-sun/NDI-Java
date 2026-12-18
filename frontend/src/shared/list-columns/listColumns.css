@@ -220,6 +220,9 @@
   min-width: 0;
   font-size: 14px;
   line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ledger-list-page .column-table-heading h2 span {
   margin-inline-start: 8px;
@@ -231,6 +234,19 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.column-table-feedback {
+  padding: 6px 14px 2px;
+}
+.column-table-feedback .feedback {
+  margin: 4px 0;
+}
+@media (min-width: 1280px) {
+  .ledger-list-page .column-table-heading,
+  .column-table-actions {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
 }
 .ledger-list-page .personalized-table thead th {
   height: 34px;

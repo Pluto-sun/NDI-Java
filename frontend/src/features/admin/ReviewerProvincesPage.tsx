@@ -5,6 +5,7 @@ import type { Page } from '../../shared/api/http';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 
 /** 全量省份占用信息与账号分页分离，避免分页造成重复分配。 */
 export function ReviewerProvincesPage() {
@@ -88,11 +89,6 @@ export function ReviewerProvincesPage() {
   }
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <p>每省仅由一名接口人负责。范围变更同步交接相关待审申请，审批期限保持不变。</p>
-        </div>
-      </div>
       {error && !editor && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {unassigned.length > 0 && (
@@ -117,13 +113,20 @@ export function ReviewerProvincesPage() {
           setQuery(search);
         }}
       >
-        <label>
+        <label className="filter-w-md">
           账号或姓名
           <input value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
-        <button type="submit" className="primary-button">
-          查询
-        </button>
+        <div className="filter-actions">
+          <button type="submit" className="primary-button">
+            查询
+          </button>
+          <InfoTooltip
+            content="每省仅由一名接口人负责。范围变更同步交接相关待审申请，审批期限保持不变。"
+            label="接口人范围交接规则"
+            align="left"
+          />
+        </div>
       </form>
       {!accounts ? (
         <Loading />

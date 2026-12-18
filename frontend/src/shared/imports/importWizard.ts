@@ -1,4 +1,4 @@
-import type { ImportWizardConfig } from './context';
+import type { ImportFieldGroup, ImportWizardConfig } from './context';
 import type { ImportBatch, ImportConfiguration, ImportNameReview, ImportTask } from './types';
 
 export function sourceCells(value: string | null): Record<string, string> {
@@ -66,6 +66,176 @@ export function rowErrors(value: string): string[] {
   } catch {
     return ['行错误信息无法解析'];
   }
+}
+
+const MULTILINE_KEYWORDS = [
+  '内容',
+  '进展',
+  '简述',
+  '备注',
+  '说明',
+  '简介',
+  'TDL',
+  '组件',
+  '需求',
+  '下一步动作',
+];
+
+const SUMMARY_ERROR_KEYWORDS = [
+  '重复',
+  '已存在',
+  '同名',
+  '之和',
+  '合计',
+  '超过项目总金额',
+  '超总金额',
+  '至少填写一项',
+  '整月',
+  '已有真实快照',
+  '未匹配到',
+  '无法匹配',
+  '行错误信息无法解析',
+];
+
+const COMPOSITE_LOCATION_KEYWORDS = [
+  '省份和地市',
+  '省分和地市',
+  '所属省分/所属地市',
+  '所属省分和所属地市',
+  '省市',
+  '不属于该省',
+  '不在该省',
+  '与省分不匹配',
+  '与省份不匹配',
+  '地市不属于',
+];
+
+export function isMultilineImportField(field: string, config: ImportWizardConfig): boolean {
+  return (
+    Boolean(config.multilineFields?.includes(field)) ||
+    MULTILINE_KEYWORDS.some((keyword) => field.includes(keyword))
+  );
+}
+
+export function buildImportFieldGroups(
+  fields: string[],
+  groups?: ImportFieldGroup[],
+): { title: string; fields: string[] }[] {
+  if (!groups?.length) return [{ title: '字段信息', fields }];
+  const available = new Set(fields);
+  const assigned = new Set<string>();
+  const result: { title: string; fields: string[] }[] = [];
+
+  for (const group of groups) {
+    const picked: string[] = [];
+    for (const field of group.fields ?? []) {
+      if (available.has(field) && !assigned.has(field)) {
+        assigned.add(field);
+        picked.push(field);
+      }
+    }
+    if (group.match) {
+      for (const field of fields) {
+        if (!assigned.has(field) && group.match(field)) {
+          assigned.add(field);
+          picked.push(field);
+        }
+      }
+    }
+    if (picked.length) result.push({ title: group.title, fields: picked });
+  }
+
+  const rest = fields.filter((field) => !assigned.has(field));
+  if (rest.length) result.push({ title: '其他字段', fields: rest });
+  return result.length ? result : [{ title: '字段信息', fields }];
+}
+
+export function classifyRowErrors(
+  errors: string[],
+  fields: string[],
+  config: ImportWizardConfig,
+): { fieldErrors: Record<string, string[]>; summaryErrors: string[] } {
+  const fieldErrors: Record<string, string[]> = {};
+  const summaryErrors: string[] = [];
+  const fieldSet = new Set(fields);
+
+  const pushFieldError = (field: string, message: string) => {
+    const list = (fieldErrors[field] ??= []);
+    if (!list.includes(message)) list.push(message);
+  };
+
+  const tokens: { field: string; token: string }[] = [];
+  for (const field of fields) {
+    const label = config.fieldLabel?.(field) ?? field;
+    const candidates = new Set([
+      field,
+      label,
+      field.replace(/（[^）]*）$/u, '').trim(),
+      label.replace(/（[^）]*）$/u, '').trim(),
+    ]);
+    for (const token of candidates) {
+      if (token.length >= 2) tokens.push({ field, token });
+    }
+  }
+  tokens.sort((a, b) => b.token.length - a.token.length);
+
+  for (const raw of errors) {
+    const message = raw.trim();
+    if (!message) continue;
+
+    if (SUMMARY_ERROR_KEYWORDS.some((keyword) => message.includes(keyword))) {
+      summaryErrors.push(message);
+      continue;
+    }
+
+    const secondary = config.province?.secondaryField;
+    const isCompositeLocation =
+      COMPOSITE_LOCATION_KEYWORDS.some((keyword) => message.includes(keyword)) &&
+      (!secondary || !message.includes(secondary));
+
+    if (isCompositeLocation && config.province) {
+      const pField = config.province.field;
+      const cField = config.province.cityField;
+      let matchedAny = false;
+      if (pField && fieldSet.has(pField)) {
+        pushFieldError(pField, message);
+        matchedAny = true;
+      }
+      if (cField && fieldSet.has(cField)) {
+        pushFieldError(cField, message);
+        matchedAny = true;
+      }
+      if (!matchedAny) summaryErrors.push(message);
+      continue;
+    }
+
+    const matchedFields = new Set<string>();
+    let remaining = message;
+    for (const { field, token } of tokens) {
+      if (remaining.includes(token)) {
+        matchedFields.add(field);
+        remaining = remaining.replaceAll(token, ' ');
+      }
+    }
+
+    if (
+      !matchedFields.size &&
+      config.province &&
+      fieldSet.has(config.province.field) &&
+      (message.includes('无权导入') || message.includes('权限范围')) &&
+      message.includes('省')
+    ) {
+      matchedFields.add(config.province.field);
+    }
+
+    if (matchedFields.size) {
+      for (const field of matchedFields) pushFieldError(field, message);
+    } else {
+      summaryErrors.push(message);
+    }
+  }
+
+  return { fieldErrors, summaryErrors };
 }
 export function nameAccepted(review: ImportNameReview | null) {
   return (

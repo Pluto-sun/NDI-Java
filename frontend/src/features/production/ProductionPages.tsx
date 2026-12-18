@@ -66,21 +66,10 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       active = false;
     };
   }, [load, query]);
-  const batch = useBatchDelete(
-    admin,
-    'PRODUCTION',
-    query,
-    result?.items ?? [],
-    async () => {
-      if (result?.page) setParams(filterPage(params, 0));
-      else await load();
-    },
-    {
-      count: loading || error ? 0 : (result?.totalElements ?? 0),
-      filters: ['month', 'provinceId', 'cityId', 'search', 'category'],
-      load: productionApi.list,
-    },
-  );
+  const batch = useBatchDelete(admin, 'PRODUCTION', query, result?.items ?? [], async () => {
+    if (result?.page) setParams(filterPage(params, 0));
+    else await load();
+  });
   function paginate(page: number) {
     setParams(filterPage(params, page));
   }
@@ -99,11 +88,8 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
     }
   }
   return (
-    <LedgerListPage>
+    <LedgerListPage className="production-list-page">
       <div className="page-heading production-list-heading">
-        <div>
-          <p>按月份维护产品排产，金额单位：万元。</p>
-        </div>
         <div className="action-row">
           {canExport && (
             <CsvExportButton root="/api/v1/production/plans" query={query} filename="排产计划" />
@@ -136,28 +122,32 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
         }}
       >
         <MonthMultiSelect
+          className="filter-w-sm"
           label="排产月份"
           values={draft.values('month')}
           onChange={(values) => draft.change('month', values)}
         />
         <MultiSelect
+          className="filter-w-sm"
           label="省份"
           values={draft.values('provinceId')}
           options={(reference?.provinces ?? []).map(({ id, name }) => ({ value: id, label: name }))}
           onChange={(values) => draft.provinces(values, cities)}
         />
         <MultiSelect
+          className="filter-w-sm"
           label="地市"
           {...cityFilter}
           onChange={(values) => draft.change('cityId', values)}
         />
         <MultiSelect
+          className="filter-w-sm"
           label="三化类别"
           values={draft.values('category')}
           options={categories.map(({ code, label }) => ({ value: code, label }))}
           onChange={(values) => draft.change('category', values)}
         />
-        <label className="production-search">
+        <label className="production-search filter-w-lg">
           项目 / 客户 / 接口人
           <input
             value={draft.text('search')}
@@ -166,7 +156,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
             placeholder="输入关键词"
           />
         </label>
-        <div className="production-filter-actions">
+        <div className="filter-actions production-filter-actions">
           <button className="primary-button" disabled={loading}>
             查询
           </button>
@@ -188,11 +178,10 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
         <section
           className={`panel table-panel production-list-panel ${reference?.writable ? 'production-list-writable' : ''}`}
         >
-          {batch.toolbar}
           <PersonalizedTable
             heading={
               <h2>
-                排产明细 <span>{result?.totalElements ?? 0} 条 · 万元</span>
+                排产明细 <span>共 {result?.totalElements ?? 0} 条 · 万元</span>
               </h2>
             }
             list="PRODUCTION"
@@ -494,11 +483,11 @@ export function ProductionDetailPage() {
                   </div>
                 </section>
                 <dl className="facts production-supplemental">
-                  <div>
+                  <div className="facts-span-full">
                     <dt>产品简介</dt>
                     <dd>{plan.productIntroduction || '—'}</dd>
                   </div>
-                  <div>
+                  <div className="facts-span-full">
                     <dt>备注</dt>
                     <dd>{plan.remark || '—'}</dd>
                   </div>
@@ -617,6 +606,21 @@ export function ImportProductionPage() {
         hiddenRowFields: ['三化类别'],
         amountFields: Object.keys(amountLabels),
         requireAmountMapping: true,
+        multilineFields: ['产品简介', '备注'],
+        rowFieldGroups: [
+          {
+            title: '基础信息',
+            fields: ['接口人', '排产月份', '省分', '地市', '项目名称', '客户名称', '项目状态'],
+          },
+          {
+            title: '排产金额（万元）',
+            fields: Object.keys(amountLabels),
+          },
+          {
+            title: '补充说明',
+            fields: ['产品简介', '备注'],
+          },
+        ],
         fieldLabel: (field) => amountLabels[field] ?? field,
         noDuplicateMessage: '未发现重复排产',
         uploadHint: '至少填写一项大于 0 的排产金额，三化类别按金额识别。',

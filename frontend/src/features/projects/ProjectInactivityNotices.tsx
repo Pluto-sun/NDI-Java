@@ -4,6 +4,7 @@ import { Select } from '../../shared/ui/Select';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { dateTime } from '../../shared/ui/format';
 import { inactivityApi, type InactivityCase } from './inactivityApi';
 import type { ProjectUser } from './types';
@@ -47,13 +48,14 @@ export function ProjectInactivityNotices() {
   return (
     <section className="inactivity-section" aria-labelledby="inactivity-heading">
       <div className="inactivity-heading">
-        <div>
-          <h2 id="inactivity-heading">项目超时督办</h2>
-          <p className="subtle">
-            连续 30 天未变动发起督办，33 天和 36 天逐级升级。更新项目进展或正式信息后自动闭环。
-            标记已读只清除个人未读提醒，不关闭督办，也不代替转发或更新项目。
-          </p>
-        </div>
+        <h2 id="inactivity-heading" className="title-with-tip">
+          项目超时督办
+          <InfoTooltip
+            content="连续 30 天未变动发起督办，33 天和 36 天逐级升级。更新项目进展或正式信息后自动闭环。标记已读只清除个人未读提醒，不关闭督办，也不代替转发或更新项目。"
+            label="项目超时督办说明"
+            align="left"
+          />
+        </h2>
         <div className="form-actions" aria-label="督办列表筛选">
           <button
             type="button"

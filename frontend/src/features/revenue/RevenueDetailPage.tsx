@@ -101,79 +101,94 @@ export function RecognitionForm({
     }
   }
   return (
-    <Modal title={entry.recognition ? '修改认定' : '首次认定'} onClose={onClose} busy={busy}>
+    <Modal
+      title={entry.recognition ? '修改认定' : '首次认定'}
+      className="ledger-form-modal"
+      onClose={onClose}
+      busy={busy}
+    >
       <form onSubmit={save}>
         {error && <Feedback tone="error">{error}</Feedback>}
-        <p>
+        <p className="subtle">
           条款金额 {money(entry.clauseAmount)} 元；来源本月计收 {money(entry.sourceAmount)} 元。
           指定审核人，审核通过前保留当前认定结果。
         </p>
         {approvers?.length === 0 && <Feedback tone="error">当前没有可选的审核人。</Feedback>}
         <fieldset className="recognition-fields" disabled={confirming}>
-          <div className="form-grid">
-            <label>
-              审核人
-              <Select
-                required
-                disabled={!approvers?.length}
-                value={approverId}
-                onChange={(event) => setApproverId(event.target.value)}
-              >
-                <option value="">请选择审核人</option>
-                {approvers?.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.displayName}
-                  </option>
-                ))}
-              </Select>
+          <div className="facts-form facts-form-wide-label">
+            <label className="facts-form-item">
+              <span className="facts-form-label">审核人</span>
+              <span className="facts-form-control">
+                <Select
+                  required
+                  disabled={!approvers?.length}
+                  value={approverId}
+                  onChange={(event) => setApproverId(event.target.value)}
+                >
+                  <option value="">请选择审核人</option>
+                  {approvers?.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.displayName}
+                    </option>
+                  ))}
+                </Select>
+              </span>
             </label>
-            <label>
-              认定金额（元）
-              <input
-                required
-                inputMode="decimal"
-                value={value.amount}
-                onChange={(e) => setValue({ ...value, amount: e.target.value })}
-              />
+            <label className="facts-form-item">
+              <span className="facts-form-label">认定金额（元）</span>
+              <span className="facts-form-control">
+                <input
+                  required
+                  inputMode="decimal"
+                  value={value.amount}
+                  onChange={(e) => setValue({ ...value, amount: e.target.value })}
+                />
+              </span>
             </label>
-            <label>
-              通报项目名称
-              <input
-                required
-                maxLength={300}
-                value={value.reportedProjectName}
-                placeholder="--"
-                onChange={(e) => setValue({ ...value, reportedProjectName: e.target.value })}
-              />
+            <label className="facts-form-item facts-span-full">
+              <span className="facts-form-label">通报项目名称</span>
+              <span className="facts-form-control">
+                <input
+                  required
+                  maxLength={300}
+                  value={value.reportedProjectName}
+                  placeholder="--"
+                  onChange={(e) => setValue({ ...value, reportedProjectName: e.target.value })}
+                />
+              </span>
             </label>
-            <label>
-              项目状态
-              <Select
-                value={value.projectStatus}
-                onChange={(e) => setValue({ ...value, projectStatus: e.target.value })}
-              >
-                <option value="">--</option>
-                {revenueProjectStatuses.map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </Select>
+            <label className="facts-form-item">
+              <span className="facts-form-label">项目状态</span>
+              <span className="facts-form-control">
+                <Select
+                  value={value.projectStatus}
+                  onChange={(e) => setValue({ ...value, projectStatus: e.target.value })}
+                >
+                  <option value="">--</option>
+                  {revenueProjectStatuses.map((status) => (
+                    <option key={status}>{status}</option>
+                  ))}
+                </Select>
+              </span>
             </label>
-            <label>
-              对应省分（集成）
-              <Select
-                value={value.integratedTarget}
-                onChange={(e) => setValue({ ...value, integratedTarget: e.target.value })}
-              >
-                <option value="">--</option>
-                {reference.provinces.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                {reference.integratedOrganizations.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </Select>
+            <label className="facts-form-item">
+              <span className="facts-form-label">对应省分（集成）</span>
+              <span className="facts-form-control">
+                <Select
+                  value={value.integratedTarget}
+                  onChange={(e) => setValue({ ...value, integratedTarget: e.target.value })}
+                >
+                  <option value="">--</option>
+                  {reference.provinces.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                  {reference.integratedOrganizations.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </Select>
+              </span>
             </label>
           </div>
         </fieldset>
@@ -200,6 +215,16 @@ export function RecognitionForm({
     </Modal>
   );
 }
+const detailText = (value: string | number | null | undefined) => {
+  const text = revenueText(value);
+  return text === '--' ? '—' : text;
+};
+const detailMoney = (value: string | number | null | undefined) => {
+  const text = money(value);
+  return text === '--' ? '—' : text;
+};
+const longRevenueFields = new Set(['项目名称', '合同名称', '产品名称', '客户名称', '自然客户名称']);
+
 function RecognitionValue({
   value,
   reference,
@@ -211,19 +236,19 @@ function RecognitionValue({
     <dl className="revenue-detail">
       <div>
         <dt>认定金额（元）</dt>
-        <dd>{money(value.amount)}</dd>
+        <dd>{detailMoney(value.amount)}</dd>
       </div>
       <div>
         <dt>通报项目名称</dt>
-        <dd>{revenueText(value.reportedProjectName)}</dd>
+        <dd>{detailText(value.reportedProjectName)}</dd>
       </div>
       <div>
         <dt>项目状态</dt>
-        <dd>{revenueText(value.projectStatus)}</dd>
+        <dd>{detailText(value.projectStatus)}</dd>
       </div>
       <div>
         <dt>对应省分（集成）</dt>
-        <dd>{revenueText(integratedAreaName(value, reference))}</dd>
+        <dd>{detailText(integratedAreaName(value, reference))}</dd>
       </div>
     </dl>
   ) : (
@@ -297,12 +322,18 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
   return (
     <section className="ledger-detail-page">
       <LedgerDetailActions>
-        {canEdit && sourcePermissions?.canEdit && (
-          <button className="secondary-button" onClick={() => setSourceEditing(true)}>
+        {canEdit && sourcePermissions?.canEdit && !sourceEditing && (
+          <button
+            className="secondary-button"
+            onClick={() => {
+              setNotice('');
+              setSourceEditing(true);
+            }}
+          >
             修改来源信息
           </button>
         )}
-        {canInitiate && entry?.canRecognize && (
+        {canInitiate && entry?.canRecognize && !sourceEditing && (
           <button className="primary-button" onClick={() => setEditing(true)}>
             {entry.recognition ? '修改认定' : '首次认定'}
           </button>
@@ -314,18 +345,43 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
         {entry && reference ? (
           <>
             <section className="panel form-panel">
-              <h2>来源信息</h2>
-              <p>
+              <h2>{sourceEditing ? '修改来源信息' : '来源信息'}</h2>
+              <p className="subtle">
                 月账期 {entry.month} · {stateLabels[entry.state]} · 金额单位：元
               </p>
-              <dl className="revenue-detail">
-                {reference.fields.map((f) => (
-                  <div key={f}>
-                    <dt>{f}</dt>
-                    <dd>{revenueText(entry.source[f])}</dd>
-                  </div>
-                ))}
-              </dl>
+              {sourceEditing && sourcePermissions ? (
+                <RevenueSourceForm
+                  inline
+                  entry={entry}
+                  reference={reference}
+                  permissions={sourcePermissions}
+                  onClose={() => setSourceEditing(false)}
+                  onSaved={(saved) => {
+                    setSourceEditing(false);
+                    setNotice(
+                      sourcePermissions.approvalRequired
+                        ? saved.pendingRequestId
+                          ? '来源修改申请已提交'
+                          : '来源信息未发生变化'
+                        : '来源信息已保存',
+                    );
+                    void load().catch((cause) => setError(message(cause)));
+                  }}
+                />
+              ) : (
+                <dl className="revenue-detail">
+                  {reference.fields.map((f) => {
+                    const text = detailText(entry.source[f]);
+                    const full = longRevenueFields.has(f) || text.length > 28;
+                    return (
+                      <div key={f} className={full ? 'facts-span-full' : undefined}>
+                        <dt>{f}</dt>
+                        <dd>{text}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              )}
             </section>
             <section className="panel form-panel">
               <h2>当前生效认定</h2>
@@ -396,25 +452,6 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                 </article>
               ))}
             </section>
-            {sourceEditing && sourcePermissions && (
-              <RevenueSourceForm
-                entry={entry}
-                reference={reference}
-                permissions={sourcePermissions}
-                onClose={() => setSourceEditing(false)}
-                onSaved={(saved) => {
-                  setSourceEditing(false);
-                  setNotice(
-                    sourcePermissions.approvalRequired
-                      ? saved.pendingRequestId
-                        ? '来源修改申请已提交'
-                        : '来源信息未发生变化'
-                      : '来源信息已保存',
-                  );
-                  void load().catch((cause) => setError(message(cause)));
-                }}
-              />
-            )}
             {editing && (
               <RecognitionForm
                 entry={entry}

@@ -637,6 +637,7 @@ export function App() {
                     element={
                       <AccountSettingsPage
                         profile={profile}
+                        reference={reference}
                         onUpdated={(user) => {
                           setMe((current) => (current ? { ...current, ...user } : current));
                           setProfile(user);

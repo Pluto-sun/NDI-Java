@@ -8,6 +8,7 @@ import {
 } from './rolePermissionsApi';
 import { Feedback } from '../../shared/ui/Feedback';
 import { Modal } from '../../shared/ui/Modal';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import {
   ALL_BUSINESS_VIEW_ROUTES,
   APPROVAL_RULE_ITEMS,
@@ -225,13 +226,13 @@ export function RolePermissionsPage() {
   return (
     <section className="role-permissions-page" aria-label="角色权限配置">
       {loading && <p role="status">正在加载角色权限配置…</p>}
-      <div className="page-heading role-permissions-heading">
-        <div>
-          <p>
-            按角色配置页面访问、业务操作与审批流转权限；多角色账号按并集生效，数据范围自动继承角色固有组织范围。
-          </p>
-        </div>
+      <div className="page-heading role-permissions-heading" style={{ justifyContent: 'flex-end' }}>
         <div className="inline-actions">
+          <InfoTooltip
+            content="按角色配置页面访问、业务操作与审批流转权限；多角色账号按并集生效，数据范围自动继承角色固有组织范围。"
+            label="角色权限生效规则"
+            align="right"
+          />
           <button
             type="button"
             className="secondary-button"

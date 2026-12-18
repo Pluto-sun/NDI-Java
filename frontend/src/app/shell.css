@@ -145,6 +145,9 @@
   cursor: not-allowed;
 }
 .app-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0;
@@ -153,21 +156,25 @@
   color: var(--ink);
   background: var(--surface);
   box-shadow: 0 20px 80px #30202630;
-  overflow: auto;
+}
+.app-modal.ledger-form-modal {
+  width: min(960px, calc(100vw - 48px));
+  border-radius: 10px;
+  border: 1px solid #e4dfe2;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
 }
 .app-modal::backdrop {
   background: rgba(36, 24, 31, 0.38);
   backdrop-filter: blur(3px);
 }
 .modal-heading {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 16px 22px;
   border-bottom: 1px solid var(--line);
-  position: sticky;
-  top: 0;
   background: white;
   z-index: 2;
 }
@@ -195,7 +202,13 @@
   font-size: 16px;
 }
 .modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
   padding: 22px;
+}
+.modal-content:has(.form-actions, .dialog-actions) {
+  padding-bottom: 0;
 }
 .modal-content > .panel,
 .modal-content .form-panel {
@@ -205,11 +218,21 @@
   margin: 0;
   max-width: none;
 }
-.modal-content .form-actions {
+.modal-content :is(.form-actions, .dialog-actions) {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
-  margin-top: 20px;
+  margin: 18px -22px 0;
+  padding: 12px 22px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(4px);
+  border-top: 1px solid #ece7ea;
+  box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.05);
 }
 .modal-content .form-grid {
   gap: 16px;
@@ -259,6 +282,13 @@
   }
   .modal-content {
     padding: 16px;
+  }
+  .modal-content:has(.form-actions, .dialog-actions) {
+    padding-bottom: 0;
+  }
+  .modal-content :is(.form-actions, .dialog-actions) {
+    margin: 16px -16px 0;
+    padding: 10px 16px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -601,12 +631,12 @@
   box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
 }
 
-.ledger-route-modal::backdrop {
+:is(.ledger-route-modal, .ledger-form-modal)::backdrop {
   background: rgba(15, 23, 42, 0.56);
   backdrop-filter: blur(2px);
 }
 
-.ledger-route-modal .modal-heading {
+:is(.ledger-route-modal, .ledger-form-modal) .modal-heading {
   flex: 0 0 auto;
   padding: 11px 20px;
   background: #fff;
@@ -661,19 +691,34 @@
   border-radius: 6px;
 }
 
-.ledger-route-modal .modal-heading strong {
+:is(.ledger-route-modal, .ledger-form-modal) .modal-heading strong {
   font-size: 15px;
   font-weight: 700;
   color: #1f2937;
 }
 
-.ledger-route-modal .modal-content {
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: 16px 20px 20px;
   font-size: 12.5px;
   line-height: 1.55;
+}
+
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content:has(.form-actions, .dialog-actions) {
+  padding-bottom: 0;
+}
+
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content :is(.form-actions, .dialog-actions) {
+  margin: 16px -20px 0;
+  padding: 11px 20px;
+}
+
+.ledger-route-modal .modal-content .panel :is(.form-actions, .dialog-actions) {
+  margin: 16px -16px -14px;
+  padding: 11px 16px;
+  border-radius: 0 0 8px 8px;
 }
 
 .ledger-route-modal .ledger-detail-page {
@@ -711,32 +756,53 @@
   box-shadow: none;
 }
 
-.ledger-route-modal .modal-content input,
-.ledger-route-modal .modal-content select,
-.ledger-route-modal .modal-content .filter-select-control {
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content input,
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content select,
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content .filter-select-control {
   min-height: 32px;
   padding: 5px 10px;
   font-size: 12.5px;
   border-radius: 6px;
 }
 
-.ledger-route-modal .modal-content textarea {
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content textarea {
   padding: 6px 10px;
   font-size: 12.5px;
   border-radius: 6px;
 }
 
-.ledger-route-modal .modal-content label {
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content label {
   font-size: 12px;
   gap: 4px;
 }
 
-.ledger-route-modal .modal-content .form-grid {
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content .facts-form > .facts-form-item {
+  gap: 0;
+  grid-template-columns: 126px minmax(0, 1fr);
+}
+
+:is(.ledger-route-modal, .ledger-form-modal)
+  .modal-content
+  .facts-form.facts-form-wide-label
+  > .facts-form-item {
+  grid-template-columns: 144px minmax(0, 1fr);
+}
+
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content .facts-form-label {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content .facts-form-control {
+  padding: 5px 8px;
+}
+
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content .form-grid {
   gap: 12px;
 }
 
-.ledger-route-modal .modal-content .primary-button,
-.ledger-route-modal .modal-content .secondary-button {
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content .primary-button,
+:is(.ledger-route-modal, .ledger-form-modal) .modal-content .secondary-button {
   min-height: 32px;
   padding: 5px 12px;
   font-size: 12.5px;
@@ -752,16 +818,34 @@
 }
 
 .ledger-route-modal .modal-content .detail-grid,
-.ledger-route-modal .modal-content dl {
+.ledger-route-modal .modal-content dl:not(.facts):not(.revenue-detail) {
   gap: 10px 16px;
 }
 
-.ledger-route-modal .modal-content dt {
+.ledger-route-modal .modal-content dt:not(.facts dt):not(.revenue-detail dt) {
   font-size: 11.5px;
   color: var(--muted);
 }
 
-.ledger-route-modal .modal-content dd {
+.ledger-route-modal .modal-content dd:not(.facts dd):not(.revenue-detail dd) {
+  font-size: 12.5px;
+}
+
+.ledger-route-modal .modal-content :is(.facts, .revenue-detail) > div {
+  grid-template-columns: 126px minmax(0, 1fr);
+}
+
+.ledger-route-modal .modal-content .revenue-detail > div {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+
+.ledger-route-modal .modal-content :is(.facts, .revenue-detail) dt {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.ledger-route-modal .modal-content :is(.facts, .revenue-detail) dd {
+  padding: 8px 12px;
   font-size: 12.5px;
 }
 

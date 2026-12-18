@@ -8,6 +8,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectsApi } from '../projects/api';
 import type { ApprovalNotification } from '../projects/types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { dateTime } from '../../shared/ui/format';
 import { ProjectInactivityNotices } from '../projects/ProjectInactivityNotices';
 import { refreshNotificationCounts } from './notificationEvents';
@@ -83,11 +84,6 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
   }
   return (
     <section className="message-center">
-      <div className="page-heading">
-        <div>
-          <p>按业务查看申请动态与项目督办，及时处理需要关注的事项。</p>
-        </div>
-      </div>
       <MessageCenterTabs
         label="消息分类"
         value={category}
@@ -114,10 +110,14 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
       ) : (
         <section className="panel table-panel message-section" aria-label="审批通知列表">
           <div className="panel-top message-section-heading">
-            <div>
-              <h2>审批通知</h2>
-              <p className="subtle">标记已读不代表审批已完成，请进入申请处理。</p>
-            </div>
+            <h2 className="title-with-tip">
+              审批通知
+              <InfoTooltip
+                content="标记已读不代表审批已完成，请进入申请处理。"
+                label="审批通知说明"
+                align="left"
+              />
+            </h2>
             <label className="checkbox-label">
               <input
                 type="checkbox"

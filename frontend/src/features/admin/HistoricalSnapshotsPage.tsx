@@ -10,6 +10,7 @@ import { requestAt } from '../../shared/api/http';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 
 const root = '/api/v1/admin/historical-snapshots';
 const api = tabularImportApi(root);
@@ -85,6 +86,17 @@ export function HistoricalSnapshotWizard({
         confirmationMessage:
           '所选月份将以本次文件中的全部明细重新计算，整体替换这些月份的有效补录指标。未选月份不变；旧版本保留审计。每行计一个项目，重复行分别计数。',
         amountFields: ['月末项目总金额'],
+        rowFieldGroups: [
+          {
+            title: '归属与阶段',
+            fields: ['快照月份', '月末归属省分', '地市', '月末客户所属行业', '月末阶段'],
+          },
+          {
+            title: '月末金额（万元）',
+            fields: ['月末项目总金额'],
+            match: (field) => field.includes('金额'),
+          },
+        ],
         rowTitleFields: ['快照月份', '月末阶段'],
         rowLocationFields: ['月末归属省分', '地市'],
         uploadHint:
@@ -106,19 +118,20 @@ export function HistoricalSnapshotsPage() {
   );
   return (
     <div className="historical-snapshots-page">
-      <div className="page-heading">
-        <div>
-          <p>补充已结束月份的趋势指标，不修改项目主档或真实快照。</p>
-        </div>
+      <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
         <Link className="primary-button" to={route + '/import'}>
           Excel 导入
         </Link>
       </div>
       <section className="panel" aria-labelledby="imported-months-heading">
-        <h2 id="imported-months-heading">有效补录月份</h2>
-        <p className="subtle">
-          每行是一条项目月末明细，重复行分别计数。再次导入按整月替换，旧版本保留审计。已有真实快照（包括真实计算结果为零）的月份不可补录；以后生成真实快照时优先使用真实结果。
-        </p>
+        <h2 id="imported-months-heading" className="title-with-tip">
+          有效补录月份
+          <InfoTooltip
+            content="每行是一条项目月末明细，重复行分别计数。再次导入按整月替换，旧版本保留审计。已有真实快照（包括真实计算结果为零）的月份不可补录；以后生成真实快照时优先使用真实结果。"
+            label="补录月份说明"
+            align="left"
+          />
+        </h2>
         {months.error && <Feedback tone="error">{months.error}</Feedback>}
         {months.error && !months.data ? null : months.busy && !months.data ? (
           <p role="status">正在加载补录月份…</p>

@@ -190,33 +190,10 @@ export function ProjectsPage({
     admin,
     'PROJECTS',
     searchParams.toString(),
-    [],
+    data?.items ?? [],
     () => {
       if (query.page) setQuery({ ...query, page: 0 });
       else setReload((value) => value + 1);
-    },
-    {
-      count: busy || error ? 0 : (data?.totalElements ?? 0),
-      filters: [
-        'projectCode',
-        'projectName',
-        'stage',
-        'industryCode',
-        'provinceIds',
-        'provinceId',
-        'cityIds',
-        'cityId',
-        'productCodes',
-        'signingSubjectCode',
-        'responsiblePersonName',
-        'opportunityDateStart',
-        'opportunityDateEnd',
-      ],
-      load: (params) =>
-        projectsApi.list(
-          { ...query, page: Number(params.get('page')), includeTerminated: true },
-          Number(params.get('size')),
-        ),
     },
   );
   const returnTo = `/projects${location.search}`;
@@ -316,6 +293,27 @@ export function ProjectsPage({
   return (
     <LedgerListPage className="project-list-page">
       <div className="page-heading project-list-heading">
+        <div className="page-heading-start">
+          <button
+            type="button"
+            className="secondary-button project-list-kpi-toggle"
+            aria-expanded={!kpisCollapsed}
+            aria-controls="project-kpi-overview"
+            onClick={() => setKpisCollapsed((collapsed) => !collapsed)}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path
+                d="M3.5 6 8 10.5 12.5 6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            {kpisCollapsed ? '展开指标与阶段分布' : '收起指标与阶段分布'}
+          </button>
+        </div>
         <div className="inline-actions">
           {canExport && (
             <button
@@ -342,25 +340,6 @@ export function ProjectsPage({
             </Link>
           )}
         </div>
-        <button
-          type="button"
-          className="secondary-button project-list-kpi-toggle"
-          aria-expanded={!kpisCollapsed}
-          aria-controls="project-kpi-overview"
-          onClick={() => setKpisCollapsed((collapsed) => !collapsed)}
-        >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path
-              d="M3.5 6 8 10.5 12.5 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          {kpisCollapsed ? '展开指标与阶段分布' : '收起指标与阶段分布'}
-        </button>
       </div>
       {!kpisCollapsed && (
         <ProjectNationalKpis id="project-kpi-overview" stages={reference.stages} />
@@ -393,7 +372,7 @@ export function ProjectsPage({
           });
         }}
       >
-        <label className="project-name-filter">
+        <label className="project-name-filter filter-w-lg">
           项目名称
           <input
             value={name}
@@ -402,12 +381,14 @@ export function ProjectsPage({
           />
         </label>
         <MultiSelect
+          className="filter-w-sm"
           label="当前阶段"
           values={stages}
           options={reference.stages.map(({ code, label }) => ({ value: code, label }))}
           onChange={setStages}
         />
         <MultiSelect
+          className="filter-w-sm"
           label="签约主体"
           values={signingSubjectCodes}
           options={[
@@ -417,6 +398,7 @@ export function ProjectsPage({
           onChange={setSigningSubjectCodes}
         />
         <MultiSelect
+          className="filter-w-sm"
           label="归属省分"
           values={provinceIds}
           options={provinces.map((item) => ({ value: item.id, label: item.name }))}
@@ -432,6 +414,7 @@ export function ProjectsPage({
           }}
         />
         <MultiSelect
+          className="filter-w-sm"
           label="归属地市／区县"
           values={selectedCityIds}
           disabledReason={provinceIds.length === 1 ? undefined : '请先单选省分'}
@@ -442,12 +425,13 @@ export function ProjectsPage({
           onChange={setCityIds}
         />
         <MultiSelect
+          className="filter-w-sm"
           label="产品类别"
           values={productCodes}
           options={reference.categories.map(({ code, label }) => ({ value: code, label }))}
           onChange={setProductCodes}
         />
-        <label>
+        <label className="filter-w-md">
           项目编号
           <input
             value={projectCode}
@@ -455,7 +439,7 @@ export function ProjectsPage({
             placeholder="输入项目编号"
           />
         </label>
-        <label>
+        <label className="filter-w-date">
           项目日期起
           <input
             type="date"
@@ -469,7 +453,7 @@ export function ProjectsPage({
             }
           />
         </label>
-        <label>
+        <label className="filter-w-date">
           项目日期止
           <input
             type="date"
@@ -494,12 +478,13 @@ export function ProjectsPage({
             : '按 Asia/Shanghai 自然日筛选；项目日期只在创建、导入或审批通过时更新，旧日期未恢复的项目不纳入日期范围查询。'}
         </p>
         <MultiSelect
+          className="filter-w-sm"
           label="所属行业"
           values={industryCodes}
           options={projectIndustries.map(({ code, label }) => ({ value: code, label }))}
           onChange={setIndustryCodes}
         />
-        <label>
+        <label className="filter-w-xs">
           是否共创标杆
           <Select
             aria-label="是否共创标杆"
@@ -511,7 +496,7 @@ export function ProjectsPage({
             <option value="false">否</option>
           </Select>
         </label>
-        <label>
+        <label className="filter-w-md">
           项目负责人
           <input
             maxLength={100}
@@ -519,11 +504,11 @@ export function ProjectsPage({
             onChange={(event) =>
               setAdvanced({ ...advanced, responsiblePersonName: event.target.value })
             }
-            placeholder="按负责人姓名查找，不区分职责"
+            placeholder="按负责人姓名查找"
           />
         </label>
 
-        <div className="inline-actions project-filter-actions">
+        <div className="inline-actions filter-actions project-filter-actions">
           <button type="submit" className="primary-button">
             查询
           </button>
@@ -592,23 +577,24 @@ export function ProjectsPage({
           </div>
         </Modal>
       )}
-      <div className="project-list-tools">
-        <div className="action-row">
-          {exportTask && (
-            <span role="status">
-              导出任务：{exportTask.status}
-              {exportTask.status === 'COMPLETED' ? ` · ${exportTask.rowCount} 条` : ''}
-              {exportTask.errorMessage ? ` · ${exportTask.errorMessage}` : ''}
-            </span>
-          )}
-          {exportTask?.status === 'COMPLETED' && (
-            <button type="button" className="primary-button" onClick={() => void download()}>
+      {exportTask && (
+        <div className="project-export-status">
+          <span role="status">
+            导出任务：{exportTask.status}
+            {exportTask.status === 'COMPLETED' ? ` · ${exportTask.rowCount} 条` : ''}
+            {exportTask.errorMessage ? ` · ${exportTask.errorMessage}` : ''}
+          </span>
+          {exportTask.status === 'COMPLETED' && (
+            <button
+              type="button"
+              className="primary-button compact-button"
+              onClick={() => void download()}
+            >
               下载 CSV
             </button>
           )}
         </div>
-        {batch.toolbar}
-      </div>
+      )}
       {error && <Feedback tone="error">{error}</Feedback>}
       {busy ? (
         <Loading />
@@ -627,6 +613,7 @@ export function ProjectsPage({
             scrollLabel="项目清单表格，可横向滚动"
             rows={data?.items ?? []}
             scrollRef={listScroll.table}
+            selection={admin ? batch : undefined}
             columns={[
               {
                 id: 'name',

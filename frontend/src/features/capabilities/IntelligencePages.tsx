@@ -110,6 +110,82 @@ export function IntelligencePages(
           province: { field: '省分', names: ref.provinces.map(({ name }) => name) },
           backTo: base(kind),
           amountFields: [],
+          multilineFields:
+            kind === 'wangwu' ? ['部署地点'] : ['智能体功能简述', '智能体包含组件情况'],
+          rowFieldGroups:
+            kind === 'wangwu'
+              ? [
+                  {
+                    title: '基础与部署信息',
+                    fields: [
+                      '接口人',
+                      '省分',
+                      '部署地点',
+                      '具体名称',
+                      '部署进度',
+                      '部署版本',
+                      '版本更新日期',
+                    ],
+                  },
+                ]
+              : kind === 'agents-live'
+                ? [
+                    {
+                      title: '基础与归属',
+                      fields: [
+                        '接口人',
+                        '省分',
+                        '省分智能化接口人',
+                        '环节',
+                        '智能体名称',
+                        '应用项目名称',
+                        '最终客户名称',
+                      ],
+                    },
+                    {
+                      title: '计收与上线',
+                      fields: [
+                        '是否为三方生态迁移',
+                        '是否计收',
+                        '是否在计收表中出现',
+                        '上线月份',
+                        '计收月份',
+                      ],
+                    },
+                    {
+                      title: '功能与组件',
+                      fields: ['智能体功能简述', '智能体包含组件情况'],
+                    },
+                  ]
+                : [
+                    {
+                      title: '基础与归属',
+                      fields: [
+                        '接口人',
+                        '省分',
+                        '省分智能化接口人',
+                        '环节',
+                        '智能体名称',
+                        '应用项目名称',
+                        '最终客户名称',
+                      ],
+                    },
+                    {
+                      title: '进度与计收',
+                      fields: [
+                        '状态',
+                        '是否为三方生态迁移',
+                        '开发进度',
+                        '智能体开发开始时间',
+                        '是否计收',
+                        '计收月份',
+                      ],
+                    },
+                    {
+                      title: '功能与组件',
+                      fields: ['智能体功能简述', '智能体包含组件情况'],
+                    },
+                  ],
           rowLocationFields: ['省分'],
           rowTitleFields: ['具体名称', '智能体名称', '接口人'],
           uploadHint: '选择 Excel 工作表并核对映射。月份请填写 YYYY-MM。',
@@ -170,24 +246,10 @@ function RecordList({
     'agents-live': 'AGENTS_LIVE',
     'agents-development': 'AGENTS_DEVELOPMENT',
   } as const;
-  const batch = useBatchDelete(
-    admin,
-    register[kind],
-    query,
-    data?.items ?? [],
-    async () => {
-      if (data?.page) setParams(filterPage(params, 0));
-      else await listing.refresh();
-    },
-    {
-      count: listing.busy || listing.error ? 0 : (data?.totalElements ?? 0),
-      filters:
-        kind === 'wangwu'
-          ? ['provinceId', 'reviewer', 'place', 'progress']
-          : ['provinceId', 'reviewer'],
-      load: (params) => requestAt<Page<Entry>>(root(kind), '?' + params),
-    },
-  );
+  const batch = useBatchDelete(admin, register[kind], query, data?.items ?? [], async () => {
+    if (data?.page) setParams(filterPage(params, 0));
+    else await listing.refresh();
+  });
   const listFields = reference.fields.filter((field) => field !== '智能体功能简述');
   const { hasPermission } = usePermissions();
   const permPrefix =
@@ -214,17 +276,6 @@ function RecordList({
         />
       )}
       <div className="page-heading gewu-page-heading">
-        <div>
-          <p>
-            {
-              {
-                wangwu: '查看平台部署地点、进度和版本。',
-                'agents-live': '维护智能体上线与计收信息，按月登记 Token 用量。',
-                'agents-development': '查看智能体所属环节、开发进度和计收状态。',
-              }[kind]
-            }
-          </p>
-        </div>
         <div className="gewu-actions">
           {canExport && (
             <CsvExportButton root={root(kind)} query={query} filename={intelligenceTitles[kind]} />
@@ -249,7 +300,7 @@ function RecordList({
           setParams(draft.apply());
         }}
       >
-        <label>
+        <label className="filter-w-md">
           接口人
           <input
             name="reviewer"
@@ -260,7 +311,7 @@ function RecordList({
         </label>
         {kind === 'wangwu' ? (
           <>
-            <label>
+            <label className="filter-w-md">
               部署地点
               <input
                 name="place"
@@ -270,6 +321,7 @@ function RecordList({
               />
             </label>
             <MultiSelect
+              className="filter-w-sm"
               label="部署进度"
               values={draft.values('progress')}
               options={reference.options['部署进度'].map((label) => ({ value: label, label }))}
@@ -278,13 +330,14 @@ function RecordList({
           </>
         ) : (
           <MultiSelect
+            className="filter-w-sm"
             label="省分"
             values={draft.values('provinceId')}
             options={reference.provinces.map(({ id, name }) => ({ value: id, label: name }))}
             onChange={(values) => draft.change('provinceId', values)}
           />
         )}
-        <div className="gewu-actions">
+        <div className="gewu-actions filter-actions">
           <button className="primary-button">查询</button>
           <button
             type="button"
@@ -302,11 +355,11 @@ function RecordList({
       {!data && listing.busy && <Loading />}
       {data && (
         <section className="panel gewu-register" aria-busy={listing.busy}>
-          {batch.toolbar}
           <PersonalizedTable
             heading={
               <h2>
-                {kind === 'wangwu' ? '部署记录' : '智能体记录'} <span>{data.totalElements} 条</span>
+                {kind === 'wangwu' ? '部署记录' : '智能体记录'}{' '}
+                <span>共 {data.totalElements} 条</span>
               </h2>
             }
             list={register[kind]}
@@ -450,7 +503,14 @@ function RecordDetail({ kind, reference }: { kind: Kind; reference: Reference })
               ) : (
                 <dl className="facts">
                   {reference.fields.map((field) => (
-                    <div key={field}>
+                    <div
+                      key={field}
+                      className={
+                        ['智能体功能简述', '智能体包含组件情况', '部署地点'].includes(field)
+                          ? 'facts-span-full'
+                          : undefined
+                      }
+                    >
                       <dt>{field}</dt>
                       <dd>{display(field, entry.fields[field])}</dd>
                     </div>
@@ -511,63 +571,73 @@ function RecordEditor({
   }
   const form = (
     <form onSubmit={save} aria-busy={busy}>
-      <fieldset className="gewu-editor-group">
-        <legend>{kind === 'wangwu' ? '部署信息' : '智能体信息'}</legend>
-        <div className="form-grid">
+      <section className="facts-form-section">
+        <h3>{kind === 'wangwu' ? '部署信息' : '智能体信息'}</h3>
+        <div className="facts-form facts-form-wide-label">
           {reference.fields.map((field) => {
             const required = reference.required.includes(field);
             const value = entry?.fields[field] ?? '';
+            const full = ['智能体功能简述', '智能体包含组件情况', '部署地点'].includes(field);
             return (
-              <label key={field}>
-                {field}
-                {field === '省分' ? (
-                  <Select name={field} required defaultValue={entry?.provinceId ?? ''}>
-                    <option value="">请选择</option>
-                    {reference.provinces.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </Select>
-                ) : reference.options[field] ? (
-                  <Select name={field} required={required} defaultValue={value}>
-                    <option value="">请选择</option>
-                    {reference.options[field].map((option) => (
-                      <option key={option}>{option}</option>
-                    ))}
-                  </Select>
-                ) : field.includes('简述') || field.includes('组件') ? (
-                  <textarea
-                    name={field}
-                    required={required}
-                    defaultValue={value}
-                    maxLength={4000}
-                  />
-                ) : (
-                  <input
-                    name={field}
-                    required={required}
-                    defaultValue={value}
-                    maxLength={4000}
-                    type={
-                      reference.months.includes(field)
-                        ? 'month'
-                        : field === '版本更新日期'
-                          ? 'date'
-                          : field === '开发进度'
-                            ? 'number'
-                            : 'text'
-                    }
-                    min={field === '开发进度' ? 0 : undefined}
-                    max={field === '开发进度' ? 100 : undefined}
-                    step={field === '开发进度' ? '0.0001' : undefined}
-                  />
-                )}
+              <label
+                key={field}
+                className={full ? 'facts-form-item facts-span-full' : 'facts-form-item'}
+              >
+                <span className="facts-form-label">
+                  {field}
+                  {required ? ' *' : ''}
+                </span>
+                <span className="facts-form-control">
+                  {field === '省分' ? (
+                    <Select name={field} required defaultValue={entry?.provinceId ?? ''}>
+                      <option value="">请选择</option>
+                      {reference.provinces.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : reference.options[field] ? (
+                    <Select name={field} required={required} defaultValue={value}>
+                      <option value="">请选择</option>
+                      {reference.options[field].map((option) => (
+                        <option key={option}>{option}</option>
+                      ))}
+                    </Select>
+                  ) : field.includes('简述') || field.includes('组件') ? (
+                    <textarea
+                      name={field}
+                      rows={3}
+                      required={required}
+                      defaultValue={value}
+                      maxLength={4000}
+                    />
+                  ) : (
+                    <input
+                      name={field}
+                      required={required}
+                      defaultValue={value}
+                      maxLength={4000}
+                      type={
+                        reference.months.includes(field)
+                          ? 'month'
+                          : field === '版本更新日期'
+                            ? 'date'
+                            : field === '开发进度'
+                              ? 'number'
+                              : 'text'
+                      }
+                      min={field === '开发进度' ? 0 : undefined}
+                      max={field === '开发进度' ? 100 : undefined}
+                      step={field === '开发进度' ? '0.0001' : undefined}
+                    />
+                  )}
+                </span>
               </label>
             );
           })}
         </div>
-      </fieldset>
+      </section>
       {error && <Feedback tone="error">{error}</Feedback>}
       <div className="dialog-actions">
         <button type="button" className="secondary-button" onClick={onClose} disabled={busy}>
@@ -582,7 +652,7 @@ function RecordEditor({
   return inline ? (
     form
   ) : (
-    <Modal title="新增记录" busy={busy} onClose={onClose}>
+    <Modal title="新增记录" className="ledger-form-modal" busy={busy} onClose={onClose}>
       {form}
     </Modal>
   );

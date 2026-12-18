@@ -5,6 +5,7 @@ import './message-center.css';
 import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
 import { RevenuePending } from '../revenue/RevenueSignals';
 import { Select } from '../../shared/ui/Select';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import {
   ApprovalDecisionDialog,
   ApprovalOpinionField,
@@ -109,11 +110,6 @@ export function ApprovalsPage({
     reference.stages.find((item) => item.code === code)?.label ?? code ?? '—';
   return (
     <section className="message-center">
-      <div className="page-heading">
-        <div>
-          <p>集中办理项目变更与计收认定，查看申请进展和处理记录。</p>
-        </div>
-      </div>
       <MessageCenterTabs
         label="审批业务分类"
         value={business}
@@ -137,10 +133,14 @@ export function ApprovalsPage({
       ) : (
         <section className="message-section" aria-label="项目审批列表">
           <div className="message-section-heading">
-            <div>
-              <h2>项目审批</h2>
-              <p className="subtle">待办仅显示指定给我的申请；查看申请记录不授予审批权限。</p>
-            </div>
+            <h2 className="title-with-tip">
+              项目审批
+              <InfoTooltip
+                content="待办仅显示指定给我的申请；查看申请记录不授予审批权限。"
+                label="项目审批说明"
+                align="left"
+              />
+            </h2>
           </div>
           <div className="action-row" role="group" aria-label="审批视图">
             <button
@@ -432,9 +432,6 @@ export function ApprovalDetailPage({
 
   return (
     <section>
-      <p className="subtle" style={{ margin: '0 0 12px' }}>
-        审批通过前不更改项目正式数据。
-      </p>
       {error && <Feedback tone="error">{error}</Feedback>}
       {message && <Feedback tone="success">{message}</Feedback>}
       {!item && !error && <Loading />}
@@ -445,7 +442,14 @@ export function ApprovalDetailPage({
               <span className="eyebrow">
                 {item.requestType === 'STAGE_ADVANCEMENT' ? '阶段推进' : '重大变更'}
               </span>
-              <h2>{title(item, reference)}</h2>
+              <h2 className="title-with-tip">
+                {title(item, reference)}
+                <InfoTooltip
+                  content="审批通过前不更改项目正式数据。"
+                  label="审批生效说明"
+                  align="left"
+                />
+              </h2>
             </div>
             <span className="stage">{statusLabels[item.status]}</span>
           </div>

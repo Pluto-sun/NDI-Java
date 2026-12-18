@@ -144,13 +144,13 @@ export function ProjectDetailPage({
               <ProjectPeoplePanel project={detail} editable={!!canProgress} onSaved={setDetail} />
               <div className="panel project-detail-overview">
                 <h2>项目主档</h2>
-                <dl className="facts">
+                <dl className="facts facts-cols-3">
                   <div>
                     <dt>客户名称</dt>
-                    <dd>{detail.customerName || '未填写'}</dd>
+                    <dd>{detail.customerName || '—'}</dd>
                   </div>
                   <div>
-                    <dt>项目日期（Asia/Shanghai）</dt>
+                    <dt>项目日期</dt>
                     <dd>
                       {detail.opportunityDate
                         ? dateTime(detail.opportunityDate, 'Asia/Shanghai')
@@ -159,7 +159,9 @@ export function ProjectDetailPage({
                   </div>
                   <div>
                     <dt>所属行业</dt>
-                    <dd>{resolveIndustryLabel(detail.industryCode, reference.industries)}</dd>
+                    <dd>
+                      {resolveIndustryLabel(detail.industryCode, reference.industries) || '—'}
+                    </dd>
                   </div>
                   <div>
                     <dt>是否共创标杆</dt>
@@ -215,6 +217,14 @@ export function ProjectDetailPage({
                       {detail.signedAmount == null ? '—' : `${amount(detail.signedAmount)} 万元`}
                     </dd>
                   </div>
+                  <div className="facts-span-full">
+                    <dt>客户需求</dt>
+                    <dd>{detail.customerNeed || '—'}</dd>
+                  </div>
+                  <div className="facts-span-full">
+                    <dt>备注</dt>
+                    <dd>{detail.remark || '—'}</dd>
+                  </div>
                 </dl>
                 <section className="project-category-summary" aria-label="三化分类金额">
                   <h3>
@@ -233,16 +243,6 @@ export function ProjectDetailPage({
                     ))}
                   </dl>
                 </section>
-                <div className="content-block">
-                  <strong>客户需求</strong>
-                  <p>{detail.customerNeed}</p>
-                </div>
-                {detail.remark && (
-                  <div className="content-block">
-                    <strong>备注</strong>
-                    <p>{detail.remark}</p>
-                  </div>
-                )}
                 <p className="subtle project-detail-meta">
                   版本 {detail.versionNo} · 更新于 {dateTime(detail.updatedAt)}
                 </p>
