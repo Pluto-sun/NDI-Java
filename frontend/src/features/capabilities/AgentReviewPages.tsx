@@ -125,6 +125,11 @@ export function AgentReviewPages({
           backTo: base,
           amountFields: ['申请认定金额（万元）', '认定金额（万元）'],
           amountUnit: '万元',
+          multilineFields: ['评审说明'],
+          rowFieldGroups: [
+            { title: '申请信息', fields: ['省分', ...appFields] },
+            { title: '评审结果', fields: resultFields },
+          ],
           rowTitleFields: ['合同编号', '智能体应用项目名称'],
           rowLocationFields: ['省分'],
           uploadHint:
@@ -204,11 +209,36 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
   return (
     <LedgerListPage className="agent-review-list">
       <div className="page-heading">
-        <p>申请与评审分区办理，正式结果包含通过与未通过。</p>
+        <div className="page-heading-start">
+          <div className="action-row" role="group" aria-label="评审记录视图">
+            {[
+              'REVIEWED',
+              'DRAFT',
+              ...(hasPermission('approvals:view') ? ['PENDING_REVIEW'] : []),
+            ].map((v) => (
+              <button
+                key={v}
+                className="secondary-button"
+                aria-pressed={view === v}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.set('view', v);
+                  next.delete('page');
+                  setParams(next);
+                }}
+              >
+                {v === 'DRAFT' ? '草稿／退回' : v === 'REVIEWED' ? '正式评审结果' : '待评审'}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="inline-actions">
           {canExport && <CsvExportButton root={root} query={query} filename="智能体评审结果" />}
           {reference.canImport && canImport && (
-            <Link className="secondary-button" to={base + '/import'}>
+            <Link
+              className={reference.canCreate && canCreate ? 'secondary-button' : 'primary-button'}
+              to={base + '/import'}
+            >
               评审结果导入
             </Link>
           )}
@@ -218,25 +248,6 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
             </button>
           )}
         </div>
-      </div>
-      <div className="action-row" role="group" aria-label="评审记录视图">
-        {['REVIEWED', 'DRAFT', ...(hasPermission('approvals:view') ? ['PENDING_REVIEW'] : [])].map(
-          (v) => (
-            <button
-              key={v}
-              className="secondary-button"
-              aria-pressed={view === v}
-              onClick={() => {
-                const next = new URLSearchParams(params);
-                next.set('view', v);
-                next.delete('page');
-                setParams(next);
-              }}
-            >
-              {v === 'DRAFT' ? '草稿／退回' : v === 'REVIEWED' ? '正式评审结果' : '待评审'}
-            </button>
-          ),
-        )}
       </div>
       <form
         className="filter-bar"
@@ -249,7 +260,7 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
           setParams(next);
         }}
       >
-        <label>
+        <label className="filter-w-sm">
           省分
           <Select value={province} onChange={(e) => setProvince(e.target.value)}>
             <option value="">全部省分</option>
@@ -260,24 +271,25 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
             ))}
           </Select>
         </label>
-        <label>
+        <label className="filter-w-lg">
           合同／项目名称
           <input value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
-        <button className="primary-button">查询</button>
-        <button
-          className="secondary-button"
-          type="button"
-          onClick={() => {
-            setSearch('');
-            setProvince('');
-            setParams({ view });
-          }}
-        >
-          重置
-        </button>
+        <div className="filter-actions">
+          <button className="primary-button">查询</button>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => {
+              setSearch('');
+              setProvince('');
+              setParams({ view });
+            }}
+          >
+            重置
+          </button>
+        </div>
       </form>
-      {batch.toolbar}
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       <section className="panel table-panel">
@@ -285,6 +297,11 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
           <Loading />
         ) : (
           <PersonalizedTable
+            heading={
+              <h2>
+                智能体评审记录 <span>共 {result.data?.totalElements ?? 0} 条</span>
+              </h2>
+            }
             list="AGENT_REVIEWS"
             accountId={accountId}
             label="智能体评审记录"
@@ -337,7 +354,11 @@ function ReviewList({ reference, accountId }: { reference: Reference; accountId:
         />
       </section>
       {creating && (
-        <Modal title="新增评审申请" onClose={() => setCreating(false)}>
+        <Modal
+          title="新增评审申请"
+          className="ledger-form-modal"
+          onClose={() => setCreating(false)}
+        >
           <ApplicationForm
             reference={reference}
             onCancel={() => setCreating(false)}
@@ -402,40 +423,51 @@ function ApplicationForm({
       <p className="subtle">
         可先保存不完整草稿。提交时申请字段均必填；项目名称须由填报人核对与合同完全一致。
       </p>
-      <div className="form-grid">
-        <label>
-          省分
-          <Select value={province} onChange={(e) => setProvince(e.target.value)}>
-            <option value="">暂不填写</option>
-            {reference.provinces.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
+      <div className="facts-form facts-form-wide-label">
+        <label className="facts-form-item">
+          <span className="facts-form-label">省分</span>
+          <span className="facts-form-control">
+            <Select value={province} onChange={(e) => setProvince(e.target.value)}>
+              <option value="">暂不填写</option>
+              {reference.provinces.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </span>
         </label>
         {appFields.map((k) => (
-          <label key={k}>
-            {k}
-            {reference.options[k] ? (
-              <Select
-                value={fields[k] ?? ''}
-                onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
-              >
-                <option value="">请选择</option>
-                {reference.options[k].map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </Select>
-            ) : (
-              <input
-                autoComplete="off"
-                maxLength={k === '合同编号' ? 255 : 500}
-                inputMode={k.includes('金额') ? 'decimal' : 'text'}
-                value={fields[k] ?? ''}
-                onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
-              />
-            )}
+          <label
+            key={k}
+            className={
+              k === '项目名称' || k === '智能体功能简述'
+                ? 'facts-form-item facts-span-full'
+                : 'facts-form-item'
+            }
+          >
+            <span className="facts-form-label">{k}</span>
+            <span className="facts-form-control">
+              {reference.options[k] ? (
+                <Select
+                  value={fields[k] ?? ''}
+                  onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
+                >
+                  <option value="">请选择</option>
+                  {reference.options[k].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </Select>
+              ) : (
+                <input
+                  autoComplete="off"
+                  maxLength={k === '合同编号' ? 255 : 500}
+                  inputMode={k.includes('金额') ? 'decimal' : 'text'}
+                  value={fields[k] ?? ''}
+                  onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
+                />
+              )}
+            </span>
           </label>
         ))}
       </div>
@@ -541,7 +573,14 @@ function ReviewDetail({ reference }: { reference: Reference }) {
                     </dd>
                   </div>
                   {appFields.map((k) => (
-                    <div key={k}>
+                    <div
+                      key={k}
+                      className={
+                        k === '智能体应用项目名称' || k === '最终客户名称'
+                          ? 'facts-span-full'
+                          : undefined
+                      }
+                    >
                       <dt>{k}</dt>
                       <dd>{v.entry.fields[k] || '—'}</dd>
                     </div>
@@ -569,7 +608,7 @@ function ReviewDetail({ reference }: { reference: Reference }) {
                 )}
                 <dl className="facts">
                   {resultFields.map((k) => (
-                    <div key={k}>
+                    <div key={k} className={k === '评审说明' ? 'facts-span-full' : undefined}>
                       <dt>{k}</dt>
                       <dd>{v.entry.result[k] || '—'}</dd>
                     </div>

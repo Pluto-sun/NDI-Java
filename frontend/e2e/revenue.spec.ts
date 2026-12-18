@@ -1,6 +1,7 @@
+import { expectImportRules } from './support/importRules';
 import { closeOpenDialogs } from './support/modals';
 import { submitRecognition } from './support/listFilters';
-import { requiredRevenueFields } from './support/revenue';
+import { requiredRevenueFields, clearRevenueImportTask } from './support/revenue';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { ids, chooseActor } from './support/projects';
@@ -22,28 +23,15 @@ async function api<T>(
   expect(response.ok(), await response.text()).toBeTruthy();
   return (await response.json()).data as T;
 }
-async function clearImportTask(request: APIRequestContext, actor: string) {
-  const response = await request.get(root + '/imports/task', {
-    headers: { 'X-NDI-Actor-Id': actor },
-  });
-  if (!response.ok()) return;
-  const task = ((await response.json()) as { data?: { id: string; version: number } | null }).data;
-  if (!task) return;
-  const deleted = await request.delete(
-    `${root}/imports/task?expectedTaskId=${task.id}&expectedVersion=${task.version}`,
-    { headers: { 'X-NDI-Actor-Id': actor } },
-  );
-  expect(deleted.ok(), await deleted.text()).toBeTruthy();
-}
 const fieldLabel = (reference: Reference, field: string) =>
   field + (reference.required.includes(field) || field === '合同编号' ? ' *' : '（选填）');
 test.beforeEach(async ({ request }) => {
-  await clearImportTask(request, ids.admin);
-  await clearImportTask(request, group);
+  await clearRevenueImportTask(request, ids.admin);
+  await clearRevenueImportTask(request, group);
 });
 test.afterEach(async ({ request }) => {
-  await clearImportTask(request, ids.admin);
-  await clearImportTask(request, group);
+  await clearRevenueImportTask(request, ids.admin);
+  await clearRevenueImportTask(request, group);
 });
 async function switchActor(page: Page, actor: string) {
   const destination = page.url();
@@ -183,6 +171,11 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await page.goto('/revenue');
   await switchActor(page, group);
   await page.getByRole('link', { name: '计收导入', exact: true }).click();
+  await expectImportRules(
+    page,
+    'upload',
+    '金额以元填写，四舍五入到分，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化仅管理员和集团可导入。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
+  );
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '计收.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -200,6 +193,11 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await categoryMapping.selectOption('三化分类');
 
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await expectImportRules(
+    page,
+    'preview',
+    '金额依次显示条款金额、来源计收金额和认定金额，入库时四舍五入到分。',
+  );
   const row5 = page
     .getByRole('row')
     .filter({ has: page.getByRole('button', { name: '查看／修正第 5 行', exact: true }) });
@@ -207,6 +205,9 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await expect(row5).toContainText('与文件内前序记录重复：业务唯一键相同');
   await page.getByRole('button', { name: '查看／修正第 5 行', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '修正第 5 行', exact: true });
+  await expect(
+    dialog.getByRole('group', { name: '账期与归属', exact: true }).locator('legend'),
+  ).toHaveText('账期与归属');
   await dialog.getByLabel('产品名称', { exact: true }).fill('修正产品');
   await dialog.getByLabel('条款编号', { exact: true }).fill('0002');
   await dialog.getByRole('button', { name: '保存并重新校验', exact: true }).click();
@@ -383,7 +384,12 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
   await page.goto('/revenue?province=DS_TECH&search=' + contract);
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await page.goto('/revenue?province=ORGANIZATION&search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: '计收明细 共 0 条 · 元', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('table', { name: '计收明细清单', exact: true }).locator('tbody tr'),
+  ).toHaveCount(0);
   await page.goto('/revenue/import');
   const record = {
     ...requiredRevenueFields,
@@ -576,8 +582,14 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
   ).toContainText('产品名称必填');
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+  await expect(editor.getByRole('textbox', { name: '产品名称', exact: true })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+  await expect(editor.getByRole('alert').filter({ hasText: '产品名称必填' })).toBeVisible();
   await editor.getByRole('textbox', { name: '产品名称', exact: true }).fill('修正产品');
   await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
+  await expect(editor).toHaveCount(0);
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   const listing = await api<{ items: Entry[] }>(request, ids.admin, '?search=' + contract);
@@ -748,6 +760,7 @@ test('混合工作簿预检按归属和分类校验地市，并导入负金额�
   const editor = page.getByRole('dialog', { name: '修正第 7 行', exact: true });
   await editor.getByLabel('地市/组织名称', { exact: true }).fill('测试冲减组织');
   await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
+  await expect(editor).toHaveCount(0);
   await expect(page.getByRole('cell', { name: /具体组织须填写组织全称/ })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('revenue-offset-preview.png') });
   await page.getByRole('button', { name: '确认导入 6 行并结束任务', exact: true }).click();

@@ -1,0 +1,205 @@
+openapi: 3.0.3
+info:
+  title: 个人资料展示与显式勾选删除增量
+  version: '2026-12'
+  description: |
+    仅描述变更部分，成功响应沿用 ApiResponse，未列出的原字段及错误保持不变。
+    SESSION 写请求沿用 CSRF Cookie 与请求头校验，登录后刷新令牌。LOCAL_ACTOR 仅本地沿用现有认证。
+    AC-03 下线的操作仅列于 x-removed-operations，不注册路由、不重定向、不触发删除或成功审计。
+x-removed-operations:
+  - {operationId: deleteFilteredRecords, method: POST, path: '/api/v1/record-deletions/{register}/filtered'}
+  - {operationId: adminDeleteFilteredRecords, method: POST, path: '/api/v1/admin/record-deletions/{register}/filtered'}
+security:
+  - session: []
+paths:
+  /api/v1/auth/me:
+    get:
+      operationId: getCurrentIdentity
+      summary: AC-06 读取本人资料，无需 projects:view 或项目参考数据
+      responses:
+        '200': {$ref: '#/components/responses/CurrentIdentity'}
+        '401': {description: 会话无效}
+    put:
+      operationId: updateMyProfile
+      summary: AC-06 仅更新姓名和邮箱，展示值由服务端重新派生
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName: {type: string, maxLength: 100}
+                email: {type: string, nullable: true, maxLength: 254}
+      responses:
+        '200': {$ref: '#/components/responses/Profile'}
+        '401': {description: 会话无效}
+        '403': {description: CSRF 校验失败}
+  /api/v1/auth/sessions:
+    post:
+      operationId: createIdentitySession
+      summary: AC-06 登录签发会话并返回本人资料
+      security:
+        - csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [loginName, password]
+              properties:
+                loginName: {type: string, maxLength: 80}
+                password: {type: string, format: password, maxLength: 128, writeOnly: true}
+      responses:
+        '201': {$ref: '#/components/responses/Profile'}
+        '403': {description: CSRF 校验失败}
+  /api/v1/projects/me:
+    get:
+      operationId: getProjectIdentity
+      summary: AC-06 项目上下文沿用同一当前身份视图
+      responses:
+        '200': {$ref: '#/components/responses/CurrentIdentity'}
+        '401': {description: 会话无效}
+  /api/v1/record-deletions/{register}:
+    post:
+      operationId: deleteSelectedRecords
+      summary: AC-03、AC-04 业务入口仅按显式勾选删除
+      security:
+        - session: []
+          csrf: []
+      parameters:
+        - {$ref: '#/components/parameters/Register'}
+      requestBody: {$ref: '#/components/requestBodies/Batch'}
+      responses:
+        '200': {$ref: '#/components/responses/Deleted'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {description: 会话无效}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: 记录不存在，沿用域错误}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/admin/record-deletions/{register}:
+    post:
+      operationId: adminDeleteSelectedRecords
+      summary: AC-03、AC-04 管理入口开放 PROJECTS 按 ID 删除
+      description: 先校验 SYSTEM_ADMIN，否则 403 BATCH_DELETE_FORBIDDEN。通过后与业务入口执行同一批删校验，管理员无旁路。
+      security:
+        - session: []
+          csrf: []
+      parameters:
+        - {$ref: '#/components/parameters/Register'}
+      requestBody: {$ref: '#/components/requestBodies/Batch'}
+      responses:
+        '200': {$ref: '#/components/responses/Deleted'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {description: 会话无效}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: 记录不存在，沿用域错误}
+        '409': {$ref: '#/components/responses/Conflict'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: ndi_session}
+    csrf: {type: apiKey, in: header, name: X-XSRF-TOKEN}
+  schemas:
+    IdentityUserView:
+      type: object
+      description: |
+        IdentityProfileService.view 从当前账户、UserRoleRepository 和 ReviewerProvinceMapper 取值。
+        仅用于展示，不可经请求改写，不参与授权，不变更 permission_snapshot。
+      required: [roleLabels, organizationScopeLabel]
+      properties:
+        roleLabels:
+          type: array
+          readOnly: true
+          items: {type: string}
+          description: 按 roleCodes 原序逐项映射 AccountRole.label()，未知角色保留原码，无角色返回空数组。
+          example: [省分三化负责人, 省分数字化负责人]
+        organizationScopeLabel:
+          type: string
+          readOnly: true
+          minLength: 1
+          description: |
+            按 AccountRole.scope() 派生。任一 NATIONAL 显示“全国”，其余按角色顺序去重并以“；”连接。
+            OrganizationDirectory.findProvinceNames/findCityNames 批量解析 provinceId、cityId、reviewerProvinceIds。
+            PROVINCE 显示省名，缺名用“本省范围”。CITY 显示“广东省 / 广州市”，缺省名显示市名，缺市名用“本地市范围”。
+            REVIEWER 按负责省分 ID 顺序显示“负责省分：广东省、海南省”，空集为“未配置负责范围”，
+            名称不全则显示“所负责省分（共 N 省）”。无可识别范围显示“未配置组织范围”，不显示内部 ID。
+          example: 广东省 / 广州市
+    ProfileResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/IdentityUserView'}
+  parameters:
+    Register:
+      in: path
+      name: register
+      required: true
+      schema:
+        type: string
+        enum: [PROJECTS, REVENUE, PRODUCTION, GEWU, GEWU_DEVICE, WANGWU, AGENTS_LIVE, AGENTS_DEVELOPMENT, AGENT_REVIEWS]
+  requestBodies:
+    Batch:
+      required: true
+      description: |
+        ID 不得重复。每次请求按 PRD B 九域映射实时校验同域 view、delete 和获授权角色 Scope，
+        逐条保留组织、计收来源、设备父部署、附件联动、评审仅 DRAFT 等域保护。
+        单事务按 UUID 自然序锁定并校验版本，软删与逐条审计同事务提交，任一失败全部回滚。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [records]
+            properties:
+              records:
+                type: array
+                minItems: 1
+                maxItems: 100
+                items:
+                  type: object
+                  required: [id, version]
+                  properties:
+                    id: {type: string, format: uuid}
+                    version: {type: integer, format: int64, minimum: 0}
+  responses:
+    Profile:
+      description: IdentityUserView 直接位于 data
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProfileResponse'}
+    CurrentIdentity:
+      description: CurrentIdentity 展平 account，保留 data.permissions 登录快照
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/ProfileResponse'}
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    required: [permissions]
+                    properties:
+                      permissions: {type: array, items: {type: string}}
+    Deleted:
+      description: data 为实际删除条数，等于提交条数，无跳过计数
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: {type: integer, minimum: 1, maximum: 100}
+    Invalid:
+      description: 参数校验失败，重复 ID 返回 BATCH_DELETE_INVALID
+    Forbidden:
+      description: 权限、Scope 或 CSRF 拒绝，保留原错误码
+    Conflict:
+      description: |
+        PROJECTS、REVENUE、AGENT_REVIEWS 遇待审批均返回 409 BATCH_DELETE_PENDING，禁止跳过。
+        计收批删复用 RevenueService.deleteUnlessPending，仅待审返回 false，由外层事务抛错。
+        计收单删仍为 409 REVENUE_DELETE_PENDING。版本冲突及其他业务异常保留域语义。

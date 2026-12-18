@@ -49,7 +49,6 @@ export function RevenueOrganizationsPage() {
 
   return (
     <section className="panel revenue-organization-panel">
-      <p>为计收台账中的具体组织设置归属省份，用于计收列表筛选和省分查看。</p>
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {!items && !error && <p role="status">正在加载组织…</p>}

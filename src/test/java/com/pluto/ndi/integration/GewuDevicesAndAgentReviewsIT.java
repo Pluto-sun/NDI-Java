@@ -1,6 +1,7 @@
 package com.pluto.ndi.integration;
 
 import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+import com.pluto.ndi.administration.dto.RegisterDeletion.Selected;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -26,6 +27,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.*;
 
 @SpringBootTest
+@org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class GewuDevicesAndAgentReviewsIT extends ApplicationMySqlIT {
 
@@ -264,6 +266,56 @@ class GewuDevicesAndAgentReviewsIT extends ApplicationMySqlIT {
                 pending.documentId().toString()))
         .isEqualTo("DELETED");
     assertThatThrownBy(() -> devices.download(admin, parent, d.id(), "PHOTO", upload.documentId()))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Autowired org.springframework.test.web.servlet.MockMvc mvc;
+  @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+
+  @Test
+  void batchDeviceDeleteUsesParentScope() throws Exception {
+    var far = parent(otherProvince, otherCity);
+    var target = devices.save(admin, far, null, null, device("2026-09"));
+    var role = rolePermissions.get(admin, "CITY_REPORTER");
+    var grants = new ArrayList<>(role.permissions());
+    grants.add("capability.gewu_devices:delete");
+    var saved = rolePermissions.replace(admin, role.roleCode(),
+        new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), grants));
+    try {
+      mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+              .post("/api/v1/record-deletions/GEWU_DEVICE")
+              .header("X-NDI-Actor-Id", reporter.toString()).contentType("application/json")
+              .content(json.writeValueAsString(Map.of("records", List.of(new Selected(target.id(), target.version()))))))
+          .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+      assertThat(devices.detail(admin, far, target.id())).isNotNull();
+    } finally {
+      rolePermissions.reset(admin, role.roleCode(),
+          new com.pluto.ndi.identity.dto.RolePermissionChange.Reset(saved.version()));
+    }
+  }
+
+  @Test
+  void pendingReviewRollsBackDraftAndAttachmentDeletion() throws Exception {
+    var a = reviews.save(inter, null, null, application(UUID.randomUUID().toString())).entry();
+    var b = reviews.save(inter, null, null, application(UUID.randomUUID().toString())).entry();
+    var first = a.id().compareTo(b.id()) < 0 ? a : b;
+    var last = first == a ? b : a;
+    var bytes = "%PDF-1.4\n".getBytes();
+    var intent = reviews.upload(inter, first.id(), command("草稿材料.pdf", "application/pdf", bytes));
+    put(intent, bytes);
+    var draft = reviews.complete(inter, first.id(), intent.documentId()).entry();
+    var pending = reviews.submit(inter, last.id(), last.version()).entry();
+    new BatchDeletionChecks(mvc, json, jdbc, admin).verify("AGENT_REVIEWS",
+        new Selected(draft.id(), draft.version()), new Selected(pending.id(), pending.version()),
+        "DRAFT_DELETED", () -> {
+          for (var item : List.of(draft, pending)) {
+            var retained = reviews.detail(admin, item.id()).entry();
+            assertThat(retained.version()).isEqualTo(item.version());
+            assertThat(retained.status()).isEqualTo(item.status());
+          }
+          assertThat(reviews.download(admin, draft.id(), intent.documentId())).isNotNull();
+        });
+    assertThatThrownBy(() -> reviews.download(admin, draft.id(), intent.documentId()))
         .isInstanceOf(BusinessException.class);
   }
 

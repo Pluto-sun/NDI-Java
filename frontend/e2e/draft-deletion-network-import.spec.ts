@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expectImportRules } from './support/importRules';
 import { randomUUID } from 'node:crypto';
 import { ids, chooseActor } from './support/projects';
 import { importWorkbook } from './support/importWorkbook';
-import { requiredRevenueFields } from './support/revenue';
+import { requiredRevenueFields, clearRevenueImportTask } from './support/revenue';
 const api = 'http://127.0.0.1:18080/api/v1',
   reviewer = '55555555-5555-4555-8555-555555555555';
 const as = (actor: string) => ({ 'X-NDI-Actor-Id': actor });
@@ -28,11 +29,11 @@ test('草稿列表支持取消与确认删除，保留筛选并释放合同编�
     contract = v.entry.fields['合同编号'];
   const denied = await request.delete(
     api + '/capability/agent-reviews/' + v.entry.id + '?version=' + v.entry.version,
-    { headers: as(ids.admin) },
+    { headers: as(reviewer) },
   );
   expect(denied.status()).toBe(403);
   await page.goto('/capability/agent-reviews?view=DRAFT&search=' + contract);
-  await chooseActor(page, reviewer);
+  await chooseActor(page, ids.admin);
   const table = page.getByRole('table', { name: '智能体评审记录' });
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await table.getByRole('button', { name: '删除草稿', exact: true }).click();
@@ -69,7 +70,7 @@ test('详情删除返回原列表，待评审记录无删除入口并拒绝直�
   await page.goto(
     '/capability/agent-reviews/' + v.entry.id + '?' + new URLSearchParams({ from: query }),
   );
-  await chooseActor(page, reviewer);
+  await chooseActor(page, ids.admin);
   await page.getByRole('button', { name: '删除草稿', exact: true }).click();
   await page
     .getByRole('dialog', { name: '确认删除草稿' })
@@ -84,7 +85,11 @@ test('详情删除返回原列表，待评审记录无删除入口并拒绝直�
   expect(submitted.ok()).toBe(true);
   v = (await submitted.json()).data;
   await page.goto('/capability/agent-reviews/' + v.entry.id);
-  await expect(page.getByText('待评审', { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole('dialog', { name: '智能体评审详情', exact: true })
+      .getByText('待评审', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: '删除草稿', exact: true })).toHaveCount(0);
   expect(
     (
@@ -132,6 +137,7 @@ async function revenuePreview(request: APIRequestContext, rows: Record<string, s
   return task;
 }
 test('网络化重复行在文件内和库内均放行，其他分类继续判重', async ({ page, request }, info) => {
+  await clearRevenueImportTask(request, ids.admin);
   const tag = randomUUID();
   const source = (category: string, key: string) => ({
     ...requiredRevenueFields,
@@ -145,7 +151,7 @@ test('网络化重复行在文件内和库内均放行，其他分类继续判�
     项目名称: '分类重复验收' + tag,
     认定金额: '20',
     通报项目名称: category === '网络化' ? '' : '通报项目',
-    项目状态: '',
+    项目状态: category === '网络化' ? '' : '已上线',
     '对应省分（集成）': '本地演示省',
   });
   const network = source('网络化', 'n'),
@@ -166,7 +172,17 @@ test('网络化重复行在文件内和库内均放行，其他分类继续判�
   await page.goto('/revenue/import');
   await chooseActor(page, ids.admin);
   await page.getByRole('button', { name: '继续完成导入' }).click();
-  await expect(page.getByText(/网络化不校验重复/).first()).toBeVisible();
+  await expectImportRules(
+    page,
+    'preview',
+    '金额依次显示条款金额、来源计收金额和认定金额，入库时四舍五入到分。',
+  );
+  await expect(
+    page.getByText(
+      '网络化不参与重复校验；数字化、智能化按费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码六字段判重，选填键为空仍参与判重。',
+      { exact: true },
+    ),
+  ).toHaveCount(2);
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     await page.screenshot({

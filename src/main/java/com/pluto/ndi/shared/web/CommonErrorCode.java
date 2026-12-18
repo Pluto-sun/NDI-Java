@@ -7,6 +7,7 @@ public enum CommonErrorCode implements ErrorCode {
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "COMMON_VALIDATION_FAILED", "请求校验失败", "请求参数校验未通过"),
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "COMMON_MALFORMED_REQUEST", "请求内容不合法", "请求内容无法解析"),
     TYPE_MISMATCH(HttpStatus.BAD_REQUEST, "COMMON_TYPE_MISMATCH", "请求参数类型不匹配", "请求参数类型不正确"),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "COMMON_NOT_FOUND", "资源不存在", "请求的资源不存在"),
     CONFLICT(HttpStatus.CONFLICT, "COMMON_CONFLICT", "资源状态冲突", "当前资源状态不允许该操作"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "COMMON_METHOD_NOT_ALLOWED", "请求方法不支持", "当前资源不支持该请求方法"),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "COMMON_UNSUPPORTED_MEDIA_TYPE", "请求媒体类型不支持", "请求媒体类型不受支持"),

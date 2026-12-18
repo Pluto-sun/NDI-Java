@@ -103,84 +103,100 @@ export function PlanForm({
       {error && <Feedback tone="error">{error}</Feedback>}
       <p className="subtle">带 * 为必填。金额单位为万元；接口人为文本信息，不影响数据权限。</p>
       <fieldset disabled={busy}>
-        <div className="form-grid">
-          <label>
-            接口人 *
-            <input
-              required
-              maxLength={100}
-              value={values.reviewerName}
-              onChange={(e) => field('reviewerName', e.target.value)}
-            />
+        <div className="facts-form">
+          <label className="facts-form-item">
+            <span className="facts-form-label">接口人 *</span>
+            <span className="facts-form-control">
+              <input
+                required
+                maxLength={100}
+                value={values.reviewerName}
+                onChange={(e) => field('reviewerName', e.target.value)}
+              />
+            </span>
           </label>
-          <label>
-            排产月份 *
-            <input
-              required
-              type="month"
-              min="1900-01"
-              value={values.planMonth}
-              onChange={(e) => field('planMonth', e.target.value)}
-            />
+          <label className="facts-form-item">
+            <span className="facts-form-label">排产月份 *</span>
+            <span className="facts-form-control">
+              <input
+                required
+                type="month"
+                min="1900-01"
+                value={values.planMonth}
+                onChange={(e) => field('planMonth', e.target.value)}
+              />
+            </span>
           </label>
-          <label>
-            省份 *
-            <Select
-              required
-              value={values.provinceId}
-              onChange={(e) =>
-                setValues((old) => ({ ...old, provinceId: e.target.value, cityId: '' }))
-              }
-            >
-              <option value="">请选择省份</option>
-              {reference.provinces.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label>
-            地市{reference.cityRequired ? ' *' : '（选填）'}
-            <Select
-              value={values.cityId ?? ''}
-              required={reference.cityRequired}
-              onChange={(e) => field('cityId', e.target.value)}
-            >
-              <option value="">请选择地市</option>
-              {reference.cities
-                .filter((c) => c.provinceId === values.provinceId)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
+          <label className="facts-form-item">
+            <span className="facts-form-label">省份 *</span>
+            <span className="facts-form-control">
+              <Select
+                required
+                value={values.provinceId}
+                onChange={(e) =>
+                  setValues((old) => ({ ...old, provinceId: e.target.value, cityId: '' }))
+                }
+              >
+                <option value="">请选择省份</option>
+                {reference.provinces.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
                   </option>
                 ))}
-            </Select>
+              </Select>
+            </span>
           </label>
-          <label>
-            项目名称 *
-            <input
-              required
-              maxLength={300}
-              value={values.projectName}
-              onChange={(e) => field('projectName', e.target.value)}
-            />
+          <label className="facts-form-item">
+            <span className="facts-form-label">
+              地市{reference.cityRequired ? ' *' : '（选填）'}
+            </span>
+            <span className="facts-form-control">
+              <Select
+                value={values.cityId ?? ''}
+                required={reference.cityRequired}
+                onChange={(e) => field('cityId', e.target.value)}
+              >
+                <option value="">请选择地市</option>
+                {reference.cities
+                  .filter((c) => c.provinceId === values.provinceId)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </Select>
+            </span>
           </label>
-          <label>
-            客户名称
-            <input
-              maxLength={300}
-              value={values.customerName}
-              onChange={(e) => field('customerName', e.target.value)}
-            />
+          <label className="facts-form-item">
+            <span className="facts-form-label">项目名称 *</span>
+            <span className="facts-form-control">
+              <input
+                required
+                maxLength={300}
+                value={values.projectName}
+                onChange={(e) => field('projectName', e.target.value)}
+              />
+            </span>
           </label>
-          <label className="full-width">
-            项目状态（选填）
-            <input
-              maxLength={200}
-              value={values.projectStatus ?? ''}
-              onChange={(e) => field('projectStatus', e.target.value)}
-            />
+          <label className="facts-form-item">
+            <span className="facts-form-label">客户名称</span>
+            <span className="facts-form-control">
+              <input
+                maxLength={300}
+                value={values.customerName}
+                onChange={(e) => field('customerName', e.target.value)}
+              />
+            </span>
+          </label>
+          <label className="facts-form-item facts-span-full">
+            <span className="facts-form-label">项目状态（选填）</span>
+            <span className="facts-form-control">
+              <input
+                maxLength={200}
+                value={values.projectStatus ?? ''}
+                onChange={(e) => field('projectStatus', e.target.value)}
+              />
+            </span>
           </label>
         </div>
         <section className="production-amount-section" aria-label="产品金额">
@@ -222,25 +238,29 @@ export function PlanForm({
             })}
           </div>
         </section>
-        <div className="form-grid production-supplemental">
-          <label className="full-width">
-            产品简介（选填）
-            <textarea
-              maxLength={2000}
-              rows={3}
-              value={values.productIntroduction ?? ''}
-              onChange={(e) => field('productIntroduction', e.target.value)}
-            />
+        <div className="facts-form production-supplemental">
+          <label className="facts-form-item facts-span-full">
+            <span className="facts-form-label">产品简介（选填）</span>
+            <span className="facts-form-control">
+              <textarea
+                maxLength={2000}
+                rows={3}
+                value={values.productIntroduction ?? ''}
+                onChange={(e) => field('productIntroduction', e.target.value)}
+              />
+            </span>
           </label>
-          <label className="full-width">
-            备注（选填）
-            <textarea
-              aria-label="备注（选填）"
-              maxLength={2000}
-              rows={3}
-              value={values.remark ?? ''}
-              onChange={(e) => field('remark', e.target.value)}
-            />
+          <label className="facts-form-item facts-span-full">
+            <span className="facts-form-label">备注（选填）</span>
+            <span className="facts-form-control">
+              <textarea
+                aria-label="备注（选填）"
+                maxLength={2000}
+                rows={3}
+                value={values.remark ?? ''}
+                onChange={(e) => field('remark', e.target.value)}
+              />
+            </span>
           </label>
         </div>
       </fieldset>

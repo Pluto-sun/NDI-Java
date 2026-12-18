@@ -48,21 +48,10 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   const [recognizing, setRecognizing] = useState<Entry | null>(null);
   const [notice, setNotice] = useState('');
   const listScroll = useLedgerScroll(!loading && !!data);
-  const batch = useBatchDelete(
-    admin,
-    'REVENUE',
-    query,
-    data?.items ?? [],
-    () => {
-      if (data?.page && data.items.length) setParams(filterPage(params, 0));
-      else setReload((value) => value + 1);
-    },
-    {
-      count: loading || error ? 0 : (data?.totalElements ?? 0),
-      filters: ['month', 'feeMonth', 'province', 'search', 'organization', 'state', 'category'],
-      load: revenueApi.list,
-    },
-  );
+  const batch = useBatchDelete(admin, 'REVENUE', query, data?.items ?? [], () => {
+    if (data?.page && data.items.length) setParams(filterPage(params, 0));
+    else setReload((value) => value + 1);
+  });
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -115,6 +104,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
         }}
       >
         <MonthMultiSelect
+          className="filter-w-sm"
           label="费用账期"
           values={[...new Set([...draft.values('month'), ...draft.values('feeMonth')])]}
           onChange={(values) => {
@@ -123,12 +113,14 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           }}
         />
         <MultiSelect
+          className="filter-w-xs"
           label="三化分类"
           values={draft.values('category')}
           options={['网络化', '数字化', '智能化'].map((label) => ({ value: label, label }))}
           onChange={(values) => draft.change('category', values)}
         />
         <MultiSelect
+          className="filter-w-sm"
           label="省份／具体组织"
           values={draft.values('province')}
           options={[
@@ -146,7 +138,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           ]}
           onChange={(values) => draft.change('province', values)}
         />
-        <label>
+        <label className="filter-w-md">
           地市／组织
           <input
             value={draft.text('organization')}
@@ -156,12 +148,13 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           />
         </label>
         <MultiSelect
+          className="filter-w-sm"
           label="办理状态"
           values={draft.values('state')}
           options={Object.entries(stateLabels).map(([value, label]) => ({ value, label }))}
           onChange={(values) => draft.change('state', values)}
         />
-        <label className="revenue-search">
+        <label className="revenue-search filter-w-lg">
           项目／客户／合同／条款
           <input
             value={draft.text('search')}
@@ -170,7 +163,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
             onChange={(e) => draft.change('search', e.target.value)}
           />
         </label>
-        <div className="inline-actions revenue-filter-actions">
+        <div className="inline-actions filter-actions revenue-filter-actions">
           <button className="primary-button" disabled={loading}>
             查询
           </button>
@@ -227,11 +220,10 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
             aria-labelledby="revenue-list-title"
             aria-busy={loading}
           >
-            {batch.toolbar}
             <PersonalizedTable
               heading={
                 <h2 id="revenue-list-title">
-                  计收明细 <span>{data.totalElements} 条 · 元</span>
+                  计收明细 <span>共 {data.totalElements} 条 · 元</span>
                 </h2>
               }
               list="REVENUE"
@@ -477,42 +469,44 @@ export function NewRevenuePage() {
           />
           <section className="revenue-optional">
             <h2>认定信息（选填）</h2>
-            <div className="form-grid">
+            <div className="facts-form facts-form-wide-label">
               {['认定金额', '通报项目名称', '项目状态', '对应省分（集成）'].map((field) => (
-                <label key={field}>
-                  {field}
-                  {field === '认定金额' || field === '通报项目名称' ? (
-                    <input
-                      value={recognition[field] ?? ''}
-                      onChange={(e) =>
-                        setRecognition((old) => ({ ...old, [field]: e.target.value }))
-                      }
-                      required={field !== '认定金额' && !!recognition['认定金额']}
-                      inputMode={field === '认定金额' ? 'decimal' : undefined}
-                    />
-                  ) : (
-                    <Select
-                      value={recognition[field] ?? ''}
-                      required={!!recognition['认定金额']}
-                      onChange={(e) =>
-                        setRecognition((old) => ({ ...old, [field]: e.target.value }))
-                      }
-                    >
-                      {[
-                        '',
-                        ...(field === '项目状态'
-                          ? revenueProjectStatuses
-                          : [
-                              ...reference.provinces.map((p) => p.name),
-                              ...reference.integratedOrganizations,
-                            ]),
-                      ].map((v) => (
-                        <option key={v} value={v}>
-                          {v || '请选择'}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
+                <label key={field} className="facts-form-item">
+                  <span className="facts-form-label">{field}</span>
+                  <span className="facts-form-control">
+                    {field === '认定金额' || field === '通报项目名称' ? (
+                      <input
+                        value={recognition[field] ?? ''}
+                        onChange={(e) =>
+                          setRecognition((old) => ({ ...old, [field]: e.target.value }))
+                        }
+                        required={field !== '认定金额' && !!recognition['认定金额']}
+                        inputMode={field === '认定金额' ? 'decimal' : undefined}
+                      />
+                    ) : (
+                      <Select
+                        value={recognition[field] ?? ''}
+                        required={!!recognition['认定金额']}
+                        onChange={(e) =>
+                          setRecognition((old) => ({ ...old, [field]: e.target.value }))
+                        }
+                      >
+                        {[
+                          '',
+                          ...(field === '项目状态'
+                            ? revenueProjectStatuses
+                            : [
+                                ...reference.provinces.map((p) => p.name),
+                                ...reference.integratedOrganizations,
+                              ]),
+                        ].map((v) => (
+                          <option key={v} value={v}>
+                            {v || '请选择'}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </span>
                 </label>
               ))}
             </div>
@@ -606,6 +600,65 @@ export function ImportRevenuePage() {
         amountFields: ['条款金额', '产品本月计收不含税额/标品含税收入', '认定金额'],
         rowTitleFields: ['项目名称', '自然客户名称', '合同编号', '条款编号'],
         rowLocationFields: ['省份名称', '地市/组织名称'],
+        rowFieldGroups: [
+          {
+            title: '账期与归属',
+            fields: [
+              '月账期',
+              '费用账期',
+              '省份名称',
+              '地市/组织名称',
+              '系统分类',
+              '三化分类',
+              '是否工业',
+            ],
+          },
+          {
+            title: '项目与客户',
+            fields: [
+              '业务号码/项目编号',
+              '项目名称',
+              '客户名称',
+              '自然客户id',
+              '自然客户名称',
+              '项目经理ID',
+              '项目经理',
+            ],
+          },
+          {
+            title: '合同与产品',
+            fields: [
+              '合同编号',
+              '条款编号',
+              '合同名称',
+              '审签日期',
+              '产品线',
+              '产品线名称',
+              '产品编码',
+              '产品名称',
+              '一级行业编码',
+              '一级行业名称',
+              '二级行业编码',
+              '二级行业名称',
+              '三级行业编码',
+              '三级行业名称',
+              '四级行业编码',
+              '四级行业名称',
+            ],
+          },
+          {
+            title: '金额与认定',
+            fields: [
+              '条款金额',
+              '税率',
+              '产品本月计收不含税额/标品含税收入',
+              '认定金额',
+              '通报项目名称',
+              '项目状态',
+              '对应省分（集成）',
+            ],
+          },
+        ],
         noDuplicateMessage:
           '网络化不参与重复校验；数字化、智能化按费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码六字段判重，选填键为空仍参与判重。',
         uploadHint:

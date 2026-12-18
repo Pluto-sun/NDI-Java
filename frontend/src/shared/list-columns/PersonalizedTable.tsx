@@ -51,7 +51,12 @@ type TableProps<Row> = {
   scrollClassName?: string;
   scrollLabel: string;
   scrollRef?: RefObject<HTMLDivElement | null>;
-  selection?: { head: ReactNode; cell: (row: Row) => ReactNode };
+  selection?: {
+    head: ReactNode;
+    cell: (row: Row) => ReactNode;
+    action?: ReactNode;
+    feedback?: ReactNode;
+  };
   actions: (row: Row) => ReactNode;
   actionWidth?: number;
   heading?: ReactNode;
@@ -266,9 +271,11 @@ function ColumnTable<Row extends { id: string }>({
   return (
     <>
       {(error || storageError) && <Feedback tone="error">{error || storageError}</Feedback>}
+      {selection?.feedback && <div className="column-table-feedback">{selection.feedback}</div>}
       <div className="column-table-tools column-table-heading">
         {heading}
         <div className="column-table-actions">
+          {selection?.action}
           {data && <ListSortingControl fields={columns} config={data} list={list} />}
           {error && (
             <button

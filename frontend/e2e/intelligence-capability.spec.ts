@@ -1,3 +1,5 @@
+import { expectImportRules } from './support/importRules';
+import { expectDescription } from './support/ledgerLayout';
 import { verifyStickyAction } from './support/stickyActions';
 import { createHash, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -63,7 +65,8 @@ for (const [kind, fields] of [
     const created = await request.post(root, { headers: groupHeaders, data: input });
     expect(created.ok(), await created.text()).toBeTruthy();
     const first = (await created.json()).data;
-    expect((await request.get(root + '/' + first.id, { headers: city })).status()).toBe(404);
+    expect((await request.get(root + '/' + first.id, { headers: city })).status()).toBe(403);
+    expect((await request.get(root + '/' + randomUUID(), { headers: admin })).status()).toBe(404);
     const edited = await request.put(root + '/' + first.id, {
       headers: admin,
       data: {
@@ -120,7 +123,8 @@ for (const [kind, fields] of [
       const list = (await (await request.get(tokenPath, { headers: admin })).json()).data;
       expect(list).toEqual([{ id: token, month: '2026-07', amount: '0', screenshotId: null }]);
       const shot = tokenPath + '/' + token + '/screenshot';
-      expect((await request.get(shot, { headers: city })).status()).toBe(404);
+      expect((await request.get(shot, { headers: city })).status()).toBe(403);
+      expect((await request.get(shot, { headers: admin })).status()).toBe(404);
       const png = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfoAAAAASUVORK5CYII=',
         'base64',
@@ -186,6 +190,7 @@ for (const [kind, fields] of [
       是否在子辉的计收表出现: '否',
       应用项目名称: 'Excel 应用项目',
     };
+    await expectImportRules(page, 'upload', '选择 Excel 工作表并核对映射。月份请填写 YYYY-MM。');
     await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
       name: '指标.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -208,10 +213,14 @@ for (const [kind, fields] of [
     });
     await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
     await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+    await expectImportRules(page, 'preview', '确认后导入选中的通过行。');
     if (kind === 'agents-live') {
       await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
       await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(
+        correction.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+      ).toHaveText('基础与归属');
       await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
         province,
       );
@@ -223,10 +232,22 @@ for (const [kind, fields] of [
     }
     if (kind === 'wangwu') {
       await expect(page.getByText(/版本更新日期须为有效日期/)).toBeVisible();
-      await expect(page.getByText(/部署地点不能为空/)).toBeVisible();
-      await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
+      const preview = page.getByRole('table', { name: '万悟部署情况导入预检结果', exact: true });
+      const row = (number: number) =>
+        preview.getByRole('row').filter({
+          has: page.getByRole('button', { name: `查看／修正第 ${number} 行`, exact: true }),
+        });
+      await expect(row(4).getByText(/部署地点不能为空/)).toBeVisible();
+      await expect(row(5)).toContainText('与文件内前序记录重复');
+      for (const number of [4, 5]) {
+        await expect(row(number).getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
+        await expect(row(number).getByRole('checkbox')).toBeDisabled();
+      }
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(
+        correction.getByRole('group', { name: '基础与部署信息', exact: true }).locator('legend'),
+      ).toHaveText('基础与部署信息');
       await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
         province,
       );
@@ -243,6 +264,9 @@ for (const [kind, fields] of [
       expect((await failureExport).suggestedFilename()).toMatch(/导入预检失败原始数据\.xlsx$/);
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(
+        correction.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+      ).toHaveText('基础与归属');
       await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
         province,
       );
@@ -285,25 +309,69 @@ for (const [kind, fields] of [
     }
     await expect(matching.first()).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
     const detail = matching.first().getByRole('link', { name: '详情', exact: true });
-    await verifyStickyAction(page.getByRole('region', { name: '能力指标明细' }), detail);
+    const region = page.getByRole('region', { name: '能力指标明细' });
+    if (kind === 'agents-development') {
+      const cell = matching.first().locator('td.sticky-list-action');
+      await expect(cell.getByRole('button', { name: '转为已上线' })).toBeVisible();
+      const header = region.locator('th.sticky-list-action');
+      expect((await cell.boundingBox())!.width).toBe((await header.boundingBox())!.width);
+      expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await verifyStickyAction(region, detail);
+    await region.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
+    const listUrl = page.url();
+    const title =
+      {
+        wangwu: '万悟部署情况',
+        'agents-live': '已上线智能体指标追踪',
+        'agents-development': '开发中智能体指标追踪',
+      }[kind] + '详情';
+    const modal = page.getByRole('dialog', { name: title, exact: true });
+    const close = modal.getByRole('button', { name: '关闭' + title, exact: true });
+    const scrollAtClick = await region.evaluateHandle((el) => {
+      const measurement = { left: -1 };
+      el.addEventListener(
+        'click',
+        () => {
+          measurement.left = el.scrollLeft;
+        },
+        { capture: true, once: true },
+      );
+      return measurement;
+    });
     await detail.click();
+    expect(await scrollAtClick.evaluate((measurement) => measurement.left)).toBe(0);
+    await scrollAtClick.dispose();
+    await expect(modal).toBeVisible();
     await page.reload();
     await expect(page.getByText('更新时间（北京时间）', { exact: true })).toBeVisible();
+    await expectDescription(modal, kind === 'wangwu' ? '部署地点' : '智能体功能简述');
     if (kind === 'agents-live') {
-      await expect(page.getByText('是否在计收表中出现', { exact: true })).toBeVisible();
+      await expect(modal.getByText('是否在计收表中出现', { exact: true })).toBeVisible();
     }
     if (kind !== 'wangwu') {
       const summary = page.locator('dl > div').filter({ hasText: '智能体功能简述' });
       await expect(summary.locator('dd')).toHaveText(fields.智能体功能简述);
     }
-    await page.getByRole('link', { name: '返回列表' }).click();
+    await close.click();
+    await expect(modal).toHaveCount(0);
+    await expect(page).toHaveURL(listUrl);
     await detail.click();
-    await page.getByRole('button', { name: '编辑', exact: true }).click();
+    await modal
+      .locator('.modal-heading')
+      .getByRole('button', { name: '编辑', exact: true })
+      .click();
     const editor = page.locator('.ledger-detail');
-    await editor.getByLabel('接口人', { exact: true }).fill(reviewer + '-更新');
+    await editor
+      .getByLabel(kind === 'agents-development' ? '接口人' : '接口人 *', { exact: true })
+      .fill(reviewer + '-更新');
     await editor.getByRole('button', { name: '保存记录' }).click();
     await expect(editor.getByRole('button', { name: '保存记录' })).toHaveCount(0);
-    await page.getByRole('link', { name: '返回列表' }).click();
+    await close.click();
+    await expect(modal).toHaveCount(0);
+    await expect(page).toHaveURL(listUrl);
     await page.getByRole('textbox', { name: '接口人', exact: true }).fill(reviewer + '-更新');
     await page.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page.locator('tbody tr').filter({ hasText: reviewer + '-更新' })).toHaveCount(1);

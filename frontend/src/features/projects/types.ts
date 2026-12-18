@@ -28,10 +28,14 @@ export interface ProjectUser {
   roleCodes: string[];
   reviewerProvinceIds: string[];
 }
-export interface CurrentProjectUser extends ProjectUser {
-  permissions: string[];
+export interface IdentityUserView extends ProjectUser {
+  readonly roleLabels: readonly string[];
+  readonly organizationScopeLabel: string;
   loginName: string;
   email: string | null;
+}
+export interface CurrentProjectUser extends IdentityUserView {
+  permissions: string[];
 }
 export interface ReferenceData {
   readableProvinceIds: string[];

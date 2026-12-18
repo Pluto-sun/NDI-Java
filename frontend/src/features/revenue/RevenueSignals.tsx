@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { dateTime } from '../../shared/ui/format';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
@@ -45,10 +46,14 @@ export function RevenuePending() {
   return (
     <section className="message-section" aria-label="计收审核列表">
       <div className="message-section-heading">
-        <div>
-          <h2>计收审核待办</h2>
-          <p className="subtle">查看认定金额、发起人与办理状态，进入计收详情处理申请。</p>
-        </div>
+        <h2 className="title-with-tip" aria-label="计收审核待办">
+          计收审核待办
+          <InfoTooltip
+            content="查看认定金额、发起人与办理状态，进入计收详情处理申请。"
+            label="计收审核待办说明"
+            align="left"
+          />
+        </h2>
       </div>
       <div className="action-row" role="group" aria-label="计收审核视图">
         {[
@@ -182,10 +187,14 @@ export function RevenueNotices() {
   return (
     <section className="panel table-panel message-section" aria-label="计收通知列表">
       <div className="panel-top message-section-heading">
-        <div>
-          <h2>计收通知</h2>
-          <p className="subtle">计收认定、来源修改与审核结果，点击事项查看详情。</p>
-        </div>
+        <h2 className="title-with-tip" aria-label="计收通知">
+          计收通知
+          <InfoTooltip
+            content="计收认定、来源修改与审核结果，点击事项查看详情。"
+            label="计收通知说明"
+            align="left"
+          />
+        </h2>
       </div>
       {error && <Feedback tone="error">{error}</Feedback>}
       {loading ? (

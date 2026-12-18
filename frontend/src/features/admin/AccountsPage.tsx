@@ -8,6 +8,7 @@ import { PasswordResetForm } from './PasswordResetForm';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import type { Page } from '../../shared/api/http';
 import { Modal } from '../../shared/ui/Modal';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 
 type Action =
   { type: 'edit'; user: AdminAccount | null } | { type: 'reset' | 'enabled'; user: AdminAccount };
@@ -84,28 +85,30 @@ export function AccountsPage({
   return (
     <>
       <div className="page-heading">
-        <div>
-          <div className="title-with-stage">
-            <label className="role-view-picker">
-              角色
-              <Select
-                aria-label="管理角色"
-                value={role}
-                disabled={!configuration || busy}
-                onChange={(event) => {
-                  setPage(0);
-                  setParams({ role: event.target.value });
-                }}
-              >
-                {configuration?.roles.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.label}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          </div>
-          <p>维护账号、角色和省市范围。管理员不参与业务审批。</p>
+        <div className="title-with-stage">
+          <label className="role-view-picker">
+            角色
+            <Select
+              aria-label="管理角色"
+              value={role}
+              disabled={!configuration || busy}
+              onChange={(event) => {
+                setPage(0);
+                setParams({ role: event.target.value });
+              }}
+            >
+              {configuration?.roles.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <InfoTooltip
+            content="省市采用预置行政区划目录，配置账号时从目录选择，不再允许自行新增省市。管理员不参与业务审批。"
+            label="账号与省市配置说明"
+            align="left"
+          />
         </div>
         <button
           className="primary-button"
@@ -126,9 +129,6 @@ export function AccountsPage({
         </div>
       )}
       {notice && <Feedback tone="success">{notice}</Feedback>}
-      <p className="subtle">
-        省市采用预置行政区划目录，配置账号时从目录选择，不再允许自行新增省市。
-      </p>
       <form
         className="filter-bar"
         onSubmit={(event) => {
@@ -137,7 +137,7 @@ export function AccountsPage({
           setAppliedSearch(search);
         }}
       >
-        <label>
+        <label className="filter-w-md">
           搜索账号
           <input
             maxLength={100}
@@ -146,7 +146,7 @@ export function AccountsPage({
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
-        <label>
+        <label className="filter-w-sm">
           账号状态
           <Select
             value={enabled}
@@ -160,16 +160,17 @@ export function AccountsPage({
             <option value="false">已停用</option>
           </Select>
         </label>
-        <button className="secondary-button" disabled={loading}>
-          查询账号
-        </button>
+        <div className="filter-actions">
+          <button className="secondary-button" disabled={loading}>
+            查询账号
+          </button>
+        </div>
       </form>
       {loading ? (
         <Loading />
       ) : (
         result && (
           <section className="panel table-panel" aria-label="账号列表">
-            <p className="subtle">表格支持左右滚动，查看完整归属和账号操作。</p>
             <div
               className="table-scroll"
               role="region"

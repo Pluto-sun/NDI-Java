@@ -1,3 +1,5 @@
+import { expectImportRules } from './support/importRules';
+import { expectDescription } from './support/ledgerLayout';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, ids } from './support/projects';
@@ -102,11 +104,13 @@ test('设备附件多图上传、预览与直接下载不打开新页面', async
     d = await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
   await page.goto(`/capability/gewu/${p.id}`);
   await chooseActor(page, ids.reporter);
+  await expectDescription(page, '备注', '—');
   await page
     .getByRole('table', { name: '格物设备明细' })
     .getByRole('button', { name: '查看', exact: true })
     .click();
   const modal = page.getByRole('dialog', { name: '设备明细详情' });
+  await expectDescription(modal, '物模型 TDL', '—');
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=',
     'base64',
@@ -220,6 +224,7 @@ test('评审列表列配置、筛选恢复与三种视图区分', async ({ page,
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await table.getByRole('link', { name: '详情' }).click();
   await expect(page.getByRole('button', { name: '编辑申请' })).toBeVisible();
+  await expectDescription(page, '智能体应用项目名称', app.fields.智能体应用项目名称);
   await page.getByRole('dialog').last().locator('.modal-close-button').click();
   await expect(page).toHaveURL(new RegExp('view=DRAFT'));
   await expect(table.locator('tbody tr')).toHaveCount(1);
@@ -255,6 +260,13 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
     undefined,
     false,
   );
+  await page.goto('/capability/agent-reviews/import');
+  await chooseActor(page, reviewer);
+  await expectImportRules(
+    page,
+    'upload',
+    '单次最多 2000 行、20 MB。材料状态由实际附件计算，无需映射。接口人导入申请草稿；管理员可导入完整历史结果。',
+  );
   const uploaded = await request.post(root + '/capability/agent-reviews/imports/task', {
     headers: headers(reviewer),
     multipart: {
@@ -287,10 +299,10 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
     task = (await response.json()).data;
   }
   expect(task.batch.failedRows).toBe(1);
-  await page.goto('/capability/agent-reviews/import');
-  await chooseActor(page, reviewer);
+  await page.reload();
   await page.getByRole('button', { name: '继续完成导入' }).click();
   await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
+  await expectImportRules(page, 'preview', '导入不会自动提交评审。历史结果不会伪造数智审核记录。');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出预检失败原始数据' }).click();
   expect((await download).suggestedFilename()).toContain('失败原始数据');
@@ -300,6 +312,9 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
   }
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+  await expect(
+    editor.getByRole('group', { name: '申请信息', exact: true }).locator('legend'),
+  ).toHaveText('申请信息');
   await expect(editor.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(row.省分);
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
@@ -334,4 +349,31 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
       })
     ).status(),
   ).toBe(403);
+});
+
+test('格物设备详情单删只提交当前版本并保留同部署设备', async ({ page, request }) => {
+  const p = await parent(request);
+  const path = `/capability/gewu-deployments/${p.id}/devices`;
+  const current = await post(request, path, device());
+  const other = await post(request, path, device());
+  await page.goto('/capability/gewu-devices/' + current.id);
+  await chooseActor(page, ids.admin);
+  await expectDescription(page, '物模型 TDL', '—');
+  await page.getByRole('button', { name: '删除明细', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '确认批量删除' });
+  await expect(dialog).toContainText('选中的 1 条记录');
+  const sent = page.waitForRequest('**/api/v1/record-deletions/GEWU_DEVICE');
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    records: [{ id: current.id, version: current.version }],
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/capability\/gewu-devices$/);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect((await request.get(root + path + '/' + current.id, { headers: headers() })).status()).toBe(
+    404,
+  );
+  expect((await request.get(root + path + '/' + other.id, { headers: headers() })).status()).toBe(
+    200,
+  );
 });

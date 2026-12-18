@@ -1,3 +1,4 @@
+import { expectImportRules } from './support/importRules';
 import { closeOpenDialogs } from './support/modals';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test, expect, type Page as BrowserPage, type APIRequestContext } from '@playwright/test';
@@ -89,14 +90,32 @@ test('从创建页进入三步导入，修正合同后一次完成，下一次�
     contract = `HT-${randomUUID()}`;
   const row = { ...(await sourceRow(request, name)), 项目阶段: '计收' };
   await enter(page);
+  await expectImportRules(
+    page,
+    'upload',
+    '直辖市的省分填写市名，地市填写区县。项目负责人可用分号分隔；三化类别按预计金额自动识别，有值（含 0）即包含该类别，至少填写一项。',
+  );
   await upload(page, [row]);
   await preview(page);
+  await expectImportRules(
+    page,
+    'preview',
+    '同省同地市内比对项目名称。文件内完全同名仅保留首条；库内同名及高度相似须差异说明，其他相似项目需确认。',
+  );
   await expect(page.getByText('合同编号不能为空；签约金额不能为空', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
   await expect(editor.getByRole('combobox', { name: '项目阶段', exact: true })).toHaveValue(
     '待计收',
   );
+  const contracts = editor.getByRole('group', { name: '金额与合同', exact: true });
+  await expect(contracts.getByRole('alert')).toHaveText(['合同编号不能为空', '签约金额不能为空']);
+  for (const name of ['合同编号', '签约金额（万）']) {
+    await expect(contracts.getByRole('textbox', { name, exact: true })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+  }
   await editor.getByLabel('合同编号', { exact: true }).fill(contract);
   await editor.getByLabel('签约金额（万）', { exact: true }).fill('80.50');
   await page.route('**/projects/imports/*/rows/3', async (route) => {
@@ -209,17 +228,63 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
-  const labels = editor.locator('.import-row-fields > label');
-  await expect(labels.first()).toBeVisible();
-  const fieldLabels = await labels.evaluateAll((items) =>
-    items.map((label) => label.firstChild?.textContent?.trim()),
-  );
+  const groups = [
+    [
+      '基础与归属',
+      [
+        '省分',
+        '地市',
+        '协作省份',
+        '项目名称',
+        '客户名称',
+        '客户所属行业',
+        '是否共创标杆',
+        '项目阶段',
+        '签约主体',
+        '项目负责人',
+        '拟招标月份',
+        '应用场景',
+      ],
+    ],
+    [
+      '金额与合同',
+      [
+        '项目总金额（万）',
+        '5G工业专网预计金额（万）',
+        '格物工业互联网平台预计金额（万）',
+        '工业大数据平台预计金额（万）',
+        '万悟工业智能体平台预计金额（万）',
+        '合同编号',
+        '签约金额（万）',
+      ],
+    ],
+    ['需求与进展', ['客户需求', '首条项目进展', '下一步动作', '备注']],
+    ['其他字段', ['项目进展（2026年2月1日）', '项目进展（2026年10月1日）']],
+  ] as const;
+  await expect(editor.locator('fieldset > legend')).toHaveText(groups.map(([title]) => title));
+  const actual: string[] = [];
+  for (const [title, expected] of groups) {
+    const group = editor.getByRole('group', { name: title, exact: true });
+    const controls = group.locator('input, textarea, select');
+    await expect(controls).toHaveCount(expected.length);
+    const names = await controls.evaluateAll((items) =>
+      items.map((item) => item.getAttribute('aria-label') ?? ''),
+    );
+    expect(names).toEqual(expected);
+    actual.push(...names);
+  }
   expect(mappingOrder.length).toBeGreaterThan(5);
-  expect(fieldLabels).toEqual([
-    ...mappingOrder,
-    '项目进展（2026年2月1日）',
-    '项目进展（2026年10月1日）',
-  ]);
+  expect(new Set(actual).size).toBe(actual.length);
+  expect(actual.slice(0, -2).sort()).toEqual([...mappingOrder].sort());
+  await expect(editor.locator('input[aria-label="项目名称"]')).toHaveValue(row.项目名称);
+  const narrative = editor.getByRole('group', { name: '需求与进展', exact: true });
+  await expect(narrative.locator('label.import-field-full > textarea')).toHaveCount(4);
+  const demand = narrative.getByRole('textbox', { name: '客户需求', exact: true });
+  await expect(demand).toHaveValue(row.项目建设内容);
+  await demand.fill('修正后的客户需求');
+  const progress = editor.getByRole('group', { name: '其他字段', exact: true });
+  await expect(progress.locator('textarea').nth(0)).toHaveValue('二月进展');
+  await expect(progress.locator('textarea').nth(1)).toHaveValue('十月进展');
   const field = (name: string) => editor.getByRole('combobox', { name, exact: true });
   const popup = page.getByRole('dialog', { name: '选择选项', exact: true });
   const search = popup.getByRole('textbox', { name: '搜索选项' });
@@ -250,7 +315,16 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
   await field('项目阶段').selectOption('方案交流');
   await field('签约主体').selectOption('数科签约');
   await editor.getByRole('listbox', { name: '应用场景', exact: true }).selectOption(scenario.code);
+  const revision = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' &&
+      /\/projects\/imports\/[^/]+\/rows\/3$/.test(new URL(response.url()).pathname),
+  );
   await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
+  const saved = await revision;
+  expect(saved.ok()).toBe(true);
+  expect(saved.request().postDataJSON().changes).toMatchObject({ 客户需求: '修正后的客户需求' });
+  await expect(editor).toHaveCount(0);
   await page.getByRole('checkbox', { name: '选择第 3 行', exact: true }).check();
   const result = await finish(page, 1);
   expect(result.importedRows).toBe(1);
@@ -668,6 +742,7 @@ test('直辖市地市须填写实际区县，预检修正可选择区县', async
   await expect(city).toHaveValue(districtName);
   await expect(city.locator('option', { hasText: municipalityName })).toHaveCount(0);
   await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
+  await expect(editor).toHaveCount(0);
   await page.getByRole('checkbox', { name: '选择第 3 行', exact: true }).check();
   const result = await finish(page, 1);
   await page.getByRole('button', { name: '返回项目创建', exact: true }).click();

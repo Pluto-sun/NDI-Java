@@ -1,6 +1,7 @@
 package com.pluto.ndi.integration;
 
 import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+import com.pluto.ndi.administration.dto.RegisterDeletion.Selected;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -443,11 +444,12 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
     }
 
     @Test
-    void filteredDeletionSkipsPendingAndPreservesArchivedProjectHistory() throws Exception {
+    void selectedDeletionRollsBackOnPendingAndPreservesArchivedProjectHistory() throws Exception {
         var admin = UUID.randomUUID();
         addUser(admin, "SYSTEM_ADMIN", false);
-        var pending = createProject();
-        var removable = createProject();
+        var ids = List.of(createProject(), createProject()).stream().sorted().toList();
+        var removable = ids.getFirst();
+        var pending = ids.getLast();
         approvalService.submitMajorChange(cityUserId, pending, new MajorChangeCommand(
                 MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.CITY, provinceUserId,
                 "等待审批", "待审批项目改名", null, null));
@@ -456,19 +458,16 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                 "保留审批历史", "历史项目改名", null, null));
         approvalService.decide(provinceUserId, prior.id(), false, "验收驳回");
 
-        var body = json.writeValueAsString(Map.of("records", List.of(pending, removable).stream()
-                .map(id -> Map.of("id", id, "version", projectRepository.findById(id).orElseThrow().versionNo()))
-                .toList()));
-        mockMvc.perform(post("/api/v1/admin/record-deletions/PROJECTS/filtered")
+        var first = new Selected(removable, projectRepository.findById(removable).orElseThrow().versionNo());
+        var last = new Selected(pending, projectRepository.findById(pending).orElseThrow().versionNo());
+        mockMvc.perform(post("/api/v1/admin/record-deletions/PROJECTS")
                         .header("X-NDI-Actor-Id", cityUserId.toString())
-                        .contentType("application/json").content(body))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/v1/admin/record-deletions/PROJECTS/filtered")
-                        .header("X-NDI-Actor-Id", admin.toString())
-                        .contentType("application/json").content(body))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.deleted").value(1))
-                .andExpect(jsonPath("$.data.skippedPending").value(1));
+                        .contentType("application/json").content(json.writeValueAsString(Map.of("records", List.of(first)))))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BATCH_DELETE_FORBIDDEN"));
+        new BatchDeletionChecks(mockMvc, json, jdbc, admin).verify("PROJECTS", first, last, "PROJECT_DELETED", () -> {
+            for (var item : List.of(first, last))
+                assertThat(projectRepository.findById(item.id()).orElseThrow().versionNo()).isEqualTo(item.version());
+        });
         assertThat(projectRepository.findById(pending)).isPresent();
         assertThat(projectRepository.findById(removable)).isEmpty();
         assertThat(approvalRepository.findById(prior.id())).isPresent();

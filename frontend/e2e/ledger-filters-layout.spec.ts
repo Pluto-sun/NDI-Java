@@ -1,3 +1,4 @@
+import { expectDescription } from './support/ledgerLayout';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, ids } from './support/projects';
@@ -9,12 +10,30 @@ const reviewer = '55555555-5555-4555-8555-555555555555';
 const group = '77777777-7777-4777-8777-777777777777';
 
 test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }, info) => {
+  // 在筛选已打开时交付指标，覆盖加载提示被多行阶段卡片替换的布局变化。
+  let releaseSummary!: () => void;
+  const summaryReady = new Promise<void>((resolve) => {
+    releaseSummary = resolve;
+  });
+  await page.route('**/api/v1/projects/national-summary', async (route) => {
+    await summaryReady;
+    await route.continue();
+  });
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
   await page.setViewportSize({ width: 1140, height: 800 });
   const trigger = page.getByRole('button', { name: '归属省分', exact: true });
   await trigger.click();
   const search = page.getByRole('combobox', { name: '搜索归属省分', exact: true });
+  try {
+    await expect(search).toBeFocused();
+  } finally {
+    releaseSummary();
+  }
+  await expect(page.getByRole('region', { name: '当年全国项目指标与阶段分布' })).toBeVisible();
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport();
   await search.fill('粤粤');
   await expect(page.getByText('无匹配选项')).toBeVisible();
   await search.dispatchEvent('compositionstart', { data: '广' });
@@ -142,12 +161,17 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   expect(page.url()).toBe(location);
   await expect(first.getByRole('button', { name: '认定', exact: true })).toHaveCount(0);
   await first.getByRole('link', { name: '详情' }).click();
-  const action = page.getByRole('link', { name: '返回计收列表' });
+  await expectDescription(page, '项目名称');
+  const detail = page.getByRole('dialog', { name: '计收详情', exact: true });
+  const action = detail.getByRole('button', { name: '关闭计收详情', exact: true });
   const before = (await action.boundingBox())!.y;
-  await page.locator('.ledger-detail-body').evaluate((el) => {
+  const body = detail.locator('.modal-content');
+  await body.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
+  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect((await action.boundingBox())!.y).toBeCloseTo(before, 0);
   await action.click();
+  await expect(detail).toHaveCount(0);
   await expect(page).toHaveURL(location);
 });

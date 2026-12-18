@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import jakarta.servlet.http.Cookie;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -84,9 +86,13 @@ class IdentitySessionIT extends ApplicationMySqlIT {
                     .andExpect(jsonPath("$.code").value("ROLE_PERMISSION_FORBIDDEN"));
             for (String endpoint : java.util.List.of("/api/v1/auth/me", "/api/v1/projects/me")) {
                 mvc.perform(get(endpoint).cookie(current)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.roleLabels[0]").value("集团"))
+                        .andExpect(jsonPath("$.data.organizationScopeLabel").value("全国"))
                         .andExpect(header().string("Cache-Control", "no-store"))
                         .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("projects:view")));
                 mvc.perform(get(endpoint).cookie(login(password))).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.roleLabels[0]").value("集团"))
+                        .andExpect(jsonPath("$.data.organizationScopeLabel").value("全国"))
                         .andExpect(jsonPath("$.data.permissions").isEmpty());
             }
         } finally {
@@ -179,6 +185,37 @@ class IdentitySessionIT extends ApplicationMySqlIT {
         String batch = "/api/v1/record-deletions/PRODUCTION";
         var own = java.util.Map.of("id", localId, "version", 0);
         var other = java.util.Map.of("id", outsideId, "version", 0);
+        String body = json.writeValueAsString(Map.of("records", List.of(own)));
+        String management = "/api/v1/admin/record-deletions/PRODUCTION";
+        for (String endpoint : List.of(batch, management)) {
+            mvc.perform(post(endpoint).cookie(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+            mvc.perform(post(endpoint).cookie(manager, new Cookie("XSRF-TOKEN", "expected"))
+                            .header("X-XSRF-TOKEN", "wrong").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+            var retired = mvc.perform(withCsrf(post(endpoint + "/filtered")).cookie(manager)
+                            .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn();
+            assertThat(retired.getResponse().getRedirectedUrl()).isNull();
+            assertThat(retired.getHandler()).isNotInstanceOf(org.springframework.web.method.HandlerMethod.class);
+            assertThat(retired.getResolvedException())
+                    .isInstanceOf(org.springframework.web.servlet.resource.NoResourceFoundException.class);
+            mvc.perform(get(plans + "/" + localId).cookie(manager)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.version").value(0));
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?)
+                    AND event_type='PRODUCTION_PLAN_DELETED'
+                    """, Integer.class, localId)).isZero();
+            for (String id : List.of(localId, UUID.randomUUID().toString())) {
+                boolean stale = id.equals(localId);
+                String invalid = json.writeValueAsString(Map.of("records", List.of(Map.of("id", id, "version", 1))));
+                mvc.perform(withCsrf(post(endpoint)).cookie(manager).contentType(MediaType.APPLICATION_JSON).content(invalid))
+                        .andExpect(stale ? status().isConflict() : status().isNotFound())
+                        .andExpect(jsonPath("$.code").value(stale ? "PRODUCTION_CONFLICT" : "PRODUCTION_NOT_FOUND"));
+            }
+            mvc.perform(withCsrf(post(endpoint)).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of("records", List.of(own, own)))))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BATCH_DELETE_INVALID"));
+        }
         mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(java.util.Map.of("records", java.util.List.of(own)))))
                 .andExpect(status().isForbidden());
@@ -194,6 +231,8 @@ class IdentitySessionIT extends ApplicationMySqlIT {
                         .content(json.writeValueAsString(java.util.Map.of("version", version, "permissions", grants))))
                 .andExpect(status().isOk());
         try {
+            mvc.perform(withCsrf(post(management)).cookie(actor).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BATCH_DELETE_FORBIDDEN"));
             mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON)
                             .content(json.writeValueAsString(java.util.Map.of("records", java.util.List.of(own, other)))))
                     .andExpect(status().isForbidden());
@@ -209,6 +248,15 @@ class IdentitySessionIT extends ApplicationMySqlIT {
                             .content(json.writeValueAsString(java.util.Map.of("version", version + 1))))
                     .andExpect(status().isOk());
         }
+        String retained = createdPlan(manager, productionPlan(home));
+        String selection = json.writeValueAsString(Map.of("records", List.of(Map.of("id", retained, "version", 0))));
+        mvc.perform(withCsrf(post(batch)).cookie(actor).contentType(MediaType.APPLICATION_JSON).content(selection))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(plans + "/" + retained).cookie(manager)).andExpect(status().isOk());
+        mvc.perform(withCsrf(delete("/api/v1/auth/sessions/current")).cookie(manager)).andExpect(status().isOk());
+        for (String endpoint : List.of(batch, management))
+            mvc.perform(withCsrf(post(endpoint)).cookie(manager).contentType(MediaType.APPLICATION_JSON).content(selection))
+                    .andExpect(status().isUnauthorized());
     }
 
     private java.util.Map<String, Object> productionPlan(java.util.List<String> location) {
@@ -296,11 +344,75 @@ class IdentitySessionIT extends ApplicationMySqlIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND event_type='IDENTITY_PASSWORD_CHANGED'", Integer.class, user.toString())).isEqualTo(1);
     }
 
+    @Test void derivesRoleAndScopeFromAssignmentsWithoutExposingMissingIds() throws Exception {
+        var provinces = jdbc.query("""
+                SELECT BIN_TO_UUID(id), province_name FROM organization_province
+                WHERE enabled ORDER BY id LIMIT 2
+                """, (rs, row) -> java.util.List.of(rs.getString(1), rs.getString(2)));
+        assertThat(provinces).hasSize(2);
+        var first = provinces.getFirst();
+        jdbc.update("UPDATE identity_user_account SET province_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                first.getFirst(), user.toString());
+        replaceRoles("PROVINCE_REPORTER", "PROVINCE_DIGITAL_LEADER");
+        var cookie = login(password);
+        var response = mvc.perform(get("/api/v1/auth/me").cookie(cookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.organizationScopeLabel").value(first.getLast()))
+                .andReturn().getResponse();
+        var data = json.readTree(response.getContentAsByteArray()).path("data");
+        var expected = java.util.Map.of("PROVINCE_REPORTER", "省分三化负责人",
+                "PROVINCE_DIGITAL_LEADER", "省分数字化负责人");
+        assertThat(data.path("roleLabels").size()).isEqualTo(2);
+        for (int i = 0; i < 2; i++) {
+            assertThat(data.path("roleLabels").get(i).asText())
+                    .isEqualTo(expected.get(data.path("roleCodes").get(i).asText()));
+        }
+        replaceRoles("CITY_REPORTER");
+        mvc.perform(get("/api/v1/auth/me").cookie(login(password)))
+                .andExpect(jsonPath("$.data.organizationScopeLabel").value("本地市范围"));
+        jdbc.update("""
+                UPDATE identity_user_account u JOIN organization_city c ON c.city_code='440100'
+                SET u.province_id=c.province_id, u.city_id=c.id WHERE u.id=UUID_TO_BIN(?)
+                """, user.toString());
+        mvc.perform(get("/api/v1/auth/me").cookie(login(password)))
+                .andExpect(jsonPath("$.data.organizationScopeLabel").value("广东省 / 广州市"));
+        replaceRoles("INTERFACE_REVIEWER");
+        mvc.perform(get("/api/v1/auth/me").cookie(login(password)))
+                .andExpect(jsonPath("$.data.organizationScopeLabel").value("未配置负责范围"));
+        for (var province : provinces.reversed()) {
+            jdbc.update("INSERT INTO identity_reviewer_province (reviewer_id,province_id) VALUES (UUID_TO_BIN(?),UUID_TO_BIN(?))",
+                    user.toString(), province.getFirst());
+        }
+        mvc.perform(get("/api/v1/auth/me").cookie(login(password)))
+                .andExpect(jsonPath("$.data.organizationScopeLabel")
+                        .value("负责省分：" + first.getLast() + "、" + provinces.getLast().getLast()));
+        replaceRoles("UNKNOWN");
+        mvc.perform(get("/api/v1/auth/me").cookie(login(password)))
+                .andExpect(jsonPath("$.data.roleLabels[0]").value("UNKNOWN"))
+                .andExpect(jsonPath("$.data.organizationScopeLabel").value("未配置组织范围"));
+    }
+
+    private void replaceRoles(String... codes) {
+        jdbc.update("DELETE FROM identity_user_role WHERE user_id=UUID_TO_BIN(?)", user.toString());
+        for (String code : codes) {
+            jdbc.update("INSERT INTO identity_user_role (user_id,role_code) VALUES (UUID_TO_BIN(?),?)",
+                    user.toString(), code);
+        }
+    }
+
     @Test void updatesOnlyOwnProfileWithUniqueEmailAndLeavesAuthorizationUnchanged() throws Exception {
-        var session = login(password);
+        var session = mvc.perform(withCsrf(post("/api/v1/auth/sessions")).contentType(MediaType.APPLICATION_JSON)
+                .content(credentials(password))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.roleLabels[0]").value("集团"))
+                .andExpect(jsonPath("$.data.organizationScopeLabel").value("全国"))
+                .andExpect(jsonPath("$.data.permissions").doesNotExist())
+                .andReturn().getResponse().getCookie(SessionCookieSupport.COOKIE_NAME);
         String email = user + "@example.test";
         mvc.perform(withCsrf(put("/api/v1/auth/me")).cookie(session).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(java.util.Map.of("displayName", "修改后的姓名", "email", email.toUpperCase()))))
+                .content(json.writeValueAsString(java.util.Map.of("displayName", "修改后的姓名", "email", email.toUpperCase(),
+                        "roleLabels", java.util.List.of("系统管理员"), "organizationScopeLabel", "伪造范围"))))
+                .andExpect(jsonPath("$.data.roleLabels[0]").value("集团"))
+                .andExpect(jsonPath("$.data.organizationScopeLabel").value("全国"))
+                .andExpect(jsonPath("$.data.permissions").doesNotExist())
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.displayName").value("修改后的姓名"))
                 .andExpect(jsonPath("$.data.email").value(email)).andExpect(jsonPath("$.data.roleCodes[0]").value("GROUP_REVIEWER"));
         jdbc.update("INSERT INTO identity_user_account (id,login_name,display_name,enabled,email) VALUES (UUID_TO_BIN(?),?,'其他用户',true,?)",
@@ -308,7 +420,9 @@ class IdentitySessionIT extends ApplicationMySqlIT {
         mvc.perform(withCsrf(put("/api/v1/auth/me")).cookie(session).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(java.util.Map.of("displayName", "不应保存", "email", "other-" + email))))
                 .andExpect(status().isConflict());
-        mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(jsonPath("$.data.displayName").value("修改后的姓名"));
+        mvc.perform(get("/api/v1/auth/me").cookie(session)).andExpect(jsonPath("$.data.displayName").value("修改后的姓名"))
+                .andExpect(jsonPath("$.data.roleLabels[0]").value("集团"))
+                .andExpect(jsonPath("$.data.organizationScopeLabel").value("全国"));
     }
 
     @Test void bootstrapsAdministratorIdempotentlyWithoutOverwritingPassword() throws Exception {

@@ -1,3 +1,4 @@
+import { expectRule } from '../support/ledgerLayout';
 import { randomInt, randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
 
@@ -166,6 +167,7 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
     await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await expect(page.getByRole('heading', { name: '接口人范围', exact: true })).toBeVisible();
+    await expectRule(page, '接口人范围交接规则', '审批期限保持不变');
     const first = page.getByRole('row').filter({ hasText: '演示省分接口人' });
     const second = page.getByRole('row').filter({ hasText: `范围验收接口人-${nonce}` });
     await first.getByRole('button', { name: '配置', exact: true }).click();

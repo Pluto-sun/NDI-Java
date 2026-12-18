@@ -1,3 +1,4 @@
+import { expectImportRules } from './support/importRules';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { importWorkbook } from './support/importWorkbook';
 import { randomUUID } from 'node:crypto';
@@ -82,6 +83,11 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   expect((await download).suggestedFilename()).toContain('已部署格物项目明细');
   expect(page.context().pages()).toHaveLength(1);
   await page.goto('/capability/gewu-devices/import');
+  await expectImportRules(
+    page,
+    'upload',
+    '统计月份为 YYYY-MM；按省市、客户名称与项目名称精确匹配已有部署项目。只导入文字与设备字段，不读取图片、链接及附件。重复导入将新增明细。',
+  );
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '设备明细.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -101,8 +107,12 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await expectImportRules(page, 'preview', '确认后新增所选设备明细，其他行放弃。');
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+  await expect(
+    correction.getByRole('group', { name: '归属项目', exact: true }).locator('legend'),
+  ).toHaveText('归属项目');
   await expect(correction.getByRole('combobox', { name: '所属省分', exact: true })).toHaveValue(
     '本地演示省',
   );

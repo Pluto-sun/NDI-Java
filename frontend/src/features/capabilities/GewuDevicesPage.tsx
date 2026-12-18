@@ -1,7 +1,7 @@
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { useCallback, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { requestAt, requestBlobAt, jsonBody } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
@@ -11,6 +11,7 @@ import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { Select } from '../../shared/ui/Select';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { useLedgerFilterDraft, filterPage } from '../../shared/ui/ledgerFilters';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
@@ -101,28 +102,33 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
     })[field] ??
     row.fields[field] ??
     '—';
+  const exportScopeHint = `导出范围：${params.get('from') || '不限起月'} 至 ${params.get('to') || '不限止月'}，包含两端月份及当前筛选，附件不导出。`;
   return (
     <LedgerListPage>
       <div className="page-heading">
         <div className="inline-actions">
           {canEdit && <GewuArchiveUpload key={accountId} />}
           {canExport && <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />}
+          {canExport && (
+            <span className="title-with-tip">
+              <button
+                className="secondary-button"
+                disabled={busy || !data}
+                title={exportScopeHint}
+                onClick={exportRows}
+              >
+                导出 Excel
+              </button>
+              <InfoTooltip content={exportScopeHint} label="导出范围说明" align="right" />
+            </span>
+          )}
           {canImport && (
             <Link className="primary-button" to="/capability/gewu-devices/import">
               设备明细导入
             </Link>
           )}
-          {canExport && (
-            <button className="secondary-button" disabled={busy || !data} onClick={exportRows}>
-              导出 Excel
-            </button>
-          )}
         </div>
       </div>
-      <p className="subtle">
-        导出范围：{params.get('from') || '不限起月'} 至 {params.get('to') || '不限止月'}
-        ，包含两端月份及当前筛选，附件不导出。
-      </p>
       <form
         className="filter-bar"
         onSubmit={(e) => {
@@ -130,7 +136,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
           setParams(draft.apply());
         }}
       >
-        <label>
+        <label className="filter-w-date">
           起始统计月份
           <MonthPicker
             value={draft.text('from')}
@@ -138,7 +144,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             aria-label="起始统计月份"
           />
         </label>
-        <label>
+        <label className="filter-w-date">
           结束统计月份
           <MonthPicker
             value={draft.text('to')}
@@ -146,7 +152,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             aria-label="结束统计月份"
           />
         </label>
-        <label>
+        <label className="filter-w-sm">
           省份
           <Select
             value={draft.text('provinceId')}
@@ -160,7 +166,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             ))}
           </Select>
         </label>
-        <label>
+        <label className="filter-w-lg">
           项目名称
           <input
             value={draft.text('project')}
@@ -168,7 +174,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             onChange={(e) => draft.change('project', e.target.value)}
           />
         </label>
-        <label>
+        <label className="filter-w-md">
           客户名称
           <input
             value={draft.text('customer')}
@@ -176,23 +182,29 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             onChange={(e) => draft.change('customer', e.target.value)}
           />
         </label>
-        <button className="primary-button">查询</button>
-        <button
-          className="secondary-button"
-          type="button"
-          onClick={() => {
-            draft.reset();
-            setParams({});
-          }}
-        >
-          重置
-        </button>
+        <div className="filter-actions">
+          <button className="primary-button">查询</button>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => {
+              draft.reset();
+              setParams({});
+            }}
+          >
+            重置
+          </button>
+        </div>
       </form>
-      {batch.toolbar}
       {(error || result.error) && <Feedback tone="error">{error || result.error}</Feedback>}
       {data ? (
         <section className="panel">
           <PersonalizedTable
+            heading={
+              <h2>
+                设备明细 <span>共 {data.totalElements} 条</span>
+              </h2>
+            }
             className="two-line-register"
             scrollLabel="设备明细滚动区域"
             list="GEWU_DEVICE"
@@ -248,6 +260,10 @@ export function GewuDeviceDetailPage() {
   const canEdit = hasPermission('capability.gewu_devices:edit');
   const canDelete = hasPermission('capability.gewu_devices:delete');
   const { id } = useParams();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const from = params.get('fromList');
+  const listPath = '/capability/gewu-devices';
   const load = useCallback(
     (signal: AbortSignal) =>
       Promise.all([
@@ -269,8 +285,7 @@ export function GewuDeviceDetailPage() {
     'GEWU_DEVICE',
     id ?? '',
     item ? [item] : [],
-    result.refresh,
-    undefined,
+    () => navigate(from?.startsWith(listPath + '?') ? from : listPath, { replace: true }),
     true,
   );
   return (
@@ -305,7 +320,10 @@ export function GewuDeviceDetailPage() {
                 <dd>{item.month}</dd>
               </div>
               {deviceFields.map((f) => (
-                <div key={f}>
+                <div
+                  key={f}
+                  className={f === '物模型 TDL' || f === '主要工艺' ? 'facts-span-full' : undefined}
+                >
                   <dt>{f}</dt>
                   <dd>{item.fields[f] || '—'}</dd>
                 </div>
@@ -357,6 +375,46 @@ export function ImportGewuDevicesPage() {
         },
         backTo: '/capability/gewu-devices',
         amountFields: [],
+        multilineFields: ['物模型 TDL', '主要工艺'],
+        rowFieldGroups: [
+          {
+            title: '归属项目',
+            fields: [
+              '统计月份',
+              '接口人',
+              '所属省分',
+              '所属地市',
+              '客户名称',
+              '项目名称',
+              '所属行业',
+            ],
+          },
+          {
+            title: '设备接入信息',
+            fields: [
+              '接入设备名称',
+              '当月新增接入设备数量',
+              '设备厂商名称',
+              '设备是否可直接连网',
+              '设备连网方式',
+              '接入协议（平台侧）',
+              '接入协议（设备侧）',
+              '协议插件',
+              '日均数据采集量（条）',
+            ],
+          },
+          {
+            title: '物模型与工艺场景',
+            fields: [
+              '使用物模型名称',
+              '所属工厂',
+              '所属车间',
+              '所属产线',
+              '主要工艺',
+              '物模型 TDL',
+            ],
+          },
+        ],
         rowTitleFields: ['项目名称', '接入设备名称'],
         rowLocationFields: ['所属省分', '所属地市'],
         noDuplicateMessage: '设备明细不做业务判重，重复导入将新增明细。',

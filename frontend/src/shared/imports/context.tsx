@@ -39,6 +39,12 @@ export interface ImportWizardApi {
   originalFailedImportRows?: (id: string) => Promise<Blob>;
   failedImportRows?: (id: string) => Promise<Blob>;
 }
+export interface ImportFieldGroup {
+  title: string;
+  fields?: string[];
+  match?: (field: string) => boolean;
+}
+
 export interface ImportWizardConfig {
   manualSelectionAfterRepair?: boolean;
   beforeConfirm?: React.ReactNode;
@@ -72,6 +78,8 @@ export interface ImportWizardConfig {
   ) => Record<string, string>;
   rowTitleFields?: string[];
   rowLocationFields?: string[];
+  rowFieldGroups?: ImportFieldGroup[];
+  multilineFields?: string[];
   noDuplicateMessage: string;
   uploadHint: string;
   previewHint: string;

@@ -9,6 +9,7 @@ import { ProjectInactivityAuditPanel } from '../projects/ProjectInactivityAuditP
 import type { ProjectSummary } from '../projects/types';
 import type { Page } from '../../shared/api/http';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { refreshNotificationCounts } from '../approvals/notificationEvents';
 
 const levels = [
@@ -89,11 +90,6 @@ export function InactivityAdministrationPage() {
   }
   return (
     <section className="inactivity-admin">
-      <div className="page-heading">
-        <div>
-          <p>管理员手动演练超时提醒。该操作会发送真实站内通知，但不修改项目实际最近变动时间。</p>
-        </div>
-      </div>
       {error && (
         <div ref={summary} tabIndex={-1}>
           <Feedback tone="error">{error}</Feedback>
@@ -108,7 +104,7 @@ export function InactivityAdministrationPage() {
           setQuery({ projectName: name, projectCode: code, page: 0 });
         }}
       >
-        <label>
+        <label className="filter-w-lg">
           项目名称
           <input
             value={name}
@@ -117,7 +113,7 @@ export function InactivityAdministrationPage() {
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        <label>
+        <label className="filter-w-md">
           项目编号
           <input
             value={code}
@@ -126,15 +122,24 @@ export function InactivityAdministrationPage() {
             onChange={(event) => setCode(event.target.value)}
           />
         </label>
-        <button className="secondary-button" disabled={busy || loading}>
-          查询督办项目
-        </button>
+        <div className="filter-actions">
+          <button className="secondary-button" disabled={busy || loading}>
+            查询督办项目
+          </button>
+        </div>
       </form>
       {loading ? (
         <Loading />
       ) : (
         <section className="panel">
-          <h2>选择演练对象</h2>
+          <h2 className="title-with-tip">
+            选择演练对象
+            <InfoTooltip
+              content="管理员手动演练超时提醒。该操作会发送真实站内通知，但不修改项目实际最近变动时间。"
+              label="演练规则说明"
+              align="left"
+            />
+          </h2>
           <label>
             测试项目
             <Select

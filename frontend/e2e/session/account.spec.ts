@@ -7,7 +7,7 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
   page,
   browser,
 }, testInfo) => {
-  const loginName = testInfo.project.name === 'desktop' ? 'local_city' : 'local_province';
+  const loginName = 'e2e_account_' + testInfo.project.name;
   await page.goto('/account');
   await expect(page.getByRole('heading', { name: '登录账号', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
@@ -33,6 +33,15 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
       data: { loginName, password },
     });
     expect(secondLogin.status()).toBe(201);
+    const identity = (await secondLogin.json()).data;
+    const tags = page.locator('.account-readonly-grid .account-tag');
+    await expect(tags).toHaveText([...identity.roleLabels, identity.organizationScopeLabel]);
+    await page.getByRole('button', { name: '所属角色维护说明' }).hover();
+    await expect(page.getByRole('tooltip')).toHaveText('由管理员维护');
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await page.getByRole('button', { name: '组织数据范围维护说明' }).focus();
+    await expect(page.getByRole('tooltip')).toHaveText('由管理员维护');
     const displayName = `个人资料验收-${randomUUID().slice(0, 8)}`;
     await page.getByLabel('姓名', { exact: true }).fill(displayName);
     await page.getByLabel('邮箱（选填）', { exact: true }).fill(`${randomUUID()}@example.test`);
@@ -97,9 +106,16 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await expect(skipLink).toBeInViewport();
     await skipLink.evaluate((element) => (element as HTMLElement).blur());
     await page.screenshot({ path: testInfo.outputPath('account-settings.png'), fullPage: true });
+    const freshCsrf = await secondDevice.request.get('/api/v1/auth/csrf');
+    const renewed = await secondDevice.request.post('/api/v1/auth/sessions', {
+      headers: { 'X-XSRF-TOKEN': (await freshCsrf.json()).data.token },
+      data: { loginName, password: 'changed-e2e-password' },
+    });
+    expect(renewed.status()).toBe(201);
     await page.getByRole('button', { name: '修改登录账号', exact: true }).click();
     const loginDialog = page.getByRole('dialog', { name: '修改登录账号', exact: true });
-    const newLogin = testInfo.project.name === 'desktop' ? '13990001101' : '13990001102';
+    const newLogin =
+      '1399000110' + (1 + ['desktop', 'chrome', 'firefox', 'edge'].indexOf(testInfo.project.name));
     await loginDialog.getByLabel('新登录账号', { exact: true }).fill(newLogin);
     await loginDialog.getByLabel('当前密码', { exact: true }).fill('incorrect-password');
     await loginDialog.getByRole('button', { name: '保存并重新登录', exact: true }).click();
@@ -107,6 +123,7 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await loginDialog.getByLabel('当前密码', { exact: true }).fill('changed-e2e-password');
     await loginDialog.getByRole('button', { name: '保存并重新登录', exact: true }).click();
     await expect(page.getByText('登录账号已修改，请用新账号登录。', { exact: true })).toBeVisible();
+    expect((await secondDevice.request.get('/api/v1/auth/me')).status()).toBe(401);
     await page.getByLabel('账号', { exact: true }).fill(loginName);
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
@@ -115,7 +132,10 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
-    await expect(page.getByText(`登录账号 ${newLogin}`, { exact: true })).toBeVisible();
+    const row = page.locator('.account-security-row').filter({ hasText: '修改登录账号' });
+    await expect(row.getByText('登录账号', { exact: true })).toBeVisible();
+    await expect(row.getByText(newLogin, { exact: true })).toBeVisible();
+    await expect(tags).toHaveText([...identity.roleLabels, identity.organizationScopeLabel]);
   } finally {
     await secondDevice.close();
   }

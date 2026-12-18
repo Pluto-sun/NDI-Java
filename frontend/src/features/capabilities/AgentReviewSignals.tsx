@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { requestAt } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 const root = '/api/v1/capability/agent-reviews';
 const load = (signal: AbortSignal) =>
   requestAt<
@@ -84,8 +85,14 @@ export function AgentReviewPending() {
   const result = useLiveQuery(load, '待评审队列加载失败');
   return (
     <section className="panel message-section">
-      <h2>智能体评审待办</h2>
-      <p className="subtle">数智办理全国队列；接口人查看负责省份内申请。提交人不能评审本人申请。</p>
+      <h2 className="title-with-tip">
+        智能体评审待办
+        <InfoTooltip
+          content="数智办理全国队列；接口人查看负责省份内申请。提交人不能评审本人申请。"
+          label="智能体评审待办说明"
+          align="left"
+        />
+      </h2>
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
       {!result.data && result.busy && <Loading />}
       <ul className="capability-file-list">

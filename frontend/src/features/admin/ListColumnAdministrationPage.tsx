@@ -3,6 +3,7 @@ import { ColumnChoices, moveColumn } from '../../shared/list-columns/ColumnChoic
 import { listColumnsApi, type ListId } from '../../shared/list-columns/api';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { Select } from '../../shared/ui/Select';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 
 type Catalog = Awaited<ReturnType<typeof listColumnsApi.manage>>;
 
@@ -74,31 +75,35 @@ export default function ListColumnAdministrationPage() {
   return (
     <section className="panel list-column-admin" aria-label="列表列配置">
       <header className="column-admin-header">
-        <label className="column-list-select">
-          选择列表
-          <Select
-            value={listId}
-            disabled={busy}
-            onChange={(event) => {
-              const id = event.target.value as ListId;
-              setListId(id);
-              setOrder(null);
-              setSortable(null);
-              setDraft(catalog.lists.find((item) => item.id === id)?.fixedFields ?? []);
-              setNotice('');
-              setError('');
-            }}
-          >
-            {catalog.lists.map(({ id, title }) => (
-              <option key={id} value={id}>
-                {title}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <p className="column-settings-help">
-          每个列表最多固定 {catalog.maxFixed} 列。用户打开列表时，固定列按下方顺序显示在左侧。
-        </p>
+        <div className="title-with-tip">
+          <label className="column-list-select">
+            选择列表
+            <Select
+              value={listId}
+              disabled={busy}
+              onChange={(event) => {
+                const id = event.target.value as ListId;
+                setListId(id);
+                setOrder(null);
+                setSortable(null);
+                setDraft(catalog.lists.find((item) => item.id === id)?.fixedFields ?? []);
+                setNotice('');
+                setError('');
+              }}
+            >
+              {catalog.lists.map(({ id, title }) => (
+                <option key={id} value={id}>
+                  {title}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <InfoTooltip
+            content={`每个列表最多固定 ${catalog.maxFixed} 列。用户打开列表时，固定列按下方顺序显示在左侧。`}
+            label="固定列配置说明"
+            align="left"
+          />
+        </div>
       </header>
       <div className="column-admin-body" tabIndex={0} aria-label="列配置内容">
         <div className="column-admin-columns">

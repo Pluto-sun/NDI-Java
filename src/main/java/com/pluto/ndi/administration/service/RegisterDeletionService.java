@@ -1,7 +1,6 @@
 package com.pluto.ndi.administration.service;
 
 import com.pluto.ndi.administration.dto.RegisterDeletion.Register;
-import com.pluto.ndi.administration.dto.RegisterDeletion.Result;
 import com.pluto.ndi.administration.dto.RegisterDeletion.Selected;
 import com.pluto.ndi.capabilities.CapabilityRecordDeletion;
 import com.pluto.ndi.capabilities.GewuDeploymentService;
@@ -40,28 +39,23 @@ public class RegisterDeletionService {
     }
 
     @Transactional
-    public Result delete(UUID actor, Register register, List<Selected> records, boolean filtered) {
+    public int delete(UUID actor, Register register, List<Selected> records) {
         if (records.stream().map(Selected::id).distinct().count() != records.size())
             throw new BusinessException(new DeletionError(HttpStatus.BAD_REQUEST,
                     "BATCH_DELETE_INVALID", "选中的记录不能重复"));
-        int skipped = 0;
         for (var record : records.stream().sorted(Comparator.comparing(Selected::id)).toList()) {
-            if (!deleteOne(actor, register, record, filtered)) {
-                if (!filtered) throw new BusinessException(new DeletionError(HttpStatus.CONFLICT,
+            if (!deleteOne(actor, register, record)) {
+                throw new BusinessException(new DeletionError(HttpStatus.CONFLICT,
                         "BATCH_DELETE_PENDING", "存在待审批的记录，请先处理审批"));
-                skipped++;
             }
         }
-        return new Result(records.size() - skipped, skipped);
+        return records.size();
     }
 
-    private boolean deleteOne(UUID actor, Register register, Selected record, boolean filtered) {
+    private boolean deleteOne(UUID actor, Register register, Selected record) {
         switch (register) {
             case PROJECTS -> { return projects.deleteUnlessPending(actor, record.id(), record.version()); }
-            case REVENUE -> {
-                if (filtered) return revenue.deleteUnlessPending(actor, record.id(), record.version());
-                revenue.delete(actor, record.id(), record.version());
-            }
+            case REVENUE -> { return revenue.deleteUnlessPending(actor, record.id(), record.version()); }
             case PRODUCTION -> production.delete(actor, record.id(), record.version());
             case GEWU -> gewu.delete(actor, record.id(), record.version());
             case GEWU_DEVICE -> capability.deleteDevice(actor, record.id(), record.version());

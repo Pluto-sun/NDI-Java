@@ -7,9 +7,6 @@
 .gewu-page-heading {
   flex-wrap: wrap;
 }
-.gewu-filters label {
-  min-width: 128px;
-}
 .gewu-register {
   padding: 0;
   overflow: hidden;
@@ -64,12 +61,6 @@
   padding: 0 6px;
   font-weight: 650;
 }
-@media (max-width: 520px) {
-  .gewu-filters label {
-    min-width: min(100%, 130px);
-  }
-}
-
 .gewu-project-context {
   display: none;
 }

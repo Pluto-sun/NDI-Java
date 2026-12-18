@@ -5,6 +5,7 @@ import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { dateTime } from '../../shared/ui/format';
 import type { Page } from '../../shared/api/http';
 import { Modal } from '../../shared/ui/Modal';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { requestUuid } from '../../shared/util/crypto';
 
 const statuses: Record<BackupTask['status'], string> = {
@@ -156,10 +157,7 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
   const activeTask = records?.items.some((item) => ['PENDING', 'RUNNING'].includes(item.status));
   return (
     <section className="backup-page">
-      <div className="page-heading">
-        <div>
-          <p>成对归档数据库与 MinIO 资料。归档包含敏感业务数据和密码摘要，请限制访问并妥善保管。</p>
-        </div>
+      <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
         <button
           ref={createButton}
           type="button"
@@ -175,6 +173,7 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
           创建备份
         </button>
       </div>
+      <Feedback>归档包含敏感业务数据和密码摘要，请限制访问并妥善保管。</Feedback>
       {error && (
         <div ref={errorSummary} tabIndex={-1}>
           <Feedback tone="error">{error}</Feedback>
@@ -223,15 +222,21 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
         </Modal>
       )}
       <div className="form-actions">
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={loading}
-          onClick={() => setRevision((value) => value + 1)}
-        >
-          刷新备份记录
-        </button>
-        <span className="subtle">待处理任务在页面可见时每 5 秒刷新；失败不会自动重建。</span>
+        <span className="title-with-tip">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={loading}
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            刷新备份记录
+          </button>
+          <InfoTooltip
+            content="待处理任务在页面可见时每 5 秒刷新；失败不会自动重建。"
+            label="备份刷新规则"
+            align="right"
+          />
+        </span>
       </div>
       {loading ? (
         <Loading />

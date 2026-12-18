@@ -125,6 +125,9 @@
     flex-wrap: wrap;
   }
 }
+.agent-review-list .page-heading-start > .action-row {
+  margin-bottom: 0;
+}
 .agent-review-list .action-row button[aria-pressed='true'] {
   border-color: var(--red);
   background: var(--red-soft);

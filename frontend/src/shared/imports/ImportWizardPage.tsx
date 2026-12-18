@@ -437,7 +437,10 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
                       下载导入模板
                     </button>
                   </div>
-                  <p className="subtle">支持 .xlsx，文件最大 20 MB。{config.uploadHint}</p>
+                  <details className="import-rules-collapse">
+                    <summary>导入规则与填写说明（支持 .xlsx，最大 20 MB）</summary>
+                    <p>{config.uploadHint}</p>
+                  </details>
                   {task && (
                     <>
                       <p>
@@ -511,9 +514,10 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
                     </strong>
                     <span>已选 {selected.size} 行</span>
                   </div>
-                  <p className="subtle">
-                    {config.previewHint} 确认导入后本次任务结束，其余行放弃。
-                  </p>
+                  <details className="import-rules-collapse">
+                    <summary>预检与入库规则说明</summary>
+                    <p>{config.previewHint} 确认导入后本次任务结束，其余行放弃。</p>
+                  </details>
                   {config.beforeConfirm}
                   {batch.status === 'PREVIEWED' ? (
                     <>

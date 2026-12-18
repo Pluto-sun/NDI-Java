@@ -1,9 +1,7 @@
 package com.pluto.ndi.administration.controller;
 
 import com.pluto.ndi.administration.dto.RegisterDeletion.Batch;
-import com.pluto.ndi.administration.dto.RegisterDeletion.FilteredBatch;
 import com.pluto.ndi.administration.dto.RegisterDeletion.Register;
-import com.pluto.ndi.administration.dto.RegisterDeletion.Result;
 import com.pluto.ndi.administration.service.RegisterDeletionService;
 import com.pluto.ndi.shared.security.ActorPrincipal;
 import com.pluto.ndi.shared.web.ApiResponse;
@@ -26,12 +24,6 @@ public class RegisterDeletionController {
     @PostMapping("/{register}")
     public ApiResponse<Integer> delete(@AuthenticationPrincipal ActorPrincipal actor,
             @PathVariable Register register, @Valid @RequestBody Batch input) {
-        return responses.success(service.delete(actor.userId(), register, input.records(), false).deleted());
-    }
-
-    @PostMapping("/{register}/filtered")
-    public ApiResponse<Result> deleteFiltered(@AuthenticationPrincipal ActorPrincipal actor,
-            @PathVariable Register register, @Valid @RequestBody FilteredBatch input) {
-        return responses.success(service.delete(actor.userId(), register, input.records(), true));
+        return responses.success(service.delete(actor.userId(), register, input.records()));
     }
 }

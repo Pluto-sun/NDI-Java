@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { request, requestAt } from '../api/http';
 import { amount } from './format';
 import databaseIcon from '../assets/list-kpis/database.svg';
@@ -238,9 +238,11 @@ const STAGE_LABELS: Record<string, string> = {
 export function ProjectNationalKpis({
   stages = [],
   id,
+  onReady,
 }: {
   stages?: { code: string; label: string }[];
   id?: string;
+  onReady?: () => void;
 }) {
   const [data, setData] = useState<ProjectNationalOverview | null>(null);
   const [status, setStatus] = useState('正在加载全国指标…');
@@ -260,6 +262,10 @@ export function ProjectNationalKpis({
       active = false;
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (data) onReady?.();
+  }, [data, onReady]);
 
   if (!data) return <p role="status">{status}</p>;
 

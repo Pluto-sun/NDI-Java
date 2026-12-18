@@ -1,4 +1,5 @@
 import { Modal } from '../../shared/ui/Modal';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import './account-settings.css';
 import { useState } from 'react';
 import { authApi, type AccountProfile } from './api';
@@ -27,6 +28,9 @@ export function AccountSettingsPage({
   const [passwordError, setPasswordError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState<'profile' | 'password' | null>(null);
+
+  const { roleLabels, organizationScopeLabel: organizationScope } = profile;
+
   function closePassword() {
     setPasswordOpen(false);
     setCurrentPassword('');
@@ -34,15 +38,11 @@ export function AccountSettingsPage({
     setConfirmPassword('');
     setPasswordError('');
   }
+
   return (
-    <div className="form-page">
-      <div className="page-heading">
-        <div>
-          <p>修改个人资料、登录账号与密码。角色及数据范围由管理员维护。</p>
-        </div>
-      </div>
+    <div className="form-page account-settings-page">
       <form
-        className="panel form-panel"
+        className="panel form-panel account-section-card"
         aria-busy={busy === 'profile'}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -62,30 +62,8 @@ export function AccountSettingsPage({
           }
         }}
       >
-        <div className="account-profile-heading">
+        <div className="account-section-header">
           <h2>基本资料</h2>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={busy !== null}
-            onClick={() => {
-              setPasswordError('');
-              setPasswordOpen(true);
-            }}
-          >
-            修改密码
-          </button>
-        </div>
-        <div className="account-profile-heading">
-          <p>登录账号 {profile.loginName}</p>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={busy !== null}
-            onClick={() => setLoginNameOpen(true)}
-          >
-            修改登录账号
-          </button>
         </div>
         <div className="form-grid">
           <label>
@@ -104,11 +82,42 @@ export function AccountSettingsPage({
               type="email"
               maxLength={254}
               autoComplete="email"
+              placeholder="请输入常用邮箱"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
             />
           </label>
         </div>
+
+        <div className="account-readonly-grid">
+          <div className="account-readonly-item">
+            <span className="account-readonly-label">
+              所属角色
+              <InfoTooltip content="由管理员维护" label="所属角色维护说明" align="left" />
+            </span>
+            <div className="account-tag-list">
+              {roleLabels.length ? (
+                roleLabels.map((label) => (
+                  <span key={label} className="account-tag">
+                    {label}
+                  </span>
+                ))
+              ) : (
+                <span className="subtle">未分配角色</span>
+              )}
+            </div>
+          </div>
+          <div className="account-readonly-item">
+            <span className="account-readonly-label">
+              组织数据范围
+              <InfoTooltip content="由管理员维护" label="组织数据范围维护说明" align="left" />
+            </span>
+            <div className="account-tag-list">
+              <span className="account-tag account-tag-scope">{organizationScope}</span>
+            </div>
+          </div>
+        </div>
+
         {profileError && <Feedback tone="error">{profileError}</Feedback>}
         {saved && <Feedback tone="success">个人资料已保存。</Feedback>}
         <div className="form-actions">
@@ -117,6 +126,49 @@ export function AccountSettingsPage({
           </button>
         </div>
       </form>
+
+      <section
+        className="panel form-panel account-section-card"
+        aria-labelledby="account-security-heading"
+      >
+        <div className="account-section-header">
+          <h2 id="account-security-heading">账号安全</h2>
+        </div>
+        <div className="account-security-list">
+          <div className="account-security-row">
+            <div className="account-security-info">
+              <strong>登录账号</strong>
+              <span className="account-security-value">{profile.loginName}</span>
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy !== null}
+              onClick={() => setLoginNameOpen(true)}
+            >
+              修改登录账号
+            </button>
+          </div>
+          <div className="account-security-row">
+            <div className="account-security-info">
+              <strong>登录密码</strong>
+              <span className="account-security-status">已设置</span>
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy !== null}
+              onClick={() => {
+                setPasswordError('');
+                setPasswordOpen(true);
+              }}
+            >
+              修改密码
+            </button>
+          </div>
+        </div>
+      </section>
+
       {loginNameOpen && (
         <LoginNameDialog onClose={() => setLoginNameOpen(false)} onChanged={onLoginNameChanged} />
       )}

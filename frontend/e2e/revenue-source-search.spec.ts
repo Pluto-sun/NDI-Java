@@ -1,3 +1,4 @@
+import { closeOpenDialogs } from './support/modals';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, ids } from './support/projects';
@@ -81,6 +82,19 @@ test('省市单选、多选和导入修正可搜索，清空文字不改变选�
     .first()
     .click();
   const revise = page.getByRole('dialog', { name: /修正第/ });
+  await expect(
+    revise.getByRole('group', { name: '基础信息', exact: true }).locator('legend'),
+  ).toHaveText('基础信息');
+  for (const name of ['省分', '地市']) {
+    const control = revise.getByRole('combobox', { name, exact: true });
+    await expect(control).toHaveAttribute('aria-invalid', 'true');
+    await expect(
+      revise
+        .locator('label')
+        .filter({ has: page.getByRole('combobox', { name, exact: true }) })
+        .getByRole('alert'),
+    ).toContainText('省分或地市未在系统启用，或地市与省分不匹配');
+  }
   await revise.getByRole('combobox', { name: '省分', exact: true }).click();
   await expect(search).toHaveValue('山');
   await expect(popup.getByRole('option')).toHaveCount(2);
@@ -116,7 +130,8 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   await page.goto('/revenue/' + e.id);
   await chooseActor(page, ids.reporter);
   await page.getByRole('button', { name: '修改来源信息', exact: true }).click();
-  const form = page.getByRole('dialog', { name: '修改来源信息', exact: true });
+  const detail = page.getByRole('dialog', { name: '计收详情', exact: true });
+  const form = detail.getByRole('form', { name: '修改来源信息', exact: true });
   await expect(form).toContainText('审核通过前保留原来源信息');
   await form.getByRole('combobox', { name: /审核人/ }).selectOption(group);
   await form.getByRole('button', { name: '提交来源修改申请', exact: true }).click();
@@ -133,7 +148,7 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
     await submit.click({ trial: true });
     const bounds = await form.boundingBox();
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
-    await form.evaluate((element) => {
+    await detail.locator('.modal-content').evaluate((element) => {
       element.scrollTop = 0;
     });
     await page.screenshot({ path: info.outputPath('source-editor-' + width + '.png') });
@@ -143,8 +158,10 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   const current = page.getByRole('heading', { name: '来源信息', exact: true }).locator('..');
   await expect(current).toContainText(name);
   await expect(page.getByRole('table', { name: '来源字段修改对照' })).toContainText('来源修改待审');
+  await closeOpenDialogs(page);
   await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
   await chooseActor(page, group);
+  await page.goto('/revenue/' + e.id);
   await page.getByRole('button', { name: '通过', exact: true }).click();
   const decision = page.getByRole('dialog', { name: '通过计收来源修改申请', exact: true });
   await decision.getByRole('button', { name: '确认', exact: true }).click();
@@ -160,6 +177,7 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   const unrecognized = await post(request, '/revenue/entries', {
     source: { ...source, 合同编号: randomUUID(), 项目名称: '未认定原值' },
   });
+  await closeOpenDialogs(page);
   await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
   await chooseActor(page, ids.reporter);
   await page.goto('/revenue/' + unrecognized.id);
@@ -167,12 +185,17 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   await form.getByLabel('项目名称（选填）', { exact: true }).fill('未认定直接生效');
   await form.getByRole('button', { name: '保存来源信息', exact: true }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByText('未认定直接生效', { exact: true })).toBeVisible();
+  await expect(detail.getByText('未认定直接生效', { exact: true })).toBeVisible();
+  await closeOpenDialogs(page);
   await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
   await chooseActor(page, ids.admin);
   await page.goto('/revenue');
-  await expect(page.getByRole('button', { name: /^删除选中/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: '删除所有筛选后条目', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '批量删除', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /删除筛选结果|删除所有筛选后条目/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole('checkbox', { name: '选择记录 1', exact: true }).check();
+  await expect(page.getByRole('button', { name: '批量删除（1）' })).toBeEnabled();
   await page.goto('/workbench/revenue');
   await expect(
     page.getByRole('heading', { name: '工业三化计收驾驶舱', exact: true }),

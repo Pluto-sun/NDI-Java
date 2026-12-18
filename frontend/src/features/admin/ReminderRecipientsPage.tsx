@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { requestAt, jsonBody } from '../../shared/api/http';
 import { Modal } from '../../shared/ui/Modal';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { adminApi } from './api';
 type Candidate = {
   id: string;
@@ -117,9 +118,6 @@ export default function ReminderRecipientsPage() {
   }
   return (
     <section className="reminder-config-page">
-      <div className="page-heading">
-        <p>30 天通知省分配置，33 天通知责任接口人，36 天通知集团配置。</p>
-      </div>
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {!rows ? (
@@ -127,7 +125,14 @@ export default function ReminderRecipientsPage() {
       ) : (
         <>
           <section className="panel">
-            <h2>集团督办人</h2>
+            <h2 className="title-with-tip">
+              集团督办人
+              <InfoTooltip
+                content="30 天通知省分配置，33 天通知责任接口人，36 天通知集团配置。"
+                label="督办级联提醒规则"
+                align="left"
+              />
+            </h2>
             <table aria-label="集团督办配置">
               <tbody>{rows.filter(({ key }) => key === 'GROUP').map(row)}</tbody>
             </table>
@@ -139,21 +144,23 @@ export default function ReminderRecipientsPage() {
               setQuery(search.trim());
             }}
           >
-            <label>
+            <label className="filter-w-md">
               省份查询
               <input value={search} onChange={(event) => setSearch(event.target.value)} />
             </label>
-            <button className="primary-button">查询</button>
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setQuery('');
-              }}
-            >
-              重置
-            </button>
+            <div className="filter-actions">
+              <button className="primary-button">查询</button>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setQuery('');
+                }}
+              >
+                重置
+              </button>
+            </div>
           </form>
           <section className="panel reminder-province-list">
             <div className="admin-inner-scroll">

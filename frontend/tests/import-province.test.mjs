@@ -52,7 +52,7 @@ const config = {
     if (['省分', '协作省份'].includes(field)) return names;
   },
 };
-function render(cells, settings = config) {
+function render(cells, settings = config, errors = []) {
   return renderToStaticMarkup(
     h(
       api.ImportWizardProvider,
@@ -65,7 +65,7 @@ function render(cells, settings = config) {
           sourceCellsJson: JSON.stringify(cells),
           rowNumber: 3,
           revisionNo: 7,
-          errorsJson: '[]',
+          errorsJson: JSON.stringify(errors),
         },
       }),
     ),
@@ -77,7 +77,33 @@ assert.match(html, /value="吉林省" selected=""/);
 assert.match(html, /value="广西壮族自治区" selected=""/);
 assert.match(html, /value="长春市" selected=""/);
 assert.match(html, /value="吉林市"/);
-assert.match(html, />北京<\/textarea>/);
+assert.match(html, /<input type="text" aria-label="省分负责人"[^>]*value="北京"/);
+assert.match(html, /<legend>字段信息<\/legend>/);
+const invalid = render(
+  { 省分: '吉林', 地市: '南宁市', 客户需求: '需求原文', 应用场景: '' },
+  {
+    ...config,
+    multipleFieldOptions: (field) =>
+      field === '应用场景' ? [{ code: 'a', label: '场景' }] : undefined,
+  },
+  ['省分和地市不匹配', '应用场景无效', '金额合计超过项目总金额', '行号无法识别'],
+);
+assert.match(invalid, /<textarea aria-label="客户需求"[^>]*>需求原文<\/textarea>/);
+assert.match(invalid, /<li>金额合计超过项目总金额<\/li><li>行号无法识别<\/li>/);
+for (const field of ['省分', '地市', '应用场景']) {
+  const label = invalid
+    .split('<label')
+    .find((part) => part.includes('>' + field + '<select'))
+    ?.split('</label>')[0];
+  assert.ok(label, field);
+  assert.match(label, /aria-invalid="true"/);
+  assert.ok(label.includes('aria-label="' + field + '"'), field + ' 错误提示不改变控件名称');
+  assert.ok(
+    label.includes(
+      'role="alert">' + (field === '应用场景' ? '应用场景无效' : '省分和地市不匹配') + '</span>',
+    ),
+  );
+}
 
 for (const raw of ['吉', '吉淋', '浙江省', '吉林']) {
   const settings =

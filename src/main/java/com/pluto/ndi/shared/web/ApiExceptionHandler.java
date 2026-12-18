@@ -25,6 +25,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -35,6 +36,11 @@ public class ApiExceptionHandler {
 
     public ApiExceptionHandler(ProblemDetailFactory problemDetailFactory) {
         this.problemDetailFactory = problemDetailFactory;
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    ProblemDetail handleMissingResource(NoResourceFoundException exception, HttpServletRequest request) {
+        return problem(CommonErrorCode.NOT_FOUND, request);
     }
 
     @ExceptionHandler(BusinessException.class)

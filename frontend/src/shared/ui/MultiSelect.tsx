@@ -10,6 +10,7 @@ export function MultiSelect({
   onChange,
   disabledReason,
   optionsForSearch,
+  className,
 }: {
   label: string;
   values: string[];
@@ -17,6 +18,7 @@ export function MultiSelect({
   onChange: (values: string[]) => void;
   disabledReason?: string;
   optionsForSearch?: (term: string) => FilterOption[];
+  className?: string;
 }) {
   const panel = useRef<HTMLFieldSetElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -71,7 +73,7 @@ export function MultiSelect({
   }
 
   return (
-    <div className="multi-select-field">
+    <div className={className ? `multi-select-field ${className}` : 'multi-select-field'}>
       <span>{label}</span>
       <div
         className="multi-select"
@@ -221,10 +223,12 @@ export function MonthMultiSelect({
   label,
   values,
   onChange,
+  className,
 }: {
   label: string;
   values: string[];
   onChange: (values: string[]) => void;
+  className?: string;
 }) {
   const currentYear = Number(
     new Intl.DateTimeFormat('zh-CN', { year: 'numeric', timeZone: 'Asia/Shanghai' })
@@ -256,6 +260,7 @@ export function MonthMultiSelect({
   return (
     <MultiSelect
       label={label}
+      className={className}
       values={values.map((value) => value.replace(/^(\d{4})(\d{2})$/, '$1-$2'))}
       options={months('')}
       onChange={onChange}
