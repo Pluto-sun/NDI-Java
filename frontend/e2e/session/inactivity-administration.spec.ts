@@ -1,3 +1,4 @@
+import { expectRule } from '../support/ledgerLayout';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { ids } from '../support/projects';
@@ -21,6 +22,7 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '督办管理', exact: true })).toBeVisible();
+  await expectRule(page, '演练规则说明', '会发送真实站内通知');
   const request = page.context().request;
   const csrf = (await (await request.get('/api/v1/auth/csrf')).json()).data.token;
   for (const [key, target] of [

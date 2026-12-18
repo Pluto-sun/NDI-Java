@@ -1,3 +1,4 @@
+import { expectDescription } from './support/ledgerLayout';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, ids } from './support/projects';
@@ -102,11 +103,13 @@ test('设备附件多图上传、预览与直接下载不打开新页面', async
     d = await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
   await page.goto(`/capability/gewu/${p.id}`);
   await chooseActor(page, ids.reporter);
+  await expectDescription(page, '备注', '—');
   await page
     .getByRole('table', { name: '格物设备明细' })
     .getByRole('button', { name: '查看', exact: true })
     .click();
   const modal = page.getByRole('dialog', { name: '设备明细详情' });
+  await expectDescription(modal, '物模型 TDL', '—');
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=',
     'base64',
@@ -220,6 +223,7 @@ test('评审列表列配置、筛选恢复与三种视图区分', async ({ page,
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await table.getByRole('link', { name: '详情' }).click();
   await expect(page.getByRole('button', { name: '编辑申请' })).toBeVisible();
+  await expectDescription(page, '智能体应用项目名称', app.fields.智能体应用项目名称);
   await page.getByRole('dialog').last().locator('.modal-close-button').click();
   await expect(page).toHaveURL(new RegExp('view=DRAFT'));
   await expect(table.locator('tbody tr')).toHaveCount(1);
@@ -343,6 +347,7 @@ test('格物设备详情单删只提交当前版本并保留同部署设备', as
   const other = await post(request, path, device());
   await page.goto('/capability/gewu-devices/' + current.id);
   await chooseActor(page, ids.admin);
+  await expectDescription(page, '物模型 TDL', '—');
   await page.getByRole('button', { name: '删除明细', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '确认批量删除' });
   await expect(dialog).toContainText('选中的 1 条记录');

@@ -17,9 +17,11 @@ test('项目日期范围校验、空结果、恢复当前日期与真实 CSV 下
   await page.goto('/projects');
   await chooseActor(page, ids.reporter);
   await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(name);
-  await page.getByText('更多筛选条件', { exact: true }).click();
+  await expect(page.getByText('更多筛选条件', { exact: true })).toHaveCount(0);
   const start = page.getByLabel('项目日期起', { exact: true });
   const end = page.getByLabel('项目日期止', { exact: true });
+  await expect(start).toBeVisible();
+  await expect(end).toBeVisible();
   await start.fill('2030-12-02');
   await end.fill('2030-12-01');
   await expect(page.getByRole('alert')).toHaveText('项目日期起不得晚于项目日期止。');

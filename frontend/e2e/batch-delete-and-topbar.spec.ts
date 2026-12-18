@@ -1,3 +1,4 @@
+import { expectLedgerLayout, expectRule } from './support/ledgerLayout';
 import { chooseListOptions } from './support/listFilters';
 import { requiredRevenueFields } from './support/revenue';
 import { randomUUID } from 'node:crypto';
@@ -172,6 +173,16 @@ for (const actor of [ids.admin, '55555555-5555-4555-8555-555555555555']) {
       if (actor === ids.admin) {
         await expect(allRows(page)).toBeVisible();
         await expect(batchButton(page, 0)).toBeDisabled();
+        for (const [width, height] of [
+          [1280, 850],
+          [1440, 850],
+          [1440, 1000],
+        ]) {
+          await page.setViewportSize({ width, height });
+          await expectLedgerLayout(page);
+        }
+        if (url === '/capability/gewu-devices')
+          await expectRule(page, '导出范围说明', '包含两端月份及当前筛选，附件不导出');
       } else {
         await expect(allRows(page)).toHaveCount(0);
         await expect(page.getByRole('checkbox', { name: /^选择记录 / })).toHaveCount(0);

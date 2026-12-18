@@ -1,3 +1,4 @@
+import { expectDescription } from './support/ledgerLayout';
 import { verifyStickyAction } from './support/stickyActions';
 import { createHash, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -289,6 +290,7 @@ for (const [kind, fields] of [
     await detail.click();
     await page.reload();
     await expect(page.getByText('更新时间（北京时间）', { exact: true })).toBeVisible();
+    await expectDescription(page, kind === 'wangwu' ? '部署地点' : '智能体功能简述');
     if (kind === 'agents-live') {
       await expect(page.getByText('是否在计收表中出现', { exact: true })).toBeVisible();
     }

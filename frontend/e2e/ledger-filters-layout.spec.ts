@@ -1,3 +1,4 @@
+import { expectDescription } from './support/ledgerLayout';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, ids } from './support/projects';
@@ -142,6 +143,7 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   expect(page.url()).toBe(location);
   await expect(first.getByRole('button', { name: '认定', exact: true })).toHaveCount(0);
   await first.getByRole('link', { name: '详情' }).click();
+  await expectDescription(page, '项目名称');
   const action = page.getByRole('link', { name: '返回计收列表' });
   const before = (await action.boundingBox())!.y;
   await page.locator('.ledger-detail-body').evaluate((el) => {

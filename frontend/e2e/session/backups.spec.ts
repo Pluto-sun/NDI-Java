@@ -1,3 +1,4 @@
+import { expectRule } from '../support/ledgerLayout';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
@@ -11,12 +12,15 @@ test('管理员创建完整备份、核对摘要并下载；非管理员拒绝�
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '备份管理', exact: true })).toBeVisible();
+  await expectRule(page, '备份刷新规则', '失败不会自动重建');
   const create = page.getByRole('button', { name: '创建备份', exact: true });
   let posts = 0;
   page.on('request', (request) => {
     if (request.url().endsWith('/api/v1/admin/backups') && request.method() === 'POST') posts++;
   });
+  await expect(page.getByText(/归档包含敏感业务数据和密码摘要/)).toBeVisible();
   await create.click();
+  await expect(page.getByText(/将读取完整数据库和已完成的正式对象/)).toBeVisible();
   await expect(page.getByRole('heading', { name: '确认创建完整备份', exact: true })).toBeFocused();
   await page.getByRole('button', { name: '取消创建', exact: true }).click();
   expect(posts).toBe(0);

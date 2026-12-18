@@ -1,3 +1,4 @@
+import { expectFlow } from './support/ledgerLayout';
 import { chooseListOptions } from './support/listFilters';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -72,16 +73,19 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
     [filters, queryButton, resetButton, city].map((element) => element.boundingBox()),
   );
   expect(queryBox!.y).toBeCloseTo(resetBox!.y, 0);
-  expect(box!.x + box!.width - resetBox!.x - resetBox!.width).toBeLessThan(21);
+  expect(resetBox!.x + resetBox!.width).toBeLessThanOrEqual(box!.x + box!.width);
   expect(cityBox!.width).toBeLessThanOrEqual(210);
   if (testInfo.project.name !== 'small-screen') {
-    const productBox = await filters.getByRole('button', { name: '产品类别' }).boundingBox();
-    const actionsShareRow = queryBox!.y < productBox!.y + productBox!.height;
+    await expectFlow(filters);
+    const ownerBox = await filters
+      .getByRole('textbox', { name: '项目负责人', exact: true })
+      .boundingBox();
+    const actionsShareRow = queryBox!.y < ownerBox!.y + ownerBox!.height;
     if (actionsShareRow) {
-      expect(queryBox!.x).toBeGreaterThan(productBox!.x + productBox!.width);
-      expect(queryBox!.y + queryBox!.height).toBeCloseTo(productBox!.y + productBox!.height, 0);
+      expect(queryBox!.x).toBeGreaterThan(ownerBox!.x + ownerBox!.width);
+      expect(queryBox!.y + queryBox!.height).toBeCloseTo(ownerBox!.y + ownerBox!.height, 0);
     } else {
-      expect(queryBox!.y).toBeGreaterThan(productBox!.y + productBox!.height);
+      expect(queryBox!.y).toBeGreaterThan(ownerBox!.y + ownerBox!.height);
     }
   } else {
     const provinceBox = await filters.getByRole('button', { name: '归属省分' }).boundingBox();

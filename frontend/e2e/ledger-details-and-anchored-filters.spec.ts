@@ -1,3 +1,4 @@
+import { expectDescription } from './support/ledgerLayout';
 import { chooseListOptions } from './support/listFilters';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
@@ -80,7 +81,7 @@ test('产品筛选按 OR 去重，保存到列表 URL 并交给导出', async ({
       provinceId: ids.province,
       cityId: ids.city,
       projectName: tag + suffix,
-      customerNeed: '验收产品选项',
+      customerNeed: '验收产品选项' + tag.repeat(4),
       initialProgress: '已整理产品需求',
       nextAction: '核对产品范围',
       totalAmount: '100',
@@ -102,6 +103,8 @@ test('产品筛选按 OR 去重，保存到列表 URL 并交给导出', async ({
     page.getByRole('table', { name: '项目清单', exact: true }).locator('tbody tr'),
   ).toHaveCount(1);
   await page.getByRole('link', { name: /^详情：/ }).click();
+  await expectDescription(page, '客户需求', '验收产品选项' + tag.repeat(4));
+  await expectDescription(page, '备注', '—');
   await page.goBack();
   await expect(products).toHaveText('5G工业专网；格物工业互联网平台');
   await page.reload();
@@ -184,6 +187,8 @@ test('排产详情可直达，金额边线和响应式分组在查看与新增�
   });
   await page.goto('/scheduling/' + entry.id);
   await chooseActor(page, ids.admin);
+  await expectDescription(page, '产品简介', '—');
+  await expectDescription(page, '备注', '—');
   const product = page.getByRole('region', { name: '产品金额', exact: true });
   const block = product
     .locator('.production-product-amount')

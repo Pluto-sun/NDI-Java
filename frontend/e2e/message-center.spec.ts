@@ -1,3 +1,4 @@
+import { expectRule } from './support/ledgerLayout';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { chooseActor, createProject, ids, post } from './support/projects';
@@ -17,6 +18,7 @@ test('审批与消息按业务切换，当前分类刷新保留且没有多个�
   });
   await page.goto('/approvals');
   await chooseActor(page, ids.leader);
+  await expectRule(page, '项目审批说明', '查看申请记录不授予审批权限');
   const approvalTabs = page.getByRole('group', { name: '审批业务分类', exact: true });
   await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
   await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toHaveCount(0);
@@ -30,6 +32,7 @@ test('审批与消息按业务切换，当前分类刷新保留且没有多个�
     'true',
   );
   await page.goto('/notifications');
+  await expectRule(page, '审批通知说明', '标记已读不代表审批已完成');
   const tabs = page.getByRole('group', { name: '消息分类', exact: true });
   await expect(page.getByRole('region', { name: '审批通知列表', exact: true })).toBeVisible();
   const row = page.locator('.message-item').first();

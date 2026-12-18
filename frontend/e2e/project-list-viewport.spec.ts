@@ -1,3 +1,4 @@
+import { expectFlow } from './support/ledgerLayout';
 import { expect, test } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 
@@ -44,7 +45,8 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
         const positions = await controls.evaluateAll((nodes) =>
           nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
         );
-        expect(new Set(positions).size).toBe(2);
+        await expectFlow(filter);
+        expect(new Set(positions).size).toBeGreaterThan(1);
         const query = (await page
           .getByRole('button', { name: '查询', exact: true })
           .boundingBox())!;

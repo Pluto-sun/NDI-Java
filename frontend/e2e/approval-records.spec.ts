@@ -1,3 +1,4 @@
+import { expectDescription, expectRule } from './support/ledgerLayout';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { chooseActor, createProject, ids, post } from './support/projects';
@@ -40,6 +41,9 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await row.getByRole('link', { name: '查看申请', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/approvals/${approval.id}$`));
   await expect(page.getByRole('heading', { name: '申请详情', exact: true })).toBeVisible();
+  await expectDescription(page, '变更原因', '审批记录复现');
+  await expectDescription(page, '审核意见', '记录验收驳回');
+  await expectRule(page, '审批生效说明', '审批通过前不更改项目正式数据');
   await expect(page.getByText('记录验收驳回', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
   await chooseActor(page, ids.admin);
