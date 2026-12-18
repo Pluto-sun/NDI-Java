@@ -2670,6 +2670,17 @@ select:disabled {
   min-height: 300px;
   max-height: max(300px, calc(100dvh - var(--ledger-table-top, 260px) - 70px));
 }
+/* 摘要与筛选换行时由页面纵滚承接，预留原生横向滚动条高度。 */
+:is(.project-list-page, .revenue-list-page, .production-list-page)
+  > .panel:has(.personalized-table) {
+  min-height: 480px;
+}
+:is(.project-list-page, .revenue-list-page, .production-list-page) .ledger-table-scroll {
+  flex: 1 0 340px;
+  height: 340px;
+  min-height: 340px;
+  max-height: none;
+}
 .ledger-list-page .panel-top {
   padding-block: 10px;
 }

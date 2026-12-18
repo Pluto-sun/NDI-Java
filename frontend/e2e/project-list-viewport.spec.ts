@@ -70,7 +70,12 @@ test('七张列表固定筛选和分页，只保留灰色原生横轴', async ({
         for (let i = 0; i < 40; i++) body.append(row.cloneNode(true));
       });
       const pagination = page.locator('.ledger-list-page .list-pagination');
-      if (path === '/projects' || path === '/revenue') {
+      if (['/projects', '/revenue', '/scheduling'].includes(path)) {
+        expect(
+          await page
+            .locator('.ledger-list-page > .panel:has(.personalized-table)')
+            .evaluate((el) => el.getBoundingClientRect().height),
+        ).toBeGreaterThanOrEqual(480);
         const scrollerBox = (await scroller.boundingBox())!;
         const paginationBox = (await pagination.boundingBox())!;
         expect(scrollerBox.height).toBeGreaterThanOrEqual(320);
