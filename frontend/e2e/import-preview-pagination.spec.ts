@@ -61,14 +61,17 @@ for (const module of [
     await page.goto(module.path);
     await chooseActor(page, module.actor);
     await page.getByRole('link', { name: `${module.title}导入`, exact: true }).click();
-    await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+    const wizard = page.getByRole('dialog', { name: `Excel ${module.title}导入`, exact: true });
+    await expect(wizard).toBeVisible();
+    await wizard.getByLabel('Excel 文件', { exact: true }).setInputFiles({
       name: '筛选分页.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer: importWorkbook(rows),
     });
     await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
     await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-    const table = page.getByRole('table', { name: `${module.title}导入预检结果`, exact: true });
+    await expect(wizard.getByText('预检与入库规则说明', { exact: true })).toBeVisible();
+    const table = wizard.getByRole('table', { name: `${module.title}导入预检结果`, exact: true });
     const filters = page.getByRole('group', { name: '预检状态筛选', exact: true });
     const pager = page.getByRole('navigation', {
       name: `${module.title}导入预检分页`,

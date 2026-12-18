@@ -81,6 +81,19 @@ test('省市单选、多选和导入修正可搜索，清空文字不改变选�
     .first()
     .click();
   const revise = page.getByRole('dialog', { name: /修正第/ });
+  await expect(
+    revise.getByRole('group', { name: '基础信息', exact: true }).locator('legend'),
+  ).toHaveText('基础信息');
+  for (const name of ['省分', '地市']) {
+    const control = revise.getByRole('combobox', { name, exact: true });
+    await expect(control).toHaveAttribute('aria-invalid', 'true');
+    await expect(
+      revise
+        .locator('label')
+        .filter({ has: page.getByRole('combobox', { name, exact: true }) })
+        .getByRole('alert'),
+    ).toContainText('省分或地市未在系统启用，或地市与省分不匹配');
+  }
   await revise.getByRole('combobox', { name: '省分', exact: true }).click();
   await expect(search).toHaveValue('山');
   await expect(popup.getByRole('option')).toHaveCount(2);

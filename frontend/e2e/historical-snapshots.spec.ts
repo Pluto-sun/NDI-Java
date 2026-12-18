@@ -1,3 +1,4 @@
+import { expectImportRules } from './support/importRules';
 import { pickMonth } from './support/monthPicker';
 import { expect, test, type Page } from '@playwright/test';
 import { chooseActor, get, ids } from './support/projects';
@@ -20,6 +21,11 @@ const row = (month: string, amount: string) => ({
 async function preview(page: Page, rows: Record<string, string>[]) {
   await page.goto(route);
   await page.getByRole('link', { name: 'Excel 导入', exact: true }).click();
+  await expectImportRules(
+    page,
+    'upload',
+    '无需项目编号，每行计一个项目且不去重。仅允许已结束、没有真实快照的月份；四项产品金额必填，未使用填 0。',
+  );
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '历史快照.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -28,6 +34,11 @@ async function preview(page: Page, rows: Record<string, string>[]) {
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   await expect(page.getByText('系统项目编号', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await expectImportRules(
+    page,
+    'preview',
+    '按整月全量替换，须修正并选中该月全部记录。同月旧补录不累加，其他月份不变。',
+  );
 }
 async function confirm(page: Page, count: number, screenshotPath?: string) {
   await page.getByRole('button', { name: `确认导入 ${count} 行并结束任务`, exact: true }).click();
@@ -119,6 +130,9 @@ test('同月失败或漏选不能覆盖，修正与暂存恢复沿用最新预�
   expect((await download).suggestedFilename()).toMatch(/预检失败原始数据\.xlsx$/);
   await page.getByRole('button', { name: '查看／修正第 4 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 4 行', exact: true });
+  await expect(
+    editor.getByRole('group', { name: '月末金额（万元）', exact: true }).locator('legend'),
+  ).toHaveText('月末金额（万元）');
   await expect(editor.getByRole('combobox', { name: '月末归属省分', exact: true })).toHaveValue(
     '本地演示省',
   );
@@ -126,6 +140,9 @@ test('同月失败或漏选不能覆盖，修正与暂存恢复沿用最新预�
     '本地演示市',
   );
   await editor.getByLabel('格物工业互联网平台月末金额', { exact: true }).fill('10');
+  await expect(
+    editor.getByRole('textbox', { name: '格物工业互联网平台月末金额', exact: true }),
+  ).toHaveValue('10');
   await page.getByRole('button', { name: '保存并重新校验', exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(

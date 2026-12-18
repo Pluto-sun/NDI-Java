@@ -1,3 +1,4 @@
+import { expectImportRules } from './support/importRules';
 import { expectDescription } from './support/ledgerLayout';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -259,6 +260,13 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
     undefined,
     false,
   );
+  await page.goto('/capability/agent-reviews/import');
+  await chooseActor(page, reviewer);
+  await expectImportRules(
+    page,
+    'upload',
+    '单次最多 2000 行、20 MB。材料状态由实际附件计算，无需映射。接口人导入申请草稿；管理员可导入完整历史结果。',
+  );
   const uploaded = await request.post(root + '/capability/agent-reviews/imports/task', {
     headers: headers(reviewer),
     multipart: {
@@ -291,10 +299,10 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
     task = (await response.json()).data;
   }
   expect(task.batch.failedRows).toBe(1);
-  await page.goto('/capability/agent-reviews/import');
-  await chooseActor(page, reviewer);
+  await page.reload();
   await page.getByRole('button', { name: '继续完成导入' }).click();
   await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
+  await expectImportRules(page, 'preview', '导入不会自动提交评审。历史结果不会伪造数智审核记录。');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出预检失败原始数据' }).click();
   expect((await download).suggestedFilename()).toContain('失败原始数据');
@@ -304,6 +312,9 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
   }
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+  await expect(
+    editor.getByRole('group', { name: '申请信息', exact: true }).locator('legend'),
+  ).toHaveText('申请信息');
   await expect(editor.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(row.省分);
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);

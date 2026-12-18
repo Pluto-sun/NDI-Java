@@ -1,3 +1,4 @@
+import { expectImportRules } from './support/importRules';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { importWorkbook } from './support/importWorkbook';
@@ -31,6 +32,11 @@ test('月度 Token 导出合并失败月份，重新预检后隐藏已通过批�
   const { id } = (await created.json()).data;
   await page.goto('/capability/agents-live/import?type=monthly-token');
   await chooseActor(page, ids.admin);
+  await expectImportRules(
+    page,
+    'token',
+    '上传原有横表，文件最大 20 MB。填写统计年份。按省分、智能体名称和应用项目名称匹配已有记录，也可在 Excel 中填写「系统ID」。导入只读取文字和用量，忽略内嵌图片、截图链接及图片公式；截图可在明细中手动补录。',
+  );
   const exportButton = page.getByRole('button', { name: '导出预检失败原始数据', exact: true });
   const chooseFile = (rows: Record<string, string>[]) =>
     page.getByLabel('Excel 文件', { exact: true }).setInputFiles({

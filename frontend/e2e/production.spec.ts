@@ -1,3 +1,4 @@
+import { expectImportRules } from './support/importRules';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { ids, chooseActor } from './support/projects';
@@ -164,6 +165,7 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
   await page.goto('/scheduling');
   await chooseActor(page, group);
   await page.getByRole('link', { name: '排产导入', exact: true }).click();
+  await expectImportRules(page, 'upload', '至少填写一项大于 0 的排产金额，三化类别按金额识别。');
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '排产.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -208,6 +210,7 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByRole('heading', { name: '第二步：字段映射', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await expectImportRules(page, 'preview', '同月份、同省市、同项目与客户只允许一条排产记录。');
   await expect(page.getByText(/与文件内前序记录重复/)).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出预检失败原始数据' }).click();
@@ -225,6 +228,12 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
     .getByRole('button', { name: `查看／修正第 ${invalid.rowNumber} 行`, exact: true })
     .click();
   const editor = page.getByRole('dialog', { name: `修正第 ${invalid.rowNumber} 行`, exact: true });
+  await expect(
+    editor.getByRole('group', { name: '排产金额（万元）', exact: true }).locator('legend'),
+  ).toHaveText('排产金额（万元）');
+  await expect(editor.getByRole('alert').filter({ hasText: '整行或跨字段校验提醒' })).toContainText(
+    '至少填写一项大于 0 的排产金额',
+  );
   const city = editor.getByRole('combobox', { name: '地市', exact: true });
   const province = editor.getByRole('combobox', { name: '省分', exact: true });
   await expect(city).toHaveValue(line.地市);

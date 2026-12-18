@@ -1,3 +1,4 @@
+import { expectImportRules } from './support/importRules';
 import { expectDescription } from './support/ledgerLayout';
 import { verifyStickyAction } from './support/stickyActions';
 import { createHash, randomUUID } from 'node:crypto';
@@ -187,6 +188,7 @@ for (const [kind, fields] of [
       是否在子辉的计收表出现: '否',
       应用项目名称: 'Excel 应用项目',
     };
+    await expectImportRules(page, 'upload', '选择 Excel 工作表并核对映射。月份请填写 YYYY-MM。');
     await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
       name: '指标.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -209,10 +211,14 @@ for (const [kind, fields] of [
     });
     await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
     await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+    await expectImportRules(page, 'preview', '确认后导入选中的通过行。');
     if (kind === 'agents-live') {
       await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
       await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(
+        correction.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+      ).toHaveText('基础与归属');
       await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
         province,
       );
@@ -228,6 +234,9 @@ for (const [kind, fields] of [
       await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(
+        correction.getByRole('group', { name: '基础与部署信息', exact: true }).locator('legend'),
+      ).toHaveText('基础与部署信息');
       await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
         province,
       );
@@ -244,6 +253,9 @@ for (const [kind, fields] of [
       expect((await failureExport).suggestedFilename()).toMatch(/导入预检失败原始数据\.xlsx$/);
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+      await expect(
+        correction.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+      ).toHaveText('基础与归属');
       await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
         province,
       );

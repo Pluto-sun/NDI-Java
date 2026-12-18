@@ -252,6 +252,7 @@ export function ImportRowDialog({
                           {multiple ? (
                             <select
                               multiple
+                              aria-label={labelText}
                               aria-invalid={hasError || undefined}
                               value={selected}
                               onChange={(event) => {
@@ -277,6 +278,7 @@ export function ImportRowDialog({
                             </select>
                           ) : options ? (
                             <Select
+                              aria-label={labelText}
                               aria-invalid={hasError || undefined}
                               initialSearch={originalOnly ? (province ? rawValue : '') : undefined}
                               value={rawValue}

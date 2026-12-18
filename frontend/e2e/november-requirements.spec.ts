@@ -1,3 +1,4 @@
+import { expectImportRules } from './support/importRules';
 import { requiredRevenueFields } from './support/revenue';
 import { verifyStickyAction } from './support/stickyActions';
 import { randomUUID } from 'node:crypto';
@@ -241,6 +242,7 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
     是否最新工具包: '不涉及',
   };
   const importedName = name + '-导入';
+  await expectImportRules(page, 'upload', '上传 Excel 后确认字段映射，再预检省市归属及必填信息。');
   await upload(page, [
     excel,
     { ...excel, 项目名称: importedName },
@@ -248,11 +250,15 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
     { ...excel, 项目名称: importedName + '-缺日', 设备接入日期: '2026-02' },
   ]);
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await expectImportRules(page, 'preview', '确认后仅导入选中的通过行。');
   await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
   await expect(page.getByText(/与文件内前序记录重复/)).toBeVisible();
   await expect(page.getByText(/设备接入日期.*须为有效日期/)).toBeVisible();
   await page.getByRole('button', { name: '查看／修正第 6 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 6 行', exact: true });
+  await expect(
+    editor.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+  ).toHaveText('基础与归属');
   await expect(editor.getByRole('combobox', { name: '省份', exact: true })).toHaveValue(
     provinceName,
   );

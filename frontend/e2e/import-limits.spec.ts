@@ -153,7 +153,10 @@ test('2001和4200条排产数据按服务端每批最多确认2000行分批完�
       const count = Math.min(2000, total - start);
       const failed = start + count === total ? 1 : 0;
       await page.goto('/scheduling/import');
-      const restart = page.getByRole('button', { name: '从头导入', exact: true });
+      const wizard = page.getByRole('dialog', { name: 'Excel 排产导入', exact: true });
+      const restart = wizard.getByRole('button', { name: '从头导入', exact: true });
+      const file = wizard.getByLabel('Excel 文件', { exact: true });
+      await expect(restart.or(file)).toBeVisible();
       if (await restart.isVisible()) await restart.click();
       const rows = Array.from({ length: count + failed }, (_, i) => ({
         接口人: '验收接口人',
@@ -165,7 +168,8 @@ test('2001和4200条排产数据按服务端每批最多确认2000行分批完�
       }));
       const buffer = importWorkbook(rows);
       expect(buffer.length).toBeLessThan(20 * 1024 * 1024);
-      await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+      await expect(file).toBeEnabled();
+      await file.setInputFiles({
         name: '排产分批.xlsx',
         mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         buffer,
