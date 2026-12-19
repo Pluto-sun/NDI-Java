@@ -220,7 +220,7 @@ test('省分简称打开即归一，保留地市并只提交省分重检', async
 test('预检修正使用字典选项并联动省市', async ({ page, request }) => {
   const ref = await get<ReferenceData>(request, ids.reporter, '/reference-data?purpose=import');
   const row = await sourceRow(request, `修正枚举-${randomUUID()}`);
-  const scenario = ref.applicationScenarios[0];
+  const scenario = ref.applicationScenarios.find(({ code }) => code === 'FLEXIBLE_PRODUCTION')!;
   await enter(page);
   await upload(page, [
     {
@@ -330,7 +330,14 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
   await chooseImportOption(page, field('客户所属行业'), '未填写');
   await chooseImportOption(page, field('项目阶段'), '方案交流');
   await chooseImportOption(page, field('签约主体'), '数科签约');
-  await chooseImportOption(page, field('应用场景'), scenario.label);
+  const scenarios = field('应用场景');
+  await scenarios.click();
+  const choices = await activeSelectDropdown(page, scenarios);
+  const original = choices.getByRole('option').filter({ hasText: /^无效场景（原值）$/ });
+  await expect(original).toHaveAttribute('aria-selected', 'true');
+  await original.click();
+  await expect(original).toHaveCount(0);
+  await choices.getByRole('option', { name: scenario.label, exact: true }).click();
   await page.keyboard.press('Escape');
   const revision = page.waitForResponse(
     (response) =>
@@ -340,9 +347,22 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
   await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
   const saved = await revision;
   expect(saved.ok()).toBe(true);
-  expect(saved.request().postDataJSON().changes).toMatchObject({ 客户需求: '修正后的客户需求' });
+  expect(saved.request().postDataJSON().changes).toMatchObject({
+    客户需求: '修正后的客户需求',
+    协作省份: '',
+    客户所属行业: '',
+    应用场景: 'FLEXIBLE_PRODUCTION',
+  });
+  expect((await saved.json()).data).toMatchObject({
+    status: 'PREVIEWED',
+    validRows: 1,
+    failedRows: 0,
+    rows: [{ rowNumber: 3, status: 'READY' }],
+  });
   await expect(editor).toHaveCount(0);
-  await page.getByRole('checkbox', { name: '选择第 3 行', exact: true }).check();
+  const corrected = page.getByRole('checkbox', { name: '选择第 3 行', exact: true });
+  await expect(corrected).toBeEnabled();
+  await corrected.check();
   const result = await finish(page, 1);
   expect(result.importedRows).toBe(1);
 });
@@ -682,7 +702,12 @@ test('导入字段与模板统一，项目创建和维护只保留备注', async
   await page.getByRole('button', { name: '从头导入', exact: true }).click();
   const created = await createProject(request, `备注维护-${randomUUID()}`);
   await page.goto(`/projects/${created.id}`);
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  const maintenance = page
+    .locator('.ant-card-head')
+    .filter({ has: page.getByText('普通信息维护', { exact: true }) });
+  const edit = maintenance.getByRole('button', { name: /^(?:edit )?编辑$/ });
+  await expect(edit).toBeVisible();
+  await edit.click();
   const modal = page.getByRole('dialog', { name: '编辑项目普通信息', exact: true });
   await expect(modal.getByLabel('原始项目建设内容', { exact: true })).toHaveCount(0);
   await expect(modal.getByLabel('产品推广内容', { exact: true })).toHaveCount(0);
@@ -720,94 +745,123 @@ test('直辖市地市须填写实际区县，预检修正可选择区县', async
   });
   expect(account.ok(), await account.text()).toBeTruthy();
   const reviewer = (await account.json()).data as { id: string; version: number };
-  const [municipalityName, districtName] =
-    testInfo.project.name === 'small-screen' ? ['上海市', '浦东'] : ['北京市', '昌平'];
-  const municipality = municipalities.find((province) => province.name === municipalityName)!;
-  const assignment = await request.put(`${adminUrl}/${reviewer.id}/reviewer-provinces`, {
-    headers: adminHeaders,
-    data: { version: reviewer.version, provinceIds: [municipality.id] },
-  });
-  expect(assignment.ok(), await assignment.text()).toBeTruthy();
-  const legacy = reference.cities.find(
-    (city) => city.provinceId === municipality.id && city.legacyMunicipalityCity,
-  )!;
-  const rejected = await request.post('http://127.0.0.1:18080/api/v1/projects', {
-    headers: { 'X-NDI-Actor-Id': reviewer.id },
-    data: {
-      provinceId: municipality.id,
-      cityId: legacy.id,
-      projectName: `直辖市创建校验-${randomUUID()}`,
-      customerNeed: '验证实际区县',
-      responsiblePersonNames: ['验收负责人'],
-      totalAmount: '100',
-      categoryAmounts: [{ categoryCode: 'NETWORK', expectedAmount: '50' }],
-      initialProgress: '已交流',
-      nextAction: '跟进',
-    },
-  });
-  expect(rejected.status()).toBe(400);
-  expect((await rejected.json()).code).toBe('PROJECT_MUNICIPALITY_DISTRICT_REQUIRED');
+  let version = reviewer.version;
+  try {
+    const [municipalityName, districtName, fullDistrictName] =
+      testInfo.project.name === 'firefox'
+        ? ['上海市', '浦东', '浦东新区']
+        : testInfo.project.name === 'edge'
+          ? ['天津市', '和平', '和平区']
+          : ['北京市', '昌平', '昌平区'];
+    const municipality = municipalities.find((province) => province.name === municipalityName)!;
+    const assignment = await request.put(`${adminUrl}/${reviewer.id}/reviewer-provinces`, {
+      headers: adminHeaders,
+      data: { version: reviewer.version, provinceIds: [municipality.id] },
+    });
+    expect(assignment.ok(), await assignment.text()).toBeTruthy();
+    const assigned = (await assignment.json()).data;
+    version = assigned.version;
+    expect(assigned.reviewerProvinceIds).toEqual([municipality.id]);
+    const legacy = reference.cities.find(
+      (city) => city.provinceId === municipality.id && city.legacyMunicipalityCity,
+    )!;
+    const rejected = await request.post('http://127.0.0.1:18080/api/v1/projects', {
+      headers: { 'X-NDI-Actor-Id': reviewer.id },
+      data: {
+        provinceId: municipality.id,
+        cityId: legacy.id,
+        projectName: `直辖市创建校验-${randomUUID()}`,
+        customerNeed: '验证实际区县',
+        responsiblePersonNames: ['验收负责人'],
+        totalAmount: '100',
+        categoryAmounts: [{ categoryCode: 'NETWORK', expectedAmount: '50' }],
+        initialProgress: '已交流',
+        nextAction: '跟进',
+      },
+    });
+    expect(rejected.status()).toBe(400);
+    expect((await rejected.json()).code).toBe('PROJECT_MUNICIPALITY_DISTRICT_REQUIRED');
 
-  const row = await sourceRow(request, `直辖市区县-${randomUUID()}`);
-  await page.goto('/projects');
-  await chooseActor(page, reviewer.id);
-  await page.getByRole('link', { name: /^(?:plus )?新建项目$/ }).click();
-  const creation = page.getByRole('dialog', { name: /^新建项目/ });
-  const district = getAntdFormItem(creation, '归属区县').getByRole('combobox');
-  await district.click();
-  const popup = page.locator('.ant-select-dropdown:visible');
-  const active = popup.locator('.ant-select-item-option-active .ant-select-item-option-content');
-  // The placeholder is separate from the 16 districts. Traverse the virtual list through wraparound.
-  const expected = reference.cities
-    .filter((city) => city.provinceId === municipality.id && !city.legacyMunicipalityCity)
-    .map((city) => city.name);
-  expect(expected).toHaveLength(16);
-  await expect(active).toBeVisible();
-  const first = await active.innerText();
-  const seen: string[] = [];
-  for (const _city of expected) {
-    const current = await active.innerText();
-    seen.push(current);
-    await district.press('ArrowDown');
-    await expect(active).not.toHaveText(current);
+    const row = await sourceRow(request, `直辖市区县-${randomUUID()}`);
+    await page.goto('/projects');
+    await chooseActor(page, reviewer.id);
+    await page.getByRole('link', { name: /^(?:plus )?新建项目$/ }).click();
+    const creation = page.getByRole('dialog', { name: /^新建项目/ });
+    const district = getAntdFormItem(creation, '归属区县').getByRole('combobox');
+    await district.click();
+    const popup = page.locator('.ant-select-dropdown:visible');
+    const active = popup.locator('.ant-select-item-option-active .ant-select-item-option-content');
+    // The placeholder is separate from the 16 districts. Traverse the virtual list through wraparound.
+    const expected = reference.cities
+      .filter((city) => city.provinceId === municipality.id && !city.legacyMunicipalityCity)
+      .map((city) => city.name);
+    expect(expected).toHaveLength(16);
+    await expect(active).toBeVisible();
+    const first = await active.innerText();
+    const seen: string[] = [];
+    for (const _city of expected) {
+      const current = await active.innerText();
+      seen.push(current);
+      await district.press('ArrowDown');
+      await expect(active).not.toHaveText(current);
+    }
+    await expect(active).toHaveText(first);
+    expect(seen.sort()).toEqual(expected.sort());
+    expect(seen).not.toContain(municipalityName);
+    await district.press('Escape');
+    await expect(creation).toBeVisible();
+    await closeOpenDialogs(page);
+    await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
+    await upload(page, [{ ...row, 省分: municipalityName, 地市: municipalityName }]);
+    await preview(page);
+    await expect(page.getByText('直辖市的地市字段须填写实际区县', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+    const city = editor.getByRole('combobox', { name: '地市', exact: true });
+    await chooseImportOption(page, city, districtName);
+    await expect(importSelection(city)).toHaveAttribute('data-import-value', districtName);
+    await city.click();
+    await expect(page.getByRole('option', { name: municipalityName, exact: true })).toHaveCount(0);
+    await city.press('Escape');
+    await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await page.getByRole('checkbox', { name: '选择第 3 行', exact: true }).check();
+    const result = await finish(page, 1);
+    await page.getByRole('button', { name: '返回项目创建', exact: true }).click();
+    await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
+    await upload(page, [
+      {
+        ...row,
+        项目名称: `旧表区县全称-${randomUUID()}`,
+        省分: municipalityName,
+        地市: fullDistrictName,
+      },
+    ]);
+    await preview(page);
+    const fullNameResult = await finish(page, 1);
+    expect(fullNameResult.importedRows).toBe(1);
+    const detail = await get<ProjectDetail>(request, reviewer.id, `/${result.rows[0].projectId}`);
+    expect(detail.provinceId).toBe(municipality.id);
+    const fullNameDetail = await get<ProjectDetail>(
+      request,
+      reviewer.id,
+      `/${fullNameResult.rows[0].projectId}`,
+    );
+    expect(fullNameDetail.cityId).toBe(detail.cityId);
+    expect(reference.cities.find((item) => item.id === detail.cityId)?.name).toBe(districtName);
+  } finally {
+    // Disabling this test's new reviewer also releases its province mapping.
+    const disabled = await request.patch(`${adminUrl}/${reviewer.id}/enabled`, {
+      headers: adminHeaders,
+      data: { version, enabled: false },
+    });
+    expect(disabled.ok(), await disabled.text()).toBeTruthy();
+    expect((await disabled.json()).data).toMatchObject({
+      id: reviewer.id,
+      enabled: false,
+      reviewerProvinceIds: [],
+    });
   }
-  await expect(active).toHaveText(first);
-  expect(seen.sort()).toEqual(expected.sort());
-  expect(seen).not.toContain(municipalityName);
-  await district.press('Escape');
-  await expect(creation).toBeVisible();
-  await closeOpenDialogs(page);
-  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
-  await upload(page, [{ ...row, 省分: municipalityName, 地市: municipalityName }]);
-  await preview(page);
-  await expect(page.getByText('直辖市的地市字段须填写实际区县', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
-  const city = editor.getByRole('combobox', { name: '地市', exact: true });
-  await chooseImportOption(page, city, districtName);
-  await expect(importSelection(city)).toHaveAttribute('data-import-value', districtName);
-  await city.click();
-  await expect(page.getByRole('option', { name: municipalityName, exact: true })).toHaveCount(0);
-  await city.press('Escape');
-  await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
-  await expect(editor).toHaveCount(0);
-  await page.getByRole('checkbox', { name: '选择第 3 行', exact: true }).check();
-  const result = await finish(page, 1);
-  await page.getByRole('button', { name: '返回项目创建', exact: true }).click();
-  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
-  await upload(page, [
-    {
-      ...row,
-      项目名称: `旧表区县全称-${randomUUID()}`,
-      省分: municipalityName,
-      地市: testInfo.project.name === 'small-screen' ? '浦东新区' : '昌平区',
-    },
-  ]);
-  await preview(page);
-  expect((await finish(page, 1)).importedRows).toBe(1);
-  const detail = await get<ProjectDetail>(request, reviewer.id, `/${result.rows[0].projectId}`);
-  expect(detail.provinceId).toBe(municipality.id);
-  expect(reference.cities.find((item) => item.id === detail.cityId)?.name).toBe(districtName);
 });
 
 test('预检失败原始数据可在确认导入前下载', async ({ page, request }) => {

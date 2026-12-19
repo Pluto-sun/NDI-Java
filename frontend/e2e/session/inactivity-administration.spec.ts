@@ -149,6 +149,9 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
     await expect(userPage).toHaveURL(/\/workbench$/);
     await expect(userPage.getByRole('link', { name: '督办管理', exact: true })).toHaveCount(0);
     await userPage.goto(`/projects/${project.id}`);
+    const auditTab = userPage.getByRole('tab', { name: '审计记录', exact: true });
+    await auditTab.click();
+    await expect(auditTab).toHaveAttribute('aria-selected', 'true');
     await expect(
       userPage
         .getByRole('region', { name: '督办审计记录', exact: true })
