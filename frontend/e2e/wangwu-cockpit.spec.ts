@@ -256,6 +256,12 @@ test('长客户名单独立滚动、固定表头及地图键盘查看', async ({
     'true',
   );
   const metrics = page.getByRole('region', { name: '能力核心指标' });
+  await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(4);
+  for (const label of ['智能体总数', '累计 Token 总量', '服务客户数', '参与省份数'])
+    await expect(metrics.getByRole('heading', { name: label, exact: true })).toBeVisible();
+  await expect(metrics.getByRole('link')).toHaveCount(0);
+  await expect(metrics.getByRole('button')).toHaveCount(0);
+  await expect(metrics.locator('[tabindex], [role=button], [onclick]')).toHaveCount(0);
   await metrics.scrollIntoViewIfNeeded();
   await expect(metrics).toBeInViewport();
   await assertDesktopLayoutHealth(page);

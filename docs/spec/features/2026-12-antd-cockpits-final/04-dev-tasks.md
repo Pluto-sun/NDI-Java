@@ -12,7 +12,7 @@
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 前端文件边界（相对 frontend） | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | `SLICE-01` | 43a4594 | AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08 | package 两文件、src/shared/cockpit/、src/features/workbench/、旧地图调用点、对应 e2e | 项目筛选→地图→历史与刷新，其他三页仍可构建 | [ ] |
-| `SLICE-02` | 01 构建通过 | AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08 | src/features/{scheduling,revenue,wangwu}-cockpit/、src/shared/{cockpit/,ui/CockpitBoard.tsx}、对应 e2e | 同账号对照全国与组织范围，万悟卡片跳转、格物守卫 | [ ] |
+| `SLICE-02` | 01 构建通过 | AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08 | src/features/{scheduling,revenue,wangwu}-cockpit/、src/shared/{cockpit/,ui/CockpitBoard.tsx}、对应 e2e | 同账号对照全国与组织范围，万悟四卡只读展示、格物守卫 | [ ] |
 | `SLICE-03` | 02 构建通过 | AC-01、AC-05、AC-06、AC-07、AC-08，回归 AC-02～04 | src/main.tsx、全局与外壳 CSS、src/shared/、package 两文件、全站 e2e | 台账列宽持久化、跨页样式、四扫描及离线检查 | [ ] |
 
 按 01-prd.md A～D 实施，已批跳过 UI 阶段。无新增 operationId，不动 Java、SQL、OpenAPI、权限、认证及 CSRF 重试。
@@ -31,7 +31,7 @@
 ### SLICE-02　迁移三个消费者并删除旧底座
 - /workbench/scheduling 将 CockpitRegions、CockpitChart、ProvinceComboChart 接共享地图与趋势组件。/workbench/revenue 的 RevenueCockpit 直接用共享地图，迁移 RevenueTrend、NationalRevenueBarChart、RevenueTables。
 - 省柱图共用 inside + slider dataZoom 和完整 tooltip。用缺省、零值、乱序样本核对 overview.ts 与 annualOverview.ts 输出，排产按账号 Scope、年度计收额降序补零及全称，计收取 nationalProvinces 全国 31 省，不以明细 Scope 裁剪。
-- /workbench/wangwu 拆 WangwuCockpit 为查询编排、指标卡、趋势与明细，WangwuMap 接共享地图，保留四卡目的地与原查询。清掉旧 mapBoundaries 和不再使用的几何转换。
+- /workbench/wangwu 拆 WangwuCockpit 为查询编排、指标卡、趋势与明细，WangwuMap 接共享地图，保留四卡只读展示与原查询（依据 PRD B、AC-04 及 43a4594 的 WangwuCockpit.tsx:296–309），不新增卡片跳转。清掉旧 mapBoundaries 和不再使用的几何转换。
 - 三页均接 01 主题与组件。先断开计收、万悟对排产组件与图标的依赖，再删三份 *-cockpit.css、15 个装饰 SVG 和反向导入排产 CSS 的 shared/ui/CockpitBoard.tsx。
 - 同步 module-dashboards、三页 *-cockpit 及 session 下排产/计收规格。用 gewu-cockpit-link 核对 cockpit.gewu:view 有权入口、无权拦截及不可用占位，保留 /external/gewu/ 外部系统原状。
 

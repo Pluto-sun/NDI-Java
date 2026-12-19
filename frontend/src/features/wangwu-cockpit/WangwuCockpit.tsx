@@ -77,9 +77,8 @@ export default function WangwuCockpit() {
         <>
           <section aria-label="能力核心指标">
             <Indicators
-              items={metrics.map((m, i) => ({
+              items={metrics.map((m) => ({
                 label: m.label,
-                href: ['#ww-states', '#ww-customer-tokens', '#ww-ranking', '#ww-map'][i],
                 values: [{ title: m.hint, value: m.value, suffix: m.unit }],
               }))}
             />
