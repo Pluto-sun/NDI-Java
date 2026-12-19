@@ -10,8 +10,8 @@ import { Modal } from '../../shared/ui/Modal';
 import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { ApprovalDecisionDialog } from '../../shared/approval/ApprovalDecisionDialog';
 import { dateTime } from '../../shared/ui/format';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
-import type { ProjectUser } from '../projects/types';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import type { ProjectUser } from '../../shared/types';
 import {
   revenueApi,
   stateLabels,

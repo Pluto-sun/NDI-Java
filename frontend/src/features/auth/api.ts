@@ -1,5 +1,5 @@
 import { clearCsrfToken, jsonBody, requestAt } from '../../shared/api/http';
-import type { CurrentProjectUser, IdentityUserView } from '../projects/types';
+import type { CurrentProjectUser, IdentityUserView } from '../../shared/types';
 
 export type AuthenticationMode = 'SESSION' | 'LOCAL_ACTOR';
 export type AccountProfile = IdentityUserView;

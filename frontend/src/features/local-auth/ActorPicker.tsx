@@ -1,7 +1,7 @@
 import { BrandLogo } from '../../shared/ui/BrandLogo';
 import { Select } from '../../shared/ui/Select';
 import { useState } from 'react';
-import type { ProjectUser } from '../projects/types';
+import type { ProjectUser } from '../../shared/types';
 import { Feedback } from '../../shared/ui/Feedback';
 
 export function ActorPicker({

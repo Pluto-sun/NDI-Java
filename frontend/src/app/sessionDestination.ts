@@ -2,7 +2,7 @@ import { matchPath } from 'react-router-dom';
 import { projectsApi } from '../features/projects/api';
 import { productionApi } from '../features/production/api';
 import { revenueApi } from '../features/revenue/api';
-import type { CurrentProjectUser } from '../features/projects/types';
+import type { CurrentProjectUser } from '../shared/types';
 import { requestAt } from '../shared/api/http';
 import { pageTitle } from './pageTitle';
 

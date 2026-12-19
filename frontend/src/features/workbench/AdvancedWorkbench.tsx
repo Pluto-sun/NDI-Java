@@ -3,7 +3,7 @@ import { Select } from '../../shared/ui/Select';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { projectsApi } from '../projects/api';
-import type { MonthlyWorkbench, ReferenceData, StageTrendPoint } from '../projects/types';
+import type { MonthlyWorkbench, ReferenceData, StageTrendPoint } from '../../shared/types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { amount, dateTime, previousBusinessMonth } from '../../shared/ui/format';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';

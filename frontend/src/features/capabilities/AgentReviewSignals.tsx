@@ -1,5 +1,5 @@
 import { ListPagination } from '../../shared/ui/ListPagination';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { requestAt } from '../../shared/api/http';

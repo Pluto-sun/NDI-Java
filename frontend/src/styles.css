@@ -1,7 +1,5 @@
 :root {
-  font-family: Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   color: #2c2023;
-  background: #faf7f8;
   font-synthesis: none;
   --red: #d82735;
   --form-width: 960px;
@@ -34,24 +32,117 @@ body {
   margin: 0;
   min-width: 320px;
 }
-button,
-input,
-select,
-textarea {
+/*
+ * Antd 6 transition isolation:
+ * Bare legacy tag selectors below explicitly exclude `[class*='ant-']`,
+ * `.ndi-antd-scope` subtrees, and Antd 6 widget/portal containers so Antd 6
+ * components are never polluted while Pack 2/3 unmigrated pages stay intact.
+ */
+:where(button, input, select, textarea):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-select,
+        .ant-select-dropdown,
+        .ant-picker,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-input-affix-wrapper,
+        .ant-input-number,
+        .ant-input-group-wrapper,
+        .ant-checkbox-wrapper,
+        .ant-radio-wrapper,
+        .ant-pagination,
+        .ant-upload-wrapper,
+        .ant-descriptions,
+        .ant-tabs,
+        .ant-menu,
+        .ant-modal,
+        .ant-drawer,
+        .ant-popover,
+        .ant-dropdown,
+        .ant-card,
+        .ant-alert,
+        .ant-steps,
+        .ant-tree,
+        .ant-result,
+        .ant-empty,
+        .ant-statistic,
+        .ant-breadcrumb
+      )
+      *
+  ) {
   font: inherit;
 }
-button,
-a {
+:where(button, a):not([class*='ant-']):not(.ndi-antd-scope *) {
   touch-action: manipulation;
 }
-button {
+:where(button):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-picker,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-pagination,
+        .ant-upload-wrapper,
+        .ant-tabs,
+        .ant-menu,
+        .ant-modal,
+        .ant-drawer,
+        .ant-popover,
+        .ant-dropdown,
+        .ant-card,
+        .ant-alert
+      )
+      *
+  ) {
   cursor: pointer;
 }
-button:disabled {
+:where(button:disabled):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-picker,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-pagination,
+        .ant-upload-wrapper,
+        .ant-tabs,
+        .ant-menu,
+        .ant-modal,
+        .ant-drawer,
+        .ant-popover,
+        .ant-dropdown,
+        .ant-card,
+        .ant-alert
+      )
+      *
+  ) {
   cursor: not-allowed;
   opacity: 0.55;
 }
-a {
+:where(a):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-pagination,
+        .ant-tabs,
+        .ant-menu,
+        .ant-modal,
+        .ant-drawer,
+        .ant-popover,
+        .ant-dropdown,
+        .ant-card,
+        .ant-alert,
+        .ant-breadcrumb
+      )
+      *
+  ) {
   color: inherit;
   text-decoration: none;
 }
@@ -103,12 +194,12 @@ a {
   outline: 3px solid rgba(216, 39, 53, 0.45);
   outline-offset: 3px;
 }
-.app-shell {
+.app-shell:not(.ndi-antd-layout) {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100vh;
 }
-.sidebar {
+.sidebar:not(.ndi-antd-sider) {
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -147,12 +238,12 @@ a {
   font-size: 22px;
   font-weight: 900;
 }
-.sidebar nav {
+.sidebar:not(.ndi-antd-sider) nav {
   display: grid;
   gap: 6px;
   margin-top: 42px;
 }
-.sidebar nav a {
+.sidebar:not(.ndi-antd-sider) nav a {
   padding: 12px 14px;
   border-radius: 9px;
   font-weight: 650;
@@ -161,11 +252,11 @@ a {
     background 0.18s,
     color 0.18s;
 }
-.sidebar nav a:hover {
+.sidebar:not(.ndi-antd-sider) nav a:hover {
   background: #faf4f5;
   color: var(--red-dark);
 }
-.sidebar nav a.active {
+.sidebar:not(.ndi-antd-sider) nav a.active {
   background: var(--red-soft);
   color: var(--red-dark);
 }
@@ -532,29 +623,73 @@ a {
   cursor: pointer;
 }
 
-table {
+:where(table):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-descriptions
+      )
+      table
+  ) {
   border-collapse: collapse;
   width: 100%;
   min-width: 840px;
   text-align: left;
 }
-th,
-td {
+:where(th, td):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-descriptions
+      )
+      *
+  ) {
   padding: 15px 18px;
   border-bottom: 1px solid #f3eaec;
   font-size: 13px;
   vertical-align: middle;
 }
-th {
+:where(th):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-descriptions
+      )
+      *
+  ) {
   color: #7b6c72;
   background: #fdfafb;
   font-size: 12px;
   font-weight: 700;
 }
-tbody tr:hover {
+:where(tbody tr:hover):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-descriptions
+      )
+      *
+  ) {
   background: #fffafa;
 }
-tbody tr:last-child td {
+:where(tbody tr:last-child td):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-descriptions
+      )
+      *
+  ) {
   border-bottom: 0;
 }
 .table-link {
@@ -643,7 +778,20 @@ tbody tr:last-child td {
   border-radius: 10px;
   margin-bottom: 12px;
 }
-label,
+:where(label):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-form,
+        .ant-checkbox-wrapper,
+        .ant-radio-wrapper,
+        .ant-table-wrapper,
+        .ant-popover,
+        .ant-modal,
+        .ant-drawer,
+        .ant-dropdown
+      )
+      *
+  ),
 .multi-select-field {
   display: grid;
   gap: 7px;
@@ -1015,9 +1163,30 @@ label,
   overflow-wrap: anywhere;
   font-size: 12px;
 }
-input,
-select,
-textarea {
+:where(input, select, textarea):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-select,
+        .ant-select-dropdown,
+        .ant-picker,
+        .ant-picker-dropdown,
+        .ant-picker-panel,
+        .ant-input-affix-wrapper,
+        .ant-input-number,
+        .ant-input-group-wrapper,
+        .ant-checkbox-wrapper,
+        .ant-radio-wrapper,
+        .ant-pagination,
+        .ant-upload-wrapper,
+        .ant-modal,
+        .ant-drawer,
+        .ant-popover,
+        .ant-dropdown
+      )
+      *
+  ) {
   width: 100%;
   border: 1px solid #dfd3d7;
   border-radius: 8px;
@@ -1027,17 +1196,52 @@ textarea {
   min-height: 42px;
   font-size: 14px;
 }
-textarea {
+:where(textarea):not([class*='ant-']):not(
+    :is(.ndi-antd-scope, .ant-form, .ant-modal, .ant-drawer) *
+  ) {
   resize: vertical;
   line-height: 1.6;
 }
-input:hover,
-select:hover,
-textarea:hover {
+:where(input:hover, select:hover, textarea:hover):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-select,
+        .ant-picker,
+        .ant-input-affix-wrapper,
+        .ant-input-number,
+        .ant-checkbox-wrapper,
+        .ant-radio-wrapper,
+        .ant-pagination,
+        .ant-modal,
+        .ant-drawer,
+        .ant-popover,
+        .ant-dropdown
+      )
+      *
+  ) {
   border-color: #c8adb4;
 }
-input:disabled,
-select:disabled {
+:where(input:disabled, select:disabled):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-select,
+        .ant-picker,
+        .ant-input-affix-wrapper,
+        .ant-input-number,
+        .ant-checkbox-wrapper,
+        .ant-radio-wrapper,
+        .ant-pagination,
+        .ant-modal,
+        .ant-drawer,
+        .ant-popover,
+        .ant-dropdown
+      )
+      *
+  ) {
   background: #f8f5f6;
   color: #76696e;
 }

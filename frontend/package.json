@@ -12,8 +12,10 @@
     "format:check": "prettier --check src e2e playwright.config.ts"
   },
   "dependencies": {
+    "@ant-design/icons": "^6.3.4",
     "@noble/hashes": "2.4.0",
     "@tanstack/react-table": "8.21.3",
+    "antd": "^6.7.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.0.0"

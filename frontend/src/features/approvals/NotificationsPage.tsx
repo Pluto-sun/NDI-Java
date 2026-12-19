@@ -6,12 +6,12 @@ import { RevenueNotices } from '../revenue/RevenueSignals';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectsApi } from '../projects/api';
-import type { ApprovalNotification } from '../projects/types';
+import type { ApprovalNotification } from '../../shared/types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { dateTime } from '../../shared/ui/format';
 import { ProjectInactivityNotices } from '../projects/ProjectInactivityNotices';
-import { refreshNotificationCounts } from './notificationEvents';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 
 const labels: Record<string, string> = {
   SUBMITTED: '有新的审批申请',

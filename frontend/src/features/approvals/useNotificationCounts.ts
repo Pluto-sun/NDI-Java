@@ -3,8 +3,8 @@ import { revenueApi } from '../revenue/api';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { projectsApi } from '../projects/api';
-import type { NotificationCounts } from '../projects/types';
-import { NOTIFICATION_COUNTS_CHANGED } from './notificationEvents';
+import type { NotificationCounts } from '../../shared/types';
+import { NOTIFICATION_COUNTS_CHANGED } from '../../shared/events/notificationEvents';
 
 type Snapshot = { actorId: string; counts: NotificationCounts | null; failed: boolean };
 

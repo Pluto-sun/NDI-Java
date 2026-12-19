@@ -1,38 +1,52 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { Menu, type MenuProps } from 'antd';
+import {
+  AccountBookOutlined,
+  AppstoreOutlined,
+  DashboardOutlined,
+  ProjectOutlined,
+  ScheduleOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import {
   CockpitLink,
   gewuCockpitPath,
-  wangwuCockpitPath,
   revenueCockpitPath,
   schedulingCockpitPath,
+  wangwuCockpitPath,
 } from './CockpitLink';
 import { usePermissions } from '../shared/auth/PermissionContext';
 
-function MenuGroup({
-  title,
-  active,
-  children,
-}: {
-  title: string;
-  active: boolean;
-  children: ReactNode;
-}) {
-  const [expanded, setExpanded] = useState(true);
-  return (
-    <section className={`nav-module${active ? ' nav-module-active' : ''}`}>
-      <button
-        className="nav-module-toggle"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
-      >
-        <span>{title}</span>
-        <span aria-hidden="true">{expanded ? '⌄' : '›'}</span>
-      </button>
-      {expanded && <div className="nav-module-children">{children}</div>}
-    </section>
-  );
+type MenuItem = Required<MenuProps>['items'][number];
+
+const DEFAULT_OPEN_KEYS = [
+  'cockpit',
+  'projects',
+  'revenue',
+  'production',
+  'capability',
+  'personal',
+];
+
+function resolveSelectedKey(pathname: string): string {
+  if (pathname.startsWith('/workbench')) return '/workbench';
+  if (pathname.startsWith('/projects')) return '/projects';
+  if (pathname.startsWith('/revenue/organizations')) return '/revenue/organizations';
+  if (pathname.startsWith('/revenue')) return '/revenue';
+  if (pathname.startsWith('/scheduling')) return '/scheduling';
+  if (pathname.startsWith('/capability/agent-reviews')) return '/capability/agent-reviews';
+  if (pathname.startsWith('/capability/gewu-devices')) return '/capability/gewu-devices';
+  if (pathname.startsWith('/capability/gewu')) return '/capability/gewu';
+  if (pathname.startsWith('/capability/wangwu')) return '/capability/wangwu';
+  if (pathname.startsWith('/capability/agents-live')) return '/capability/agents-live';
+  if (pathname.startsWith('/capability/agents-development')) {
+    return '/capability/agents-development';
+  }
+  if (pathname.startsWith('/admin/historical-snapshots')) return '/admin/historical-snapshots';
+  return pathname;
 }
+
 export function ModuleNavigation({
   reviewAccess,
   canCreate,
@@ -46,135 +60,246 @@ export function ModuleNavigation({
 }) {
   const { pathname } = useLocation();
   const { hasPermission } = usePermissions();
+  const [openKeys, setOpenKeys] = useState<string[]>(DEFAULT_OPEN_KEYS);
 
-  const showCockpitProjects = hasPermission('cockpit.projects:view');
-  const showCockpitRevenue = hasPermission('cockpit.revenue:view');
-  const showCockpitScheduling = hasPermission('cockpit.scheduling:view');
-  const showCockpitGewu = hasPermission('cockpit.gewu:view');
-  const showCockpitWangwu = hasPermission('cockpit.wangwu:view');
-  const showCockpitGroup =
-    showCockpitProjects ||
-    showCockpitRevenue ||
-    showCockpitScheduling ||
-    showCockpitGewu ||
-    showCockpitWangwu;
-
-  const showProjectsList = hasPermission('projects:view');
-  const showProjectsGroup = showProjectsList;
   void canCreate;
   void canImport;
 
-  const showRevenueList = hasPermission('revenue:view');
-  const showRevenueGroup = showRevenueList || admin;
+  const items = useMemo<MenuItem[]>(() => {
+    const groups: MenuItem[] = [];
 
-  const showProductionList = hasPermission('production:view');
+    const cockpitChildren: MenuItem[] = [];
+    if (hasPermission('cockpit.projects:view')) {
+      cockpitChildren.push({
+        key: '/workbench',
+        label: (
+          <NavLink to="/workbench" end>
+            项目管理驾驶舱
+          </NavLink>
+        ),
+      });
+    }
+    if (hasPermission('cockpit.revenue:view')) {
+      cockpitChildren.push({
+        key: revenueCockpitPath,
+        label: (
+          <CockpitLink
+            path={revenueCockpitPath}
+            windowName="ndi-revenue-cockpit"
+            label="工业三化计收驾驶舱"
+          />
+        ),
+      });
+    }
+    if (hasPermission('cockpit.scheduling:view')) {
+      cockpitChildren.push({
+        key: schedulingCockpitPath,
+        label: (
+          <CockpitLink
+            path={schedulingCockpitPath}
+            windowName="ndi-scheduling-cockpit"
+            label="工业三化排产驾驶舱"
+          />
+        ),
+      });
+    }
+    if (hasPermission('cockpit.gewu:view')) {
+      cockpitChildren.push({
+        key: gewuCockpitPath,
+        label: (
+          <CockpitLink
+            path={gewuCockpitPath}
+            windowName="ndi-gewu-capability-cockpit"
+            label="格物能力指标驾驶舱"
+          />
+        ),
+      });
+    }
+    if (hasPermission('cockpit.wangwu:view')) {
+      cockpitChildren.push({
+        key: wangwuCockpitPath,
+        label: (
+          <CockpitLink
+            path={wangwuCockpitPath}
+            windowName="ndi-wangwu-capability-cockpit"
+            label="万悟能力指标驾驶舱"
+          />
+        ),
+      });
+    }
+    if (cockpitChildren.length > 0) {
+      groups.push({
+        key: 'cockpit',
+        icon: <DashboardOutlined />,
+        label: '驾驶舱',
+        children: cockpitChildren,
+      });
+    }
 
-  const showAgentReviews = reviewAccess && hasPermission('capability.agent_reviews:view');
-  const showGewu = hasPermission('capability.gewu:view');
-  const showGewuDevices = hasPermission('capability.gewu_devices:view');
-  const showWangwu = hasPermission('capability.wangwu:view');
-  const showAgentsLive = hasPermission('capability.agents_live:view');
-  const showAgentsDev = hasPermission('capability.agents_development:view');
-  const showCapabilityGroup =
-    showAgentReviews ||
-    showGewu ||
-    showGewuDevices ||
-    showWangwu ||
-    showAgentsLive ||
-    showAgentsDev;
+    if (hasPermission('projects:view')) {
+      groups.push({
+        key: 'projects',
+        icon: <ProjectOutlined />,
+        label: '项目管理',
+        children: [
+          {
+            key: '/projects',
+            label: (
+              <NavLink to="/projects" end>
+                项目列表
+              </NavLink>
+            ),
+          },
+        ],
+      });
+    }
+
+    const revenueChildren: MenuItem[] = [];
+    if (hasPermission('revenue:view')) {
+      revenueChildren.push({
+        key: '/revenue',
+        label: (
+          <NavLink to="/revenue" end>
+            计收列表
+          </NavLink>
+        ),
+      });
+    }
+    if (admin) {
+      revenueChildren.push({
+        key: '/revenue/organizations',
+        label: <NavLink to="/revenue/organizations">组织归属省份</NavLink>,
+      });
+    }
+    if (revenueChildren.length > 0) {
+      groups.push({
+        key: 'revenue',
+        icon: <AccountBookOutlined />,
+        label: '计收管理',
+        children: revenueChildren,
+      });
+    }
+
+    if (hasPermission('production:view')) {
+      groups.push({
+        key: 'production',
+        icon: <ScheduleOutlined />,
+        label: '排产管理',
+        children: [
+          {
+            key: '/scheduling',
+            label: (
+              <NavLink to="/scheduling" end>
+                排产计划
+              </NavLink>
+            ),
+          },
+        ],
+      });
+    }
+
+    const capabilityChildren: MenuItem[] = [];
+    if (reviewAccess && hasPermission('capability.agent_reviews:view')) {
+      capabilityChildren.push({
+        key: '/capability/agent-reviews',
+        label: <NavLink to="/capability/agent-reviews">智能体评审结果</NavLink>,
+      });
+    }
+    if (hasPermission('capability.gewu:view')) {
+      capabilityChildren.push({
+        key: '/capability/gewu',
+        label: <NavLink to="/capability/gewu">已部署格物项目清单</NavLink>,
+      });
+    }
+    if (hasPermission('capability.gewu_devices:view')) {
+      capabilityChildren.push({
+        key: '/capability/gewu-devices',
+        label: <NavLink to="/capability/gewu-devices">已部署格物项目明细</NavLink>,
+      });
+    }
+    if (hasPermission('capability.wangwu:view')) {
+      capabilityChildren.push({
+        key: '/capability/wangwu',
+        label: <NavLink to="/capability/wangwu">万悟部署情况</NavLink>,
+      });
+    }
+    if (hasPermission('capability.agents_live:view')) {
+      capabilityChildren.push({
+        key: '/capability/agents-live',
+        label: <NavLink to="/capability/agents-live">已上线智能体指标追踪</NavLink>,
+      });
+    }
+    if (hasPermission('capability.agents_development:view')) {
+      capabilityChildren.push({
+        key: '/capability/agents-development',
+        label: <NavLink to="/capability/agents-development">开发中智能体指标追踪</NavLink>,
+      });
+    }
+    if (capabilityChildren.length > 0) {
+      groups.push({
+        key: 'capability',
+        icon: <AppstoreOutlined />,
+        label: '能力指标管理',
+        children: capabilityChildren,
+      });
+    }
+
+    const personalChildren: MenuItem[] = [
+      {
+        key: '/account',
+        label: <NavLink to="/account">个人设置</NavLink>,
+      },
+    ];
+    if (admin) {
+      personalChildren.push(
+        { key: '/admin/accounts', label: <NavLink to="/admin/accounts">账号与组织</NavLink> },
+        {
+          key: '/admin/permissions',
+          label: <NavLink to="/admin/permissions">角色权限配置</NavLink>,
+        },
+        {
+          key: '/admin/list-columns',
+          label: <NavLink to="/admin/list-columns">列表列配置</NavLink>,
+        },
+        {
+          key: '/admin/reviewer-provinces',
+          label: <NavLink to="/admin/reviewer-provinces">接口人范围</NavLink>,
+        },
+        { key: '/admin/inactivity', label: <NavLink to="/admin/inactivity">督办管理</NavLink> },
+        {
+          key: '/admin/reminder-recipients',
+          label: <NavLink to="/admin/reminder-recipients">督办接收人配置</NavLink>,
+        },
+        { key: '/admin/backups', label: <NavLink to="/admin/backups">备份管理</NavLink> },
+        {
+          key: '/admin/historical-snapshots',
+          label: <NavLink to="/admin/historical-snapshots">历史快照导入</NavLink>,
+        },
+      );
+    }
+    groups.push({
+      key: 'personal',
+      icon: <UserOutlined />,
+      label: '个人中心',
+      children: personalChildren,
+    });
+
+    return groups;
+  }, [admin, hasPermission, reviewAccess]);
+
+  const selectedKey = resolveSelectedKey(pathname);
 
   return (
-    <nav aria-label="模块导航">
-      {showCockpitGroup && (
-        <MenuGroup title="驾驶舱" active={pathname.startsWith('/workbench')}>
-          {showCockpitProjects && (
-            <NavLink to="/workbench" end>
-              项目管理驾驶舱
-            </NavLink>
-          )}
-          {showCockpitRevenue && (
-            <CockpitLink
-              path={revenueCockpitPath}
-              windowName="ndi-revenue-cockpit"
-              label="工业三化计收驾驶舱"
-            />
-          )}
-          {showCockpitScheduling && (
-            <CockpitLink
-              path={schedulingCockpitPath}
-              windowName="ndi-scheduling-cockpit"
-              label="工业三化排产驾驶舱"
-            />
-          )}
-          {showCockpitGewu && (
-            <CockpitLink
-              path={gewuCockpitPath}
-              windowName="ndi-gewu-capability-cockpit"
-              label="格物能力指标驾驶舱"
-            />
-          )}
-          {showCockpitWangwu && (
-            <CockpitLink
-              path={wangwuCockpitPath}
-              windowName="ndi-wangwu-capability-cockpit"
-              label="万悟能力指标驾驶舱"
-            />
-          )}
-        </MenuGroup>
-      )}
-      {showProjectsGroup && (
-        <MenuGroup title="项目管理" active={pathname.startsWith('/projects')}>
-          {showProjectsList && (
-            <NavLink to="/projects" end>
-              项目列表
-            </NavLink>
-          )}
-        </MenuGroup>
-      )}
-      {showRevenueGroup && (
-        <MenuGroup title="计收管理" active={pathname.startsWith('/revenue')}>
-          {showRevenueList && (
-            <NavLink to="/revenue" end>
-              计收列表
-            </NavLink>
-          )}
-          {admin && <NavLink to="/revenue/organizations">组织归属省份</NavLink>}
-        </MenuGroup>
-      )}
-      {showProductionList && (
-        <MenuGroup title="排产管理" active={pathname.startsWith('/scheduling')}>
-          <NavLink to="/scheduling" end>
-            排产计划
-          </NavLink>
-        </MenuGroup>
-      )}
-      {showCapabilityGroup && (
-        <MenuGroup title="能力指标管理" active={pathname.startsWith('/capability')}>
-          {showAgentReviews && <NavLink to="/capability/agent-reviews">智能体评审结果</NavLink>}
-          {showGewu && <NavLink to="/capability/gewu">已部署格物项目清单</NavLink>}
-          {showGewuDevices && <NavLink to="/capability/gewu-devices">已部署格物项目明细</NavLink>}
-          {showWangwu && <NavLink to="/capability/wangwu">万悟部署情况</NavLink>}
-          {showAgentsLive && <NavLink to="/capability/agents-live">已上线智能体指标追踪</NavLink>}
-          {showAgentsDev && (
-            <NavLink to="/capability/agents-development">开发中智能体指标追踪</NavLink>
-          )}
-        </MenuGroup>
-      )}
-      <MenuGroup title="个人中心" active={pathname === '/account' || pathname.startsWith('/admin')}>
-        <NavLink to="/account">个人设置</NavLink>
-        {admin && (
-          <>
-            <NavLink to="/admin/accounts">账号与组织</NavLink>
-            <NavLink to="/admin/permissions">角色权限配置</NavLink>
-            <NavLink to="/admin/list-columns">列表列配置</NavLink>
-            <NavLink to="/admin/reviewer-provinces">接口人范围</NavLink>
-            <NavLink to="/admin/inactivity">督办管理</NavLink>
-            <NavLink to="/admin/reminder-recipients">督办接收人配置</NavLink>
-            <NavLink to="/admin/backups">备份管理</NavLink>
-            <NavLink to="/admin/historical-snapshots">历史快照导入</NavLink>
-          </>
-        )}
-      </MenuGroup>
+    <nav aria-label="模块导航" data-testid="app-nav-menu" className="ndi-sidebar-nav">
+      <Menu
+        mode="inline"
+        selectedKeys={[selectedKey]}
+        openKeys={openKeys}
+        onOpenChange={(keys) => setOpenKeys(keys)}
+        items={items}
+        inlineIndent={16}
+        className="ndi-side-menu"
+      />
     </nav>
   );
 }

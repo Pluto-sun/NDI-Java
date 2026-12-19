@@ -4,7 +4,7 @@ import { revenueApi, type Entry, type Reference } from './api';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
 import { Feedback } from '../../shared/ui/Feedback';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 
 export interface SourcePermissions {
   canEdit: boolean;

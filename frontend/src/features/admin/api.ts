@@ -1,5 +1,5 @@
 import { jsonBody, requestAt, type Page } from '../../shared/api/http';
-import type { CityOption, ProvinceOption } from '../projects/types';
+import type { CityOption, ProvinceOption } from '../../shared/types';
 
 export interface AdminAccount {
   id: string;

@@ -8,7 +8,7 @@ import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { dateTime } from '../../shared/ui/format';
 import { inactivityApi, type InactivityCase } from './inactivityApi';
 import type { ProjectUser } from './types';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 
 export function ProjectInactivityNotices() {
   const [items, setItems] = useState<InactivityCase[]>([]);

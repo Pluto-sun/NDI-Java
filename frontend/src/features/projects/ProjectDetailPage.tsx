@@ -18,7 +18,7 @@ import { ProjectRequests } from './ProjectRequests';
 import { ProjectProfileForm } from './ProjectProfileForm';
 import { resolveIndustryLabel } from './projectIndustryOptions';
 import { ProjectPeoplePanel } from './ProjectPeoplePanel';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { ProjectHistory } from './ProjectHistory';
 import { ProjectInactivityAuditPanel } from './ProjectInactivityAuditPanel';

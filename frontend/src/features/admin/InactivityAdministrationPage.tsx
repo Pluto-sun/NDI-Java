@@ -6,11 +6,11 @@ import { Link } from 'react-router-dom';
 import { projectsApi } from '../projects/api';
 import { inactivityApi, type InactivityTriggerResult } from '../projects/inactivityApi';
 import { ProjectInactivityAuditPanel } from '../projects/ProjectInactivityAuditPanel';
-import type { ProjectSummary } from '../projects/types';
+import type { ProjectSummary } from '../../shared/types';
 import type { Page } from '../../shared/api/http';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 
 const levels = [
   { days: 30, label: '30 天：通知省分负责人' },

@@ -1,63 +1,45 @@
-.sidebar nav {
-  margin-top: 26px;
-  gap: 4px;
+.ndi-antd-layout {
+  min-height: 100%;
+  background: #f5f6f8;
 }
-.sidebar {
-  overflow-y: auto;
+.ndi-antd-sider {
+  border-right: 1px solid #eaecef;
+  background: #ffffff;
+  padding: 20px 10px 24px;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  min-height: 100%;
 }
-.nav-module {
-  min-width: 0;
+.ndi-sidebar-nav {
+  margin-top: 18px;
 }
-.nav-module-toggle {
-  border: 0;
-  background: transparent;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 650;
-  border-radius: 7px;
-  min-height: 38px;
+.ndi-side-menu.ant-menu-inline {
+  border-inline-end: 0;
+  background: #ffffff;
 }
-.nav-module-toggle:hover {
-  background: var(--red-soft);
-}
-.nav-module-active > .nav-module-toggle {
-  color: var(--red-dark);
-}
-.nav-module-children {
-  display: grid;
-  gap: 3px;
-  margin: 2px 0 6px 17px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
-}
-.sidebar .nav-module-children a {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 8px 10px;
-  min-height: 34px;
-  border-radius: 6px;
+.ndi-antd-header.ant-layout-header {
+  height: auto;
+  min-height: 64px;
+  line-height: 1.5;
+  padding: 10px 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #eaecef;
 }
 .nav-popup-fallback {
-  margin: 3px 6px;
+  margin: 4px 6px;
   padding: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid #eaecef;
   border-radius: 6px;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
 }
-.sidebar .nav-popup-fallback a {
+.nav-popup-fallback a {
+  display: inline-block;
   margin-top: 4px;
-  color: var(--red-dark);
-}
-.nav-module-children .nav-count {
-  min-width: 19px;
-  height: 19px;
-  font-size: 10px;
+  color: #d61f26;
 }
 .module-placeholder {
   min-height: 350px;
@@ -80,8 +62,26 @@
 .app-shell .filter-bar {
   gap: 12px;
 }
-.app-shell input,
-.app-shell select,
+.app-shell
+  :where(input, select):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-select,
+        .ant-picker,
+        .ant-input-affix-wrapper,
+        .ant-input-number,
+        .ant-checkbox-wrapper,
+        .ant-radio-wrapper,
+        .ant-pagination,
+        .ant-modal,
+        .ant-drawer,
+        .ant-popover,
+        .ant-dropdown
+      )
+      *
+  ),
 .app-shell .filter-select-control {
   min-height: 38px;
   padding: 8px 11px;
@@ -147,12 +147,11 @@
 .app-modal {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0;
   width: min(760px, calc(100vw - 32px));
-  max-height: calc(100dvh - 48px);
+  max-height: 92%;
   color: var(--ink);
   background: var(--surface);
   box-shadow: 0 20px 80px #30202630;
@@ -237,8 +236,21 @@
 .modal-content .form-grid {
   gap: 16px;
 }
-.modal-content input,
-.modal-content select {
+.modal-content
+  :where(input, select):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-select,
+        .ant-picker,
+        .ant-input-affix-wrapper,
+        .ant-input-number,
+        .ant-checkbox-wrapper,
+        .ant-radio-wrapper
+      )
+      *
+  ) {
   min-height: 38px;
   padding: 8px 11px;
   font-size: 13px;
@@ -260,25 +272,8 @@
   gap: 8px;
 }
 @media (max-width: 900px) {
-  .sidebar nav {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-top: 16px;
-  }
-  .sidebar {
-    max-height: 42dvh;
-  }
-  .nav-module-toggle {
-    min-height: 40px;
-  }
-  .sidebar .nav-module-children a {
-    min-height: 36px;
-  }
-  .nav-module-children {
-    margin-left: 8px;
-  }
   .app-modal {
-    max-height: calc(100dvh - 24px);
+    max-height: 94%;
   }
   .modal-content {
     padding: 16px;
@@ -623,9 +618,8 @@
 .ledger-route-modal {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
   width: min(1040px, calc(100vw - 48px));
-  max-height: calc(100dvh - 48px);
+  max-height: 92%;
   border-radius: 10px;
   border: 1px solid #e4dfe2;
   box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
@@ -756,8 +750,22 @@
   box-shadow: none;
 }
 
-:is(.ledger-route-modal, .ledger-form-modal) .modal-content input,
-:is(.ledger-route-modal, .ledger-form-modal) .modal-content select,
+:is(.ledger-route-modal, .ledger-form-modal)
+  .modal-content
+  :where(input, select):not([class*='ant-']):not(
+    :is(
+        .ndi-antd-scope,
+        .ant-table-wrapper,
+        .ant-form,
+        .ant-select,
+        .ant-picker,
+        .ant-input-affix-wrapper,
+        .ant-input-number,
+        .ant-checkbox-wrapper,
+        .ant-radio-wrapper
+      )
+      *
+  ),
 :is(.ledger-route-modal, .ledger-form-modal) .modal-content .filter-select-control {
   min-height: 32px;
   padding: 5px 10px;
@@ -765,13 +773,19 @@
   border-radius: 6px;
 }
 
-:is(.ledger-route-modal, .ledger-form-modal) .modal-content textarea {
+:is(.ledger-route-modal, .ledger-form-modal)
+  .modal-content
+  :where(textarea):not([class*='ant-']):not(:is(.ndi-antd-scope, .ant-form) *) {
   padding: 6px 10px;
   font-size: 12.5px;
   border-radius: 6px;
 }
 
-:is(.ledger-route-modal, .ledger-form-modal) .modal-content label {
+:is(.ledger-route-modal, .ledger-form-modal)
+  .modal-content
+  :where(label):not([class*='ant-']):not(
+    :is(.ndi-antd-scope, .ant-form, .ant-checkbox-wrapper, .ant-radio-wrapper) *
+  ) {
   font-size: 12px;
   gap: 4px;
 }
@@ -808,12 +822,19 @@
   font-size: 12.5px;
 }
 
-.ledger-route-modal .modal-content table {
+.ledger-route-modal
+  .modal-content
+  :where(table):not([class*='ant-']):not(
+    :is(.ndi-antd-scope, .ant-table-wrapper, .ant-descriptions) table
+  ) {
   font-size: 12px;
 }
 
-.ledger-route-modal .modal-content th,
-.ledger-route-modal .modal-content td {
+.ledger-route-modal
+  .modal-content
+  :where(th, td):not([class*='ant-']):not(
+    :is(.ndi-antd-scope, .ant-table-wrapper, .ant-descriptions) *
+  ) {
   padding: 7px 10px;
 }
 

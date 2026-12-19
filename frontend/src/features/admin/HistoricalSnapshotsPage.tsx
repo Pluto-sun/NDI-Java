@@ -1,5 +1,5 @@
 import './HistoricalSnapshotsPage.css';
-import type { ReferenceData } from '../projects/types';
+import type { ReferenceData } from '../../shared/types';
 import { PROJECT_STAGE_TABS, displayImportedProjectStage } from '../../shared/ui/ProjectStageTabs';
 import { useCallback, useState } from 'react';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
