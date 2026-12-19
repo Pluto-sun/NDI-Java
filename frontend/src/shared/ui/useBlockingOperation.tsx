@@ -5,6 +5,7 @@ function BlockingOverlay({ message }: { message: string }) {
   return (
     <Modal
       open
+      title="正在处理"
       centered
       closable={false}
       mask={{ closable: false }}
@@ -21,6 +22,7 @@ function BlockingOverlay({ message }: { message: string }) {
           gap: 12,
           padding: '24px 16px',
           textAlign: 'center',
+          userSelect: 'none',
         },
       }}
     >

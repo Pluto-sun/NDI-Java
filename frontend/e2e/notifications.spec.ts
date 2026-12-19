@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { closeOpenDialogs } from './support/modals';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
@@ -105,7 +106,7 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   await expect(approvals).toHaveText('0');
 
   await closeOpenDialogs(page);
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, reporter);
   await showCounts();
   await expect(messages).toHaveText('1');

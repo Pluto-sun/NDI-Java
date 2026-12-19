@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import {
@@ -18,8 +19,8 @@ const submittedLink = (page: Page) => page.getByRole('link', { name: '查看申�
 async function switchActor(page: Page, actor: string) {
   const destination = page.url();
   await closeOpenDialogs(page);
-  const button = page.getByTestId('app-switch-actor-btn');
-  if (await button.isVisible()) await button.click();
+  if (await page.getByTestId('app-account-menu').isVisible())
+    await accountAction(page, '切换测试账号');
   await chooseActor(page, actor);
   await page.goto(destination);
 }

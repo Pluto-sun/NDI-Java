@@ -1,3 +1,4 @@
+import { accountAction, importSelection, chooseImportOption } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { closeOpenDialogs } from './support/modals';
 import { submitRecognition } from './support/listFilters';
@@ -36,8 +37,8 @@ test.afterEach(async ({ request }) => {
 async function switchActor(page: Page, actor: string) {
   const destination = page.url();
   await closeOpenDialogs(page);
-  const button = page.getByRole('button', { name: '切换测试账号', exact: true });
-  if (await button.isVisible()) await button.click();
+  if (await page.getByTestId('app-account-menu').isVisible())
+    await accountAction(page, '切换测试账号');
   await chooseActor(page, actor);
   await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
   await page.goto(destination);
@@ -182,15 +183,17 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
     buffer: importWorkbook([first, first, second]),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '映射：认定金额', exact: true })).toHaveValue('');
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：认定金额', exact: true })),
+  ).toHaveAttribute('data-import-value', '');
   const amountMapping = page.getByRole('combobox', { name: '映射：产品名称', exact: true });
-  await amountMapping.selectOption('');
+  await chooseImportOption(page, amountMapping, '不映射');
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await amountMapping.selectOption('产品名称');
+  await chooseImportOption(page, amountMapping, '产品名称');
   const categoryMapping = page.getByRole('combobox', { name: '映射：三化分类', exact: true });
-  await categoryMapping.selectOption('');
+  await chooseImportOption(page, categoryMapping, '不映射');
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await categoryMapping.selectOption('三化分类');
+  await chooseImportOption(page, categoryMapping, '三化分类');
 
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expectImportRules(
@@ -206,7 +209,9 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await page.getByRole('button', { name: '查看／修正第 5 行', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '修正第 5 行', exact: true });
   await expect(
-    dialog.getByRole('group', { name: '账期与归属', exact: true }).locator('legend'),
+    dialog
+      .getByRole('group', { name: '账期与归属', exact: true })
+      .getByTestId('import-group-title'),
   ).toHaveText('账期与归属');
   await dialog.getByLabel('产品名称', { exact: true }).fill('修正产品');
   await dialog.getByLabel('条款编号', { exact: true }).fill('0002');
@@ -417,9 +422,11 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
     .click();
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
-  await dialog
-    .getByRole('combobox', { name: '地市/组织名称', exact: true })
-    .selectOption('联通数字科技有限公司本部');
+  await chooseImportOption(
+    page,
+    dialog.getByRole('combobox', { name: '地市/组织名称', exact: true }),
+    '联通数字科技有限公司本部',
+  );
   await dialog.getByRole('button', { name: '保存并重新校验', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('暂无符合筛选条件的数据', { exact: true })).toBeVisible();
@@ -570,10 +577,10 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   const field = page.getByRole('combobox', { name: '映射：产品名称', exact: true });
-  await field.selectOption('');
+  await chooseImportOption(page, field, '不映射');
   const preview = page.getByRole('button', { name: '下一步：开始预检', exact: true });
   await expect(preview).toBeDisabled();
-  await field.selectOption('产品名称');
+  await chooseImportOption(page, field, '产品名称');
   await preview.click();
   await expect(
     page
@@ -619,24 +626,28 @@ test('计收工作簿有同名项目列时自动识别表头并可分别映射',
       { 第二项目名称: '项目名称' },
     ),
   });
-  await expect(page.getByRole('combobox', { name: '工作表', exact: true })).toHaveValue(
-    '验收工作表',
-  );
-  await expect(page.getByRole('combobox', { name: '表头行', exact: true })).toHaveValue('2');
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '工作表', exact: true })),
+  ).toHaveAttribute('data-import-value', '验收工作表');
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '表头行', exact: true })),
+  ).toHaveAttribute('data-import-value', '2');
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '映射：项目名称', exact: true })).toHaveValue(
-    /^项目名称（.+列）$/,
-  );
-  await expect(page.getByRole('combobox', { name: '映射：项目状态', exact: true })).toHaveValue(
-    '项目状态',
-  );
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：项目名称', exact: true })),
+  ).toHaveAttribute('data-import-value', /^项目名称（.+列）$/);
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：项目状态', exact: true })),
+  ).toHaveAttribute('data-import-value', '项目状态');
   const reported = page.getByRole('combobox', { name: '映射：通报项目名称', exact: true });
-  await expect(reported).toHaveValue('');
-  await reported.selectOption({
-    label: (await reported.locator('option').allTextContents())
-      .filter((value) => /^项目名称（.+列）$/.test(value))
-      .at(-1)!,
-  });
+  await expect(importSelection(reported)).toHaveAttribute('data-import-value', '');
+  await reported.click();
+  const duplicate = page
+    .locator('.ant-select-dropdown:visible')
+    .getByRole('option', { name: /^项目名称（.+列）$/ })
+    .last();
+  await expect(duplicate).toBeVisible();
+  await duplicate.click();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
@@ -702,12 +713,12 @@ test('网络化导入允许取消合同编号映射，其他分类预检报错',
     buffer: importWorkbook(rows),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '映射：通报项目名称', exact: true })).toHaveValue(
-    '',
-  );
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：通报项目名称', exact: true })),
+  ).toHaveAttribute('data-import-value', '');
   const contract = page.getByRole('combobox', { name: '映射：合同编号', exact: true });
   await expect(page.getByText('网络化可留空，数字化、智能化必填')).toBeVisible();
-  await contract.selectOption('');
+  await chooseImportOption(page, contract, '不映射');
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(page.getByRole('cell', { name: /合同编号必填/ })).toHaveCount(2);
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
@@ -829,7 +840,11 @@ test('标准省份网络化记录无需映射地市即可确认导入', async ({
     ]),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await page.getByRole('combobox', { name: '映射：地市/组织名称', exact: true }).selectOption('');
+  await chooseImportOption(
+    page,
+    page.getByRole('combobox', { name: '映射：地市/组织名称', exact: true }),
+    '不映射',
+  );
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();

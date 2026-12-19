@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Alert, Button, Layout, Modal } from 'antd';
-import { LogoutOutlined, SwapOutlined } from '@ant-design/icons';
+import { Alert, Avatar, Dropdown, Button, Layout, Modal } from 'antd';
+import { LogoutOutlined, SwapOutlined, UserOutlined } from '@ant-design/icons';
 import type { AuthenticationMode } from '../features/auth/api';
 import { TopbarMessageCenter } from '../features/approvals/TopbarMessageCenter';
 import type { CurrentProjectUser } from '../shared/types';
@@ -83,28 +83,52 @@ export function AppHeader({
             canViewApprovals={canViewApprovals}
             canViewNotifications={canViewNotifications}
           />
-          <span className="account-display-name" title={me.displayName}>
-            {me.displayName}
-          </span>
-          <Button
-            type="text"
-            size="small"
+          <Dropdown
+            trigger={['click']}
             disabled={loggingOut}
-            icon={
-              mode === 'LOCAL_ACTOR' ? (
-                <SwapOutlined aria-hidden="true" />
-              ) : (
-                <LogoutOutlined aria-hidden="true" />
-              )
-            }
-            data-testid={mode === 'LOCAL_ACTOR' ? 'app-switch-actor-btn' : 'app-logout-btn'}
-            onClick={() => {
-              if (mode === 'LOCAL_ACTOR') onSwitchActor();
-              else onOpenLogoutConfirm();
+            destroyOnHidden
+            menu={{
+              items: [
+                { key: 'account', label: '账号设置', icon: <UserOutlined aria-hidden="true" /> },
+                ...(mode === 'LOCAL_ACTOR'
+                  ? [
+                      {
+                        key: 'switch',
+                        label: <span data-testid="app-switch-actor-btn">切换测试账号</span>,
+                        icon: <SwapOutlined aria-hidden="true" />,
+                      },
+                    ]
+                  : mode === 'SESSION'
+                    ? [
+                        {
+                          key: 'logout',
+                          label: <span data-testid="app-logout-btn">退出登录</span>,
+                          icon: <LogoutOutlined aria-hidden="true" />,
+                        },
+                      ]
+                    : []),
+              ],
+              onClick: ({ key }) => {
+                if (key === 'account') navigate('/account');
+                else if (key === 'switch' && mode === 'LOCAL_ACTOR') onSwitchActor();
+                else if (key === 'logout' && mode === 'SESSION') onOpenLogoutConfirm();
+              },
             }}
           >
-            {mode === 'LOCAL_ACTOR' ? '切换测试账号' : loggingOut ? '正在退出…' : '退出登录'}
-          </Button>
+            <Button
+              type="text"
+              data-testid="app-account-menu"
+              aria-label={`账号菜单 ${me.displayName}`}
+              loading={loggingOut}
+            >
+              <Avatar size="small" style={{ backgroundColor: '#D61F26' }}>
+                {me.displayName.slice(0, 1)}
+              </Avatar>
+              <span className="account-display-name" title={me.displayName}>
+                {me.displayName}
+              </span>
+            </Button>
+          </Dropdown>
         </div>
       </Header>
 

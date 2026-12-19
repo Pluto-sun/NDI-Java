@@ -1,3 +1,4 @@
+import { accountAction } from '../antd-helpers';
 import { test, expect } from '@playwright/test';
 
 test('独立驾驶舱受会话保护，登录后恢复直达页面，退出后刷新要求重新登录', async ({ page }) => {
@@ -19,7 +20,7 @@ test('独立驾驶舱受会话保护，登录后恢复直达页面，退出后�
 
   const main = await page.context().newPage();
   await main.goto('/projects');
-  await main.getByRole('button', { name: '退出登录', exact: true }).click();
+  await accountAction(main, '退出登录');
   await main.getByRole('button', { name: '确认退出', exact: true }).click();
   await expect(main).toHaveURL(/\/login$/);
   await page.reload();

@@ -596,3 +596,36 @@ export async function assertDesktopLayoutHealth(
     }
   }
 }
+
+export async function selectLocalActor(page: Page, actorId: string) {
+  const picker = page.getByTestId('actor-picker');
+  await expect(picker).toBeVisible();
+  await picker.getByRole('combobox', { name: '账号', exact: true }).click();
+  await page.getByTestId(`actor-${actorId}`).click();
+}
+
+export async function accountAction(page: Page, action: '切换测试账号' | '退出登录' | '账号设置') {
+  await page.getByTestId('app-account-menu').click();
+  const item = page.getByRole('menuitem', { name: action, exact: true });
+  await expect(item).toBeVisible();
+  if (action === '退出登录') {
+    await expect(page.getByText('切换测试账号', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('app-switch-actor-btn')).toHaveCount(0);
+    await expect(page.getByTestId('actor-picker')).toHaveCount(0);
+  }
+  await item.click();
+}
+
+export function importSelection(control: Locator) {
+  return control.locator('xpath=ancestor-or-self::*[@data-import-value][1]');
+}
+
+export async function chooseImportOption(page: Page, control: Locator, label: string) {
+  await selectAntdOption(
+    page,
+    control.locator(
+      'xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," ant-select ")][1]',
+    ),
+    label,
+  );
+}

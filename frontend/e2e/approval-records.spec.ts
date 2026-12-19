@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { expectDescription, expectRule } from './support/ledgerLayout';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
@@ -52,7 +53,7 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await expect(detail.getByText('记录验收驳回', { exact: true })).toBeVisible();
   await detail.getByRole('button', { name: '关闭审批详情', exact: true }).click();
   await expect(detail).toHaveCount(0);
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
   await page.goto(`/approvals/${approval.id}`);
   await expect(detail.getByText('记录验收驳回', { exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { accountAction, importSelection } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { requiredRevenueFields } from './support/revenue';
 import { verifyStickyAction } from './support/stickyActions';
@@ -83,12 +84,12 @@ test('接口人按省份创建商机，项目导入客户可空并转换负责�
       拟招标时间: '2026/07/20',
     },
   ]);
-  await expect(page.getByRole('combobox', { name: '映射：签约主体', exact: true })).toHaveValue(
-    '是否数科总投总签',
-  );
-  await expect(page.getByRole('combobox', { name: '映射：拟招标月份', exact: true })).toHaveValue(
-    '拟招标时间',
-  );
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：签约主体', exact: true })),
+  ).toHaveAttribute('data-import-value', '是否数科总投总签');
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：拟招标月份', exact: true })),
+  ).toHaveAttribute('data-import-value', '拟招标时间');
   await confirm(page, 1);
   const list = await get<{ items: { id: string }[] }>(
     request,
@@ -279,12 +280,16 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
   await page.getByRole('button', { name: '查看／修正第 6 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 6 行', exact: true });
   await expect(
-    editor.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+    editor
+      .getByRole('group', { name: '基础与归属', exact: true })
+      .getByTestId('import-group-title'),
   ).toHaveText('基础与归属');
-  await expect(editor.getByRole('combobox', { name: '省份', exact: true })).toHaveValue(
-    provinceName,
-  );
-  await expect(editor.getByRole('combobox', { name: '地市', exact: true })).toHaveValue(local.name);
+  await expect(
+    importSelection(editor.getByRole('combobox', { name: '省份', exact: true })),
+  ).toHaveAttribute('data-import-value', provinceName);
+  await expect(
+    importSelection(editor.getByRole('combobox', { name: '地市', exact: true })),
+  ).toHaveAttribute('data-import-value', local.name);
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
@@ -314,7 +319,7 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
     403,
   );
 
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
   await expect(table.getByRole('button', { name: '删除', exact: true })).toHaveCount(2);
   await table.getByRole('button', { name: '删除', exact: true }).first().click();

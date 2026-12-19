@@ -1,3 +1,4 @@
+import { accountAction } from '../antd-helpers';
 import { test, expect, type Page } from '@playwright/test';
 const origin = 'http://ndi-http.test:15173';
 async function login(page: Page) {
@@ -42,13 +43,13 @@ for (const width of [1440, 1120]) {
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('ndi.column-order-login')))
       .toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+    await accountAction(page, '退出登录');
     await page
       .getByRole('dialog', { name: '确认退出登录' })
       .getByRole('button', { name: '取消' })
       .click();
     await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+    await accountAction(page, '退出登录');
     await page
       .getByRole('dialog', { name: '确认退出登录' })
       .getByRole('button', { name: '确认退出', exact: true })
@@ -66,7 +67,7 @@ for (const width of [1440, 1120]) {
     await page.screenshot({ path: info.outputPath(`http-login-${width}.png`) });
     await page.goto(origin + '/projects?keyword=HTTP');
     await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+    await accountAction(page, '退出登录');
     await page
       .getByRole('dialog', { name: '确认退出登录' })
       .getByRole('button', { name: '确认退出', exact: true })

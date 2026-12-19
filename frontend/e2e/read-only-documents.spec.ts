@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { createHash, randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { assertDesktopLayoutHealth, closeAllOverlays, setAntdUploadFiles } from './antd-helpers';
@@ -26,7 +27,7 @@ test('全国只读角色查看和下载真实资料，但无上传删除及业�
   const group = '77777777-7777-4777-8777-777777777777';
 
   await closeAllOverlays(page);
-  await page.getByTestId('app-switch-actor-btn').click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, group);
   await page.goto(`/projects/${project.id}`);
 

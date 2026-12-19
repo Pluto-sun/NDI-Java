@@ -16,49 +16,52 @@ for (const module of [
   }, testInfo) => {
     if (module.title === '计收') await clearRevenueImportTask(request, module.actor);
     const ref = await get<ReferenceData>(request, ids.reporter, '/reference-data');
-    const rows: Record<string, string>[] = Array.from({ length: 14 }, (_, index) => {
-      const name = randomUUID();
-      const invalid = index >= 12;
-      if (module.title === '项目')
+    const rows: Record<string, string>[] = Array.from(
+      { length: 14 },
+      (_, index): Record<string, string> => {
+        const name = randomUUID();
+        const invalid = index >= 12;
+        if (module.title === '项目')
+          return {
+            省分: ref.provinces.find((p) => p.id === ids.province)!.name,
+            地市: ref.cities.find((c) => c.id === ids.city)!.name,
+            客户名称: '分页客户',
+            客户所属行业: ref.industries.find((i) => i.code === 'P07')!.label,
+            项目名称: invalid ? '' : name,
+            客户需求: '筛选验证',
+            项目负责人: '负责人',
+            项目阶段: '方案交流',
+            '项目总金额（万）': '100',
+            '网络化预计金额（万）': '10',
+          };
+        if (module.title === '排产')
+          return {
+            接口人: '文本接口人',
+            排产月份: '2026-11',
+            省分: ref.provinces.find((p) => p.id === ids.province)!.name,
+            地市: ref.cities.find((c) => c.id === ids.city)!.name,
+            项目名称: name,
+            客户名称: '分页客户',
+            三化类别: '网络化',
+            '工业专网排产（万元）': invalid ? '' : '10',
+          };
         return {
-          省分: ref.provinces.find((p) => p.id === ids.province)!.name,
-          地市: ref.cities.find((c) => c.id === ids.city)!.name,
-          客户名称: '分页客户',
-          客户所属行业: ref.industries.find((i) => i.code === 'P07')!.label,
-          项目名称: invalid ? '' : name,
-          客户需求: '筛选验证',
-          项目负责人: '负责人',
-          项目阶段: '方案交流',
-          '项目总金额（万）': '100',
-          '网络化预计金额（万）': '10',
-        };
-      if (module.title === '排产')
-        return {
-          接口人: '文本接口人',
-          排产月份: '2026-11',
-          省分: ref.provinces.find((p) => p.id === ids.province)!.name,
-          地市: ref.cities.find((c) => c.id === ids.city)!.name,
+          ...requiredRevenueFields,
+          月账期: '202611',
+          费用账期: invalid ? '无效账期' : '202611',
+          省份名称: '数科',
+          '地市/组织名称': '',
           项目名称: name,
-          客户名称: '分页客户',
-          三化类别: '网络化',
-          '工业专网排产（万元）': invalid ? '' : '10',
+          合同编号: name,
+          条款编号: '001',
+          自然客户名称: '分页自然客户',
+          三化分类: '数字化',
+          条款金额: invalid ? '' : '100',
+          '产品本月计收不含税额/标品含税收入': '10',
+          审签日期: '--',
         };
-      return {
-        ...requiredRevenueFields,
-        月账期: '202611',
-        费用账期: invalid ? '无效账期' : '202611',
-        省份名称: '数科',
-        '地市/组织名称': '',
-        项目名称: name,
-        合同编号: name,
-        条款编号: '001',
-        自然客户名称: '分页自然客户',
-        三化分类: '数字化',
-        条款金额: invalid ? '' : '100',
-        '产品本月计收不含税额/标品含税收入': '10',
-        审签日期: '--',
-      };
-    });
+      },
+    );
     await page.goto(module.path);
     await chooseActor(page, module.actor);
     await page.getByRole('link', { name: `${module.title}导入`, exact: true }).click();
@@ -78,23 +81,23 @@ for (const module of [
       name: `${module.title}导入预检分页`,
       exact: true,
     });
-    await expect(table.locator('tbody tr')).toHaveCount(10);
+    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(10);
     await expect(pager).toContainText('第 1 / 2 页');
-    const first = table.locator('tbody tr').first().getByRole('checkbox');
+    const first = table.locator('tbody tr[data-row-key]').first().getByRole('checkbox');
     const firstLabel = await first.getAttribute('aria-label');
     await expect(first).toBeChecked();
     await first.uncheck();
     await pager.getByRole('button', { name: '下一页', exact: true }).click();
-    await expect(table.locator('tbody tr')).toHaveCount(4);
+    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(4);
     await expect(pager).toContainText('第 2 / 2 页');
     await filters.getByRole('button', { name: '预检通过', exact: true }).click();
-    await expect(table.locator('tbody tr')).toHaveCount(10);
+    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(10);
     await expect(pager).toContainText('共 12 条');
     await expect(page.getByRole('checkbox', { name: firstLabel!, exact: true })).not.toBeChecked();
     await pager.getByRole('button', { name: '下一页', exact: true }).click();
-    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(2);
     await filters.getByRole('button', { name: '失败', exact: true }).click();
-    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(2);
     await expect(pager).toContainText('第 1 / 1 页');
     await expect(pager.getByRole('button', { name: '下一页', exact: true })).toBeDisabled();
     await expect(table.getByRole('checkbox').first()).toBeDisabled();

@@ -1,3 +1,4 @@
+import { importSelection } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { pickMonth } from './support/monthPicker';
 import { expect, test, type Page } from '@playwright/test';
@@ -133,14 +134,16 @@ test('同月失败或漏选不能覆盖，修正与暂存恢复沿用最新预�
   await page.getByRole('button', { name: '查看／修正第 4 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 4 行', exact: true });
   await expect(
-    editor.getByRole('group', { name: '月末金额（万元）', exact: true }).locator('legend'),
+    editor
+      .getByRole('group', { name: '月末金额（万元）', exact: true })
+      .getByTestId('import-group-title'),
   ).toHaveText('月末金额（万元）');
-  await expect(editor.getByRole('combobox', { name: '月末归属省分', exact: true })).toHaveValue(
-    '本地演示省',
-  );
-  await expect(editor.getByRole('combobox', { name: '地市', exact: true })).toHaveValue(
-    '本地演示市',
-  );
+  await expect(
+    importSelection(editor.getByRole('combobox', { name: '月末归属省分', exact: true })),
+  ).toHaveAttribute('data-import-value', '本地演示省');
+  await expect(
+    importSelection(editor.getByRole('combobox', { name: '地市', exact: true })),
+  ).toHaveAttribute('data-import-value', '本地演示市');
   await editor.getByLabel('格物工业互联网平台月末金额', { exact: true }).fill('10');
   await expect(
     editor.getByRole('textbox', { name: '格物工业互联网平台月末金额', exact: true }),

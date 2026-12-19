@@ -1,17 +1,15 @@
+import { Input, Button, Checkbox, Alert } from 'antd';
+import { AppModal } from '../ui/AppModal';
+import { ImportRowFields } from './ImportRowFields';
 import { useBlockingOperation } from '../ui/useBlockingOperation';
-import { Select } from '../ui/Select';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Modal } from '../ui/Modal';
 import { Feedback } from '../ui/Feedback';
 import { useImportWizard } from './context';
 import type { ImportBatch } from './types';
 import {
-  buildImportFieldGroups,
-  changeImportCell,
   classifyRowErrors,
   importRowChanges,
-  isMultilineImportField,
   editImportCells,
   sourceCells,
   rowErrors,
@@ -67,7 +65,6 @@ export function ImportRowDialog({
       ? classifyRowErrors(errors, fields, config)
       : { fieldErrors: {} as Record<string, string[]>, summaryErrors: [] as string[] };
   const fieldErrorCount = Object.keys(fieldErrors).length;
-  const groups = buildImportFieldGroups(fields, config.rowFieldGroups);
   const rowIdentifier =
     (config.rowTitleFields ?? ['项目名称'])
       .map((field) => cells[field]?.trim())
@@ -118,11 +115,13 @@ export function ImportRowDialog({
   }
 
   return (
-    <Modal
-      className={mode === 'edit' ? 'import-row-dialog' : undefined}
+    <AppModal
+      open
+      width="min(1040px,94vw)"
+      footer={null}
+      submitting={busy}
+      onCancel={onClose}
       title={mode === 'name' ? `第 ${row.rowNumber} 行相似项目确认` : `修正第 ${row.rowNumber} 行`}
-      busy={busy}
-      onClose={onClose}
     >
       {blocking.overlay}
       <div className="import-row-header">
@@ -146,8 +145,11 @@ export function ImportRowDialog({
                 : '存在相似项目，请核对并确认不是同一项目。'}
             </p>
             <ul className="import-name-matches">
-              {row.nameReview.matches.map((match, index) => (
-                <li key={index}>
+              {row.nameReview.matches.map((match) => (
+                <li
+                  style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}
+                  key={match.projectId ?? match.sourceRowNumber ?? match.projectName}
+                >
                   <strong>{match.projectName}</strong>
                   <span>{(match.score * 100).toFixed(1)}%</span>
                   <small>
@@ -165,7 +167,7 @@ export function ImportRowDialog({
             </ul>
             <label>
               差异说明{row.nameReview.level === 'STRONG' ? '（必填，至少 5 字）' : '（选填）'}
-              <textarea
+              <Input.TextArea
                 value={reason}
                 minLength={row.nameReview.level === 'STRONG' ? 5 : undefined}
                 required={row.nameReview.level === 'STRONG'}
@@ -174,27 +176,25 @@ export function ImportRowDialog({
                 onChange={(event) => setReason(event.target.value)}
               />
             </label>
-            <label className="check-label">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                onChange={(event) => setConfirmed(event.target.checked)}
-                required
-              />
+            <Checkbox checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)}>
               确认不是同一项目
-            </label>
+            </Checkbox>{' '}
           </>
         ) : (
           <>
             {summaryErrors.length > 0 ? (
-              <div className="import-row-summary-errors" role="alert">
-                <strong>整行或跨字段校验提醒</strong>
-                <ul>
-                  {summaryErrors.map((message, index) => (
-                    <li key={index}>{message}</li>
-                  ))}
-                </ul>
-              </div>
+              <Alert
+                type="error"
+                showIcon
+                title="整行或跨字段校验提醒"
+                description={
+                  <ul>
+                    {summaryErrors.map((message, index) => (
+                      <li key={`${message}-${index}`}>{message}</li>
+                    ))}
+                  </ul>
+                }
+              />
             ) : (
               fieldErrorCount > 0 && (
                 <p className="import-row-summary-hint" role="status">
@@ -202,149 +202,22 @@ export function ImportRowDialog({
                 </p>
               )
             )}
-            <div className="import-row-groups">
-              {groups.map((group) => (
-                <fieldset key={group.title} className="import-row-group">
-                  <legend>{group.title}</legend>
-                  <div className="import-row-fields import-row-grid">
-                    {group.fields.map((field) => {
-                      const rawValue = config.displayCell?.(field, cells[field]) ?? cells[field];
-                      const inputValue = config.emptyValueLabel && !rawValue.trim() ? '' : rawValue;
-                      const multiple = config.multipleFieldOptions?.(field);
-                      const selected = multiple
-                        ? rawValue
-                            .split(/[,，、;；\n]+/)
-                            .map((item) => item.trim())
-                            .filter(Boolean)
-                            .map(
-                              (item) => multiple.find(({ label }) => label === item)?.code ?? item,
-                            )
-                        : [];
-                      const options = config.fieldOptions?.(field, cells);
-                      const province =
-                        field === config.province?.field ||
-                        field === config.province?.secondaryField;
-                      const change = (value: string) =>
-                        setCells((current) => changeImportCell(config, current, field, value));
-                      const originalOnly = Boolean(
-                        rawValue &&
-                        (province || config.province?.cityField === field) &&
-                        !options?.includes(rawValue),
-                      );
-                      const multiline =
-                        !multiple && !options && isMultilineImportField(field, config);
-                      const errs = fieldErrors[field];
-                      const hasError = Boolean(errs?.length);
-                      const labelText = config.fieldLabel?.(field) ?? field;
-
-                      return (
-                        <label
-                          key={field}
-                          className={[
-                            'import-field-item',
-                            multiline ? 'import-field-full' : '',
-                            hasError ? 'is-invalid' : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' ')}
-                        >
-                          {labelText}
-                          {multiple ? (
-                            <select
-                              multiple
-                              aria-label={labelText}
-                              aria-invalid={hasError || undefined}
-                              value={selected}
-                              onChange={(event) => {
-                                const value = Array.from(
-                                  event.currentTarget.selectedOptions,
-                                  (option) => option.value,
-                                ).join('；');
-                                setCells((current) => ({ ...current, [field]: value }));
-                              }}
-                            >
-                              {selected
-                                .filter((item) => !multiple.some(({ code }) => code === item))
-                                .map((item) => (
-                                  <option key={item} value={item}>
-                                    {item}（原值）
-                                  </option>
-                                ))}
-                              {multiple.map(({ code, label }) => (
-                                <option key={code} value={code}>
-                                  {label}
-                                </option>
-                              ))}
-                            </select>
-                          ) : options ? (
-                            <Select
-                              aria-label={labelText}
-                              aria-invalid={hasError || undefined}
-                              initialSearch={originalOnly ? (province ? rawValue : '') : undefined}
-                              value={rawValue}
-                              onChange={(event) => change(event.target.value)}
-                            >
-                              {!options.includes(rawValue) && (
-                                <option
-                                  value={rawValue}
-                                  disabled={originalOnly}
-                                  hidden={originalOnly}
-                                >
-                                  {rawValue || config.emptyValueLabel || '请选择'}
-                                </option>
-                              )}
-                              {options.map((option) => (
-                                <option key={option} value={option}>
-                                  {option || config.emptyValueLabel || '未填写'}
-                                </option>
-                              ))}
-                            </Select>
-                          ) : multiline ? (
-                            <textarea
-                              aria-label={labelText}
-                              aria-invalid={hasError || undefined}
-                              placeholder={config.emptyValueLabel}
-                              rows={3}
-                              value={inputValue}
-                              maxLength={
-                                ['首条项目进展', '下一步动作'].includes(field) ? 10000 : 4000
-                              }
-                              onChange={(event) => change(event.target.value)}
-                            />
-                          ) : (
-                            <input
-                              type="text"
-                              aria-label={labelText}
-                              aria-invalid={hasError || undefined}
-                              placeholder={config.emptyValueLabel}
-                              value={inputValue}
-                              maxLength={4000}
-                              onChange={(event) => change(event.target.value)}
-                            />
-                          )}
-                          {hasError && (
-                            <span className="import-field-error" role="alert">
-                              {errs.join('；')}
-                            </span>
-                          )}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              ))}
-            </div>
+            <ImportRowFields {...{ cells, setCells, fields, fieldErrors }} />{' '}
           </>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+          <Button disabled={busy} onClick={onClose}>
             取消
-          </button>
-          <button className="primary-button" disabled={busy || (mode === 'name' && !confirmed)}>
+          </Button>
+          <Button
+            htmlType="submit"
+            type="primary"
+            disabled={busy || (mode === 'name' && !confirmed)}
+          >
             {busy ? '保存中…' : mode === 'name' ? '确认并记录' : '保存并重新校验'}
-          </button>
+          </Button>
         </div>
       </form>
-    </Modal>
+    </AppModal>
   );
 }

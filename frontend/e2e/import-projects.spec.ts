@@ -1,3 +1,4 @@
+import { importSelection, chooseImportOption } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { closeOpenDialogs } from './support/modals';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -46,7 +47,7 @@ async function enter(page: BrowserPage, actor: string = ids.reporter) {
 }
 async function discardPriorImport(page: BrowserPage) {
   const fresh = page.getByRole('button', { name: '从头导入', exact: true });
-  await expect(fresh.or(page.getByLabel('Excel 文件', { exact: true }))).toBeVisible();
+  await expect(fresh.or(page.getByTestId('import-upload-prompt'))).toBeVisible();
   if (await fresh.isVisible()) await fresh.click();
 }
 
@@ -63,7 +64,7 @@ async function preview(page: BrowserPage) {
   await expect(page.getByRole('heading', { name: '第二步：字段映射', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(
-    page.getByRole('heading', { name: '第三步：预检与导入', exact: true }),
+    page.getByRole('heading', { name: '第二步：预检与导入', exact: true }),
   ).toBeVisible();
 }
 async function finish(page: BrowserPage, count: number) {
@@ -105,9 +106,9 @@ test('从创建页进入三步导入，修正合同后一次完成，下一次�
   await expect(page.getByText('合同编号不能为空；签约金额不能为空', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
-  await expect(editor.getByRole('combobox', { name: '项目阶段', exact: true })).toHaveValue(
-    '待计收',
-  );
+  await expect(
+    importSelection(editor.getByRole('combobox', { name: '项目阶段', exact: true })),
+  ).toHaveAttribute('data-import-value', '待计收');
   const contracts = editor.getByRole('group', { name: '金额与合同', exact: true });
   await expect(contracts.getByRole('alert')).toHaveText(['合同编号不能为空', '签约金额不能为空']);
   for (const name of ['合同编号', '签约金额（万）']) {
@@ -182,10 +183,14 @@ test('省分简称打开即归一，保留地市并只提交省分重检', async
   expect(JSON.parse(original.sourceCellsJson ?? '{}').省分).toBe('本地演示');
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
-  await expect(editor.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(row.省分);
+  await expect(
+    importSelection(editor.getByRole('combobox', { name: '省分', exact: true })),
+  ).toHaveAttribute('data-import-value', row.省分);
   const city = editor.getByRole('combobox', { name: '地市', exact: true });
-  await expect(city).toHaveValue(row.地市);
-  await expect(city.locator('option:checked')).toBeEnabled();
+  await expect(importSelection(city)).toHaveAttribute('data-import-value', row.地市);
+  await city.click();
+  await expect(page.getByRole('option', { name: row.地市, exact: true })).toBeEnabled();
+  await city.press('Escape');
   const saved = page.waitForResponse(
     (r) =>
       r.request().method() === 'PUT' &&
@@ -261,11 +266,11 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
     ['需求与进展', ['客户需求', '首条项目进展', '下一步动作', '备注']],
     ['其他字段', ['项目进展（2026年2月1日）', '项目进展（2026年10月1日）']],
   ] as const;
-  await expect(editor.locator('fieldset > legend')).toHaveText(groups.map(([title]) => title));
+  await expect(editor.getByTestId('import-group-title')).toHaveText(groups.map(([title]) => title));
   const actual: string[] = [];
   for (const [title, expected] of groups) {
     const group = editor.getByRole('group', { name: title, exact: true });
-    const controls = group.locator('input, textarea, select');
+    const controls = group.locator('input[aria-label], textarea[aria-label]');
     await expect(controls).toHaveCount(expected.length);
     const names = await controls.evaluateAll((items) =>
       items.map((item) => item.getAttribute('aria-label') ?? ''),
@@ -278,7 +283,7 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
   expect(actual.slice(0, -2).sort()).toEqual([...mappingOrder].sort());
   await expect(editor.locator('input[aria-label="项目名称"]')).toHaveValue(row.项目名称);
   const narrative = editor.getByRole('group', { name: '需求与进展', exact: true });
-  await expect(narrative.locator('label.import-field-full > textarea')).toHaveCount(4);
+  await expect(narrative.locator('textarea[aria-label]')).toHaveCount(4);
   const demand = narrative.getByRole('textbox', { name: '客户需求', exact: true });
   await expect(demand).toHaveValue(row.项目建设内容);
   await demand.fill('修正后的客户需求');
@@ -286,13 +291,13 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
   await expect(progress.locator('textarea').nth(0)).toHaveValue('二月进展');
   await expect(progress.locator('textarea').nth(1)).toHaveValue('十月进展');
   const field = (name: string) => editor.getByRole('combobox', { name, exact: true });
-  const popup = page.getByRole('dialog', { name: '选择选项', exact: true });
-  const search = popup.getByRole('textbox', { name: '搜索选项' });
-  await field('省分').click();
+  const popup = page.locator('.ant-select-dropdown:visible');
+  const search = field('省分');
+  await search.click();
   await expect(search).toHaveValue('无效省分');
   await expect(popup.getByRole('option')).toHaveCount(0);
-  await popup.getByRole('button', { name: '清空搜索文字' }).click();
-  await expect(field('省分')).toHaveValue('无效省分');
+  await search.fill('');
+  await expect(importSelection(search)).toHaveAttribute('data-import-value', '无效省分');
   await expect(popup.getByRole('option', { name: '无效省分' })).toHaveCount(0);
   await expect(popup.getByRole('option')).toHaveText([
     '未填写',
@@ -302,19 +307,21 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
   await search.fill(row.省分);
   await search.press('Enter');
   await expect(popup).toHaveCount(0);
-  await expect(field('省分')).toHaveValue(row.省分);
-  await expect(field('地市')).toHaveValue('');
-  await field('地市').selectOption(row.地市);
-  await field('协作省份').click();
-  await expect(search).toHaveValue('无效省份');
-  await popup.getByRole('button', { name: '清空搜索文字' }).click();
+  await expect(importSelection(search)).toHaveAttribute('data-import-value', row.省分);
+  await expect(importSelection(field('地市'))).toHaveAttribute('data-import-value', '');
+  await chooseImportOption(page, field('地市'), row.地市);
+  const secondary = field('协作省份');
+  await secondary.click();
+  await expect(secondary).toHaveValue('无效省份');
+  await secondary.fill('');
   await popup.getByRole('option', { name: '未填写', exact: true }).click();
   await expect(popup).toHaveCount(0);
-  await expect(field('地市')).toHaveValue(row.地市);
-  await field('客户所属行业').selectOption('');
-  await field('项目阶段').selectOption('方案交流');
-  await field('签约主体').selectOption('数科签约');
-  await editor.getByRole('listbox', { name: '应用场景', exact: true }).selectOption(scenario.code);
+  await expect(importSelection(field('地市'))).toHaveAttribute('data-import-value', row.地市);
+  await chooseImportOption(page, field('客户所属行业'), '未填写');
+  await chooseImportOption(page, field('项目阶段'), '方案交流');
+  await chooseImportOption(page, field('签约主体'), '数科签约');
+  await chooseImportOption(page, field('应用场景'), scenario.label);
+  await page.keyboard.press('Escape');
   const revision = page.waitForResponse(
     (response) =>
       response.request().method() === 'PUT' &&
@@ -339,12 +346,12 @@ test('首条进展和下一步动作均可不映射，导入后不生成空进�
   await upload(page, [row]);
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   for (const field of ['首条项目进展', '下一步动作'])
-    await expect(page.getByRole('combobox', { name: `映射：${field}`, exact: true })).toHaveValue(
-      '',
-    );
+    await expect(
+      importSelection(page.getByRole('combobox', { name: `映射：${field}`, exact: true })),
+    ).toHaveAttribute('data-import-value', '');
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(
-    page.getByRole('heading', { name: '第三步：预检与导入', exact: true }),
+    page.getByRole('heading', { name: '第二步：预检与导入', exact: true }),
   ).toBeVisible();
   const done = await finish(page, 1);
   const progress = await get<{ items: ProjectProgress[] }>(
@@ -372,9 +379,9 @@ test('自动字段匹配、必选标识、逐级返回、阶段恢复、首条�
   await enter(page);
   await upload(page, rows);
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '映射：项目名称', exact: true })).toHaveValue(
-    '商机名称',
-  );
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：项目名称', exact: true })),
+  ).toHaveAttribute('data-import-value', '商机名称');
   const mapping = page.getByRole('region', { name: '字段映射设置', exact: true });
   await expect(mapping.getByText('必填', { exact: true }).first()).toBeVisible();
   await expect(mapping.getByText('条件必填', { exact: true }).first()).toBeAttached();
@@ -403,7 +410,7 @@ test('自动字段匹配、必选标识、逐级返回、阶段恢复、首条�
   await page.getByRole('checkbox', { name: '选择第 6 行', exact: true }).uncheck();
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
   await page.getByRole('link', { name: '项目导入', exact: true }).click();
-  await expect(page.getByText(/上次停留在第 3 步/)).toBeVisible();
+  await expect(page.getByText(/上次停留在第 2 步/)).toBeVisible();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: '选择第 6 行', exact: true })).not.toBeChecked();
   await page.screenshot({
@@ -479,7 +486,7 @@ test('首步也可恢复，九十行预检按10条分页，从头导入放弃原
   await expect(page.getByText('已上传：')).toBeVisible();
   await preview(page);
   const table = page.getByRole('table', { name: '项目导入预检结果', exact: true });
-  await expect(table.locator('tbody tr')).toHaveCount(10);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(10);
   const pager = page.getByRole('navigation', { name: '项目导入预检分页', exact: true });
   for (let index = 0; index < 8; index++)
     await pager.getByRole('button', { name: '下一页', exact: true }).click();
@@ -573,15 +580,19 @@ test('分类按金额自动识别，零金额计入且不再映射类别，唯�
     '工业大数据平台预计金额（万）',
     '万悟工业智能体平台预计金额（万）',
   ])
-    await page.getByRole('combobox', { name: `映射：${field}`, exact: true }).selectOption('');
+    await chooseImportOption(
+      page,
+      page.getByRole('combobox', { name: `映射：${field}`, exact: true }),
+      '不映射',
+    );
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await network.selectOption('网络化预计金额（万）');
-  await gewu.selectOption('格物预计金额（万）');
+  await chooseImportOption(page, network, '网络化预计金额（万）');
+  await chooseImportOption(page, gewu, '格物预计金额（万）');
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
   await page.getByRole('link', { name: '项目导入', exact: true }).click();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '第二步：预检与导入' })).toBeVisible();
   const task = await get<ImportTask>(request, ids.reporter, '/imports/task');
   expect(JSON.parse(task.batch!.rows[0].sourceCellsJson!)).not.toHaveProperty('三化类别');
   await page.screenshot({
@@ -613,9 +624,9 @@ test('导入字段与模板统一，项目创建和维护只保留备注', async
     { ...legacy, 省分负责人: '旧省分人员', 地市客户经理: '旧地市人员', 产品单位支撑专家: '旧专家' },
   ]);
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '映射：项目负责人', exact: true })).toHaveValue(
-    '',
-  );
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：项目负责人', exact: true })),
+  ).toHaveAttribute('data-import-value', '');
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '上一步', exact: true }).click();
   await upload(page, [await sourceRow(request, `字段一致-${randomUUID()}`)]);
@@ -631,22 +642,22 @@ test('导入字段与模板统一，项目创建和维护只保留备注', async
     await expect(page.getByRole('combobox', { name: `映射：${field}`, exact: true })).toHaveCount(
       0,
     );
-  await expect(page.getByRole('combobox', { name: '映射：客户需求', exact: true })).toHaveValue(
-    '项目建设内容',
-  );
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：客户需求', exact: true })),
+  ).toHaveAttribute('data-import-value', '项目建设内容');
   await expect(
     page.getByRole('combobox', { name: '映射：拟招标月份', exact: true }),
   ).toBeAttached();
   const people = page.getByRole('combobox', { name: '映射：项目负责人', exact: true });
-  await people.selectOption('');
+  await chooseImportOption(page, people, '不映射');
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await people.selectOption('项目负责人');
+  await chooseImportOption(page, people, '项目负责人');
   for (const field of ['首条项目进展', '下一步动作']) {
     const mapping = page.getByRole('combobox', { name: `映射：${field}`, exact: true });
-    await expect(mapping).toHaveValue(field);
-    await mapping.selectOption('');
+    await expect(importSelection(mapping)).toHaveAttribute('data-import-value', field);
+    await chooseImportOption(page, mapping, '不映射');
     await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeEnabled();
-    await mapping.selectOption(field);
+    await chooseImportOption(page, mapping, field);
   }
   await page.screenshot({
     path: testInfo.outputPath('current-import-fields.png'),
@@ -738,9 +749,11 @@ test('直辖市地市须填写实际区县，预检修正可选择区县', async
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
   const city = editor.getByRole('combobox', { name: '地市', exact: true });
-  await city.selectOption(districtName);
-  await expect(city).toHaveValue(districtName);
-  await expect(city.locator('option', { hasText: municipalityName })).toHaveCount(0);
+  await chooseImportOption(page, city, districtName);
+  await expect(importSelection(city)).toHaveAttribute('data-import-value', districtName);
+  await city.click();
+  await expect(page.getByRole('option', { name: municipalityName, exact: true })).toHaveCount(0);
+  await city.press('Escape');
   await editor.getByRole('button', { name: '保存并重新校验', exact: true }).click();
   await expect(editor).toHaveCount(0);
   await page.getByRole('checkbox', { name: '选择第 3 行', exact: true }).check();
@@ -773,6 +786,6 @@ test('预检失败原始数据可在确认导入前下载', async ({ page, reque
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出预检失败原始数据', exact: true }).click();
   expect((await download).suggestedFilename()).toBe('项目导入预检失败原始数据.xlsx');
-  await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '第二步：预检与导入' })).toBeVisible();
   expect((await finish(page, 1)).importedRows).toBe(1);
 });

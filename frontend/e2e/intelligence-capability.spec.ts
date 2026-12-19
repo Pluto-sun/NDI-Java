@@ -1,3 +1,4 @@
+import { importSelection } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { expectDescription } from './support/ledgerLayout';
 import { verifyStickyAction } from './support/stickyActions';
@@ -219,11 +220,13 @@ for (const [kind, fields] of [
       await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
       await expect(
-        correction.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+        correction
+          .getByRole('group', { name: '基础与归属', exact: true })
+          .getByTestId('import-group-title'),
       ).toHaveText('基础与归属');
-      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
-        province,
-      );
+      await expect(
+        importSelection(correction.getByRole('combobox', { name: '省分', exact: true })),
+      ).toHaveAttribute('data-import-value', province);
       await expect(
         correction.getByRole('textbox', { name: '省分智能化接口人', exact: true }),
       ).toHaveValue('省分接口');
@@ -246,11 +249,13 @@ for (const [kind, fields] of [
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
       await expect(
-        correction.getByRole('group', { name: '基础与部署信息', exact: true }).locator('legend'),
+        correction
+          .getByRole('group', { name: '基础与部署信息', exact: true })
+          .getByTestId('import-group-title'),
       ).toHaveText('基础与部署信息');
-      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
-        province,
-      );
+      await expect(
+        importSelection(correction.getByRole('combobox', { name: '省分', exact: true })),
+      ).toHaveAttribute('data-import-value', province);
       await expect(correction.getByRole('textbox', { name: '部署地点' })).toHaveValue('广东省');
       await expect(correction.getByRole('combobox', { name: '部署进度' })).toBeVisible();
       await page.keyboard.press('Escape');
@@ -265,14 +270,16 @@ for (const [kind, fields] of [
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
       await expect(
-        correction.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+        correction
+          .getByRole('group', { name: '基础与归属', exact: true })
+          .getByTestId('import-group-title'),
       ).toHaveText('基础与归属');
-      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
-        province,
-      );
-      await expect(correction.getByRole('combobox', { name: '状态', exact: true })).toHaveValue(
-        '待开发',
-      );
+      await expect(
+        importSelection(correction.getByRole('combobox', { name: '省分', exact: true })),
+      ).toHaveAttribute('data-import-value', province);
+      await expect(
+        importSelection(correction.getByRole('combobox', { name: '状态', exact: true })),
+      ).toHaveAttribute('data-import-value', '待开发');
       await expect(correction.getByRole('combobox', { name: '环节' })).toBeVisible();
       await expect(
         correction

@@ -1,3 +1,4 @@
+import { importSelection } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { expectDescription } from './support/ledgerLayout';
 import { expect, test, type APIRequestContext } from '@playwright/test';
@@ -301,7 +302,7 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
   expect(task.batch.failedRows).toBe(1);
   await page.reload();
   await page.getByRole('button', { name: '继续完成导入' }).click();
-  await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '第二步：预检与导入' })).toBeVisible();
   await expectImportRules(page, 'preview', '导入不会自动提交评审。历史结果不会伪造数智审核记录。');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出预检失败原始数据' }).click();
@@ -313,9 +314,11 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
   await expect(
-    editor.getByRole('group', { name: '申请信息', exact: true }).locator('legend'),
+    editor.getByRole('group', { name: '申请信息', exact: true }).getByTestId('import-group-title'),
   ).toHaveText('申请信息');
-  await expect(editor.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(row.省分);
+  await expect(
+    importSelection(editor.getByRole('combobox', { name: '省分', exact: true })),
+  ).toHaveAttribute('data-import-value', row.省分);
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
   const corrected = await request.put(

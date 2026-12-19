@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 export interface AppModalProps {
   open: boolean;
+  closeLabel?: string;
   title?: ReactNode;
   width?: ModalProps['width'];
   footer?: ModalProps['footer'];
@@ -26,6 +27,7 @@ export interface AppModalProps {
 export function AppModal({
   open,
   title,
+  closeLabel,
   width = 560,
   footer,
   okText = '确定',
@@ -66,7 +68,7 @@ export function AppModal({
       confirmLoading={submitting}
       okButtonProps={{ danger: okDanger, disabled: submitting || okDisabled }}
       cancelButtonProps={{ disabled: submitting }}
-      closable={!submitting}
+      closable={submitting ? false : closeLabel ? { 'aria-label': closeLabel } : true}
       mask={{ closable: !submitting && maskClosable }}
       keyboard={!submitting}
       destroyOnHidden={destroyOnHidden}

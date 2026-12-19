@@ -1,3 +1,4 @@
+import { accountAction, importSelection } from './antd-helpers';
 import { closeOpenDialogs } from './support/modals';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -83,25 +84,31 @@ test('省市单选、多选和导入修正可搜索，清空文字不改变选�
     .click();
   const revise = page.getByRole('dialog', { name: /修正第/ });
   await expect(
-    revise.getByRole('group', { name: '基础信息', exact: true }).locator('legend'),
+    revise.getByRole('group', { name: '基础信息', exact: true }).getByTestId('import-group-title'),
   ).toHaveText('基础信息');
   for (const name of ['省分', '地市']) {
     const control = revise.getByRole('combobox', { name, exact: true });
     await expect(control).toHaveAttribute('aria-invalid', 'true');
     await expect(
       revise
-        .locator('label')
+        .locator('.ant-form-item')
         .filter({ has: page.getByRole('combobox', { name, exact: true }) })
         .getByRole('alert'),
     ).toContainText('省分或地市未在系统启用，或地市与省分不匹配');
   }
-  await revise.getByRole('combobox', { name: '省分', exact: true }).click();
-  await expect(search).toHaveValue('山');
-  await expect(popup.getByRole('option')).toHaveCount(2);
-  await popup.getByRole('option', { name: '山东省', exact: true }).click();
-  await expect(popup).toHaveCount(0);
-  await expect(revise.getByRole('combobox', { name: '地市', exact: true })).toHaveValue('');
-  await expect(revise.getByRole('combobox', { name: '省分', exact: true })).toHaveValue('山东省');
+  const rowSearch = revise.getByRole('combobox', { name: '省分', exact: true });
+  await rowSearch.click();
+  await expect(rowSearch).toHaveValue('山');
+  const rowPopup = page.locator('.ant-select-dropdown:visible');
+  await expect(rowPopup.getByRole('option')).toHaveCount(2);
+  await rowPopup.getByRole('option', { name: '山东省', exact: true }).click();
+  await expect(rowPopup).toHaveCount(0);
+  await expect(
+    importSelection(revise.getByRole('combobox', { name: '地市', exact: true })),
+  ).toHaveAttribute('data-import-value', '');
+  await expect(
+    importSelection(revise.getByRole('combobox', { name: '省分', exact: true })),
+  ).toHaveAttribute('data-import-value', '山东省');
   await page.screenshot({ path: info.outputPath('row-correction-search.png') });
 });
 test('已认定来源修改由省市提交集团审核，原金额保留，未认定可直接改', async ({
@@ -159,7 +166,7 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   await expect(current).toContainText(name);
   await expect(page.getByRole('table', { name: '来源字段修改对照' })).toContainText('来源修改待审');
   await closeOpenDialogs(page);
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, group);
   await page.goto('/revenue/' + e.id);
   await page.getByRole('button', { name: '通过', exact: true }).click();
@@ -178,7 +185,7 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
     source: { ...source, 合同编号: randomUUID(), 项目名称: '未认定原值' },
   });
   await closeOpenDialogs(page);
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.reporter);
   await page.goto('/revenue/' + unrecognized.id);
   await page.getByRole('button', { name: '修改来源信息', exact: true }).click();
@@ -187,7 +194,7 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   await expect(form).toHaveCount(0);
   await expect(detail.getByText('未认定直接生效', { exact: true })).toBeVisible();
   await closeOpenDialogs(page);
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
   await page.goto('/revenue');
   await expect(page.getByRole('button', { name: '批量删除', exact: true })).toBeDisabled();

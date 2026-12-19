@@ -1,3 +1,4 @@
+import { accountAction, importSelection, chooseImportOption } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext } from '@playwright/test';
@@ -117,7 +118,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await page.screenshot({ path: testInfo.outputPath('production-list.png'), fullPage: true });
   await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
   const destination = page.url();
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
   await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
   await page.goto(destination);
@@ -183,26 +184,32 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   await expect(page.getByRole('combobox', { name: '映射：三化类别', exact: true })).toHaveCount(0);
   const mapping = page.getByRole('combobox', { name: '映射：接口人', exact: true });
-  await mapping.selectOption('');
+  await chooseImportOption(page, mapping, '不映射');
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await mapping.selectOption('接口人');
+  await chooseImportOption(page, mapping, '接口人');
   for (const [index, header] of headers.entries()) {
     const label = [2, 4, 6].includes(index) ? header.replace('数智', '-数智') : header;
     const field = page.getByRole('combobox', { name: `映射：${label}`, exact: true });
-    await expect(field).toHaveValue(header);
-    await field.selectOption('');
+    await expect(importSelection(field)).toHaveAttribute('data-import-value', header);
+    await chooseImportOption(page, field, '不映射');
   }
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await page
-    .getByRole('combobox', {
+  await chooseImportOption(
+    page,
+    page.getByRole('combobox', {
       name: '映射：格物工业互联网平台-数智业务管理系统预计计收金额',
       exact: true,
-    })
-    .selectOption(headers[2]);
+    }),
+    headers[2],
+  );
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeEnabled();
   for (const [index, header] of headers.entries()) {
     const label = [2, 4, 6].includes(index) ? header.replace('数智', '-数智') : header;
-    await page.getByRole('combobox', { name: `映射：${label}`, exact: true }).selectOption(header);
+    await chooseImportOption(
+      page,
+      page.getByRole('combobox', { name: `映射：${label}`, exact: true }),
+      header,
+    );
   }
 
   await page.getByRole('button', { name: '关闭Excel 排产导入', exact: true }).click();
@@ -229,18 +236,20 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
     .click();
   const editor = page.getByRole('dialog', { name: `修正第 ${invalid.rowNumber} 行`, exact: true });
   await expect(
-    editor.getByRole('group', { name: '排产金额（万元）', exact: true }).locator('legend'),
+    editor
+      .getByRole('group', { name: '排产金额（万元）', exact: true })
+      .getByTestId('import-group-title'),
   ).toHaveText('排产金额（万元）');
   await expect(editor.getByRole('alert').filter({ hasText: '整行或跨字段校验提醒' })).toContainText(
     '至少填写一项大于 0 的排产金额',
   );
   const city = editor.getByRole('combobox', { name: '地市', exact: true });
   const province = editor.getByRole('combobox', { name: '省分', exact: true });
-  await expect(city).toHaveValue(line.地市);
-  await province.selectOption('');
-  await expect(city).toHaveValue('');
-  await province.selectOption(line.省分);
-  await city.selectOption(line.地市);
+  await expect(importSelection(city)).toHaveAttribute('data-import-value', line.地市);
+  await chooseImportOption(page, province, '未填写');
+  await expect(importSelection(city)).toHaveAttribute('data-import-value', '');
+  await chooseImportOption(page, province, line.省分);
+  await chooseImportOption(page, city, line.地市);
   await page
     .getByLabel('格物工业互联网平台-数智业务管理系统预计计收金额', { exact: true })
     .fill('2.34');
@@ -311,7 +320,9 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
     ]),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '映射：备注', exact: true })).toHaveValue('备注');
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：备注', exact: true })),
+  ).toHaveAttribute('data-import-value', '备注');
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { accountAction } from '../antd-helpers';
 import { test, expect } from '@playwright/test';
 test('退出并重新登录后待上传文件清空，退出期间无法读取上传区', async ({ page }) => {
   await page.goto('/capability/gewu');
@@ -16,7 +17,7 @@ test('退出并重新登录后待上传文件清空，退出期间无法读取�
     buffer: Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
   });
   await modal.getByRole('button', { name: '关闭待解密压缩包上传（不解析 Excel 条目）' }).click();
-  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await accountAction(page, '退出登录');
   await page.getByRole('button', { name: '确认退出', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect((await page.request.get('/api/v1/capability/gewu-archives')).status()).toBe(401);
@@ -34,7 +35,7 @@ test('退出并重新登录后待上传文件清空，退出期间无法读取�
   await modal.getByRole('button', { name: '正式上传', exact: true }).click();
   await expect(modal.getByRole('table').getByText('会话保留.zip', { exact: true })).toBeVisible();
   await modal.getByRole('button', { name: '关闭待解密压缩包上传（不解析 Excel 条目）' }).click();
-  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await accountAction(page, '退出登录');
   await page.getByRole('button', { name: '确认退出', exact: true }).click();
   await page.getByLabel('账号', { exact: true }).fill('local_city');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');

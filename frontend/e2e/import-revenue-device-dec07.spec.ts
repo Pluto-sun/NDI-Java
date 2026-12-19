@@ -1,3 +1,4 @@
+import { importSelection } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { importWorkbook } from './support/importWorkbook';
@@ -111,14 +112,16 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
   await expect(
-    correction.getByRole('group', { name: '归属项目', exact: true }).locator('legend'),
+    correction
+      .getByRole('group', { name: '归属项目', exact: true })
+      .getByTestId('import-group-title'),
   ).toHaveText('归属项目');
-  await expect(correction.getByRole('combobox', { name: '所属省分', exact: true })).toHaveValue(
-    '本地演示省',
-  );
-  await expect(correction.getByRole('combobox', { name: '所属地市', exact: true })).toHaveValue(
-    '本地演示市',
-  );
+  await expect(
+    importSelection(correction.getByRole('combobox', { name: '所属省分', exact: true })),
+  ).toHaveAttribute('data-import-value', '本地演示省');
+  await expect(
+    importSelection(correction.getByRole('combobox', { name: '所属地市', exact: true })),
+  ).toHaveAttribute('data-import-value', '本地演示市');
   await correction.getByRole('button', { name: '保存并重新校验', exact: true }).click();
   await expect(correction).toHaveCount(0);
   await page.getByRole('button', { name: '选择全部通过行', exact: true }).click();

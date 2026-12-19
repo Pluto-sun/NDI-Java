@@ -1,3 +1,4 @@
+import { importSelection, selectLocalActor } from './antd-helpers';
 import { clearRevenueImportTask } from './support/revenue';
 import { expect, test } from '@playwright/test';
 import { importWorkbook } from './support/importWorkbook';
@@ -40,7 +41,7 @@ test('计收导入关闭返回列表，管理员可恢复且地市上报账号�
     (await request.get(base + '/reference-data?purpose=import', { headers: reviewer })).status(),
   ).toBe(403);
   await page.goto('/revenue/import');
-  await page.getByLabel('账号', { exact: true }).selectOption(ids.admin);
+  await selectLocalActor(page, ids.admin);
   await page.getByRole('button', { name: '进入项目管理', exact: true }).click();
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '计收返回验收.xlsx',
@@ -56,9 +57,9 @@ test('计收导入关闭返回列表，管理员可恢复且地市上报账号�
   await page.goto('/revenue/import');
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByRole('heading', { name: '第二步：字段映射' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: '映射：三化分类', exact: true })).toHaveValue(
-    '三化分类（必填，例：数字化）',
-  );
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：三化分类', exact: true })),
+  ).toHaveAttribute('data-import-value', '三化分类（必填，例：数字化）');
   const headers = { 'X-NDI-Actor-Id': ids.admin };
   const path = base + '/imports/task';
   const active = (await (await request.get(path, { headers })).json()).data;
@@ -79,7 +80,7 @@ test('2001和4200条排产数据按服务端每批最多确认2000行分批完�
   test.setTimeout(180000);
   const headers = { 'X-NDI-Actor-Id': ids.admin };
   await page.goto('/scheduling/import');
-  await page.getByLabel('账号', { exact: true }).selectOption(ids.admin);
+  await selectLocalActor(page, ids.admin);
   await page.getByRole('button', { name: '进入项目管理', exact: true }).click();
   const ref = (
     await (
@@ -158,7 +159,7 @@ test('2001和4200条排产数据按服务端每批最多确认2000行分批完�
       const wizard = page.getByRole('dialog', { name: 'Excel 排产导入', exact: true });
       const restart = wizard.getByRole('button', { name: '从头导入', exact: true });
       const file = wizard.getByLabel('Excel 文件', { exact: true });
-      await expect(restart.or(file)).toBeVisible();
+      await expect(restart.or(wizard.getByTestId('import-upload-prompt'))).toBeVisible();
       if (await restart.isVisible()) await restart.click();
       const rows = Array.from({ length: count + failed }, (_, i) => ({
         接口人: '验收接口人',

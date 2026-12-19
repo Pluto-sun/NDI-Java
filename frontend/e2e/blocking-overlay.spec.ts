@@ -24,7 +24,7 @@ test('导入遮罩阻止连点及键盘，错误后恢复，离开页面时卸�
     buffer: workbook,
   });
   await expect(stage.getByRole('status')).toHaveText('正在上传 Excel 并识别表头…');
-  await expect(stage.locator('img')).toHaveJSProperty('complete', true);
+  await expect(stage.locator('.ant-spin-spinning')).toBeVisible();
   for (const key of ['Tab', 'Enter', 'Escape']) await page.keyboard.press(key);
   await page.mouse.dblclick(12, 12);
   await stage.getByRole('status').dblclick();
@@ -35,7 +35,7 @@ test('导入遮罩阻止连点及键盘，错误后恢复，离开页面时卸�
   if (info.project.name === 'small-screen') {
     expect(
       await stage
-        .locator('.blocking-operation-logo')
+        .locator('.ant-spin-spinning')
         .evaluate((icon) => getComputedStyle(icon, '::after').animationName),
     ).toBe('none');
   }

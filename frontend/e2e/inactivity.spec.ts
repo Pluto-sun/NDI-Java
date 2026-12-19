@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { ids, post, get, createProject, chooseActor } from './support/projects';
@@ -48,7 +49,7 @@ test('督办从省分转发地市，追加进展后在历史中闭环', async ({
   await expect(card).toContainText('已转发');
   await expect(card).toContainText('请更新本周客户交流进展');
 
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, reporter);
   await expect(card).toContainText('待处理');
   await expect(card.getByRole('button', { name: '标记督办已读', exact: true })).toBeVisible();

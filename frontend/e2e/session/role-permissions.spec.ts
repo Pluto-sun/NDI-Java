@@ -1,3 +1,4 @@
+import { accountAction } from '../antd-helpers';
 import { closeOpenDialogs } from '../support/modals';
 import { expect, test } from '@playwright/test';
 
@@ -81,7 +82,7 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
     await page.screenshot({ path: testInfo.outputPath('online-revocation-403.png') });
 
     await closeOpenDialogs(page);
-    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+    await accountAction(page, '退出登录');
     await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await login(page, '/scheduling', 'local_city');
     await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { importSelection } from './antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { chooseActor, get, ids } from './support/projects';
@@ -61,9 +62,9 @@ test('协作省份可单选清空，新增与导入只在详情展示协作信�
     ]),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '映射：协作省份', exact: true })).toHaveValue(
-    '协作省份',
-  );
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：协作省份', exact: true })),
+  ).toHaveAttribute('data-import-value', '协作省份');
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(page.getByText(/协作省份未匹配已启用的省份/)).toBeVisible();
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();

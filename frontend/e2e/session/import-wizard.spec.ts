@@ -1,3 +1,4 @@
+import { importSelection } from '../antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { closeOpenDialogs } from '../support/modals';
@@ -69,9 +70,9 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   for (const [key, title] of Object.entries(titles))
-    await expect(page.getByRole('combobox', { name: '映射：' + key, exact: true })).toHaveValue(
-      title,
-    );
+    await expect(
+      importSelection(page.getByRole('combobox', { name: '映射：' + key, exact: true })),
+    ).toHaveAttribute('data-import-value', title);
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(page.getByRole('table', { name: '项目导入预检结果', exact: true })).toBeVisible();
   const task = (await (await page.request.get('/api/v1/projects/imports/task')).json())

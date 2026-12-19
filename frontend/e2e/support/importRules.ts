@@ -8,7 +8,7 @@ const summaries = {
 
 export async function expectImportRules(page: Page, step: keyof typeof summaries, text: string) {
   const details = page
-    .locator('dialog[open] details')
+    .locator('[role=dialog] details')
     .filter({ has: page.getByText(summaries[step], { exact: true }) });
   const paragraph = details.locator('p');
   await expect(details).toHaveJSProperty('open', false);
