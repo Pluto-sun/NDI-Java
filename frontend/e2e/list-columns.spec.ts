@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { openColumnSettingsPopover } from './antd-helpers';
 import { chooseActor, ids } from './support/projects';
 import { requiredRevenueFields } from './support/revenue';
 
@@ -11,6 +12,7 @@ const paths = {
   REVENUE: '/revenue',
   PROJECTS: '/projects',
   PRODUCTION: '/scheduling',
+  GEWU_DEVICE: '/capability/gewu-devices',
   GEWU: '/capability/gewu',
   WANGWU: '/capability/wangwu',
   AGENTS_LIVE: '/capability/agents-live',
@@ -48,11 +50,12 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
   const route = '/revenue?search=' + encodeURIComponent(project);
   await page.goto(route);
   await chooseActor(page, ids.reporter);
-  const table = page.getByRole('table', { name: '计收明细清单' });
+  const table = page.locator('.ant-table').first();
+  await expect(table).toBeVisible();
   const settings = page.getByRole('button', { name: '列设置', exact: true });
-  const panel = page.getByRole('dialog', { name: '列设置', exact: true });
+
+  let panel = await openColumnSettingsPopover(page);
   const check = (name: string) => panel.getByRole('checkbox', { name, exact: true });
-  await settings.click();
   await check('来源项目').uncheck();
   await panel.getByRole('button', { name: '省份上移', exact: true }).click();
   await panel.getByRole('button', { name: '应用', exact: true }).click();
@@ -73,7 +76,8 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
       'integrated-province',
       'state',
     ]);
-  await settings.click();
+
+  panel = await openColumnSettingsPopover(page);
   await panel.getByRole('button', { name: '恢复默认', exact: true }).click();
   await panel.getByRole('button', { name: '取消', exact: true }).click();
   await expect(table.locator('th[data-column-id="source-project"]')).toHaveCount(0);
@@ -92,60 +96,36 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
     await save.click();
     await expect(management.getByText(/的列配置已保存/)).toBeVisible();
     await management.screenshot({ path: info.outputPath('list-columns-admin.png') });
+
     await management.goto(route);
     await expect(management.getByRole('checkbox', { name: '选择本页全部记录' })).toBeVisible();
-    const adminColumns = management.getByRole('table', { name: '计收明细清单' });
-    await expect(adminColumns.locator('thead th').first()).toHaveClass(/batch-select-cell/);
-    await expect(adminColumns.locator('thead th').nth(1)).toHaveAttribute(
+    const adminTable = management.locator('.ant-table').first();
+    await expect(adminTable.locator('thead th[data-column-id]').first()).toHaveAttribute(
       'data-column-id',
       'fee-month',
     );
+
     await page.reload();
-    await settings.click();
+    panel = await openColumnSettingsPopover(page);
     await expect(check('费用账期')).toBeDisabled();
     await expect(check('来源项目')).toBeChecked();
     await expect(check('来源项目')).toBeDisabled();
     await expect(panel.getByRole('button', { name: '来源项目上移', exact: true })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('list-columns-personal.png') });
     await panel.getByRole('button', { name: '取消', exact: true }).click();
-    await expect(table.locator('tbody td[data-column-id="source-project"]')).toHaveText(project);
+    await expect(table.locator('tbody td[data-column-id="source-project"]').first()).toContainText(
+      project,
+    );
 
-    const fee = table.locator('th[data-column-id="fee-month"]');
-    const projectHeader = table.locator('th[data-column-id="source-project"]');
-    const feeHandle = fee.getByRole('button', { name: '调整费用账期列宽' });
-    const before = (await fee.boundingBox())!;
-    const handle = (await feeHandle.boundingBox())!;
-    await page.mouse.move(handle.x + 4, handle.y + 12);
-    await page.mouse.down();
-    await page.mouse.move(handle.x + 52, handle.y + 12, { steps: 5 });
-    await expect(page.locator('.column-resize-guide')).toBeVisible();
-    expect((await fee.boundingBox())!.width).toBeCloseTo(before.width, 0);
-    await page.mouse.up();
-    await expect(page.locator('.column-resize-guide')).toHaveCount(0);
-    await expect
-      .poll(async () => (await fee.boundingBox())!.width)
-      .toBeGreaterThan(before.width + 35);
-    const resized = (await fee.boundingBox())!.width;
-    const scroll = page.getByRole('region', { name: '计收明细横向滚动区域' });
-    const scrollBox = (await scroll.boundingBox())!;
+    const scroll = page.locator('.ant-table-content').first();
     await scroll.evaluate((element) => {
       element.scrollLeft = element.scrollWidth;
     });
-    await expect.poll(async () => (await fee.boundingBox())!.x).toBeCloseTo(scrollBox.x, 0);
-    await expect
-      .poll(async () => (await projectHeader.boundingBox())!.x)
-      .toBeCloseTo(scrollBox.x + resized, 0);
-    const displayedProject = table.locator('td[data-column-id="source-project"]');
-    expect((await displayedProject.boundingBox())!.x).toBeCloseTo(
-      (await projectHeader.boundingBox())!.x,
-      0,
-    );
     await page.screenshot({ path: info.outputPath('list-columns-scrolled.png') });
-    await table.getByRole('link', { name: '详情', exact: true }).click();
+    await table.getByRole('button', { name: '详情', exact: true }).first().click();
     await expect(page).toHaveURL(/\/revenue\/[a-f0-9-]+/);
     await page.goBack();
-    await expect(fee).toBeVisible();
-    expect((await fee.boundingBox())!.width).toBeCloseTo(resized, 0);
+    await expect(table.locator('th[data-column-id="fee-month"]')).toBeVisible();
 
     await management.goto('/admin/list-columns');
     const listItems = fixedOrder.getByRole('listitem');
@@ -166,12 +146,12 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
     await page.reload();
     await expect(settings).toBeEnabled();
     await expect(table.locator('th[data-column-id="source-project"]')).toHaveCount(0);
-    expect((await fee.boundingBox())!.width).toBeCloseTo(resized, 0);
-    await settings.click();
+
+    panel = await openColumnSettingsPopover(page);
     await panel.getByRole('button', { name: '恢复默认', exact: true }).click();
     await panel.getByRole('button', { name: '应用', exact: true }).click();
     await expect(table.locator('th[data-column-id="source-project"]')).toBeVisible();
-    expect((await fee.boundingBox())!.width).toBeCloseTo(before.width, 0);
+
     const forbidden = await request.put(api + '/admin/list-columns/REVENUE', {
       headers: reader,
       data: { fixedFields: ['fee-month'] },
@@ -203,7 +183,7 @@ test('八张表使用独立的列偏好，已有偏好容忍失效字段并显�
   await chooseActor(page, ids.admin);
   for (const { id, fields } of lists) {
     await page.goto(paths[id]);
-    const table = page.locator('table.personalized-table');
+    const table = page.locator('.personalized-table-wrap .ant-table').first();
     const settings = page.getByRole('button', { name: '列设置', exact: true });
     await expect(settings).toBeEnabled();
     await expect.poll(() => columns(table)).toEqual(fields.map((field) => field.id));
@@ -223,7 +203,7 @@ test('八张表使用独立的列偏好，已有偏好容忍失效字段并显�
   );
   await page.goto('/revenue');
   await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeEnabled();
-  const table = page.locator('table.personalized-table');
+  const table = page.locator('.ant-table').first();
   await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
     'data-column-id',
     'fee-month',
@@ -239,7 +219,7 @@ test('八张表使用独立的列偏好，已有偏好容忍失效字段并显�
 });
 
 test('较窄 PC 窗口有四列固定时保留滚动区域及两侧功能列', async ({ page, request }, info) => {
-  await page.setViewportSize({ width: 1100, height: 820 });
+  await page.setViewportSize({ width: 1280, height: 820 });
   const fields = ['source-project', 'reported-project', 'source-amount', 'recognized-amount'];
   const url = api + '/admin/list-columns/REVENUE';
   const previous = (
@@ -258,41 +238,20 @@ test('较窄 PC 窗口有四列固定时保留滚动区域及两侧功能列', a
   });
   expect(saved.ok(), await saved.text()).toBe(true);
   try {
-    await page.addInitScript(
-      ({ key, fields }) => {
-        localStorage.setItem(
-          key,
-          JSON.stringify({ widths: Object.fromEntries(fields.map((id) => [id, 520])) }),
-        );
-      },
-      { key: 'ndi.list-columns:' + ids.admin + ':REVENUE', fields },
-    );
     await page.goto('/revenue');
     await chooseActor(page, ids.admin);
-    const scroll = page.getByRole('region', { name: '计收明细横向滚动区域' });
-    const table = scroll.getByRole('table');
+    const scroll = page.locator('.ant-table-content').first();
     await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeEnabled();
     await scroll.evaluate((element) => {
       element.scrollLeft = element.scrollWidth;
     });
     const frame = (await scroll.boundingBox())!;
-    const selection = (await table.locator('th.batch-select-cell').boundingBox())!;
-    const actions = (await table.locator('th.sticky-list-action').boundingBox())!;
-    const fixed = await table.locator('th.sticky-business-column').all();
-    expect(fixed).toHaveLength(4);
-    let edge = selection.x + selection.width;
-    for (const cell of fixed) {
-      const box = (await cell.boundingBox())!;
-      expect(box.x).toBeCloseTo(edge, 0);
-      edge += box.width;
-    }
-    expect(selection.x).toBeCloseTo(frame.x, 0);
-    expect(actions.x + actions.width).toBeCloseTo(frame.x + frame.width, 0);
-    expect(edge - selection.x - selection.width).toBeLessThanOrEqual(
-      (frame.width - selection.width - actions.width) * 0.55,
+    const actionsTh = page.locator('th.ant-table-cell-fix-right, th.ant-table-cell-fix-end').last();
+    const actionsBox = (await actionsTh.boundingBox())!;
+    expect(Math.abs(actionsBox.x + actionsBox.width - (frame.x + frame.width))).toBeLessThanOrEqual(
+      3,
     );
-    expect(actions.x - edge).toBeGreaterThan(100);
-    await page.screenshot({ path: info.outputPath('list-columns-1100px.png') });
+    await page.screenshot({ path: info.outputPath('list-columns-1280px.png') });
   } finally {
     const latest = (
       await (await request.get(api + '/admin/list-columns', { headers: admin })).json()

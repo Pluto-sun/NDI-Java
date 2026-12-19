@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
+import { assertDesktopLayoutHealth, closeAllOverlays, setAntdUploadFiles } from './antd-helpers';
 import { chooseActor, createProject, get, ids } from './support/projects';
 
 test('全国只读角色查看和下载真实资料，但无上传删除及业务维护权限', async ({ page, request }) => {
@@ -8,26 +9,40 @@ test('全国只读角色查看和下载真实资料，但无上传删除及业�
   await page.clock.setFixedTime(new Date('2026-10-31T12:00:00Z'));
   await page.goto(`/projects/${project.id}`);
   await chooseActor(page, ids.reporter);
-  await page
-    .getByLabel('选择文件', { exact: true })
-    .setInputFiles({ name: '只读验收.pdf', mimeType: 'application/pdf', buffer: bytes });
-  await page.getByRole('button', { name: '上传资料', exact: true }).click();
-  await expect(page.getByText('资料上传完成，可用于阶段推进。', { exact: true })).toBeVisible();
+
+  const drawer = page.getByTestId('project-detail-drawer');
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole('tab', { name: '项目资料', exact: true }).click();
+  await setAntdUploadFiles(drawer, {
+    name: '只读验收.pdf',
+    mimeType: 'application/pdf',
+    buffer: bytes,
+  });
+  await drawer.getByRole('button', { name: '上传资料', exact: true }).click();
+  await expect(drawer.getByText('资料上传完成，可用于阶段推进。').first()).toBeVisible();
+
   const documents = await get<{ id: string }[]>(request, ids.reporter, `/${project.id}/documents`);
   const documentId = documents[0].id;
   const group = '77777777-7777-4777-8777-777777777777';
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+
+  await closeAllOverlays(page);
+  await page.getByTestId('app-switch-actor-btn').click();
   await chooseActor(page, group);
-  await expect(page.getByLabel('月份', { exact: true })).toHaveText('2026-09');
-  await expect(page.getByRole('heading', { name: '项目资料', exact: true })).toBeVisible();
-  await expect(page.getByText('只读验收.pdf', { exact: true })).toBeVisible();
+  await page.goto(`/projects/${project.id}`);
+
+  const roDrawer = page.getByTestId('project-detail-drawer');
+  await expect(roDrawer).toBeVisible();
+  await roDrawer.getByRole('tab', { name: '项目资料', exact: true }).click();
+  await expect(roDrawer.getByTestId('project-documents-card')).toBeVisible();
+  await expect(roDrawer.getByText('只读验收.pdf', { exact: true })).toBeVisible();
   await expect(
-    page.getByText('当前账号或项目状态为只读，可查看和下载已有资料。', { exact: true }),
+    roDrawer.getByText('当前账号或项目状态为只读，可查看和下载已有资料。', { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: '上传资料', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^删除资料/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '追加进展', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('form', { name: '重大变更申请', exact: true })).toHaveCount(0);
+  await expect(roDrawer.getByRole('button', { name: '上传资料', exact: true })).toHaveCount(0);
+  await expect(roDrawer.getByRole('button', { name: /^删除资料/ })).toHaveCount(0);
+  await expect(roDrawer.getByRole('button', { name: '追加进展', exact: true })).toHaveCount(0);
+  await expect(roDrawer.getByRole('form', { name: '重大变更申请', exact: true })).toHaveCount(0);
+
   const signEvent = page.waitForResponse((response) =>
     response.url().endsWith(`/documents/${documentId}/download-url`),
   );
@@ -35,16 +50,18 @@ test('全国只读角色查看和下载真实资料，但无上传删除及业�
   let popups = 0;
   page.on('popup', () => popups++);
   const browserDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: '下载', exact: true }).click();
+  await roDrawer.getByRole('button', { name: '下载', exact: true }).click();
   expect((await browserDownload).suggestedFilename()).toBe('只读验收.pdf');
   expect(popups).toBe(0);
   expect(page.context().pages()).toEqual([page]);
   await expect(page).toHaveURL(address);
+
   const signed = await signEvent;
   expect(signed.ok(), await signed.text()).toBeTruthy();
   const download = await request.get((await signed.json()).data.downloadUrl);
   expect(download.ok()).toBeTruthy();
   expect(await download.body()).toEqual(bytes);
+
   const root = `http://127.0.0.1:18080/api/v1/projects/${project.id}/documents`;
   const headers = { 'X-NDI-Actor-Id': group };
   expect((await request.delete(`${root}/${documentId}`, { headers })).status()).toBe(403);
@@ -62,8 +79,6 @@ test('全国只读角色查看和下载真实资料，但无上传删除及业�
       })
     ).status(),
   ).toBe(403);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-  ).toBeTruthy();
+
+  await assertDesktopLayoutHealth(page, { checkPagination: false, checkFixedRightActions: false });
 });
