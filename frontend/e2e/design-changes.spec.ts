@@ -4,7 +4,7 @@ import {
   getAntdTableRows,
   selectAntdOption,
 } from './antd-helpers';
-import { verifyRoam } from './support/workbench';
+import { installSyntheticBoundary, verifyRoam } from './support/workbench';
 import { pickMonth } from './support/monthPicker';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
@@ -12,6 +12,7 @@ import { ids, chooseActor, get, post } from './support/projects';
 import type { ProjectDetail } from '../src/features/projects/types';
 
 test('四区月份独立，阶段切换保留时间，地图支持缩放和键盘平移', async ({ page }, testInfo) => {
+  await installSyntheticBoundary(page);
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
   await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();
@@ -205,8 +206,7 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   await filters.getByLabel(/^项目名称/).fill(`${prefix}-未查询`);
   await page
     .getByRole('table', { name: '项目清单', exact: true })
-    .getByRole('link')
-    .first()
+    .getByRole('button', { name: '详情', exact: true })
     .click();
   await expect(page.getByRole('button', { name: '配置人员', exact: true })).toBeVisible();
   await page.goBack();
@@ -220,8 +220,7 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   ).toHaveCount(1);
   await page
     .getByRole('table', { name: '项目清单', exact: true })
-    .getByRole('link')
-    .first()
+    .getByRole('button', { name: '详情', exact: true })
     .click();
   await closeAllOverlays(page);
   await expect(page).toHaveURL(appliedUrl);

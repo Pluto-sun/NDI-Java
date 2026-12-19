@@ -474,7 +474,7 @@ export async function closeAllOverlays(page: Page): Promise<void> {
     const modal = page.locator('.ant-modal-wrap:visible [role="dialog"], dialog[open]').last();
     const layer = (await modal.count()) ? modal : dialogs.last();
     // Pin this layer: a live .last() locator can retarget the parent during exit.
-    const current = await layer.elementHandle();
+    const [current] = await layer.elementHandles();
     if (!current) continue;
     const close = await current.$(
       '.ant-modal-close, .ant-drawer-close, .modal-close-button, button[aria-label^="关闭"]',

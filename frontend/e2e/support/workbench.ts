@@ -29,3 +29,13 @@ export async function verifyRoam(page: Page, canvas: Locator) {
   await expect.poll(async () => (await inspectChart(canvas)).zoom).toBe(initial.zoom);
   expect((await inspectChart(canvas)).center).toEqual(initial.center);
 }
+
+// Explicit offline boundary fixture; only geometry is synthetic, never business data or access.
+export async function installSyntheticBoundary(page: Page) {
+  await page.route('**/api/v1/projects/workbench/map/boundaries/100000', (route) =>
+    route.fulfill({
+      contentType: 'application/geo+json',
+      path: new URL('../fixtures/synthetic-boundary.json', import.meta.url).pathname,
+    }),
+  );
+}
