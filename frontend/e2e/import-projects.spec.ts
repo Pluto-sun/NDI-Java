@@ -1,4 +1,9 @@
-import { getAntdFormItem, importSelection, chooseImportOption } from './antd-helpers';
+import {
+  activeSelectDropdown,
+  getAntdFormItem,
+  importSelection,
+  chooseImportOption,
+} from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { closeOpenDialogs } from './support/modals';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -318,7 +323,8 @@ test('预检修正使用字典选项并联动省市', async ({ page, request }) 
   await secondary.click();
   await expect(secondary).toHaveValue('无效省份');
   await secondary.fill('');
-  await popup.getByRole('option', { name: '未填写', exact: true }).click();
+  const secondaryPopup = await activeSelectDropdown(page, secondary);
+  await secondaryPopup.getByRole('option', { name: '未填写', exact: true }).click();
   await expect(popup).toHaveCount(0);
   await expect(importSelection(field('地市'))).toHaveAttribute('data-import-value', row.地市);
   await chooseImportOption(page, field('客户所属行业'), '未填写');

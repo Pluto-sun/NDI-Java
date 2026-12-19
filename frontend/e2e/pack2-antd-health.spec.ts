@@ -39,8 +39,8 @@ for (const [width, height] of [
       .locator('label')
       .filter({ has: page.getByRole('combobox', { name: '管理角色', exact: true }) });
     await expect(roleFilter).toBeVisible();
-    await expect(
-      roleFilter.evaluate((label) => {
+    expect(
+      await roleFilter.evaluate((label) => {
         const text = Array.from(label.childNodes).find(
           (node) => node.textContent?.trim() === '角色',
         );

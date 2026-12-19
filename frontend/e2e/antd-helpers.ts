@@ -139,6 +139,20 @@ export function resolveAntdSelect(scope: Page | Locator, target: Locator | strin
   );
 }
 
+// A previous popup may still be visible during its exit animation.
+export async function activeSelectDropdown(page: Page, input: Locator) {
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  await expect(input).toHaveAttribute('aria-controls', /\S+/);
+  const listId = await input.getAttribute('aria-controls');
+  const dropdown = page
+    .locator('.ant-select-dropdown:visible:not(.ant-select-dropdown-hidden)')
+    .filter({
+      has: page.locator(`[id="${listId}"]`),
+    });
+  await expect(dropdown).toBeVisible();
+  return dropdown;
+}
+
 /**
  * Selects a single option from an Antd 6 Select (supports search + exact option matching across Chrome & Firefox).
  */
@@ -154,9 +168,7 @@ export async function selectAntdOption(
   await select.click();
 
   const input = select.getByRole('combobox');
-  await expect(input).toHaveAttribute('aria-expanded', 'true');
-  const dropdown = page.locator('.ant-select-dropdown:visible:not(.ant-select-dropdown-hidden)');
-  await expect(dropdown).toBeVisible();
+  const dropdown = await activeSelectDropdown(page, input);
   const option = dropdown
     .locator('.ant-select-item-option-content')
     .and(dropdown.getByText(optionLabel, { exact: true }));
