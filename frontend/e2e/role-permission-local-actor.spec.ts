@@ -22,7 +22,7 @@ test('切换本地账号刷新权限快照，并按可访问页或个人设置�
     await chooseActor(page, ids.reporter);
     await expect(page).toHaveURL(/\/scheduling$/);
     await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: '新增排产', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^(?:plus )?新增排产$/ })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('local-actor-first-accessible-page.png') });
 
     const emptied = await page.request.put(config, {

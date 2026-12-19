@@ -104,11 +104,12 @@ test('顶栏按权限展示两类入口、零值、溢出和加载失败', async
           }
           await expect(bell.getByTestId('message-count')).toHaveText('0');
           await bell.click();
-          const visible = current.getByRole('menuitem', {
+          const entries = current.getByRole('menu', { name: '消息与审批入口', exact: true });
+          const visible = entries.getByRole('menuitem', {
             name: allowed === 'approvals:view' ? /审批待办/ : /消息通知/,
           });
           await expect(visible).toBeVisible();
-          await expect(current.getByRole('menuitem')).toHaveCount(1);
+          await expect(entries.getByRole('menuitem')).toHaveCount(1);
           await current.screenshot({
             path: testInfo.outputPath(allowed.replace(':view', '') + '.png'),
           });

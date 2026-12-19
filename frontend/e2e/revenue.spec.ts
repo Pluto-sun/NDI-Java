@@ -1,4 +1,10 @@
-import { accountAction, importSelection, chooseImportOption } from './antd-helpers';
+import {
+  selectAntdOption,
+  fillAntdDatePicker,
+  accountAction,
+  importSelection,
+  chooseImportOption,
+} from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { closeOpenDialogs } from './support/modals';
 import { submitRecognition } from './support/listFilters';
@@ -24,8 +30,18 @@ async function api<T>(
   expect(response.ok(), await response.text()).toBeTruthy();
   return (await response.json()).data as T;
 }
-const fieldLabel = (reference: Reference, field: string) =>
-  field + (reference.required.includes(field) || field === '合同编号' ? ' *' : '（选填）');
+async function fillSource(page: Page, values: Record<string, string>) {
+  const scope = page.getByTestId('create-revenue-page');
+  await scope.getByText(/^其他来源字段（选填，共 \d+ 项）$/).click();
+  for (const [field, value] of Object.entries(values)) {
+    const control = scope.getByLabel(field, { exact: true });
+    if (['省份名称', '三化分类', '地市/组织名称'].includes(field))
+      await selectAntdOption(page, field, value, { scope });
+    else if (field === '月账期' || field === '费用账期')
+      await fillAntdDatePicker(page, control, value.replace(/^(\d{4})(\d{2})$/, '$1-$2'));
+    else await control.fill(value);
+  }
+}
 test.beforeEach(async ({ request }) => {
   await clearRevenueImportTask(request, ids.admin);
   await clearRevenueImportTask(request, group);
@@ -66,25 +82,8 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await switchActor(page, ids.admin);
   await expect(page.getByRole('heading', { name: '计收列表', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '计收台账', exact: true })).toHaveCount(0);
-  await page.getByRole('link', { name: '新增计收', exact: true }).click();
-  const reference = await api<Reference>(request, ids.admin, '/reference-data');
-  await page.getByText('其他来源字段（选填）', { exact: true }).click();
-  for (const [field, value] of Object.entries(source(contract))) {
-    if (field === '省份名称')
-      await page.getByRole('combobox', { name: '省份名称 *', exact: true }).selectOption(value);
-    else if (field === '三化分类')
-      await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption(value);
-    else if (field === '地市/组织名称')
-      await page
-        .getByRole('combobox', { name: '地市/组织名称（选填）', exact: true })
-        .selectOption(value);
-    else
-      await page
-        .getByLabel(fieldLabel(reference, field), {
-          exact: true,
-        })
-        .fill(field === '月账期' ? '2026-10' : field === '费用账期' ? '2026-09' : value);
-  }
+  await page.getByRole('link', { name: /^(?:plus )?新增计收$/ }).click();
+  await fillSource(page, source(contract));
   await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
   await expect(page).toHaveURL(/\/revenue\/[0-9a-f-]+$/);
   const id = page.url().split('/').pop()!;
@@ -99,11 +98,9 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   const recognition = page.getByRole('dialog', { name: '首次认定', exact: true });
   await recognition.getByLabel('认定金额（元）', { exact: true }).fill('180');
   await recognition.getByLabel('通报项目名称', { exact: true }).fill('正式通报名称');
-  await recognition.getByRole('combobox', { name: '项目状态', exact: true }).selectOption('已上线');
-  await recognition
-    .getByRole('combobox', { name: '对应省分（集成）', exact: true })
-    .selectOption('数科');
-  await recognition.getByRole('combobox', { name: '审核人' }).selectOption(group);
+  await selectAntdOption(page, '项目状态', '已上线', { scope: recognition });
+  await selectAntdOption(page, '对应省分（集成）', '数科', { scope: recognition });
+  await selectAntdOption(page, '审核人', '验收集团用户', { scope: recognition });
   await submitRecognition(recognition);
   await expect(recognition).toHaveCount(0);
   await expect(
@@ -132,7 +129,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await page.getByRole('button', { name: '修改认定', exact: true }).click();
   const edit = page.getByRole('dialog', { name: '修改认定', exact: true });
   await edit.getByLabel('认定金额（元）', { exact: true }).fill('90');
-  await edit.getByRole('combobox', { name: '审核人' }).selectOption(group);
+  await selectAntdOption(page, '审核人', '验收集团用户', { scope: edit });
   await submitRecognition(edit);
   await expect(edit).toHaveCount(0);
   await expect(current).toContainText('180.00');
@@ -171,7 +168,7 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   const second = { ...first, 产品名称: '' };
   await page.goto('/revenue');
   await switchActor(page, group);
-  await page.getByRole('link', { name: '计收导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?计收导入$/ }).click();
   await expectImportRules(
     page,
     'upload',
@@ -229,8 +226,8 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await page.goto('/revenue');
   await expect(page.locator('table.personalized-table')).toBeVisible();
   await expect(page.getByText('正在加载…')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: '计收导入', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: '新增计收', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^(?:upload )?计收导入$/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^(?:plus )?新增计收$/ })).toHaveCount(0);
   const denied = await request.get(root + '/imports/task', {
     headers: { 'X-NDI-Actor-Id': ids.reporter },
   });
@@ -253,12 +250,10 @@ test('具体组织由集团审核，省分不能因集成省分而取得权限',
   await page.goto('/revenue/' + entry.id);
   await page.getByRole('button', { name: '首次认定', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '首次认定', exact: true });
-  await dialog.getByRole('combobox', { name: '审核人' }).selectOption(group);
+  await selectAntdOption(page, '审核人', '验收集团用户', { scope: dialog });
   await dialog.getByLabel('认定金额（元）', { exact: true }).fill('0');
   await dialog.getByLabel('通报项目名称', { exact: true }).fill('组织通报');
-  await dialog
-    .getByRole('combobox', { name: '对应省分（集成）', exact: true })
-    .selectOption(ids.province);
+  await selectAntdOption(page, '对应省分（集成）', '本地演示省', { scope: dialog });
   await dialog.getByRole('button', { name: '提交认定申请', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('认定金额须大于零');
   await dialog.getByLabel('认定金额（元）', { exact: true }).fill('101');
@@ -289,24 +284,7 @@ test('创建和导入统一按七字段查重，费用账期不同可共存', as
   await api<Entry>(request, ids.admin, '', { source: first });
   await page.goto('/revenue/new');
   await switchActor(page, ids.admin);
-  const reference = await api<Reference>(request, ids.admin, '/reference-data');
-  await page.getByText('其他来源字段（选填）', { exact: true }).click();
-  for (const [field, value] of Object.entries({ ...first, 费用账期: '2026-08' })) {
-    if (field === '省份名称')
-      await page.getByRole('combobox', { name: '省份名称 *', exact: true }).selectOption(value);
-    else if (field === '三化分类')
-      await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption(value);
-    else if (field === '地市/组织名称')
-      await page
-        .getByRole('combobox', { name: '地市/组织名称（选填）', exact: true })
-        .selectOption(value);
-    else
-      await page
-        .getByLabel(fieldLabel(reference, field), {
-          exact: true,
-        })
-        .fill(field === '月账期' ? '2026-10' : value);
-  }
+  await fillSource(page, { ...first, 费用账期: '2026-08' });
   await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
   await expect(page).toHaveURL(/\/revenue\/[0-9a-f-]+$/);
   const repeated = await request.post(root, {
@@ -338,14 +316,14 @@ test('创建和导入统一按七字段查重，费用账期不同可共存', as
   const locationDialog = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
   const province = locationDialog.getByRole('combobox', { name: '省份名称', exact: true });
   const city = locationDialog.getByRole('combobox', { name: '地市/组织名称', exact: true });
-  await province.selectOption('');
-  await expect(city).toHaveValue('');
+  await chooseImportOption(page, province, '--');
+  await expect(importSelection(city)).toHaveAttribute('data-import-value', '');
   await province.click();
-  const popup = page.getByRole('dialog', { name: '选择选项', exact: true });
-  await popup.getByRole('textbox', { name: '搜索选项' }).fill('本地演示');
+  await province.fill('本地演示');
+  const popup = page.locator('.ant-select-dropdown:visible');
   await popup.getByRole('option', { name: '本地演示省', exact: true }).click();
   await expect(popup).toHaveCount(0);
-  await city.selectOption('本地演示市');
+  await chooseImportOption(page, city, '本地演示市');
   await page.keyboard.press('Escape');
   await expect(locationDialog).toHaveCount(0);
   const download = page.waitForEvent('download');
@@ -362,22 +340,29 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
   const contract = 'DS-OPTIONS-' + randomUUID();
   await page.goto('/revenue/new');
   await switchActor(page, ids.admin);
-  await page.getByRole('combobox', { name: '省份名称 *', exact: true }).selectOption('数科');
-  const organization = page.getByRole('combobox', { name: '地市/组织名称（选填）', exact: true });
-  await expect(organization).toHaveValue('联通数字科技有限公司本部');
-  await expect(organization.locator('option')).toHaveCount(1);
-  await page.getByText('其他来源字段（选填）', { exact: true }).click();
-  await page.getByLabel('月账期（选填）', { exact: true }).fill('2026-11');
-  await page.getByLabel('合同编号 *', { exact: true }).fill(contract);
-  await page.getByLabel('费用账期 *', { exact: true }).fill('2026-10');
-  await page.getByLabel('业务号码/项目编号（选填）', { exact: true }).fill('000042');
-  await page.getByLabel('产品名称 *', { exact: true }).fill('数科产品');
-  await page.getByLabel('条款编号（选填）', { exact: true }).fill('001');
-  await page.getByLabel('自然客户名称（选填）', { exact: true }).fill('数科自然客户');
-  await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption('数字化');
-  await page.getByLabel('条款金额（选填）', { exact: true }).fill('100');
-  await page.getByLabel('产品本月计收不含税额/标品含税收入（选填）', { exact: true }).fill('10');
-  await page.getByLabel('审签日期（选填）', { exact: true }).fill('--');
+  const scope = page.getByTestId('create-revenue-page');
+  await selectAntdOption(page, '省份名称', '数科', { scope });
+  const organization = scope
+    .locator('.ant-select')
+    .filter({ has: page.getByRole('combobox', { name: '地市/组织名称', exact: true }) });
+  await expect(organization).toContainText('联通数字科技有限公司本部');
+  await organization.click();
+  await expect(
+    page.locator('.ant-select-dropdown:visible .ant-select-item-option-content'),
+  ).toHaveText(['联通数字科技有限公司本部']);
+  await organization.getByRole('combobox').press('Escape');
+  await scope.getByText(/^其他来源字段（选填，共 \d+ 项）$/).click();
+  await fillAntdDatePicker(page, scope.getByLabel('月账期', { exact: true }), '2026-11');
+  await scope.getByLabel('合同编号', { exact: true }).fill(contract);
+  await fillAntdDatePicker(page, scope.getByLabel('费用账期', { exact: true }), '2026-10');
+  await scope.getByLabel('业务号码/项目编号', { exact: true }).fill('000042');
+  await scope.getByLabel('产品名称', { exact: true }).fill('数科产品');
+  await scope.getByLabel('条款编号', { exact: true }).fill('001');
+  await scope.getByLabel('自然客户名称', { exact: true }).fill('数科自然客户');
+  await selectAntdOption(page, '三化分类', '数字化', { scope });
+  await scope.getByLabel('条款金额', { exact: true }).fill('100');
+  await scope.getByLabel('产品本月计收不含税额/标品含税收入', { exact: true }).fill('10');
+  await scope.getByLabel('审签日期', { exact: true }).fill('--');
   await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
   await expect(page).toHaveURL(/\/revenue\/[0-9a-f-]+$/);
   const entry = await api<Entry>(request, ids.admin, '/' + page.url().split('/').pop()!);
@@ -447,24 +432,7 @@ test('数字条款归一后四字段查重，创建与导入支持常见审签�
   const first = { ...source(contract), 条款编号: '002', 审签日期: '2026-07-20 00:00:00' };
   await page.goto('/revenue/new');
   await switchActor(page, ids.admin);
-  const reference = await api<Reference>(request, ids.admin, '/reference-data');
-  await page.getByText('其他来源字段（选填）', { exact: true }).click();
-  for (const [field, value] of Object.entries(first)) {
-    if (field === '省份名称')
-      await page.getByRole('combobox', { name: '省份名称 *', exact: true }).selectOption(value);
-    else if (field === '三化分类')
-      await page.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption(value);
-    else if (field === '地市/组织名称')
-      await page
-        .getByRole('combobox', { name: '地市/组织名称（选填）', exact: true })
-        .selectOption(value);
-    else
-      await page
-        .getByLabel(fieldLabel(reference, field), {
-          exact: true,
-        })
-        .fill(field === '月账期' ? '2026-10' : field === '费用账期' ? '2026-09' : value);
-  }
+  await fillSource(page, first);
   await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
   await expect(page).toHaveURL(/\/revenue\/[0-9a-f-]+$/);
   const saved = await api<Entry>(request, ids.admin, '/' + page.url().split('/').pop()!);
@@ -519,12 +487,14 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
   await page.goto('/revenue/new');
   await switchActor(page, ids.admin);
   for (const field of ['费用账期', '省份名称', '三化分类', '产品名称']) {
+    const form = page.getByTestId('create-revenue-page');
     await expect(
-      page
-        .locator('label')
-        .filter({ hasText: new RegExp('^' + field + ' \\*') })
-        .locator('input, select'),
-    ).toHaveAttribute('required', '');
+      form
+        .locator('label.ant-form-item-required')
+        .filter({ hasText: new RegExp('^' + field + '$') }),
+    ).toBeVisible();
+    if (field === '产品名称')
+      await expect(form.getByLabel(field, { exact: true })).toHaveAttribute('required', '');
     const invalid = await request.post(root, {
       headers: { 'X-NDI-Actor-Id': ids.admin },
       data: { source: { ...source(contract), [field]: '   ' } },
@@ -533,11 +503,21 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
     expect(await invalid.text()).toContain(field + '必填');
   }
   // 既有规则：手工新增仅支持数字化/智能化且合同编号必填；网络化不允许手工创建（仅管理员/集团导入）。
-  const categorySelect = page.getByRole('combobox', { name: '三化分类 *', exact: true });
-  await expect(categorySelect.locator('option')).toHaveText(['--', '数字化', '智能化']);
+  const scope = page.getByTestId('create-revenue-page');
+  const categorySelect = scope.getByRole('combobox', { name: '三化分类', exact: true });
+  await expect(
+    scope
+      .locator('.ant-select')
+      .filter({ has: page.getByRole('combobox', { name: '三化分类', exact: true }) }),
+  ).toContainText('--');
+  await categorySelect.click();
+  await expect(
+    page.locator('.ant-select-dropdown:visible .ant-select-item-option-content'),
+  ).toHaveText(['数字化', '智能化']);
+  await categorySelect.press('Escape');
   for (const category of ['数字化', '智能化']) {
-    await categorySelect.selectOption(category);
-    const contractInput = page.getByLabel('合同编号 *', { exact: true });
+    await selectAntdOption(page, '三化分类', category, { scope });
+    const contractInput = scope.getByLabel('合同编号', { exact: true });
     await expect(contractInput).toHaveAttribute('required', '');
     const response = await request.post(root, {
       headers: { 'X-NDI-Actor-Id': ids.admin },

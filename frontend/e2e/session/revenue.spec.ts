@@ -31,7 +31,7 @@ test('正式会话计收创建导入受CSRF保护，集团可创建但不能认�
     },
   });
   expect(denied.status()).toBe(403);
-  await page.getByRole('link', { name: '计收导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?计收导入$/ }).click();
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '计收.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

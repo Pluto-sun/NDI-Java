@@ -25,12 +25,15 @@ test('管理员使用既有地市创建账号、编辑、重置密码和启停�
   await expect(page.getByRole('heading', { name: '账号与组织', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '新增地市', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '新建账号', exact: true }).click();
-  await waitForAntdDrawer(page, '创建账号');
+  const drawer = await waitForAntdDrawer(page, '创建账号');
   await page.getByLabel('登录账号', { exact: true }).fill(phone);
   await page.getByLabel('账号姓名', { exact: true }).fill('浏览器账号验收');
   await page.getByLabel('初始密码', { exact: true }).fill(password);
-  await selectAntdOption(page, '所属省分', '本地演示省');
-  await selectAntdOption(page, '所属地市', cityName);
+  await selectAntdOption(page, '所属省分', '本地演示省', { scope: drawer });
+  await expect(
+    drawer.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: '所属省分' }) }),
+  ).toContainText('本地演示省');
+  await selectAntdOption(page, '所属地市', cityName, { scope: drawer });
   await page.getByRole('button', { name: '创建账号', exact: true }).click();
   await expect(page.getByText('账号已创建。', { exact: true })).toBeVisible();
   await page.getByLabel('搜索账号', { exact: true }).fill(phone);

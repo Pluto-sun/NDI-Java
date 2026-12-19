@@ -119,6 +119,7 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
     }
     expect(writes).toBe(4);
     const audit = page.getByRole('region', { name: '督办审计记录', exact: true });
+    await expect(audit).toBeVisible();
     await expect(audit.getByText('管理员手动演练', { exact: true })).toHaveCount(4);
     for (const text of ['通知省分负责人', '通知接口人', '通知集团'])
       await expect(audit.getByText(text, { exact: true })).toBeVisible();

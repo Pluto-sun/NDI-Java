@@ -35,6 +35,21 @@ for (const [width, height] of [
     await chooseActor(page, ids.admin);
     await expect(page.locator('.ant-table').first()).toBeVisible();
     await assertDesktopLayoutHealth(page);
+    const roleFilter = page
+      .locator('label')
+      .filter({ has: page.getByRole('combobox', { name: '管理角色', exact: true }) });
+    await expect(roleFilter).toBeVisible();
+    await expect(
+      roleFilter.evaluate((label) => {
+        const text = Array.from(label.childNodes).find(
+          (node) => node.textContent?.trim() === '角色',
+        );
+        if (!text) return 0;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return range.getClientRects().length;
+      }),
+    ).toBe(1);
     await page.getByRole('button', { name: '新建账号', exact: true }).click();
     const drawer = await waitForAntdDrawer(page, '创建账号');
     await drawer.getByRole('button', { name: '创建账号', exact: true }).click({ trial: true });
@@ -42,6 +57,19 @@ for (const [width, height] of [
     await expect(drawer).toBeHidden();
 
     await page.goto('/admin/permissions');
+    const code = page.getByRole('option').getByText('PROVINCE_INTELLIGENT_LEADER', { exact: true });
+    await expect(code).toBeVisible();
+    expect(
+      await code.evaluate((el) => {
+        const card = el.closest('[role=option]')!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return Array.from(range.getClientRects()).every(
+          (rect) =>
+            rect.left >= card.left && rect.right <= card.right && rect.bottom <= card.bottom,
+        );
+      }),
+    ).toBe(true);
     await page.getByRole('option').filter({ hasText: 'CITY_REPORTER' }).click();
     await page.getByRole('button', { name: '恢复默认', exact: true }).click();
     const modal = page.getByRole('dialog', { name: '确认恢复默认权限' });
@@ -117,4 +145,26 @@ test('包 2 过渡期间四个驾驶舱可用', async ({ page }) => {
     await expect(page.getByTestId(domain + '-board')).toBeVisible();
   }
   guard.assertClean();
+});
+
+test('1280×720 新建项目校验后底栏完整可操作', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/projects');
+  await chooseActor(page, ids.reporter);
+  await page.getByTestId('projects-create-link').click();
+  const dialog = page.getByRole('dialog', { name: /^新建项目/ });
+  const submit = dialog.getByRole('button', { name: '创建项目', exact: true });
+  await dialog.getByPlaceholder('请输入项目名称（至少 2 个字符）').fill('短');
+  await submit.click();
+  await expect(
+    dialog.getByRole('alert').filter({ hasText: '项目名称至少需要 2 个字符。' }),
+  ).toBeVisible();
+  for (const action of [
+    dialog.getByRole('link', { name: '取消' }),
+    dialog.getByRole('button', { name: /^(保存|更新)草稿$/ }),
+    submit,
+  ]) {
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await action.click({ trial: true });
+  }
 });

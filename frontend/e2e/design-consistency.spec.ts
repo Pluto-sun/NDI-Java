@@ -1,3 +1,4 @@
+import { getAntdFormItem } from './antd-helpers';
 import { expect, test } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 
@@ -8,9 +9,11 @@ test('项目创建卡片对齐，主要操作和返回按钮统一，列表提�
   await chooseActor(page, ids.reporter);
   const nav = page.getByRole('navigation', { name: '模块导航' });
   await expect(nav.getByRole('link', { name: '项目创建', exact: true })).toHaveCount(0);
-  await page.getByRole('link', { name: '新建项目', exact: true }).click();
-  const main = page.getByRole('dialog', { name: '新建项目', exact: true });
-  const drafts = main.getByRole('region', { name: '我的项目草稿' });
+  await page.getByRole('link', { name: /^(?:plus )?新建项目$/ }).click();
+  const main = page.getByRole('dialog', { name: /^新建项目/ });
+  const drafts = main
+    .locator('[aria-labelledby=project-drafts-title]')
+    .filter({ hasText: '我的项目草稿' });
   const basics = main.getByRole('form', { name: '基本信息' });
   await expect(drafts).toBeVisible();
   await expect(basics).toBeVisible();
@@ -18,8 +21,8 @@ test('项目创建卡片对齐，主要操作和返回按钮统一，列表提�
   expect(boxes[0]!.x).toBe(boxes[1]!.x);
   expect(boxes[0]!.width).toBe(boxes[1]!.width);
   for (const field of [
-    basics.getByRole('textbox', { name: '项目负责人' }),
-    basics.getByRole('combobox', { name: '签约主体' }),
+    getAntdFormItem(basics, '项目负责人').locator('textarea'),
+    getAntdFormItem(basics, '签约主体').locator('.ant-select'),
   ]) {
     const box = (await field.boundingBox())!;
     const modal = (await main.boundingBox())!;
@@ -29,8 +32,8 @@ test('项目创建卡片对齐，主要操作和返回按钮统一，列表提�
 
   const create = basics.getByRole('button', { name: '创建项目' });
   const save = basics.getByRole('button', { name: '保存草稿' });
-  const back = main.locator('.modal-close-button');
-  await expect(create).toHaveCSS('background-color', 'rgb(216, 39, 53)');
+  const back = main.getByRole('button', { name: '关闭新建项目', exact: true });
+  await expect(create).toHaveCSS('background-color', 'rgb(214, 31, 38)');
   await expect(save).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   for (const action of [create, save]) await expect(action).toHaveCSS('height', '32px');
   await expect(back).toBeInViewport();

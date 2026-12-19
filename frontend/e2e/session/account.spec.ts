@@ -15,9 +15,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
   await page.getByLabel('账号', { exact: true }).fill(loginName);
   await page.getByLabel('密码', { exact: true }).fill('incorrect-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasNot: page.getByRole('alert') })).toContainText(
-    '账号或密码错误',
-  );
+  await expect(
+    page.getByRole('alert').filter({ hasText: '账号或密码错误', hasNot: page.getByRole('alert') }),
+  ).toContainText('账号或密码错误');
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
@@ -97,9 +97,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('新密码', { exact: true }).fill('changed-e2e-password');
     await page.getByLabel('确认新密码', { exact: true }).fill('mismatch-password');
     await page.getByRole('button', { name: '修改密码并重新登录', exact: true }).click();
-    await expect(page.getByRole('alert').filter({ hasNot: page.getByRole('alert') })).toContainText(
-      '两次输入的新密码不一致',
-    );
+    await expect(
+      passwordDialog.getByRole('alert').filter({ hasNot: page.getByRole('alert') }),
+    ).toContainText('两次输入的新密码不一致');
     await page.getByLabel('确认新密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '修改密码并重新登录', exact: true }).click();
     await expect(page.getByRole('heading', { name: '登录账号', exact: true })).toBeVisible();
@@ -145,9 +145,11 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('账号', { exact: true }).fill(loginName);
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await expect(page.getByRole('alert').filter({ hasNot: page.getByRole('alert') })).toContainText(
-      '账号或密码错误',
-    );
+    await expect(
+      page
+        .getByRole('alert')
+        .filter({ hasText: '账号或密码错误', hasNot: page.getByRole('alert') }),
+    ).toContainText('账号或密码错误');
     await page.getByLabel('账号', { exact: true }).fill(newLogin);
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();

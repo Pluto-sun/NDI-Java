@@ -64,7 +64,9 @@ for (const module of [
     );
     await page.goto(module.path);
     await chooseActor(page, module.actor);
-    await page.getByRole('link', { name: `${module.title}导入`, exact: true }).click();
+    const entry = page.getByRole('link', { name: new RegExp(`^(?:upload )?${module.title}导入$`) });
+    await expect(entry).toHaveAttribute('href', module.path.replace('/new', '') + '/import');
+    await entry.click();
     const wizard = page.getByRole('dialog', { name: `Excel ${module.title}导入`, exact: true });
     await expect(wizard).toBeVisible();
     await wizard.getByLabel('Excel 文件', { exact: true }).setInputFiles({

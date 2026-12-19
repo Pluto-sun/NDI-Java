@@ -18,8 +18,8 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/);
-  await expect(page.getByRole('link', { name: '项目导入', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: '新建项目', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^(?:upload )?项目导入$/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^(?:plus )?新建项目$/ })).toHaveCount(0);
   const reference = page.waitForResponse((r) => {
     const url = new URL(r.url());
     return (
@@ -28,7 +28,11 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
       r.request().method() === 'GET'
     );
   });
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await expect(page.getByRole('link', { name: /^(?:upload )?项目导入$/ })).toHaveAttribute(
+    'href',
+    '/projects/import',
+  );
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   expect((await reference).status()).toBe(200);
   await expect(page).toHaveURL(/\/projects\/import$/);
   const row = {
@@ -98,7 +102,7 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
     await expect(reader.getByRole('heading', { name: '新建项目', exact: true })).toBeVisible();
     await closeOpenDialogs(reader);
     await expect(reader).toHaveURL(/\/projects$/);
-    await reader.getByRole('link', { name: '项目导入', exact: true }).click();
+    await reader.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
     await expect(reader).toHaveURL(/\/projects\/import$/);
     expect((await context.request.get('/api/v1/projects/imports/task')).status()).toBe(200);
   } finally {

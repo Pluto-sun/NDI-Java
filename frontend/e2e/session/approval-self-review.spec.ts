@@ -29,17 +29,25 @@ test('真实会话动态授权后选本人推进项目并从本人待办审批',
     await login(page, '/projects/new', 'local_city');
     const me = (await (await page.request.get('/api/v1/auth/me')).json()).data;
     const name = '本人审批-' + randomUUID();
-    await getAntdFormItem(page, '项目名称').locator('input').fill(name);
-    await getAntdFormItem(page, '客户名称').locator('input').fill(name);
-    await selectAntdOption(page, getAntdFormItem(page, '所属行业').locator('.ant-select'), '装备');
-    await getAntdFormItem(page, '项目总金额（万元）').locator('input').fill('100');
-    await getAntdFormItem(page, '客户需求').locator('textarea').fill('自审全链路验收');
-    await getAntdFormItem(page, '项目负责人').locator('textarea').fill('验收经理');
-    await page.getByRole('checkbox', { name: '5G工业专网', exact: true }).check();
-    await getAntdFormItem(page, '预计金额（万元）').locator('input').fill('50');
-    await getAntdFormItem(page, '项目进展').locator('textarea').fill('已确认需求');
-    await getAntdFormItem(page, '下一步动作').locator('textarea').fill('开展招标');
-    await page.getByRole('button', { name: '创建项目', exact: true }).click();
+    const project = page.getByRole('dialog', { name: /^新建项目/ });
+    const projectName = project.getByPlaceholder('请输入项目名称（至少 2 个字符）');
+    await projectName.fill(name);
+    await getAntdFormItem(project, '客户名称').locator('input').fill(name);
+    await selectAntdOption(
+      page,
+      getAntdFormItem(project, '所属行业').locator('.ant-select'),
+      '装备',
+    );
+    await getAntdFormItem(project, '项目总金额（万元）').locator('input').fill('100');
+    await getAntdFormItem(project, '客户需求').locator('textarea').fill('自审全链路验收');
+    await getAntdFormItem(project, '项目负责人').locator('textarea').fill('验收经理');
+    await project.getByRole('checkbox', { name: '5G工业专网', exact: true }).check();
+    await getAntdFormItem(project, '预计金额（万元）').locator('input').fill('50');
+    await getAntdFormItem(project, '项目进展').locator('textarea').fill('已确认需求');
+    await getAntdFormItem(project, '下一步动作').locator('textarea').fill('开展招标');
+    await expect(projectName).toHaveValue(name);
+    await expect(getAntdFormItem(project, '客户名称').locator('input')).toHaveValue(name);
+    await project.getByRole('button', { name: '创建项目', exact: true }).click();
     await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
     const projectId = page.url().split('/').at(-1)!;
     await page.getByRole('button', { name: '发起阶段推进', exact: true }).click();
@@ -132,6 +140,7 @@ test('真实接口人会话选本人认定计收并完成本人待办', async ({
       getAntdFormItem(form, '对应省分（集成）').locator('.ant-select'),
       '本地演示省',
     );
+    await expect(getAntdFormItem(form, '对应省分（集成）')).toContainText('本地演示省');
     await page.screenshot({ path: testInfo.outputPath('revenue-self-selected.png') });
     await form.getByRole('button', { name: '提交认定申请', exact: true }).click();
     const recognition = page.waitForRequest(

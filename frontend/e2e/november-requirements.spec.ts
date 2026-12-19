@@ -1,4 +1,5 @@
 import {
+  getAntdFormItem,
   selectAntdOption,
   clickTableOverflowAction,
   accountAction,
@@ -66,12 +67,19 @@ test('接口人按省份创建商机，项目导入客户可空并转换负责�
   expect(denied.status()).toBe(403);
   await page.goto('/projects/new');
   await chooseActor(page, reviewer);
-  const province = page.getByRole('combobox', { name: '归属省分', exact: true });
-  await expect(province).toHaveValue(ids.province);
-  await expect(province.locator('option')).toHaveCount(2);
+  const province = getAntdFormItem(
+    page.getByRole('dialog', { name: /^新建项目/ }),
+    '归属省分',
+  ).locator('.ant-select');
+  await expect(province).toContainText('本地演示省');
+  await province.click();
+  await expect(
+    page.locator('.ant-select-dropdown:visible .ant-select-item-option-content'),
+  ).toHaveText(['本地演示省']);
+  await province.getByRole('combobox').press('Escape');
   await page.getByRole('button', { name: '关闭新建项目', exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/);
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   const name = `工业采集-${randomUUID()}`;
   await upload(page, [
     {
@@ -137,12 +145,17 @@ test('集团可在不同省份新增和导入项目', async ({ page, request }) 
   expect(result.id).toBeTruthy();
   await page.goto('/projects/new');
   await chooseActor(page, group);
-  const provinceSelect = page.getByRole('combobox', { name: '归属省分', exact: true });
-  await provinceSelect.selectOption(outside.provinceId);
-  await provinceSelect.selectOption(ids.province);
+  const provinceSelect = getAntdFormItem(
+    page.getByRole('dialog', { name: /^新建项目/ }),
+    '归属省分',
+  ).locator('.ant-select');
+  await selectAntdOption(page, provinceSelect, selectedProvince.name);
+  await expect(provinceSelect).toContainText(selectedProvince.name);
+  await selectAntdOption(page, provinceSelect, '本地演示省');
+  await expect(provinceSelect).toContainText('本地演示省');
   await page.getByRole('button', { name: '关闭新建项目', exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/);
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   const excel = (province: string, city: string) => ({
     省分: province,
     地市: city,

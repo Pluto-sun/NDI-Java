@@ -50,14 +50,12 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
   }
 
   await login(page, '/scheduling/new', 'local_city');
-  const save = page.getByRole('button', { name: '保存排产', exact: true });
+  const plan = page.getByRole('dialog', { name: /^新增排产/ });
+  const save = plan.getByRole('button', { name: '保存排产', exact: true });
   await expect(save).toBeVisible();
-  await page.getByLabel('接口人 *', { exact: true }).fill('权限验收接口人');
-  await page.getByLabel('项目名称 *', { exact: true }).fill('在线撤权验证');
-  await page
-    .getByRole('group', { name: '5G工业专网', exact: true })
-    .getByLabel('政企运营平台预计下单金额', { exact: true })
-    .fill('10');
+  await plan.getByLabel('接口人', { exact: true }).fill('权限验收接口人');
+  await plan.getByLabel('项目名称', { exact: true }).fill('在线撤权验证');
+  await plan.getByLabel('5G工业专网-政企运营平台预计下单金额', { exact: true }).fill('10');
 
   const adminContext = await browser.newContext({ baseURL: 'http://127.0.0.1:15173' });
   try {
@@ -86,7 +84,7 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
     await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await login(page, '/scheduling', 'local_city');
     await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: '新增排产', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^(?:plus )?新增排产$/ })).toHaveCount(0);
 
     await admin.getByRole('button', { name: '恢复默认', exact: true }).click();
     await admin.getByRole('button', { name: '确认恢复默认', exact: true }).click();

@@ -165,7 +165,9 @@ for (const [kind, fields] of [
       await page.goto('/capability/agents-live/' + first.id);
       await page.getByRole('button', { name: '查看截图', exact: true }).click();
       const screenshot = page.getByRole('dialog', { name: '月度截图' });
-      await expect(screenshot.getByRole('img')).toBeVisible();
+      await expect(
+        screenshot.getByRole('img', { name: '月度 Token 截图', exact: true }),
+      ).toBeVisible();
       await page.keyboard.press('Escape');
       const downloaded = page.waitForEvent('download');
       await page.getByRole('button', { name: '下载截图', exact: true }).click();
@@ -191,6 +193,9 @@ for (const [kind, fields] of [
       是否在子辉的计收表出现: '否',
       应用项目名称: 'Excel 应用项目',
     };
+    const restart = page.getByRole('button', { name: '从头导入', exact: true });
+    await expect(restart.or(page.getByTestId('import-upload-prompt'))).toBeVisible();
+    if (await restart.isVisible()) await restart.click();
     await expectImportRules(page, 'upload', '选择 Excel 工作表并核对映射。月份请填写 YYYY-MM。');
     await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
       name: '指标.xlsx',
@@ -280,12 +285,16 @@ for (const [kind, fields] of [
       await expect(
         importSelection(correction.getByRole('combobox', { name: '状态', exact: true })),
       ).toHaveAttribute('data-import-value', '待开发');
-      await expect(correction.getByRole('combobox', { name: '环节' })).toBeVisible();
+      const phase = correction.getByRole('combobox', { name: '环节', exact: true });
+      await phase.click();
       await expect(
-        correction
-          .getByRole('combobox', { name: '环节', exact: true })
+        page
+          .locator('.ant-select-dropdown:visible')
           .getByRole('option', { name: '生产制造', exact: true }),
-      ).toBeAttached();
+      ).toBeVisible();
+      await phase.press('Escape');
+      await expect(phase).toHaveAttribute('aria-expanded', 'false');
+      await expect(correction).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(correction).toHaveCount(0);
       expect(

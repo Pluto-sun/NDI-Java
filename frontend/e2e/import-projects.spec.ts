@@ -1,4 +1,4 @@
-import { importSelection, chooseImportOption } from './antd-helpers';
+import { getAntdFormItem, importSelection, chooseImportOption } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { closeOpenDialogs } from './support/modals';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -39,9 +39,13 @@ async function enter(page: BrowserPage, actor: string = ids.reporter) {
   await page.goto('/projects');
   await chooseActor(page, actor);
   await expect(
-    page.getByRole('navigation').getByRole('link', { name: '项目导入', exact: true }),
+    page.getByRole('navigation').getByRole('link', { name: /^(?:upload )?项目导入$/ }),
   ).toHaveCount(0);
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await expect(page.getByRole('link', { name: /^(?:upload )?项目导入$/ })).toHaveAttribute(
+    'href',
+    '/projects/import',
+  );
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await expect(page.getByRole('dialog', { name: 'Excel 项目导入', exact: true })).toBeVisible();
   await discardPriorImport(page);
 }
@@ -149,7 +153,7 @@ test('从创建页进入三步导入，修正合同后一次完成，下一次�
     ]),
   );
   await page.getByRole('button', { name: '返回项目创建', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await expect(page.getByLabel('Excel 文件', { exact: true })).toHaveValue('');
   await expect(
     page.getByRole('heading', { name: '存在未完成的导入任务', exact: true }),
@@ -387,7 +391,7 @@ test('自动字段匹配、必选标识、逐级返回、阶段恢复、首条�
   await expect(mapping.getByText('条件必填', { exact: true }).first()).toBeAttached();
   await expect(mapping.getByText('选填', { exact: true }).first()).toBeAttached();
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await expect(page.getByText(/上次停留在第 2 步/)).toBeVisible();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByRole('heading', { name: '第二步：字段映射', exact: true })).toBeVisible();
@@ -409,7 +413,7 @@ test('自动字段匹配、必选标识、逐级返回、阶段恢复、首条�
   await page.getByRole('checkbox', { name: '选择第 5 行', exact: true }).check();
   await page.getByRole('checkbox', { name: '选择第 6 行', exact: true }).uncheck();
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await expect(page.getByText(/上次停留在第 2 步/)).toBeVisible();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: '选择第 6 行', exact: true })).not.toBeChecked();
@@ -480,7 +484,7 @@ test('首步也可恢复，九十行预检按10条分页，从头导入放弃原
     Array.from({ length: 90 }, (_, i) => ({ ...base, 项目名称: `${randomUUID()}-${i}` })),
   );
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await expect(page.getByText(/上次停留在第 1 步/)).toBeVisible();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByText('已上传：')).toBeVisible();
@@ -497,7 +501,7 @@ test('首步也可恢复，九十行预检按10条分页，从头导入放弃原
   });
   await expect(page.getByRole('checkbox', { name: '选择第 92 行', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await page.getByRole('button', { name: '从头导入', exact: true }).click();
   await expect(page.getByLabel('Excel 文件', { exact: true })).toHaveValue('');
   expect(await get<ImportTask | null>(request, ids.reporter, '/imports/task')).toBeNull();
@@ -530,7 +534,7 @@ test('迟到的首次任务读取不会覆盖用户已经恢复的步骤', async
     await route.fulfill({ response });
     delivered();
   });
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   release();
   await done;
@@ -546,7 +550,7 @@ test('迟到的首次任务读取不会覆盖用户已经恢复的步骤', async
   ).toHaveCount(0);
   await page.unroute('**/api/v1/projects/imports/task');
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await page.getByRole('button', { name: '从头导入', exact: true }).click();
 });
 
@@ -589,7 +593,7 @@ test('分类按金额自动识别，零金额计入且不再映射类别，唯�
   await chooseImportOption(page, network, '网络化预计金额（万）');
   await chooseImportOption(page, gewu, '格物预计金额（万）');
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(page.getByRole('heading', { name: '第二步：预检与导入' })).toBeVisible();
@@ -610,13 +614,17 @@ test('分类按金额自动识别，零金额计入且不再映射类别，唯�
 test('导入字段与模板统一，项目创建和维护只保留备注', async ({ page, request }, testInfo) => {
   await page.goto('/projects');
   await chooseActor(page, ids.reporter);
-  await page.getByRole('link', { name: '新建项目', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:plus )?新建项目$/ }).click();
   await expect(page.getByText('其他项目资料（选填）', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('原始项目建设内容', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('产品推广内容', { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel('备注（选填）', { exact: true })).toBeVisible();
+  await expect(
+    getAntdFormItem(page.getByRole('dialog', { name: /^新建项目/ }), '备注（选填）').locator(
+      'textarea',
+    ),
+  ).toBeVisible();
   await closeOpenDialogs(page);
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await discardPriorImport(page);
   const { 项目负责人: omitted, ...legacy } = await sourceRow(request, `旧人员-${randomUUID()}`);
   void omitted;
@@ -664,7 +672,7 @@ test('导入字段与模板统一，项目创建和维护只保留备注', async
     fullPage: false,
   });
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await page.getByRole('button', { name: '从头导入', exact: true }).click();
   const created = await createProject(request, `备注维护-${randomUUID()}`);
   await page.goto(`/projects/${created.id}`);
@@ -737,12 +745,33 @@ test('直辖市地市须填写实际区县，预检修正可选择区县', async
   const row = await sourceRow(request, `直辖市区县-${randomUUID()}`);
   await page.goto('/projects');
   await chooseActor(page, reviewer.id);
-  await page.getByRole('link', { name: '新建项目', exact: true }).click();
-  const district = page.getByRole('combobox', { name: '归属区县', exact: true });
-  await expect(district.locator('option')).toHaveCount(17);
-  await expect(district.locator('option', { hasText: municipalityName })).toHaveCount(0);
+  await page.getByRole('link', { name: /^(?:plus )?新建项目$/ }).click();
+  const creation = page.getByRole('dialog', { name: /^新建项目/ });
+  const district = getAntdFormItem(creation, '归属区县').getByRole('combobox');
+  await district.click();
+  const popup = page.locator('.ant-select-dropdown:visible');
+  const active = popup.locator('.ant-select-item-option-active .ant-select-item-option-content');
+  // The placeholder is separate from the 16 districts. Traverse the virtual list through wraparound.
+  const expected = reference.cities
+    .filter((city) => city.provinceId === municipality.id && !city.legacyMunicipalityCity)
+    .map((city) => city.name);
+  expect(expected).toHaveLength(16);
+  await expect(active).toBeVisible();
+  const first = await active.innerText();
+  const seen: string[] = [];
+  for (const _city of expected) {
+    const current = await active.innerText();
+    seen.push(current);
+    await district.press('ArrowDown');
+    await expect(active).not.toHaveText(current);
+  }
+  await expect(active).toHaveText(first);
+  expect(seen.sort()).toEqual(expected.sort());
+  expect(seen).not.toContain(municipalityName);
+  await district.press('Escape');
+  await expect(creation).toBeVisible();
   await closeOpenDialogs(page);
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await upload(page, [{ ...row, 省分: municipalityName, 地市: municipalityName }]);
   await preview(page);
   await expect(page.getByText('直辖市的地市字段须填写实际区县', { exact: true })).toBeVisible();
@@ -759,7 +788,7 @@ test('直辖市地市须填写实际区县，预检修正可选择区县', async
   await page.getByRole('checkbox', { name: '选择第 3 行', exact: true }).check();
   const result = await finish(page, 1);
   await page.getByRole('button', { name: '返回项目创建', exact: true }).click();
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await upload(page, [
     {
       ...row,

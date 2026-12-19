@@ -63,11 +63,16 @@ test('格物设备从操作区新增，明细修改、月份筛选和主汇总�
   const dialog = page.getByRole('dialog', { name: '新增设备明细', exact: true });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const drawer = page.getByRole('dialog', { name: /^格物部署详情/ });
+  await expect(drawer).toBeInViewport();
+  await expect(drawer.locator('.ant-empty, .empty-state')).toHaveCount(1);
   await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
   const second = await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
   await post(request, `/capability/gewu-deployments/${p.id}/devices`, device('2026-10'));
   await page.reload();
-  const table = page.getByRole('table', { name: '格物设备明细' });
+  await expect(drawer).toBeInViewport();
+  const table = drawer.getByRole('table', { name: '格物设备明细' });
   await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(3);
   await table.getByRole('button', { name: '修改', exact: true }).first().click();
   const edit = page.getByRole('dialog', { name: '修改设备明细' });
@@ -105,7 +110,8 @@ test('设备附件多图上传、预览与直接下载不打开新页面', async
     d = await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
   await page.goto(`/capability/gewu/${p.id}`);
   await chooseActor(page, ids.reporter);
-  await expectDescription(page, '备注', '—');
+  const detail = page.getByRole('dialog', { name: /^格物部署详情/ });
+  await expectDescription(detail, '备注', '—');
   await page
     .getByRole('table', { name: '格物设备明细' })
     .getByRole('button', { name: '查看', exact: true })
@@ -129,7 +135,11 @@ test('设备附件多图上传、预览与直接下载不打开新页面', async
   await expect(modal.getByText('设备照片二.png', { exact: true })).toBeVisible();
   const row = modal.locator('li').filter({ hasText: '设备照片一.png' });
   await row.getByRole('button', { name: '预览' }).click();
-  await expect(page.getByRole('dialog', { name: '设备照片一.png' }).getByRole('img')).toBeVisible();
+  await expect(
+    page
+      .getByRole('dialog', { name: '设备照片一.png' })
+      .getByRole('img', { name: '设备照片一.png', exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: '关闭设备照片一.png' }).click();
   const tabs = page.context().pages().length;
   const event = page.waitForEvent('download');

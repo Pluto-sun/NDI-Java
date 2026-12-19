@@ -1,4 +1,9 @@
-import { fillAntdDatePicker, setAntdUploadFiles, importSelection } from './antd-helpers';
+import {
+  selectAntdOption,
+  fillAntdDatePicker,
+  setAntdUploadFiles,
+  importSelection,
+} from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { importWorkbook } from './support/importWorkbook';
@@ -139,18 +144,18 @@ test('计收新建显示新的必填与认定区，未填来源金额可保存',
     await page.setViewportSize({ width, height: 900 });
     await page.screenshot({ path: info.outputPath(`revenue-create-${width}.png`), fullPage: true });
   }
-  await expect(form.getByLabel('产品名称 *', { exact: true })).toHaveAttribute('required', '');
-  await expect(form.getByLabel('业务号码/项目编号（选填）', { exact: true })).not.toHaveAttribute(
+  await expect(form.getByLabel('产品名称', { exact: true })).toHaveAttribute('required', '');
+  await expect(form.getByLabel('业务号码/项目编号', { exact: true })).not.toHaveAttribute(
     'required',
     '',
   );
-  await form.getByLabel('费用账期 *', { exact: true }).fill('2099-12');
-  await form
-    .getByRole('combobox', { name: '省份名称 *', exact: true })
-    .selectOption({ label: '本地演示省' });
-  await form.getByRole('combobox', { name: '三化分类 *', exact: true }).selectOption('数字化');
-  await form.getByLabel('合同编号 *', { exact: true }).fill('minimal-' + randomUUID());
-  await form.getByLabel('产品名称 *', { exact: true }).fill('最小来源字段');
+  const month = form.getByLabel('费用账期', { exact: true });
+  await fillAntdDatePicker(page, month, '2099-12');
+  await expect(month).toHaveValue('2099-12');
+  await selectAntdOption(page, '省份名称', '本地演示省', { scope: form });
+  await selectAntdOption(page, '三化分类', '数字化', { scope: form });
+  await form.getByLabel('合同编号', { exact: true }).fill('minimal-' + randomUUID());
+  await form.getByLabel('产品名称', { exact: true }).fill('最小来源字段');
   const saved = page.waitForResponse(
     (r) => r.url().endsWith('/api/v1/revenue/entries') && r.request().method() === 'POST',
   );
