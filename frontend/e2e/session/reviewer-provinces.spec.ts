@@ -1,6 +1,7 @@
-import { expectRule } from '../support/ledgerLayout';
-import { randomInt, randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
+import { randomInt, randomUUID } from 'node:crypto';
+import { selectAntdOption } from '../antd-helpers';
+import { expectRule } from '../support/ledgerLayout';
 
 const root = '/api/v1';
 const a = {
@@ -206,7 +207,7 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
       .toBe('COMPLETED');
     await first.getByRole('button', { name: '交接', exact: true }).click();
     await page.getByRole('checkbox', { name: /^浙江省/ }).check();
-    await page.getByRole('combobox', { name: '接任接口人', exact: true }).selectOption(other.id);
+    await selectAntdOption(page, '接任接口人', `范围验收接口人-${nonce}（${other.loginName}）`);
     await page.getByRole('button', { name: '确认交接', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect((await reviewer.request.get(`${root}/auth/me`)).status()).toBe(401);

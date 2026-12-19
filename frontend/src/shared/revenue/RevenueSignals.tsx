@@ -1,11 +1,12 @@
+import { Button, Empty } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { InfoTooltip } from '../../shared/ui/InfoTooltip';
-import { ListPagination } from '../../shared/ui/ListPagination';
-import { dateTime } from '../../shared/ui/format';
-import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
-import { revenueApi, statusLabels, money, type Approval, type Notice } from './api';
+import { refreshNotificationCounts } from '../events/notificationEvents';
+import { Feedback, Loading } from '../ui/Feedback';
+import { InfoTooltip } from '../ui/InfoTooltip';
+import { ListPagination } from '../ui/ListPagination';
+import { dateTime } from '../ui/format';
+import { money, revenueApi, statusLabels, type Approval, type Notice } from './api';
 const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败，请稍后重试');
 export function RevenuePending() {
   const [view, setView] = useState('pending'),
@@ -55,16 +56,20 @@ export function RevenuePending() {
           />
         </h2>
       </div>
-      <div className="action-row" role="group" aria-label="计收审核视图">
+      <div
+        style={{ display: 'flex', gap: 8, marginBottom: 12 }}
+        role="group"
+        aria-label="计收审核视图"
+      >
         {[
           ['pending', '计收待我审核'],
           ['mine', '计收我发起的申请'],
           ['history', '计收审核历史'],
         ].map(([key, label]) => (
-          <button
-            type="button"
+          <Button
+            htmlType="button"
             key={key}
-            className="secondary-button"
+            type={view === key ? 'primary' : 'default'}
             aria-pressed={view === key}
             onClick={() => {
               setPage(0);
@@ -72,7 +77,7 @@ export function RevenuePending() {
             }}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="panel table-panel">
@@ -88,9 +93,19 @@ export function RevenuePending() {
         ) : (
           !error && (
             <>
-              <ul className="message-list">
+              <ul style={{ listStyle: 'none', padding: 0 }}>
                 {items.map((r) => (
-                  <li className="message-item" key={r.id}>
+                  <li
+                    className="message-item"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: 14,
+                      borderBottom: '1px solid #EAECEF',
+                    }}
+                    key={r.id}
+                  >
                     <div>
                       <strong className="message-item-title">
                         {r.requestType === 'SOURCE_CHANGE'
@@ -100,7 +115,7 @@ export function RevenuePending() {
                               '计收条目')
                           : r.proposed.reportedProjectName}
                       </strong>
-                      <div className="message-item-meta">
+                      <div style={{ display: 'flex', gap: 12, color: '#5A606D' }}>
                         <span className={`message-state message-state-${r.status.toLowerCase()}`}>
                           {statusLabels[r.status]}
                         </span>
@@ -128,7 +143,7 @@ export function RevenuePending() {
                   </li>
                 ))}
               </ul>
-              {!items.length && <div className="empty-state">暂无计收审批记录</div>}
+              {!items.length && <Empty description="暂无计收审批记录" />}
               {pages > 1 && (
                 <ListPagination
                   label="计收申请"
@@ -201,14 +216,25 @@ export function RevenueNotices() {
         <Loading />
       ) : (
         <>
-          <ul className="message-list">
+          <ul style={{ listStyle: 'none', padding: 0 }}>
             {items.map((n) => (
-              <li className="message-item" data-unread={!n.readAt} key={n.id}>
+              <li
+                className="message-item"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: 14,
+                  borderBottom: '1px solid #EAECEF',
+                }}
+                data-unread={!n.readAt}
+                key={n.id}
+              >
                 <div>
                   <Link className="message-item-title" to={`/revenue/${n.entryId}`}>
                     {n.message}
                   </Link>
-                  <div className="message-item-meta">
+                  <div style={{ display: 'flex', gap: 12, color: '#5A606D' }}>
                     <span className={`message-state ${n.readAt ? '' : 'message-state-unread'}`}>
                       {n.readAt ? '已读' : '未读'}
                     </span>
@@ -218,20 +244,19 @@ export function RevenueNotices() {
                 </div>
                 <div className="message-item-actions">
                   {!n.readAt && (
-                    <button
-                      type="button"
-                      className="secondary-button"
+                    <Button
+                      htmlType="button"
                       disabled={reading !== null}
                       onClick={() => void read(n.id)}
                     >
                       {reading === n.id ? '正在标记…' : '标记已读'}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </li>
             ))}
           </ul>
-          {!items.length && <div className="empty-state">暂无计收通知</div>}
+          {!items.length && <Empty description="暂无计收通知" />}
         </>
       )}
     </section>

@@ -1,8 +1,8 @@
 import { Alert, Button, Card, Form, Input, Select, Space, Tag, Timeline, Typography } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AppModal } from '../../../shared/ui/AppModal';
-import { dateTime } from '../../../shared/ui/format';
+import { AppModal } from '../../ui/AppModal';
+import { dateTime } from '../../ui/format';
 import { inactivityApi, type InactivityCase } from '../inactivityApi';
 import type { ProjectUser } from '../types';
 

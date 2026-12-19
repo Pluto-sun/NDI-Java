@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { requiredRevenueFields } from './support/revenue';
@@ -197,7 +198,7 @@ test('默认列顺序随登录恢复，临时顺序只在本次登录保留', as
     'data-column-id',
     defaults[1],
   );
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
   await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
     'data-column-id',

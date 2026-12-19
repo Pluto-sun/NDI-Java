@@ -1,113 +1,17 @@
-import './HistoricalSnapshotsPage.css';
-import type { ReferenceData } from '../../shared/types';
-import { PROJECT_STAGE_TABS, displayImportedProjectStage } from '../../shared/ui/ProjectStageTabs';
+import { Button, Table } from 'antd';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+
 import { useCallback, useState } from 'react';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
-import { dateTime, amount } from '../../shared/ui/format';
-import type { ImportBatch } from '../../shared/imports/types';
 import { Link } from 'react-router-dom';
 import { requestAt } from '../../shared/api/http';
-import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
-import { tabularImportApi } from '../../shared/imports/tabularImportApi';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { useLiveQuery } from '../../shared/api/useLiveQuery';
+import { Feedback } from '../../shared/ui/Feedback';
+import { amount, dateTime } from '../../shared/ui/format';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 
 const root = '/api/v1/admin/historical-snapshots';
-const api = tabularImportApi(root);
+
 const route = '/admin/historical-snapshots';
-
-function wholeMonthSelectionError(batch: ImportBatch, selected: ReadonlySet<number>) {
-  if (!selected.size) return '';
-  const monthOf = (row: ImportBatch['rows'][number]) => {
-    try {
-      return String(JSON.parse(row.sourceCellsJson || '{}')['快照月份'] || '').trim();
-    } catch {
-      return '';
-    }
-  };
-  const months = new Set(batch.rows.filter((row) => selected.has(row.rowNumber)).map(monthOf));
-  if (batch.rows.some((row) => !/^\d{4}-\d{2}$/.test(monthOf(row))))
-    return '请先修正所有行的快照月份。';
-  const incomplete = batch.rows.find(
-    (row) => months.has(monthOf(row)) && (row.status !== 'READY' || !selected.has(row.rowNumber)),
-  );
-  return incomplete
-    ? `${monthOf(incomplete)} 须修正全部失败行并选中该月全部记录，不能部分覆盖。`
-    : '';
-}
-
-export function HistoricalSnapshotWizard({
-  loadReference,
-}: {
-  loadReference: (signal: AbortSignal) => Promise<ReferenceData>;
-}) {
-  const { data: reference, error } = useLiveQuery(loadReference, '历史快照字典加载失败');
-  if (error) return <Feedback tone="error">{error}</Feedback>;
-  if (!reference) return <Loading />;
-  return (
-    <ImportWizardPage
-      config={{
-        api,
-        title: '历史快照',
-        province: {
-          field: '月末归属省分',
-          names: reference.provinces.map(({ name }) => name),
-          cityField: '地市',
-        },
-        displayCell: (field, value) =>
-          field === '月末阶段' ? displayImportedProjectStage(value) : value,
-        fieldOptions: (field, values) =>
-          field === '月末归属省分'
-            ? ['', ...reference.provinces.map((p) => p.name)]
-            : field === '地市'
-              ? [
-                  '',
-                  ...reference.cities
-                    .filter(
-                      (c) =>
-                        c.provinceId ===
-                        reference.provinces.find((p) => p.name === values['月末归属省分'])?.id,
-                    )
-                    .map((c) => c.name),
-                ]
-              : field === '月末客户所属行业'
-                ? ['', ...reference.industries.map((i) => i.label)]
-                : field === '月末阶段'
-                  ? [
-                      '',
-                      ...PROJECT_STAGE_TABS.filter(({ code }) => code).map(({ label }) => label),
-                      '已终止',
-                    ]
-                  : undefined,
-        backTo: route,
-        backLabel: '返回历史快照',
-        entryHint: '补充缺少真实快照的历史月份，仅用于项目管理驾驶舱趋势。',
-        selectionError: wholeMonthSelectionError,
-        confirmationMessage:
-          '所选月份将以本次文件中的全部明细重新计算，整体替换这些月份的有效补录指标。未选月份不变；旧版本保留审计。每行计一个项目，重复行分别计数。',
-        amountFields: ['月末项目总金额'],
-        rowFieldGroups: [
-          {
-            title: '归属与阶段',
-            fields: ['快照月份', '月末归属省分', '地市', '月末客户所属行业', '月末阶段'],
-          },
-          {
-            title: '月末金额（万元）',
-            fields: ['月末项目总金额'],
-            match: (field) => field.includes('金额'),
-          },
-        ],
-        rowTitleFields: ['快照月份', '月末阶段'],
-        rowLocationFields: ['月末归属省分', '地市'],
-        uploadHint:
-          '无需项目编号，每行计一个项目且不去重。仅允许已结束、没有真实快照的月份；四项产品金额必填，未使用填 0。',
-        noDuplicateMessage: '已通过快照校验',
-        previewHint: '按整月全量替换，须修正并选中该月全部记录。同月旧补录不累加，其他月份不变。',
-      }}
-    />
-  );
-}
-
 export function HistoricalSnapshotsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -117,7 +21,7 @@ export function HistoricalSnapshotsPage() {
     '补录月份加载失败',
   );
   return (
-    <div className="historical-snapshots-page">
+    <LedgerPageShell className="historical-snapshots-page">
       <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
         <Link className="primary-button" to={route + '/import'}>
           Excel 导入
@@ -139,31 +43,32 @@ export function HistoricalSnapshotsPage() {
           <p>暂无补录月份，可下载模板开始导入。</p>
         ) : (
           <div className="table-scroll">
-            <table>
-              <caption className="sr-only">已确认的整月补录版本</caption>
-              <thead>
-                <tr>
-                  <th scope="col">月份</th>
-                  <th scope="col">来源</th>
-                  <th scope="col">版本</th>
-                  <th scope="col">项目条目数</th>
-                  <th scope="col">总金额（万元）</th>
-                  <th scope="col">导入时间</th>
-                </tr>
-              </thead>
-              <tbody>
-                {months.data.map((row) => (
-                  <tr key={row.month}>
-                    <td>{row.month}</td>
-                    <td>补录导入（非系统计算）</td>
-                    <td>{row.revision}</td>
-                    <td>{row.rowCount}</td>
-                    <td>{amount(row.totalAmount)}</td>
-                    <td>{dateTime(row.importedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <Table
+              aria-label="已确认的整月补录版本"
+              size="small"
+              style={{ minHeight: 120, fontVariantNumeric: 'tabular-nums' }}
+              pagination={false}
+              scroll={{ x: 'max-content' }}
+              locale={{ emptyText: '暂无数据' }}
+              rowKey={(row) => row.month}
+              dataSource={months.data}
+              columns={[
+                { title: '月份', key: '月份', render: (_, row) => <>{row.month}</> },
+                { title: '来源', key: '来源', render: (_, row) => <>补录导入（非系统计算）</> },
+                { title: '版本', key: '版本', render: (_, row) => <>{row.revision}</> },
+                { title: '项目条目数', key: '项目条目数', render: (_, row) => <>{row.rowCount}</> },
+                {
+                  title: '总金额（万元）',
+                  key: '总金额（万元）',
+                  render: (_, row) => <>{amount(row.totalAmount)}</>,
+                },
+                {
+                  title: '导入时间',
+                  key: '导入时间',
+                  render: (_, row) => <>{dateTime(row.importedAt)}</>,
+                },
+              ]}
+            />
           </div>
         )}
       </section>
@@ -171,8 +76,7 @@ export function HistoricalSnapshotsPage() {
       <section className="panel">
         <h2>旧规则修订排查</h2>
         <p>列出审批通过月份之前曾被回改的快照，以及修订记录中保存的恢复依据。</p>
-        <button
-          className="secondary-button"
+        <Button
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -187,7 +91,7 @@ export function HistoricalSnapshotsPage() {
           }}
         >
           查询受影响快照
-        </button>
+        </Button>
         {revisions &&
           (revisions.length ? (
             <ul>
@@ -197,7 +101,9 @@ export function HistoricalSnapshotsPage() {
                     <summary>
                       {row.project_code} · {row.month_start} · 修订 {row.revision_no}
                     </summary>
-                    <pre className="table-scroll">{JSON.stringify(row, null, 2)}</pre>
+                    <pre style={{ maxWidth: '100%', overflowX: 'auto' }}>
+                      {JSON.stringify(row, null, 2)}
+                    </pre>
                   </details>
                 </li>
               ))}
@@ -206,7 +112,7 @@ export function HistoricalSnapshotsPage() {
             <p>没有找到符合旧规则的历史修订。</p>
           ))}
       </section>
-    </div>
+    </LedgerPageShell>
   );
 }
 

@@ -1,3 +1,4 @@
+import { selectAntdMultiOptions, resolveAntdSelect } from './antd-helpers';
 import { expectDescription } from './support/ledgerLayout';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -69,13 +70,18 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
     ['/capability/agents-development', '省分', '江西省', 'provinceId', ''],
   ]) {
     await page.goto(path);
-    await chooseListOptions(page, label, [value]);
+    if (path.startsWith('/capability/')) await selectAntdMultiOptions(page, label, [value]);
+    else await chooseListOptions(page, label, [value]);
     await page.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page).toHaveURL((url) =>
       expected ? url.searchParams.get(param) === expected : url.searchParams.has(param),
     );
     await page.reload();
-    await expect(page.getByRole('button', { name: label, exact: true })).toHaveText(value);
+    if (path.startsWith('/capability/'))
+      await expect(resolveAntdSelect(page, label).locator('.ant-select-selection-item')).toHaveText(
+        value,
+      );
+    else await expect(page.getByRole('button', { name: label, exact: true })).toHaveText(value);
     await expect(page.getByRole('alert')).toHaveCount(0);
   }
 });

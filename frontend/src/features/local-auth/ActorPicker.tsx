@@ -1,5 +1,5 @@
 import { BrandLogo } from '../../shared/ui/BrandLogo';
-import { Select } from '../../shared/ui/Select';
+import { Select, Button, Card } from 'antd';
 import { useState } from 'react';
 import type { ProjectUser } from '../../shared/types';
 import { Feedback } from '../../shared/ui/Feedback';
@@ -18,18 +18,43 @@ export function ActorPicker({
   const [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <main className="entry">
-      <div className="entry-intro">
+    <main
+      data-testid="actor-picker"
+      className="ndi-antd-scope"
+      style={{
+        minHeight: '100vh',
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0,1.2fr) minmax(420px,1fr)',
+        background: 'white',
+      }}
+    >
+      <div
+        style={{
+          padding: '10vh 7vw',
+          background: 'linear-gradient(145deg,#fff 20%, #fff0f0)',
+          borderTop: '6px solid #D61F26',
+        }}
+      >
         <BrandLogo login />
-        <h1>
+        <h1
+          style={{
+            fontSize: 'clamp(36px,4vw,60px)',
+            marginTop: '14vh',
+            lineHeight: 1.3,
+            color: '#D61F26',
+          }}
+        >
           项目管理
           <br />
           从清晰的业务流程开始
         </h1>
         <p>项目管理、计收管理、排产管理与能力指标分模块协作，经营分析与业务办理统一呈现。</p>
       </div>
-      <section className="entry-panel" aria-labelledby="entry-title">
-        <div className="entry-card">
+      <section
+        style={{ display: 'grid', placeItems: 'center', padding: 32 }}
+        aria-labelledby="entry-title"
+      >
+        <Card style={{ width: '100%', maxWidth: 410 }}>
           <span className="eyebrow">ACCOUNT ACCESS</span>
           <h2 id="entry-title">选择账号</h2>
           <p>选择账号进入平台，菜单和数据范围由账号角色决定。</p>
@@ -39,28 +64,35 @@ export function ActorPicker({
               <Feedback>
                 当前数据库没有已启用账号。请运行本地演示数据脚本，或导入已有测试账号。
               </Feedback>
-              <button type="button" className="secondary-button" onClick={onRetry}>
-                重新检查连接
-              </button>
+              <Button onClick={onRetry}>重新检查连接</Button>
             </>
           ) : (
             <>
               <label htmlFor="actor">账号</label>
               <Select
                 id="actor"
-                value={selected}
-                onChange={(event) => setSelected(event.target.value)}
-              >
-                <option value="">请选择账号</option>
-                {actors.map((actor) => (
-                  <option key={actor.id} value={actor.id}>
-                    {actor.displayName} · {actor.roleCodes.join('、')}
-                  </option>
-                ))}
-              </Select>
-              <button
-                type="button"
-                className="primary-button full"
+                aria-label="账号"
+                style={{ width: '100%', marginTop: 8 }}
+                size="large"
+                showSearch={{ optionFilterProp: 'label' }}
+                virtual={false}
+                disabled={busy}
+                value={selected || undefined}
+                placeholder="请选择账号"
+                onChange={setSelected}
+                options={actors.map((actor) => ({
+                  value: actor.id,
+                  label: `${actor.displayName} · ${actor.roleCodes.join('、')}`,
+                }))}
+                optionRender={(option) => (
+                  <span data-testid={`actor-${option.value}`}>{option.label}</span>
+                )}
+              />
+              <Button
+                type="primary"
+                block
+                size="large"
+                style={{ marginTop: 20 }}
                 disabled={!selected || busy}
                 onClick={async () => {
                   setBusy(true);
@@ -69,10 +101,10 @@ export function ActorPicker({
                 }}
               >
                 {busy ? '正在进入…' : '进入项目管理'}
-              </button>
+              </Button>
             </>
           )}
-        </div>
+        </Card>
       </section>
     </main>
   );

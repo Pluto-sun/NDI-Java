@@ -1,11 +1,12 @@
-import { ListPagination } from '../../shared/ui/ListPagination';
-import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import { Button, Empty } from 'antd';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { requestAt } from '../../shared/api/http';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { InfoTooltip } from '../../shared/ui/InfoTooltip';
+import { requestAt } from '../api/http';
+import { useLiveQuery } from '../api/useLiveQuery';
+import { refreshNotificationCounts } from '../events/notificationEvents';
+import { Feedback, Loading } from '../ui/Feedback';
+import { InfoTooltip } from '../ui/InfoTooltip';
+import { ListPagination } from '../ui/ListPagination';
 const root = '/api/v1/capability/agent-reviews';
 const load = (signal: AbortSignal) =>
   requestAt<
@@ -43,8 +44,8 @@ export function AgentReviewNotices() {
                 查看记录
               </Link>
               {!n.read_at && (
-                <button
-                  className="text-button"
+                <Button
+                  type="link"
                   disabled={busy}
                   onClick={async () => {
                     setBusy(true);
@@ -61,13 +62,13 @@ export function AgentReviewNotices() {
                   }}
                 >
                   标记已读
-                </button>
+                </Button>
               )}
             </div>
           </li>
         ))}
       </ul>
-      {result.data?.length === 0 && <p className="subtle">暂无评审通知。</p>}
+      {result.data?.length === 0 && <Empty description="暂无评审通知。" />}
     </section>
   );
 }
@@ -112,7 +113,7 @@ export function AgentReviewPending() {
           </li>
         ))}
       </ul>
-      {result.data?.totalElements === 0 && <p>暂无待评审记录。</p>}
+      {result.data?.totalElements === 0 && <Empty description="暂无待评审记录。" />}
       {result.data && (
         <ListPagination
           label="智能体待评审"

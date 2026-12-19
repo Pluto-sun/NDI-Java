@@ -35,7 +35,9 @@ export function Modal({
       footer={null}
       destroyOnHidden
       width={isRouteModal ? 'min(1120px, 94vw)' : 720}
-      onCancel={() => {
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
         if (!busy) onClose();
       }}
       className={className}
@@ -81,7 +83,11 @@ export function Modal({
         </div>
       }
     >
-      <div className="modal-content" aria-label={title}>
+      <div
+        className="modal-content"
+        aria-label={title}
+        style={isRouteModal ? { overflow: 'visible' } : undefined}
+      >
         {children}
       </div>
     </AntdModal>

@@ -1,3 +1,4 @@
+import { importSelection } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { expectDescription } from './support/ledgerLayout';
 import { verifyStickyAction } from './support/stickyActions';
@@ -164,7 +165,9 @@ for (const [kind, fields] of [
       await page.goto('/capability/agents-live/' + first.id);
       await page.getByRole('button', { name: '查看截图', exact: true }).click();
       const screenshot = page.getByRole('dialog', { name: '月度截图' });
-      await expect(screenshot.getByRole('img')).toBeVisible();
+      await expect(
+        screenshot.getByRole('img', { name: '月度 Token 截图', exact: true }),
+      ).toBeVisible();
       await page.keyboard.press('Escape');
       const downloaded = page.waitForEvent('download');
       await page.getByRole('button', { name: '下载截图', exact: true }).click();
@@ -174,15 +177,15 @@ for (const [kind, fields] of [
 
     await page.getByRole('link', { name: 'Excel 导入', exact: true }).click();
     if (kind === 'agents-live') {
-      const tabs = page.getByRole('group', { name: '导入内容' }).getByRole('button');
+      const tabs = page.getByRole('dialog').getByRole('tab');
       const tabNames = ['Excel 已上线智能体指标追踪导入', '月度 Token 导入'];
       await expect(tabs).toHaveText(tabNames);
       await tabs.nth(1).click();
       await expect(tabs).toHaveText(tabNames);
-      await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'true');
+      await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
       await tabs.nth(0).click();
       await expect(tabs).toHaveText(tabNames);
-      await expect(tabs.nth(0)).toHaveAttribute('aria-pressed', 'true');
+      await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
     }
     const deployment = { ...row, 版本更新日期: '2026/4/14' };
     const legacyLiveExcelRow = {
@@ -190,6 +193,9 @@ for (const [kind, fields] of [
       是否在子辉的计收表出现: '否',
       应用项目名称: 'Excel 应用项目',
     };
+    const restart = page.getByRole('button', { name: '从头导入', exact: true });
+    await expect(restart.or(page.getByTestId('import-upload-prompt'))).toBeVisible();
+    if (await restart.isVisible()) await restart.click();
     await expectImportRules(page, 'upload', '选择 Excel 工作表并核对映射。月份请填写 YYYY-MM。');
     await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
       name: '指标.xlsx',
@@ -219,11 +225,13 @@ for (const [kind, fields] of [
       await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
       await expect(
-        correction.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
+        correction
+          .getByRole('group', { name: '基础与归属', exact: true })
+          .getByTestId('import-group-title'),
       ).toHaveText('基础与归属');
-      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
-        province,
-      );
+      await expect(
+        importSelection(correction.getByRole('combobox', { name: '省分', exact: true })),
+      ).toHaveAttribute('data-import-value', province);
       await expect(
         correction.getByRole('textbox', { name: '省分智能化接口人', exact: true }),
       ).toHaveValue('省分接口');
@@ -246,11 +254,13 @@ for (const [kind, fields] of [
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
       await expect(
-        correction.getByRole('group', { name: '基础与部署信息', exact: true }).locator('legend'),
+        correction
+          .getByRole('group', { name: '基础与部署信息', exact: true })
+          .getByTestId('import-group-title'),
       ).toHaveText('基础与部署信息');
-      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
-        province,
-      );
+      await expect(
+        importSelection(correction.getByRole('combobox', { name: '省分', exact: true })),
+      ).toHaveAttribute('data-import-value', province);
       await expect(correction.getByRole('textbox', { name: '部署地点' })).toHaveValue('广东省');
       await expect(correction.getByRole('combobox', { name: '部署进度' })).toBeVisible();
       await page.keyboard.press('Escape');
@@ -265,20 +275,26 @@ for (const [kind, fields] of [
       await page.getByRole('button', { name: '查看／修正第 3 行' }).click();
       const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
       await expect(
-        correction.getByRole('group', { name: '基础与归属', exact: true }).locator('legend'),
-      ).toHaveText('基础与归属');
-      await expect(correction.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(
-        province,
-      );
-      await expect(correction.getByRole('combobox', { name: '状态', exact: true })).toHaveValue(
-        '待开发',
-      );
-      await expect(correction.getByRole('combobox', { name: '环节' })).toBeVisible();
-      await expect(
         correction
-          .getByRole('combobox', { name: '环节', exact: true })
+          .getByRole('group', { name: '基础与归属', exact: true })
+          .getByTestId('import-group-title'),
+      ).toHaveText('基础与归属');
+      await expect(
+        importSelection(correction.getByRole('combobox', { name: '省分', exact: true })),
+      ).toHaveAttribute('data-import-value', province);
+      await expect(
+        importSelection(correction.getByRole('combobox', { name: '状态', exact: true })),
+      ).toHaveAttribute('data-import-value', '待开发');
+      const phase = correction.getByRole('combobox', { name: '环节', exact: true });
+      await phase.click();
+      await expect(
+        page
+          .locator('.ant-select-dropdown:visible')
           .getByRole('option', { name: '生产制造', exact: true }),
-      ).toBeAttached();
+      ).toBeVisible();
+      await phase.press('Escape');
+      await expect(phase).toHaveAttribute('aria-expanded', 'false');
+      await expect(correction).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(correction).toHaveCount(0);
       expect(
@@ -308,17 +324,20 @@ for (const [kind, fields] of [
       await expect(matching.filter({ hasText: '待开发' })).toHaveCount(2);
     }
     await expect(matching.first()).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
-    const detail = matching.first().getByRole('link', { name: '详情', exact: true });
+    const detail = matching.first().getByRole('button', { name: '详情', exact: true });
     const region = page.getByRole('region', { name: '能力指标明细' });
     if (kind === 'agents-development') {
-      const cell = matching.first().locator('td.sticky-list-action');
+      const cell = matching
+        .first()
+        .locator('td.ant-table-cell-fix-end,td.ant-table-cell-fix-right');
       await expect(cell.getByRole('button', { name: '转为已上线' })).toBeVisible();
-      const header = region.locator('th.sticky-list-action');
+      const header = region.locator('th.ant-table-cell-fix-end,th.ant-table-cell-fix-right');
       expect((await cell.boundingBox())!.width).toBe((await header.boundingBox())!.width);
       expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
     await verifyStickyAction(region, detail);
-    await region.evaluate((el) => {
+    const content = region.locator('.ant-table-content');
+    await content.evaluate((el) => {
       el.scrollLeft = 0;
     });
     const listUrl = page.url();
@@ -329,8 +348,8 @@ for (const [kind, fields] of [
         'agents-development': '开发中智能体指标追踪',
       }[kind] + '详情';
     const modal = page.getByRole('dialog', { name: title, exact: true });
-    const close = modal.getByRole('button', { name: '关闭' + title, exact: true });
-    const scrollAtClick = await region.evaluateHandle((el) => {
+    const close = modal.locator('.ant-drawer-close');
+    const scrollAtClick = await content.evaluateHandle((el) => {
       const measurement = { left: -1 };
       el.addEventListener(
         'click',
@@ -352,18 +371,22 @@ for (const [kind, fields] of [
       await expect(modal.getByText('是否在计收表中出现', { exact: true })).toBeVisible();
     }
     if (kind !== 'wangwu') {
-      const summary = page.locator('dl > div').filter({ hasText: '智能体功能简述' });
-      await expect(summary.locator('dd')).toHaveText(fields.智能体功能简述);
+      const summary = modal
+        .locator('.ant-descriptions-item-label')
+        .filter({ hasText: '智能体功能简述' });
+      await expect(summary.locator('xpath=following-sibling::*[1]')).toHaveText(
+        fields.智能体功能简述,
+      );
     }
     await close.click();
     await expect(modal).toHaveCount(0);
     await expect(page).toHaveURL(listUrl);
     await detail.click();
     await modal
-      .locator('.modal-heading')
+      .locator('.ant-drawer-footer')
       .getByRole('button', { name: '编辑', exact: true })
       .click();
-    const editor = page.locator('.ledger-detail');
+    const editor = page.getByTestId('capability-detail');
     await editor
       .getByLabel(kind === 'agents-development' ? '接口人' : '接口人 *', { exact: true })
       .fill(reviewer + '-更新');

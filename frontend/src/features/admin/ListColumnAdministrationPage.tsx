@@ -1,9 +1,11 @@
+import { Button } from 'antd';
 import { useEffect, useState } from 'react';
 import { ColumnChoices, moveColumn } from '../../shared/list-columns/ColumnChoices';
 import { listColumnsApi, type ListId } from '../../shared/list-columns/api';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { Select } from '../../shared/ui/Select';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { Select } from '../../shared/ui/Select';
 
 type Catalog = Awaited<ReturnType<typeof listColumnsApi.manage>>;
 
@@ -73,12 +75,13 @@ export default function ListColumnAdministrationPage() {
   }
 
   return (
-    <section className="panel list-column-admin" aria-label="列表列配置">
+    <LedgerPageShell className="panel list-column-admin" aria-label="列表列配置">
       <header className="column-admin-header">
         <div className="title-with-tip">
           <label className="column-list-select">
             选择列表
             <Select
+              aria-label="选择列表"
               value={listId}
               disabled={busy}
               onChange={(event) => {
@@ -105,7 +108,12 @@ export default function ListColumnAdministrationPage() {
           />
         </div>
       </header>
-      <div className="column-admin-body" tabIndex={0} aria-label="列配置内容">
+      <div
+        className="column-admin-body"
+        style={{ maxHeight: 'max(180px,calc(100dvh - 350px))', overflowY: 'auto' }}
+        tabIndex={0}
+        aria-label="列配置内容"
+      >
         <div className="column-admin-columns">
           <section aria-label="可固定的业务列">
             <h2 className="column-section-title">可固定的业务列</h2>
@@ -180,15 +188,15 @@ export default function ListColumnAdministrationPage() {
           {error && <Feedback tone="error">{error}</Feedback>}
           {notice && <Feedback tone="success">{notice}</Feedback>}
         </div>
-        <button
-          type="button"
-          className="primary-button"
+        <Button
+          htmlType="button"
+          type="primary"
           disabled={!changed || busy}
           onClick={() => void submit()}
         >
           {busy ? '正在保存…' : '保存当前列表'}
-        </button>
+        </Button>
       </footer>
-    </section>
+    </LedgerPageShell>
   );
 }

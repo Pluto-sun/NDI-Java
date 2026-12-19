@@ -1,3 +1,4 @@
+import { accountAction } from '../antd-helpers';
 import { closeOpenDialogs } from '../support/modals';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +11,7 @@ async function login(page: Page, loginName = 'e2e_admin') {
 
 async function logout(page: Page) {
   await closeOpenDialogs(page);
-  await page.getByTestId('app-logout-btn').click();
+  await accountAction(page, '退出登录');
   await page
     .getByRole('dialog', { name: '确认退出登录' })
     .getByRole('button', { name: '确认退出', exact: true })
@@ -26,7 +27,7 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await expect(list).toBeVisible();
   const original = page.url();
   await closeOpenDialogs(page);
-  await page.getByTestId('app-logout-btn').click();
+  await accountAction(page, '退出登录');
   await page
     .getByRole('dialog', { name: '确认退出登录' })
     .getByRole('button', { name: '取消' })

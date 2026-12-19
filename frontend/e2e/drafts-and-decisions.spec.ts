@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { ids, chooseActor, createProject, get, post } from './support/projects';
@@ -16,7 +17,7 @@ async function confirmDialog(page: Page, accept: boolean, action: () => Promise<
 }
 
 async function switchActor(page: Page, actor: string) {
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, actor);
 }
 

@@ -130,11 +130,15 @@ test('设备父项接口人、行业、详情与CSV字段完整', async ({ page,
   );
   expect(await result.text()).toContain('装备制造');
   expect(await result.text()).toContain('主档接口人');
-  await table.getByRole('link', { name: '详情', exact: true }).click();
+  await table.getByRole('button', { name: '详情', exact: true }).click();
   await expect(page).toHaveURL(/\/capability\/gewu-devices\/[a-f0-9-]+/);
   await expect(page.getByRole('link', { name: '返回明细列表' })).toBeVisible();
-  await expect(page.getByText('主档接口人', { exact: true })).toBeVisible();
-  await expect(page.getByText('装备制造', { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId('capability-detail').getByText('主档接口人', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByTestId('capability-detail').getByText('装备制造', { exact: true }),
+  ).toBeVisible();
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole('link', { name: '返回明细列表' })).toBeInViewport();

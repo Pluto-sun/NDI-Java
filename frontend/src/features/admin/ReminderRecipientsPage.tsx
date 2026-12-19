@@ -1,10 +1,13 @@
-import { ReminderFailuresPanel } from './ReminderFailuresPanel';
+import { Button, Checkbox, Input } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { requestAt, jsonBody } from '../../shared/api/http';
-import { Modal } from '../../shared/ui/Modal';
+import { jsonBody, requestAt } from '../../shared/api/http';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { Modal } from '../../shared/ui/Modal';
 import { adminApi } from './api';
+import { RecipientsTable } from './RecipientsTable';
+import { ReminderFailuresPanel } from './ReminderFailuresPanel';
 type Candidate = {
   id: string;
   loginName: string;
@@ -13,7 +16,7 @@ type Candidate = {
   roles: string[];
   valid: boolean;
 };
-type Configuration = { key: string; version: number; recipients: Candidate[] };
+export type Configuration = { key: string; version: number; recipients: Candidate[] };
 const root = '/api/v1/admin/reminder-recipients';
 export default function ReminderRecipientsPage() {
   const [rows, setRows] = useState<(Configuration & { title: string })[] | null>(null);
@@ -85,39 +88,15 @@ export default function ReminderRecipientsPage() {
       setBusy(false);
     }
   }
-  function row(item: Configuration & { title: string }) {
-    return (
-      <tr key={item.key}>
-        <th scope="row">{item.title}</th>
-        <td>
-          {item.recipients.length
-            ? item.recipients.map((user) => (
-                <div key={user.id}>
-                  {user.name}（{user.loginName}）{!user.valid && <strong> · 已失效</strong>}
-                </div>
-              ))
-            : '未配置'}
-        </td>
-        <td>
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => {
-              setEditing(item);
-              setSelected(item.recipients);
-              setTerm('');
-              setPage(0);
-              setError('');
-            }}
-          >
-            配置
-          </button>
-        </td>
-      </tr>
-    );
+  function edit(item: Configuration) {
+    setEditing(item);
+    setSelected(item.recipients);
+    setTerm('');
+    setPage(0);
+    setError('');
   }
   return (
-    <section className="reminder-config-page">
+    <LedgerPageShell className="reminder-config-page">
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {!rows ? (
@@ -133,12 +112,14 @@ export default function ReminderRecipientsPage() {
                 align="left"
               />
             </h2>
-            <table aria-label="集团督办配置">
-              <tbody>{rows.filter(({ key }) => key === 'GROUP').map(row)}</tbody>
-            </table>
+            <RecipientsTable
+              data={rows.filter(({ key }) => key === 'GROUP')}
+              label="集团督办配置"
+              edit={edit}
+            />
           </section>
           <form
-            className="filter-bar"
+            style={{ display: 'flex', gap: 12, alignItems: 'end', marginBottom: 12 }}
             onSubmit={(event) => {
               event.preventDefault();
               setQuery(search.trim());
@@ -146,38 +127,30 @@ export default function ReminderRecipientsPage() {
           >
             <label className="filter-w-md">
               省份查询
-              <input value={search} onChange={(event) => setSearch(event.target.value)} />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} />
             </label>
             <div className="filter-actions">
-              <button className="primary-button">查询</button>
-              <button
-                className="secondary-button"
-                type="button"
+              <Button htmlType="submit" type="primary">
+                查询
+              </Button>
+              <Button
+                htmlType="button"
                 onClick={() => {
                   setSearch('');
                   setQuery('');
                 }}
               >
                 重置
-              </button>
+              </Button>
             </div>
           </form>
           <section className="panel reminder-province-list">
             <div className="admin-inner-scroll">
-              <table aria-label="省分督办配置">
-                <thead>
-                  <tr>
-                    <th>省分</th>
-                    <th>已配置接收人及状态</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows
-                    .filter(({ key, title }) => key !== 'GROUP' && title.includes(query))
-                    .map(row)}
-                </tbody>
-              </table>
+              <RecipientsTable
+                data={rows.filter(({ key, title }) => key !== 'GROUP' && title.includes(query))}
+                label="省分督办配置"
+                edit={edit}
+              />
             </div>
           </section>
           <ReminderFailuresPanel />
@@ -194,19 +167,18 @@ export default function ReminderRecipientsPage() {
           <p>已选 {selected.length} 个账号。配置不授予项目权限。</p>
           <div className="reminder-selected">
             {selected.map((user) => (
-              <button
+              <Button
                 key={user.id}
-                type="button"
-                className="secondary-button compact-button"
+                htmlType="button"
                 onClick={() => setSelected(selected.filter(({ id }) => id !== user.id))}
               >
                 {user.name} · 移除
-              </button>
+              </Button>
             ))}
           </div>
           <label>
             搜索账号或姓名
-            <input
+            <Input
               value={term}
               onChange={(event) => {
                 setTerm(event.target.value);
@@ -215,35 +187,38 @@ export default function ReminderRecipientsPage() {
             />
           </label>
           <div className="inline-actions">
-            <button
-              type="button"
-              className="text-button"
+            <Button
+              htmlType="button"
+              type="link"
               onClick={() => {
                 setTerm('');
                 setPage(0);
               }}
             >
               清空搜索
-            </button>
-            <button type="button" className="text-button" onClick={() => setSelected([])}>
+            </Button>
+            <Button htmlType="button" type="link" onClick={() => setSelected([])}>
               清空已选
-            </button>
+            </Button>
           </div>
-          <fieldset className="reminder-candidates" disabled={loading || busy}>
+          <fieldset
+            className="reminder-candidates"
+            style={{ height: 180, overflowY: 'auto' }}
+            disabled={loading || busy}
+          >
             <legend>可选账号</legend>
             {candidates.map((user) => (
-              <label key={user.id}>
-                <input
-                  type="checkbox"
-                  checked={selected.some(({ id }) => id === user.id)}
-                  onChange={(event) =>
-                    setSelected(
-                      event.target.checked
-                        ? [...selected, user]
-                        : selected.filter(({ id }) => id !== user.id),
-                    )
-                  }
-                />
+              <Checkbox
+                key={user.id}
+                checked={selected.some(({ id }) => id === user.id)}
+                onChange={(event) =>
+                  setSelected(
+                    event.target.checked
+                      ? [...selected, user]
+                      : selected.filter(({ id }) => id !== user.id),
+                  )
+                }
+              >
                 <span>
                   {user.name} · {user.loginName}
                   <small>
@@ -251,38 +226,36 @@ export default function ReminderRecipientsPage() {
                     {user.roles.map((role) => roleLabels[role] ?? role).join('、')}
                   </small>
                 </span>
-              </label>
+              </Checkbox>
             ))}
           </fieldset>
           {loading && <Loading />}
-          <div className="dialog-actions">
-            <button
-              type="button"
-              className="secondary-button"
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+            <Button
+              htmlType="button"
               disabled={page === 0 || loading}
               onClick={() => setPage(page - 1)}
             >
               上一页
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
+            </Button>
+            <Button
+              htmlType="button"
               disabled={candidates.length < 20 || loading}
               onClick={() => setPage(page + 1)}
             >
               下一页
-            </button>
-            <button
-              type="button"
-              className="primary-button"
+            </Button>
+            <Button
+              htmlType="button"
+              type="primary"
               disabled={busy || loading}
               onClick={() => void save()}
             >
               保存接收人
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
-    </section>
+    </LedgerPageShell>
   );
 }

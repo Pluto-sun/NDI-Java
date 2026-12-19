@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, Route } from 'react-router-dom';
-import {
-  HistoricalSnapshotWizard,
-  HistoricalSnapshotsPage,
-} from '../features/admin/HistoricalSnapshotsPage';
+import { HistoricalSnapshotsPage } from '../features/admin/HistoricalSnapshotsPage';
+import { HistoricalSnapshotWizard } from '../features/admin/HistoricalSnapshotWizard';
 import ReminderRecipientsPage from '../features/admin/ReminderRecipientsPage';
 import { AccountSettingsPage } from '../features/auth/AccountSettingsPage';
 import type { AccountProfile, AuthenticationMode } from '../features/auth/api';

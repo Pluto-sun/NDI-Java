@@ -8,7 +8,7 @@ import {
 } from '../features/capabilities/GewuDevicesPage';
 import { IntelligencePages, intelligenceTitles } from '../features/capabilities/IntelligencePages';
 import type { CurrentProjectUser } from '../shared/types';
-import { LedgerRouteModal } from '../shared/ui/LedgerRouteModal';
+import { CapabilityRoute } from '../features/capabilities/CapabilityRoute';
 import { GewuUnavailablePage } from './GewuUnavailablePage';
 import {
   GewuDeploymentDetailPage,
@@ -56,13 +56,14 @@ export function renderCapabilityRoutes({
         reviewMode === 'list' ? (
           <AgentReviewPages mode="list" accountId={me.id} />
         ) : (
-          <LedgerRouteModal
+          <CapabilityRoute
+            isImport={reviewMode === 'import'}
             title={reviewMode === 'import' ? '评审结果导入' : '智能体评审详情'}
             fallbackPath="/capability/agent-reviews"
             background={agentReviewsListBg}
           >
             <AgentReviewPages key={reviewMode} mode={reviewMode} accountId={me.id} />
-          </LedgerRouteModal>
+          </CapabilityRoute>
         ),
       )}
     />
@@ -106,13 +107,14 @@ export function renderCapabilityRoutes({
         path={`/capability/${kind}/import`}
         element={guard(
           can(`${permPrefix}:import`),
-          <LedgerRouteModal
+          <CapabilityRoute
+            isImport
             title={`${intelligenceTitles[kind]}导入`}
             fallbackPath={`/capability/${kind}`}
             background={intelligenceBg}
           >
             <IntelligencePages key={`${kind}-import`} kind={kind} mode="import" />
-          </LedgerRouteModal>,
+          </CapabilityRoute>,
         )}
       />,
       <Route
@@ -120,13 +122,13 @@ export function renderCapabilityRoutes({
         path={`/capability/${kind}/:id`}
         element={guard(
           can(`${permPrefix}:view`),
-          <LedgerRouteModal
+          <CapabilityRoute
             title={`${intelligenceTitles[kind]}详情`}
             fallbackPath={`/capability/${kind}`}
             background={intelligenceBg}
           >
             <IntelligencePages key={`${kind}-detail`} kind={kind} mode="detail" />
-          </LedgerRouteModal>,
+          </CapabilityRoute>,
         )}
       />,
     ];
@@ -162,14 +164,14 @@ export function renderCapabilityRoutes({
       path="/capability/gewu-devices/import"
       element={guard(
         can('capability.gewu_devices:import'),
-        <LedgerRouteModal
-          contentOwnsModal
+        <CapabilityRoute
+          isImport
           title="设备明细导入"
           fallbackPath="/capability/gewu-devices"
           background={gewuDevicesListBg}
         >
           <ImportGewuDevicesPage />
-        </LedgerRouteModal>,
+        </CapabilityRoute>,
       )}
     />,
     <Route
@@ -177,13 +179,13 @@ export function renderCapabilityRoutes({
       path="/capability/gewu-devices/:id"
       element={guard(
         can('capability.gewu_devices:view'),
-        <LedgerRouteModal
+        <CapabilityRoute
           title="设备明细详情"
           fallbackPath="/capability/gewu-devices"
           background={gewuDevicesListBg}
         >
           <GewuDeviceDetailPage />
-        </LedgerRouteModal>,
+        </CapabilityRoute>,
       )}
     />,
     <Route
@@ -191,14 +193,14 @@ export function renderCapabilityRoutes({
       path="/capability/gewu/import"
       element={guard(
         can('capability.gewu:import'),
-        <LedgerRouteModal
-          contentOwnsModal
+        <CapabilityRoute
+          isImport
           title="格物部署导入"
           fallbackPath="/capability/gewu"
           background={gewuListBg}
         >
           <ImportGewuDeploymentsPage />
-        </LedgerRouteModal>,
+        </CapabilityRoute>,
       )}
     />,
     <Route
@@ -206,13 +208,13 @@ export function renderCapabilityRoutes({
       path="/capability/gewu/:id"
       element={guard(
         can('capability.gewu:view'),
-        <LedgerRouteModal
+        <CapabilityRoute
           title="格物部署详情"
           fallbackPath="/capability/gewu"
           background={gewuListBg}
         >
           <GewuDeploymentDetailPage />
-        </LedgerRouteModal>,
+        </CapabilityRoute>,
       )}
     />,
     ...intelligenceRoutes,

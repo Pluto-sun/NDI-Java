@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { theme } from 'antd';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -38,11 +39,16 @@ for(const selected of [stages.slice(0,1),stages]) {
   assert.equal(expected, counts[0], 'single-stage E2E must agree with rendered NETWORK legend');
 });
 
-test('creation E2E follows the frozen modal action height', () => {
-  const css = readFileSync('src/app/shell.css', 'utf8');
-  const height = css.match(
-    /\.ledger-route-modal \.modal-content \.secondary-button\s*\{\s*min-height: (\d+)px/,
-  )[1];
+test('creation E2E follows the frozen modal action height', async () => {
+  const { outputFiles } = await build({
+    entryPoints: ['src/app/theme.ts'],
+    format: 'esm',
+    write: false,
+  });
+  const { ndiTheme } = await import(
+    'data:text/javascript,' + encodeURIComponent(outputFiles[0].text)
+  );
+  const height = String(theme.getDesignToken(ndiTheme).controlHeight);
   assert.equal(height, '32');
   const spec = readFileSync('e2e/design-consistency.spec.ts', 'utf8');
   assert.ok(spec.includes(`toHaveCSS('height', '${height}px')`));

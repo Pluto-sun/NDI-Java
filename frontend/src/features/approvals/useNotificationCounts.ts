@@ -1,10 +1,10 @@
-import { requestAt } from '../../shared/api/http';
-import { revenueApi } from '../revenue/api';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { projectsApi } from '../projects/api';
-import type { NotificationCounts } from '../../shared/types';
+import { requestAt } from '../../shared/api/http';
 import { NOTIFICATION_COUNTS_CHANGED } from '../../shared/events/notificationEvents';
+import { projectsApi } from '../../shared/projects/api';
+import { revenueApi } from '../../shared/revenue/api';
+import type { NotificationCounts } from '../../shared/types';
 
 type Snapshot = { actorId: string; counts: NotificationCounts | null; failed: boolean };
 

@@ -1,3 +1,4 @@
+import { selectLocalActor } from '../antd-helpers';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 const apiRoot = 'http://127.0.0.1:18080/api/v1/projects';
@@ -49,7 +50,7 @@ export async function createProject(request: APIRequestContext, projectName: str
 }
 
 export async function chooseActor(page: Page, actorId: string) {
-  await page.getByLabel('账号', { exact: true }).selectOption(actorId);
+  await selectLocalActor(page, actorId);
   await page.getByRole('button', { name: '进入项目管理', exact: true }).click();
   await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
 }

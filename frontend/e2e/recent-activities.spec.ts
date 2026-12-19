@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { chooseActor, createProject, get, post, ids } from './support/projects';
@@ -89,7 +90,7 @@ test('近期动态遵守地市和省分范围，待审驳回撤销不展示，�
   await expect(ownRows.getByText('重大变更', { exact: true })).toBeVisible();
   await expect(activities.getByRole('link', { name: approvedName, exact: true })).toHaveCount(2);
   expect(await count()).toBe(initial + 1);
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.leader);
   await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
   await expect(activities.locator(`a[href="/projects/${own.id}"]`)).toHaveCount(2);

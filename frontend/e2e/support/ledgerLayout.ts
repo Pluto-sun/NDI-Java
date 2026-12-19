@@ -18,7 +18,9 @@ export async function expectDescription(scope: Page | Locator, label: string, va
     .locator('.ant-descriptions-item-label')
     .filter({ hasText: label })
     .first();
-  if ((await antdLabel.count()) > 0 && (await antdLabel.isVisible().catch(() => false))) {
+  const term = scope.locator('dl.facts, dl.revenue-detail').getByText(label, { exact: true });
+  await expect(antdLabel.or(term).first()).toBeVisible();
+  if (await antdLabel.isVisible()) {
     await expect(antdLabel).toBeVisible();
     const content = antdLabel.locator('xpath=following-sibling::*[1]');
     if (value !== undefined) await expect(content).toContainText(value);
@@ -26,7 +28,6 @@ export async function expectDescription(scope: Page | Locator, label: string, va
     return;
   }
 
-  const term = scope.locator('dl.facts, dl.revenue-detail').getByText(label, { exact: true });
   const field = term.locator('..');
   const grid = field.locator('..');
   await expect(term).toBeVisible();

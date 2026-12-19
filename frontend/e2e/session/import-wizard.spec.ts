@@ -1,3 +1,4 @@
+import { importSelection } from '../antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { closeOpenDialogs } from '../support/modals';
@@ -17,8 +18,8 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/);
-  await expect(page.getByRole('link', { name: '项目导入', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: '新建项目', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^(?:upload )?项目导入$/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^(?:plus )?新建项目$/ })).toHaveCount(0);
   const reference = page.waitForResponse((r) => {
     const url = new URL(r.url());
     return (
@@ -27,7 +28,11 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
       r.request().method() === 'GET'
     );
   });
-  await page.getByRole('link', { name: '项目导入', exact: true }).click();
+  await expect(page.getByRole('link', { name: /^(?:upload )?项目导入$/ })).toHaveAttribute(
+    'href',
+    '/projects/import',
+  );
+  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   expect((await reference).status()).toBe(200);
   await expect(page).toHaveURL(/\/projects\/import$/);
   const row = {
@@ -69,9 +74,9 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   for (const [key, title] of Object.entries(titles))
-    await expect(page.getByRole('combobox', { name: '映射：' + key, exact: true })).toHaveValue(
-      title,
-    );
+    await expect(
+      importSelection(page.getByRole('combobox', { name: '映射：' + key, exact: true })),
+    ).toHaveAttribute('data-import-value', title);
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(page.getByRole('table', { name: '项目导入预检结果', exact: true })).toBeVisible();
   const task = (await (await page.request.get('/api/v1/projects/imports/task')).json())
@@ -97,7 +102,7 @@ test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成�
     await expect(reader.getByRole('heading', { name: '新建项目', exact: true })).toBeVisible();
     await closeOpenDialogs(reader);
     await expect(reader).toHaveURL(/\/projects$/);
-    await reader.getByRole('link', { name: '项目导入', exact: true }).click();
+    await reader.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
     await expect(reader).toHaveURL(/\/projects\/import$/);
     expect((await context.request.get('/api/v1/projects/imports/task')).status()).toBe(200);
   } finally {

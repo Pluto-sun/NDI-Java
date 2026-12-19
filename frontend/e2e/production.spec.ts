@@ -1,3 +1,10 @@
+import {
+  selectAntdOption,
+  fillAntdDatePicker,
+  accountAction,
+  importSelection,
+  chooseImportOption,
+} from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext } from '@playwright/test';
@@ -21,22 +28,28 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await chooseActor(page, group);
   await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
   await expect(page.locator('.brand-logo-frame img')).toHaveAttribute('src', '/brand-logo.png');
-  await page.getByRole('link', { name: '新增排产', exact: true }).click();
-  await page.getByRole('dialog').last().locator('.modal-close-button').click();
+  await page.getByRole('link', { name: /^(?:plus )?新增排产$/ }).click();
+  await page
+    .getByRole('dialog')
+    .last()
+    .getByRole('button', { name: '关闭新增排产', exact: true })
+    .click();
   await expect(page).toHaveURL(/\/scheduling\?month=2026-10$/);
-  await page.getByRole('link', { name: '新增排产', exact: true }).click();
-  const dialog = page.locator('dialog[open]').last();
+  await page.getByRole('link', { name: /^(?:plus )?新增排产$/ }).click();
+  const dialog = page
+    .getByRole('dialog', { name: /^新增排产/ })
+    .or(page.getByRole('dialog').filter({ has: page.getByTestId('production-detail-drawer') }));
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole('combobox', { name: '省份 *', exact: true }).selectOption(ids.province);
-  await dialog.getByRole('combobox', { name: '地市（选填）', exact: true }).selectOption(ids.city);
-  await dialog.getByLabel('接口人 *', { exact: true }).fill('文本接口人');
-  await dialog.getByLabel('排产月份 *', { exact: true }).fill('2026-10');
-  await dialog.getByLabel('项目名称 *', { exact: true }).fill(name);
+  await selectAntdOption(page, '省份', '本地演示省', { scope: dialog });
+  await selectAntdOption(page, '地市', '本地演示市', { scope: dialog });
+  await dialog.getByLabel('接口人', { exact: true }).fill('文本接口人');
+  await fillAntdDatePicker(page, dialog.getByLabel('排产月份', { exact: true }), '2026-10');
+  await dialog.getByLabel('项目名称', { exact: true }).fill(name);
   await expect(dialog.getByLabel('客户名称', { exact: true })).toHaveValue('');
-  await expect(dialog.getByRole('link', { name: '排产导入', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('link', { name: /^(?:upload )?排产导入$/ })).toHaveCount(0);
   const amount = (product: string, field: string) =>
-    dialog.getByRole('group', { name: product, exact: true }).getByLabel(field, { exact: true });
+    dialog.getByLabel(product + '-' + field, { exact: true });
   const order = '政企运营平台预计下单金额';
   const revenue = '数智业务管理系统预计计收金额';
   const save = dialog.getByRole('button', { name: '保存排产', exact: true });
@@ -100,7 +113,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await page.reload();
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await expect(page).not.toHaveURL(/mode=edit/);
-  await expect(page.getByRole('heading', { name: '产品金额（万元）' })).toBeVisible();
+  await expect(dialog.getByText('产品金额（万元）', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: '编辑', exact: true }).click();
   await expect(amount('格物工业互联网平台', order)).toHaveValue('20');
   await expect(amount('格物工业互联网平台', revenue)).toHaveValue('8');
@@ -108,8 +121,8 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await amount('格物工业互联网平台', order).fill('');
   await amount('格物工业互联网平台', revenue).fill('123.45');
   await save.click();
-  await expect(dialog.getByRole('heading', { name: '基本信息', exact: true })).toBeVisible();
-  await dialog.locator('.modal-close-button').click();
+  await expect(dialog.getByText('基本信息', { exact: true })).toBeVisible();
+  await dialog.locator('.ant-drawer-close').click();
   await expect(page).toHaveURL((url) => url.searchParams.get('search') === name);
   await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(scrollLeft);
   await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '—', '—']);
@@ -117,7 +130,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await page.screenshot({ path: testInfo.outputPath('production-list.png'), fullPage: true });
   await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
   const destination = page.url();
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
   await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
   await page.goto(destination);
@@ -164,7 +177,7 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
   };
   await page.goto('/scheduling');
   await chooseActor(page, group);
-  await page.getByRole('link', { name: '排产导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?排产导入$/ }).click();
   await expectImportRules(page, 'upload', '至少填写一项大于 0 的排产金额，三化类别按金额识别。');
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '排产.xlsx',
@@ -183,30 +196,36 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
   await expect(page.getByRole('combobox', { name: '映射：三化类别', exact: true })).toHaveCount(0);
   const mapping = page.getByRole('combobox', { name: '映射：接口人', exact: true });
-  await mapping.selectOption('');
+  await chooseImportOption(page, mapping, '不映射');
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await mapping.selectOption('接口人');
+  await chooseImportOption(page, mapping, '接口人');
   for (const [index, header] of headers.entries()) {
     const label = [2, 4, 6].includes(index) ? header.replace('数智', '-数智') : header;
     const field = page.getByRole('combobox', { name: `映射：${label}`, exact: true });
-    await expect(field).toHaveValue(header);
-    await field.selectOption('');
+    await expect(importSelection(field)).toHaveAttribute('data-import-value', header);
+    await chooseImportOption(page, field, '不映射');
   }
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeDisabled();
-  await page
-    .getByRole('combobox', {
+  await chooseImportOption(
+    page,
+    page.getByRole('combobox', {
       name: '映射：格物工业互联网平台-数智业务管理系统预计计收金额',
       exact: true,
-    })
-    .selectOption(headers[2]);
+    }),
+    headers[2],
+  );
   await expect(page.getByRole('button', { name: '下一步：开始预检', exact: true })).toBeEnabled();
   for (const [index, header] of headers.entries()) {
     const label = [2, 4, 6].includes(index) ? header.replace('数智', '-数智') : header;
-    await page.getByRole('combobox', { name: `映射：${label}`, exact: true }).selectOption(header);
+    await chooseImportOption(
+      page,
+      page.getByRole('combobox', { name: `映射：${label}`, exact: true }),
+      header,
+    );
   }
 
   await page.getByRole('button', { name: '关闭Excel 排产导入', exact: true }).click();
-  await page.getByRole('link', { name: '排产导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?排产导入$/ }).click();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByRole('heading', { name: '第二步：字段映射', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
@@ -229,18 +248,20 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
     .click();
   const editor = page.getByRole('dialog', { name: `修正第 ${invalid.rowNumber} 行`, exact: true });
   await expect(
-    editor.getByRole('group', { name: '排产金额（万元）', exact: true }).locator('legend'),
+    editor
+      .getByRole('group', { name: '排产金额（万元）', exact: true })
+      .getByTestId('import-group-title'),
   ).toHaveText('排产金额（万元）');
   await expect(editor.getByRole('alert').filter({ hasText: '整行或跨字段校验提醒' })).toContainText(
     '至少填写一项大于 0 的排产金额',
   );
   const city = editor.getByRole('combobox', { name: '地市', exact: true });
   const province = editor.getByRole('combobox', { name: '省分', exact: true });
-  await expect(city).toHaveValue(line.地市);
-  await province.selectOption('');
-  await expect(city).toHaveValue('');
-  await province.selectOption(line.省分);
-  await city.selectOption(line.地市);
+  await expect(importSelection(city)).toHaveAttribute('data-import-value', line.地市);
+  await chooseImportOption(page, province, '未填写');
+  await expect(importSelection(city)).toHaveAttribute('data-import-value', '');
+  await chooseImportOption(page, province, line.省分);
+  await chooseImportOption(page, city, line.地市);
   await page
     .getByLabel('格物工业互联网平台-数智业务管理系统预计计收金额', { exact: true })
     .fill('2.34');
@@ -296,7 +317,7 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
   });
   expect(retry.status()).toBe(409);
   const withRemark = name + '-含备注';
-  await page.getByRole('link', { name: '排产导入', exact: true }).click();
+  await page.getByRole('link', { name: /^(?:upload )?排产导入$/ }).click();
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '含备注排产.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -311,7 +332,9 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
     ]),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '映射：备注', exact: true })).toHaveValue('备注');
+  await expect(
+    importSelection(page.getByRole('combobox', { name: '映射：备注', exact: true })),
+  ).toHaveAttribute('data-import-value', '备注');
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { setAntdUploadFiles } from './antd-helpers';
 import { test, expect } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 import { randomUUID } from 'node:crypto';
@@ -17,7 +18,7 @@ test('页面级压缩包待上传、删除、正式上传、权限与带时间�
   });
   await expect(modal).toBeVisible();
   const name = `待解密-${randomUUID()}.zip`;
-  await modal.getByLabel('选择待解密压缩包').setInputFiles([
+  await setAntdUploadFiles(modal, [
     { name, mimeType: 'application/zip', buffer: emptyZip },
     { name: '不上传.zip', mimeType: 'application/zip', buffer: emptyZip },
   ]);
@@ -85,13 +86,17 @@ test('页面级压缩包待上传、删除、正式上传、权限与带时间�
   await row.getByRole('button', { name: '删除', exact: true }).click();
   await confirmation.getByRole('button', { name: '确认删除', exact: true }).click();
   await expect(row).toHaveCount(0);
-  await modal
-    .getByLabel('选择待解密压缩包')
-    .setInputFiles({ name: '不允许.xlsx', mimeType: 'application/octet-stream', buffer: emptyZip });
+  await setAntdUploadFiles(modal, {
+    name: '不允许.xlsx',
+    mimeType: 'application/octet-stream',
+    buffer: emptyZip,
+  });
   await expect(modal.getByRole('alert')).toContainText('仅支持');
-  await modal
-    .getByLabel('选择待解密压缩包')
-    .setInputFiles({ name: '刷新清空.zip', mimeType: 'application/zip', buffer: emptyZip });
+  await setAntdUploadFiles(modal, {
+    name: '刷新清空.zip',
+    mimeType: 'application/zip',
+    buffer: emptyZip,
+  });
   await page.reload();
   await page.getByRole('button', { name: '上传压缩包', exact: true }).click();
   await expect(modal.getByRole('region', { name: '待上传文件' }).locator('li')).toHaveCount(0);

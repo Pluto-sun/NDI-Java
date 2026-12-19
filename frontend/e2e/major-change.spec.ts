@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { ids, get, createProject, chooseActor } from './support/projects';
@@ -49,7 +50,7 @@ test('一份申请修改名称总额与分类金额，由指定省分审批后�
   );
   expect(before.projectName).toBe(projectName);
   expect(before.totalAmount).toBe(100);
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.leader);
   await page.getByRole('button', { name: '审批通过', exact: true }).click();
   await expect(page.getByText('审批已通过，项目正式数据已更新。', { exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { expect, test } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 
@@ -17,11 +18,11 @@ test('切换本地账号刷新权限快照，并按可访问页或个人设置�
   expect(replaced.ok()).toBeTruthy();
   let version = (await replaced.json()).data.version;
   try {
-    await page.getByRole('button', { name: '切换测试账号' }).click();
+    await accountAction(page, '切换测试账号');
     await chooseActor(page, ids.reporter);
     await expect(page).toHaveURL(/\/scheduling$/);
     await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: '新增排产', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^(?:plus )?新增排产$/ })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('local-actor-first-accessible-page.png') });
 
     const emptied = await page.request.put(config, {
@@ -30,7 +31,7 @@ test('切换本地账号刷新权限快照，并按可访问页或个人设置�
     });
     expect(emptied.ok()).toBeTruthy();
     version = (await emptied.json()).data.version;
-    await page.getByRole('button', { name: '切换测试账号' }).click();
+    await accountAction(page, '切换测试账号');
     await chooseActor(page, ids.reporter);
     await expect(page).toHaveURL(/\/account$/);
     await expect(page.getByLabel('姓名', { exact: true })).toBeVisible();
@@ -43,12 +44,12 @@ test('切换本地账号刷新权限快照，并按可访问页或个人设置�
     expect(identity.permissions).toEqual([]);
     expect(identity.roleLabels).toEqual(['地市三化负责人']);
     expect(identity.organizationScopeLabel).toBe('本地演示省 / 本地演示市');
-    await expect(page.locator('.account-readonly-grid .account-tag')).toHaveText([
+    await expect(page.getByTestId('account-tag')).toHaveText([
       '地市三化负责人',
       identity.organizationScopeLabel,
     ]);
     await page.screenshot({ path: testInfo.outputPath('local-actor-empty-permissions.png') });
-    await page.getByRole('button', { name: '切换测试账号' }).click();
+    await accountAction(page, '切换测试账号');
     await chooseActor(page, ids.admin);
     await expect(page.getByRole('link', { name: '角色权限配置' })).toBeVisible();
   } finally {

@@ -1,7 +1,8 @@
+import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
-import { ids, post, get, createProject, chooseActor } from './support/projects';
 import type { NotificationCounts } from '../src/features/projects/types';
+import { accountAction } from './antd-helpers';
+import { chooseActor, createProject, get, ids, post } from './support/projects';
 
 const { leader, reporter, admin } = ids;
 
@@ -48,7 +49,7 @@ test('督办从省分转发地市，追加进展后在历史中闭环', async ({
   await expect(card).toContainText('已转发');
   await expect(card).toContainText('请更新本周客户交流进展');
 
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, reporter);
   await expect(card).toContainText('待处理');
   await expect(card.getByRole('button', { name: '标记督办已读', exact: true })).toBeVisible();
@@ -62,7 +63,7 @@ test('督办从省分转发地市，追加进展后在历史中闭环', async ({
   await page.getByRole('link', { name: '消息通知', exact: true }).click();
   await page
     .getByRole('group', { name: '消息分类', exact: true })
-    .getByRole('button', { name: '项目督办', exact: true })
+    .getByRole('tab', { name: '项目督办', exact: true })
     .click();
   await expect(card).toHaveCount(0);
   await page.getByRole('button', { name: '处理历史', exact: true }).click();

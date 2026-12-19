@@ -12,7 +12,7 @@ import {
   Select,
   Typography,
 } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { AppModal } from '../../shared/ui/AppModal';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { projectsApi } from './api';
@@ -41,6 +41,7 @@ export function ProjectProfileForm({
     Boolean(project.coCreationBenchmark),
   );
   const [customerNeed, setCustomerNeed] = useState(project.customerNeed);
+  const remarkId = useId();
   const [remark, setRemark] = useState(project.remark ?? '');
   const [plannedBidMonth, setPlannedBidMonth] = useState(
     project.plannedBidMonth?.slice(0, 7) ?? '',
@@ -182,8 +183,9 @@ export function ProjectProfileForm({
               </Form.Item>
             </Col>
             <Col span={24}>
-              <Form.Item label="备注（选填）">
+              <Form.Item label="备注（选填）" htmlFor={remarkId}>
                 <Input.TextArea
+                  id={remarkId}
                   rows={3}
                   maxLength={10000}
                   value={remark}

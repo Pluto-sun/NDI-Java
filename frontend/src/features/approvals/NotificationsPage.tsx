@@ -1,17 +1,19 @@
-import { AgentReviewNotices } from '../capabilities/AgentReviewSignals';
-import './message-center.css';
-import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
-import { ListPagination } from '../../shared/ui/ListPagination';
-import { RevenueNotices } from '../revenue/RevenueSignals';
+import { Button, Checkbox, Empty } from 'antd';
+import { AgentReviewNotices } from '../../shared/capabilities/AgentReviewSignals';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { projectsApi } from '../projects/api';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import { ProjectInactivityNotices } from '../../shared/projects/ProjectInactivityNotices';
+import { projectsApi } from '../../shared/projects/api';
+import { RevenueNotices } from '../../shared/revenue/RevenueSignals';
 import type { ApprovalNotification } from '../../shared/types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
+import { ListPagination } from '../../shared/ui/ListPagination';
+import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
 import { dateTime } from '../../shared/ui/format';
-import { ProjectInactivityNotices } from '../projects/ProjectInactivityNotices';
-import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 
 const labels: Record<string, string> = {
   SUBMITTED: '有新的审批申请',
@@ -83,7 +85,7 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
     }
   }
   return (
-    <section className="message-center">
+    <LedgerPageShell className="message-center">
       <MessageCenterTabs
         label="消息分类"
         value={category}
@@ -118,27 +120,37 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
                 align="left"
               />
             </h2>
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={unreadOnly}
-                disabled={reading !== null}
-                onChange={(event) => {
-                  setUnreadOnly(event.target.checked);
-                  setPage(0);
-                }}
-              />
+            <Checkbox
+              className="checkbox-label"
+              checked={unreadOnly}
+              disabled={reading !== null}
+              onChange={(event) => {
+                setUnreadOnly(event.target.checked);
+                setPage(0);
+              }}
+            >
               仅看未读审批通知
-            </label>
+            </Checkbox>
           </div>
           {error && <Feedback tone="error">{error}</Feedback>}
           {busy ? (
             <Loading />
           ) : (
             <>
-              <ul className="message-list">
+              <ul style={{ listStyle: 'none', padding: 0 }}>
                 {items.map((item) => (
-                  <li className="message-item" key={item.id} data-unread={!item.readAt}>
+                  <li
+                    className="message-item"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: 14,
+                      borderBottom: '1px solid #EAECEF',
+                    }}
+                    key={item.id}
+                    data-unread={!item.readAt}
+                  >
                     <div>
                       <Link
                         className="message-item-title"
@@ -159,7 +171,7 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
                       >
                         {labels[item.kind] ?? item.kind}
                       </Link>
-                      <div className="message-item-meta">
+                      <div style={{ display: 'flex', gap: 12, color: '#5A606D' }}>
                         <span
                           className={`message-state ${item.readAt ? '' : 'message-state-unread'}`}
                         >
@@ -171,20 +183,19 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
                     </div>
                     <div className="message-item-actions">
                       {!item.readAt && (
-                        <button
-                          type="button"
-                          className="secondary-button"
+                        <Button
+                          htmlType="button"
                           disabled={reading !== null}
                           onClick={() => void read(item)}
                         >
                           {reading === item.id ? '正在标记…' : '标记已读'}
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </li>
                 ))}
               </ul>
-              {!items.length && <div className="empty-state">暂无通知</div>}
+              {!items.length && <Empty description="暂无通知" />}
               {pages > 1 && (
                 <ListPagination
                   label="审批通知"
@@ -198,6 +209,6 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
           )}
         </section>
       )}
-    </section>
+    </LedgerPageShell>
   );
 }

@@ -1,3 +1,4 @@
+import { Form, Input, Button } from 'antd';
 import { BrandLogo } from '../../shared/ui/BrandLogo';
 import { useState } from 'react';
 import { Feedback } from '../../shared/ui/Feedback';
@@ -16,22 +17,46 @@ export function LoginPage({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <main className="entry">
-      <div className="entry-intro">
+    <main
+      className="ndi-antd-scope"
+      style={{
+        minHeight: '100vh',
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0,1.2fr) minmax(420px,1fr)',
+        background: 'white',
+      }}
+    >
+      <div
+        style={{
+          padding: '10vh 7vw',
+          background: 'linear-gradient(145deg,#fff 20%, #fff0f0)',
+          borderTop: '6px solid #D61F26',
+        }}
+      >
         <BrandLogo login />
-        <h1>
+        <h1
+          style={{
+            fontSize: 'clamp(36px,4vw,60px)',
+            marginTop: '14vh',
+            lineHeight: 1.3,
+            color: '#D61F26',
+          }}
+        >
           项目协作
           <br />
           从这里开始
         </h1>
         <p>统一管理项目、进展、审批和经营分析。请使用已启用的个人账号登录。</p>
       </div>
-      <section className="entry-panel" aria-labelledby="login-title">
-        <form
-          className="entry-card"
+      <section
+        style={{ display: 'grid', placeItems: 'center', padding: 32 }}
+        aria-labelledby="login-title"
+      >
+        <Form
+          layout="vertical"
+          style={{ width: '100%', maxWidth: 410 }}
           aria-busy={busy}
-          onSubmit={async (event) => {
-            event.preventDefault();
+          onFinish={async () => {
             setError('');
             setBusy(true);
             try {
@@ -50,18 +75,16 @@ export function LoginPage({
           {connectionError && (
             <Feedback tone="error">
               {connectionError}
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => window.location.reload()}
-              >
+              <Button type="link" onClick={() => window.location.reload()}>
                 重新连接
-              </button>
+              </Button>
             </Feedback>
           )}
           {error && <Feedback tone="error">{error}</Feedback>}
           <label htmlFor="login-name">账号</label>
-          <input
+          <Input
+            size="large"
+            style={{ marginBlock: '8px 16px' }}
             id="login-name"
             autoComplete="username"
             required
@@ -70,7 +93,9 @@ export function LoginPage({
             onChange={(event) => setLogin(event.target.value)}
           />
           <label htmlFor="login-password">密码</label>
-          <input
+          <Input
+            size="large"
+            style={{ marginBlock: '8px 16px' }}
             id="login-password"
             type="password"
             autoComplete="current-password"
@@ -79,11 +104,19 @@ export function LoginPage({
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          <button className="primary-button full" disabled={busy || !!connectionError}>
+          <Button
+            htmlType="submit"
+            loading={busy}
+            type="primary"
+            block
+            size="large"
+            style={{ marginTop: 20 }}
+            disabled={busy || !!connectionError}
+          >
             {busy ? '正在登录…' : '登录'}
-          </button>
+          </Button>
           <p>账号未开通或忘记密码，请联系系统管理员。</p>
-        </form>
+        </Form>
       </section>
     </main>
   );

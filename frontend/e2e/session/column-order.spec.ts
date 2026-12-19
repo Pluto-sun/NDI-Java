@@ -1,3 +1,4 @@
+import { accountAction } from '../antd-helpers';
 import { test, expect } from '@playwright/test';
 import { openColumnSettingsPopover } from '../antd-helpers';
 
@@ -50,7 +51,7 @@ test('真实会话退出重登重置临时顺序，排序 URL 保留', async ({ 
     order[1],
   );
 
-  await page.getByTestId('app-logout-btn').click();
+  await accountAction(page, '退出登录');
   await page
     .getByRole('dialog', { name: '确认退出登录' })
     .getByRole('button', { name: '确认退出', exact: true })

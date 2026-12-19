@@ -1,3 +1,4 @@
+import { Button, Table } from 'antd';
 import { useEffect, useState } from 'react';
 import { requestAt } from '../../shared/api/http';
 import { Feedback } from '../../shared/ui/Feedback';
@@ -16,9 +17,8 @@ export function ReminderFailuresPanel() {
     <section className="panel reminder-failures">
       <div className="inline-actions">
         <h2>督办失败与重试</h2>
-        <button
-          type="button"
-          className="secondary-button compact-button"
+        <Button
+          htmlType="button"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -33,34 +33,42 @@ export function ReminderFailuresPanel() {
           }}
         >
           刷新失败记录
-        </button>
+        </Button>
       </div>
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       <div className="admin-inner-scroll">
-        <table aria-label="督办重试">
-          <thead>
-            <tr>
-              <th>项目</th>
-              <th>层级</th>
-              <th>原因</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.caseId + row.audience}>
-                <td>{row.projectName}</td>
-                <td>
+        <Table
+          aria-label="督办重试"
+          size="small"
+          style={{ minHeight: 120, fontVariantNumeric: 'tabular-nums' }}
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          locale={{ emptyText: '暂无数据' }}
+          rowKey={(row) => row.caseId + row.audience}
+          dataSource={rows}
+          columns={[
+            { title: '项目', key: '项目', render: (_, row) => <>{row.projectName}</> },
+            {
+              title: '层级',
+              key: '层级',
+              render: (_, row) => (
+                <>
                   {{ PROVINCE: '省分', INTERFACE: '接口人', GROUP: '集团' }[row.audience] ??
                     row.audience}
-                </td>
-                <td>{row.reason}</td>
-                <td>
+                </>
+              ),
+            },
+            { title: '原因', key: '原因', render: (_, row) => <>{row.reason}</> },
+            {
+              title: '操作',
+              key: '操作',
+              fixed: 'right',
+              render: (_, row) => (
+                <>
                   {row.audience === 'GROUP' && (
-                    <button
-                      type="button"
-                      className="secondary-button compact-button"
+                    <Button
+                      htmlType="button"
                       disabled={busy}
                       onClick={async () => {
                         if (busy) return;
@@ -86,13 +94,13 @@ export function ReminderFailuresPanel() {
                       }}
                     >
                       重试集团督办
-                    </button>
+                    </Button>
                   )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
     </section>
   );

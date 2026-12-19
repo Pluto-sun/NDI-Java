@@ -1,3 +1,4 @@
+import { accountAction } from '../antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 
@@ -14,10 +15,21 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
   await page.getByLabel('账号', { exact: true }).fill(loginName);
   await page.getByLabel('密码', { exact: true }).fill('incorrect-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('账号或密码错误');
+  await expect(
+    page.getByRole('alert').filter({ hasText: '账号或密码错误', hasNot: page.getByRole('alert') }),
+  ).toContainText('账号或密码错误');
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
+  await page.getByTestId('app-account-menu').click();
+  const settings = page.getByRole('menuitem', { name: '账号设置', exact: true });
+  await expect(settings).toBeVisible();
+  await expect(page.getByTestId('app-logout-btn')).toHaveCount(1);
+  await expect(page.getByTestId('app-switch-actor-btn')).toHaveCount(0);
+  await expect(page.getByText('切换测试账号', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('actor-picker')).toHaveCount(0);
+  await settings.click();
+  await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText('本地联调模式', { exact: false })).toHaveCount(0);
   const cookies = await page.context().cookies();
   expect(cookies.find((cookie) => cookie.name === 'ndi_session')).toMatchObject({
@@ -34,7 +46,7 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     });
     expect(secondLogin.status()).toBe(201);
     const identity = (await secondLogin.json()).data;
-    const tags = page.locator('.account-readonly-grid .account-tag');
+    const tags = page.getByTestId('account-tag');
     await expect(tags).toHaveText([...identity.roleLabels, identity.organizationScopeLabel]);
     await page.getByRole('button', { name: '所属角色维护说明' }).hover();
     await expect(page.getByRole('tooltip')).toHaveText('由管理员维护');
@@ -47,12 +59,12 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('邮箱（选填）', { exact: true }).fill(`${randomUUID()}@example.test`);
     await page.getByRole('button', { name: '保存资料', exact: true }).click();
     await expect(page.getByText('个人资料已保存。', { exact: true })).toBeVisible();
-    await expect(page.locator('.account')).toContainText(displayName);
+    await expect(page.getByTestId('app-account-menu')).toContainText(displayName);
     await page.reload();
     await expect(page.getByLabel('姓名', { exact: true })).toHaveValue(displayName);
     await page.getByRole('link', { name: '跳到主内容', exact: true }).focus();
     await page.evaluate(() => (location.hash = 'main-content'));
-    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+    await accountAction(page, '退出登录');
     await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await expect(page.getByRole('heading', { name: '登录账号', exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
@@ -85,7 +97,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('新密码', { exact: true }).fill('changed-e2e-password');
     await page.getByLabel('确认新密码', { exact: true }).fill('mismatch-password');
     await page.getByRole('button', { name: '修改密码并重新登录', exact: true }).click();
-    await expect(page.getByRole('alert')).toContainText('两次输入的新密码不一致');
+    await expect(
+      passwordDialog.getByRole('alert').filter({ hasNot: page.getByRole('alert') }),
+    ).toContainText('两次输入的新密码不一致');
     await page.getByLabel('确认新密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '修改密码并重新登录', exact: true }).click();
     await expect(page.getByRole('heading', { name: '登录账号', exact: true })).toBeVisible();
@@ -95,7 +109,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
-    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('alert').filter({ hasNot: page.getByRole('alert') })).toHaveCount(
+      0,
+    );
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBeTruthy();
@@ -119,7 +135,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await loginDialog.getByLabel('新登录账号', { exact: true }).fill(newLogin);
     await loginDialog.getByLabel('当前密码', { exact: true }).fill('incorrect-password');
     await loginDialog.getByRole('button', { name: '保存并重新登录', exact: true }).click();
-    await expect(loginDialog.getByRole('alert')).toContainText('当前密码不正确');
+    await expect(
+      loginDialog.getByRole('alert').filter({ hasNot: page.getByRole('alert') }),
+    ).toContainText('当前密码不正确');
     await loginDialog.getByLabel('当前密码', { exact: true }).fill('changed-e2e-password');
     await loginDialog.getByRole('button', { name: '保存并重新登录', exact: true }).click();
     await expect(page.getByText('登录账号已修改，请用新账号登录。', { exact: true })).toBeVisible();
@@ -127,12 +145,16 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('账号', { exact: true }).fill(loginName);
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await expect(page.getByRole('alert')).toContainText('账号或密码错误');
+    await expect(
+      page
+        .getByRole('alert')
+        .filter({ hasText: '账号或密码错误', hasNot: page.getByRole('alert') }),
+    ).toContainText('账号或密码错误');
     await page.getByLabel('账号', { exact: true }).fill(newLogin);
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
-    const row = page.locator('.account-security-row').filter({ hasText: '修改登录账号' });
+    const row = page.getByTestId('login-name-row').filter({ hasText: '修改登录账号' });
     await expect(row.getByText('登录账号', { exact: true })).toBeVisible();
     await expect(row.getByText(newLogin, { exact: true })).toBeVisible();
     await expect(tags).toHaveText([...identity.roleLabels, identity.organizationScopeLabel]);

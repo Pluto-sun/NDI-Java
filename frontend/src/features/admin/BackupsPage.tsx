@@ -1,31 +1,15 @@
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { Button, Empty } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { backupApi, type BackupTask } from './backupApi';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { dateTime } from '../../shared/ui/format';
 import type { Page } from '../../shared/api/http';
-import { Modal } from '../../shared/ui/Modal';
+import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { ListPagination } from '../../shared/ui/ListPagination';
+import { Modal } from '../../shared/ui/Modal';
 import { requestUuid } from '../../shared/util/crypto';
+import { backupApi, type BackupTask } from './backupApi';
 
-const statuses: Record<BackupTask['status'], string> = {
-  PENDING: '等待处理',
-  RUNNING: '正在归档',
-  SUCCEEDED: '已完成',
-  FAILED: '失败',
-};
-const errors: Record<string, string> = {
-  RESTORED: '该任务来自恢复快照，已中止；需要时请重新创建备份。',
-  INTERRUPTED: '工作进程中断，请核查存储后重新发起。',
-  ACTOR_REVOKED: '发起人的管理员权限已失效，任务未执行。',
-  LIMIT_EXCEEDED: '超过归档容量或运行预算，请调整配置。',
-  INTEGRITY_FAILED: '对象大小或摘要不符，请核查资料。',
-  STORAGE_FAILED: '数据库或对象存储读取失败，请核查连接和对象完整性。',
-  UNSUPPORTED_SCHEMA: '存在不支持的数据库结构，或备份期间发生结构变更。',
-  BUSY: '备份引擎繁忙，请稍后重新发起。',
-  INTERNAL_ERROR: '任务异常，请联系管理员核查日志。',
-};
-
+import { BackupRecord } from './BackupRecord';
 export function BackupsPage({ localDevelopment }: { localDevelopment: boolean }) {
   const [records, setRecords] = useState<Page<BackupTask> | null>(null);
   const [enabled, setEnabled] = useState(false);
@@ -156,12 +140,12 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
   }
   const activeTask = records?.items.some((item) => ['PENDING', 'RUNNING'].includes(item.status));
   return (
-    <section className="backup-page">
+    <LedgerPageShell className="backup-page">
       <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
-        <button
+        <Button
           ref={createButton}
-          type="button"
-          className="primary-button"
+          htmlType="button"
+          type="primary"
           disabled={!enabled || busy || loading || activeTask || confirming}
           onClick={() => {
             requestId.current = requestUuid();
@@ -171,7 +155,7 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
           }}
         >
           创建备份
-        </button>
+        </Button>
       </div>
       <Feedback>归档包含敏感业务数据和密码摘要，请限制访问并妥善保管。</Feedback>
       {error && (
@@ -197,10 +181,17 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
             <p>
               网络异常后请先刷新记录，重试会沿用本次请求编号。取消页面确认不会撤销已受理的任务。
             </p>
-            <div className="form-actions">
-              <button
-                type="button"
-                className="secondary-button"
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                flexWrap: 'wrap',
+                justifyContent: 'flex-end',
+                marginBlock: 12,
+              }}
+            >
+              <Button
+                htmlType="button"
                 disabled={busy}
                 onClick={() => {
                   setConfirming(false);
@@ -208,29 +199,36 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
                 }}
               >
                 取消创建
-              </button>
-              <button
-                type="button"
-                className="primary-button"
+              </Button>
+              <Button
+                htmlType="button"
+                type="primary"
                 disabled={busy}
                 onClick={() => void submit()}
               >
                 {busy ? '正在提交…' : '确认创建'}
-              </button>
+              </Button>
             </div>
           </section>
         </Modal>
       )}
-      <div className="form-actions">
+      <div
+        style={{
+          display: 'flex',
+          gap: 8,
+          flexWrap: 'wrap',
+          justifyContent: 'flex-end',
+          marginBlock: 12,
+        }}
+      >
         <span className="title-with-tip">
-          <button
-            type="button"
-            className="secondary-button"
+          <Button
+            htmlType="button"
             disabled={loading}
             onClick={() => setRevision((value) => value + 1)}
           >
             刷新备份记录
-          </button>
+          </Button>
           <InfoTooltip
             content="待处理任务在页面可见时每 5 秒刷新；失败不会自动重建。"
             label="备份刷新规则"
@@ -252,63 +250,15 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
             </p>
             <ol className="backup-records" aria-label="备份记录">
               {records.items.map((item) => (
-                <li className="panel" key={item.id}>
-                  <h2>{item.backupCode}</h2>
-                  <p>
-                    状态：<strong>{statuses[item.status]}</strong>
-                  </p>
-                  <dl className="backup-meta">
-                    <div>
-                      <dt>申请时间</dt>
-                      <dd>{dateTime(item.requestedAt)}</dd>
-                    </div>
-                    <div>
-                      <dt>快照时间</dt>
-                      <dd>{item.snapshotAt ? dateTime(item.snapshotAt) : '—'}</dd>
-                    </div>
-                    <div>
-                      <dt>完成时间</dt>
-                      <dd>{item.finishedAt ? dateTime(item.finishedAt) : '—'}</dd>
-                    </div>
-                    <div>
-                      <dt>归档大小</dt>
-                      <dd>
-                        {item.archiveBytes === null
-                          ? '—'
-                          : `${(item.archiveBytes / 1024 / 1024).toFixed(2)} MiB`}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>数据表／正式对象</dt>
-                      <dd>
-                        {item.tableCount ?? '—'}／{item.objectCount ?? '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                  {item.sha256 && (
-                    <p className="backup-checksum">
-                      SHA-256：<code>{item.sha256}</code>
-                    </p>
-                  )}
-                  {item.status === 'FAILED' && (
-                    <p>
-                      失败原因：{errors[item.errorCode ?? ''] ?? '未知异常，请联系管理员核查。'}
-                    </p>
-                  )}
-                  {item.status === 'SUCCEEDED' && (
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      disabled={downloading !== null}
-                      onClick={() => void download(item)}
-                    >
-                      {downloading === item.id ? '正在校验下载…' : '下载归档'}
-                    </button>
-                  )}
-                </li>
+                <BackupRecord
+                  key={item.id}
+                  item={item}
+                  downloading={downloading}
+                  download={download}
+                />
               ))}
             </ol>
-            {!records.items.length && <p className="empty-state">暂无备份记录</p>}
+            {!records.items.length && <Empty description="暂无备份记录" />}
             <ListPagination
               label="备份"
               page={page}
@@ -319,6 +269,6 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
           </>
         )
       )}
-    </section>
+    </LedgerPageShell>
   );
 }

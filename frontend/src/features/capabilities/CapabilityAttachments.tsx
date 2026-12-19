@@ -1,6 +1,9 @@
+import { Button, Empty, Upload } from 'antd';
 import { useState } from 'react';
-import { requestAt, jsonBody } from '../../shared/api/http';
-import { Modal } from '../../shared/ui/Modal';
+import { jsonBody, requestAt } from '../../shared/api/http';
+import { uploadToPresignedUrl } from '../../shared/api/uploadToPresignedUrl';
+import { AppModal } from '../../shared/ui/AppModal';
+
 import { Feedback } from '../../shared/ui/Feedback';
 import { sha256Hex } from '../../shared/util/crypto';
 import { downloadAttachment } from '../../shared/util/downloadAttachment';
@@ -32,7 +35,7 @@ export function CapabilityAttachments({
     [error, setError] = useState(''),
     [preview, setPreview] = useState<{ url: string; type: string; name: string } | null>(null),
     [remove, setRemove] = useState<CapabilityFile | null>(null);
-  async function upload(files: FileList | null) {
+  async function upload(files: File[]) {
     if (!files) return;
     setBusy(true);
     setError('');
@@ -56,12 +59,7 @@ export function CapabilityAttachments({
           }),
         });
         try {
-          const put = await fetch(intent.uploadUrl, {
-            method: intent.method,
-            headers: intent.requiredHeaders,
-            body: file,
-          });
-          if (!put.ok) throw new Error('上传失败，请重新选择文件');
+          await uploadToPresignedUrl(intent, file);
           await requestAt(endpoint, '/' + intent.documentId, { method: 'POST' });
         } catch (cause) {
           // 中断或校验失败时废弃上传意图，不能成为可下载的孤立附件。
@@ -97,20 +95,21 @@ export function CapabilityAttachments({
       <h3>{label}</h3>
       {error && <Feedback tone="error">{error}</Feedback>}
       {editable && (
-        <label className="file-upload-label">
-          上传{label}（单文件 {maxMB} MB，可多选）
-          <input
-            aria-label={'上传' + label}
-            disabled={busy}
-            type="file"
-            multiple
-            accept={images ? 'image/png,image/jpeg' : '.pdf,.docx,.pptx,.png,.jpg,.jpeg'}
-            onChange={(e) => {
-              void upload(e.target.files);
-              e.target.value = '';
-            }}
-          />
-        </label>
+        <Upload
+          multiple
+          showUploadList={false}
+          aria-label={'上传' + label}
+          disabled={busy}
+          accept={images ? 'image/png,image/jpeg' : '.pdf,.docx,.pptx,.png,.jpg,.jpeg'}
+          beforeUpload={(file, files) => {
+            if (file === files[0]) void upload(files);
+            return Upload.LIST_IGNORE;
+          }}
+        >
+          <Button loading={busy}>
+            上传{label}（单文件 {maxMB} MB，可多选）
+          </Button>
+        </Upload>
       )}
       {busy && <p role="status">正在上传，请稍候…</p>}
       <ul className="capability-file-list">
@@ -118,34 +117,42 @@ export function CapabilityAttachments({
           <li key={f.id}>
             <span title={f.originalName}>{f.originalName}</span>
             <div className="inline-actions">
-              <button type="button" className="text-button" onClick={() => void open(f, false)}>
+              <Button htmlType="button" type="link" onClick={() => void open(f, false)}>
                 预览
-              </button>
-              <button type="button" className="text-button" onClick={() => void open(f, true)}>
+              </Button>
+              <Button htmlType="button" type="link" onClick={() => void open(f, true)}>
                 下载
-              </button>
+              </Button>
               {editable && (
-                <button
-                  type="button"
-                  className="text-button danger"
+                <Button
+                  htmlType="button"
+                  danger
+                  type="link"
                   disabled={busy}
                   onClick={() => setRemove(f)}
                 >
                   删除
-                </button>
+                </Button>
               )}
             </div>
           </li>
         ))}
       </ul>
-      {!files.length && <p className="subtle">暂无{label}</p>}
+      {!files.length && <Empty description={'暂无' + label} />}
       {preview && (
-        <Modal title={preview.name} onClose={() => setPreview(null)}>
+        <AppModal
+          open
+          footer={null}
+          width={960}
+          title={preview.name}
+          closeLabel={'关闭' + preview.name}
+          onCancel={() => setPreview(null)}
+        >
           {preview.type.startsWith('image/') ? (
             <img
               width={900}
               height={600}
-              className="capability-preview"
+              style={{ objectFit: 'contain', width: '100%', maxHeight: '60vh' }}
               src={preview.url}
               alt={preview.name}
             />
@@ -153,18 +160,25 @@ export function CapabilityAttachments({
             <iframe
               title={preview.name}
               src={preview.url}
-              className="capability-document-preview"
+              style={{ width: '100%', height: '60vh', border: 0 }}
             />
           ) : (
             <p>该类型请下载后查看。</p>
           )}
-        </Modal>
+        </AppModal>
       )}
       {remove && (
-        <Modal title="确认删除附件" busy={busy} onClose={() => setRemove(null)}>
+        <AppModal
+          open
+          footer={null}
+          width={960}
+          title="确认删除附件"
+          submitting={busy}
+          onCancel={() => setRemove(null)}
+        >
           <p>确认删除 {remove.originalName}？</p>
-          <button
-            className="primary-button"
+          <Button
+            type="primary"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -180,8 +194,8 @@ export function CapabilityAttachments({
             }}
           >
             确认删除
-          </button>
-        </Modal>
+          </Button>
+        </AppModal>
       )}
     </section>
   );

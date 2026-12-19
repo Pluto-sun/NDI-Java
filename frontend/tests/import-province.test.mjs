@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { inlineRequire } from './inline-antd.mjs';
 import { build } from 'esbuild';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 // Render the actual row dialog inline on Node, without a browser portal target.
-const require = createRequire(import.meta.url);
+
 const { outputFiles } = await build({
   stdin: {
     contents: `export * from './src/shared/imports/ImportRowDialog';
@@ -25,12 +25,12 @@ const { outputFiles } = await build({
   bundle: true,
   write: false,
 });
+const selects = new Map();
 const output = {};
 const requests = [];
 let respond;
 new Function('require', 'module', 'document', 'sessionStorage', 'fetch', outputFiles[0].text)(
-  (name) =>
-    name === 'react-dom' ? { ...require(name), createPortal: (node) => node } : require(name),
+  inlineRequire(selects),
   output,
   { body: {} },
   { getItem: () => null },
@@ -53,6 +53,7 @@ const config = {
   },
 };
 function render(cells, settings = config, errors = []) {
+  selects.clear();
   return renderToStaticMarkup(
     h(
       api.ImportWizardProvider,
@@ -73,12 +74,22 @@ function render(cells, settings = config, errors = []) {
 }
 const row = { 省分: '吉林', 地市: '长春市', 协作省份: '广西', 省分负责人: '北京' };
 const html = render(row);
-assert.match(html, /value="吉林省" selected=""/);
-assert.match(html, /value="广西壮族自治区" selected=""/);
-assert.match(html, /value="长春市" selected=""/);
-assert.match(html, /value="吉林市"/);
-assert.match(html, /<input type="text" aria-label="省分负责人"[^>]*value="北京"/);
-assert.match(html, /<legend>字段信息<\/legend>/);
+for (const [field, expected] of Object.entries({
+  省分: '吉林省',
+  协作省份: '广西壮族自治区',
+  地市: '长春市',
+})) {
+  const { value, options } = selects.get(field);
+  assert.equal(value, expected);
+  assert.ok(options.some((item) => item.value === expected));
+  assert.ok(html.includes('>' + expected + '<'));
+}
+assert.deepEqual(
+  selects.get('地市').options.map((item) => item.value),
+  ['长春市', '吉林市'],
+);
+assert.match(html, /<input(?=[^>]*type="text")(?=[^>]*aria-label="省分负责人")[^>]*value="北京"/);
+assert.match(html, /data-testid="import-group-title">字段信息<\/span>/);
 const invalid = render(
   { 省分: '吉林', 地市: '南宁市', 客户需求: '需求原文', 应用场景: '' },
   {
@@ -88,21 +99,19 @@ const invalid = render(
   },
   ['省分和地市不匹配', '应用场景无效', '金额合计超过项目总金额', '行号无法识别'],
 );
-assert.match(invalid, /<textarea aria-label="客户需求"[^>]*>需求原文<\/textarea>/);
+assert.match(invalid, /<textarea[^>]*aria-label="客户需求"[^>]*>需求原文<\/textarea>/);
 assert.match(invalid, /<li>金额合计超过项目总金额<\/li><li>行号无法识别<\/li>/);
 for (const field of ['省分', '地市', '应用场景']) {
   const label = invalid
-    .split('<label')
-    .find((part) => part.includes('>' + field + '<select'))
-    ?.split('</label>')[0];
+    .split('data-testid="import-field"')
+    .slice(1)
+    .find((part) => part.includes('aria-label="' + field + '"'));
   assert.ok(label, field);
+  assert.equal(selects.get(field)['aria-invalid'], true);
   assert.match(label, /aria-invalid="true"/);
   assert.ok(label.includes('aria-label="' + field + '"'), field + ' 错误提示不改变控件名称');
-  assert.ok(
-    label.includes(
-      'role="alert">' + (field === '应用场景' ? '应用场景无效' : '省分和地市不匹配') + '</span>',
-    ),
-  );
+  const error = field === '应用场景' ? '应用场景无效' : '省分和地市不匹配';
+  assert.match(label, new RegExp('role="alert"[^>]*>' + error + '</span>'));
 }
 
 for (const raw of ['吉', '吉淋', '浙江省', '吉林']) {
@@ -111,7 +120,10 @@ for (const raw of ['吉', '吉淋', '浙江省', '吉林']) {
       ? { ...config, province: { ...config.province, names: [] }, fieldOptions: () => [] }
       : config;
   const unmatched = render({ 省分: raw }, settings);
-  assert.match(unmatched, /<option[^>]*disabled=""[^>]*hidden=""[^>]*selected=""/);
+  const { value, options } = selects.get('省分');
+  assert.equal(value, raw);
+  assert.ok(unmatched.includes('>' + raw + '<'));
+  assert.ok(!options.some((item) => item.value === raw));
 }
 
 const revenue = {

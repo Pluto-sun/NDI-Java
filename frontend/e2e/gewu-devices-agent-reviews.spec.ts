@@ -1,3 +1,4 @@
+import { selectAntdOption, setAntdUploadFiles, importSelection } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { expectDescription } from './support/ledgerLayout';
 import { expect, test, type APIRequestContext } from '@playwright/test';
@@ -58,16 +59,21 @@ test('格物设备从操作区新增，明细修改、月份筛选和主汇总�
   await page.goto('/capability/gewu?search=' + encodeURIComponent(p.fields['项目名称']));
   await chooseActor(page, ids.admin);
   const entry = page.getByRole('table', { name: '已部署格物项目清单' });
-  await entry.getByRole('link', { name: '新增明细', exact: true }).click();
+  await entry.getByRole('button', { name: '新增明细', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '新增设备明细', exact: true });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const drawer = page.getByRole('dialog', { name: /^格物部署详情/ });
+  await expect(drawer).toBeInViewport();
+  await expect(drawer.locator('.ant-empty, .empty-state')).toHaveCount(1);
   await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
   const second = await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
   await post(request, `/capability/gewu-deployments/${p.id}/devices`, device('2026-10'));
   await page.reload();
-  const table = page.getByRole('table', { name: '格物设备明细' });
-  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await expect(drawer).toBeInViewport();
+  const table = drawer.getByRole('table', { name: '格物设备明细' });
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(3);
   await table.getByRole('button', { name: '修改', exact: true }).first().click();
   const edit = page.getByRole('dialog', { name: '修改设备明细' });
   await edit.getByLabel('接入设备名称', { exact: false }).fill('修改后的设备');
@@ -104,7 +110,8 @@ test('设备附件多图上传、预览与直接下载不打开新页面', async
     d = await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
   await page.goto(`/capability/gewu/${p.id}`);
   await chooseActor(page, ids.reporter);
-  await expectDescription(page, '备注', '—');
+  const detail = page.getByRole('dialog', { name: /^格物部署详情/ });
+  await expectDescription(detail, '备注', '—');
   await page
     .getByRole('table', { name: '格物设备明细' })
     .getByRole('button', { name: '查看', exact: true })
@@ -115,14 +122,24 @@ test('设备附件多图上传、预览与直接下载不打开新页面', async
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9S8AAAAASUVORK5CYII=',
     'base64',
   );
-  await modal.getByLabel('上传设备照片', { exact: true }).setInputFiles([
-    { name: '设备照片一.png', mimeType: 'image/png', buffer: png },
-    { name: '设备照片二.png', mimeType: 'image/png', buffer: png },
-  ]);
+  await setAntdUploadFiles(
+    modal
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: '设备照片', exact: true }) })
+      .last(),
+    [
+      { name: '设备照片一.png', mimeType: 'image/png', buffer: png },
+      { name: '设备照片二.png', mimeType: 'image/png', buffer: png },
+    ],
+  );
   await expect(modal.getByText('设备照片二.png', { exact: true })).toBeVisible();
   const row = modal.locator('li').filter({ hasText: '设备照片一.png' });
   await row.getByRole('button', { name: '预览' }).click();
-  await expect(page.getByRole('dialog', { name: '设备照片一.png' }).getByRole('img')).toBeVisible();
+  await expect(
+    page
+      .getByRole('dialog', { name: '设备照片一.png' })
+      .getByRole('img', { name: '设备照片一.png', exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: '关闭设备照片一.png' }).click();
   const tabs = page.context().pages().length;
   const event = page.waitForEvent('download');
@@ -190,10 +207,8 @@ test('评审草稿、无材料提交、退回重提与未通过正式结果', as
   await page.reload();
   await page.getByRole('button', { name: '完成评审', exact: true }).click();
   dialog = page.getByRole('dialog', { name: '完成评审', exact: true });
-  await dialog.getByLabel('是否通过评阅').click();
-  await page.getByRole('listbox').getByRole('option', { name: '否', exact: true }).click();
-  await dialog.getByLabel('智能体状态').click();
-  await page.getByRole('listbox').getByRole('option', { name: '开发中', exact: true }).click();
+  await selectAntdOption(page, '是否通过评阅', '否', { scope: dialog });
+  await selectAntdOption(page, '智能体状态', '开发中', { scope: dialog });
   await dialog.getByLabel('评审说明').fill('暂不符合评审要求');
   await expect(dialog.getByLabel('认定金额（万元）')).toHaveCount(0);
   await dialog.getByRole('button', { name: '确认完成评审' }).click();
@@ -201,8 +216,8 @@ test('评审草稿、无材料提交、退回重提与未通过正式结果', as
   await expect(page.getByRole('heading', { name: '正式评审结果' })).toBeVisible();
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
-    const bar = page.locator('.ledger-detail-actions');
-    await expect(page.getByRole('dialog').last().locator('.modal-close-button')).toBeInViewport();
+
+    await expect(page.getByRole('dialog').last().locator('.ant-drawer-close')).toBeInViewport();
     await page.screenshot({ path: info.outputPath('review-detail-' + width + '.png') });
   }
   const city = await request.get(root + `/capability/agent-reviews/${v.entry.id}`, {
@@ -221,24 +236,24 @@ test('评审列表列配置、筛选恢复与三种视图区分', async ({ page,
   await page.goto('/capability/agent-reviews?view=DRAFT&search=' + app.fields['合同编号']);
   await chooseActor(page, reviewer);
   const table = page.getByRole('table', { name: '智能体评审记录' });
-  await expect(table.locator('tbody tr')).toHaveCount(1);
-  await table.getByRole('link', { name: '详情' }).click();
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
+  await table.getByRole('button', { name: '详情' }).click();
   await expect(page.getByRole('button', { name: '编辑申请' })).toBeVisible();
   await expectDescription(page, '智能体应用项目名称', app.fields.智能体应用项目名称);
-  await page.getByRole('dialog').last().locator('.modal-close-button').click();
+  await page.getByRole('dialog').last().locator('.ant-drawer-close').click();
   await expect(page).toHaveURL(new RegExp('view=DRAFT'));
-  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     await table.locator('..').evaluate((el) => {
       el.scrollLeft = el.scrollWidth;
     });
-    await expect(table.getByRole('link', { name: '详情' })).toBeInViewport();
-    await table.getByRole('link', { name: '详情' }).click({ trial: true });
+    await expect(table.getByRole('button', { name: '详情' })).toBeInViewport();
+    await table.getByRole('button', { name: '详情' }).click({ trial: true });
     await page.screenshot({ path: info.outputPath('review-list-' + width + '.png') });
   }
   await page.getByRole('button', { name: '正式评审结果', exact: true }).click();
-  await expect(table.locator('tbody tr')).toHaveCount(0);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(0);
   expect(v.entry.status).toBe('DRAFT');
 });
 
@@ -301,7 +316,7 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
   expect(task.batch.failedRows).toBe(1);
   await page.reload();
   await page.getByRole('button', { name: '继续完成导入' }).click();
-  await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '第二步：预检与导入' })).toBeVisible();
   await expectImportRules(page, 'preview', '导入不会自动提交评审。历史结果不会伪造数智审核记录。');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出预检失败原始数据' }).click();
@@ -313,9 +328,11 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
   await expect(
-    editor.getByRole('group', { name: '申请信息', exact: true }).locator('legend'),
+    editor.getByRole('group', { name: '申请信息', exact: true }).getByTestId('import-group-title'),
   ).toHaveText('申请信息');
-  await expect(editor.getByRole('combobox', { name: '省分', exact: true })).toHaveValue(row.省分);
+  await expect(
+    importSelection(editor.getByRole('combobox', { name: '省分', exact: true })),
+  ).toHaveAttribute('data-import-value', row.省分);
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
   const corrected = await request.put(
@@ -376,4 +393,16 @@ test('格物设备详情单删只提交当前版本并保留同部署设备', as
   expect((await request.get(root + path + '/' + other.id, { headers: headers() })).status()).toBe(
     200,
   );
+});
+
+test('格物筛选只显示一个标准空态，恢复记录后清空提示', async ({ page, request }) => {
+  const p = await parent(request);
+  await page.goto('/capability/gewu?search=' + randomUUID());
+  await chooseActor(page, ids.admin);
+  const region = page.getByRole('region', { name: '格物部署记录' });
+  await expect(region.locator('.ant-empty')).toHaveCount(1);
+  await expect(region.locator('.ant-empty, .empty-state')).toHaveCount(1);
+  await page.goto('/capability/gewu?search=' + encodeURIComponent(p.fields['项目名称']));
+  await expect(region.getByText(p.fields['项目名称'], { exact: true }).first()).toBeVisible();
+  await expect(region.locator('.ant-empty, .empty-state')).toHaveCount(0);
 });

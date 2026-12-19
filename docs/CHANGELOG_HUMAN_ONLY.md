@@ -75,3 +75,9 @@
 - **核心变更**：引入 antd@^6 与 @ant-design/icons（零 CDN/商业字体）；拆解 App.tsx 外壳与联通红主题底座并隔离 styles.css；下沉三项共享（shared/types、notificationEvents、uploadToPresignedUrl）；沉淀 5 个通用薄壳并改造 ListNationalKpis 与 PersonalizedTable；重构拆解 projects/revenue/production 三大核心台账及沉淀 frontend/e2e/antd-helpers.ts
 - **架构与迁移注意点**：纯前端改造，零后端/DDL/OpenAPI 改动；保留 styles.css、CockpitBoard.tsx 与 @tanstack/react-table 兼容包 2/3 未迁移页面；未装 echarts 且未动驾驶舱跨引用；高危命中前端 package.json 依赖与 session/auth/filter 前端路径，已获负责人审批
 - **验收结论**：ndi-qa 首轮黑盒验收签署【验收通过】（P0/P1 清零，AC-01~10 全通，Playwright Chromium 19/19 与三视口/包 2&3 探针全绿，0 Antd 6 废弃警告；Firefox/系统 Chrome 因沙箱受阻经负责人裁决放行，Edge 跳过）
+
+### 2026-12-19 | [标准闭环] 包2 多模块 Ant Design 6 改造
+- **分支 / 需求目录**：`feat/2026-12-antd-all-modules`（`docs/spec/features/2026-12-antd-all-modules`）
+- **核心变更**：统一三步导入、账号顶栏、能力指标、审批消息与系统管理交互，同步浏览器规格。
+- **架构与迁移注意点**：保留驾驶舱兼容层，无新增依赖、后端或数据库迁移。
+- **验收结论**：独立 QA 第四轮通过，P0/P1 清零，33 条 AUTH/SEC 路径已获负责人批准。

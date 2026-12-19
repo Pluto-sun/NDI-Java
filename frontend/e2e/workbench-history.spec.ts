@@ -1,3 +1,4 @@
+import { accountAction } from './antd-helpers';
 import { pickMonth } from './support/monthPicker';
 import { test, expect } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
@@ -105,7 +106,7 @@ test('历史月报六指标、阶段组合、终止口径及冻结属地和行�
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBeTruthy();
   await page.screenshot({ path: testInfo.outputPath('monthly-dimensions.png'), fullPage: true });
-  await page.getByRole('button', { name: '切换测试账号', exact: true }).click();
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.reporter);
   await page
     .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })

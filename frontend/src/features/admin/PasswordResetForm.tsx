@@ -1,6 +1,7 @@
+import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { adminApi, type AdminAccount } from './api';
 import { Feedback } from '../../shared/ui/Feedback';
+import { adminApi, type AdminAccount } from './api';
 
 export function PasswordResetForm({
   user,
@@ -55,11 +56,11 @@ export function PasswordResetForm({
           : '请通过安全渠道告知账号本人新密码。'}
       </p>
       {error && <Feedback tone="error">{error}</Feedback>}
-      <input type="text" autoComplete="username" value={user.loginName} readOnly hidden />
-      <div className="form-grid">
+      <Input type="text" autoComplete="username" value={user.loginName} readOnly hidden />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
         <label>
           重置密码
-          <input
+          <Input
             type="password"
             autoComplete="new-password"
             required
@@ -71,7 +72,7 @@ export function PasswordResetForm({
         </label>
         <label>
           确认重置密码
-          <input
+          <Input
             type="password"
             autoComplete="new-password"
             required
@@ -82,13 +83,21 @@ export function PasswordResetForm({
           />
         </label>
       </div>
-      <div className="form-actions">
-        <button className="secondary-button" type="button" disabled={busy} onClick={onCancel}>
+      <div
+        style={{
+          display: 'flex',
+          gap: 8,
+          flexWrap: 'wrap',
+          justifyContent: 'flex-end',
+          marginBlock: 12,
+        }}
+      >
+        <Button htmlType="button" disabled={busy} onClick={onCancel}>
           取消重置
-        </button>
-        <button className="primary-button" disabled={busy}>
+        </Button>
+        <Button htmlType="submit" type="primary" disabled={busy}>
           {busy ? '正在重置…' : '确认重置密码'}
-        </button>
+        </Button>
       </div>
     </form>
   );
