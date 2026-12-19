@@ -21,7 +21,14 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
-  await accountAction(page, '账号设置');
+  await page.getByTestId('app-account-menu').click();
+  const settings = page.getByRole('menuitem', { name: '账号设置', exact: true });
+  await expect(settings).toBeVisible();
+  await expect(page.getByTestId('app-logout-btn')).toHaveCount(1);
+  await expect(page.getByTestId('app-switch-actor-btn')).toHaveCount(0);
+  await expect(page.getByText('切换测试账号', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('actor-picker')).toHaveCount(0);
+  await settings.click();
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText('本地联调模式', { exact: false })).toHaveCount(0);
   const cookies = await page.context().cookies();

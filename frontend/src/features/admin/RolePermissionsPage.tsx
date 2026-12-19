@@ -1,4 +1,4 @@
-import { Button, Input } from 'antd';
+import { Button, Empty, Input } from 'antd';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
@@ -111,12 +111,11 @@ export function RolePermissionsPage() {
             />
           </div>
           {!loading && filteredRoles.length === 0 ? (
-            <div className="role-empty-state" role="status">
-              <p>未找到匹配的角色</p>
+            <Empty description={<span role="status">未找到匹配的角色</span>}>
               <Button htmlType="button" type="link" onClick={() => setRoleSearch('')}>
                 清空筛选条件
               </Button>
-            </div>
+            </Empty>
           ) : (
             <ul
               style={{ listStyle: 'none', padding: 0 }}

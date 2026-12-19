@@ -13,6 +13,7 @@ test('四区月份独立，阶段切换保留时间，地图支持缩放和键�
   const trend = page.getByRole('form', { name: '趋势时间筛选', exact: true });
   const activity = page.getByRole('form', { name: '近期变动时间筛选', exact: true });
   const original = await activity.getByLabel('变动月份起始', { exact: true }).textContent();
+  if (!original) throw new Error('缺少变动月份起始值');
   const requests: URL[] = [];
   page.on('request', (request) => {
     if (request.url().includes('/workbench/dashboard?')) requests.push(new URL(request.url()));

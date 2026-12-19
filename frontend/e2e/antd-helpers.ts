@@ -317,8 +317,8 @@ export async function waitForAntdDrawer(page: Page, testIdOrTitle?: string): Pro
     }
   }
   const drawer = testIdOrTitle
-    ? page.locator('.ant-drawer-open .ant-drawer-content').filter({ hasText: testIdOrTitle }).last()
-    : page.locator('.ant-drawer-open .ant-drawer-content').last();
+    ? page.locator('.ant-drawer-open [role="dialog"]').filter({ hasText: testIdOrTitle }).last()
+    : page.locator('.ant-drawer-open [role="dialog"]').last();
   await expect(drawer).toBeVisible();
   return drawer;
 }
@@ -526,7 +526,7 @@ export async function assertDesktopLayoutHealth(
   expect(
     overflow.scrollWidth,
     `Whole-page horizontal overflow detected: scrollWidth=${overflow.scrollWidth} > clientWidth=${overflow.clientWidth}`,
-  ).toBeLessThanOrEqual(overflow.clientWidth + 1);
+  ).toBeLessThanOrEqual(overflow.clientWidth);
 
   // 2. Reachable visible pagination
   if (checkPagination) {

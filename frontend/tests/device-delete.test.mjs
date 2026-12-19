@@ -21,7 +21,7 @@ const result = await build({
   function findConfirm(tree) {
     for(const node of Children.toArray(tree)){
       if(!isValidElement(node))continue;
-      if(node.type==='button' && node.props.children==='确认删除')return node;
+      if(node.props.open && node.props.okText==='确认删除')return node;
       const found=findConfirm(node.props.children);
       if(found)return found;
     }
@@ -36,8 +36,9 @@ const result = await build({
   }
   renderToStaticMarkup(<Detail/>);
   assert.equal(sent.length,0);
-  assert.equal(confirm.props.disabled,false);
-  confirm.props.onClick();
+  assert.equal(confirm.props.okDisabled,false);
+  assert.equal(confirm.props.submitting,false);
+  confirm.props.onOk();
   assert.deepEqual(sent,[{path:'/api/v1/record-deletions/GEWU_DEVICE', method:'POST',
     body:{records:[{id:'selected', version:7}]}}]);
  `,
@@ -46,6 +47,7 @@ const result = await build({
   },
   loader: { '.css': 'empty' },
   platform: 'node',
+  packages: 'external',
   bundle: true,
   write: false,
   jsx: 'automatic',

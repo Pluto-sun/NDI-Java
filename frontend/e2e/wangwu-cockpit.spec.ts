@@ -56,11 +56,12 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
     ...fields,
     智能体名称: '跨省智能体' + suffix,
   });
-  for (const fields of [
+  const developmentRows: Record<string, string>[] = [
     { 最终客户名称: customer, 状态: '待开发', 环节: '研发设计' },
     { 最终客户名称: customer, 状态: '已完成', 环节: '生产制造' },
     {},
-  ])
+  ];
+  for (const fields of developmentRows)
     await create(request, 'agents-development', ids.province, fields, ids.reporter);
   await create(request, 'wangwu', other.id, {
     接口人: '部署接口人',

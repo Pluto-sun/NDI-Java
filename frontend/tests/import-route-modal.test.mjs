@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { execFileSync } from 'node:child_process';
+import { inlineRequire } from './inline-antd.mjs';
 const result = await build({
   stdin: {
     contents: String.raw`
@@ -15,35 +15,19 @@ const result = await build({
             <ImportWizardPage config={{title,backTo:'/projects',api:{}}} />
           </LedgerRouteModal>
         </MemoryRouter>);
-        assert.equal((html.match(/<dialog/g)||[]).length, 1, title+'导入必须只渲染一个浮窗');
+        assert.equal((html.match(/role="dialog"/g)||[]).length, 1, title+'导入必须只渲染一个浮窗');
         assert.match(html, /列表/);
       }
     `,
     resolveDir: process.cwd(),
     loader: 'tsx',
   },
+  packages: 'external',
   bundle: true,
   write: false,
   platform: 'node',
   format: 'cjs',
   loader: { '.css': 'empty', '.svg': 'dataurl' },
   jsx: 'automatic',
-  plugins: [
-    {
-      name: 'native-dialog-boundary',
-      setup(b) {
-        b.onLoad({ filter: /[/\\]ui[/\\]Modal.tsx$/ }, () => ({
-          contents:
-            'import React from "react"; export function Modal({children}) {return <dialog>{children}</dialog>}',
-          loader: 'tsx',
-          resolveDir: process.cwd() + '/src/shared/ui',
-        }));
-      },
-    },
-  ],
 });
-execFileSync(process.execPath, [], {
-  input: result.outputFiles[0].text,
-  stdio: ['pipe', 'inherit', 'inherit'],
-});
-console.log('Five import routes render one modal.');
+new Function('require', result.outputFiles[0].text)(inlineRequire());

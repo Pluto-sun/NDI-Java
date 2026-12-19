@@ -95,7 +95,12 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12, padding: 16 }}>
         <div className="page-heading">
           <div className="page-heading-start">
-            <div className="action-row" role="group" aria-label="评审记录视图">
+            <div
+              className="action-row"
+              style={{ marginBottom: 0 }}
+              role="group"
+              aria-label="评审记录视图"
+            >
               {[
                 'REVIEWED',
                 'DRAFT',
@@ -103,7 +108,6 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
               ].map((v) => (
                 <Button
                   key={v}
-
                   type={view === v ? 'primary' : 'default'}
                   aria-pressed={view === v}
                   onClick={() => {
