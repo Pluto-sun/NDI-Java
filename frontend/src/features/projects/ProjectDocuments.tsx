@@ -1,18 +1,34 @@
-import { Select } from '../../shared/ui/Select';
-import { useEffect, useState, type FormEvent } from 'react';
-import { projectsApi } from './api';
-import type { DocumentPurpose, ProjectDocument } from './types';
-import { Feedback } from '../../shared/ui/Feedback';
+import { DeleteOutlined, DownloadOutlined, InboxOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Empty,
+  Popconfirm,
+  Progress,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  Upload,
+} from 'antd';
+import type { TableColumnsType, UploadFile } from 'antd';
+import { useEffect, useState } from 'react';
+import { uploadFileWithPresignedIntent } from '../../shared/api/uploadToPresignedUrl';
 import { dateTime } from '../../shared/ui/format';
 import { downloadAttachment } from '../../shared/util/downloadAttachment';
-import { sha256Hex } from '../../shared/util/crypto';
+import { projectsApi } from './api';
+import type { DocumentPurpose, ProjectDocument } from './types';
 
-const purposes: Record<DocumentPurpose, string> = {
+const PURPOSES: Record<DocumentPurpose, string> = {
   GENERAL: '普通资料',
   CUSTOMER_SOLUTION: '客户侧交流方案',
   AWARD_NOTICE: '中标通知书',
 };
-const mediaTypes: Record<string, string> = {
+
+const MEDIA_TYPES: Record<string, string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -30,13 +46,15 @@ export function ProjectDocuments({
   readOnly: boolean;
   onChanged?: () => void;
 }) {
+  const { message: antdMessage } = App.useApp();
   const [items, setItems] = useState<ProjectDocument[]>([]);
   const [purpose, setPurpose] = useState<DocumentPurpose>('GENERAL');
-  const [file, setFile] = useState<File | null>(null);
-  const [fileInputKey, setFileInputKey] = useState(0);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const [uploadPercent, setUploadPercent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -53,47 +71,52 @@ export function ProjectDocuments({
     };
   }, [projectId]);
 
-  async function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!file) return;
+  async function handleUpload() {
+    if (!pendingFile) return;
     setError('');
-    setMessage('');
-    const extension = file.name.split('.').at(-1)?.toLowerCase() ?? '';
-    const mediaType = mediaTypes[extension];
-    if (!mediaType || file.size < 1 || file.size > 20 * 1024 * 1024) {
+    setNotice('');
+    const extension = pendingFile.name.split('.').at(-1)?.toLowerCase() ?? '';
+    const mediaType = MEDIA_TYPES[extension];
+    if (!mediaType || pendingFile.size < 1 || pendingFile.size > 20 * 1024 * 1024) {
       setError('仅支持 20 MB 以内的非空 PDF、DOCX、PPTX、PNG 或 JPG 文件。');
       return;
     }
     setBusy(true);
+    setUploadPercent(25);
     try {
-      const bytes = await file.arrayBuffer();
-      const intent = await projectsApi.beginUpload(projectId, {
-        purpose,
-        originalName: file.name,
-        mediaType,
-        byteSize: file.size,
-        sha256Hex: sha256Hex(bytes),
+      await uploadFileWithPresignedIntent({
+        file: pendingFile,
+        beginUpload: async (sha256Hex) => {
+          setUploadPercent(50);
+          return projectsApi.beginUpload(projectId, {
+            purpose,
+            originalName: pendingFile.name,
+            mediaType,
+            byteSize: pendingFile.size,
+            sha256Hex,
+          });
+        },
+        completeUpload: async (intent) => {
+          setUploadPercent(85);
+          return projectsApi.completeUpload(projectId, intent.documentId);
+        },
       });
-      const response = await fetch(intent.uploadUrl, {
-        method: intent.method,
-        headers: intent.requiredHeaders,
-        body: file,
-      });
-      if (!response.ok) throw new Error(`对象存储上传失败（${response.status}）`);
-      await projectsApi.completeUpload(projectId, intent.documentId);
+      setUploadPercent(100);
       setItems(await projectsApi.documents(projectId));
-      setFile(null);
-      setFileInputKey((value) => value + 1);
-      setMessage('资料上传完成，可用于阶段推进。');
+      setPendingFile(null);
+      setFileList([]);
+      setNotice('资料上传完成，可用于阶段推进。');
+      antdMessage.success('资料上传完成，可用于阶段推进。');
       onChanged?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '上传失败，请重试');
     } finally {
       setBusy(false);
+      setUploadPercent(0);
     }
   }
 
-  async function download(item: ProjectDocument) {
+  async function handleDownload(item: ProjectDocument) {
     setError('');
     try {
       const { attachmentUrl } = await projectsApi.downloadUrl(projectId, item.id);
@@ -103,16 +126,15 @@ export function ProjectDocuments({
     }
   }
 
-  async function remove(item: ProjectDocument) {
-    if (!window.confirm(`确定删除资料“${item.originalName}”吗？删除后无法在项目资料中查看。`))
-      return;
+  async function handleRemove(item: ProjectDocument) {
     setBusy(true);
     setError('');
-    setMessage('');
+    setNotice('');
     try {
       await projectsApi.deleteDocument(projectId, item.id);
       setItems(await projectsApi.documents(projectId));
-      setMessage('资料已删除。');
+      setNotice('资料已删除。');
+      antdMessage.success('资料已删除。');
       onChanged?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '删除失败');
@@ -121,80 +143,174 @@ export function ProjectDocuments({
     }
   }
 
-  return (
-    <div className="panel">
-      <h2>项目资料</h2>
-      <p className="subtle">
-        {readOnly
-          ? '当前账号或项目状态为只读，可查看和下载已有资料。'
-          : '资料保存在对象存储中；申请阶段推进前，请先上传对应材料。'}
-      </p>
-      {error && <Feedback tone="error">{error}</Feedback>}
-      {message && <Feedback tone="success">{message}</Feedback>}
-      {!readOnly && (
-        <form className="inline-form" onSubmit={upload}>
-          <label>
-            资料用途
-            <Select
-              value={purpose}
-              onChange={(event) => setPurpose(event.target.value as DocumentPurpose)}
+  const columns: TableColumnsType<ProjectDocument> = [
+    {
+      title: '文件名称',
+      dataIndex: 'originalName',
+      key: 'originalName',
+      render: (name: string) => (
+        <Typography.Text strong ellipsis={{ tooltip: true }} style={{ maxWidth: 320 }}>
+          {name}
+        </Typography.Text>
+      ),
+    },
+    {
+      title: '资料用途',
+      dataIndex: 'purposeCode',
+      key: 'purposeCode',
+      width: 140,
+      render: (code: DocumentPurpose) => <Tag style={{ marginInlineEnd: 0 }}>{PURPOSES[code]}</Tag>,
+    },
+    {
+      title: '上传时间',
+      dataIndex: 'completedAt',
+      key: 'completedAt',
+      width: 170,
+      render: (value: string) => (
+        <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+          {dateTime(value)}
+        </span>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: readOnly ? 84 : 150,
+      render: (_val, item) => (
+        <Space orientation="horizontal" size={4}>
+          <Button
+            type="link"
+            size="small"
+            icon={<DownloadOutlined />}
+            style={{ paddingInline: 4 }}
+            onClick={() => void handleDownload(item)}
+          >
+            下载
+          </Button>
+          {!readOnly && (
+            <Popconfirm
+              title={`确定删除资料“${item.originalName}”吗？`}
+              description="删除后无法在项目资料中查看。"
+              okText="确认删除"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void handleRemove(item)}
             >
-              {Object.entries(purposes).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label>
-            选择文件
-            <input
-              key={fileInputKey}
-              type="file"
-              accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg"
-              required
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            />
-          </label>
-          <button type="submit" className="primary-button" disabled={busy || !file}>
-            {busy ? '上传并校验中…' : '上传资料'}
-          </button>
-        </form>
-      )}
-      <div className="document-list">
-        {items.length ? (
-          items.map((item) => (
-            <div key={item.id}>
-              <div>
-                <strong>{item.originalName}</strong>
-                <small>
-                  {purposes[item.purposeCode]} · {dateTime(item.completedAt)}
-                </small>
-              </div>
-              <button
-                type="button"
-                className="secondary-button compact-button"
-                onClick={() => void download(item)}
+              <Button
+                type="link"
+                size="small"
+                danger
+                disabled={busy}
+                icon={<DeleteOutlined />}
+                aria-label={`删除资料 ${item.originalName}`}
+                style={{ paddingInline: 4 }}
               >
-                下载
-              </button>
-              {!readOnly && (
-                <button
-                  type="button"
-                  className="secondary-button compact-button danger"
-                  disabled={busy}
-                  onClick={() => void remove(item)}
-                  aria-label={`删除资料 ${item.originalName}`}
-                >
-                  删除
-                </button>
-              )}
-            </div>
-          ))
-        ) : (
-          <div className="empty-state">暂无项目资料</div>
+                删除
+              </Button>
+            </Popconfirm>
+          )}
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <Card
+      size="small"
+      variant="outlined"
+      className="ndi-antd-scope"
+      data-testid="project-documents-card"
+      title={
+        <Typography.Title level={5} style={{ margin: 0, fontSize: 14 }}>
+          项目资料
+        </Typography.Title>
+      }
+      style={{ borderColor: '#EAECEF' }}
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <Typography.Text type="secondary">
+          {readOnly
+            ? '当前账号或项目状态为只读，可查看和下载已有资料。'
+            : '资料保存在对象存储中；申请阶段推进前，请先上传对应材料。'}
+        </Typography.Text>
+
+        {error && <Alert type="error" showIcon title={error} />}
+        {notice && <Alert type="success" showIcon title={notice} />}
+
+        {!readOnly && (
+          <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+            <Space orientation="horizontal" size={10} wrap>
+              <span>资料用途：</span>
+              <Select<DocumentPurpose>
+                aria-label="资料用途"
+                style={{ width: 200 }}
+                value={purpose}
+                disabled={busy}
+                options={Object.entries(PURPOSES).map(([code, label]) => ({
+                  value: code as DocumentPurpose,
+                  label,
+                }))}
+                onChange={setPurpose}
+              />
+              <Button
+                type="primary"
+                disabled={busy || !pendingFile}
+                loading={busy}
+                onClick={() => void handleUpload()}
+              >
+                {busy ? '上传并校验中…' : '上传资料'}
+              </Button>
+            </Space>
+
+            <Upload.Dragger
+              maxCount={1}
+              accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg"
+              disabled={busy}
+              fileList={fileList}
+              beforeUpload={(file) => {
+                setPendingFile(file);
+                setFileList([
+                  {
+                    uid: file.uid,
+                    name: file.name,
+                    size: file.size,
+                    status: 'done',
+                  },
+                ]);
+                setError('');
+                return false;
+              }}
+              onRemove={() => {
+                setPendingFile(null);
+                setFileList([]);
+              }}
+            >
+              <p className="ant-upload-drag-icon" style={{ marginBottom: 6 }}>
+                <InboxOutlined style={{ color: '#D61F26', fontSize: 28 }} />
+              </p>
+              <p className="ant-upload-text" style={{ marginBottom: 4 }}>
+                点击或拖拽文件到此区域选择资料
+              </p>
+              <p className="ant-upload-hint" style={{ fontSize: 12 }}>
+                仅支持 20 MB 以内的非空 PDF、DOCX、PPTX、PNG 或 JPG 文件
+              </p>
+            </Upload.Dragger>
+
+            {busy && uploadPercent > 0 && <Progress percent={uploadPercent} size="small" />}
+          </Space>
         )}
-      </div>
-    </div>
+
+        <Table<ProjectDocument>
+          size="small"
+          rowKey="id"
+          columns={columns}
+          dataSource={items}
+          pagination={false}
+          locale={{
+            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无项目资料" />,
+          }}
+        />
+      </Space>
+    </Card>
   );
 }

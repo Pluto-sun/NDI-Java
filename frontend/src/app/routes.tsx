@@ -224,10 +224,10 @@ export function AppRoutes({
         element={guard(
           can('projects:view'),
           <LedgerRouteModal
+            contentOwnsModal
             title="项目详情"
             fallbackPath="/projects"
             background={projectsListBg}
-            renderHeading={() => <div id="project-detail-title" className="project-detail-title" />}
           >
             <ProjectDetailPage reference={reference} me={me} />
           </LedgerRouteModal>,
