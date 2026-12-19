@@ -57,7 +57,7 @@ test('顶栏按权限展示两类入口、零值、溢出和加载失败', async
     await route.fulfill({ response: upstream, json: envelope });
   });
   await page.reload();
-  await expect(trigger.locator('.topbar-message-badge')).toHaveText('99+');
+  await expect(trigger.getByTestId('message-count')).toHaveText('99+');
   await trigger.click();
   await expect(menu.getByRole('menuitem', { name: /消息通知/ })).toContainText('99+');
   await page.screenshot({ path: testInfo.outputPath('messages-overflow.png') });
@@ -67,7 +67,7 @@ test('顶栏按权限展示两类入口、零值、溢出和加载失败', async
   await page.unroute('**' + counts);
   await page.route('**' + counts, (route) => route.abort());
   await page.reload();
-  await expect(trigger.locator('.topbar-message-badge')).toHaveText('!');
+  await expect(trigger.getByTestId('message-count')).toHaveText('!');
   await trigger.click();
   await expect(menu.getByRole('alert')).toContainText('数量暂不可用');
   await page.screenshot({ path: testInfo.outputPath('messages-unavailable.png') });
@@ -102,7 +102,7 @@ test('顶栏按权限展示两类入口、零值、溢出和加载失败', async
             expect(requests).toHaveLength(0);
             continue;
           }
-          await expect(bell.locator('.topbar-message-badge')).toHaveText('0');
+          await expect(bell.getByTestId('message-count')).toHaveText('0');
           await bell.click();
           const visible = current.getByRole('menuitem', {
             name: allowed === 'approvals:view' ? /审批待办/ : /消息通知/,

@@ -1,16 +1,18 @@
-import { ListPagination } from '../../shared/ui/ListPagination';
-import { ReminderFailuresPanel } from './ReminderFailuresPanel';
-import { Select } from '../../shared/ui/Select';
+import { Button, Empty, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { projectsApi } from '../projects/api';
-import { inactivityApi, type InactivityTriggerResult } from '../projects/inactivityApi';
-import { ProjectInactivityAuditPanel } from '../projects/ProjectInactivityAuditPanel';
-import type { ProjectSummary } from '../../shared/types';
 import type { Page } from '../../shared/api/http';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import { projectsApi } from '../../shared/projects/api';
+import { inactivityApi, type InactivityTriggerResult } from '../../shared/projects/inactivityApi';
+import { ProjectInactivityAuditPanel } from '../../shared/projects/ProjectInactivityAuditPanel';
+import type { ProjectSummary } from '../../shared/types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
-import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { ListPagination } from '../../shared/ui/ListPagination';
+import { Select } from '../../shared/ui/Select';
+import { ReminderFailuresPanel } from './ReminderFailuresPanel';
 
 const levels = [
   { days: 30, label: '30 天：通知省分负责人' },
@@ -89,14 +91,14 @@ export function InactivityAdministrationPage() {
     }
   }
   return (
-    <section className="inactivity-admin">
+    <LedgerPageShell className="inactivity-admin">
       {error && (
         <div ref={summary} tabIndex={-1}>
           <Feedback tone="error">{error}</Feedback>
         </div>
       )}
       <form
-        className="filter-bar"
+        style={{ display: 'flex', gap: 12, alignItems: 'end', marginBottom: 12 }}
         aria-label="查询督办项目"
         onSubmit={(event) => {
           event.preventDefault();
@@ -106,7 +108,7 @@ export function InactivityAdministrationPage() {
       >
         <label className="filter-w-lg">
           项目名称
-          <input
+          <Input
             value={name}
             maxLength={200}
             disabled={busy}
@@ -115,7 +117,7 @@ export function InactivityAdministrationPage() {
         </label>
         <label className="filter-w-md">
           项目编号
-          <input
+          <Input
             value={code}
             maxLength={80}
             disabled={busy}
@@ -123,9 +125,9 @@ export function InactivityAdministrationPage() {
           />
         </label>
         <div className="filter-actions">
-          <button className="secondary-button" disabled={busy || loading}>
+          <Button htmlType="submit" disabled={busy || loading}>
             查询督办项目
-          </button>
+          </Button>
         </div>
       </form>
       {loading ? (
@@ -143,6 +145,7 @@ export function InactivityAdministrationPage() {
           <label>
             测试项目
             <Select
+              aria-label="测试项目"
               disabled={busy}
               value={selected?.id ?? ''}
               onChange={(event) => {
@@ -161,7 +164,7 @@ export function InactivityAdministrationPage() {
             </Select>
           </label>
           {!projects?.items.length && (
-            <p className="empty-state">暂无符合条件的未终止项目，请调整查询条件。</p>
+            <Empty description="暂无符合条件的未终止项目，请调整查询条件。" />
           )}
           {projects && (
             <ListPagination
@@ -178,6 +181,7 @@ export function InactivityAdministrationPage() {
           <label>
             模拟未变动天数
             <Select
+              aria-label="模拟未变动天数"
               disabled={busy}
               value={days}
               onChange={(event) => {
@@ -196,10 +200,10 @@ export function InactivityAdministrationPage() {
           <p className="subtle">
             仅触发选定层级，不补发其他层级；同一项目周期已处理或已发送的层级不会重复发送。已终止项目只读。
           </p>
-          <button
+          <Button
             ref={submitButton}
-            type="button"
-            className="primary-button"
+            htmlType="button"
+            type="primary"
             disabled={!selected || busy || confirming}
             onClick={() => {
               setConfirming(true);
@@ -208,7 +212,7 @@ export function InactivityAdministrationPage() {
             }}
           >
             手动发起督办
-          </button>
+          </Button>
         </section>
       )}
       {confirming && selected && (
@@ -223,25 +227,27 @@ export function InactivityAdministrationPage() {
             {levels.find((level) => level.days === days)?.label}
             。确认后将立即尝试发送真实站内通知，不能撤回。
           </p>
-          <div className="form-actions">
-            <button
-              type="button"
-              className="secondary-button"
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
+              marginBlock: 12,
+            }}
+          >
+            <Button
+              htmlType="button"
               disabled={busy}
               onClick={() => {
                 setConfirming(false);
               }}
             >
               取消发送
-            </button>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busy}
-              onClick={() => void trigger()}
-            >
+            </Button>
+            <Button htmlType="button" type="primary" disabled={busy} onClick={() => void trigger()}>
               {busy ? '正在发送…' : '确认发送'}
-            </button>
+            </Button>
           </div>
         </section>
       )}
@@ -273,6 +279,6 @@ export function InactivityAdministrationPage() {
         </>
       )}
       <ReminderFailuresPanel />
-    </section>
+    </LedgerPageShell>
   );
 }

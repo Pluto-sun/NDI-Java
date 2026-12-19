@@ -6,12 +6,8 @@ import { AppModal } from '../../shared/ui/AppModal';
 import { RevenueFieldsForm } from './RevenueFieldsForm';
 import { revenueApi, type Entry, type Reference } from './api';
 
-export interface SourcePermissions {
-  canEdit: boolean;
-  approvalRequired: boolean;
-  approvers: { id: string; displayName: string }[];
-}
-
+import type { SourcePermissions } from './api';
+export type { SourcePermissions } from './api';
 export function RevenueSourceForm({
   entry,
   reference,

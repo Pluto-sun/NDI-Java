@@ -1,3 +1,5 @@
+import { BellOutlined } from '@ant-design/icons';
+import { Button, Popover, Tag } from 'antd';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useNotificationCounts } from './useNotificationCounts';
@@ -44,31 +46,20 @@ function TopbarMessageCenterInner({
 }) {
   const { counts, failed } = useNotificationCounts(actorId);
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
-
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
         setOpen(false);
         buttonRef.current?.focus();
       }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
+    }
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
   }, [open]);
-
   const approvalCount = counts?.pendingApprovalCount;
   const unreadCount = counts?.count;
   const totalCount =
@@ -85,49 +76,20 @@ function TopbarMessageCenterInner({
       : `消息与审批，共 ${totalCount} 项待处理或未读`;
 
   return (
-    <div className="topbar-message-center" ref={containerRef}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={`topbar-message-trigger${open ? ' topbar-message-trigger-open' : ''}`}
-        aria-label={summaryLabel}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={menuId}
-        title={summaryLabel}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <svg
-          className="topbar-message-icon"
-          viewBox="0 0 24 24"
-          width="19"
-          height="19"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-        </svg>
-        <span
-          className={`topbar-message-badge${failed ? ' topbar-message-badge-error' : ''}${totalCount === 0 ? ' topbar-message-badge-zero' : ''}`}
-          aria-hidden="true"
-        >
-          {totalBadge}
-        </span>
-      </button>
-
-      {open && (
+    <Popover
+      trigger="click"
+      open={open}
+      onOpenChange={setOpen}
+      destroyOnHidden
+      placement="bottomRight"
+      content={
         <div
           id={menuId}
           className="topbar-message-dropdown"
           role="menu"
           aria-label="消息与审批入口"
         >
-          <div className="topbar-message-dropdown-head">
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <strong>消息与审批</strong>
             <span>
               {failed ? '加载异常' : totalCount === undefined ? '加载中…' : `共 ${totalCount} 项`}
@@ -139,12 +101,19 @@ function TopbarMessageCenterInner({
               <Link
                 to="/approvals"
                 role="menuitem"
-                className="topbar-message-item"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 24,
+                  paddingBlock: 10,
+                }}
                 onClick={() => setOpen(false)}
               >
                 <div className="topbar-message-item-text">
                   <strong>审批待办</strong>
-                  <small>查看待我处理的阶段推进、变更、计收与评审单据</small>
+                  <small style={{ display: 'block', color: '#5A606D' }}>
+                    查看待我处理的阶段推进、变更、计收与评审单据
+                  </small>
                 </div>
                 <span
                   className={`nav-count topbar-item-count${approvalCount === 0 ? ' topbar-item-count-zero' : ''}`}
@@ -158,12 +127,19 @@ function TopbarMessageCenterInner({
               <Link
                 to="/notifications"
                 role="menuitem"
-                className="topbar-message-item"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 24,
+                  paddingBlock: 10,
+                }}
                 onClick={() => setOpen(false)}
               >
                 <div className="topbar-message-item-text">
                   <strong>消息通知</strong>
-                  <small>审批结果通知与项目督办提醒</small>
+                  <small style={{ display: 'block', color: '#5A606D' }}>
+                    审批结果通知与项目督办提醒
+                  </small>
                 </div>
                 <span
                   className={`nav-count topbar-item-count${unreadCount === 0 ? ' topbar-item-count-zero' : ''}`}
@@ -189,7 +165,22 @@ function TopbarMessageCenterInner({
             </div>
           )}
         </div>
-      )}
-    </div>
+      }
+    >
+      <Button
+        type="text"
+        ref={buttonRef}
+        icon={<BellOutlined />}
+        aria-label={summaryLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        title={summaryLabel}
+      >
+        <Tag color={failed ? 'error' : totalCount ? 'red' : 'default'} data-testid="message-count">
+          {totalBadge}
+        </Tag>
+      </Button>
+    </Popover>
   );
 }

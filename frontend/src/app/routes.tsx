@@ -264,7 +264,12 @@ export function AppRoutes({
         path="/approvals/:id"
         element={guard(
           can('approvals:view'),
-          <LedgerRouteModal title="审批详情" fallbackPath="/approvals" background={approvalsListBg}>
+          <LedgerRouteModal
+            contentOwnsModal
+            title="审批详情"
+            fallbackPath="/approvals"
+            background={approvalsListBg}
+          >
             <ApprovalDetailPage me={me} reference={reference} />
           </LedgerRouteModal>,
         )}

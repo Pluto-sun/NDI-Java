@@ -99,7 +99,7 @@ export const ApprovalsPage = lazy(() =>
   })),
 );
 export const ApprovalDetailPage = lazy(() =>
-  import('../features/approvals/ApprovalsPage').then((m) => ({
+  import('../features/approvals/ApprovalDetailPage').then((m) => ({
     default: m.ApprovalDetailPage,
   })),
 );

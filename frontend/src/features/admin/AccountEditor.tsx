@@ -1,7 +1,8 @@
-import { Select } from '../../shared/ui/Select';
+import { Button, Checkbox, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { adminApi, type AdminAccount, type AdminConfiguration, type AccountValues } from './api';
 import { Feedback } from '../../shared/ui/Feedback';
+import { Select } from '../../shared/ui/Select';
+import { adminApi, type AccountValues, type AdminAccount, type AdminConfiguration } from './api';
 
 export function AccountEditor({
   user,
@@ -106,10 +107,10 @@ export function AccountEditor({
           <Feedback tone="error">{error}</Feedback>
         </div>
       )}
-      <div className="form-grid">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
         <label>
           登录账号
-          <input
+          <Input
             name="username"
             autoComplete="username"
             required
@@ -121,7 +122,7 @@ export function AccountEditor({
         </label>
         <label>
           账号姓名
-          <input
+          <Input
             required
             maxLength={100}
             autoComplete="off"
@@ -131,7 +132,7 @@ export function AccountEditor({
         </label>
         <label>
           账号邮箱（选填）
-          <input
+          <Input
             type="email"
             maxLength={254}
             autoComplete="off"
@@ -142,7 +143,7 @@ export function AccountEditor({
         {!user && (
           <label>
             初始密码
-            <input
+            <Input
               type="password"
               autoComplete="new-password"
               required
@@ -156,24 +157,25 @@ export function AccountEditor({
       </div>
       <fieldset className="change-fieldset">
         <legend>账号角色</legend>
-        <div className="admin-role-options">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           {configuration.roles.map((role) => (
-            <label className="check-label" key={role.code}>
-              <input
-                type="checkbox"
-                checked={values.roleCodes.includes(role.code)}
-                onChange={(event) => changeRole(role.code, event.target.checked)}
-              />
+            <Checkbox
+              className="check-label"
+              key={role.code}
+              checked={values.roleCodes.includes(role.code)}
+              onChange={(event) => changeRole(role.code, event.target.checked)}
+            >
               {role.label}
-            </label>
+            </Checkbox>
           ))}
         </div>
       </fieldset>
       {hasProvince && (
-        <div className="form-grid">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
           <label>
             {scopes.includes('REVIEWER') ? '当前负责省份（选填）' : '所属省分'}
             <Select
+              aria-label={scopes.includes('REVIEWER') ? '当前负责省份（选填）' : '所属省分'}
               required={!scopes.includes('REVIEWER')}
               value={values.provinceId ?? ''}
               onChange={(event) =>
@@ -192,6 +194,7 @@ export function AccountEditor({
             <label>
               {municipality ? '所属区县' : '所属地市'}
               <Select
+                aria-label={municipality ? '所属区县' : '所属地市'}
                 required
                 value={values.cityId ?? ''}
                 onChange={(event) => setValues({ ...values, cityId: event.target.value || null })}
@@ -218,13 +221,21 @@ export function AccountEditor({
           接口人不绑定单个属地。创建账号后，请到“接口人范围”配置负责省份，支持多个省份；未配置时没有项目权限。
         </Feedback>
       )}
-      <div className="form-actions">
-        <button type="button" className="secondary-button" disabled={busy} onClick={onCancel}>
+      <div
+        style={{
+          display: 'flex',
+          gap: 8,
+          flexWrap: 'wrap',
+          justifyContent: 'flex-end',
+          marginBlock: 12,
+        }}
+      >
+        <Button htmlType="button" disabled={busy} onClick={onCancel}>
           取消编辑
-        </button>
-        <button className="primary-button" disabled={busy}>
+        </Button>
+        <Button htmlType="submit" type="primary" disabled={busy}>
           {busy ? '正在保存…' : user ? '保存账号' : '创建账号'}
-        </button>
+        </Button>
       </div>
     </form>
   );

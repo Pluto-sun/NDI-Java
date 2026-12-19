@@ -137,8 +137,7 @@ export function Select({
         {children}
       </select>
       <AntdSelect<string>
-        showSearch
-        optionFilterProp="label"
+        showSearch={{ optionFilterProp: 'label' }}
         value={currentValue}
         disabled={disabled}
         aria-label={rest['aria-label']}

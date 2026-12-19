@@ -1,17 +1,19 @@
-import { ListPagination } from '../../shared/ui/ListPagination';
-import { useSearchParams } from 'react-router-dom';
-import { Select } from '../../shared/ui/Select';
+import { Button, Input } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
-import { AccountEditor } from './AccountEditor';
-import { PasswordResetForm } from './PasswordResetForm';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { useSearchParams } from 'react-router-dom';
 import type { Page } from '../../shared/api/http';
-import { Modal } from '../../shared/ui/Modal';
+import { DetailDrawer } from '../../shared/ui/DetailDrawer';
+import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { ListPagination } from '../../shared/ui/ListPagination';
+import { Modal } from '../../shared/ui/Modal';
+import { Select } from '../../shared/ui/Select';
+import { AccountEditor } from './AccountEditor';
+import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
+import { PasswordResetForm } from './PasswordResetForm';
 
-type Action =
-  { type: 'edit'; user: AdminAccount | null } | { type: 'reset' | 'enabled'; user: AdminAccount };
+import { AccountTable, type Action } from './AccountTable';
 
 export function AccountsPage({
   myId,
@@ -34,13 +36,9 @@ export function AccountsPage({
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
-  const confirmationTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (error) errorSummary.current?.focus();
   }, [error]);
-  useEffect(() => {
-    if (action?.type === 'enabled') confirmationTitle.current?.focus();
-  }, [action]);
   const load = useCallback(async () => {
     const accounts = await adminApi.accounts(appliedSearch, enabled, page, role);
     setResult(accounts);
@@ -67,6 +65,20 @@ export function AccountsPage({
     };
   }, [appliedSearch, enabled, page, role]);
 
+  async function changeStatus(user: AdminAccount) {
+    if (busy || user.id === myId) return;
+    setNotice('');
+    setBusy(true);
+    setError('');
+    try {
+      await adminApi.enabled(user);
+      await complete(user.enabled ? '账号已停用，旧会话已失效。' : '账号已启用，请重新登录。');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '账号状态更新失败');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function complete(message: string) {
     setAction(null);
     setNotice(message);
@@ -83,7 +95,7 @@ export function AccountsPage({
     setError('');
   }
   return (
-    <>
+    <LedgerPageShell>
       <div className="page-heading">
         <div className="title-with-stage">
           <label className="role-view-picker">
@@ -110,27 +122,27 @@ export function AccountsPage({
             align="left"
           />
         </div>
-        <button
-          className="primary-button"
+        <Button
+          type="primary"
           disabled={!configuration || busy}
           onClick={() => begin({ type: 'edit', user: null })}
         >
           新建账号
-        </button>
+        </Button>
       </div>
       {error && (
         <div ref={errorSummary} tabIndex={-1}>
           <Feedback tone="error">
             {error}
-            <button className="text-button" type="button" onClick={() => window.location.reload()}>
+            <Button type="link" htmlType="button" onClick={() => window.location.reload()}>
               重新加载
-            </button>
+            </Button>
           </Feedback>
         </div>
       )}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       <form
-        className="filter-bar"
+        style={{ display: 'flex', gap: 12, alignItems: 'end', marginBottom: 12 }}
         onSubmit={(event) => {
           event.preventDefault();
           setPage(0);
@@ -139,7 +151,7 @@ export function AccountsPage({
       >
         <label className="filter-w-md">
           搜索账号
-          <input
+          <Input
             maxLength={100}
             placeholder="手机号、姓名或邮箱"
             value={search}
@@ -149,6 +161,7 @@ export function AccountsPage({
         <label className="filter-w-sm">
           账号状态
           <Select
+            aria-label="账号状态"
             value={enabled}
             onChange={(event) => {
               setEnabled(event.target.value);
@@ -161,9 +174,9 @@ export function AccountsPage({
           </Select>
         </label>
         <div className="filter-actions">
-          <button className="secondary-button" disabled={loading}>
+          <Button htmlType="submit" disabled={loading}>
             查询账号
-          </button>
+          </Button>
         </div>
       </form>
       {loading ? (
@@ -177,102 +190,14 @@ export function AccountsPage({
               aria-label="可横向滚动的账号表格"
               tabIndex={0}
             >
-              <table className="admin-accounts">
-                <thead>
-                  <tr>
-                    <th>账号与姓名</th>
-                    <th>角色与归属</th>
-                    <th>状态</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.items.map((user) => (
-                    <tr key={user.id}>
-                      <td>
-                        <strong>{user.displayName}</strong>
-                        <br />
-                        {user.loginName}
-                        <br />
-                        <span className="subtle">{user.email ?? '未填写邮箱'}</span>
-                      </td>
-                      <td>
-                        {user.roleCodes
-                          .map(
-                            (role) =>
-                              configuration?.roles.find((item) => item.code === role)?.label ??
-                              role,
-                          )
-                          .join('、')}
-                        <br />
-                        <span className="subtle">
-                          {user.roleCodes.includes('INTERFACE_REVIEWER')
-                            ? user.reviewerProvinceIds
-                                .map(
-                                  (id) =>
-                                    configuration?.provinces.find((province) => province.id === id)
-                                      ?.name ?? '省分不可用',
-                                )
-                                .join('、') || '未配置负责范围'
-                            : user.provinceId
-                              ? (configuration?.provinces.find(
-                                  (province) => province.id === user.provinceId,
-                                )?.name ?? '归属省分不可用')
-                              : user.roleCodes.includes('INTERFACE_REVIEWER')
-                                ? '未配置负责范围'
-                                : '全国'}
-                          {user.cityId
-                            ? ` / ${configuration?.cities.find((city) => city.id === user.cityId)?.name ?? '归属地市不可用'}`
-                            : ''}
-                        </span>
-                      </td>
-                      <td>
-                        {user.enabled ? '已启用' : '已停用'}
-                        {!user.passwordInitialized && (
-                          <>
-                            <br />
-                            <span className="subtle">尚未设置密码</span>
-                          </>
-                        )}
-                      </td>
-                      <td>
-                        <div className="admin-row-actions">
-                          <button
-                            className="text-button"
-                            type="button"
-                            disabled={busy}
-                            onClick={() => begin({ type: 'edit', user })}
-                          >
-                            编辑账号
-                          </button>
-                          <button
-                            className="text-button"
-                            type="button"
-                            disabled={busy || user.id === myId}
-                            title={user.id === myId ? '不能停用自己' : undefined}
-                            onClick={() => begin({ type: 'enabled', user })}
-                          >
-                            {user.enabled ? '停用账号' : '启用账号'}
-                          </button>
-                          <button
-                            className="text-button"
-                            type="button"
-                            disabled={busy}
-                            onClick={() => begin({ type: 'reset', user })}
-                          >
-                            重置密码
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {result.items.length === 0 && (
-                    <tr>
-                      <td colSpan={4}>没有符合条件的账号。</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+              <AccountTable
+                items={result.items}
+                configuration={configuration}
+                busy={busy}
+                begin={begin}
+                myId={myId}
+                changeStatus={changeStatus}
+              />
             </div>
             <ListPagination
               label="账号"
@@ -285,7 +210,11 @@ export function AccountsPage({
         )
       )}
       {configuration && action?.type === 'edit' && (
-        <Modal title={action.user ? '编辑账号' : '创建账号'} onClose={() => setAction(null)}>
+        <DetailDrawer
+          open
+          title={action.user ? '编辑账号' : '创建账号'}
+          onClose={() => setAction(null)}
+        >
           <AccountEditor
             defaultRole={role}
             key={action.user?.id ?? 'new'}
@@ -296,7 +225,7 @@ export function AccountsPage({
             }
             onCancel={() => setAction(null)}
           />
-        </Modal>
+        </DetailDrawer>
       )}
       {action?.type === 'reset' && (
         <Modal title="设置账号密码" onClose={() => setAction(null)}>
@@ -309,54 +238,6 @@ export function AccountsPage({
           />
         </Modal>
       )}
-      {action?.type === 'enabled' && (
-        <Modal title="确认账号状态变更" busy={busy} onClose={() => setAction(null)}>
-          <section className="panel form-panel admin-editor" aria-label="确认账号状态变更">
-            <h2 ref={confirmationTitle} tabIndex={-1}>
-              确认{action.user.enabled ? '停用' : '启用'}账号
-            </h2>
-            <p>
-              {action.user.displayName}（{action.user.loginName}）。
-              {action.user.enabled
-                ? '停用将立即撤销该账号的全部会话，不能再登录或参与业务操作。'
-                : '启用不会恢复已经撤销的会话，账号本人需要重新登录。'}
-            </p>
-            <div className="form-actions">
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={busy}
-                onClick={() => setAction(null)}
-              >
-                取消变更
-              </button>
-              <button
-                className="primary-button"
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError('');
-                  try {
-                    await adminApi.enabled(action.user);
-                    await complete(
-                      action.user.enabled
-                        ? '账号已停用，旧会话已失效。'
-                        : '账号已启用，请重新登录。',
-                    );
-                  } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : '账号状态更新失败');
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {busy ? '正在更新…' : '确认变更'}
-              </button>
-            </div>
-          </section>
-        </Modal>
-      )}
-    </>
+    </LedgerPageShell>
   );
 }

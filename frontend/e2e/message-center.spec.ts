@@ -1,6 +1,6 @@
-import { expectRule } from './support/ledgerLayout';
+import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { expectRule } from './support/ledgerLayout';
 import { chooseActor, createProject, ids, post } from './support/projects';
 
 test('审批与消息按业务切换，当前分类刷新保留且没有多个列表堆叠', async ({
@@ -23,12 +23,12 @@ test('审批与消息按业务切换，当前分类刷新保留且没有多个�
   await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
   await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('project-approvals.png'), fullPage: true });
-  await approvalTabs.getByRole('button', { name: '计收审核', exact: true }).click();
+  await approvalTabs.getByRole('tab', { name: '计收审核', exact: true }).click();
   await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: '项目审批列表', exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(approvalTabs.getByRole('button', { name: '计收审核', exact: true })).toHaveAttribute(
-    'aria-pressed',
+  await expect(approvalTabs.getByRole('tab', { name: '计收审核', exact: true })).toHaveAttribute(
+    'aria-selected',
     'true',
   );
   await page.goto('/notifications');
@@ -42,14 +42,14 @@ test('审批与消息按业务切换，当前分类刷新保留且没有多个�
     path: testInfo.outputPath('approval-notifications.png'),
     fullPage: true,
   });
-  await tabs.getByRole('button', { name: '项目督办', exact: true }).click();
+  await tabs.getByRole('tab', { name: '项目督办', exact: true }).click();
   await expect(page.getByRole('heading', { name: '项目超时督办', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: '审批通知列表', exact: true })).toHaveCount(0);
-  await tabs.getByRole('button', { name: '计收通知', exact: true }).click();
+  await tabs.getByRole('tab', { name: '计收通知', exact: true }).click();
   await expect(page.getByRole('heading', { name: '计收通知', exact: true })).toBeVisible();
   await page.reload();
-  await expect(tabs.getByRole('button', { name: '计收通知', exact: true })).toHaveAttribute(
-    'aria-pressed',
+  await expect(tabs.getByRole('tab', { name: '计收通知', exact: true })).toHaveAttribute(
+    'aria-selected',
     'true',
   );
   expect(

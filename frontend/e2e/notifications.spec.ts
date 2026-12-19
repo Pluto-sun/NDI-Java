@@ -1,8 +1,8 @@
+import { expect, test } from '@playwright/test';
+import { randomInt, randomUUID } from 'node:crypto';
 import { accountAction } from './antd-helpers';
 import { closeOpenDialogs } from './support/modals';
-import { randomInt, randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
-import { ids, post, chooseActor } from './support/projects';
+import { chooseActor, ids, post } from './support/projects';
 
 test('未读消息与审批待办独立计数，审批后督办闭环并支持错误恢复', async ({
   page,
@@ -77,7 +77,7 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   async function showCounts() {
     const menu = page.getByRole('menu', { name: '消息与审批入口' });
     if (/^\/approvals\/[^/]+$/.test(new URL(page.url()).pathname)) {
-      await expect(page.locator('dialog[open]').first()).toBeVisible();
+      await expect(page.getByRole('dialog', { name: '审批详情', exact: true })).toBeVisible();
     }
     await closeOpenDialogs(page);
     if (!(await menu.count())) {

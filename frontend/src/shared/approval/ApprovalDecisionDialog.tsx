@@ -1,5 +1,6 @@
+import { Form, Input } from 'antd';
 import type { ReactNode } from 'react';
-import { Modal } from '../ui/Modal';
+import { AppModal } from '../ui/AppModal';
 import { Feedback } from '../ui/Feedback';
 
 /** 业务只传动作与提交方法；焦点约束、错误展示和重复提交保护统一处理。 */
@@ -26,11 +27,21 @@ export function ApprovalDecisionDialog({
   cancelLabel?: string;
   confirmLabel?: string;
 }) {
+  const [form] = Form.useForm();
   return (
-    <Modal title={title} busy={busy} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
+    <AppModal
+      open
+      title={title}
+      submitting={busy}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText={confirmLabel}
+      cancelText={cancelLabel}
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={() => {
           if (!busy) void onConfirm();
         }}
       >
@@ -38,21 +49,19 @@ export function ApprovalDecisionDialog({
         <p>{description}</p>
         {error && <Feedback tone="error">{error}</Feedback>}
         {opinion && (
-          <ApprovalOpinionField
-            {...opinion}
-            label={opinion.required ? '审核意见（必填）' : '审核意见（选填）'}
-          />
+          <Form.Item
+            name="opinion"
+            initialValue={opinion.value}
+            rules={[{ required: opinion.required, whitespace: true, message: '请填写审核意见' }]}
+          >
+            <ApprovalOpinionField
+              {...opinion}
+              label={opinion.required ? '审核意见（必填）' : '审核意见（选填）'}
+            />
+          </Form.Item>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
-            {cancelLabel}
-          </button>
-          <button className="primary-button" disabled={busy}>
-            {busy ? '处理中…' : confirmLabel}
-          </button>
-        </div>
-      </form>
-    </Modal>
+      </Form>
+    </AppModal>
   );
 }
 export function ApprovalOpinionField({
@@ -69,7 +78,7 @@ export function ApprovalOpinionField({
   return (
     <label>
       {label}
-      <textarea
+      <Input.TextArea
         rows={3}
         value={value}
         required={required}

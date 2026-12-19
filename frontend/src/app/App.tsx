@@ -1,6 +1,6 @@
+import { Layout } from 'antd';
 import { Suspense } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Layout } from 'antd';
 import { LoginPage } from '../features/auth/LoginPage';
 import { ActorPicker } from '../features/local-auth/ActorPicker';
 import { PermissionProvider } from '../shared/auth/PermissionContext';
@@ -162,7 +162,15 @@ export function App() {
             onConfirmLogout={session.handleLogout}
             onSwitchActor={() => session.clearAccount()}
           />
-          <Content className={contentClassName} id="main-content">
+          <Content
+            style={
+              location.pathname.startsWith('/admin/')
+                ? { height: 'auto', overflow: 'visible', minWidth: 0 }
+                : undefined
+            }
+            className={contentClassName}
+            id="main-content"
+          >
             {session.error && <Feedback tone="error">{session.error}</Feedback>}
             <Suspense fallback={<Loading />}>
               <AppRoutes

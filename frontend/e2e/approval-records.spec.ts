@@ -1,7 +1,7 @@
-import { accountAction } from './antd-helpers';
-import { expectDescription, expectRule } from './support/ledgerLayout';
+import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { accountAction, selectAntdOption } from './antd-helpers';
+import { expectDescription, expectRule } from './support/ledgerLayout';
 import { chooseActor, createProject, ids, post } from './support/projects';
 
 test('审批记录保留已办结果、支持状态筛选及重试，管理员查看不获得审批权', async ({
@@ -29,16 +29,16 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await page.goto('/approvals');
   await chooseActor(page, ids.leader);
   await page.getByRole('button', { name: '可见审批记录', exact: true }).click();
-  await page.getByRole('combobox', { name: '审批记录状态', exact: true }).selectOption('REJECTED');
+  await selectAntdOption(page, '审批记录状态', '已驳回');
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toContainText('已驳回');
   await expect(row).toContainText('记录验收驳回');
   await page.route('**/approvals/records?*', (route) => route.fulfill({ status: 503, body: '{}' }));
-  await page.getByRole('combobox', { name: '审批记录状态', exact: true }).selectOption('APPROVED');
+  await selectAntdOption(page, '审批记录状态', '已通过');
   await expect(page.getByRole('button', { name: '重新加载审批列表', exact: true })).toBeVisible();
   await page.unroute('**/approvals/records?*');
   await page.getByRole('button', { name: '重新加载审批列表', exact: true }).click();
-  await page.getByRole('combobox', { name: '审批记录状态', exact: true }).selectOption('REJECTED');
+  await selectAntdOption(page, '审批记录状态', '已驳回');
   await row.getByRole('link', { name: '查看申请', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/approvals/${approval.id}$`));
   await expect(page.getByRole('heading', { name: '申请详情', exact: true })).toBeVisible();

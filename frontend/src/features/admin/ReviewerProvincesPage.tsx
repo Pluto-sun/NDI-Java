@@ -1,11 +1,14 @@
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { Button, Checkbox, Input } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
 import type { Page } from '../../shared/api/http';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { ListPagination } from '../../shared/ui/ListPagination';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
-import { InfoTooltip } from '../../shared/ui/InfoTooltip';
+import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
+import { ReviewerTable } from './ReviewerTable';
 
 /** 全量省份占用信息与账号分页分离，避免分页造成重复分配。 */
 export function ReviewerProvincesPage() {
@@ -88,7 +91,7 @@ export function ReviewerProvincesPage() {
     }
   }
   return (
-    <>
+    <LedgerPageShell>
       {error && !editor && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {unassigned.length > 0 && (
@@ -106,7 +109,7 @@ export function ReviewerProvincesPage() {
         </Feedback>
       )}
       <form
-        className="filter-bar"
+        style={{ display: 'flex', gap: 12, alignItems: 'end', marginBottom: 12 }}
         onSubmit={(e) => {
           e.preventDefault();
           setPage(0);
@@ -115,12 +118,12 @@ export function ReviewerProvincesPage() {
       >
         <label className="filter-w-md">
           账号或姓名
-          <input value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <div className="filter-actions">
-          <button type="submit" className="primary-button">
+          <Button htmlType="submit" type="primary">
             查询
-          </button>
+          </Button>
           <InfoTooltip
             content="每省仅由一名接口人负责。范围变更同步交接相关待审申请，审批期限保持不变。"
             label="接口人范围交接规则"
@@ -133,51 +136,7 @@ export function ReviewerProvincesPage() {
       ) : (
         <section className="panel table-panel">
           <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>姓名 / 登录名</th>
-                  <th>负责省份</th>
-                  <th>账号状态</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.items.map((user) => (
-                  <tr key={user.id}>
-                    <td>
-                      {user.displayName}
-                      <br />
-                      <small>{user.loginName}</small>
-                    </td>
-                    <td>
-                      {user.reviewerProvinceIds
-                        .map((id) => configuration?.provinces.find((p) => p.id === id)?.name)
-                        .join('、') || '未分配'}
-                    </td>
-                    <td>{user.enabled ? '已启用' : '已停用'}</td>
-                    <td>
-                      <div className="admin-row-actions">
-                        <button
-                          className="text-button"
-                          disabled={!user.enabled}
-                          onClick={() => open(user)}
-                        >
-                          配置
-                        </button>
-                        <button
-                          className="text-button"
-                          disabled={!user.reviewerProvinceIds.length}
-                          onClick={() => open(user, true)}
-                        >
-                          交接
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ReviewerTable items={accounts.items} configuration={configuration} open={open} />{' '}
           </div>
           <ListPagination
             label="接口人"
@@ -208,7 +167,7 @@ export function ReviewerProvincesPage() {
               <>
                 <label>
                   搜索接任接口人
-                  <input
+                  <Input
                     value={targetSearch}
                     onChange={(e) => {
                       setTargetSearch(e.target.value);
@@ -219,7 +178,11 @@ export function ReviewerProvincesPage() {
                 </label>
                 <label>
                   接任接口人
-                  <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+                  <Select
+                    aria-label="接任接口人"
+                    value={target}
+                    onChange={(e) => setTarget(e.target.value)}
+                  >
                     <option value="">请选择</option>
                     {targets.map((u) => (
                       <option key={u.id} value={u.id}>
@@ -235,7 +198,7 @@ export function ReviewerProvincesPage() {
             )}
             <label>
               搜索省份
-              <input
+              <Input
                 name="provinceSearch"
                 value={provinceSearch}
                 onChange={(event) => setProvinceSearch(event.target.value)}
@@ -243,7 +206,9 @@ export function ReviewerProvincesPage() {
                 autoComplete="off"
               />
             </label>
-            <div className="province-choice-grid">
+            <div
+              style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBlock: 12 }}
+            >
               {configuration?.provinces
                 .filter(
                   (p) =>
@@ -254,50 +219,42 @@ export function ReviewerProvincesPage() {
                   const owner = owners.find((o) => o.provinceId === p.id);
                   const disabled = !transfer && !!owner && owner.reviewerId !== editor.id;
                   return (
-                    <label
+                    <Checkbox
                       key={p.id}
                       className={disabled ? 'province-choice disabled' : 'province-choice'}
+                      disabled={disabled || busy}
+                      checked={ids.includes(p.id)}
+                      onChange={(e) =>
+                        setIds((old) =>
+                          e.target.checked ? [...old, p.id] : old.filter((id) => id !== p.id),
+                        )
+                      }
                     >
-                      <input
-                        type="checkbox"
-                        disabled={disabled || busy}
-                        checked={ids.includes(p.id)}
-                        onChange={(e) =>
-                          setIds((old) =>
-                            e.target.checked ? [...old, p.id] : old.filter((id) => id !== p.id),
-                          )
-                        }
-                      />
                       <span>
                         {p.name}
                         <small>
                           {owner ? `已绑定：${owner.displayName}（${owner.loginName}）` : '未分配'}
                         </small>
                       </span>
-                    </label>
+                    </Checkbox>
                   );
                 })}
             </div>
-            <div className="dialog-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setEditor(null)}
-                disabled={busy}
-              >
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <Button htmlType="button" onClick={() => setEditor(null)} disabled={busy}>
                 取消
-              </button>
-              <button
-                className="primary-button"
+              </Button>
+              <Button
+                htmlType="submit"
+                type="primary"
                 disabled={busy || (transfer && (!ids.length || !target))}
               >
-                {' '}
                 {busy ? '保存中…' : transfer ? '确认交接' : '保存配置'}
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>
       )}
-    </>
+    </LedgerPageShell>
   );
 }

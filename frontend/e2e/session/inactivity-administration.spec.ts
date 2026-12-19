@@ -1,6 +1,7 @@
-import { expectRule } from '../support/ledgerLayout';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { selectAntdOption } from '../antd-helpers';
+import { expectRule } from '../support/ledgerLayout';
 import { ids } from '../support/projects';
 
 async function mutate<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
@@ -76,8 +77,10 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
     await page.getByLabel('项目名称', { exact: true }).fill(name);
     await page.getByRole('button', { name: '查询督办项目', exact: true }).click();
     const select = page.getByRole('combobox', { name: '测试项目', exact: true });
-    await expect(select.locator('option')).toHaveCount(2);
-    await select.selectOption(project.id);
+    await select.click();
+    const popup = page.locator('.ant-select-dropdown:visible');
+    await expect(popup.locator('.ant-select-item-option')).toHaveCount(2);
+    await popup.locator('.ant-select-item-option').filter({ hasText: name }).click();
     let writes = 0;
     let requests = 0;
     page.on('request', (request) => {
@@ -97,9 +100,15 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
     await page.getByRole('button', { name: '取消发送', exact: true }).click();
     expect(requests).toBe(0);
     for (const [index, days] of [30, 30, 33, 36].entries()) {
-      await page
-        .getByRole('combobox', { name: '模拟未变动天数', exact: true })
-        .selectOption(String(days));
+      await selectAntdOption(
+        page,
+        '模拟未变动天数',
+        days === 30
+          ? '30 天：通知省分负责人'
+          : days === 33
+            ? '33 天：通知接口人'
+            : '36 天：通知集团',
+      );
       await page.getByRole('button', { name: '手动发起督办', exact: true }).click();
       await page.getByRole('button', { name: '确认发送', exact: true }).click();
       if (index === 1)

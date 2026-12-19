@@ -4,10 +4,26 @@ const result = await build({
   stdin: {
     contents: `
       import { renderToStaticMarkup } from 'react-dom/server';
-      import { RevenuePending, RevenueNotices } from './src/features/revenue/RevenueSignals';
-      import { ProjectInactivityNotices } from './src/features/projects/ProjectInactivityNotices';
+      import { RevenuePending, RevenueNotices } from './src/shared/revenue/RevenueSignals';
+      import { ProjectInactivityNotices } from './src/shared/projects/ProjectInactivityNotices';
+      import { MemoryRouter } from 'react-router-dom';
+      import { TopbarMessageCenter } from './src/features/approvals/TopbarMessageCenter';
       import assert from 'node:assert/strict';
       import test from 'node:test';
+
+      for (const approvals of [true, false]) {
+        for (const notifications of [true, false]) {
+          test('消息入口可见性 approvals=' + approvals + ' notifications=' + notifications, () => {
+            const html = renderToStaticMarkup(
+              <MemoryRouter>
+                <TopbarMessageCenter actorId="viewer" canViewApprovals={approvals} canViewNotifications={notifications} />
+              </MemoryRouter>,
+            );
+            if (!approvals && !notifications) assert.equal(html, '');
+            else assert.ok(html.includes('aria-label="消息与审批数量加载中"'));
+          });
+        }
+      }
 
       for (const [Component, title] of [
         [RevenuePending, '计收审核待办'],

@@ -1,12 +1,12 @@
 import { Button, Empty } from 'antd';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { requestAt } from '../../shared/api/http';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
-import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { InfoTooltip } from '../../shared/ui/InfoTooltip';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { requestAt } from '../api/http';
+import { useLiveQuery } from '../api/useLiveQuery';
+import { refreshNotificationCounts } from '../events/notificationEvents';
+import { Feedback, Loading } from '../ui/Feedback';
+import { InfoTooltip } from '../ui/InfoTooltip';
+import { ListPagination } from '../ui/ListPagination';
 const root = '/api/v1/capability/agent-reviews';
 const load = (signal: AbortSignal) =>
   requestAt<
