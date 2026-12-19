@@ -20,11 +20,11 @@ import type {
   ProjectDocument,
   ProjectUser,
   ReferenceData,
-} from '../projects/types';
+} from '../../shared/types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { amount, dateTime } from '../../shared/ui/format';
 import { changeFieldLabels, changeValue } from '../projects/majorChangeFields';
-import { refreshNotificationCounts } from './notificationEvents';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 
 const statusLabels: Record<ApprovalSummary['status'], string> = {
   PENDING: '待审批',

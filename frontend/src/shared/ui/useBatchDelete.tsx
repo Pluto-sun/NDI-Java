@@ -1,8 +1,9 @@
-import { useBlockingOperation } from './useBlockingOperation';
+import { Button, Checkbox } from 'antd';
 import { useState } from 'react';
 import { jsonBody, requestAt } from '../api/http';
+import { AppModal } from './AppModal';
 import { Feedback } from './Feedback';
-import { Modal } from './Modal';
+import { useBlockingOperation } from './useBlockingOperation';
 
 type RecordVersion = { id: string; version: number };
 type Register =
@@ -71,45 +72,41 @@ export function useBatchDelete(
     }
   }
 
-  const head = selectable && (
-    <th scope="col" className="batch-select-cell">
-      <input
-        type="checkbox"
-        aria-label="选择本页全部记录"
-        disabled={busy || !rows.length}
-        checked={!!rows.length && records.length === rows.length}
+  const allChecked = rows.length > 0 && records.length === rows.length;
+  const indeterminate = records.length > 0 && records.length < rows.length;
+
+  const head = selectable ? (
+    <Checkbox
+      aria-label="选择本页全部记录"
+      disabled={busy || !rows.length}
+      checked={allChecked}
+      indeterminate={indeterminate}
+      onChange={(event) =>
+        select(event.target.checked ? rows.map(({ id, version }) => ({ id, version })) : [])
+      }
+    />
+  ) : null;
+
+  const cell = (row: RecordVersion) =>
+    selectable ? (
+      <Checkbox
+        aria-label={`选择记录 ${rows.findIndex(({ id }) => id === row.id) + 1}`}
+        disabled={busy}
+        checked={records.some(({ id }) => id === row.id)}
         onChange={(event) =>
-          select(event.target.checked ? rows.map(({ id, version }) => ({ id, version })) : [])
+          select(
+            event.target.checked
+              ? [...records, { id: row.id, version: row.version }]
+              : records.filter(({ id }) => id !== row.id),
+          )
         }
       />
-    </th>
-  );
-  const cell = (row: RecordVersion) =>
-    selectable && (
-      <td className="batch-select-cell">
-        <input
-          type="checkbox"
-          aria-label={`选择记录 ${rows.findIndex(({ id }) => id === row.id) + 1}`}
-          disabled={busy}
-          checked={records.some(({ id }) => id === row.id)}
-          onChange={(event) =>
-            select(
-              event.target.checked
-                ? [...records, { id: row.id, version: row.version }]
-                : records.filter(({ id }) => id !== row.id),
-            )
-          }
-        />
-      </td>
-    );
+    ) : null;
+
   const action = selectable ? (
-    <button
-      type="button"
-      className={
-        records.length
-          ? 'secondary-button compact-button danger'
-          : 'secondary-button compact-button'
-      }
+    <Button
+      size="small"
+      danger={records.length > 0}
       disabled={busy || !records.length}
       onClick={() => {
         setError('');
@@ -117,38 +114,30 @@ export function useBatchDelete(
       }}
     >
       批量删除{records.length ? `（${records.length}）` : ''}
-    </button>
+    </Button>
   ) : null;
+
   const hasFeedback = admin && (!!blocking.overlay || !!notice || (!confirm && !!error) || confirm);
   const feedback = hasFeedback ? (
     <>
       {blocking.overlay}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {!confirm && error && <Feedback tone="error">{error}</Feedback>}
-      {confirm && (
-        <Modal title="确认批量删除" busy={busy} onClose={() => setConfirm(false)}>
-          <p>确认从列表删除选中的 {records.length} 条记录？</p>
-          {error && <Feedback tone="error">{error}</Feedback>}
-          <div className="dialog-actions">
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busy}
-              onClick={() => setConfirm(false)}
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busy || !records.length}
-              onClick={() => void remove()}
-            >
-              确认删除
-            </button>
-          </div>
-        </Modal>
-      )}
+      <AppModal
+        open={confirm}
+        title="确认批量删除"
+        width={420}
+        okText="确认删除"
+        cancelText="取消"
+        okDanger
+        okDisabled={!records.length}
+        submitting={busy}
+        onOk={() => void remove()}
+        onCancel={() => setConfirm(false)}
+      >
+        <p style={{ margin: '0 0 8px' }}>确认从列表删除选中的 {records.length} 条记录？</p>
+        {error && <Feedback tone="error">{error}</Feedback>}
+      </AppModal>
     </>
   ) : null;
 
@@ -158,5 +147,16 @@ export function useBatchDelete(
     setError('');
     setConfirm(true);
   }
-  return { head, cell, action, feedback, toolbar: feedback, deleteOne };
+
+  return {
+    head,
+    cell,
+    action,
+    feedback,
+    toolbar: feedback,
+    deleteOne,
+    selectedIds: records.map((item) => item.id),
+    selectedCount: records.length,
+    clearSelection: () => select([]),
+  };
 }

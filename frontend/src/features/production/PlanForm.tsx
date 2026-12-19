@@ -1,13 +1,9 @@
+import { Alert, Button, Card, Col, Form, Input, Row, Select, Space, Typography } from 'antd';
 import { useState } from 'react';
-import { Feedback } from '../../shared/ui/Feedback';
-import { Select } from '../../shared/ui/Select';
+import { MonthPicker } from '../../shared/ui/MonthPicker';
+import { expandScientificAmount, parseAmountUnits, plainAmount } from './amounts';
 import { categories, type PlanValues, type Reference } from './api';
-import {
-  expandScientificAmount,
-  formatAmountUnits,
-  parseAmountUnits,
-  plainAmount,
-} from './amounts';
+import { PlanAmountsCard } from './components/PlanAmountsCard';
 
 const empty: PlanValues = {
   reviewerName: '',
@@ -27,6 +23,7 @@ const empty: PlanValues = {
   remark: '',
   productIntroduction: '',
 };
+
 /** 手工新增与编辑共用金额表单，清空保留为空。 */
 export function PlanForm({
   reference,
@@ -58,14 +55,35 @@ export function PlanForm({
           cityId: reference.cities.length === 1 ? reference.cities[0].id : '',
         },
   );
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
   function field<K extends keyof PlanValues>(key: K, value: PlanValues[K]) {
     setValues((old) => ({ ...old, [key]: value }));
   }
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+
+  async function submit() {
     setError('');
+    if (!values.reviewerName.trim()) {
+      setError('请填写接口人');
+      return;
+    }
+    if (!values.planMonth) {
+      setError('请选择排产月份');
+      return;
+    }
+    if (!values.provinceId) {
+      setError('请选择省份');
+      return;
+    }
+    if (reference.cityRequired && !values.cityId) {
+      setError('请选择地市');
+      return;
+    }
+    if (!values.projectName.trim()) {
+      setError('请填写项目名称');
+      return;
+    }
     const amounts = categories
       .flatMap((product) => product.fields.map((key) => values[key]))
       .filter((value) => value !== null)
@@ -92,186 +110,183 @@ export function PlanForm({
           ),
         ),
       });
-    } catch (c) {
-      setError(c instanceof Error ? c.message : '保存失败');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '保存失败');
     } finally {
       setBusy(false);
     }
   }
+
+  const cityOptions = reference.cities
+    .filter((city) => city.provinceId === values.provinceId)
+    .map((city) => ({ value: city.id, label: city.name }));
+
   return (
-    <form className="production-form" onSubmit={(e) => void submit(e)} aria-busy={busy}>
-      {error && <Feedback tone="error">{error}</Feedback>}
-      <p className="subtle">带 * 为必填。金额单位为万元；接口人为文本信息，不影响数据权限。</p>
-      <fieldset disabled={busy}>
-        <div className="facts-form">
-          <label className="facts-form-item">
-            <span className="facts-form-label">接口人 *</span>
-            <span className="facts-form-control">
-              <input
+    <Form
+      layout="vertical"
+      className="ndi-antd-scope"
+      aria-busy={busy}
+      onFinish={() => void submit()}
+      style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+    >
+      {error && <Alert type="error" showIcon title={error} />}
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        带 * 为必填。金额单位为万元；接口人为文本信息，不影响数据权限。
+      </Typography.Text>
+
+      <Card
+        size="small"
+        variant="outlined"
+        title="基本信息"
+        style={{ backgroundColor: '#FFFFFF', borderColor: '#EAECEF' }}
+      >
+        <Row gutter={16}>
+          <Col span={12}>
+            <Form.Item label="接口人" required style={{ marginBottom: 12 }}>
+              <Input
+                aria-label="接口人"
                 required
+                disabled={busy}
                 maxLength={100}
                 value={values.reviewerName}
-                onChange={(e) => field('reviewerName', e.target.value)}
+                onChange={(event) => field('reviewerName', event.target.value)}
               />
-            </span>
-          </label>
-          <label className="facts-form-item">
-            <span className="facts-form-label">排产月份 *</span>
-            <span className="facts-form-control">
-              <input
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item label="排产月份" required style={{ marginBottom: 12 }}>
+              <MonthPicker
+                aria-label="排产月份"
                 required
-                type="month"
                 min="1900-01"
                 value={values.planMonth}
-                onChange={(e) => field('planMonth', e.target.value)}
+                onChange={(next) => field('planMonth', next)}
               />
-            </span>
-          </label>
-          <label className="facts-form-item">
-            <span className="facts-form-label">省份 *</span>
-            <span className="facts-form-control">
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item label="省份" required style={{ marginBottom: 12 }}>
               <Select
-                required
-                value={values.provinceId}
-                onChange={(e) =>
-                  setValues((old) => ({ ...old, provinceId: e.target.value, cityId: '' }))
+                aria-label="省份"
+                showSearch
+                optionFilterProp="label"
+                disabled={busy}
+                placeholder="请选择省份"
+                value={values.provinceId || undefined}
+                options={reference.provinces.map((p) => ({ value: p.id, label: p.name }))}
+                onChange={(next) =>
+                  setValues((old) => ({ ...old, provinceId: next ?? '', cityId: '' }))
                 }
-              >
-                <option value="">请选择省份</option>
-                {reference.provinces.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
-            </span>
-          </label>
-          <label className="facts-form-item">
-            <span className="facts-form-label">
-              地市{reference.cityRequired ? ' *' : '（选填）'}
-            </span>
-            <span className="facts-form-control">
+              />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item
+              label={reference.cityRequired ? '地市' : '地市（选填）'}
+              required={reference.cityRequired}
+              style={{ marginBottom: 12 }}
+            >
               <Select
-                value={values.cityId ?? ''}
-                required={reference.cityRequired}
-                onChange={(e) => field('cityId', e.target.value)}
-              >
-                <option value="">请选择地市</option>
-                {reference.cities
-                  .filter((c) => c.provinceId === values.provinceId)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </Select>
-            </span>
-          </label>
-          <label className="facts-form-item">
-            <span className="facts-form-label">项目名称 *</span>
-            <span className="facts-form-control">
-              <input
+                aria-label="地市"
+                showSearch
+                allowClear={!reference.cityRequired}
+                optionFilterProp="label"
+                disabled={busy}
+                placeholder="请选择地市"
+                value={values.cityId || undefined}
+                options={cityOptions}
+                onChange={(next) => field('cityId', next ?? '')}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item label="项目名称" required style={{ marginBottom: 12 }}>
+              <Input
+                aria-label="项目名称"
                 required
+                disabled={busy}
                 maxLength={300}
                 value={values.projectName}
-                onChange={(e) => field('projectName', e.target.value)}
+                onChange={(event) => field('projectName', event.target.value)}
               />
-            </span>
-          </label>
-          <label className="facts-form-item">
-            <span className="facts-form-label">客户名称</span>
-            <span className="facts-form-control">
-              <input
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item label="客户名称" style={{ marginBottom: 12 }}>
+              <Input
+                aria-label="客户名称"
+                disabled={busy}
                 maxLength={300}
                 value={values.customerName}
-                onChange={(e) => field('customerName', e.target.value)}
+                onChange={(event) => field('customerName', event.target.value)}
               />
-            </span>
-          </label>
-          <label className="facts-form-item facts-span-full">
-            <span className="facts-form-label">项目状态（选填）</span>
-            <span className="facts-form-control">
-              <input
+            </Form.Item>
+          </Col>
+          <Col span={24}>
+            <Form.Item label="项目状态（选填）" style={{ marginBottom: 0 }}>
+              <Input
+                aria-label="项目状态（选填）"
+                disabled={busy}
                 maxLength={200}
                 value={values.projectStatus ?? ''}
-                onChange={(e) => field('projectStatus', e.target.value)}
+                onChange={(event) => field('projectStatus', event.target.value)}
               />
-            </span>
-          </label>
-        </div>
-        <section className="production-amount-section" aria-label="产品金额">
-          <h3>产品金额（万元）</h3>
-          <div className="production-product-amounts">
-            {categories.map((product) => {
-              const amounts = product.fields
-                .map((key) => values[key])
-                .filter((value) => value !== null);
-              const units = amounts.map((value) => parseAmountUnits(expandScientificAmount(value)));
-              const total =
-                units.length && units.every((value) => value !== null)
-                  ? formatAmountUnits(units.reduce<bigint>((sum, value) => sum + (value ?? 0n), 0n))
-                  : '—';
-              return (
-                <fieldset key={product.code} className="production-product-amount">
-                  <legend>{product.label}</legend>
-                  {product.fields.map((key) => (
-                    <label key={key}>
-                      {key.endsWith('OrderAmount')
-                        ? '政企运营平台预计下单金额'
-                        : '数智业务管理系统预计计收金额'}
-                      <input
-                        inputMode="decimal"
-                        maxLength={21}
-                        placeholder="未填写"
-                        value={values[key] ?? ''}
-                        onChange={(e) => field(key, e.target.value.trim() || null)}
-                        onBlur={(e) => field(key, expandScientificAmount(e.target.value) || null)}
-                      />
-                    </label>
-                  ))}
-                  <div className="production-product-total">
-                    <span>总排产金额</span>
-                    <output aria-label={`${product.label}总排产金额`}>{total}</output>
-                  </div>
-                </fieldset>
-              );
-            })}
-          </div>
-        </section>
-        <div className="facts-form production-supplemental">
-          <label className="facts-form-item facts-span-full">
-            <span className="facts-form-label">产品简介（选填）</span>
-            <span className="facts-form-control">
-              <textarea
-                maxLength={2000}
-                rows={3}
-                value={values.productIntroduction ?? ''}
-                onChange={(e) => field('productIntroduction', e.target.value)}
-              />
-            </span>
-          </label>
-          <label className="facts-form-item facts-span-full">
-            <span className="facts-form-label">备注（选填）</span>
-            <span className="facts-form-control">
-              <textarea
-                aria-label="备注（选填）"
-                maxLength={2000}
-                rows={3}
-                value={values.remark ?? ''}
-                onChange={(e) => field('remark', e.target.value)}
-              />
-            </span>
-          </label>
-        </div>
-      </fieldset>
-      <div className="form-actions">
-        <button className="secondary-button" type="button" disabled={busy} onClick={onCancel}>
-          取消
-        </button>
-        <button className="primary-button" disabled={busy}>
-          {busy ? '保存中…' : '保存排产'}
-        </button>
+            </Form.Item>
+          </Col>
+        </Row>
+      </Card>
+
+      <PlanAmountsCard values={values} busy={busy} onChange={field} />
+
+      <Card
+        size="small"
+        variant="outlined"
+        title="补充说明"
+        style={{ backgroundColor: '#FFFFFF', borderColor: '#EAECEF' }}
+      >
+        <Form.Item label="产品简介（选填）" style={{ marginBottom: 12 }}>
+          <Input.TextArea
+            aria-label="产品简介（选填）"
+            disabled={busy}
+            maxLength={2000}
+            rows={3}
+            value={values.productIntroduction ?? ''}
+            onChange={(event) => field('productIntroduction', event.target.value)}
+          />
+        </Form.Item>
+        <Form.Item label="备注（选填）" style={{ marginBottom: 0 }}>
+          <Input.TextArea
+            aria-label="备注（选填）"
+            disabled={busy}
+            maxLength={2000}
+            rows={3}
+            value={values.remark ?? ''}
+            onChange={(event) => field('remark', event.target.value)}
+          />
+        </Form.Item>
+      </Card>
+
+      <div
+        style={{
+          position: 'sticky',
+          bottom: 0,
+          zIndex: 10,
+          backgroundColor: '#FFFFFF',
+          borderTop: '1px solid #EAECEF',
+          padding: '10px 0 2px',
+          display: 'flex',
+          justifyContent: 'flex-end',
+        }}
+      >
+        <Space orientation="horizontal" size={8}>
+          <Button disabled={busy} onClick={onCancel}>
+            取消
+          </Button>
+          <Button type="primary" htmlType="submit" loading={busy} disabled={busy}>
+            {busy ? '保存中…' : '保存排产'}
+          </Button>
+        </Space>
       </div>
-    </form>
+    </Form>
   );
 }

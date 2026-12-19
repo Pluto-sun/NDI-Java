@@ -1,7 +1,11 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { Button, Modal as AntdModal, Space } from 'antd';
+import type { ReactNode } from 'react';
 
-/** 原生对话框负责焦点约束与背景隔离；关闭后焦点回到触发按钮。 */
+/**
+ * 过渡兼容对话框包装器（底层切至 Antd 6 Modal）：
+ * 保留既有 Props 契约以兼容包 2/3 未迁移页面及 LedgerRouteModal，
+ * 新页面请直接使用 AppModal 或 DetailDrawer。
+ */
 export function Modal({
   title,
   className,
@@ -19,50 +23,67 @@ export function Modal({
   onClose: () => void;
   busy?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const dialog = ref.current;
-    dialog?.showModal();
-    dialog?.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus();
-    return () => {
-      dialog?.close();
-      previous?.focus();
-    };
-  }, []);
-  const pending = () => busy || !!ref.current?.querySelector('[aria-busy="true"]');
-  return createPortal(
-    <dialog
-      ref={ref}
-      className={['app-modal', className].filter(Boolean).join(' ')}
-      aria-label={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!pending()) onClose();
+  const isRouteModal = className?.includes('ledger-route-modal');
+
+  return (
+    <AntdModal
+      open
+      centered
+      closable={false}
+      mask={{ closable: false }}
+      keyboard={!busy}
+      footer={null}
+      destroyOnHidden
+      width={isRouteModal ? 'min(1120px, 94vw)' : 720}
+      onCancel={() => {
+        if (!busy) onClose();
       }}
+      className={className}
+      rootClassName="ndi-antd-scope"
+      styles={{
+        header: {
+          marginBottom: 12,
+          paddingBottom: 10,
+          borderBottom: '1px solid #EAECEF',
+        },
+        body: {
+          maxHeight: '76vh',
+          overflowY: 'auto',
+        },
+      }}
+      title={
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            width: '100%',
+          }}
+        >
+          <div style={{ minWidth: 0, flex: 1 }}>
+            {renderHeading ? renderHeading(busy) : <strong>{title}</strong>}
+          </div>
+          <Space orientation="horizontal" size={8} style={{ flexShrink: 0 }}>
+            {renderActions?.(busy)}
+            <Button
+              type="text"
+              size="small"
+              aria-label={`关闭${title}`}
+              disabled={busy}
+              onClick={() => {
+                if (!busy) onClose();
+              }}
+            >
+              关闭 ×
+            </Button>
+          </Space>
+        </div>
+      }
     >
-      <header className="modal-heading">
-        <div className="modal-heading-title">
-          {renderHeading ? renderHeading(busy) : <strong>{title}</strong>}
-        </div>
-        <div className="modal-heading-right">
-          {renderActions?.(busy)}
-          <button
-            type="button"
-            className="text-button modal-close-button"
-            aria-label={`关闭${title}`}
-            disabled={busy}
-            onClick={() => {
-              if (!pending()) onClose();
-            }}
-          >
-            关闭 ×
-          </button>
-        </div>
-      </header>
-      <div className="modal-content">{children}</div>
-    </dialog>,
-    document.body,
+      <div className="modal-content" aria-label={title}>
+        {children}
+      </div>
+    </AntdModal>
   );
 }

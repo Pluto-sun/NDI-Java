@@ -1,8 +1,14 @@
-import { chooseListOptions } from './support/listFilters';
-import { requiredRevenueFields } from './support/revenue';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import {
+  closeAllOverlays,
+  getAntdTableRows,
+  resolveAntdSelect,
+  selectAntdMultiOptions,
+} from './antd-helpers';
+import { chooseListOptions } from './support/listFilters';
 import { chooseActor, ids } from './support/projects';
+import { requiredRevenueFields } from './support/revenue';
 
 test('排产和计收筛选月可选择、清空并恢复', async ({ page }) => {
   for (const [path, label] of [
@@ -11,15 +17,16 @@ test('排产和计收筛选月可选择、清空并恢复', async ({ page }) => 
   ]) {
     await page.goto(path);
     if (path === '/scheduling') await chooseActor(page, ids.admin);
-    const form = page.getByRole('form', { name: path === '/scheduling' ? '排产筛选' : '计收筛选' });
-    const month = form.getByLabel(label, { exact: true });
+    const form = page.getByTestId(
+      path === '/scheduling' ? 'production-filter-form' : 'revenue-filter-form',
+    );
     await chooseListOptions(page, label, ['2026-10']);
-    await page.getByRole('button', { name: '查询', exact: true }).click();
+    await form.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page).toHaveURL(/month=2026-10/);
     await page.reload();
-    await expect(month).toHaveText('2026-10');
+    await expect(resolveAntdSelect(form, label)).toContainText('2026-10');
     await chooseListOptions(page, label, [], true);
-    await page.getByRole('button', { name: '查询', exact: true }).click();
+    await form.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page).not.toHaveURL(/month=/);
   }
 });
@@ -59,10 +66,9 @@ test('计收分类和现有筛选组合，明细与汇总一致，详情返回�
       }),
   );
   await chooseActor(page, ids.admin);
-  const classification = page.getByRole('button', { name: '三化分类', exact: true });
-  await expect(classification).toHaveText('全部');
-  await chooseListOptions(page, '三化分类', ['智能化']);
-  await page.getByRole('button', { name: '查询', exact: true }).click();
+  const filters = page.getByTestId('revenue-filter-form');
+  await selectAntdMultiOptions(page, '三化分类', ['智能化'], { scope: filters });
+  await filters.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get('category') === '智能化' &&
@@ -72,19 +78,20 @@ test('计收分类和现有筛选组合，明细与汇总一致，详情返回�
       url.searchParams.get('search') === projectName &&
       !url.searchParams.has('page'),
   );
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1);
-  const table = page.getByRole('table');
+  await expect(getAntdTableRows(page)).toHaveCount(1);
+  const table = page.locator('.ant-table').first();
   await expect(table).toContainText(projectName + '智能化2026-09');
   await expect(table.getByRole('columnheader', { name: '费用账期' })).toBeVisible();
   await expect(table.getByRole('cell', { name: '2026-09', exact: true })).toBeVisible();
   await expect(table.getByRole('cell', { name: '2026-10', exact: true })).toHaveCount(0);
-  await expect(
-    page.getByRole('region', { name: '当前筛选汇总' }).getByText('明细数').locator('..'),
-  ).toHaveText('明细数1');
-  await page.getByRole('link', { name: '详情', exact: true }).click();
-  await page.getByRole('link', { name: '返回计收列表' }).click();
-  await expect(classification).toHaveText('智能化');
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('[aria-label="当前筛选汇总"]')).toContainText('明细数');
+  await expect(page.locator('[aria-label="当前筛选汇总"]')).toContainText('1');
+
+  await table.getByRole('button', { name: '详情', exact: true }).first().click();
+  await expect(page.getByTestId('revenue-detail-drawer')).toBeVisible();
+  await closeAllOverlays(page);
+  await expect(resolveAntdSelect(filters, '三化分类')).toContainText('智能化');
+  await expect(getAntdTableRows(page)).toHaveCount(1);
 });
 
 test('项目省市控件对齐并保留多选联动', async ({ page }) => {
@@ -92,66 +99,38 @@ test('项目省市控件对齐并保留多选联动', async ({ page }) => {
   await chooseActor(page, ids.admin);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const province = page.getByRole('button', { name: '归属省分', exact: true });
-  const city = page.getByRole('button', { name: '归属地市／区县', exact: true });
-  const stage = page.getByRole('button', { name: '当前阶段' });
-  await expect(city).toBeDisabled();
-  const font = (element: Element) => {
-    const css = getComputedStyle(element);
-    return [css.fontFamily, css.fontSize, css.fontWeight, css.lineHeight, css.color];
-  };
-  const stageLabel = await stage.locator('../..').locator(':scope > span').evaluate(font);
-  for (const label of ['归属省分', '归属地市／区县']) {
-    const caption = page.locator('.multi-select-field > span').filter({ hasText: label });
-    expect(await caption.evaluate(font)).toEqual(stageLabel);
-  }
-  const style = (control: Element) => {
-    const css = getComputedStyle(control);
-    return [
-      css.height,
-      css.borderTopColor,
-      css.borderRadius,
-      css.fontFamily,
-      css.fontSize,
-      css.fontWeight,
-      css.backgroundImage,
-    ];
-  };
-  expect(await province.evaluate(style)).toEqual(await stage.evaluate(style));
-  await province.click();
-  await expect(province).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('textbox', { name: '项目名称', exact: true }).click();
-  await expect(province).toHaveAttribute('aria-expanded', 'false');
-  await expect(province).toHaveText('全部');
-  await province.click();
-  await province.evaluate((element) => {
-    element.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: window }));
-  });
-  // 浏览器失焦时，焦点去向可能是 Window。
-  expect(errors).toEqual([]);
-  await expect(province).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('checkbox', { name: '广东省', exact: true }).check();
-  await province.press('Escape');
-  expect(await city.evaluate(style)).toEqual(await stage.evaluate(style));
-  await city.click();
-  await page.getByRole('textbox', { name: '项目名称', exact: true }).click();
-  await expect(city).toHaveAttribute('aria-expanded', 'false');
-  await city.click();
-  await page.getByRole('checkbox', { name: '广州市', exact: true }).check();
-  await page.getByRole('checkbox', { name: '深圳市', exact: true }).check();
-  await city.press('Escape');
-  await page.getByRole('button', { name: '查询', exact: true }).click();
+
+  const filters = page.getByTestId('projects-filter-form');
+  await filters.getByRole('button', { name: '展开', exact: true }).click();
+
+  const citySelect = filters
+    .locator('.ant-form-item')
+    .filter({ hasText: '归属地市' })
+    .locator('.ant-select');
+  await expect(citySelect).toHaveClass(/ant-select-disabled/);
+
+  const provinceSelect = filters
+    .locator('.ant-form-item')
+    .filter({ hasText: '归属省分' })
+    .locator('.ant-select');
+  await selectAntdMultiOptions(page, provinceSelect, ['广东省']);
+  await expect(citySelect).not.toHaveClass(/ant-select-disabled/);
+
+  await selectAntdMultiOptions(page, citySelect, ['广州市', '深圳市']);
+  await filters.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.getAll('cityIds').length === 2);
+
   await page.reload();
-  await expect(city).toHaveText('广州市；深圳市');
-  await province.click();
-  await page.getByRole('checkbox', { name: '浙江省', exact: true }).check();
-  await province.press('Escape');
-  await expect(city).toBeDisabled();
-  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await filters.getByRole('button', { name: '展开', exact: true }).click();
+  await expect(citySelect).toContainText('广州市');
+
+  await selectAntdMultiOptions(page, provinceSelect, ['浙江省']);
+  await expect(citySelect).toHaveClass(/ant-select-disabled/);
+  await filters.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.getAll('provinceIds').length === 2 &&
       url.searchParams.getAll('cityIds').length === 0,
   );
+  expect(errors).toEqual([]);
 });

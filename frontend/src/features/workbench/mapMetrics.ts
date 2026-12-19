@@ -1,4 +1,4 @@
-import type { ProjectMapView } from '../projects/types';
+import type { ProjectMapView } from '../../shared/types';
 import { amount } from '../../shared/ui/format';
 
 export type MapRegion = ProjectMapView['regions'][number];

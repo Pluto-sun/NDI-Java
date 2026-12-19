@@ -3,7 +3,7 @@ import { Select } from '../../shared/ui/Select';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projectsApi } from '../projects/api';
-import type { ProjectMapView, ReferenceData } from '../projects/types';
+import type { ProjectMapView, ReferenceData } from '../../shared/types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { mapShapes } from './mapGeometry';
 import { MAP_METRICS, metricText, metricValue, type MapMetric, type MapRegion } from './mapMetrics';

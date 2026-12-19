@@ -1,28 +1,20 @@
-import { createPortal } from 'react-dom';
-import { TruncatedText } from '../../shared/ui/TruncatedText';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useParams } from 'react-router-dom';
-import { projectsApi } from './api';
-import type {
-  ProjectDetail,
-  ProjectMilestone,
-  ProjectProgress,
-  ProjectUser,
-  ReferenceData,
-} from './types';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
-import { amount, businessDate, dateTime } from '../../shared/ui/format';
-import { ProjectDocuments } from './ProjectDocuments';
-import { ProjectRequests } from './ProjectRequests';
-import { ProjectProfileForm } from './ProjectProfileForm';
-import { resolveIndustryLabel } from './projectIndustryOptions';
-import { ProjectPeoplePanel } from './ProjectPeoplePanel';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { Alert, Space, Tabs, Tag, Typography } from 'antd';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import { DetailDrawer } from '../../shared/ui/DetailDrawer';
+import { useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
+import { PROJECT_STAGE_TAG_COLORS } from './components/ProjectColumns';
+import { ProjectOverviewTab } from './components/ProjectOverviewTab';
+import { ProjectProgressTab } from './components/ProjectProgressTab';
+import { useProjectDetail } from './hooks/useProjectDetail';
+import { ProjectDocuments } from './ProjectDocuments';
 import { ProjectHistory } from './ProjectHistory';
 import { ProjectInactivityAuditPanel } from './ProjectInactivityAuditPanel';
 import { ProjectOperationAuditPanel } from './ProjectOperationAuditPanel';
+import { ProjectRequests } from './ProjectRequests';
+import type { ProjectUser, ReferenceData } from './types';
 
 export function ProjectDetailPage({
   reference,
@@ -32,411 +24,157 @@ export function ProjectDetailPage({
   me: ProjectUser;
 }) {
   const { id } = useParams();
-  const [pageActions, setPageActions] = useState<HTMLDivElement | null>(null);
-  const [detail, setDetail] = useState<ProjectDetail | null>(null);
-  const [progress, setProgress] = useState<ProjectProgress[]>([]);
-  const [milestones, setMilestones] = useState<ProjectMilestone[]>([]);
-  const [content, setContent] = useState('');
-  const [nextAction, setNextAction] = useState('');
-  const [progressDate, setProgressDate] = useState('');
-  const [ownerName, setOwnerName] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [documentsVersion, setDocumentsVersion] = useState(0);
-  const [correcting, setCorrecting] = useState<ProjectProgress | null>(null);
-
-  const load = useCallback(async () => {
-    if (!id) return;
-    setLoading(true);
-    try {
-      const [project, progresses, stageHistory] = await Promise.all([
-        projectsApi.detail(id),
-        projectsApi.progresses(id),
-        projectsApi.milestones(id),
-      ]);
-      setDetail(project);
-      setProgress(progresses.items);
-      setMilestones(stageHistory.items);
-      setError('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '项目加载失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function append(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!id) return;
-    setSaving(true);
-    setError('');
-    setNotice('');
-    try {
-      await projectsApi.appendProgress(id, {
-        progressContent: content.trim(),
-        nextAction: nextAction.trim(),
-        correctsProgressId: correcting?.id,
-        progressDate: progressDate || undefined,
-        ownerName: ownerName.trim() || undefined,
-        dueDate: dueDate || undefined,
-      });
-      setContent('');
-      setNextAction('');
-      setProgressDate('');
-      setOwnerName('');
-      setDueDate('');
-      setCorrecting(null);
-      await load();
-      setNotice('项目进展已保存。');
-      refreshNotificationCounts();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '进展保存失败');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const label = (code: string) =>
-    reference.stages.find((item) => item.code === code)?.label ?? code;
+  const navigate = useNavigate();
+  const routeClose = useLedgerRouteClose();
   const { hasPermission } = usePermissions();
+
+  const [pageActions, setPageActions] = useState<HTMLDivElement | null>(null);
+  const [documentsVersion, setDocumentsVersion] = useState(0);
+  const model = useProjectDetail(id);
+
+  const detail = model.detail;
+  const stageLabel = (code: string) =>
+    reference.stages.find((item) => item.code === code)?.label ?? code;
+
   const canCollaborate = !!detail?.canCollaborate && hasPermission('projects:edit');
-  const assignedProvince = reference.provinces.find((item) => item.id === detail?.provinceId);
-  const assignedCity = reference.cities.find((item) => item.id === detail?.cityId);
   const canProgress = canCollaborate && detail?.currentStageCode !== 'TERMINATED';
-  const titleBar = document.getElementById('project-detail-title');
+  const canEditProfile =
+    !!detail?.canEditProfile &&
+    hasPermission('projects:edit') &&
+    detail?.currentStageCode !== 'TERMINATED';
+  const canShowRequests =
+    canCollaborate ||
+    hasPermission('approval.project_stage:initiate') ||
+    hasPermission('approval.project_city_change:initiate') ||
+    hasPermission('approval.project_province_change:initiate');
+
+  const handleClose = () => {
+    if (routeClose) {
+      routeClose();
+    } else {
+      void navigate('/projects', { replace: true });
+    }
+  };
+
+  const drawerTitle = detail ? (
+    <Space orientation="horizontal" size={8} wrap>
+      <Typography.Text strong ellipsis={{ tooltip: true }} style={{ maxWidth: 420, fontSize: 15 }}>
+        {detail.projectName}
+      </Typography.Text>
+      <Tag
+        color={PROJECT_STAGE_TAG_COLORS[detail.currentStageCode] ?? 'default'}
+        style={{ marginInlineEnd: 0 }}
+      >
+        {stageLabel(detail.currentStageCode)}
+      </Tag>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        {detail.projectCode}
+      </Typography.Text>
+    </Space>
+  ) : (
+    '项目详情'
+  );
+
   return (
-    <section className="ledger-detail-page project-detail-page">
-      <LedgerDetailActions>
-        <div ref={setPageActions} className="project-detail-page-actions inline-actions" />
-      </LedgerDetailActions>
-      <div className="ledger-detail-body">
-        <p className="subtle" style={{ margin: '0 0 10px' }}>
-          {detail?.projectCode ?? '主档、进展和里程碑'}
-        </p>
-        {detail &&
-          titleBar &&
-          createPortal(
-            <>
-              <h1>
-                <TruncatedText text={detail.projectName} />
-              </h1>
-              <span
-                className={`stage project-detail-stage stage-${detail.currentStageCode.toLowerCase()}`}
-              >
-                <span aria-hidden="true">◆</span> {label(detail.currentStageCode)}
-              </span>
-            </>,
-            titleBar,
-          )}
-        {error && <Feedback tone="error">{error}</Feedback>}
-        {notice && <Feedback tone="success">{notice}</Feedback>}
-        {loading ? (
-          <Loading />
-        ) : (
-          detail && (
-            <>
-              <ProjectPeoplePanel project={detail} editable={!!canProgress} onSaved={setDetail} />
-              <div className="panel project-detail-overview">
-                <h2>项目主档</h2>
-                <dl className="facts facts-cols-3">
-                  <div>
-                    <dt>客户名称</dt>
-                    <dd>{detail.customerName || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>项目日期</dt>
-                    <dd>
-                      {detail.opportunityDate
-                        ? dateTime(detail.opportunityDate, 'Asia/Shanghai')
-                        : '旧日期待核对，未纳入日期范围查询'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>所属行业</dt>
-                    <dd>
-                      {resolveIndustryLabel(detail.industryCode, reference.industries) || '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>是否共创标杆</dt>
-                    <dd>{detail.coCreationBenchmark ? '是' : '否'}</dd>
-                  </div>
-                  <div>
-                    <dt>{assignedProvince?.municipality ? '归属区县' : '归属地市'}</dt>
-                    <dd>
-                      {assignedCity?.legacyMunicipalityCity
-                        ? '未细分区县'
-                        : (assignedCity?.name ?? '—')}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>协作省份</dt>
-                    <dd>{detail.collaborationProvinceName ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>项目总金额</dt>
-                    <dd>{amount(detail.totalAmount)} 万元</dd>
-                  </div>
-                  <div>
-                    <dt>项目所属月份</dt>
-                    <dd>{detail.attributionMonth?.slice(0, 7) ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>拟招标月份</dt>
-                    <dd>{detail.plannedBidMonth?.slice(0, 7) ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>应用场景</dt>
-                    <dd>
-                      {detail.applicationScenarioCodes
-                        ?.map(
-                          (code) =>
-                            reference.applicationScenarios.find((item) => item.code === code)
-                              ?.label ?? code,
-                        )
-                        .join('、') || '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>签约主体</dt>
-                    <dd>{detail.signingSubjectCode === 'DS_SIGN' ? '数科签约' : '省分签约'}</dd>
-                  </div>
-                  <div>
-                    <dt>合同编号</dt>
-                    <dd>{detail.contractNo ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>签约金额</dt>
-                    <dd>
-                      {detail.signedAmount == null ? '—' : `${amount(detail.signedAmount)} 万元`}
-                    </dd>
-                  </div>
-                  <div className="facts-span-full">
-                    <dt>客户需求</dt>
-                    <dd>{detail.customerNeed || '—'}</dd>
-                  </div>
-                  <div className="facts-span-full">
-                    <dt>备注</dt>
-                    <dd>{detail.remark || '—'}</dd>
-                  </div>
-                </dl>
-                <section className="project-category-summary" aria-label="三化分类金额">
-                  <h3>
-                    三化分类金额 <small>万元</small>
-                  </h3>
-                  <dl className="project-category-cards">
-                    {detail.categoryAmounts.map((item) => (
-                      <div key={item.categoryCode}>
-                        <dt>
-                          {reference.categories.find(
-                            (category) => category.code === item.categoryCode,
-                          )?.label ?? item.categoryCode}
-                        </dt>
-                        <dd>{amount(item.expectedAmount)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-                <p className="subtle project-detail-meta">
-                  版本 {detail.versionNo} · 更新于 {dateTime(detail.updatedAt)}
-                </p>
-              </div>
-              {detail.canEditProfile &&
-                hasPermission('projects:edit') &&
-                detail.currentStageCode !== 'TERMINATED' && (
-                  <ProjectProfileForm
-                    project={detail}
-                    reference={reference}
-                    onSaved={(project) => {
-                      setDetail(project);
-                      refreshNotificationCounts();
-                    }}
-                  />
-                )}
-              <div className="detail-grid">
-                <div className="panel">
-                  <h2>项目进展</h2>
-                  {canProgress && (
-                    <form className="inline-form" onSubmit={append}>
-                      {correcting && (
-                        <Feedback>
-                          正在更正 {dateTime(correcting.occurredAt)}{' '}
-                          的进展。原记录保留，新记录会关联原记录。
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => {
-                              setCorrecting(null);
-                              setContent('');
-                              setNextAction('');
-                              setProgressDate('');
-                              setOwnerName('');
-                              setDueDate('');
-                            }}
-                          >
-                            取消更正
-                          </button>
-                        </Feedback>
-                      )}
-                      <label>
-                        进展内容
-                        <textarea
-                          required
-                          rows={3}
-                          value={content}
-                          onChange={(event) => setContent(event.target.value)}
-                        />
-                      </label>
-                      <label>
-                        下一步动作
-                        <textarea
-                          required
-                          rows={2}
-                          value={nextAction}
-                          onChange={(event) => setNextAction(event.target.value)}
-                        />
-                      </label>
-                      <div className="form-grid">
-                        <label>
-                          进展发生日期（选填）
-                          <input
-                            type="date"
-                            value={progressDate}
-                            onChange={(event) => setProgressDate(event.target.value)}
-                          />
-                        </label>
-                        <label>
-                          负责人（选填）
-                          <input
-                            type="text"
-                            maxLength={100}
-                            value={ownerName}
-                            onChange={(event) => setOwnerName(event.target.value)}
-                          />
-                        </label>
-                        <label>
-                          计划完成日期（选填）
-                          <input
-                            type="date"
-                            value={dueDate}
-                            onChange={(event) => setDueDate(event.target.value)}
-                          />
-                        </label>
-                      </div>
-                      <p className="subtle">发生日期不填则按提交当天记录；记录写入时间另行保留。</p>
-                      <button type="submit" className="primary-button" disabled={saving}>
-                        {saving ? '保存中…' : correcting ? '提交更正' : '追加进展'}
-                      </button>
-                    </form>
-                  )}
-                  {detail.currentStageCode === 'TERMINATED' && (
-                    <Feedback>项目已终止，历史进展只读。</Feedback>
-                  )}
-                  <div className="timeline">
-                    {progress.length ? (
-                      progress.map((item) => (
-                        <article key={item.id}>
-                          <time>
-                            进展日期：{item.progressDate ?? businessDate(item.occurredAt)}
-                          </time>
-                          <p>{item.progressContent}</p>
-                          <small>下一步：{item.nextAction}</small>
-                          {(item.ownerName || item.dueDate) && (
-                            <small className="table-subtitle">
-                              {item.ownerName && `负责人：${item.ownerName}`}
-                              {item.ownerName && item.dueDate && ' · '}
-                              {item.dueDate && `计划完成：${item.dueDate}`}
-                            </small>
-                          )}
-                          <small className="table-subtitle">
-                            记录于 {dateTime(item.occurredAt)}
-                          </small>
-                          {item.correctsProgressId && (
-                            <small className="table-subtitle">
-                              更正记录，关联原进展 {item.correctsProgressId}
-                            </small>
-                          )}
-                          {canProgress && (
-                            <button
-                              type="button"
-                              className="text-button"
-                              onClick={() => {
-                                setCorrecting(item);
-                                setContent(item.progressContent);
-                                setNextAction(item.nextAction);
-                                setProgressDate(item.progressDate ?? businessDate(item.occurredAt));
-                                setOwnerName(item.ownerName ?? '');
-                                setDueDate(item.dueDate ?? '');
-                                setNotice('');
-                              }}
-                            >
-                              更正此条
-                            </button>
-                          )}
-                        </article>
-                      ))
-                    ) : (
-                      <div className="empty-state">暂无进展</div>
-                    )}
-                  </div>
-                </div>
-                <div className="panel">
-                  <h2>阶段里程碑</h2>
-                  <div className="timeline">
-                    {milestones.length ? (
-                      milestones.map((item) => (
-                        <article key={item.id}>
-                          <time>{dateTime(item.occurredAt)}</time>
-                          <p>{label(item.stageCode)}</p>
-                          <small>{item.descriptionText || '阶段记录'}</small>
-                        </article>
-                      ))
-                    ) : (
-                      <div className="empty-state">暂无里程碑</div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className={canCollaborate ? 'detail-grid' : undefined}>
-                <ProjectDocuments
-                  projectId={detail.id}
-                  readOnly={!canCollaborate || detail.currentStageCode === 'TERMINATED'}
-                  onChanged={() => setDocumentsVersion((value) => value + 1)}
-                />
-                {(canCollaborate ||
-                  hasPermission('approval.project_stage:initiate') ||
-                  hasPermission('approval.project_city_change:initiate') ||
-                  hasPermission('approval.project_province_change:initiate')) && (
-                  <ProjectRequests
-                    project={detail}
-                    me={me}
-                    reference={reference}
-                    documentsVersion={documentsVersion}
-                    pageActions={pageActions}
-                  />
-                )}
-              </div>
-              <ProjectHistory projectId={detail.id} me={me} reference={reference} />
-              <ProjectOperationAuditPanel
-                key={`operation-${detail.id}`}
-                projectId={detail.id}
-                revision={progress.length + detail.versionNo}
+    <DetailDrawer
+      open
+      size={960}
+      title={drawerTitle}
+      loading={model.loading && !detail}
+      extra={<div ref={setPageActions} style={{ display: 'flex', alignItems: 'center', gap: 6 }} />}
+      onClose={handleClose}
+      data-testid="project-detail-drawer"
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        {model.error && <Alert type="error" showIcon title={model.error} />}
+        {model.notice && <Alert type="success" showIcon title={model.notice} />}
+
+        {detail && (
+          <>
+            {canShowRequests && (
+              <ProjectRequests
+                project={detail}
+                me={me}
+                reference={reference}
+                documentsVersion={documentsVersion}
+                pageActions={pageActions}
               />
-              <ProjectInactivityAuditPanel
-                key={detail.id}
-                projectId={detail.id}
-                revision={progress.length + detail.versionNo}
-              />
-            </>
-          )
+            )}
+
+            <Tabs
+              defaultActiveKey="overview"
+              items={[
+                {
+                  key: 'overview',
+                  label: '概览与进展',
+                  children: (
+                    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                      <ProjectOverviewTab
+                        detail={detail}
+                        reference={reference}
+                        canEditProfile={canEditProfile}
+                        canProgress={canProgress}
+                        onDetailUpdated={(updated) => {
+                          model.setDetail(updated);
+                          refreshNotificationCounts();
+                        }}
+                      />
+                      <ProjectProgressTab
+                        reference={reference}
+                        terminated={detail.currentStageCode === 'TERMINATED'}
+                        canProgress={canProgress}
+                        progress={model.progress}
+                        milestones={model.milestones}
+                        draft={model.draft}
+                        correcting={model.correcting}
+                        saving={model.saving}
+                        onChangeDraft={model.setDraft}
+                        onAppend={() => void model.appendProgress()}
+                        onStartCorrect={model.startCorrect}
+                        onCancelCorrect={model.cancelCorrect}
+                      />
+                    </Space>
+                  ),
+                },
+                {
+                  key: 'documents',
+                  label: '项目资料',
+                  children: (
+                    <ProjectDocuments
+                      projectId={detail.id}
+                      readOnly={!canCollaborate || detail.currentStageCode === 'TERMINATED'}
+                      onChanged={() => setDocumentsVersion((value) => value + 1)}
+                    />
+                  ),
+                },
+                {
+                  key: 'history',
+                  label: '审批与变更',
+                  children: <ProjectHistory projectId={detail.id} me={me} reference={reference} />,
+                },
+                {
+                  key: 'audit',
+                  label: '审计记录',
+                  children: (
+                    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                      <ProjectOperationAuditPanel
+                        key={`operation-${detail.id}`}
+                        projectId={detail.id}
+                        revision={model.progress.length + detail.versionNo}
+                      />
+                      <ProjectInactivityAuditPanel
+                        key={detail.id}
+                        projectId={detail.id}
+                        revision={model.progress.length + detail.versionNo}
+                      />
+                    </Space>
+                  ),
+                },
+              ]}
+            />
+          </>
         )}
-      </div>
-    </section>
+      </Space>
+    </DetailDrawer>
   );
 }

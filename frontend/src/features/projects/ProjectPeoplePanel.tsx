@@ -1,9 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import type { ProjectDetail, ProjectResponsiblePerson, ProjectUser } from './types';
+import { PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Col,
+  Input,
+  Row,
+  Select,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+} from 'antd';
+import { useEffect, useState } from 'react';
+import { AppModal } from '../../shared/ui/AppModal';
 import { projectsApi } from './api';
-import { Modal } from '../../shared/ui/Modal';
-import { Select } from '../../shared/ui/Select';
-import { Feedback } from '../../shared/ui/Feedback';
+import type { ProjectDetail, ProjectResponsiblePerson, ProjectUser } from './types';
 
 export const responsibilityLabels: Record<string, string> = {
   PROVINCE_LEADER: '省分负责人',
@@ -22,6 +35,7 @@ export function ProjectPeoplePanel({
   editable: boolean;
   onSaved: (project: ProjectDetail) => void;
 }) {
+  const { message } = App.useApp();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<ProjectResponsiblePerson[]>([]);
   const [accounts, setAccounts] = useState<ProjectUser[]>([]);
@@ -31,6 +45,7 @@ export function ProjectPeoplePanel({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -56,31 +71,41 @@ export function ProjectPeoplePanel({
       active = false;
     };
   }, [open, project.id, search]);
+
   function change(index: number, patch: Partial<ProjectResponsiblePerson>) {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   }
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+
+  async function save() {
     if (busy) return;
+    if (rows.some((row) => !row.name.trim())) {
+      setError('请填写每位负责人的姓名。');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       onSaved(await projectsApi.configurePeople(project.id, project.versionNo, rows));
       setOpen(false);
+      message.success('人员配置已保存');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '人员配置保存失败');
     } finally {
       setBusy(false);
     }
   }
+
   return (
-    <section className="panel project-people-panel" aria-label="项目负责人信息">
-      <div className="panel-top">
-        <h2>项目负责人</h2>
-        {editable && (
-          <button
-            type="button"
-            className="secondary-button"
+    <Card
+      size="small"
+      variant="outlined"
+      aria-label="项目负责人信息"
+      title={<span style={{ fontSize: 14, fontWeight: 600 }}>项目负责人</span>}
+      extra={
+        editable ? (
+          <Button
+            size="small"
+            icon={<TeamOutlined />}
             onClick={() => {
               setRows(project.responsiblePersons.map((person) => ({ ...person })));
               setKeyword('');
@@ -90,180 +115,193 @@ export function ProjectPeoplePanel({
             }}
           >
             配置人员
-          </button>
-        )}
-      </div>
-      <ul className="project-person-list">
+          </Button>
+        ) : undefined
+      }
+      style={{ borderColor: '#EAECEF' }}
+    >
+      <Space orientation="horizontal" size={[8, 8]} wrap>
         {project.responsiblePersons.map((person) => (
-          <li key={person.id}>
-            <strong>{person.name}</strong>
-            <span className="person-role">
+          <div
+            key={person.id ?? person.name}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '4px 10px',
+              border: '1px solid #EAECEF',
+              borderRadius: 6,
+              backgroundColor: '#FAFAFB',
+            }}
+          >
+            <Typography.Text strong>{person.name}</Typography.Text>
+            <Tag style={{ marginInlineEnd: 0 }}>
               {person.responsibility ? responsibilityLabels[person.responsibility] : '未分配职责'}
-            </span>
-            <small>
+            </Tag>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {person.userId
                 ? `关联账号：${person.accountName ?? '账号不可用'}${person.accountEnabled ? '' : '（已停用）'}`
                 : '未关联账号'}
-            </small>
-          </li>
+            </Typography.Text>
+          </div>
         ))}
-      </ul>
-      {open && (
-        <Modal title="配置项目负责人" busy={busy} onClose={() => setOpen(false)}>
-          <h2 tabIndex={-1}>人员职责与账号关联</h2>
-          <p>每人至多一种职责，省分负责人至多一位。省分负责人只能关联本省已启用的省分角色账号。</p>
-          <form
-            className="filter-bar"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setSearch(keyword.trim());
-            }}
-          >
-            <label>
-              搜索系统账号
-              <input
-                maxLength={100}
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-                placeholder="按系统账号姓名搜索"
-              />
-            </label>
-            <button className="secondary-button" disabled={loading || busy}>
-              查找账号
-            </button>
-          </form>
-          <form onSubmit={save}>
-            {error && <Feedback tone="error">{error}</Feedback>}
-            {loading && <p role="status">正在加载可关联账号…</p>}
-            {rows.map((row, index) => {
-              const choices = row.responsibility === 'PROVINCE_LEADER' ? leaders : accounts;
-              return (
-                <fieldset
-                  className="project-person-editor"
-                  key={row.id ?? `new-${index}`}
-                  disabled={busy}
-                >
-                  <legend>负责人 {index + 1}</legend>
-                  <div className="form-grid">
-                    <label>
-                      姓名
-                      <input
-                        required
-                        maxLength={100}
-                        value={row.name}
-                        onChange={(event) => change(index, { name: event.target.value })}
-                      />
-                    </label>
-                    <label>
-                      项目职责
-                      <Select
-                        value={row.responsibility ?? ''}
-                        onChange={(event) =>
-                          change(index, {
-                            responsibility: (event.target.value ||
-                              null) as ProjectResponsiblePerson['responsibility'],
-                          })
-                        }
-                      >
-                        <option value="">未分配</option>
-                        {Object.entries(responsibilityLabels).map(([code, label]) => (
-                          <option
-                            key={code}
-                            value={code}
-                            disabled={
-                              code === 'PROVINCE_LEADER' &&
-                              rows.some(
-                                (person, i) => i !== index && person.responsibility === code,
-                              )
-                            }
-                          >
-                            {label}
-                          </option>
-                        ))}
-                      </Select>
-                    </label>
-                    <label>
-                      关联系统账号
-                      <Select
-                        disabled={loading}
-                        value={row.userId ?? ''}
-                        onChange={(event) =>
-                          change(index, {
-                            userId: event.target.value || null,
-                            accountName:
-                              choices.find((user) => user.id === event.target.value)?.displayName ??
-                              null,
-                            accountEnabled: !!event.target.value,
-                          })
-                        }
-                      >
-                        <option value="">不关联账号</option>
-                        {row.userId && !choices.some((user) => user.id === row.userId) && (
-                          <option value={row.userId} disabled>
-                            {row.accountName ?? '原关联账号'}（请核对有效性）
-                          </option>
-                        )}
-                        {choices.map((user) => (
-                          <option
-                            key={user.id}
-                            value={user.id}
-                            disabled={rows.some(
-                              (person, i) => i !== index && person.userId === user.id,
-                            )}
-                          >
-                            {user.displayName} · {user.id.slice(0, 8)}
-                          </option>
-                        ))}
-                      </Select>
-                    </label>
-                    <button
-                      type="button"
-                      className="text-button"
-                      disabled={rows.length <= 1}
-                      onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-                    >
-                      移除负责人 {index + 1}
-                    </button>
-                  </div>
-                </fieldset>
-              );
-            })}
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busy || rows.length >= 100}
-              onClick={() =>
-                setRows((current) => [
-                  ...current,
-                  {
-                    id: null,
-                    name: '',
-                    responsibility: null,
-                    userId: null,
-                    accountName: null,
-                    accountEnabled: false,
-                  },
-                ])
-              }
+      </Space>
+
+      <AppModal
+        open={open}
+        title="配置项目负责人"
+        width={760}
+        okText={busy ? '保存中…' : '保存人员配置'}
+        cancelText="取消"
+        submitting={busy}
+        okDisabled={loading || !rows.length}
+        onOk={() => void save()}
+        onCancel={() => setOpen(false)}
+      >
+        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+          <Typography.Text type="secondary">
+            每人至多一种职责，省分负责人至多一位。省分负责人只能关联本省已启用的省分角色账号。
+          </Typography.Text>
+
+          <Space.Compact style={{ width: '100%' }}>
+            <Input
+              aria-label="搜索系统账号"
+              maxLength={100}
+              value={keyword}
+              placeholder="按系统账号姓名搜索"
+              onChange={(event) => setKeyword(event.target.value)}
+              onPressEnter={() => setSearch(keyword.trim())}
+            />
+            <Button
+              icon={<SearchOutlined />}
+              disabled={loading || busy}
+              onClick={() => setSearch(keyword.trim())}
             >
-              添加负责人
-            </button>
-            <div className="form-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={() => setOpen(false)}
+              查找账号
+            </Button>
+          </Space.Compact>
+
+          {error && <Alert type="error" showIcon title={error} />}
+          {loading && <Spin size="small" description="正在加载可关联账号…" />}
+
+          {rows.map((row, index) => {
+            const choices = row.responsibility === 'PROVINCE_LEADER' ? leaders : accounts;
+            const accountOptions = [
+              ...(row.userId && !choices.some((user) => user.id === row.userId)
+                ? [
+                    {
+                      value: row.userId,
+                      label: `${row.accountName ?? '原关联账号'}（请核对有效性）`,
+                      disabled: true,
+                    },
+                  ]
+                : []),
+              ...choices.map((user) => ({
+                value: user.id,
+                label: `${user.displayName} · ${user.id.slice(0, 8)}`,
+                disabled: rows.some((person, i) => i !== index && person.userId === user.id),
+              })),
+            ];
+
+            return (
+              <Card
+                key={row.id ?? `new-${index}`}
+                size="small"
+                variant="outlined"
+                title={`负责人 ${index + 1}`}
+                extra={
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    disabled={rows.length <= 1 || busy}
+                    onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
+                  >
+                    移除负责人 {index + 1}
+                  </Button>
+                }
+                style={{ borderColor: '#EAECEF' }}
               >
-                取消
-              </button>
-              <button className="primary-button" disabled={busy || loading || !rows.length}>
-                {busy ? '保存中…' : '保存人员配置'}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-    </section>
+                <Row gutter={10}>
+                  <Col span={8}>
+                    <Input
+                      aria-label={`负责人 ${index + 1} 姓名`}
+                      placeholder="姓名（必填）"
+                      maxLength={100}
+                      disabled={busy}
+                      value={row.name}
+                      onChange={(event) => change(index, { name: event.target.value })}
+                    />
+                  </Col>
+                  <Col span={8}>
+                    <Select
+                      aria-label={`负责人 ${index + 1} 项目职责`}
+                      allowClear
+                      disabled={busy}
+                      style={{ width: '100%' }}
+                      placeholder="未分配职责"
+                      value={row.responsibility ?? undefined}
+                      options={Object.entries(responsibilityLabels).map(([code, label]) => ({
+                        value: code,
+                        label,
+                        disabled:
+                          code === 'PROVINCE_LEADER' &&
+                          rows.some((person, i) => i !== index && person.responsibility === code),
+                      }))}
+                      onChange={(val) =>
+                        change(index, {
+                          responsibility: (val ??
+                            null) as ProjectResponsiblePerson['responsibility'],
+                        })
+                      }
+                    />
+                  </Col>
+                  <Col span={8}>
+                    <Select
+                      aria-label={`负责人 ${index + 1} 关联系统账号`}
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      disabled={loading || busy}
+                      style={{ width: '100%' }}
+                      placeholder="不关联账号"
+                      value={row.userId ?? undefined}
+                      options={accountOptions}
+                      onChange={(val) =>
+                        change(index, {
+                          userId: val ?? null,
+                          accountName: choices.find((u) => u.id === val)?.displayName ?? null,
+                          accountEnabled: Boolean(val),
+                        })
+                      }
+                    />
+                  </Col>
+                </Row>
+              </Card>
+            );
+          })}
+
+          <Button
+            icon={<PlusOutlined />}
+            disabled={busy || rows.length >= 100}
+            onClick={() =>
+              setRows((current) => [
+                ...current,
+                {
+                  id: null,
+                  name: '',
+                  responsibility: null,
+                  userId: null,
+                  accountName: null,
+                  accountEnabled: false,
+                },
+              ])
+            }
+          >
+            添加负责人
+          </Button>
+        </Space>
+      </AppModal>
+    </Card>
   );
 }

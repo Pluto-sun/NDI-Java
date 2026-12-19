@@ -1,3 +1,5 @@
+import { HolderOutlined } from '@ant-design/icons';
+import { Button, Checkbox, Space, Tag } from 'antd';
 import { useState } from 'react';
 import type { Field } from './api';
 import './listColumns.css';
@@ -25,7 +27,7 @@ export function ColumnChoices({
 }) {
   const [dragging, setDragging] = useState('');
   return (
-    <ol className="column-choices">
+    <ol className="ndi-antd-scope column-choices">
       {fields.map(({ id, label }, index) => (
         <li
           key={id}
@@ -52,41 +54,39 @@ export function ColumnChoices({
               }}
               onDragEnd={() => setDragging('')}
             >
-              ⠿
+              <HolderOutlined />
             </span>
           )}
-          <label>
-            <input
-              type="checkbox"
-              checked={selected(id)}
-              disabled={!toggle}
-              onChange={() => toggle?.(id)}
-            />
-            <span>{label}</span>
-          </label>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Checkbox checked={selected(id)} disabled={!toggle} onChange={() => toggle?.(id)}>
+              {label}
+            </Checkbox>
+          </div>
           {move ? (
-            <div className="column-choice-actions">
-              <button
-                type="button"
-                className="text-button"
+            <Space orientation="horizontal" size={2} className="column-choice-actions">
+              <Button
+                type="link"
+                size="small"
                 aria-label={label + '上移'}
                 onClick={() => move(id, fields[index - 1].id)}
                 disabled={index === 0}
+                style={{ paddingInline: 4 }}
               >
                 上移
-              </button>
-              <button
-                type="button"
-                className="text-button"
+              </Button>
+              <Button
+                type="link"
+                size="small"
                 aria-label={label + '下移'}
                 onClick={() => move(id, fields[index + 1].id)}
                 disabled={index === fields.length - 1}
+                style={{ paddingInline: 4 }}
               >
                 下移
-              </button>
-            </div>
+              </Button>
+            </Space>
           ) : !toggle ? (
-            <span className="column-fixed-label">管理员固定</span>
+            <Tag style={{ marginInlineEnd: 0 }}>管理员固定</Tag>
           ) : null}
         </li>
       ))}

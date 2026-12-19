@@ -4,7 +4,7 @@ import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { dateTime } from '../../shared/ui/format';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { revenueApi, statusLabels, money, type Approval, type Notice } from './api';
 const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败，请稍后重试');
 export function RevenuePending() {

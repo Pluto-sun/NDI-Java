@@ -2,7 +2,7 @@ import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { Select } from '../../shared/ui/Select';
 import { useEffect, useRef, useState } from 'react';
 import { projectsApi } from '../projects/api';
-import type { AttributionWorkbench, ReferenceData } from '../projects/types';
+import type { AttributionWorkbench, ReferenceData } from '../../shared/types';
 import { amount, businessDate } from '../../shared/ui/format';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { StageTrendChart, type StageTrendMetric } from './StageTrendChart';

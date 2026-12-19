@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
+import { selectAntdMultiOptions } from '../antd-helpers';
 
 export async function chooseListOptions(
   page: Page,
@@ -6,20 +7,7 @@ export async function chooseListOptions(
   values: string[],
   clear = false,
 ) {
-  const trigger = page.getByRole('button', { name: label, exact: true });
-  await trigger.click();
-  const panel = page.getByRole('group', { name: label, exact: true });
-  if (clear && (await panel.getByRole('button', { name: '清空已选' }).isEnabled()))
-    await panel.getByRole('button', { name: '清空已选' }).click();
-  const search = panel.getByRole('combobox', { name: '搜索' + label });
-  for (const value of values) {
-    await search.fill(value);
-    const choice = panel.getByRole('checkbox', { name: value, exact: true });
-    await expect(choice).toBeVisible();
-    await choice.check();
-  }
-  await search.press('Escape');
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await selectAntdMultiOptions(page, label, values, { clear });
 }
 
 export async function submitRecognition(dialog: Locator) {

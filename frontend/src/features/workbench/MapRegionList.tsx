@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { ProjectMapView } from '../projects/types';
+import type { ProjectMapView } from '../../shared/types';
 import { amount } from '../../shared/ui/format';
 import { metricText, type MapMetric, type MapRegion } from './mapMetrics';
 

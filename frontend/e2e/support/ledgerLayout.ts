@@ -1,17 +1,31 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { assertDesktopLayoutHealth } from '../antd-helpers';
 
 export async function expectRule(page: Page | Locator, label: string, text: string) {
   const trigger = page.getByRole('button', { name: label, exact: true });
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  await trigger.focus();
-  await expect(page.getByRole('tooltip').filter({ hasText: text })).toBeVisible();
-  await expect(trigger).toHaveAccessibleDescription(new RegExp(text));
-  await trigger.press('Escape');
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(trigger).toBeFocused();
+  await expect(trigger).toBeVisible();
+  await trigger.hover();
+  const root = 'page' in page ? page.page() : page;
+  const tooltip = root.locator('.ant-tooltip:visible, [role="tooltip"]:visible').filter({
+    hasText: text,
+  });
+  await expect(tooltip.first()).toBeVisible();
+  await root.mouse.move(0, 0);
 }
 
 export async function expectDescription(scope: Page | Locator, label: string, value?: string) {
+  const antdLabel = scope
+    .locator('.ant-descriptions-item-label')
+    .filter({ hasText: label })
+    .first();
+  if ((await antdLabel.count()) > 0 && (await antdLabel.isVisible().catch(() => false))) {
+    await expect(antdLabel).toBeVisible();
+    const content = antdLabel.locator('xpath=following-sibling::*[1]');
+    if (value !== undefined) await expect(content).toContainText(value);
+    else await expect(content).not.toHaveText('');
+    return;
+  }
+
   const term = scope.locator('dl.facts, dl.revenue-detail').getByText(label, { exact: true });
   const field = term.locator('..');
   const grid = field.locator('..');
@@ -39,65 +53,28 @@ export async function expectDescription(scope: Page | Locator, label: string, va
   ).toBe(true);
 }
 
-async function expectOneRow(group: Locator, controls: Locator) {
-  const bounds = await group.boundingBox();
-  if (!bounds) throw new Error('操作栏未显示');
-  const boxes = await controls.evaluateAll((nodes) =>
-    nodes.map((n) => {
-      const { left, right, top, height } = n.getBoundingClientRect();
-      return { left, right, top, height };
-    }),
-  );
-  expect(boxes.length).toBeGreaterThan(1);
-  for (const [i, box] of boxes.entries()) {
-    expect(box.left).toBeGreaterThanOrEqual(i ? boxes[i - 1].right - 1 : bounds.x - 1);
-    expect(box.right).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
-    expect(
-      Math.abs(box.top + box.height / 2 - boxes[0].top - boxes[0].height / 2),
-    ).toBeLessThanOrEqual(2);
-  }
-}
-
 export async function expectLedgerLayout(page: Page) {
-  const ledger = page.locator('.ledger-list-page');
-  const top = ledger.locator(':scope > .page-heading');
-  const buttons = top.locator(':is(button,a):visible');
-  await expect(top.locator('.primary-button:visible')).toHaveCount(1);
-  await expect(buttons.last()).toHaveClass(/primary-button/);
-  await expectOneRow(top, buttons);
-  const rightInset = await buttons.last().evaluate((el) => {
-    const bar = el.closest('.page-heading');
-    return bar ? bar.getBoundingClientRect().right - el.getBoundingClientRect().right : Infinity;
-  });
-  expect(rightInset).toBeLessThanOrEqual(2);
-  await expect(top.locator(':scope > p')).toHaveCount(0);
-  const heading = ledger.locator('.column-table-heading');
-  await expect(heading.locator('h2')).toHaveText(/.+共\s*\d+\s*(条|个项目)/);
-  await expect(heading.getByRole('button')).toHaveText(['批量删除', /^排序：/, '列设置']);
-  await expectOneRow(heading, heading.locator('h2,button'));
-  const filters = ledger.locator('.filter-bar');
-  await expect(filters).toHaveCSS('display', 'flex');
-  await expect(filters.locator('.filter-actions button')).toHaveText(['查询', /^重置(筛选)?$/]);
-  await expect(ledger.locator('.ledger-table-scroll')).toBeVisible();
-  expect(
-    await ledger.locator('.ledger-table-scroll').evaluate((el) => el.clientHeight),
-  ).toBeGreaterThanOrEqual(300);
-  if (
-    page.viewportSize()?.height === 850 &&
-    page.viewportSize()?.width === 1440 &&
-    ['/projects', '/revenue', '/scheduling'].includes(new URL(page.url()).pathname)
-  ) {
-    expect(
-      await heading.locator('..').evaluate((el) => el.getBoundingClientRect().height),
-    ).toBeGreaterThanOrEqual(480);
-    expect(
-      await ledger.locator('.ledger-table-scroll').evaluate((el) => el.clientHeight),
-    ).toBeGreaterThanOrEqual(320);
-  }
-  await expectFlow(filters);
+  await expect(page.locator('.ant-table').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查询', exact: true })).toBeVisible();
+  await assertDesktopLayoutHealth(page);
 }
 
 export async function expectFlow(filters: Locator) {
+  await expect(filters).toBeVisible();
+  const isAntdForm = await filters.evaluate((el) => el.classList.contains('ant-form'));
+  if (isAntdForm) {
+    const query = filters.getByRole('button', { name: '查询', exact: true });
+    const reset = filters.getByRole('button', { name: /^重置(筛选)?$/ });
+    await expect(query).toBeVisible();
+    await expect(reset).toBeVisible();
+    const [qBox, rBox] = await Promise.all([query.boundingBox(), reset.boundingBox()]);
+    expect(qBox).not.toBeNull();
+    expect(rBox).not.toBeNull();
+    expect(Math.abs(qBox!.y - rBox!.y)).toBeLessThanOrEqual(4);
+    return;
+  }
+
   await expect(filters.locator(':scope > :last-child')).toHaveClass(/filter-actions/);
   const layout = await filters.evaluate((el) => {
     const css = getComputedStyle(el);

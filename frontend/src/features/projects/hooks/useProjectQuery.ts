@@ -1,0 +1,193 @@
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { projectFilterKey } from '../api';
+import type { ReferenceData } from '../types';
+
+export interface ProjectFilterValues {
+  projectName: string;
+  projectCode: string;
+  stages: string[];
+  industryCodes: string[];
+  coCreationBenchmark: string;
+  signingSubjectCodes: string[];
+  productCodes: string[];
+  provinceIds: string[];
+  cityIds: string[];
+  responsiblePersonName: string;
+  opportunityDateStart: string;
+  opportunityDateEnd: string;
+}
+
+export interface ProjectListQuery extends ProjectFilterValues {
+  page: number;
+  sortField: string;
+  sortDirection: string;
+}
+
+export const EMPTY_PROJECT_FILTERS: ProjectFilterValues = {
+  projectName: '',
+  projectCode: '',
+  stages: [],
+  industryCodes: [],
+  coCreationBenchmark: '',
+  signingSubjectCodes: [],
+  productCodes: [],
+  provinceIds: [],
+  cityIds: [],
+  responsiblePersonName: '',
+  opportunityDateStart: '',
+  opportunityDateEnd: '',
+};
+
+function readDraft(draftKey: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(draftKey) ?? 'null');
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function useProjectQuery(reference: ReferenceData, userId: string) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const draftKey = `ndi.project-list-draft:${userId}:/projects${location.search}`;
+  const [savedDraft] = useState<Record<string, unknown> | null>(() => readDraft(draftKey));
+
+  const legacyCityId = searchParams.get('cityId')?.split(',').find(Boolean);
+  const legacyProvinceId = legacyCityId
+    ? reference.cities.find((city) => city.id === legacyCityId)?.provinceId
+    : undefined;
+
+  const query = useMemo<ProjectListQuery>(() => {
+    const selected = (field: string, legacy: string) => [
+      ...new Set(
+        [...searchParams.getAll(field), ...searchParams.getAll(legacy)]
+          .flatMap((value) => value.split(','))
+          .filter(Boolean),
+      ),
+    ];
+    const provinceIds = selected('provinceIds', 'provinceId');
+    const cityIds = selected('cityIds', 'cityId');
+    if (!provinceIds.length && legacyProvinceId) provinceIds.push(legacyProvinceId);
+    return {
+      sortField: searchParams.get('sortField') ?? '',
+      sortDirection: searchParams.get('sortDirection') ?? '',
+      productCodes: searchParams.getAll('productCodes'),
+      page: Math.max(0, Math.min(100000, Number(searchParams.get('page')) || 0)),
+      projectName: searchParams.get('projectName') ?? '',
+      stages: selected('stages', 'stage'),
+      projectCode: searchParams.get('projectCode') ?? '',
+      industryCodes: selected('industryCodes', 'industryCode'),
+      coCreationBenchmark: searchParams.get('coCreationBenchmark') ?? '',
+      signingSubjectCodes: selected('signingSubjectCodes', 'signingSubjectCode'),
+      provinceIds,
+      cityIds,
+      responsiblePersonName: searchParams.get('responsiblePersonName') ?? '',
+      opportunityDateStart: searchParams.get('opportunityDateStart') ?? '',
+      opportunityDateEnd: searchParams.get('opportunityDateEnd') ?? '',
+    };
+  }, [searchParams, legacyProvinceId]);
+
+  const setQuery = useCallback(
+    (value: ProjectListQuery | ((current: ProjectListQuery) => ProjectListQuery)) => {
+      const next = typeof value === 'function' ? value(query) : value;
+      const params = new URLSearchParams();
+      Object.entries(next).forEach(([key, entry]) => {
+        if (Array.isArray(entry)) {
+          entry.forEach((id) => params.append(projectFilterKey(key), id));
+        } else if (entry !== '' && !(key === 'page' && entry === 0)) {
+          params.set(key, String(entry));
+        }
+      });
+      setSearchParams(params);
+    },
+    [query, setSearchParams],
+  );
+
+  const [draftFilters, setDraftFilters] = useState<ProjectFilterValues>(() => {
+    const draftString = (key: keyof ProjectFilterValues, fallback: string) =>
+      typeof savedDraft?.[key] === 'string' ? String(savedDraft[key]) : fallback;
+    const draftArray = (key: keyof ProjectFilterValues, fallback: string[]) => {
+      const value = savedDraft?.[key];
+      return Array.isArray(value) && value.every((id) => typeof id === 'string') ? value : fallback;
+    };
+    return {
+      projectName: draftString('projectName', query.projectName),
+      projectCode: draftString('projectCode', query.projectCode),
+      stages: draftArray('stages', query.stages),
+      industryCodes: draftArray('industryCodes', query.industryCodes),
+      coCreationBenchmark: draftString('coCreationBenchmark', query.coCreationBenchmark),
+      signingSubjectCodes: draftArray('signingSubjectCodes', query.signingSubjectCodes),
+      productCodes: draftArray('productCodes', query.productCodes),
+      provinceIds: draftArray('provinceIds', query.provinceIds),
+      cityIds: draftArray('cityIds', query.cityIds),
+      responsiblePersonName: draftString('responsiblePersonName', query.responsiblePersonName),
+      opportunityDateStart: draftString('opportunityDateStart', query.opportunityDateStart),
+      opportunityDateEnd: draftString('opportunityDateEnd', query.opportunityDateEnd),
+    };
+  });
+
+  const lastAppliedQuery = useRef(query);
+  useLayoutEffect(() => {
+    if (lastAppliedQuery.current === query) return;
+    lastAppliedQuery.current = query;
+    setDraftFilters({
+      projectName: query.projectName,
+      projectCode: query.projectCode,
+      stages: query.stages,
+      industryCodes: query.industryCodes,
+      coCreationBenchmark: query.coCreationBenchmark,
+      signingSubjectCodes: query.signingSubjectCodes,
+      productCodes: query.productCodes,
+      provinceIds: query.provinceIds,
+      cityIds: query.cityIds,
+      responsiblePersonName: query.responsiblePersonName,
+      opportunityDateStart: query.opportunityDateStart,
+      opportunityDateEnd: query.opportunityDateEnd,
+    });
+  }, [query]);
+
+  const applyFilters = useCallback(
+    (next: ProjectFilterValues) => {
+      setDraftFilters(next);
+      setQuery({
+        sortField: query.sortField,
+        sortDirection: query.sortDirection,
+        page: 0,
+        ...next,
+      });
+    },
+    [query.sortDirection, query.sortField, setQuery],
+  );
+
+  const resetFilters = useCallback(() => {
+    sessionStorage.removeItem(draftKey);
+    setDraftFilters(EMPTY_PROJECT_FILTERS);
+    setQuery({
+      sortField: '',
+      sortDirection: '',
+      page: 0,
+      ...EMPTY_PROJECT_FILTERS,
+    });
+  }, [draftKey, setQuery]);
+
+  const saveDraftToSession = useCallback(() => {
+    sessionStorage.setItem(draftKey, JSON.stringify(draftFilters));
+  }, [draftFilters, draftKey]);
+
+  return {
+    query,
+    setQuery,
+    searchParams,
+    location,
+    draftFilters,
+    setDraftFilters,
+    applyFilters,
+    resetFilters,
+    saveDraftToSession,
+    returnTo: `/projects${location.search}`,
+  };
+}

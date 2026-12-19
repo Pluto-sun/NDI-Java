@@ -1,9 +1,13 @@
-import { usePermissions } from '../../shared/auth/PermissionContext';
+import { Alert, Button, Col, DatePicker, Form, Input, Row, Select, Space, Typography } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Select } from '../../shared/ui/Select';
-import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { AppModal } from '../../shared/ui/AppModal';
+import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { projectsApi } from './api';
+import { MajorChangeForm } from './MajorChangeForm';
 import type {
   InitiatorLevel,
   ProjectDetail,
@@ -11,16 +15,14 @@ import type {
   ProjectUser,
   ReferenceData,
 } from './types';
-import { Feedback } from '../../shared/ui/Feedback';
-import { MajorChangeForm } from './MajorChangeForm';
-import { Modal } from '../../shared/ui/Modal';
 
-const nextStages: Record<string, string | undefined> = {
+const NEXT_STAGES: Record<string, string | undefined> = {
   SOLUTION_EXCHANGE: 'BIDDING',
   BIDDING: 'SIGNED',
   SIGNED: 'COLLECTION',
 };
-const evidencePurpose: Record<string, string | undefined> = {
+
+const EVIDENCE_PURPOSE: Record<string, string | undefined> = {
   BIDDING: 'CUSTOMER_SOLUTION',
   SIGNED: 'AWARD_NOTICE',
 };
@@ -43,9 +45,13 @@ export function ProjectRequests({
   const canCityChange = !!project.cityId && hasPermission('approval.project_city_change:initiate');
   const canProvinceChange = hasPermission('approval.project_province_change:initiate');
   const availableLevels: InitiatorLevel[] = [];
-  if (canCityChange || (canStage && !!project.cityId && me.cityId === project.cityId))
+  if (canCityChange || (canStage && !!project.cityId && me.cityId === project.cityId)) {
     availableLevels.push('CITY');
-  if (canProvinceChange || (canStage && !availableLevels.length)) availableLevels.push('PROVINCE');
+  }
+  if (canProvinceChange || (canStage && !availableLevels.length)) {
+    availableLevels.push('PROVINCE');
+  }
+
   const [level, setLevel] = useState<InitiatorLevel>(availableLevels[0] ?? 'PROVINCE');
   const canChange = level === 'CITY' ? canCityChange : canProvinceChange;
   const [stageApprovers, setStageApprovers] = useState<ProjectUser[]>([]);
@@ -63,10 +69,11 @@ export function ProjectRequests({
   const [error, setError] = useState('');
   const [requestId, setRequestId] = useState('');
   const [stageOpen, setStageOpen] = useState(false);
-  const target = nextStages[project.currentStageCode];
-  const materialPurpose = target ? evidencePurpose[target] : undefined;
+
+  const target = NEXT_STAGES[project.currentStageCode];
+  const materialPurpose = target ? EVIDENCE_PURPOSE[target] : undefined;
   const evidence = documents.filter((item) => item.purposeCode === materialPurpose);
-  const label = (code: string) =>
+  const stageLabel = (code: string) =>
     reference.stages.find((item) => item.code === code)?.label ?? code;
 
   useEffect(() => {
@@ -109,11 +116,31 @@ export function ProjectRequests({
   useEffect(() => {
     setStageApproverId('');
   }, [level]);
+
   if (!availableLevels.length || project.currentStageCode === 'TERMINATED') return null;
 
-  async function submitStage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!target || !stageApproverId) return;
+  const minDate = dayjs(project.createdAt.slice(0, 10), 'YYYY-MM-DD');
+  const maxDate = dayjs(new Date().toLocaleDateString('en-CA'), 'YYYY-MM-DD');
+  const disabledStageDate = (current: Dayjs) =>
+    current.isBefore(minDate, 'day') || current.isAfter(maxDate, 'day');
+
+  async function submitStage() {
+    if (!target || !stageApproverId || !stageDate) {
+      setError('请完整填写阶段发生日期和指定审批人。');
+      return;
+    }
+    if (target === 'BIDDING' && !plannedBidMonth) {
+      setError('请选择拟招标月份。');
+      return;
+    }
+    if (target === 'SIGNED' && !evidenceId) {
+      setError('请先在“项目资料”上传中标通知书并选择。');
+      return;
+    }
+    if (!materialPurpose && (!contractNo.trim() || !signedAmount)) {
+      setError('请填写合同编号和签约金额。');
+      return;
+    }
     setBusy(true);
     setError('');
     setRequestId('');
@@ -143,147 +170,162 @@ export function ProjectRequests({
   }
 
   const controls = (
-    <>
-      <label className="request-level">
-        <span className="request-level-label">发起职责</span>
-        <Select value={level} onChange={(event) => setLevel(event.target.value as InitiatorLevel)}>
-          {availableLevels.map((item) => (
-            <option key={item} value={item}>
-              {item === 'CITY' ? '地市' : '省分'}
-            </option>
-          ))}
-        </Select>
-      </label>
+    <Space orientation="horizontal" size={6} wrap>
+      <Select<InitiatorLevel>
+        size="small"
+        aria-label="发起职责"
+        style={{ width: 84 }}
+        value={level}
+        options={availableLevels.map((item) => ({
+          value: item,
+          label: item === 'CITY' ? '地市' : '省分',
+        }))}
+        onChange={setLevel}
+      />
       {canStage && target && (
-        <button
-          type="button"
-          className="primary-button"
+        <Button
+          type="primary"
+          size="small"
           disabled={!!requestId}
           onClick={() => {
             setPlannedBidMonth(project.plannedBidMonth?.slice(0, 7) ?? '');
+            setError('');
             setStageOpen(true);
           }}
         >
           发起阶段推进
-        </button>
+        </Button>
       )}
-    </>
+    </Space>
   );
 
   return (
-    <div className="panel request-panel">
-      <h2>项目申请</h2>
+    <div style={{ marginBottom: error || requestId ? 10 : 0 }}>
       {pageActions ? createPortal(controls, pageActions) : controls}
-      <p className="subtle">审批通过前，项目主档不变；同一项目同一时间只能有一条待审申请。</p>
-      {error && <Feedback tone="error">{error}</Feedback>}
-      {requestId && (
-        <Feedback tone="success">
-          申请已提交，正式数据等待审批。
-          <Link className="secondary-button compact-button" to={`/approvals/${requestId}`}>
-            查看申请
-          </Link>
-        </Feedback>
+
+      {error && !stageOpen && (
+        <Alert type="error" showIcon title={error} style={{ marginBottom: 8 }} />
       )}
-      {target && stageOpen && (
-        <Modal title="阶段推进申请" busy={busy} onClose={() => setStageOpen(false)}>
-          <form className="request-form" onSubmit={submitStage}>
-            {error && <Feedback tone="error">{error}</Feedback>}
-            <h3>
-              阶段推进：{label(project.currentStageCode)} → {label(target)}
-            </h3>
-            <div className="form-grid">
-              <label>
-                阶段发生日期
-                <input
-                  type="date"
-                  required
-                  value={stageDate}
-                  max={new Date().toLocaleDateString('en-CA')}
-                  min={project.createdAt.slice(0, 10)}
-                  onChange={(event) => setStageDate(event.target.value)}
-                />
-              </label>
-              <label>
-                指定审批人
-                <Select
-                  required
-                  value={stageApproverId}
-                  onChange={(event) => setStageApproverId(event.target.value)}
-                >
-                  <option value="">请选择接口人</option>
-                  {stageApprovers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.displayName}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-              {target === 'BIDDING' && (
-                <label>
-                  拟招标月份
-                  <input
-                    type="month"
-                    required
-                    min="1000-01"
-                    max="9999-12"
-                    value={plannedBidMonth}
-                    onChange={(event) => setPlannedBidMonth(event.target.value)}
+      {requestId && (
+        <Alert
+          type="success"
+          showIcon
+          title="申请已提交，正式数据等待审批。"
+          action={
+            <Link to={`/approvals/${requestId}`} className="ant-btn ant-btn-sm ant-btn-default">
+              查看申请
+            </Link>
+          }
+          style={{ marginBottom: 8 }}
+        />
+      )}
+
+      {target && (
+        <AppModal
+          open={stageOpen}
+          title="阶段推进申请"
+          width={620}
+          okText={busy ? '提交中…' : '提交阶段推进申请'}
+          cancelText="取消"
+          submitting={busy}
+          okDisabled={!stageApprovers.length || !!requestId}
+          onOk={() => void submitStage()}
+          onCancel={() => setStageOpen(false)}
+        >
+          <Form layout="vertical" size="small">
+            {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
+            <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 12 }}>
+              阶段推进：{stageLabel(project.currentStageCode)} → {stageLabel(target)}
+            </Typography.Title>
+            <Row gutter={12}>
+              <Col span={12}>
+                <Form.Item label="阶段发生日期" required>
+                  <DatePicker
+                    style={{ width: '100%' }}
+                    allowClear={false}
+                    value={stageDate ? dayjs(stageDate, 'YYYY-MM-DD') : null}
+                    disabledDate={disabledStageDate}
+                    onChange={(val) => setStageDate(val ? val.format('YYYY-MM-DD') : '')}
                   />
-                </label>
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item label="指定审批人" required>
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    placeholder="请选择接口人"
+                    value={stageApproverId || undefined}
+                    options={stageApprovers.map((user) => ({
+                      value: user.id,
+                      label: user.displayName,
+                    }))}
+                    onChange={(val) => setStageApproverId(val ?? '')}
+                  />
+                </Form.Item>
+              </Col>
+              {target === 'BIDDING' && (
+                <Col span={12}>
+                  <Form.Item label="拟招标月份" required>
+                    <MonthPicker
+                      aria-label="拟招标月份"
+                      required
+                      value={plannedBidMonth}
+                      onChange={setPlannedBidMonth}
+                    />
+                  </Form.Item>
+                </Col>
               )}
               {materialPurpose ? (
-                <label className="span-two">
-                  {target === 'BIDDING' ? '客户侧交流方案' : '中标通知书'}
-                  <Select
+                <Col span={24}>
+                  <Form.Item
+                    label={target === 'BIDDING' ? '客户侧交流方案' : '中标通知书'}
                     required={target === 'SIGNED'}
-                    value={evidenceId}
-                    onChange={(event) => setEvidenceId(event.target.value)}
                   >
-                    <option value="">
-                      {target === 'BIDDING' ? '不附材料' : '请先在“项目资料”上传对应材料'}
-                    </option>
-                    {evidence.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.originalName}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
+                    <Select
+                      allowClear={target === 'BIDDING'}
+                      placeholder={
+                        target === 'BIDDING' ? '不附材料' : '请先在“项目资料”上传对应材料'
+                      }
+                      value={evidenceId || undefined}
+                      options={evidence.map((item) => ({
+                        value: item.id,
+                        label: item.originalName,
+                      }))}
+                      onChange={(val) => setEvidenceId(val ?? '')}
+                    />
+                  </Form.Item>
+                </Col>
               ) : (
                 <>
-                  <label>
-                    合同编号
-                    <input
-                      required
-                      maxLength={100}
-                      value={contractNo}
-                      onChange={(event) => setContractNo(event.target.value)}
-                    />
-                  </label>
-                  <label>
-                    签约金额（万元）
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={signedAmount}
-                      onChange={(event) => setSignedAmount(event.target.value)}
-                    />
-                  </label>
+                  <Col span={12}>
+                    <Form.Item label="合同编号" required>
+                      <Input
+                        maxLength={100}
+                        value={contractNo}
+                        onChange={(event) => setContractNo(event.target.value)}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item label="签约金额（万元）" required>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className="tabular-nums"
+                        value={signedAmount}
+                        onChange={(event) => setSignedAmount(event.target.value)}
+                      />
+                    </Form.Item>
+                  </Col>
                 </>
               )}
-            </div>
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={busy || !stageApprovers.length || !!requestId}
-            >
-              {busy ? '提交中…' : '提交阶段推进申请'}
-            </button>
-          </form>
-        </Modal>
+            </Row>
+          </Form>
+        </AppModal>
       )}
+
       {canChange && (
         <MajorChangeForm
           project={project}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { StageTrendPoint } from '../projects/types';
+import type { StageTrendPoint } from '../../shared/types';
 import { amount } from '../../shared/ui/format';
 
 export type StageTrendMetric =

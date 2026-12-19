@@ -1,14 +1,10 @@
-import { ListPagination } from '../../shared/ui/ListPagination';
-import { Modal } from '../../shared/ui/Modal';
-import { Select } from '../../shared/ui/Select';
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Alert, Button, Card, Empty, Space, Spin } from 'antd';
+import { useEffect, useState } from 'react';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
-import { dateTime } from '../../shared/ui/format';
+import { ListPagination } from '../../shared/ui/ListPagination';
+import { InactivityNoticeCard } from './components/InactivityNoticeCard';
 import { inactivityApi, type InactivityCase } from './inactivityApi';
-import type { ProjectUser } from './types';
-import { refreshNotificationCounts } from '../approvals/notificationEvents';
 
 export function ProjectInactivityNotices() {
   const [items, setItems] = useState<InactivityCase[]>([]);
@@ -19,7 +15,7 @@ export function ProjectInactivityNotices() {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -46,270 +42,115 @@ export function ProjectInactivityNotices() {
   }, [history, page, revision]);
 
   return (
-    <section className="inactivity-section" aria-labelledby="inactivity-heading">
-      <div className="inactivity-heading">
-        <h2 id="inactivity-heading" className="title-with-tip" aria-label="项目超时督办">
-          项目超时督办
+    <Card
+      size="small"
+      variant="outlined"
+      className="ndi-antd-scope"
+      aria-labelledby="inactivity-heading"
+      title={
+        <Space orientation="horizontal" size={6}>
+          <span
+            id="inactivity-heading"
+            aria-label="项目超时督办"
+            style={{ fontSize: 15, fontWeight: 600 }}
+          >
+            项目超时督办
+          </span>
           <InfoTooltip
             content="连续 30 天未变动发起督办，33 天和 36 天逐级升级。更新项目进展或正式信息后自动闭环。标记已读只清除个人未读提醒，不关闭督办，也不代替转发或更新项目。"
             label="项目超时督办说明"
             align="left"
           />
-        </h2>
-        <div className="form-actions" aria-label="督办列表筛选">
-          <button
-            type="button"
-            className="secondary-button"
+        </Space>
+      }
+      extra={
+        <Space orientation="horizontal" size={6} aria-label="督办列表筛选">
+          <Button
+            size="small"
+            type={!history ? 'primary' : 'default'}
             aria-pressed={!history}
             onClick={() => {
               setHistory(false);
               setPage(0);
-              setMessage('');
+              setNotice('');
             }}
           >
             待处理
-          </button>
-          <button
-            type="button"
-            className="secondary-button"
+          </Button>
+          <Button
+            size="small"
+            type={history ? 'primary' : 'default'}
             aria-pressed={history}
             onClick={() => {
               setHistory(true);
               setPage(0);
-              setMessage('');
+              setNotice('');
             }}
           >
             处理历史
-          </button>
-        </div>
-      </div>
-      {message && <Feedback tone="success">{message}</Feedback>}
-      {error && (
-        <Feedback tone="error">
-          {error}
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setRevision((value) => value + 1)}
-          >
-            重新加载督办
-          </button>
-        </Feedback>
-      )}
-      {busy ? (
-        <Loading />
-      ) : (
-        !error && (
-          <>
-            <div className="inactivity-list">
-              {items.map((item) => (
-                <InactivityCard
-                  key={item.id}
-                  item={item}
-                  onRead={() => {
-                    refreshNotificationCounts();
-                    setMessage('已标记为已读，督办仍需处理。');
-                    setRevision((value) => value + 1);
-                  }}
-                  onForwarded={() => {
-                    refreshNotificationCounts();
-                    setMessage('督办已转发，处理记录已保留。');
-                    setPage(0);
-                    setRevision((value) => value + 1);
-                  }}
+          </Button>
+        </Space>
+      }
+      style={{ borderColor: '#EAECEF' }}
+    >
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        {notice && <Alert type="success" showIcon title={notice} />}
+        {error && (
+          <Alert
+            type="error"
+            showIcon
+            title={error}
+            action={
+              <Button size="small" onClick={() => setRevision((value) => value + 1)}>
+                重新加载督办
+              </Button>
+            }
+          />
+        )}
+        {busy ? (
+          <div style={{ padding: '20px 0', textAlign: 'center' }}>
+            <Spin />
+          </div>
+        ) : (
+          !error && (
+            <>
+              {items.length > 0 ? (
+                items.map((item) => (
+                  <InactivityNoticeCard
+                    key={item.id}
+                    item={item}
+                    onRead={() => {
+                      refreshNotificationCounts();
+                      setNotice('已标记为已读，督办仍需处理。');
+                      setRevision((value) => value + 1);
+                    }}
+                    onForwarded={() => {
+                      refreshNotificationCounts();
+                      setNotice('督办已转发，处理记录已保留。');
+                      setPage(0);
+                      setRevision((value) => value + 1);
+                    }}
+                  />
+                ))
+              ) : (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={history ? '暂无督办处理历史' : '暂无待处理督办'}
                 />
-              ))}
-              {!items.length && (
-                <div className="panel empty-state">
-                  {history ? '暂无督办处理历史' : '暂无待处理督办'}
-                </div>
               )}
-            </div>
-            {pages > 1 && (
-              <ListPagination
-                label="督办通知"
-                page={page}
-                totalPages={pages}
-                totalElements={total}
-                onPageChange={setPage}
-              />
-            )}
-          </>
-        )
-      )}
-    </section>
-  );
-}
-
-function InactivityCard({
-  item,
-  onForwarded,
-  onRead,
-}: {
-  item: InactivityCase;
-  onForwarded: () => void;
-  onRead: () => void;
-}) {
-  const [recipients, setRecipients] = useState<ProjectUser[] | null>(null);
-  const [recipientId, setRecipientId] = useState('');
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function markRead() {
-    setBusy(true);
-    setError('');
-    try {
-      await inactivityApi.markRead(item.id);
-      onRead();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '标记已读失败');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function openForward() {
-    setRecipientId('');
-    setNote('');
-    setBusy(true);
-    setError('');
-    try {
-      setRecipients(await inactivityApi.recipients(item.id));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '接收人加载失败');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await inactivityApi.forward(item.id, recipientId, note.trim());
-      onForwarded();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '督办转发失败');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <article className="panel inactivity-card">
-      <div className="inactivity-heading">
-        <h3>
-          <Link className="table-link" to={`/projects/${item.projectId}`}>
-            {item.projectCode} · {item.projectName}
-          </Link>
-        </h3>
-        <span className="subtle">
-          {{ OPEN: '待处理', FORWARDED: '已转发', RESOLVED: '已闭环' }[item.status]}
-        </span>
-      </div>
-      <p className="subtle">上次项目变动：{dateTime(item.lastActivityAt)}</p>
-      {item.unread ? (
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={busy}
-          onClick={() => void markRead()}
-        >
-          {busy ? '处理中…' : '标记督办已读'}
-        </button>
-      ) : (
-        item.status === 'OPEN' && <p className="subtle">已读，仍待处理</p>
-      )}
-      <ol className="inactivity-events" aria-label="督办处理记录">
-        {item.events.map((event, index) => (
-          <li key={`${event.kind}-${index}`}>
-            <time dateTime={event.occurredAt}>{dateTime(event.occurredAt)}</time>
-            <p>{event.summary}</p>
-          </li>
-        ))}
-      </ol>
-      {error && recipients === null && <Feedback tone="error">{error}</Feedback>}
-      {item.canForward && recipients === null && (
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={busy}
-          onClick={() => void openForward()}
-        >
-          {busy ? '加载接收人…' : '转发督办'}
-        </button>
-      )}
-      {item.canForward && recipients !== null && (
-        <Modal
-          title="转发督办"
-          busy={busy}
-          onClose={() => {
-            setRecipients(null);
-            setError('');
-            setRecipientId('');
-            setNote('');
-          }}
-        >
-          {error && <Feedback tone="error">{error}</Feedback>}
-          <form className="inline-form" onSubmit={submit}>
-            {!recipients.length && (
-              <Feedback>暂无符合职责和属地的启用接收人，请联系管理员维护账号后重试。</Feedback>
-            )}
-            <label>
-              接收人
-              <Select
-                required
-                value={recipientId}
-                disabled={busy}
-                onChange={(event) => setRecipientId(event.target.value)}
-              >
-                <option value="">请选择接收人</option>
-                {recipients.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.displayName}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label>
-              督办备注
-              <textarea
-                required
-                maxLength={2000}
-                value={note}
-                disabled={busy}
-                rows={3}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </label>
-            <div className="form-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={() => {
-                  setRecipients(null);
-                  setError('');
-                }}
-              >
-                取消
-              </button>
-              <button
-                type="submit"
-                className="primary-button"
-                disabled={busy || !recipientId || !note.trim()}
-              >
-                {busy ? '发送中…' : '发送督办'}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-      {!item.canForward && item.status === 'OPEN' && (
-        <p className="subtle">请进入项目追加进展或维护项目资料，督办将随有效更新自动闭环。</p>
-      )}
-    </article>
+              {pages > 1 && (
+                <ListPagination
+                  label="督办通知"
+                  page={page}
+                  totalPages={pages}
+                  totalElements={total}
+                  onPageChange={setPage}
+                />
+              )}
+            </>
+          )
+        )}
+      </Space>
+    </Card>
   );
 }

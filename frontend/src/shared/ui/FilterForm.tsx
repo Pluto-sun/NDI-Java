@@ -1,0 +1,194 @@
+import { DownOutlined, UpOutlined } from '@ant-design/icons';
+import { Button, Col, DatePicker, Form, Input, Row, Select, Space } from 'antd';
+import type { FormInstance } from 'antd';
+import { useState, type ReactNode } from 'react';
+
+export interface FilterSelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface FilterFieldItem {
+  name: string;
+  label: ReactNode;
+  type: 'input' | 'select' | 'date' | 'dateRange' | 'month' | 'custom';
+  placeholder?: string | [string, string];
+  options?: FilterSelectOption[];
+  multiple?: boolean;
+  allowClear?: boolean;
+  disabled?: boolean;
+  render?: () => ReactNode;
+  colSpan?: number;
+  'data-testid'?: string;
+}
+
+export interface FilterFormProps<
+  TValues extends Record<string, unknown> = Record<string, unknown>,
+> {
+  items: FilterFieldItem[];
+  form?: FormInstance<TValues>;
+  initialValues?: Partial<TValues>;
+  onSearch: (values: TValues) => void;
+  onReset?: () => void;
+  loading?: boolean;
+  defaultVisibleCount?: number;
+  searchText?: string;
+  resetText?: string;
+  extraActions?: ReactNode;
+  className?: string;
+  'data-testid'?: string;
+  'aria-label'?: string;
+}
+
+function renderControl(item: FilterFieldItem): ReactNode {
+  const allowClear = item.allowClear ?? true;
+  const testId = item['data-testid'];
+
+  switch (item.type) {
+    case 'input':
+      return (
+        <Input
+          allowClear={allowClear}
+          disabled={item.disabled}
+          placeholder={typeof item.placeholder === 'string' ? item.placeholder : '请输入'}
+          data-testid={testId}
+          style={{ width: '100%' }}
+        />
+      );
+    case 'select':
+      return (
+        <Select
+          allowClear={allowClear}
+          showSearch
+          optionFilterProp="label"
+          aria-label={typeof item.label === 'string' ? item.label : undefined}
+          mode={item.multiple ? 'multiple' : undefined}
+          maxTagCount={item.multiple ? 'responsive' : undefined}
+          disabled={item.disabled}
+          options={item.options ?? []}
+          placeholder={typeof item.placeholder === 'string' ? item.placeholder : '请选择'}
+          data-testid={testId}
+          style={{ width: '100%' }}
+        />
+      );
+    case 'date':
+      return (
+        <DatePicker
+          allowClear={allowClear}
+          disabled={item.disabled}
+          placeholder={typeof item.placeholder === 'string' ? item.placeholder : '选择日期'}
+          data-testid={testId}
+          style={{ width: '100%' }}
+        />
+      );
+    case 'month':
+      return (
+        <DatePicker
+          picker="month"
+          allowClear={allowClear}
+          disabled={item.disabled}
+          placeholder={typeof item.placeholder === 'string' ? item.placeholder : '选择月份'}
+          data-testid={testId}
+          style={{ width: '100%' }}
+        />
+      );
+    case 'dateRange':
+      return (
+        <DatePicker.RangePicker
+          allowClear={allowClear}
+          disabled={item.disabled}
+          placeholder={
+            Array.isArray(item.placeholder) ? item.placeholder : ['开始日期', '结束日期']
+          }
+          data-testid={testId}
+          style={{ width: '100%' }}
+        />
+      );
+    case 'custom':
+      return item.render ? item.render() : null;
+  }
+}
+
+export function FilterForm<TValues extends Record<string, unknown> = Record<string, unknown>>({
+  items,
+  form: externalForm,
+  initialValues,
+  onSearch,
+  onReset,
+  loading = false,
+  defaultVisibleCount = 3,
+  searchText = '查询',
+  resetText = '重置',
+  extraActions,
+  className,
+  'data-testid': testId,
+  'aria-label': ariaLabel,
+}: FilterFormProps<TValues>) {
+  const [internalForm] = Form.useForm<TValues>();
+  const form = externalForm ?? internalForm;
+  const [expanded, setExpanded] = useState(false);
+
+  const clampedDefault = Math.max(1, Math.min(4, defaultVisibleCount));
+  const collapsible = items.length > clampedDefault;
+  const visibleItems = expanded || !collapsible ? items : items.slice(0, clampedDefault);
+
+  const handleReset = () => {
+    form.resetFields();
+    onReset?.();
+  };
+
+  return (
+    <Form<TValues>
+      form={form}
+      layout="horizontal"
+      size="small"
+      initialValues={initialValues as Partial<TValues>}
+      onFinish={onSearch}
+      className={['ndi-antd-scope', className].filter(Boolean).join(' ')}
+      data-testid={testId}
+      aria-label={ariaLabel}
+      style={{ width: '100%', minWidth: 0 }}
+    >
+      <Row gutter={[12, 8]} align="middle">
+        {visibleItems.map((item) => (
+          <Col key={item.name} span={item.colSpan ?? 6} style={{ minWidth: 0 }}>
+            <Form.Item
+              name={item.name}
+              label={item.label}
+              style={{ marginBottom: 8, width: '100%' }}
+            >
+              {renderControl(item)}
+            </Form.Item>
+          </Col>
+        ))}
+        <Col flex="auto" style={{ textAlign: 'right', marginBottom: 8, minWidth: 0 }}>
+          <Space orientation="horizontal" size={8} wrap={false}>
+            <Button type="primary" htmlType="submit" loading={loading} aria-label={searchText}>
+              {searchText}
+            </Button>
+            <Button htmlType="button" disabled={loading} onClick={handleReset}>
+              {resetText}
+            </Button>
+            {extraActions}
+            {collapsible && (
+              <Button
+                type="link"
+                htmlType="button"
+                size="small"
+                icon={
+                  expanded ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />
+                }
+                iconPlacement="end"
+                onClick={() => setExpanded((prev) => !prev)}
+                style={{ paddingInline: 4 }}
+              >
+                {expanded ? '收起' : '展开'}
+              </Button>
+            )}
+          </Space>
+        </Col>
+      </Row>
+    </Form>
+  );
+}

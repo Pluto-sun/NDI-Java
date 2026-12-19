@@ -10,7 +10,7 @@ async function login(page: Page, loginName = 'e2e_admin') {
 
 async function logout(page: Page) {
   await closeOpenDialogs(page);
-  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.getByTestId('app-logout-btn').click();
   await page
     .getByRole('dialog', { name: '确认退出登录' })
     .getByRole('button', { name: '确认退出', exact: true })
@@ -26,7 +26,7 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await expect(list).toBeVisible();
   const original = page.url();
   await closeOpenDialogs(page);
-  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.getByTestId('app-logout-btn').click();
   await page
     .getByRole('dialog', { name: '确认退出登录' })
     .getByRole('button', { name: '取消' })
@@ -37,6 +37,12 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await page.reload();
   await login(page);
   await expect(page).toHaveURL(original);
+  const expandBtn = page.getByTestId('production-filter-form').getByRole('button', {
+    name: '展开',
+    exact: true,
+  });
+  await expect(expandBtn).toBeVisible();
+  await expandBtn.click();
   await expect(page.getByLabel('项目 / 客户 / 接口人', { exact: true })).toHaveValue('验收');
   await logout(page);
   await login(page, 'e2e_group');
@@ -56,8 +62,8 @@ test('关闭失效或被拒绝的详情后退出，同账号恢复可访问列�
       route.fulfill({ status, json: { code: 'REJECTED' } }),
     );
     await page.goto(path);
-    const modal = page.getByRole('dialog', { name: '项目详情', exact: true });
-    await expect(modal.getByRole('alert')).toBeVisible();
+    const drawer = page.getByTestId('project-detail-drawer');
+    await expect(drawer.getByRole('alert')).toBeVisible();
     await closeOpenDialogs(page);
     await expect(page).toHaveURL(/\/projects$/);
     await logout(page);
@@ -88,7 +94,7 @@ test('同账号恢复已保存详情时，403和404均实际校验并返回首�
     await expect(page).toHaveURL(/\/workbench$/);
     expect(reads).toBe(1);
     await expect(page.getByRole('region', { name: '经营总览', exact: true })).toBeVisible();
-    await expect(page.getByRole('dialog', { name: '项目详情', exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('project-detail-drawer')).toHaveCount(0);
     await page.unroute('**/api/v1' + path);
   }
 });

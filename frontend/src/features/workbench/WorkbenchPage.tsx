@@ -1,7 +1,7 @@
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { ReferenceData } from '../projects/types';
+import type { ReferenceData } from '../../shared/types';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { amount, businessDate, dateTime } from '../../shared/ui/format';
