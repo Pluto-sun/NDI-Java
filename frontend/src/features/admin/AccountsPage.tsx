@@ -98,10 +98,11 @@ export function AccountsPage({
     <LedgerPageShell>
       <div className="page-heading">
         <div className="title-with-stage">
-          <label className="role-view-picker">
+          <label className="role-view-picker" style={{ whiteSpace: 'nowrap' }}>
             角色
             <Select
               aria-label="管理角色"
+              style={{ width: 210 }}
               value={role}
               disabled={!configuration || busy}
               onChange={(event) => {

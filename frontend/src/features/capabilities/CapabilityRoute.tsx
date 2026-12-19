@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { createContext, useContext, useState } from 'react';
+import { Suspense, createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Loading } from '../../shared/ui/Feedback';
 import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { LedgerRouteModal, useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
 const Actions = createContext<HTMLDivElement | null>(null);
@@ -21,7 +22,10 @@ function CapabilityDetail({ title, children }: { title: string; children: ReactN
       onClose={close ?? undefined}
       data-testid="capability-detail"
     >
-      <Actions.Provider value={host}>{children}</Actions.Provider>
+      <Actions.Provider value={host}>
+        {/* 懒加载只挂起详情内容，避免中断抽屉的入场动画和焦点初始化。 */}
+        <Suspense fallback={<Loading />}>{children}</Suspense>
+      </Actions.Provider>
     </DetailDrawer>
   );
 }

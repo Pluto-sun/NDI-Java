@@ -51,6 +51,7 @@ export function ProjectInactivityAuditPanel({
     <Card
       size="small"
       variant="outlined"
+      role="region"
       aria-label="督办审计记录"
       title={<span style={{ fontSize: 14, fontWeight: 600 }}>督办审计记录</span>}
       style={{ borderColor: '#EAECEF' }}

@@ -73,7 +73,7 @@ export function LedgerRouteModal({
 
   return (
     <>
-      <div className="ledger-modal-backdrop-list" aria-hidden="true">
+      <div className="ledger-modal-backdrop-list" aria-hidden="true" inert>
         <Suspense fallback={<Loading />}>{background}</Suspense>
       </div>
       {contentOwnsModal ? (

@@ -83,7 +83,11 @@ export function Modal({
         </div>
       }
     >
-      <div className="modal-content" aria-label={title}>
+      <div
+        className="modal-content"
+        aria-label={title}
+        style={isRouteModal ? { overflow: 'visible' } : undefined}
+      >
         {children}
       </div>
     </AntdModal>

@@ -151,7 +151,12 @@ export function RolePermissionsPage() {
                         </span>
                         <span className="role-count-text">{count} 项权限</span>
                       </div>
-                      <code className="role-code-text">{role.code}</code>
+                      <code
+                        className="role-code-text"
+                        style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+                      >
+                        {role.code}
+                      </code>
                     </Button>
                   </li>
                 );
