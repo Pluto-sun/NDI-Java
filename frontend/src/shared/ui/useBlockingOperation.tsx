@@ -1,41 +1,38 @@
+import { Modal, Spin } from 'antd';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import './blockingOperation.css';
 
 function BlockingOverlay({ message }: { message: string }) {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useLayoutEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-
-  return createPortal(
-    <dialog
-      ref={ref}
-      className="blocking-operation"
-      aria-label="正在处理"
-      onCancel={(event) => event.preventDefault()}
-      onKeyDownCapture={(event) => {
-        if (['Tab', 'Enter', 'Escape', ' '].includes(event.key)) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
+  return (
+    <Modal
+      open
+      centered
+      closable={false}
+      maskClosable={false}
+      keyboard={false}
+      footer={null}
+      width={320}
+      destroyOnHidden
+      rootClassName="ndi-antd-scope"
+      styles={{
+        body: {
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 12,
+          padding: '24px 16px',
+          textAlign: 'center',
+        },
       }}
     >
-      <div className="blocking-operation-logo" aria-hidden="true">
-        <img src="/blocking-overlay-logo.png" alt="" />
-      </div>
-      <p role="status" aria-live="polite">
+      <Spin size="large" />
+      <p role="status" aria-live="polite" style={{ margin: 0, color: '#1F2329' }}>
         {message}
       </p>
-    </dialog>,
-    document.body,
+    </Modal>
   );
 }
 
-/** 用独立的原生模态层盖住当前页面或对话框，并阻止重复提交。 */
+/** 用独立的 Antd Modal 阻塞层盖住当前页面或对话框，并阻止重复提交。 */
 export function useBlockingOperation() {
   const controller = useRef<AbortController | null>(null);
   const [message, setMessage] = useState('');
@@ -63,5 +60,5 @@ export function useBlockingOperation() {
     }
   }
 
-  return { run, overlay: message && <BlockingOverlay message={message} /> };
+  return { run, overlay: message ? <BlockingOverlay message={message} /> : null };
 }

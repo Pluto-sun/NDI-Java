@@ -1,7 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { SortAscendingOutlined } from '@ant-design/icons';
+import { Button, Input, Popover, Radio, Space, Typography } from 'antd';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useAnchoredPanel } from '../ui/useAnchoredPanel';
 import type { Field, Fixed, ListId } from './api';
+
+const DEFAULT_SORT_LABELS: Record<ListId, string> = {
+  AGENT_REVIEWS: '更新时间 ↓',
+  PROJECTS: '创建时间 ↓',
+  REVENUE: '月账期 ↓',
+  PRODUCTION: '排产月份 ↓',
+  GEWU_DEVICE: '统计月份 ↓',
+  GEWU: '更新时间 ↓',
+  WANGWU: '更新时间 ↓',
+  AGENTS_LIVE: '更新时间 ↓',
+  AGENTS_DEVELOPMENT: '更新时间 ↓',
+};
 
 export function ListSortingControl({
   fields,
@@ -17,20 +30,13 @@ export function ListSortingControl({
   const direction = params.get('sortDirection') ?? 'DESC';
   const allowed = fields.filter(({ id }) => config.sortableFields?.includes(id));
   const revoked = !!applied && !allowed.some(({ id }) => id === applied);
+
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  function close() {
-    setOpen(false);
-    trigger.current?.focus();
-  }
-  useAnchoredPanel(open, trigger, panel, close, 320, 440);
-  useEffect(() => {
-    if (open) panel.current?.querySelector('input')?.focus();
-  }, [open]);
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
   const [ascending, setAscending] = useState(false);
+  const [removed, setRemoved] = useState(false);
+
   useEffect(() => {
     if (!revoked) return;
     const next = new URLSearchParams(params);
@@ -38,23 +44,11 @@ export function ListSortingControl({
     next.delete('sortDirection');
     next.delete('page');
     setParams(next, { replace: true });
+    setRemoved(true);
   }, [revoked, params, setParams]);
-  const [removed, setRemoved] = useState(false);
-  useEffect(() => {
-    if (revoked) setRemoved(true);
-  }, [revoked]);
+
   const selected = allowed.find(({ id }) => id === applied);
-  const defaults: Record<ListId, string> = {
-    AGENT_REVIEWS: '更新时间 ↓',
-    PROJECTS: '创建时间 ↓',
-    REVENUE: '月账期 ↓',
-    PRODUCTION: '排产月份 ↓',
-    GEWU_DEVICE: '统计月份 ↓',
-    GEWU: '更新时间 ↓',
-    WANGWU: '更新时间 ↓',
-    AGENTS_LIVE: '更新时间 ↓',
-    AGENTS_DEVELOPMENT: '更新时间 ↓',
-  };
+
   function apply(field: string) {
     const next = new URLSearchParams(params);
     next.delete('sortField');
@@ -68,116 +62,115 @@ export function ListSortingControl({
     setRemoved(false);
     setOpen(false);
   }
-  return (
-    <>
-      <button
-        ref={trigger}
-        type="button"
-        className="secondary-button compact-button"
-        disabled={!allowed.length}
-        aria-expanded={open}
-        title={!allowed.length ? '管理员尚未开放可排序字段' : undefined}
-        onClick={() => {
-          setDraft(selected?.id ?? '');
-          setAscending(direction === 'ASC');
-          setSearch('');
-          setOpen(true);
+
+  const filteredAllowed = allowed.filter(
+    ({ id, label }) => id === draft || label.includes(search.trim()),
+  );
+
+  const content = (
+    <div
+      className="ndi-antd-scope"
+      role="dialog"
+      aria-label="列表排序"
+      style={{ width: 280, display: 'flex', flexDirection: 'column', gap: 10 }}
+    >
+      <Input
+        size="small"
+        allowClear
+        placeholder="搜索排序字段"
+        aria-label="搜索排序字段"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      <div>
+        <Typography.Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12 }}>
+          排序字段
+        </Typography.Text>
+        <div style={{ maxHeight: 180, overflowY: 'auto' }}>
+          <Radio.Group
+            value={draft}
+            onChange={(event) => setDraft(String(event.target.value))}
+            style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+          >
+            <Radio value="">默认排序</Radio>
+            {filteredAllowed.map(({ id, label }) => (
+              <Radio key={id} value={id}>
+                {label}
+              </Radio>
+            ))}
+          </Radio.Group>
+        </div>
+      </div>
+      <div>
+        <Typography.Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12 }}>
+          排序方向
+        </Typography.Text>
+        <Radio.Group
+          value={ascending ? 'ASC' : 'DESC'}
+          onChange={(event) => setAscending(event.target.value === 'ASC')}
+        >
+          <Radio value="ASC">正序 ↑</Radio>
+          <Radio value="DESC">倒序 ↓</Radio>
+        </Radio.Group>
+      </div>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          gap: 8,
+          paddingTop: 8,
+          borderTop: '1px solid #EAECEF',
         }}
       >
-        排序：{selected ? selected.label + (direction === 'ASC' ? ' ↑' : ' ↓') : defaults[list]}
-      </button>
-      {!allowed.length && <span className="subtle">暂无可排序字段</span>}
-      {removed && <span role="status">排序资格已变更，已恢复默认排序。</span>}
-      {open && (
-        <div
-          ref={panel}
-          popover="manual"
-          className="list-sorting-panel"
-          role="dialog"
-          aria-label="列表排序"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              event.stopPropagation();
-              close();
-            }
-          }}
+        <Button size="small" onClick={() => apply('')}>
+          重置排序
+        </Button>
+        <Button type="primary" size="small" onClick={() => apply(draft)}>
+          应用排序
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <Space orientation="horizontal" size={6} className="ndi-antd-scope">
+      <Popover
+        title="列表排序"
+        trigger="click"
+        placement="bottomRight"
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen) {
+            setDraft(selected?.id ?? '');
+            setAscending(direction === 'ASC');
+            setSearch('');
+          }
+          setOpen(nextOpen);
+        }}
+        content={content}
+      >
+        <Button
+          size="small"
+          icon={<SortAscendingOutlined />}
+          disabled={!allowed.length}
+          title={!allowed.length ? '管理员尚未开放可排序字段' : undefined}
         >
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              apply(draft);
-            }}
-          >
-            <label>
-              搜索排序字段
-              <input value={search} onChange={(event) => setSearch(event.target.value)} />
-            </label>
-            <button
-              type="button"
-              className="text-button"
-              disabled={!search}
-              onClick={() => setSearch('')}
-            >
-              清空搜索
-            </button>
-            <fieldset className="sort-field-choices">
-              <legend>排序字段</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="sortField"
-                  checked={!draft}
-                  onChange={() => setDraft('')}
-                />
-                默认排序
-              </label>
-              {allowed
-                .filter(({ id, label }) => id === draft || label.includes(search.trim()))
-                .map(({ id, label }) => (
-                  <label key={id}>
-                    <input
-                      type="radio"
-                      name="sortField"
-                      checked={draft === id}
-                      onChange={() => setDraft(id)}
-                    />
-                    {label}
-                  </label>
-                ))}
-            </fieldset>
-            <fieldset>
-              <legend>排序方向</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="direction"
-                  checked={ascending}
-                  onChange={() => setAscending(true)}
-                />
-                正序 ↑
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="direction"
-                  checked={!ascending}
-                  onChange={() => setAscending(false)}
-                />
-                倒序 ↓
-              </label>
-            </fieldset>
-            <div className="dialog-actions">
-              <button type="button" className="secondary-button" onClick={() => apply('')}>
-                重置排序
-              </button>
-              <button type="submit" className="primary-button">
-                应用排序
-              </button>
-            </div>
-          </form>
-        </div>
+          排序：
+          {selected
+            ? selected.label + (direction === 'ASC' ? ' ↑' : ' ↓')
+            : DEFAULT_SORT_LABELS[list]}
+        </Button>
+      </Popover>
+      {!allowed.length && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          暂无可排序字段
+        </Typography.Text>
       )}
-    </>
+      {removed && (
+        <Typography.Text role="status" type="secondary" style={{ fontSize: 12 }}>
+          排序资格已变更，已恢复默认排序。
+        </Typography.Text>
+      )}
+    </Space>
   );
 }

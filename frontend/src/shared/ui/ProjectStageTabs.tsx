@@ -1,4 +1,4 @@
-import './ProjectStageTabs.css';
+import { Button, Space } from 'antd';
 
 const pendingCollection = '待计收';
 
@@ -23,17 +23,39 @@ export function ProjectStageTabs({
   onChange: (stage: string) => void;
 }) {
   return (
-    <div className="project-stage-tabs" role="group" aria-label="项目阶段快捷筛选">
-      {PROJECT_STAGE_TABS.map((item) => (
-        <button
-          key={item.code}
-          type="button"
-          aria-pressed={value === item.code}
-          onClick={() => onChange(item.code)}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
+    <Space
+      orientation="horizontal"
+      size={6}
+      wrap
+      className="ndi-antd-scope"
+      role="group"
+      aria-label="项目阶段快捷筛选"
+    >
+      {PROJECT_STAGE_TABS.map((item) => {
+        const active = value === item.code;
+        return (
+          <Button
+            key={item.code}
+            size="small"
+            type={active ? 'primary' : 'default'}
+            ghost={active}
+            aria-pressed={active}
+            onClick={() => onChange(item.code)}
+            style={
+              active
+                ? {
+                    backgroundColor: '#FFF1F0',
+                    borderColor: '#D61F26',
+                    color: '#D61F26',
+                    fontWeight: 500,
+                  }
+                : undefined
+            }
+          >
+            {item.label}
+          </Button>
+        );
+      })}
+    </Space>
   );
 }

@@ -1,0 +1,152 @@
+import { SettingOutlined } from '@ant-design/icons';
+import { Alert, Button, Popover, Space, Typography } from 'antd';
+import { useState } from 'react';
+import type { Field } from './api';
+import { ColumnChoices, moveColumn } from './ColumnChoices';
+import { defaultPreferences, orderedIds, type Preferences } from './preferences';
+
+interface ColumnSettingsPopoverProps {
+  disabled: boolean;
+  ids: string[];
+  fixed: string[];
+  movable: string[];
+  defaultOrder: string[];
+  shown: boolean;
+  preferences: Preferences;
+  lookup: Map<string, Field>;
+  onSave: (next: Preferences) => void;
+}
+
+export function ColumnSettingsPopover({
+  disabled,
+  ids,
+  fixed,
+  movable,
+  defaultOrder,
+  shown,
+  preferences,
+  lookup,
+  onSave,
+}: ColumnSettingsPopoverProps) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Preferences | null>(null);
+
+  const openPopover = () => {
+    setDraft({
+      ...preferences,
+      hidden: shown ? preferences.hidden : preferences.hidden.filter((id) => id !== movable[0]),
+    });
+    setOpen(true);
+  };
+
+  const closePopover = () => {
+    setOpen(false);
+    setDraft(null);
+  };
+
+  const draftOrder = draft
+    ? orderedIds(ids, {
+        ...draft,
+        order: draft.order.length ? draft.order : defaultOrder,
+      })
+    : [];
+  const draftMovable = draftOrder.filter((id) => !fixed.includes(id));
+  const canApply = fixed.length > 0 || draftMovable.some((id) => !draft?.hidden.includes(id));
+  const resolveFields = (keys: string[]) => keys.flatMap((key) => lookup.get(key) ?? []);
+
+  const content = draft ? (
+    <div
+      className="ndi-antd-scope"
+      style={{ width: 340, maxWidth: '80vw', display: 'flex', flexDirection: 'column', gap: 10 }}
+    >
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        调整顺序仅在本次登录有效。恢复默认会按管理员默认顺序显示全部字段，并重置列宽。
+      </Typography.Text>
+      <div style={{ maxHeight: 340, overflowY: 'auto', paddingRight: 2 }}>
+        {fixed.length > 0 && (
+          <section aria-label="管理员固定列" style={{ marginBottom: 10 }}>
+            <Typography.Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12 }}>
+              固定列
+            </Typography.Text>
+            <ColumnChoices fields={resolveFields(fixed)} selected={() => true} />
+          </section>
+        )}
+        {draftMovable.length > 0 && (
+          <section aria-label="个人可调整的列">
+            <Typography.Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12 }}>
+              个人列
+            </Typography.Text>
+            <ColumnChoices
+              fields={resolveFields(draftMovable)}
+              selected={(id) => !draft.hidden.includes(id)}
+              toggle={(id) =>
+                setDraft({
+                  ...draft,
+                  hidden: draft.hidden.includes(id)
+                    ? draft.hidden.filter((field) => field !== id)
+                    : [...draft.hidden, id],
+                })
+              }
+              move={(from, to) => {
+                const next = moveColumn(draftMovable, from, to);
+                let index = 0;
+                setDraft({
+                  ...draft,
+                  order: draftOrder.map((id) => (fixed.includes(id) ? id : next[index++])),
+                });
+              }}
+            />
+          </section>
+        )}
+      </div>
+      {!canApply && <Alert type="error" showIcon title="至少显示一个业务列。" />}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingTop: 8,
+          borderTop: '1px solid #EAECEF',
+        }}
+      >
+        <Button type="link" size="small" onClick={() => setDraft(defaultPreferences)}>
+          恢复默认
+        </Button>
+        <Space orientation="horizontal" size={8}>
+          <Button size="small" onClick={closePopover}>
+            取消
+          </Button>
+          <Button
+            type="primary"
+            size="small"
+            disabled={!canApply}
+            onClick={() => {
+              onSave(draft);
+              closePopover();
+            }}
+          >
+            应用
+          </Button>
+        </Space>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <Popover
+      title="列设置"
+      trigger="click"
+      placement="bottomRight"
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) openPopover();
+        else closePopover();
+      }}
+      content={content}
+    >
+      <Button size="small" icon={<SettingOutlined />} disabled={disabled}>
+        列设置
+      </Button>
+    </Popover>
+  );
+}
