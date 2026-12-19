@@ -181,7 +181,7 @@ export function ProjectDocuments({
           <Button
             type="link"
             size="small"
-            icon={<DownloadOutlined />}
+            icon={<DownloadOutlined aria-hidden="true" />}
             style={{ paddingInline: 4 }}
             onClick={() => void handleDownload(item)}
           >
@@ -201,7 +201,7 @@ export function ProjectDocuments({
                 size="small"
                 danger
                 disabled={busy}
-                icon={<DeleteOutlined />}
+                icon={<DeleteOutlined aria-hidden="true" />}
                 aria-label={`删除资料 ${item.originalName}`}
                 style={{ paddingInline: 4 }}
               >

@@ -144,7 +144,7 @@ export function ColumnSettingsPopover({
       }}
       content={content}
     >
-      <Button size="small" icon={<SettingOutlined />} disabled={disabled}>
+      <Button size="small" icon={<SettingOutlined aria-hidden="true" />} disabled={disabled}>
         列设置
       </Button>
     </Popover>

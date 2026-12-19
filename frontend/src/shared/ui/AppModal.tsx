@@ -67,7 +67,7 @@ export function AppModal({
       okButtonProps={{ danger: okDanger, disabled: submitting || okDisabled }}
       cancelButtonProps={{ disabled: submitting }}
       closable={!submitting}
-      maskClosable={!submitting && maskClosable}
+      mask={{ closable: !submitting && maskClosable }}
       keyboard={!submitting}
       destroyOnHidden={destroyOnHidden}
       centered={centered}

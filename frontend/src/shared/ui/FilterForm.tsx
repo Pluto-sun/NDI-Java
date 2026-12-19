@@ -62,6 +62,7 @@ function renderControl(item: FilterFieldItem): ReactNode {
           allowClear={allowClear}
           showSearch
           optionFilterProp="label"
+          aria-label={typeof item.label === 'string' ? item.label : undefined}
           mode={item.multiple ? 'multiple' : undefined}
           maxTagCount={item.multiple ? 'responsive' : undefined}
           disabled={item.disabled}
@@ -163,7 +164,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
         ))}
         <Col flex="auto" style={{ textAlign: 'right', marginBottom: 8, minWidth: 0 }}>
           <Space orientation="horizontal" size={8} wrap={false}>
-            <Button type="primary" htmlType="submit" loading={loading}>
+            <Button type="primary" htmlType="submit" loading={loading} aria-label={searchText}>
               {searchText}
             </Button>
             <Button htmlType="button" disabled={loading} onClick={handleReset}>
@@ -175,7 +176,9 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
                 type="link"
                 htmlType="button"
                 size="small"
-                icon={expanded ? <UpOutlined /> : <DownOutlined />}
+                icon={
+                  expanded ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />
+                }
                 iconPlacement="end"
                 onClick={() => setExpanded((prev) => !prev)}
                 style={{ paddingInline: 4 }}

@@ -70,7 +70,7 @@ export function DetailDrawer({
       placement={placement}
       loading={loading}
       destroyOnHidden={destroyOnHidden}
-      maskClosable={maskClosable}
+      mask={{ closable: maskClosable }}
       closable={closable}
       onClose={onClose}
       styles={mergedStyles}

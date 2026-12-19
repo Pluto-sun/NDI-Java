@@ -458,7 +458,7 @@ body {
   z-index: 2;
   background: #fdfafb;
 }
-.project-list-table {
+.project-list-table:not(.ant-table-wrapper) {
   table-layout: fixed;
   width: 1638px;
   min-width: 1638px;

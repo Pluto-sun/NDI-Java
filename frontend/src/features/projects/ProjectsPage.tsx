@@ -100,7 +100,9 @@ export function ProjectsPage({
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
       <Button
-        icon={kpisCollapsed ? <DownOutlined /> : <UpOutlined />}
+        icon={
+          kpisCollapsed ? <DownOutlined aria-hidden="true" /> : <UpOutlined aria-hidden="true" />
+        }
         aria-expanded={!kpisCollapsed}
         aria-controls="project-kpi-overview"
         onClick={() => setKpisCollapsed((collapsed) => !collapsed)}
@@ -109,7 +111,7 @@ export function ProjectsPage({
       </Button>
       {canExport && (
         <Button
-          icon={<ExportOutlined />}
+          icon={<ExportOutlined aria-hidden="true" />}
           loading={exportState.exportBusy}
           onClick={() => {
             setError('');

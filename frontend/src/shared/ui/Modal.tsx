@@ -30,7 +30,7 @@ export function Modal({
       open
       centered
       closable={false}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={!busy}
       footer={null}
       destroyOnHidden

@@ -11,7 +11,7 @@ import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ConfigProvider locale={zhCN} theme={ndiTheme}>
+    <ConfigProvider locale={zhCN} theme={ndiTheme} button={{ autoInsertSpace: false }}>
       <AntdApp>
         <BrowserRouter>
           <App />

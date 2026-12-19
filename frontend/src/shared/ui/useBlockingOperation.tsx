@@ -7,7 +7,7 @@ function BlockingOverlay({ message }: { message: string }) {
       open
       centered
       closable={false}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       footer={null}
       width={320}

@@ -119,6 +119,7 @@ export function ProjectOverviewTab({
             {
               key: 'signedAmount',
               label: '签约金额',
+              span: 3,
               children:
                 detail.signedAmount == null ? (
                   '-'

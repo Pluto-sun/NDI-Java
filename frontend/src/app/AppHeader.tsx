@@ -90,7 +90,13 @@ export function AppHeader({
             type="text"
             size="small"
             disabled={loggingOut}
-            icon={mode === 'LOCAL_ACTOR' ? <SwapOutlined /> : <LogoutOutlined />}
+            icon={
+              mode === 'LOCAL_ACTOR' ? (
+                <SwapOutlined aria-hidden="true" />
+              ) : (
+                <LogoutOutlined aria-hidden="true" />
+              )
+            }
             data-testid={mode === 'LOCAL_ACTOR' ? 'app-switch-actor-btn' : 'app-logout-btn'}
             onClick={() => {
               if (mode === 'LOCAL_ACTOR') onSwitchActor();
@@ -106,7 +112,7 @@ export function AppHeader({
         open={confirmLogout}
         title="确认退出登录"
         destroyOnHidden
-        maskClosable={!loggingOut}
+        mask={{ closable: !loggingOut }}
         closable={!loggingOut}
         keyboard={!loggingOut}
         confirmLoading={loggingOut}

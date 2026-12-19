@@ -76,7 +76,12 @@ export function ProjectExportStatusBar({
       }
       action={
         task.status === 'COMPLETED' ? (
-          <Button type="primary" size="small" icon={<DownloadOutlined />} onClick={onDownload}>
+          <Button
+            type="primary"
+            size="small"
+            icon={<DownloadOutlined aria-hidden="true" />}
+            onClick={onDownload}
+          >
             下载 CSV
           </Button>
         ) : undefined

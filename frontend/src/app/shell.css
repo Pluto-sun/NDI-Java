@@ -2,6 +2,15 @@
   min-height: 100%;
   background: #f5f6f8;
 }
+.ndi-antd-layout .main-shell {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ndi-antd-layout .content {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
 .ndi-antd-sider {
   border-right: 1px solid #eaecef;
   background: #ffffff;
