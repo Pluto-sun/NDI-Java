@@ -1,0 +1,218 @@
+import { Button } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { requestAt, type Page } from '../../shared/api/http';
+import { useLiveQuery } from '../../shared/api/useLiveQuery';
+import {
+  PersonalizedTable,
+  type BusinessColumn,
+} from '../../shared/list-columns/PersonalizedTable';
+import { CsvExportButton } from '../../shared/ui/CsvExportButton';
+import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { ListPagination } from '../../shared/ui/ListPagination';
+import { TableActionCell } from '../../shared/ui/TableActionCell';
+import { filterPage } from '../../shared/ui/ledgerFilters';
+import { useBatchDelete } from '../../shared/ui/useBatchDelete';
+import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
+import { PromoteLiveButton, PromoteLiveModal, PromotionFeedback } from './PromoteLiveModal';
+import { RecordCell } from './RecordCell';
+import { RecordFilters } from './RecordFilters';
+
+import { usePermissions } from '../../shared/auth/PermissionContext';
+
+import { RecordEditor } from './RecordEditor';
+import {
+  base,
+  display,
+  Entry,
+  intelligenceTitles,
+  Kind,
+  Reference,
+  root,
+  timestamp,
+} from './intelligenceModel';
+export function RecordList({
+  kind,
+  reference,
+  admin,
+  accountId,
+}: {
+  kind: Kind;
+  reference: Reference;
+  admin: boolean;
+  accountId: string;
+}) {
+  const [params, setParams] = useSearchParams();
+  const query = params.toString();
+
+  const [promotion, setPromotion] = useState<Entry | null>(null);
+  const [promotedId, setPromotedId] = useState('');
+  const location = useLocation();
+  const successId = promotedId;
+  const [editor, setEditor] = useState<'new' | null>(null);
+  const load = useCallback(
+    (signal: AbortSignal) => requestAt<Page<Entry>>(root(kind), '?' + query, { signal }),
+    [kind, query],
+  );
+  const listing = useLiveQuery(load, '清单加载失败');
+  const incomingPromotion = (location.state as { promotedId?: string } | null)?.promotedId;
+  useEffect(() => {
+    if (incomingPromotion) {
+      setPromotedId(incomingPromotion);
+      void listing.refresh();
+    }
+  }, [incomingPromotion, listing.refresh]);
+  const data = listing.data;
+  const listScroll = useLedgerScroll(!!data);
+  const register = {
+    wangwu: 'WANGWU',
+    'agents-live': 'AGENTS_LIVE',
+    'agents-development': 'AGENTS_DEVELOPMENT',
+  } as const;
+  const batch = useBatchDelete(admin, register[kind], query, data?.items ?? [], async () => {
+    if (data?.page) setParams(filterPage(params, 0));
+    else await listing.refresh();
+  });
+  const listFields = reference.fields.filter((field) => field !== '智能体功能简述');
+  const navigate = useNavigate();
+  const { hasPermission } = usePermissions();
+  const permPrefix =
+    kind === 'wangwu'
+      ? 'capability.wangwu'
+      : kind === 'agents-live'
+        ? 'capability.agents_live'
+        : 'capability.agents_development';
+  const canExport = hasPermission(`${permPrefix}:export`);
+  const canImport = hasPermission(`${permPrefix}:import`);
+  const canCreate = hasPermission(`${permPrefix}:create`);
+  return (
+    <LedgerPageShell data-testid="capability-list" className="tabular-nums">
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12, padding: 16 }}>
+        {successId && <PromotionFeedback id={successId} />}
+        {promotion && (
+          <PromoteLiveModal
+            entry={promotion}
+            onClose={() => setPromotion(null)}
+            onSaved={(id) => {
+              setPromotion(null);
+              setPromotedId(id);
+              void listing.refresh();
+            }}
+          />
+        )}
+        <div className="page-heading">
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {canExport && (
+              <CsvExportButton
+                root={root(kind)}
+                query={query}
+                filename={intelligenceTitles[kind]}
+              />
+            )}
+            {canImport && (
+              <Link className="secondary-button" to={base(kind) + '/import'}>
+                Excel 导入
+              </Link>
+            )}
+            {canCreate && (
+              <Button type="primary" onClick={() => setEditor('new')}>
+                新增记录
+              </Button>
+            )}
+          </div>
+        </div>
+        <RecordFilters kind={kind} reference={reference} loading={listing.busy} />
+        {listing.error && <Feedback tone="error">{listing.error}</Feedback>}
+        {!data && listing.busy && <Loading />}
+        {data && (
+          <section style={{ minHeight: 280, minWidth: 0 }} aria-busy={listing.busy}>
+            <PersonalizedTable
+              emptyText="暂无符合条件的记录"
+              heading={
+                <h2>
+                  {kind === 'wangwu' ? '部署记录' : '智能体记录'}
+                  <span>共 {data.totalElements} 条</span>
+                </h2>
+              }
+              list={register[kind]}
+              accountId={accountId}
+              label={intelligenceTitles[kind]}
+              className="two-line-register"
+              scrollRef={listScroll.table}
+              scrollClassName="gewu-scroll"
+              scrollLabel="能力指标明细"
+              rows={data.items}
+              actionWidth={kind === 'agents-development' ? 220 : 112}
+              selection={admin ? batch : undefined}
+              columns={[
+                ...listFields.map<BusinessColumn<Entry>>((field) => ({
+                  id: field,
+                  label: field,
+                  width: ['具体名称', '智能体名称', '应用项目名称', '最终客户名称'].includes(field)
+                    ? 220
+                    : field.length > 8
+                      ? 180
+                      : 128,
+                  cell: (item) => <RecordCell text={display(field, item.fields[field])} />,
+                })),
+                {
+                  id: 'updated-at',
+                  label: '更新时间',
+                  width: 180,
+                  cell: (item) => <RecordCell text={timestamp(item.updatedAt)} />,
+                },
+              ]}
+              actions={(item) => (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {kind === 'agents-development' && (
+                    <PromoteLiveButton entry={item} onClick={() => setPromotion(item)} />
+                  )}
+                  <TableActionCell
+                    items={[
+                      {
+                        key: 'details',
+                        label: '详情',
+                        onClick: () => {
+                          listScroll.remember();
+                          navigate(
+                            {
+                              pathname: base(kind) + '/' + item.id,
+                              search: query
+                                ? new URLSearchParams({ from: query }).toString()
+                                : undefined,
+                            },
+                            { state: listScroll.state },
+                          );
+                        },
+                      },
+                    ]}
+                  />
+                </div>
+              )}
+            />
+            <ListPagination
+              label={intelligenceTitles[kind]}
+              page={data.page}
+              totalPages={data.totalPages}
+              totalElements={data.totalElements}
+              disabled={listing.busy}
+              onPageChange={(page) => setParams(filterPage(params, page))}
+            />
+          </section>
+        )}
+        {editor && (
+          <RecordEditor
+            kind={kind}
+            reference={reference}
+            onClose={() => setEditor(null)}
+            onSaved={() => {
+              setEditor(null);
+              void listing.refresh();
+            }}
+          />
+        )}
+      </div>
+    </LedgerPageShell>
+  );
+}

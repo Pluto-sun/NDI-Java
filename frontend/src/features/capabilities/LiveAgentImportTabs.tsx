@@ -1,3 +1,4 @@
+import { Tabs } from 'antd';
 export function LiveAgentImportTabs({
   monthly,
   disabled,
@@ -8,29 +9,14 @@ export function LiveAgentImportTabs({
   onChange: (monthly: boolean) => void;
 }) {
   return (
-    <div className="live-agent-import-tabs" role="group" aria-label="导入内容">
-      <button
-        type="button"
-        className="text-button"
-        aria-pressed={!monthly}
-        disabled={disabled}
-        onClick={() => {
-          if (monthly) onChange(false);
-        }}
-      >
-        Excel 已上线智能体指标追踪导入
-      </button>
-      <button
-        type="button"
-        className="text-button"
-        aria-pressed={monthly}
-        disabled={disabled}
-        onClick={() => {
-          if (!monthly) onChange(true);
-        }}
-      >
-        月度 Token 导入
-      </button>
-    </div>
+    <Tabs
+      aria-label="导入内容"
+      activeKey={monthly ? 'monthly' : 'agents'}
+      onChange={(key) => onChange(key === 'monthly')}
+      items={[
+        { key: 'agents', label: 'Excel 已上线智能体指标追踪导入', disabled },
+        { key: 'monthly', label: '月度 Token 导入', disabled },
+      ]}
+    />
   );
 }

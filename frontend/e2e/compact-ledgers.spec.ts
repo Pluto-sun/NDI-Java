@@ -64,9 +64,10 @@ for (const [kind, fields, name] of [
     const longName = matched.locator('.cell-text-two').filter({ hasText: tag + rows[2] });
     await longName.focus();
     await expect(longName).toBeFocused();
-    await expect(page.locator('.cell-tooltip')).toHaveText(tag + rows[2]);
+    await expect(page.getByRole('tooltip')).toHaveText(tag + rows[2]);
     await longName.press('Escape');
-    const edit = matched.first().getByRole('link', { name: '详情', exact: true });
+    await expect(page.getByRole('tooltip')).toBeHidden();
+    const edit = matched.first().getByRole('button', { name: '详情', exact: true });
     await verifyStickyAction(table, edit);
     await page.screenshot({ path: testInfo.outputPath('capability-grid.png') });
     await edit.click();
@@ -103,12 +104,13 @@ test('格物部署列表行高统一且操作固定', async ({ page, request }, 
   }
   await page.goto('/capability/gewu');
   await chooseActor(page, ids.admin);
+  await page.getByRole('button', { name: '展开', exact: true }).click();
   await page.getByLabel('关键词', { exact: true }).fill(tag);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   const table = page.getByRole('region', { name: '格物部署明细横向滚动区域' });
   const matched = table.locator('tbody tr').filter({ hasText: tag });
   await verifyTwoLines(matched);
-  const edit = matched.first().getByRole('link', { name: '详情', exact: true });
+  const edit = matched.first().getByRole('button', { name: '详情', exact: true });
   await verifyStickyAction(table, edit);
   await page.screenshot({ path: testInfo.outputPath('gewu-grid.png') });
   await edit.click();

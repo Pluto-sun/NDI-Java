@@ -1,60 +1,21 @@
-import { usePermissions } from '../../shared/auth/PermissionContext';
-import { CapabilityFormError } from './CapabilityFormError';
+import { Button, Descriptions, Table } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { requestAt, jsonBody } from '../../shared/api/http';
+import { jsonBody, requestAt } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
-import { Modal } from '../../shared/ui/Modal';
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { AppModal } from '../../shared/ui/AppModal';
+import { FilterForm } from '../../shared/ui/FilterForm';
+import { TableActionCell } from '../../shared/ui/TableActionCell';
+
 import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { MonthPicker } from '../../shared/ui/MonthPicker';
-import { Select } from '../../shared/ui/Select';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { ListPagination } from '../../shared/ui/ListPagination';
-import { CapabilityAttachments, type CapabilityFile } from './CapabilityAttachments';
-import './device-review.css';
-export const deviceFields = [
-  '接入设备名称',
-  '当月新增接入设备数量',
-  '设备厂商名称',
-  '设备是否可直接连网',
-  '设备连网方式',
-  '接入协议（平台侧）',
-  '接入协议（设备侧）',
-  '协议插件',
-  '日均数据采集量（条）',
-  '使用物模型名称',
-  '物模型 TDL',
-  '所属工厂',
-  '所属车间',
-  '所属产线',
-  '主要工艺',
-];
-const required = new Set([
-  '接入设备名称',
-  '当月新增接入设备数量',
-  '设备是否可直接连网',
-  '设备连网方式',
-  '接入协议（平台侧）',
-  '接入协议（设备侧）',
-  '日均数据采集量（条）',
-  '使用物模型名称',
-]);
-const counts = new Set(['当月新增接入设备数量', '日均数据采集量（条）']);
-interface Device {
-  id: string;
-  month: string;
-  fields: Record<string, string>;
-  version: number;
-}
-interface Listing {
-  items: Device[];
-  totalElements: number;
-  totalPages: number;
-  page: number;
-  size: number;
-  canMaintain: boolean;
-  canDelete: boolean;
-}
+import { MonthPicker } from '../../shared/ui/MonthPicker';
+
+import { DeviceEditor } from './DeviceEditor';
+import { DeviceFiles } from './DeviceFiles';
+import { Device, deviceFields, Listing } from './deviceModel';
 export function GewuDeviceDetails({ parent }: { parent: string }) {
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('capability.gewu_devices:edit');
@@ -98,100 +59,98 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
           <InfoTooltip content="独立登记每月设备，不回写部署汇总。" label="设备明细登记说明" />
         </h2>
         {canEdit && result.data?.canMaintain && (
-          <button className="primary-button compact-button" onClick={() => setEditing(null)}>
+          <Button type="primary" onClick={() => setEditing(null)}>
             新增明细
-          </button>
+          </Button>
         )}
       </div>
-      <form
-        className="filter-bar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          update({ deviceMonth: filter, devicePage: '' });
+      <FilterForm
+        searchText="查询明细"
+        loading={result.busy}
+        items={[
+          {
+            type: 'custom',
+            name: 'month',
+            label: '统计月份',
+            render: () => (
+              <div>
+                <MonthPicker value={filter} onChange={setFilter} aria-label="统计月份筛选" />
+              </div>
+            ),
+          },
+        ]}
+        onSearch={() => update({ deviceMonth: filter, devicePage: '' })}
+        onReset={() => {
+          setFilter('');
+          update({ deviceMonth: '', devicePage: '' });
         }}
-      >
-        <label className="filter-w-date">
-          统计月份
-          <MonthPicker value={filter} onChange={setFilter} aria-label="统计月份筛选" />
-        </label>
-        <div className="filter-actions">
-          <button className="secondary-button">查询明细</button>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              setFilter('');
-              update({ deviceMonth: '', devicePage: '' });
-            }}
-          >
-            重置
-          </button>
-        </div>
-      </form>
+      />
       {(result.error || error) && <Feedback tone="error">{result.error || error}</Feedback>}
       {result.busy && !result.data && <Loading />}
-      <div className="table-scroll device-table">
-        <table aria-label="格物设备明细">
-          <thead>
-            <tr>
-              {[
-                '统计月份',
-                '接入设备名称',
-                '当月新增数量',
-                '设备厂商',
-                '连网',
-                '连网方式',
-                '平台侧协议',
-                '设备侧协议',
-                '日均数据采集量',
-                '物模型',
-                '操作',
-              ].map((t) => (
-                <th key={t}>{t}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {result.data?.items.map((d) => (
-              <tr key={d.id}>
-                <td>{d.month}</td>
-                {[
-                  '接入设备名称',
-                  '当月新增接入设备数量',
-                  '设备厂商名称',
-                  '设备是否可直接连网',
-                  '设备连网方式',
-                  '接入协议（平台侧）',
-                  '接入协议（设备侧）',
-                  '日均数据采集量（条）',
-                  '使用物模型名称',
-                ].map((k) => (
-                  <td key={k} title={d.fields[k]}>
-                    {d.fields[k] || '—'}
-                  </td>
-                ))}
-                <td>
-                  <div className="inline-actions">
-                    <button className="text-button" onClick={() => setViewing(d)}>
-                      查看
-                    </button>
-                    {canEdit && result.data?.canMaintain && (
-                      <button className="text-button" onClick={() => setEditing(d)}>
-                        修改
-                      </button>
-                    )}
-                    {canDelete && result.data?.canDelete && (
-                      <button className="text-button danger" onClick={() => setDeleting(d)}>
-                        删除
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table<Device>
+        aria-label="格物设备明细"
+        size="small"
+        pagination={false}
+        rowKey="id"
+        dataSource={result.data?.items}
+        scroll={{ x: 'max-content' }}
+        columns={[
+          { title: '统计月份', dataIndex: 'month' },
+          ...[
+            '接入设备名称',
+            '当月新增接入设备数量',
+            '设备厂商名称',
+            '设备是否可直接连网',
+            '设备连网方式',
+            '接入协议（平台侧）',
+            '接入协议（设备侧）',
+            '日均数据采集量（条）',
+            '使用物模型名称',
+          ].map((field, i) => ({
+            title: [
+              '接入设备名称',
+              '当月新增数量',
+              '设备厂商',
+              '连网',
+              '连网方式',
+              '平台侧协议',
+              '设备侧协议',
+              '日均数据采集量',
+              '物模型',
+            ][i],
+            key: field,
+            ellipsis: true,
+            width: 152,
+            render: (_: unknown, d: Device) => d.fields[field] || '—',
+          })),
+          {
+            title: '操作',
+            key: 'actions',
+            fixed: 'end',
+            width: 172,
+            render: (_, d) => (
+              <TableActionCell
+                items={[
+                  { key: 'view', label: '查看', onClick: () => setViewing(d) },
+                  {
+                    key: 'edit',
+                    label: '修改',
+                    hidden: !(canEdit && result.data?.canMaintain),
+                    onClick: () => setEditing(d),
+                  },
+                  {
+                    key: 'delete',
+                    label: '删除',
+                    danger: true,
+                    hidden: !(canDelete && result.data?.canDelete),
+                    onClick: () => setDeleting(d),
+                  },
+                ]}
+              />
+            ),
+          },
+        ]}
+      />
       {result.data && (
         <ListPagination
           label="设备明细"
@@ -200,7 +159,7 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
           totalElements={result.data.totalElements}
           onPageChange={(p) => update({ devicePage: String(p) })}
         />
-      )}{' '}
+      )}
       {editing !== undefined && (
         <DeviceEditor
           item={editing}
@@ -216,33 +175,48 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
         />
       )}
       {viewing && (
-        <Modal title="设备明细详情" className="ledger-form-modal" onClose={() => setViewing(null)}>
-          <dl className="facts">
-            <div>
-              <dt>统计月份</dt>
-              <dd>{viewing.month}</dd>
-            </div>
+        <AppModal
+          open
+          footer={null}
+          width={960}
+          title="设备明细详情"
+          onCancel={() => setViewing(null)}
+        >
+          <Descriptions
+            bordered
+            size="small"
+            column={2}
+            styles={{ content: { overflowWrap: 'anywhere' } }}
+          >
+            <Descriptions.Item label={<> 统计月份</>}> {viewing.month}</Descriptions.Item>
             {deviceFields.map((f) => (
-              <div
+              <Descriptions.Item
                 key={f}
-                className={f === '物模型 TDL' || f === '主要工艺' ? 'facts-span-full' : undefined}
+                span={f === '物模型 TDL' || f === '主要工艺' ? 2 : undefined}
+                label={<> {f}</>}
               >
-                <dt>{f}</dt>
-                <dd>{viewing.fields[f] || '—'}</dd>
-              </div>
+                {viewing.fields[f] || '—'}
+              </Descriptions.Item>
             ))}
-          </dl>
+          </Descriptions>
           <DeviceFiles
             endpoint={root + '/' + viewing.id + '/files'}
             editable={canEdit && !!result.data?.canMaintain}
           />
-        </Modal>
+        </AppModal>
       )}
       {deleting && (
-        <Modal title="确认删除设备明细" busy={busy} onClose={() => setDeleting(null)}>
+        <AppModal
+          open
+          footer={null}
+          width={960}
+          title="确认删除设备明细"
+          submitting={busy}
+          onCancel={() => setDeleting(null)}
+        >
           <p>确认删除 {deleting.fields['接入设备名称']} 及其附件？</p>
-          <button
-            className="primary-button"
+          <Button
+            type="primary"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -260,148 +234,12 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
             }}
           >
             确认删除
-          </button>
-        </Modal>
+          </Button>
+        </AppModal>
       )}
     </section>
   );
 }
-export function DeviceFiles({ endpoint, editable }: { endpoint: string; editable: boolean }) {
-  const load = useCallback(
-    async (signal: AbortSignal) =>
-      Promise.all(
-        ['PHOTO', 'MATERIAL'].map((k) =>
-          requestAt<CapabilityFile[]>(endpoint, '/' + k, { signal }),
-        ),
-      ),
-    [endpoint],
-  );
-  const result = useLiveQuery(load, '附件加载失败');
-  return (
-    <>
-      {result.error && <Feedback tone="error">{result.error}</Feedback>}
-      {result.data &&
-        ['PHOTO', 'MATERIAL'].map((k, i) => (
-          <CapabilityAttachments
-            key={k}
-            endpoint={endpoint + '/' + k}
-            files={result.data![i]}
-            editable={editable}
-            refresh={result.refresh}
-            maxMB={10}
-            images={k === 'PHOTO'}
-            label={k === 'PHOTO' ? '设备照片' : '设备说明资料'}
-          />
-        ))}
-    </>
-  );
-}
-export function DeviceEditor({
-  item,
-  onClose,
-  save,
-}: {
-  item: Device | null;
-  onClose: () => void;
-  save: (input: { month: string; fields: Record<string, string> }) => Promise<void>;
-}) {
-  const [month, setMonth] = useState(item?.month ?? ''),
-    [values, setValues] = useState(item?.fields ?? {}),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
-  return (
-    <Modal
-      title={item ? '修改设备明细' : '新增设备明细'}
-      className="ledger-form-modal"
-      busy={busy}
-      onClose={onClose}
-    >
-      <form
-        className="device-editor"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError('');
-          try {
-            if (!month) throw new Error('统计月份必填');
-            for (const k of required) if (!values[k]?.trim()) throw new Error(k + '必填');
-            for (const k of counts)
-              if (
-                !/^[0-9]+$/.test(values[k] ?? '') ||
-                BigInt(values[k]) <= 0n ||
-                BigInt(values[k]) > 2147483647n
-              )
-                throw new Error(k + '须为 1–2147483647 的正整数');
-            await save({ month, fields: values });
-          } catch (e) {
-            setError(e instanceof Error ? e.message : '保存失败');
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <CapabilityFormError message={error} />
-        <p className="subtle">文本最多 500 字，物模型 TDL 最多 2000 字。数量范围 1–2147483647。</p>
-        <div className="facts-form facts-form-wide-label">
-          <div className="facts-form-item">
-            <span className="facts-form-label">统计月份 *</span>
-            <div className="facts-form-control">
-              <MonthPicker value={month} onChange={setMonth} required aria-label="统计月份" />
-            </div>
-          </div>
-          {deviceFields.map((k) => {
-            const full = k === '物模型 TDL' || k === '主要工艺';
-            return (
-              <label
-                key={k}
-                className={full ? 'facts-form-item facts-span-full' : 'facts-form-item'}
-              >
-                <span className="facts-form-label">
-                  {k}
-                  {required.has(k) ? ' *' : '（选填）'}
-                </span>
-                <span className="facts-form-control">
-                  {k === '设备是否可直接连网' ? (
-                    <Select
-                      required
-                      value={values[k] ?? ''}
-                      onChange={(e) => setValues({ ...values, [k]: e.target.value })}
-                    >
-                      <option value="">请选择</option>
-                      <option>是</option>
-                      <option>否</option>
-                    </Select>
-                  ) : k === '物模型 TDL' ? (
-                    <textarea
-                      rows={3}
-                      maxLength={2000}
-                      value={values[k] ?? ''}
-                      onChange={(e) => setValues({ ...values, [k]: e.target.value })}
-                    />
-                  ) : (
-                    <input
-                      autoComplete="off"
-                      required={required.has(k)}
-                      inputMode={counts.has(k) ? 'numeric' : 'text'}
-                      maxLength={500}
-                      value={values[k] ?? ''}
-                      onChange={(e) => setValues({ ...values, [k]: e.target.value })}
-                    />
-                  )}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-        <div className="dialog-actions">
-          <button type="button" className="secondary-button" onClick={onClose} disabled={busy}>
-            取消
-          </button>
-          <button className="primary-button" disabled={busy}>
-            {busy ? '保存中…' : '保存明细'}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
+export { DeviceEditor } from './DeviceEditor';
+export { DeviceFiles } from './DeviceFiles';
+export { deviceFields } from './deviceModel';

@@ -1,3 +1,4 @@
+import { setAntdUploadFiles } from '../antd-helpers';
 import { test, expect } from '@playwright/test';
 import { createServer, request as proxyRequest, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -64,7 +65,7 @@ test('两套登录入口分别同源上传下载，导入任务跨入口恢复�
       page.on('request', (r) => {
         if (r.url().includes('/ndi-documents/')) fileRequests.push(r.url());
       });
-      await page.goto(entry + '/capability/gewu');
+      await page.goto(entry + '/capability/gewu-devices');
       await page.getByLabel('账号', { exact: true }).fill('local_city');
       await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
       await page.getByRole('button', { name: '登录', exact: true }).click();
@@ -73,7 +74,7 @@ test('两套登录入口分别同源上传下载，导入任务跨入口恢复�
         name: '待解密压缩包上传（不解析 Excel 条目）',
         exact: true,
       });
-      await modal.getByLabel('选择待解密压缩包').setInputFiles({
+      await setAntdUploadFiles(modal, {
         name: index === 0 ? name : '内网-' + name,
         mimeType: 'application/zip',
         buffer: Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),

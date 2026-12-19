@@ -1,9 +1,13 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { Input as AntInput, Button, DatePicker, Form } from 'antd';
+import dayjs from 'dayjs';
+import { useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { usePermissions } from '../../shared/auth/PermissionContext';
+import { AppModal } from '../../shared/ui/AppModal';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { Modal } from '../../shared/ui/Modal';
+import { actionBar } from './actionBar';
+
 import { Select } from '../../shared/ui/Select';
 import { useBlockingOperation } from '../../shared/ui/useBlockingOperation';
 import { liveReference, promoteLive, type PromotionEntry } from './promotionApi';
@@ -31,15 +35,15 @@ export function PromoteLiveButton({
     return null;
   const completed = entry.fields['状态'] === '已完成';
   return (
-    <button
-      type="button"
-      className="secondary-button compact-button"
+    <Button
+      htmlType="button"
+
       disabled={!completed}
       title={completed ? undefined : '仅已完成状态的开发中智能体可转为已上线'}
       onClick={onClick}
     >
       转为已上线
-    </button>
+    </Button>
   );
 }
 export function PromoteLiveModal({
@@ -77,8 +81,7 @@ export function PromoteLiveModal({
     if (value.length > 4000) return '超过字数限制';
     return '';
   }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit() {
     if (!ref || ref.fields.some((field) => invalid(field))) return;
     setBusy(true);
     setError('');
@@ -99,14 +102,21 @@ export function PromoteLiveModal({
     }
   }
   return (
-    <Modal title="转为已上线" busy={busy} onClose={onClose}>
+    <AppModal
+      open
+      footer={null}
+      width={960}
+      title="转为已上线"
+      submitting={busy}
+      onCancel={onClose}
+    >
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
       {!ref && !result.error && <Loading />}
       {ref && (
-        <form onSubmit={submit} noValidate aria-busy={busy}>
-          <fieldset className="gewu-editor-group" disabled={busy}>
+        <Form layout="vertical" onFinish={submit} disabled={busy}>
+          <fieldset style={{ border: 0, padding: 0 }} disabled={busy}>
             <legend>补全已上线智能体信息</legend>
-            <div className="form-grid">
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               {ref.fields.map((field) => {
                 const message = invalid(field);
                 const common = {
@@ -120,9 +130,13 @@ export function PromoteLiveModal({
                   ) => setValues({ ...values, [field]: event.target.value }),
                 };
                 return (
-                  <label key={field}>
-                    {field}
-                    {ref.required.includes(field) ? ' *' : ''}
+                  <Form.Item
+                    key={field}
+                    label={field}
+                    required={common.required}
+                    help={message || undefined}
+                    validateStatus={message ? 'error' : undefined}
+                  >
                     {field === '省分' ? (
                       <Select {...common}>
                         <option value="">请选择</option>
@@ -140,35 +154,40 @@ export function PromoteLiveModal({
                         ))}
                       </Select>
                     ) : field.includes('简述') || field.includes('组件') ? (
-                      <textarea {...common} maxLength={4000} />
-                    ) : (
-                      <input
-                        {...common}
-                        type={ref.months.includes(field) ? 'month' : 'text'}
-                        maxLength={4000}
+                      <AntInput.TextArea {...common} maxLength={4000} />
+                    ) : ref.months.includes(field) ? (
+                      <DatePicker
+                        picker="month"
+                        aria-label={common['aria-label']}
+                        value={common.value ? dayjs(common.value + '-01') : null}
+                        onChange={(v) =>
+                          setValues({ ...values, [field]: v?.format('YYYY-MM') ?? '' })
+                        }
                       />
+                    ) : (
+                      <AntInput {...common} maxLength={4000} />
                     )}
-                    {message && <span className="feedback-error">{message}</span>}
-                  </label>
+                  </Form.Item>
                 );
               })}
             </div>
           </fieldset>
           {error && <Feedback tone="error">{error}</Feedback>}
-          <div className="dialog-actions">
-            <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
+          <div style={actionBar}>
+            <Button htmlType="button" disabled={busy} onClick={onClose}>
               取消
-            </button>
-            <button
-              className="primary-button"
+            </Button>
+            <Button
+              htmlType="submit"
+              type="primary"
               disabled={busy || ref.fields.some((field) => invalid(field))}
             >
               确认转为已上线
-            </button>
+            </Button>
           </div>
-        </form>
+        </Form>
       )}
       {blocking.overlay}
-    </Modal>
+    </AppModal>
   );
 }

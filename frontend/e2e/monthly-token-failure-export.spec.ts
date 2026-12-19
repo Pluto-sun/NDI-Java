@@ -1,3 +1,4 @@
+import { setAntdUploadFiles } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -39,7 +40,7 @@ test('月度 Token 导出合并失败月份，重新预检后隐藏已通过批�
   );
   const exportButton = page.getByRole('button', { name: '导出预检失败原始数据', exact: true });
   const chooseFile = (rows: Record<string, string>[]) =>
-    page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+    setAntdUploadFiles(page.getByRole('dialog'), {
       name: '月度用量.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer: importWorkbook(rows, {}, undefined, false),
@@ -70,4 +71,9 @@ test('月度 Token 导出合并失败月份，重新预检后隐藏已通过批�
   await page.getByRole('button', { name: '开始预检', exact: true }).click();
   await expect(ready.getByRole('row').filter({ hasText: /2026-12.*通过/ })).toHaveCount(1);
   await expect(exportButton).toHaveCount(0);
+  await page.getByRole('button', { name: '确认导入 1 条', exact: true }).click();
+  await expect(
+    page.getByTestId('monthly-token-import').getByText('已处理 1 条月度记录。', { exact: true }),
+  ).toBeVisible();
+  await expect(ready).toHaveCount(0);
 });

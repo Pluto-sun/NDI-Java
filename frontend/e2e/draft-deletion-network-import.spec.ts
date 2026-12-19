@@ -35,11 +35,11 @@ test('草稿列表支持取消与确认删除，保留筛选并释放合同编�
   await page.goto('/capability/agent-reviews?view=DRAFT&search=' + contract);
   await chooseActor(page, ids.admin);
   const table = page.getByRole('table', { name: '智能体评审记录' });
-  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
   await table.getByRole('button', { name: '删除草稿', exact: true }).click();
   let dialog = page.getByRole('dialog', { name: '确认删除草稿' });
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     await table.getByRole('button', { name: '删除草稿', exact: true }).click();
@@ -50,7 +50,7 @@ test('草稿列表支持取消与确认删除，保留筛选并释放合同编�
   }
   await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(table.locator('tbody tr')).toHaveCount(0);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(contract));
   expect(
     (

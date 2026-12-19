@@ -1,4 +1,9 @@
-import { accountAction, importSelection } from './antd-helpers';
+import {
+  selectAntdOption,
+  clickTableOverflowAction,
+  accountAction,
+  importSelection,
+} from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { requiredRevenueFields } from './support/revenue';
 import { verifyStickyAction } from './support/stickyActions';
@@ -244,11 +249,11 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
   await chooseActor(page, group);
   await page.getByRole('button', { name: '新增部署', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '新增格物部署', exact: true });
-  await dialog.getByRole('combobox', { name: '省份 *', exact: true }).selectOption(ids.province);
-  await dialog.getByRole('combobox', { name: '地市 *', exact: true }).selectOption(ids.city);
+  await selectAntdOption(page, '省份 *', provinceName, { scope: dialog });
+  await selectAntdOption(page, '地市 *', local.name, { scope: dialog });
   for (const [label, value] of Object.entries(fields)) {
     if (label === '上一周期是否已接设备')
-      await dialog.getByRole('combobox', { name: label + ' *', exact: true }).selectOption(value);
+      await selectAntdOption(page, label + ' *', value, { scope: dialog });
     else await dialog.getByLabel(label + ' *', { exact: true }).fill(value);
   }
   await dialog.getByRole('button', { name: '保存部署', exact: true }).click();
@@ -296,17 +301,19 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto(`/capability/gewu?search=${encodeURIComponent(name)}`);
   const table = page.getByRole('table', { name: '已部署格物项目清单', exact: true });
-  await expect(table.locator('tbody tr')).toHaveCount(2);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(2);
   await verifyStickyAction(
     page.locator('.gewu-scroll'),
-    table.getByRole('link', { name: '详情', exact: true }).first(),
+    table.getByRole('button', { name: '详情', exact: true }).first(),
   );
-  await expect(table.locator('tbody tr').filter({ hasText: '公有云' })).toContainText('2026-02-10');
+  await expect(table.locator('tbody tr[data-row-key]').filter({ hasText: '公有云' })).toContainText(
+    '2026-02-10',
+  );
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();
   await page.screenshot({ path: testInfo.outputPath('gewu-deployment-list.png'), fullPage: true });
-  await expect(table.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
+  await expect(table.getByRole('button', { name: /删除|更多操作/ })).toHaveCount(0);
   const deployments = await request.get(
     `${server}/capability/gewu-deployments?search=${encodeURIComponent(name)}`,
     {
@@ -321,11 +328,23 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
 
   await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
-  await expect(table.getByRole('button', { name: '删除', exact: true })).toHaveCount(2);
-  await table.getByRole('button', { name: '删除', exact: true }).first().click();
+  const rows = table.locator('tbody tr[data-row-key]');
+  await expect(rows).toHaveCount(2);
+  for (const index of [1, 0]) {
+    const row = rows.nth(index);
+    const direct = row.getByRole('button', { name: '删除', exact: true });
+    if (await direct.count()) await direct.click();
+    else await clickTableOverflowAction(page, row, '删除');
+    await expect(page.getByRole('dialog', { name: '删除部署记录' })).toBeVisible();
+    if (index === 1)
+      await page
+        .getByRole('dialog', { name: '删除部署记录' })
+        .getByRole('button', { name: '取消' })
+        .click();
+  }
   await page
     .getByRole('dialog', { name: '删除部署记录' })
     .getByRole('button', { name: '删除部署', exact: true })
     .click();
-  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
 });

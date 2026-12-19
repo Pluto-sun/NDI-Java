@@ -175,15 +175,15 @@ for (const [kind, fields] of [
 
     await page.getByRole('link', { name: 'Excel 导入', exact: true }).click();
     if (kind === 'agents-live') {
-      const tabs = page.getByRole('group', { name: '导入内容' }).getByRole('button');
+      const tabs = page.getByRole('dialog').getByRole('tab');
       const tabNames = ['Excel 已上线智能体指标追踪导入', '月度 Token 导入'];
       await expect(tabs).toHaveText(tabNames);
       await tabs.nth(1).click();
       await expect(tabs).toHaveText(tabNames);
-      await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'true');
+      await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
       await tabs.nth(0).click();
       await expect(tabs).toHaveText(tabNames);
-      await expect(tabs.nth(0)).toHaveAttribute('aria-pressed', 'true');
+      await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
     }
     const deployment = { ...row, 版本更新日期: '2026/4/14' };
     const legacyLiveExcelRow = {
@@ -315,17 +315,20 @@ for (const [kind, fields] of [
       await expect(matching.filter({ hasText: '待开发' })).toHaveCount(2);
     }
     await expect(matching.first()).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
-    const detail = matching.first().getByRole('link', { name: '详情', exact: true });
+    const detail = matching.first().getByRole('button', { name: '详情', exact: true });
     const region = page.getByRole('region', { name: '能力指标明细' });
     if (kind === 'agents-development') {
-      const cell = matching.first().locator('td.sticky-list-action');
+      const cell = matching
+        .first()
+        .locator('td.ant-table-cell-fix-end,td.ant-table-cell-fix-right');
       await expect(cell.getByRole('button', { name: '转为已上线' })).toBeVisible();
-      const header = region.locator('th.sticky-list-action');
+      const header = region.locator('th.ant-table-cell-fix-end,th.ant-table-cell-fix-right');
       expect((await cell.boundingBox())!.width).toBe((await header.boundingBox())!.width);
       expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
     await verifyStickyAction(region, detail);
-    await region.evaluate((el) => {
+    const content = region.locator('.ant-table-content');
+    await content.evaluate((el) => {
       el.scrollLeft = 0;
     });
     const listUrl = page.url();
@@ -336,8 +339,8 @@ for (const [kind, fields] of [
         'agents-development': '开发中智能体指标追踪',
       }[kind] + '详情';
     const modal = page.getByRole('dialog', { name: title, exact: true });
-    const close = modal.getByRole('button', { name: '关闭' + title, exact: true });
-    const scrollAtClick = await region.evaluateHandle((el) => {
+    const close = modal.locator('.ant-drawer-close');
+    const scrollAtClick = await content.evaluateHandle((el) => {
       const measurement = { left: -1 };
       el.addEventListener(
         'click',
@@ -359,18 +362,22 @@ for (const [kind, fields] of [
       await expect(modal.getByText('是否在计收表中出现', { exact: true })).toBeVisible();
     }
     if (kind !== 'wangwu') {
-      const summary = page.locator('dl > div').filter({ hasText: '智能体功能简述' });
-      await expect(summary.locator('dd')).toHaveText(fields.智能体功能简述);
+      const summary = modal
+        .locator('.ant-descriptions-item-label')
+        .filter({ hasText: '智能体功能简述' });
+      await expect(summary.locator('xpath=following-sibling::*[1]')).toHaveText(
+        fields.智能体功能简述,
+      );
     }
     await close.click();
     await expect(modal).toHaveCount(0);
     await expect(page).toHaveURL(listUrl);
     await detail.click();
     await modal
-      .locator('.modal-heading')
+      .locator('.ant-drawer-footer')
       .getByRole('button', { name: '编辑', exact: true })
       .click();
-    const editor = page.locator('.ledger-detail');
+    const editor = page.getByTestId('capability-detail');
     await editor
       .getByLabel(kind === 'agents-development' ? '接口人' : '接口人 *', { exact: true })
       .fill(reviewer + '-更新');

@@ -1,4 +1,4 @@
-import { importSelection } from './antd-helpers';
+import { fillAntdDatePicker, setAntdUploadFiles, importSelection } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { importWorkbook } from './support/importWorkbook';
@@ -50,26 +50,26 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   );
   await chooseActor(page, ids.admin);
   const table = page.getByRole('table', { name: '已部署格物项目明细' });
-  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     await table.locator('..').evaluate((el) => {
       el.scrollLeft = el.scrollWidth;
     });
-    const button = table.getByRole('link', { name: '详情', exact: true });
+    const button = table.getByRole('button', { name: '详情', exact: true });
     await expect(button).toBeInViewport();
     const rect = await button.boundingBox();
     expect(rect!.x + rect!.width).toBeLessThanOrEqual(width);
     await page.screenshot({ path: info.outputPath(`devices-${width}.png`) });
   }
-  await table.getByRole('link', { name: '详情', exact: true }).click();
+  await table.getByRole('button', { name: '详情', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(device.id));
   await page.reload();
-  await page.locator('.ledger-detail-body').evaluate((el) => {
+  await page.locator('.ant-drawer-body').evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
   const detailDialog = page.getByRole('dialog', { name: '设备明细详情' });
-  await expect(detailDialog.locator('.modal-close-button')).toBeInViewport();
+  await expect(detailDialog.locator('.ant-drawer-close')).toBeInViewport();
   await expect(detailDialog.getByText('客户全称', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '编辑明细' }).click();
   const editor = page.getByRole('dialog', { name: '修改设备明细' });
@@ -77,7 +77,7 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   await editor.getByRole('button', { name: '保存明细' }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '已修改设备' })).toBeVisible();
-  await page.getByRole('dialog').last().locator('.modal-close-button').click();
+  await page.getByRole('dialog').last().locator('.ant-drawer-close').click();
   await expect(page).toHaveURL(/from=2026-10/);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出 Excel' }).click();
@@ -187,9 +187,9 @@ test('月度 Token 新增同时补截图，零用量、查看下载和更新时�
   await chooseActor(page, ids.admin);
   await page.getByRole('button', { name: '新增月度记录', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '新增月度记录', exact: true });
-  await dialog.getByLabel('统计月份', { exact: true }).fill('2026-10');
+  await fillAntdDatePicker(page, dialog.getByLabel('统计月份', { exact: true }), '2026-10');
   await dialog.getByLabel('Token 量（万）', { exact: true }).fill('0');
-  await dialog.getByLabel('截图（选填）', { exact: true }).setInputFiles({
+  await setAntdUploadFiles(dialog, {
     name: 'Token验收.png',
     mimeType: 'image/png',
     buffer: Buffer.from(

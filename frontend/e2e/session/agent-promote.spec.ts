@@ -1,3 +1,4 @@
+import { selectAntdOption } from '../antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
@@ -51,7 +52,7 @@ test('SESSION 开发中智能体从列表和详情转为已上线', async ({ pag
     await expect(modal.getByLabel('智能体名称 *', { exact: true })).toHaveValue(name);
     await expect(modal.getByLabel('上线月份', { exact: true })).toHaveValue(/^[0-9]{4}-[0-9]{2}$/);
     await expect(modal.getByRole('button', { name: '确认转为已上线', exact: true })).toBeDisabled();
-    await modal.getByLabel('是否在计收表中出现 *', { exact: true }).selectOption('否');
+    await selectAntdOption(page, '是否在计收表中出现 *', '否', { scope: modal });
     const response = page.waitForResponse(
       (r) => r.url().endsWith('/' + source.id + '/promote-live') && r.request().method() === 'POST',
     );
@@ -61,7 +62,13 @@ test('SESSION 开发中智能体从列表和详情转为已上线', async ({ pag
     await expect(page.getByRole('link', { name: '查看已上线记录', exact: true })).toBeVisible();
     await page.getByRole('link', { name: '查看已上线记录', exact: true }).click();
     await expect(page).toHaveURL(/\/capability\/agents-live\/[0-9a-f-]+$/);
-    await expect(page.locator('dd').filter({ hasText: name }).first()).toBeVisible();
+    await expect(
+      page
+        .getByTestId('capability-detail')
+        .locator('.ant-descriptions-item-content')
+        .filter({ hasText: name })
+        .first(),
+    ).toBeVisible();
     expect(
       (await page.request.get('/api/v1/capability/agents-development/' + source.id)).status(),
     ).toBe(404);

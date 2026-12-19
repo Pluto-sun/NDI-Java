@@ -1,17 +1,17 @@
-import { accountAction } from '../antd-helpers';
+import { setAntdUploadFiles, accountAction } from '../antd-helpers';
 import { test, expect } from '@playwright/test';
 test('退出并重新登录后待上传文件清空，退出期间无法读取上传区', async ({ page }) => {
-  await page.goto('/capability/gewu');
+  await page.goto('/capability/gewu-devices');
   await page.getByLabel('账号', { exact: true }).fill('local_city');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page).toHaveURL(/\/capability\/gewu$/);
+  await expect(page).toHaveURL(/\/capability\/gewu-devices$/);
   await page.getByRole('button', { name: '上传压缩包', exact: true }).click();
   const modal = page.getByRole('dialog', {
     name: '待解密压缩包上传（不解析 Excel 条目）',
     exact: true,
   });
-  await modal.getByLabel('选择待解密压缩包').setInputFiles({
+  await setAntdUploadFiles(modal, {
     name: '待退出清空.zip',
     mimeType: 'application/zip',
     buffer: Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
@@ -24,10 +24,10 @@ test('退出并重新登录后待上传文件清空，退出期间无法读取�
   await page.getByLabel('账号', { exact: true }).fill('local_city');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page).toHaveURL(/\/capability\/gewu$/);
+  await expect(page).toHaveURL(/\/capability\/gewu-devices$/);
   await page.getByRole('button', { name: '上传压缩包', exact: true }).click();
   await expect(modal.getByRole('region', { name: '待上传文件' }).locator('li')).toHaveCount(0);
-  await modal.getByLabel('选择待解密压缩包').setInputFiles({
+  await setAntdUploadFiles(modal, {
     name: '会话保留.zip',
     mimeType: 'application/zip',
     buffer: Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
