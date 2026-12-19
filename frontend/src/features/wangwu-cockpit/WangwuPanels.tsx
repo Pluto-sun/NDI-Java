@@ -64,17 +64,20 @@ export function CustomerTokens({ data }: { data: WangwuOverview }) {
               ),
             },
           ]}
+          components={{
+            ExpandIcon: ({ expanded, onClick, record, type, expandable }) =>
+              type === 'row' && expandable ? (
+                <Button
+                  size="small"
+                  aria-expanded={expanded}
+                  aria-label={(expanded ? '收起' : '展开') + record.name}
+                  onClick={onClick}
+                >
+                  {expanded ? '收起' : '展开智能体'}
+                </Button>
+              ) : null,
+          }}
           expandable={{
-            expandIcon: ({ expanded, onExpand, record }) => (
-              <Button
-                size="small"
-                aria-expanded={expanded}
-                aria-label={(expanded ? '收起' : '展开') + record.name}
-                onClick={(e) => onExpand(record, e)}
-              >
-                {expanded ? '收起' : '展开智能体'}
-              </Button>
-            ),
             expandedRowRender: (r) => (
               <Details
                 rowKey="id"

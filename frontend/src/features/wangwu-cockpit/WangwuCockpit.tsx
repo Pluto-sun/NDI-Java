@@ -55,7 +55,7 @@ export default function WangwuCockpit() {
         <Flex gap={12}>
           <Link to="/workbench">联通格物</Link>
           <span>{data ? scopeNames[data.scope] : '当前可见范围'}</span>
-          <Button loading={busy} onClick={() => void refresh()}>
+          <Button aria-label="刷新数据" loading={busy} onClick={() => void refresh()}>
             刷新数据
           </Button>
           <Button

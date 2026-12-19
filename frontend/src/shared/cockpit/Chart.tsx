@@ -27,6 +27,8 @@ export function useChart(option: EChartsOption, events?: Events, api?: RefObject
     const chart = instance.current;
     if (!chart) return;
     chart.setOption({ ...option, animation: false, backgroundColor: 'transparent' }, true);
+    // The named host exposes the chart; the renderer SVG is decorative.
+    chart.getDom().querySelector('svg')?.setAttribute('aria-hidden', 'true');
   }, [option, dark, api]);
   useEffect(() => {
     const chart = instance.current;

@@ -18,6 +18,7 @@ export interface DetailDrawerProps {
   className?: string;
   children?: ReactNode;
   'data-testid'?: string;
+  'aria-label'?: string;
 }
 
 export function DetailDrawer({
@@ -36,6 +37,7 @@ export function DetailDrawer({
   className,
   children,
   'data-testid': testId,
+  'aria-label': ariaLabel,
 }: DetailDrawerProps) {
   const mergedStyles: DrawerProps['styles'] =
     typeof styles === 'function'
@@ -63,6 +65,7 @@ export function DetailDrawer({
   return (
     <Drawer
       open={open}
+      aria-label={ariaLabel}
       title={title}
       extra={extra}
       footer={footer}

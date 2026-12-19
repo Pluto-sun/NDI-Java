@@ -58,7 +58,13 @@ export function ProjectDetailPage({
 
   const drawerTitle = detail ? (
     <Space orientation="horizontal" size={8} wrap>
-      <Typography.Text strong ellipsis={{ tooltip: true }} style={{ maxWidth: 420, fontSize: 15 }}>
+      <Typography.Text
+        role="heading"
+        aria-level={2}
+        strong
+        ellipsis={{ tooltip: true }}
+        style={{ maxWidth: 420, fontSize: 15 }}
+      >
         {detail.projectName}
       </Typography.Text>
       <Tag
@@ -80,6 +86,7 @@ export function ProjectDetailPage({
       open
       size={960}
       title={drawerTitle}
+      aria-label="项目详情"
       loading={model.loading && !detail}
       extra={<div ref={setPageActions} style={{ display: 'flex', alignItems: 'center', gap: 6 }} />}
       onClose={handleClose}
