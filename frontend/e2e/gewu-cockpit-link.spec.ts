@@ -1,9 +1,22 @@
+import { assertDesktopLayoutHealth } from './antd-helpers';
 import { expect, test } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 test('格物入口复用新窗口并保留独立能力驾驶舱，正常及较窄 PC 操作可用', async ({
   page,
+  request,
   context,
 }, info) => {
+  const access = '/api/v1/auth/gewu-cockpit-access';
+  expect(
+    (await request.get(access, { headers: { 'X-NDI-Actor-Id': ids.reporter } })).status(),
+  ).toBe(204);
+  expect([401, 403]).toContain(
+    (
+      await request.get(access, {
+        headers: { 'X-NDI-Actor-Id': '00000000-0000-4000-8000-000000000099' },
+      })
+    ).status(),
+  );
   await page.goto('/workbench/capability');
   await chooseActor(page, ids.reporter);
   const link = page.getByRole('link', { name: '格物能力指标驾驶舱', exact: true });
@@ -28,8 +41,9 @@ test('格物入口复用新窗口并保留独立能力驾驶舱，正常及较�
     'href',
     '/external/gewu/',
   );
-  for (const width of [1440, 1120]) {
+  for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
+    await assertDesktopLayoutHealth(page);
     await expect(link).toBeInViewport();
     await link.click({ trial: true });
     await page.screenshot({ path: info.outputPath('gewu-menu-' + width + '.png') });

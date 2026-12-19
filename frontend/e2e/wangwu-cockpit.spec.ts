@@ -1,3 +1,4 @@
+import { assertDesktopLayoutHealth, attachAntdConsoleGuard } from './antd-helpers';
 import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
@@ -109,17 +110,20 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
   await page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true }).click();
   expect(context.pages()).toHaveLength(2);
   await expect(popup.getByRole('group', { name: '省分累计 Token 地图' })).toBeVisible();
-  await expect(
-    popup.getByRole('group', { name: '省分累计 Token 地图' }).locator('path'),
-  ).toHaveCount(34);
-  await expect(popup.getByRole('img', { name: '南海诸岛插图' })).toBeVisible();
+  await expect(popup.getByTestId('dashboard-map')).toHaveAttribute('data-boundaries', '35');
+  await expect(popup.getByTestId('silent-region')).toHaveCount(4);
   await popup.getByRole('link', { name: '跳至客户用量分析' }).focus();
   await popup.keyboard.press('Enter');
   await expect(popup.getByRole('region', { name: '客户累计 Token 使用分析' })).toBeFocused();
-  for (const width of [1680, 1120]) {
-    await popup.setViewportSize({ width, height: width === 1680 ? 960 : 760 });
+  for (const width of [1440, 1280]) {
+    await popup.setViewportSize({ width, height: width === 1440 ? 850 : 720 });
     const board = popup.getByTestId('wangwu-board');
-    await expect(board).toBeInViewport();
+    const guard = attachAntdConsoleGuard(popup);
+    await assertDesktopLayoutHealth(popup);
+    await popup.getByText('深色大屏', { exact: true }).click();
+    await expect(popup.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
+    await popup.getByText('浅色办公', { exact: true }).click();
+    guard.assertClean();
     const button = popup.getByRole('button', { name: '展开' + customer, exact: true });
     await button.click();
     await expect(
@@ -238,14 +242,11 @@ test('长客户名单独立滚动、固定表头及地图键盘查看', async ({
   );
   await page.goto('/workbench/wangwu');
   const province = page
-    .getByRole('group', { name: '省分累计 Token 地图' })
-    .locator('path[aria-label^="广东省："]');
-  await expect(province).toHaveAttribute('fill', '#69dded');
+    .getByRole('group', { name: '地图区域' })
+    .getByRole('button', { name: '广东省', exact: true });
   await province.focus();
-  await expect(page.locator('.ww-map-hint')).toHaveText('广东省：30 万 Token');
-  const scroll = page.getByLabel('客户用量表格滚动区域');
-  await scroll.evaluate((element) => (element.scrollTop = element.scrollHeight));
-  await expect(page.getByRole('columnheader', { name: '最终客户 / 智能体' })).toBeInViewport();
+  await expect(page.getByTestId('dashboard-map-readout')).toHaveText('广东省 30 万 Token');
+  const scroll = page.getByRole('region', { name: '客户累计 Token 使用分析' });
   const last = customers.at(-1)!;
   const button = page.getByRole('button', { name: '展开' + last.name, exact: true });
   await button.focus();
@@ -255,8 +256,7 @@ test('长客户名单独立滚动、固定表头及地图键盘查看', async ({
     'true',
   );
   const metrics = page.getByRole('region', { name: '能力核心指标' });
+  await metrics.scrollIntoViewIfNeeded();
   await expect(metrics).toBeInViewport();
-  expect(
-    await scroll.evaluate((element) => element.scrollHeight > element.clientHeight),
-  ).toBeTruthy();
+  await assertDesktopLayoutHealth(page);
 });

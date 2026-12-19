@@ -1,5 +1,6 @@
-import { useContext, useEffect, useRef, type RefObject } from 'react';
+import { useState, useContext, useEffect, useRef, type RefObject } from 'react';
 import { init, type ECharts, type EChartsOption } from './echarts';
+import { Button, Flex } from 'antd';
 import { DarkMode } from './Cockpit';
 
 type Events = Record<string, (event: { name: string }) => void>;
@@ -55,19 +56,69 @@ export function Chart({
   height?: number;
   events?: Events;
 }) {
+  const dark = useContext(DarkMode);
   const ref = useChart(option, events);
   return (
-    <div ref={ref} role="img" aria-label={label} style={{ height, width: '100%', minWidth: 0 }} />
+    <div
+      data-chart-theme={dark ? 'dark' : 'light'}
+      ref={ref}
+      role="img"
+      aria-label={label}
+      style={{ height, width: '100%', minWidth: 0 }}
+    />
   );
 }
 export function provinceAxis(names: string[]): EChartsOption {
   return {
     tooltip: { trigger: 'axis', confine: true, renderMode: 'richText' },
-    grid: { bottom: 115, left: 70, right: 38 },
-    xAxis: { type: 'category', data: names, axisLabel: { rotate: 40, hideOverlap: true } },
+    grid: { bottom: 135, left: 70, right: 38 },
+    xAxis: { type: 'category', data: names, axisLabel: { rotate: 45, hideOverlap: true } },
     dataZoom: [
       { type: 'inside', startValue: 0, endValue: Math.min(9, names.length - 1) },
       { type: 'slider', bottom: 6, height: 22 },
     ],
   };
+}
+
+// Provide the same readings to keyboard users, including categories outside the zoom window.
+export function CategoryChart({
+  label,
+  option,
+  items,
+}: {
+  label: string;
+  option: EChartsOption;
+  items: { name: string; detail: string }[];
+}) {
+  const [active, setActive] = useState<string>();
+  const detail = items.find((i) => i.name === active)?.detail;
+  return (
+    <>
+      <Chart label={label} option={option} height={400} />
+      <Flex wrap gap={4} aria-label="图表读数">
+        {items.map(({ name }) => (
+          <Button
+            size="small"
+            type="text"
+            key={name}
+            data-testid="chart-category"
+            onMouseEnter={() => setActive(name)}
+            onFocus={() => setActive(name)}
+            onClick={() => setActive(name)}
+          >
+            {name}
+          </Button>
+        ))}
+      </Flex>
+      <div style={{ minHeight: 24 }} aria-live="polite">
+        {detail ? (
+          <span role="tooltip">
+            {active} · {detail}
+          </span>
+        ) : (
+          '悬停或聚焦查看明细'
+        )}
+      </div>
+    </>
+  );
 }

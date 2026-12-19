@@ -16,8 +16,9 @@ test('独立驾驶舱受会话保护，登录后恢复直达年份，退出后�
   await expect(page.getByRole('region', { name: '累计指标' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: '模块导航' })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole('combobox', { name: '统计年份', exact: true })).toHaveValue('2026');
+  await expect(page.getByRole('combobox', { name: '统计年份', exact: true })).toBeVisible();
 
+  await expect(page.getByText('2026 年', { exact: true })).toBeVisible();
   const main = await page.context().newPage();
   await main.goto('/projects');
   await accountAction(main, '退出登录');

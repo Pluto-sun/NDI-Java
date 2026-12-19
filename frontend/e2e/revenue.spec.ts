@@ -790,13 +790,10 @@ test('混合工作簿预检按归属和分类校验地市，并导入负金额�
   await page.goto('/workbench/scheduling?year=2097');
   const metrics = page.getByRole('region', { name: '累计指标' });
   await expect(metrics.getByRole('heading')).toHaveCount(6);
-  const recognizedMetric = metrics.locator('.sc-metric').filter({ hasText: '累计计收金额' });
-  await expect(recognizedMetric.locator('.sc-metric-reading')).toHaveAttribute(
-    'title',
-    '-74.07 万元',
-  );
+  const recognizedMetric = metrics.getByTestId('dashboard-kpi').filter({ hasText: '累计计收金额' });
+  await expect(recognizedMetric.getByTestId('reading')).toHaveAttribute('title', '-74.07 万元');
   await expect(recognizedMetric).toContainText('-0.01');
-  const rateMetric = metrics.locator('.sc-metric').filter({ hasText: '兑现率' });
+  const rateMetric = metrics.getByTestId('dashboard-kpi').filter({ hasText: '兑现率' });
   await expect(rateMetric).toContainText('-74.1%');
   await expect(page.getByRole('region', { name: '各省排产与计收', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: '月度排产与计收趋势' })).toHaveCount(0);

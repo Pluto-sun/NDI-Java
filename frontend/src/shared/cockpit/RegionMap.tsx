@@ -12,9 +12,14 @@ export interface RegionValue {
   adcode: string | null;
   value: number;
   id: string;
+  detail?: string;
+  color?: string;
 }
-export const canonical = (name: string) =>
-  name.replace(/(特别行政区|维吾尔自治区|壮族自治区|回族自治区|自治区|省|市)$/, '');
+import { canonical } from './provinces';
+export { canonical };
+function describe(row: RegionValue, unit: string) {
+  return row.detail ?? row.value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' ' + unit;
+}
 export function RegionMap(props: {
   code: string;
   rows: RegionValue[];
@@ -117,20 +122,17 @@ function MapView({
             select: { disabled: true },
             tooltip: {
               show: enabled,
-              formatter: () =>
-                name +
-                '  ' +
-                (row
-                  ? row.value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' ' + unit
-                  : '无数据或不在授权范围'),
+              formatter: () => name + '  ' + (row ? describe(row, unit) : '无数据或不在授权范围'),
             },
             itemStyle: {
-              areaColor: row
-                ? (dark ? '#397be4' : '#418af2') +
-                  Math.round(48 + (Math.max(0, row.value) / max) * 185).toString(16)
-                : dark
-                  ? '#364355'
-                  : '#e4e9f0',
+              areaColor:
+                row?.color ??
+                (row
+                  ? (dark ? '#397be4' : '#418af2') +
+                    Math.round(48 + (Math.max(0, row.value) / max) * 185).toString(16)
+                  : dark
+                    ? '#364355'
+                    : '#e4e9f0'),
               borderColor: dark ? '#8191aa' : '#fff',
             },
           })),
@@ -163,22 +165,16 @@ function MapView({
     });
   }
   return (
-    <div data-testid="dashboard-map">
+    <div data-testid="dashboard-map" data-boundaries={regions.length}>
       <Flex gap={8} align="center" wrap>
         <Button onClick={() => roam(1.3)}>放大地图</Button>
         <Button onClick={() => roam(1 / 1.3)}>缩小地图</Button>
         <Button onClick={() => api.current?.setOption(option, true)}>重置地图</Button>
-        <span data-testid="dashboard-map-readout">
+        <span aria-live="polite" data-testid="dashboard-map-readout">
           {active ? (
             <>
               <strong>{active.name}</strong>{' '}
-              <span>
-                {active.row
-                  ? active.row.value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) +
-                    ' ' +
-                    unit
-                  : '无数据或不在授权范围'}
-              </span>
+              <span>{active.row ? describe(active.row, unit) : '无数据或不在授权范围'}</span>
             </>
           ) : (
             '悬停查看区域指标'
@@ -219,7 +215,7 @@ function MapView({
             </Button>
           ) : (
             <span data-testid="silent-region" key={r.adcode}>
-              {r.name}
+              {r.name || '南海诸岛'}
             </span>
           ),
         )}

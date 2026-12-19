@@ -1,20 +1,13 @@
+import { Indicators } from '../../shared/cockpit/Cockpit';
+import { AmountMap, Board, Panel, Loading } from '../../shared/cockpit/Panels';
+import { Alert, Collapse } from 'antd';
 import { useEffect } from 'react';
 import { revenueAmount, revenueCardAmount } from './format';
-import { CockpitBoard, Panel } from '../../shared/ui/CockpitBoard';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
-import { CockpitMap } from '../scheduling-cockpit/CockpitRegions';
-import monitor from '../scheduling-cockpit/assets/monitor.svg';
-import database from '../scheduling-cockpit/assets/database.svg';
-import calendar from './assets/calendar-days.svg';
-import network from '../scheduling-cockpit/assets/radio-tower.svg';
-import digital from '../scheduling-cockpit/assets/layers.svg';
-import intelligent from '../scheduling-cockpit/assets/brain-circuit.svg';
-import provinces from './assets/map-pin.svg';
 import { RevenueTrend } from './RevenueTrend';
 import { RevenueDetails, RevenueRanking } from './RevenueTables';
 import { NationalRevenueBarChart } from './NationalRevenueBarChart';
 import { loadAnnualOverview, type AnnualOverview } from './annualOverview';
-import './revenue-cockpit.css';
 
 const mapPalette = [
   { below: 120000, label: '< 120,000', color: '#f8d3d6' },
@@ -31,50 +24,35 @@ function Metrics({ data }: { data: AnnualOverview }) {
   const metrics = [
     {
       label: (data.nationalRevenue ? '全国' : '可见范围') + '三化累计计收金额',
-      icon: database,
-      size: 30,
+
       value: revenueCardAmount(data.total.total),
     },
-    { label: '网络化累计计收金额', icon: network, value: revenueCardAmount(data.total.network) },
-    { label: '数字化累计计收金额', icon: digital, value: revenueCardAmount(data.total.digital) },
+    { label: '网络化累计计收金额', value: revenueCardAmount(data.total.network) },
+    { label: '数字化累计计收金额', value: revenueCardAmount(data.total.digital) },
     {
       label: '智能化累计计收金额',
-      icon: intelligent,
       value: revenueCardAmount(data.total.intelligent),
     },
     {
       label: '本月计收金额',
-      icon: calendar,
-      value: revenueCardAmount(data.months[data.currentMonth - 1].money.total),
+      value: revenueCardAmount(
+        data.months.find((m) => m.month === data.currentMonth)?.money.total ?? '0',
+      ),
     },
-    { label: '覆盖省份数', icon: provinces, value: count(data.coveredProvinces), unit: '个' },
+    { label: '覆盖省份数', value: count(data.coveredProvinces), unit: '个' },
   ];
+
   return (
-    <section className="sc-metrics" aria-label="年度计收指标">
-      {metrics.map(({ label, icon, value, unit = '千万元', size = 24 }) => (
-        <div className="sc-metric" key={label}>
-          <div className="sc-metric-icon">
-            <img
-              className={icon === database ? undefined : 'rc-light-icon'}
-              src={icon}
-              alt=""
-              width={size}
-              height={size}
-            />
-          </div>
-          <div className="sc-metric-body">
-            <h2>{label}</h2>
-            <div className="sc-metric-reading" title={value + ' ' + unit}>
-              <strong>{value}</strong>
-              <span>{unit}</span>
-            </div>
-          </div>
-        </div>
-      ))}
+    <section aria-label="年度计收指标">
+      <Indicators
+        items={metrics.map(({ label, value, unit = '千万元' }) => ({
+          label,
+          values: [{ title: '', value, suffix: unit, hint: value + ' ' + unit }],
+        }))}
+      />
     </section>
   );
 }
-
 export default function RevenueCockpit() {
   useEffect(() => {
     const previous = document.title;
@@ -83,99 +61,76 @@ export default function RevenueCockpit() {
       document.title = previous;
     };
   }, []);
-  const { data, error, refresh } = useLiveQuery(
+  const { data, error, busy, refresh } = useLiveQuery(
     loadAnnualOverview,
     '工业三化计收驾驶舱数据加载失败。',
   );
   return (
-    <CockpitBoard
-      label="工业三化计收驾驶舱"
-      testId="revenue-board"
-      className="rc-board"
-      height={944}
+    <Board
+      id="revenue-board"
+      title="工业三化计收驾驶舱"
+      controls={data && <strong>统计年度 {data.year} 年 · 费用账期</strong>}
     >
-      <header className="sc-header">
-        <img src={monitor} alt="" width={32} height={32} />
-        <h1>工业三化计收驾驶舱</h1>
-        {data && (
-          <div className="rc-year">
-            <strong>统计年度 {data.year} 年</strong>
-            <span>费用账期</span>
-          </div>
-        )}
-      </header>
       {data ? (
         <>
           <Metrics data={data} />
-          <div className="rc-middle">
-            <Panel
-              title="各省三化累计计收金额分布"
-              note="累计计收金额 · 万元"
-              className="rc-map-panel"
-            >
-              <CockpitMap
-                provinces={data.regions
-                  .filter((row) => row.geographic && row.hasRevenue)
-                  .map((row) => ({
-                    adcode: row.adcode,
-                    name: row.name,
-                    total: { planned: '0', recognized: row.total.total, gap: '0', rate: null },
-                  }))}
-                nationwide={data.nationalRevenue}
-                mapLabel="三化累计计收省分地图"
-                palette={mapPalette}
-                mapAmountDivisor={1}
-                describe={(row) => '累计计收 ' + revenueAmount(row.total.recognized) + ' 万元'}
-              />
-            </Panel>
-            <div className="rc-analysis">
-              <Panel title="1–12 月三化计收趋势" note="万元" className="rc-trend-panel">
-                <RevenueTrend months={data.months} />
-              </Panel>
-              <Panel title="全国各省计收金额" note="单位：万元">
-                <NationalRevenueBarChart regions={data.nationalProvinces} />
-              </Panel>
-            </div>
-          </div>
-          <div className="rc-bottom">
-            <Panel title="累计计收金额 TOP 10" note="万元">
-              <RevenueRanking regions={data.regions} />
-            </Panel>
-            <Panel title="各省各月份计收及格物差距明细">
-              <RevenueDetails data={data} />
-            </Panel>
-          </div>
-          <footer className="sc-footer rc-footer">
-            <span>
-              按费用账期与生效认定统计　计收范围 {data.nationalRevenue ? '全国' : '当前可见范围'}
-              　格物项目范围 {scope[data.projectScope]}
-            </span>
-            {error && <span role="status">{error}</span>}
+          <Panel title="各省三化累计计收金额分布" note="累计计收金额 · 万元">
+            <AmountMap
+              unit="万元"
+              label="三化累计计收省分地图"
+              bands={mapPalette}
+              rows={data.regions
+                .filter((r) => r.geographic && r.hasRevenue)
+                .map((r) => ({
+                  id: r.key,
+                  adcode: r.adcode,
+                  name: r.name,
+                  value: Number(r.total.total),
+                  detail: '累计计收 ' + revenueAmount(r.total.total) + ' 万元',
+                }))}
+            />
+          </Panel>
+          <Panel title="1–12 月三化计收趋势" note="万元">
+            <RevenueTrend months={data.months} />
+          </Panel>
+          <Panel title="全国各省计收金额" note="单位：万元">
+            <NationalRevenueBarChart data={data} />
+          </Panel>
+          <Panel title="累计计收金额 TOP 10" note="万元">
+            <RevenueRanking regions={data.regions} />
+          </Panel>
+          <Panel title="各省各月份计收及格物差距明细">
+            <RevenueDetails data={data} />
+          </Panel>
+          <footer>
+            按费用账期与生效认定统计　计收范围 {data.nationalRevenue ? '全国' : '当前可见范围'}
+            　格物项目范围 {scope[data.projectScope]}
+            {error && <Alert type="warning" title={error} />}
             {data.conflicts.length > 0 && (
-              <details>
-                <summary>集成归属冲突 {data.conflicts.length} 个合同</summary>
-                <div className="rc-conflicts">
-                  <p>冲突合同的签约数据在主归属省分统计一次。</p>
-                  {data.conflicts.map((item) => (
-                    <p key={item.contract}>
-                      {item.contract} · {item.regions.join('、')}
-                    </p>
-                  ))}
-                </div>
-              </details>
+              <Collapse
+                items={[
+                  {
+                    key: 'conflicts',
+                    label: '集成归属冲突 ' + data.conflicts.length + ' 个合同',
+                    children: (
+                      <>
+                        <p>冲突合同的签约数据在主归属省分统计一次。</p>
+                        {data.conflicts.map((item) => (
+                          <p key={item.contract}>
+                            {item.contract} · {item.regions.join('、')}
+                          </p>
+                        ))}
+                      </>
+                    ),
+                  },
+                ]}
+              />
             )}
           </footer>
         </>
       ) : (
-        <div className="sc-status" role={error ? 'alert' : 'status'}>
-          <p>{error || '正在加载年度总览…'}</p>
-          {error && (
-            <button className="secondary-button" onClick={() => void refresh()}>
-              重试
-            </button>
-          )}
-        </div>
+        <Loading error={error} retry={refresh} busy={busy} />
       )}
-    </CockpitBoard>
+    </Board>
   );
 }

@@ -58,18 +58,23 @@ export function Indicators({
 }: {
   items: {
     label: string;
-    values: { title: string; value: string | number }[];
+    href?: string;
+    values: { title: string; value: string | number; hint?: string; suffix?: string }[];
     action?: ReactNode;
   }[];
 }) {
   return (
     <Flex wrap gap={12} aria-label="当前经营指标">
-      {items.map(({ label, values, action }) => (
+      {items.map(({ label, values, action, href }) => (
         <Card
           size="small"
-          style={{ flex: '1 1 220px' }}
+          style={{ flex: '1 1 145px' }}
           key={label}
-          title={label}
+          title={
+            <span role="heading" aria-level={2}>
+              {href ? <a href={href}>{label}</a> : label}
+            </span>
+          }
           extra={action}
           data-testid="dashboard-kpi"
         >
@@ -77,8 +82,14 @@ export function Indicators({
             {values.map((v) => (
               <Statistic
                 key={v.title}
-                {...v}
-                formatter={(value) => <strong data-testid="reading">{value}</strong>}
+                value={v.value}
+                title={v.title}
+                suffix={v.suffix}
+                formatter={(value) => (
+                  <strong title={v.hint} data-testid="reading">
+                    {value}
+                  </strong>
+                )}
                 styles={{
                   content: {
                     fontSize: 19,
@@ -97,6 +108,7 @@ export function Indicators({
 export function Details<T extends object>({ columns, ...props }: TableProps<T>) {
   return (
     <Table<T>
+      style={{ minHeight: 200, fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       {...props}
       size="small"
