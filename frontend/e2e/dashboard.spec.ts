@@ -159,9 +159,9 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
       ids.admin,
       `/workbench/dashboard?from=${now.slice(0, 4)}-01&to=${now}&stage=${code}`,
     );
-    await expect(page.getByTestId('dashboard-kpi').first().locator('strong').first()).toHaveText(
-      String(stats.current.projectCount),
-    );
+    await expect(
+      page.getByTestId('dashboard-kpi').first().getByTestId('reading').first(),
+    ).toHaveText(String(stats.current.projectCount));
   }
   await tabs.getByRole('button', { name: '方案交流', exact: true }).click();
   const regionFilters = page.getByTestId('dashboard-section-toolbar');
@@ -189,8 +189,8 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
   await page.screenshot({ path: testInfo.outputPath('dashboard-solution.png'), fullPage: true });
   await page.goto('/projects?stage=SOLUTION_EXCHANGE');
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
-  const stages = page.getByRole('button', { name: '当前阶段', exact: true });
-  await expect(stages).toHaveText('方案交流');
+  const stages = resolveAntdSelect(page, '当前阶段');
+  await expect(stages).toContainText('方案交流');
   await chooseListOptions(page, '当前阶段', ['招投标'], true);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL(/stage=BIDDING/);

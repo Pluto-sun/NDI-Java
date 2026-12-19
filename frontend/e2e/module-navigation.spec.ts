@@ -46,7 +46,7 @@ test('六个模块与顶栏消息、多级菜单、占位页及个人中心可�
   await expect(page.getByRole('checkbox', { name: /^北京市/ }).first()).toBeVisible();
   const provinceSearch = page.getByRole('textbox', { name: '搜索省份', exact: true });
   await provinceSearch.fill('山');
-  await expect(page.locator('.province-choice-grid').getByRole('checkbox')).toHaveCount(2);
+  await expect(page.getByRole('dialog').getByRole('checkbox')).toHaveCount(2);
   await provinceSearch.clear();
   await expect(page.getByRole('checkbox', { name: /^新疆维吾尔自治区/ }).first()).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /^台湾省/ }).first()).toBeVisible();
@@ -71,11 +71,14 @@ test('六个模块与顶栏消息、多级菜单、占位页及个人中心可�
   );
   await page.screenshot({ path: testInfo.outputPath('themed-select-modal.png'), fullPage: false });
   await expect(modal.locator('.ant-select').filter({ hasText: '北京市' }).first()).toBeVisible();
-  await page.getByRole('button', { name: '关闭创建账号', exact: true }).click();
+  await modal.getByRole('button', { name: '关闭', exact: true }).click();
 
   await nav.getByRole('link', { name: '项目管理驾驶舱', exact: true }).click();
   await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();
   await expect(page.getByTestId('dashboard-kpi')).toHaveCount(4);
+  await expect(
+    page.getByTestId('dashboard-kpi').first().getByTestId('reading').first(),
+  ).toBeVisible();
   await expect(page.locator('.dev-banner')).toHaveCount(0);
   await assertDesktopLayoutHealth(page, {
     checkPagination: false,

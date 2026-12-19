@@ -12,7 +12,7 @@ export function Feedback({
   return (
     <div
       className={`ndi-antd-scope feedback feedback-${tone}`}
-      role={tone === 'error' ? 'alert' : 'status'}
+      role={tone === 'error' ? undefined : 'status'}
       style={{ marginBlock: 4 }}
     >
       <Alert type={tone === 'error' ? 'error' : 'info'} showIcon title={children} />

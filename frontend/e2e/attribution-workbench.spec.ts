@@ -32,7 +32,7 @@ test('当前经营总览按所属月份和阶段统计，空结果和网络失�
     `/workbench/dashboard?from=${month}&to=${month}&stage=SOLUTION_EXCHANGE&part=OVERVIEW`,
   );
   expect(data.current.projectCount).toBeGreaterThan(0);
-  const readings = panel.getByTestId('dashboard-kpi').first().locator('strong');
+  const readings = panel.getByTestId('dashboard-kpi').first().getByTestId('reading');
   await expect(readings.nth(0)).toHaveText(String(data.current.projectCount));
   await expect(readings.nth(1)).toHaveText(amount(data.current.totalAmount));
   await selectAntdOption(

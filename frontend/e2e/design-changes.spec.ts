@@ -22,7 +22,9 @@ test('四区月份独立，阶段切换保留时间，地图支持缩放和键�
   await pickMonth(main.getByLabel('所属月份起始', { exact: true }), '2000-01');
   await pickMonth(main.getByLabel('所属月份结束', { exact: true }), '2000-01');
   await main.getByRole('button', { name: '应用月份', exact: true }).click();
-  await expect(page.getByTestId('dashboard-kpi').first().locator('strong').first()).toHaveText('0');
+  await expect(page.getByTestId('dashboard-kpi').first().getByTestId('reading').first()).toHaveText(
+    '0',
+  );
   await expect(region.getByLabel('区域月份起始', { exact: true })).toHaveValue(original);
   await expect(trend.getByLabel('趋势月份起始', { exact: true })).toHaveValue(original);
   await expect(activity.getByLabel('变动月份起始', { exact: true })).toHaveValue(original);

@@ -39,7 +39,7 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   fail = false;
   const refresh = page.getByRole('button', { name: '刷新驾驶舱', exact: true });
   await refresh.click();
-  const count = page.getByTestId('dashboard-kpi').first().locator('strong').first();
+  const count = page.getByTestId('dashboard-kpi').first().getByTestId('reading').first();
   await expect(count).toBeVisible();
   expect(historyRequests).toBe(0);
   const before = Number(await count.textContent());

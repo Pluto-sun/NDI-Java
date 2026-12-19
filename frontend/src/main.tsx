@@ -5,7 +5,6 @@ import { App as AntdApp, ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { App } from './app/App';
 import { ndiTheme } from './app/theme';
-import './styles.css';
 import './app/shell.css';
 import './index.css';
 

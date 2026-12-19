@@ -1,7 +1,6 @@
 import { loginOrderKey } from './loginOrder';
-import type { ColumnSizingState } from '@tanstack/react-table';
 
-export type Preferences = { order: string[]; hidden: string[]; widths: ColumnSizingState };
+export type Preferences = { order: string[]; hidden: string[]; widths: Record<string, number> };
 
 export const defaultPreferences: Preferences = { order: [], hidden: [], widths: {} };
 export const minWidth = 72;

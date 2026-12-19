@@ -130,12 +130,12 @@ export function getAntdFormItem(scope: Page | Locator, label: string | RegExp): 
  * Resolves the outer `.ant-select` container from either the container itself, a combobox, or a label.
  */
 export function resolveAntdSelect(scope: Page | Locator, target: Locator | string): Locator {
-  if (typeof target !== 'string') {
-    return target;
-  }
-  const combobox = scope.getByRole('combobox', { name: target, exact: true });
+  const combobox =
+    typeof target === 'string'
+      ? scope.getByRole('combobox', { name: target, exact: true })
+      : target;
   return combobox.locator(
-    'xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]',
+    'xpath=ancestor-or-self::div[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]',
   );
 }
 
@@ -616,7 +616,7 @@ export async function chooseImportOption(page: Page, control: Locator, label: st
   await selectAntdOption(
     page,
     control.locator(
-      'xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," ant-select ")][1]',
+      'xpath=ancestor-or-self::div[contains(concat(" ",normalize-space(@class)," ")," ant-select ")][1]',
     ),
     label,
   );
