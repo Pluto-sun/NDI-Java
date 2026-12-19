@@ -155,101 +155,99 @@ export function AccountSettingsPage({
       {loginNameOpen && (
         <LoginNameDialog onClose={() => setLoginNameOpen(false)} onChanged={onLoginNameChanged} />
       )}
-      {passwordOpen && (
-        <AppModal
-          open
-          footer={null}
-          title="修改密码"
-          submitting={busy === 'password'}
-          onCancel={closePassword}
+      <AppModal
+        open={passwordOpen}
+        footer={null}
+        title="修改密码"
+        submitting={busy === 'password'}
+        onCancel={closePassword}
+      >
+        <form
+          style={{ display: 'grid', gap: 12 }}
+          aria-busy={busy === 'password'}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setPasswordError('');
+            if (newPassword !== confirmPassword) {
+              setPasswordError('两次输入的新密码不一致。');
+              return;
+            }
+            if (newPassword === currentPassword) {
+              setPasswordError('新密码不能与当前密码相同。');
+              return;
+            }
+            setBusy('password');
+            try {
+              await authApi.changePassword(currentPassword, newPassword);
+              closePassword();
+              onPasswordChanged();
+            } catch (cause) {
+              setPasswordError(cause instanceof Error ? cause.message : '密码修改失败');
+            } finally {
+              setBusy(null);
+            }
+          }}
         >
-          <form
-            style={{ display: 'grid', gap: 12 }}
-            aria-busy={busy === 'password'}
-            onSubmit={async (event) => {
-              event.preventDefault();
-              setPasswordError('');
-              if (newPassword !== confirmPassword) {
-                setPasswordError('两次输入的新密码不一致。');
-                return;
-              }
-              if (newPassword === currentPassword) {
-                setPasswordError('新密码不能与当前密码相同。');
-                return;
-              }
-              setBusy('password');
-              try {
-                await authApi.changePassword(currentPassword, newPassword);
-                closePassword();
-                onPasswordChanged();
-              } catch (cause) {
-                setPasswordError(cause instanceof Error ? cause.message : '密码修改失败');
-              } finally {
-                setBusy(null);
-              }
-            }}
-          >
-            <p id="password-help">
-              新密码为 6 至 128 个字符。修改成功后，所有已登录设备都会退出，需要重新登录。
-            </p>
-            <Input
-              type="text"
-              name="username"
-              autoComplete="username"
-              value={profile.loginName}
-              readOnly
-              hidden
-            />
-            <div style={{ display: 'grid', gap: 16 }}>
-              <label>
-                当前密码
-                <Input
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  maxLength={128}
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                />
-              </label>
-              <label>
-                新密码
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  maxLength={128}
-                  aria-describedby="password-help"
-                  value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
-                />
-              </label>
-              <label>
-                确认新密码
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  maxLength={128}
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                />
-              </label>
-            </div>
-            {passwordError && <Feedback tone="error">{passwordError}</Feedback>}
-            <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'end' }}>
-              <Button disabled={busy !== null} onClick={closePassword}>
-                取消
-              </Button>
-              <Button htmlType="submit" type="primary" disabled={busy !== null}>
-                {busy === 'password' ? '正在修改…' : '修改密码并重新登录'}
-              </Button>
-            </div>
-          </form>
-        </AppModal>
-      )}
+          <p id="password-help">
+            新密码为 6 至 128 个字符。修改成功后，所有已登录设备都会退出，需要重新登录。
+          </p>
+          <Input
+            type="text"
+            name="username"
+            autoComplete="username"
+            value={profile.loginName}
+            readOnly
+            hidden
+          />
+          <div style={{ display: 'grid', gap: 16 }}>
+            <label>
+              当前密码
+              <Input
+                type="password"
+                autoComplete="current-password"
+                required
+                maxLength={128}
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+              />
+            </label>
+            <label>
+              新密码
+              <Input
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={6}
+                maxLength={128}
+                aria-describedby="password-help"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+              />
+            </label>
+            <label>
+              确认新密码
+              <Input
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={6}
+                maxLength={128}
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+              />
+            </label>
+          </div>
+          {passwordError && <Feedback tone="error">{passwordError}</Feedback>}
+          <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'end' }}>
+            <Button disabled={busy !== null} onClick={closePassword}>
+              取消
+            </Button>
+            <Button htmlType="submit" type="primary" disabled={busy !== null}>
+              {busy === 'password' ? '正在修改…' : '修改密码并重新登录'}
+            </Button>
+          </div>
+        </form>
+      </AppModal>
     </div>
   );
 }
