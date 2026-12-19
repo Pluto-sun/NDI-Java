@@ -1,36 +1,33 @@
 # 测试验收报告（05-qa-report）
 
-- **测试轮次**：第 2 轮（独立黑盒复测，`6e8fb002` → `8a0b8bb6`）
-- **冻结 SHA**：`8a0b8bb6d0312fdc00e7943d8a2af91af4d9e559`
-- **验收结论**：**【验收不通过】**（DEF-01 与 DEF-03 已闭环；仍存 2 项 P1 阻断缺陷、共 8 条 E2E 失败）
+- **测试轮次**：第 3 轮（独立黑盒定点复测，`8a0b8bb6` → `11c4f5d1`）
+- **冻结 SHA**：`11c4f5d19d35ed7bb22e3b24eee0cdb0548a9f84`
+- **验收结论**：**【验收不通过】**（DEF-04 及 DEF-02 的 3 项子问题已闭环；仍存 1 项 P1 阻断缺陷、共 2 条 E2E 失败）
 - **高危初筛回执**（`bash scripts/check-high-risk.sh` 原样输出）：`HIGH_RISK=YES | 命中: AUTH/SEC:frontend/e2e/ledger-details-and-anchored-filters.spec.ts, AUTH/SEC:frontend/e2e/ledger-filters-layout.spec.ts, AUTH/SEC:frontend/e2e/role-permission-local-actor.spec.ts, AUTH/SEC:frontend/e2e/session/account.spec.ts, AUTH/SEC:frontend/e2e/session/administration.spec.ts, AUTH/SEC:frontend/e2e/session/agent-promote.spec.ts, AUTH/SEC:frontend/e2e/session/approval-self-review.spec.ts, AUTH/SEC:frontend/e2e/session/browser-file-entries.spec.ts, AUTH/SEC:frontend/e2e/session/column-order.spec.ts, AUTH/SEC:frontend/e2e/session/gewu-archives.spec.ts, AUTH/SEC:frontend/e2e/session/import-wizard.spec.ts, AUTH/SEC:frontend/e2e/session/inactivity-administration.spec.ts, AUTH/SEC:frontend/e2e/session/insecure-http-auth.spec.ts, AUTH/SEC:frontend/e2e/session/logout-resume.spec.ts, AUTH/SEC:frontend/e2e/session/production.spec.ts, AUTH/SEC:frontend/e2e/session/revenue-cockpit.spec.ts, AUTH/SEC:frontend/e2e/session/revenue.spec.ts, AUTH/SEC:frontend/e2e/session/reviewer-provinces.spec.ts, AUTH/SEC:frontend/e2e/session/role-permission-messages.spec.ts, AUTH/SEC:frontend/e2e/session/role-permissions.spec.ts, AUTH/SEC:frontend/e2e/session/scheduling-cockpit.spec.ts, AUTH/SEC:frontend/src/features/admin/PermissionMatrix.tsx, AUTH/SEC:frontend/src/features/admin/RolePermissionsPage.css, AUTH/SEC:frontend/src/features/admin/RolePermissionsPage.tsx, AUTH/SEC:frontend/src/features/admin/usePermissionDraft.ts, AUTH/SEC:frontend/src/features/auth/AccountSettingsPage.tsx, AUTH/SEC:frontend/src/features/auth/LoginNameDialog.tsx, AUTH/SEC:frontend/src/features/auth/LoginPage.tsx, AUTH/SEC:frontend/src/features/auth/account-settings.css, AUTH/SEC:frontend/src/features/capabilities/DeploymentFilters.tsx, AUTH/SEC:frontend/src/features/capabilities/DeviceFilters.tsx, AUTH/SEC:frontend/src/features/capabilities/RecordFilters.tsx, AUTH/SEC:frontend/src/features/local-auth/ActorPicker.tsx`
-- **二轮证据目录（不入 Git）**：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-antd-all-modules/qa-artifacts/round2/`
+- **三轮证据目录（不入 Git）**：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-antd-all-modules/qa-artifacts/round3/`（首轮与 `round2/` 原证据完整保留）
 
-## 1. 四层验证矩阵
+## 1. Diff 评估与四层验证矩阵
+- **三轮 Diff 核验**：仅变更 4 文件（`AccountSettingsPage.tsx` +15 行、`import-projects.spec.ts`、`session/inactivity-administration.spec.ts`、`05-qa-report.md`），零公共组件/全局样式/路由/鉴权底座/后端/SQL/Flyway 改动，按受影响范围定点复测。
+
 | 验证维度 | 结果 | 关键说明 / 证据路径 |
 | :--- | :---: | :--- |
-| 后端单测与定向 `*IT` | PASS（沿用） | 二轮 diff（32 文件）零后端/SQL/Flyway/OpenAPI 改动，沿用首轮通过证据 `qa-artifacts/backend_tests.log` |
-| 静态门禁与前端构建 | PASS | AC-01/02/08/09/10 及零公网 CDN 全过（最大 `.tsx` 295 行，4 项机械门禁与 8 份废弃 CSS 均 0 命中）；`format:check && build` 与 24 项前端单测全过；`round2/static_audit.log`、`round2/frontend_build.log`、`round2/frontend_tests.log` |
-| `LOCAL_ACTOR` E2E（Chrome + Firefox） | FAIL | 9 规格共 78 用例：**71 通过 / 5 失败 / 2 跳过**（Chrome 36 过/2 败/1 跳，Firefox 35 过/3 败/1 跳）；`gewu-devices-agent-reviews`、`intelligence-capability`、`pack2-antd-health`、`import-limits`、`import-preview-pagination`、`import-revenue-device-dec07`、`message-center`、`role-permission-local-actor` 双浏览器全过；失败全在 `import-projects`；`round2/local_e2e.log`、`verify-ndi-java/run-9WdmfUWW` |
-| `SESSION` E2E（Chrome + Firefox） | FAIL | 7 规格共 20 用例：**17 通过 / 3 失败 / 0 跳过**（Chrome 9 过/1 败，Firefox 8 过/2 败）；`administration`、`approval-self-review`、`import-wizard`、`role-permissions`、`role-permission-messages` 双浏览器全过，`account` 仅 Chrome 过；`round2/session_e2e.log`、`verify-ndi-java/run-RH3ZFzMJ` |
-| 视觉巡检与 DEF-03 复核（双浏览器 × 三视口） | PASS | 19 路由（含 `/projects`、`/workbench`）× `1440×1000`/`1440×850`/`1280×720` × Chrome/Firefox 共 114 次检测 0 横滚、品牌红 `#D61F26`、SESSION 0 测试入口、格物单 Empty、0 Antd 警告、0 异常 4xx/5xx；DEF-03 三处均修复；`round2/blackbox_audit.log`、`round2/screenshots/`、`verify-ndi-java/run-J528rr29` |
+| 后端单测与 8 份定向 `*IT` | PASS（沿用） | 零后端/SQL/Flyway/OpenAPI 改动，沿用首轮通过证据 `qa-artifacts/backend_tests.log` |
+| 静态门禁、前端构建与单测 | PASS | AC-01/02/08（最大 `.tsx` 295 行）/09（4 项门禁及 8 份废弃 CSS 均 0 命中）/零公网 CDN 全过；`format:check && build` 与 24/24 前端单测全过；`round3/static_audit.log`、`round3/frontend_build.log`、`round3/frontend_tests.log` |
+| `LOCAL_ACTOR` 定点 E2E（Chrome + Firefox） | FAIL | 实跑 `import-projects.spec.ts` 24 用例：**22 通过 / 2 失败 / 0 跳过**（Chrome 11 过/1 败，Firefox 11 过/1 败）；`:220` 与 `:745` 双浏览器全过，失败全在 `:640`（停在 `:714`）；其余 8 规格沿用二轮全过证据（`round2/local_e2e.log`、`verify-ndi-java/run-9WdmfUWW`）；三轮证据：`round3/local_import_projects.log`、`verify-ndi-java/run-xcxexwCT` |
+| `SESSION` 定点 E2E（Chrome + Firefox） | PASS | 实跑 `inactivity-administration.spec.ts` + `account.spec.ts` 4 用例：**4 通过 / 0 失败 / 0 跳过**（Chrome 2/2，Firefox 2/2）；其余 5 规格沿用二轮全过证据（`round2/session_e2e.log`、`verify-ndi-java/run-RH3ZFzMJ`）；三轮证据：`round3/session_e2e.log`、`verify-ndi-java/run-SfpFloM0` |
+| 三视口视觉巡检（Chrome + Firefox） | PASS | 实跑改动单页 `/account` × `1440×1000`/`1440×850`/`1280×720` × 双浏览器 **6/6 通过**（0 横滚、0 控制台/页面报错、0 异常 4xx/5xx）；其余 18 路由 114 检沿用二轮全过证据（`round2/blackbox_audit.log`、`verify-ndi-java/run-J528rr29`）；三轮证据：`round3/account_viewports.log`、`round3/screenshots/`、`verify-ndi-java/run-nyDz2zBW` |
 
-## 2. DEF-01 / DEF-02 / DEF-03 复核结论
-- **DEF-01（闭环）**：`gewu-devices-agent-reviews.spec.ts` 双浏览器 14/14 通过，冷刷新抽屉入视口、嵌套取消、「修改」可点击持久化及单 Empty 均恢复正常。
-- **DEF-03（闭环）**：`/admin/permissions`（1280×720 角色编码 `PROVINCE_INTELLIGENT_LEADER` 右余 19-20px 无溢出）、`/admin/accounts`（筛选「角色」单行无折行）、`/projects/new`（1280×720 校验 Alert 底栏完整可操作，双浏览器 `pack2-antd-health:150` 全过）。
-- **DEF-02（未完全闭环）**：首轮 56 败收敛至 8 败（含新增 Firefox 改密弹窗 Escape 缺陷 DEF-04），仍阻断合入。
+- **前轮 `LOCAL_ACTOR` 2 项 `skipped` 核实**：均为 `frontend/e2e/import-limits.spec.ts:243`（`月度 Token 拒绝超限源行，分批导入2001行并允许2004条展开记录`，Chrome 与 Firefox 各 1 条），代码显式声明 `test.skip(info.project.name !== 'desktop', '真实入库规模在桌面项目运行一次')`，属矩阵模式下的设计预期条件跳过，非失败或漏测。
 
-## 3. 当前未关闭缺陷清单（P0/P1 阻断合入）
-- **DEF-02 [P1][前端逻辑缺陷/E2E 未闭环] `import-projects` 与 `session/inactivity-administration` 仍存 4 处失败（7 败，AC-03/07/11）**
-  - (1) `import-projects.spec.ts:220`（Chrome+Firefox，2 败）：预检修正弹窗选「未填写」清空 `应用场景` 后，行 3 仍报「应用场景未识别：无效场景」，致「选择第 3 行」复选框持续 `disabled` 超时（`:345`）。证据：`verify-ndi-java/run-9WdmfUWW/results/import-projects-预检修正使用字典选项并联动省市-{chrome,firefox}/test-failed-1.png`
-  - (2) `import-projects.spec.ts:620`（Chrome+Firefox，2 败）：项目详情抽屉「普通信息维护」的「编辑」按钮带图标，`getByRole('button', { name: '编辑', exact: true })` 未匹配超时（`:685`）。证据：`verify-ndi-java/run-9WdmfUWW/results/import-projects-导入字段与模板统一，项目创建和维护只保留备注-{chrome,firefox}/test-failed-1.png`
-  - (3) `import-projects.spec.ts:695`（仅 Firefox，1 败）：双浏览器串行复用同库时 Chrome 分配直辖市接口人未清理，Firefox 前置调用 `PUT /api/v1/admin/users/.../reviewer-provinces` 报 `409 IDENTITY_REVIEWER_PROVINCE_CONFLICT`（`:730`）。证据：`verify-ndi-java/run-9WdmfUWW/results/import-projects-直辖市地市须填写实际区县，预检修正可选择区县-firefox/test-failed-1.png`
-  - (4) `session/inactivity-administration.spec.ts:17`（Chrome+Firefox，2 败）：业务账号新增进展后，管理员 `/admin/inactivity` 页 `getByRole('region', { name: '督办审计记录', exact: true }).getByText('督办闭环', { exact: true })` 不可见超时（`:156`）。证据：`verify-ndi-java/run-RH3ZFzMJ/results/inactivity-administration--76871-督办层级、重复发送去重，业务账号只读审计并通过进展闭环-{chrome,firefox}/test-failed-1.png`
-- **DEF-04 [P1][前端兼容缺陷] Firefox 下 `/account`「修改密码」弹窗聚焦密码框时按 Escape 无法关闭（1 败，AC-04/AC-12）**
-  - 复现：SESSION 登录 `/account` → 打开「修改密码」弹窗 → 在「当前密码」输入内容后按 `Escape`（`session/account.spec.ts:89-91`）。
-  - 预期：弹窗关闭并恢复焦点至触发按钮（Chrome 通过）。实际：Firefox 下弹窗保持打开（`toHaveCount(0)` 实得 `1`），阻断后续改密校验与撤销会话验证。
-  - 证据：`verify-ndi-java/run-RH3ZFzMJ/results/account-正式登录、资料保存、重新加载、退出及修改密码撤销其他设备会话-firefox/test-failed-1.png`
+## 2. 当前未关闭缺陷清单（P0/P1 阻断合入）
+- **DEF-02 [P1][前端可访问性标签缺失 / E2E 未闭环] `import-projects.spec.ts:640` 在「编辑项目普通信息」弹窗填写备注时超时（Chrome + Firefox 共 2 败，AC-03/07/11）**
+  - 复现：项目详情抽屉点击「普通信息维护」→「编辑」打开「编辑项目普通信息」弹窗后，执行 `modal.getByLabel('备注（选填）', { exact: true }).fill('保留备注的验证')`（`frontend/e2e/import-projects.spec.ts:714`）。
+  - 根因：二轮卡在 `:685`「编辑」按钮未命中；三轮修通后进入弹窗，`ProjectProfileForm.tsx:184-191` 中 `<Form.Item label="备注（选填）">` 未绑定 `htmlFor`/`id`（`Input.TextArea` 亦无 `aria-label`），导致无障碍树中标签与 `textbox` 未关联，`getByLabel('备注（选填）', { exact: true })` 10s 超时（同用例 `:648` 新建弹窗使用 `getAntdFormItem(..., '备注（选填）').locator('textarea')`）。
+  - 建议：在 `ProjectProfileForm.tsx` 为表单项补齐 `htmlFor`/`id`（或 `aria-label="备注（选填）"`）以恢复标准标签语义，或在确认无障碍语义后同步校准 `import-projects.spec.ts:714`。
+  - 证据：`verify-ndi-java/run-xcxexwCT/results/import-projects-导入字段与模板统一，项目创建和维护只保留备注-{chrome,firefox}/{test-failed-1.png,error-context.md,trace.zip}`、`round3/local_import_projects.log`。
 
-## 4. 本轮已关闭历史缺陷（每条 1 行）
-- **DEF-01 [P1]**：已闭环——格物部署详情抽屉嵌套取消并冷刷新后入视口，「修改」可点击持久化，双浏览器 14/14 通过。
-- **DEF-03 [P2]**：已闭环——`/admin/permissions` 1280×720 角色编码无溢出、`/admin/accounts`「角色」无折行、`/projects/new` 校验底栏无裁切。
+## 3. 本轮已关闭历史缺陷（每条 1 行）
+- **DEF-02(1) [P1]**：已闭环——`import-projects.spec.ts:220` 先取消「无效场景（原值）」后选 `FLEXIBLE_PRODUCTION`，PUT 仅含新场景且两字段清空、行 3 `READY` 可选，Chrome+Firefox 全过。
+- **DEF-02(3) [P1]**：已闭环——`import-projects.spec.ts:745` Chrome 北京昌平 / Firefox 上海浦东分省、区县全称 `cityId` 一致且 `finally` 停用释放省份不冲突，Chrome+Firefox 全过。
+- **DEF-02(4) [P1]**：已闭环——`session/inactivity-administration.spec.ts:17` 业务账号切入「审计记录」后督办闭环 `region` 可见，Chrome+Firefox 全过。
+- **DEF-04 [P1]**：已闭环——`AccountSettingsPage.tsx` 改密表单补充 `Escape` 关闭处理，Firefox 与 Chrome 下 `session/account.spec.ts:91` 弹窗关闭、焦点恢复及后续改密全过。
