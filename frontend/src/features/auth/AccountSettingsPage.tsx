@@ -165,6 +165,21 @@ export function AccountSettingsPage({
         <form
           style={{ display: 'grid', gap: 12 }}
           aria-busy={busy === 'password'}
+          onKeyDown={(event) => {
+            // Portal 在输入法结束后短暂忽略 Escape，此处只处理本表单内已结束输入的按键。
+            if (
+              event.key !== 'Escape' ||
+              event.nativeEvent.isComposing ||
+              event.defaultPrevented ||
+              busy === 'password' ||
+              !event.currentTarget.contains(event.target as Node)
+            ) {
+              return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            closePassword();
+          }}
           onSubmit={async (event) => {
             event.preventDefault();
             setPasswordError('');
