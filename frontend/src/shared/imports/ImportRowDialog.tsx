@@ -136,7 +136,21 @@ export function ImportRowDialog({
         )}
       </div>
       {error && <Feedback tone="error">{error}</Feedback>}
-      <form onSubmit={(event) => void submit(event)}>
+      <form
+        onSubmit={(event) => void submit(event)}
+        onKeyDown={(event) => {
+          // Select 收起后，退场中的 Portal 仍会截走下一次 Escape。
+          if (
+            event.key === 'Escape' &&
+            !event.nativeEvent.isComposing &&
+            !event.defaultPrevented &&
+            (event.target as Element).matches('[role="combobox"][aria-expanded="false"]')
+          ) {
+            event.stopPropagation();
+            if (!busy && !event.repeat) onClose();
+          }
+        }}
+      >
         {mode === 'name' && row.nameReview ? (
           <>
             <p className="subtle">
