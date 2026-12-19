@@ -19,22 +19,22 @@ export const ImportGewuDeploymentsPage = lazy(() =>
   })),
 );
 export const ProductionListPage = lazy(() =>
-  import('../features/production/ProductionPages').then((m) => ({
+  import('../features/production/ProductionListPage').then((m) => ({
     default: m.ProductionListPage,
   })),
 );
 export const NewProductionPage = lazy(() =>
-  import('../features/production/ProductionPages').then((m) => ({
-    default: m.NewProductionPage,
+  import('../features/production/CreateProductionPage').then((m) => ({
+    default: m.CreateProductionPage,
   })),
 );
 export const ImportProductionPage = lazy(() =>
-  import('../features/production/ProductionPages').then((m) => ({
+  import('../features/production/ImportProductionPage').then((m) => ({
     default: m.ImportProductionPage,
   })),
 );
 export const ProductionDetailPage = lazy(() =>
-  import('../features/production/ProductionPages').then((m) => ({
+  import('../features/production/ProductionDetailPage').then((m) => ({
     default: m.ProductionDetailPage,
   })),
 );
@@ -74,22 +74,22 @@ export const RevenueOrganizationsPage = lazy(() =>
   })),
 );
 export const RevenueListPage = lazy(() =>
-  import('../features/revenue/RevenuePages').then((m) => ({
+  import('../features/revenue/RevenueListPage').then((m) => ({
     default: m.RevenueListPage,
   })),
 );
 export const NewRevenuePage = lazy(() =>
-  import('../features/revenue/RevenuePages').then((m) => ({
-    default: m.NewRevenuePage,
+  import('../features/revenue/CreateRevenuePage').then((m) => ({
+    default: m.CreateRevenuePage,
   })),
 );
 export const ImportRevenuePage = lazy(() =>
-  import('../features/revenue/RevenuePages').then((m) => ({
+  import('../features/revenue/ImportRevenuePage').then((m) => ({
     default: m.ImportRevenuePage,
   })),
 );
 export const RevenueDetailPage = lazy(() =>
-  import('../features/revenue/RevenuePages').then((m) => ({
+  import('../features/revenue/RevenueDetailPage').then((m) => ({
     default: m.RevenueDetailPage,
   })),
 );

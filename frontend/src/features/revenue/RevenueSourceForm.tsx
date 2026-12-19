@@ -1,16 +1,17 @@
+import { Alert, Button, Form, Select, Space, Table, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
 import { useRef, useState } from 'react';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import { AppModal } from '../../shared/ui/AppModal';
 import { RevenueFieldsForm } from './RevenueFieldsForm';
 import { revenueApi, type Entry, type Reference } from './api';
-import { Modal } from '../../shared/ui/Modal';
-import { Select } from '../../shared/ui/Select';
-import { Feedback } from '../../shared/ui/Feedback';
-import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 
 export interface SourcePermissions {
   canEdit: boolean;
   approvalRequired: boolean;
   approvers: { id: string; displayName: string }[];
 }
+
 export function RevenueSourceForm({
   entry,
   reference,
@@ -31,44 +32,52 @@ export function RevenueSourceForm({
       Object.entries(entry.source).map(([field, value]) => [
         field,
         ['月账期', '费用账期'].includes(field) && /^\d{6}$/.test(value)
-          ? value.slice(0, 4) + '-' + value.slice(4)
+          ? `${value.slice(0, 4)}-${value.slice(4)}`
           : value,
       ]),
     ),
   );
   const [approver, setApprover] = useState('');
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const inFlight = useRef(false);
-  const form = (
-    <form
+
+  async function submit() {
+    if (permissions.approvalRequired && !approver) {
+      setError('请选择审核人');
+      return;
+    }
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await revenueApi.updateSource(entry, values, approver || undefined);
+      refreshNotificationCounts();
+      onSaved(saved);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '保存失败，请修正后重试');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  const formContent = (
+    <Form
+      layout="vertical"
       aria-label="修改来源信息"
       aria-busy={busy}
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (inFlight.current) return;
-        inFlight.current = true;
-        setBusy(true);
-        setError('');
-        try {
-          const saved = await revenueApi.updateSource(entry, values, approver || undefined);
-          refreshNotificationCounts();
-          onSaved(saved);
-        } catch (cause) {
-          setError(cause instanceof Error ? cause.message : '保存失败，请修正后重试');
-        } finally {
-          inFlight.current = false;
-          setBusy(false);
-        }
-      }}
+      onFinish={() => void submit()}
+      className="ndi-antd-scope"
     >
-      <p className="subtle">
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
         {permissions.approvalRequired
           ? '此条目已认定，修改需提交指定审核，审核通过前保留原来源信息。'
           : '本次修改保存后直接生效。'}
         认定金额、通报项目名称、项目状态和对应省分（集成）使用原认定流程维护。
-      </p>
-      {error && <Feedback tone="error">{error}</Feedback>}
+      </Typography.Paragraph>
+      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
       <RevenueFieldsForm
         allowNetwork
         reference={reference}
@@ -76,47 +85,67 @@ export function RevenueSourceForm({
         onChange={(field, value) => setValues((previous) => ({ ...previous, [field]: value }))}
       />
       {permissions.approvalRequired && (
-        <div className="facts-form facts-form-wide-label" style={{ marginTop: 14 }}>
-          <label className="facts-form-item facts-span-full">
-            <span className="facts-form-label">审核人 *</span>
-            <span className="facts-form-control">
-              <Select
-                required
-                value={approver}
-                onChange={(event) => setApprover(event.target.value)}
-              >
-                <option value="">请选择审核人</option>
-                {permissions.approvers.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.displayName}
-                  </option>
-                ))}
-              </Select>
-            </span>
-          </label>
-        </div>
+        <Form.Item label="审核人" required style={{ marginTop: 12, maxWidth: 360 }}>
+          <Select
+            aria-label="审核人"
+            showSearch
+            optionFilterProp="label"
+            placeholder="请选择审核人"
+            value={approver || undefined}
+            options={permissions.approvers.map((user) => ({
+              value: user.id,
+              label: user.displayName,
+            }))}
+            onChange={(next) => setApprover(next ?? '')}
+          />
+        </Form.Item>
       )}
-      <div className="dialog-actions">
-        <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
-          取消
-        </button>
-        <button
-          className="primary-button"
-          disabled={busy || (permissions.approvalRequired && !permissions.approvers.length)}
-        >
-          {busy ? '保存中…' : permissions.approvalRequired ? '提交来源修改申请' : '保存来源信息'}
-        </button>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+        <Space orientation="horizontal" size={8}>
+          <Button disabled={busy} onClick={onClose}>
+            取消
+          </Button>
+          <Button
+            type="primary"
+            htmlType="submit"
+            loading={busy}
+            disabled={busy || (permissions.approvalRequired && !permissions.approvers.length)}
+          >
+            {busy ? '保存中…' : permissions.approvalRequired ? '提交来源修改申请' : '保存来源信息'}
+          </Button>
+        </Space>
       </div>
-    </form>
+    </Form>
   );
+
   return inline ? (
-    form
+    formContent
   ) : (
-    <Modal title="修改来源信息" className="ledger-form-modal" busy={busy} onClose={onClose}>
-      {form}
-    </Modal>
+    <AppModal
+      open
+      title="修改来源信息"
+      width={780}
+      footer={null}
+      submitting={busy}
+      onCancel={onClose}
+    >
+      {formContent}
+    </AppModal>
   );
 }
+
+interface SourceDiffRow {
+  field: string;
+  before: string;
+  after: string;
+}
+
+const DIFF_COLUMNS: ColumnsType<SourceDiffRow> = [
+  { title: '字段', dataIndex: 'field', key: 'field', width: 180 },
+  { title: '修改前', dataIndex: 'before', key: 'before' },
+  { title: '申请修改后', dataIndex: 'after', key: 'after' },
+];
+
 export function SourceChange({
   before,
   after,
@@ -124,28 +153,23 @@ export function SourceChange({
   before: Record<string, string>;
   after: Record<string, string>;
 }) {
-  const changed = Object.keys(after).filter((field) => before[field] !== after[field]);
+  const rows: SourceDiffRow[] = Object.keys(after)
+    .filter((field) => before[field] !== after[field])
+    .map((field) => ({
+      field,
+      before: before[field] || '-',
+      after: after[field] || '-',
+    }));
+
   return (
-    <div className="table-scroll">
-      <table className="source-change-table">
-        <caption>来源字段修改对照</caption>
-        <thead>
-          <tr>
-            <th>字段</th>
-            <th>修改前</th>
-            <th>申请修改后</th>
-          </tr>
-        </thead>
-        <tbody>
-          {changed.map((field) => (
-            <tr key={field}>
-              <th scope="row">{field}</th>
-              <td>{before[field] || '—'}</td>
-              <td>{after[field] || '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table<SourceDiffRow>
+      size="small"
+      rowKey="field"
+      pagination={false}
+      scroll={{ x: 'max-content' }}
+      columns={DIFF_COLUMNS}
+      dataSource={rows}
+      aria-label="来源字段修改对照"
+    />
   );
 }

@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react';
-import { Feedback } from '../../shared/ui/Feedback';
-import { Select } from '../../shared/ui/Select';
+import { Alert, Empty, Form, Select, Space, Table, Tag, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useEffect, useMemo, useState } from 'react';
+import { AppModal } from '../../shared/ui/AppModal';
+import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { revenueApi, type OrganizationAssignment, type Reference } from './api';
+
+interface OrganizationFilters extends Record<string, unknown> {
+  keyword: string;
+  status: string;
+}
 
 export function RevenueOrganizationsPage() {
   const [items, setItems] = useState<OrganizationAssignment[] | null>(null);
   const [provinces, setProvinces] = useState<Reference['provinces']>([]);
+  const [filters, setFilters] = useState<OrganizationFilters>({ keyword: '', status: '' });
   const [editing, setEditing] = useState<OrganizationAssignment | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -19,11 +29,29 @@ export function RevenueOrganizationsPage() {
         setItems(rows);
         setProvinces(reference.provinces);
       })
-      .catch((cause: Error) => active && setError(cause.message));
+      .catch((cause: Error) => {
+        if (active) setError(cause.message);
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  const provinceMap = useMemo(
+    () => new Map(provinces.map((province) => [province.id, province.name])),
+    [provinces],
+  );
+
+  const filteredItems = useMemo(() => {
+    if (!items) return [];
+    const term = filters.keyword.trim().toLocaleLowerCase();
+    return items.filter((item) => {
+      if (term && !item.name.toLocaleLowerCase().includes(term)) return false;
+      if (filters.status === 'assigned' && !item.provinceId) return false;
+      if (filters.status === 'unassigned' && item.provinceId) return false;
+      return true;
+    });
+  }, [filters, items]);
 
   async function save() {
     if (!editing) return;
@@ -47,90 +75,180 @@ export function RevenueOrganizationsPage() {
     }
   }
 
+  const filterItems: FilterFieldItem[] = useMemo(
+    () => [
+      {
+        name: 'keyword',
+        label: '组织全称',
+        type: 'input',
+        placeholder: '输入组织名称关键词',
+        colSpan: 8,
+      },
+      {
+        name: 'status',
+        label: '分配状态',
+        type: 'select',
+        placeholder: '全部状态',
+        colSpan: 6,
+        options: [
+          { value: 'assigned', label: '已分配' },
+          { value: 'unassigned', label: '未分配' },
+        ],
+      },
+    ],
+    [],
+  );
+
+  const columns: ColumnsType<OrganizationAssignment> = useMemo(
+    () => [
+      {
+        title: '组织全称',
+        dataIndex: 'name',
+        key: 'name',
+        render: (name: string) => (
+          <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {name}
+          </Typography.Text>
+        ),
+      },
+      {
+        title: '归属省份',
+        dataIndex: 'provinceId',
+        key: 'provinceId',
+        width: 220,
+        render: (provinceId: string | null) => {
+          if (!provinceId) {
+            return <Tag style={{ marginInlineEnd: 0 }}>未分配</Tag>;
+          }
+          const name = provinceMap.get(provinceId);
+          return name ? (
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+              {name}
+            </Tag>
+          ) : (
+            <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+              省份已停用
+            </Tag>
+          );
+        },
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        fixed: 'right',
+        width: 96,
+        render: (_value, item) => (
+          <TableActionCell
+            items={[
+              {
+                key: 'configure',
+                label: '配置',
+                onClick: () => {
+                  setNotice('');
+                  setError('');
+                  setEditing(item);
+                },
+              },
+            ]}
+          />
+        ),
+      },
+    ],
+    [provinceMap],
+  );
+
+  const feedback =
+    error || notice ? (
+      <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+        {error && !editing && <Alert type="error" showIcon title={error} />}
+        {notice && <Alert type="success" showIcon title={notice} />}
+      </Space>
+    ) : undefined;
+
   return (
-    <section className="panel revenue-organization-panel">
-      {error && <Feedback tone="error">{error}</Feedback>}
-      {notice && <Feedback tone="success">{notice}</Feedback>}
-      {!items && !error && <p role="status">正在加载组织…</p>}
-      {items?.length === 0 && <p className="subtle">当前计收台账暂无具体组织。</p>}
-      {!!items?.length && (
-        <div className="table-scroll">
-          <table aria-label="计收组织归属">
-            <thead>
-              <tr>
-                <th>组织全称</th>
-                <th>归属省份</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.key}>
-                  <td>{item.name}</td>
-                  <td>
-                    {editing?.key === item.key ? (
-                      <Select
-                        aria-label={`${item.name}的归属省份`}
-                        value={editing.provinceId ?? ''}
-                        disabled={saving}
-                        onChange={(event) =>
-                          setEditing({ ...editing, provinceId: event.target.value || null })
-                        }
-                      >
-                        <option value="">未分配</option>
-                        {provinces.map((province) => (
-                          <option key={province.id} value={province.id}>
-                            {province.name}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : (
-                      (provinces.find(({ id }) => id === item.provinceId)?.name ??
-                      (item.provinceId ? '省份已停用' : '未分配'))
-                    )}
-                  </td>
-                  <td>
-                    <div className="inline-actions">
-                      {editing?.key === item.key ? (
-                        <>
-                          <button
-                            type="button"
-                            className="primary-button"
-                            disabled={saving}
-                            onClick={() => void save()}
-                          >
-                            保存
-                          </button>
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            disabled={saving}
-                            onClick={() => setEditing(null)}
-                          >
-                            取消
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={!!editing}
-                          onClick={() => {
-                            setNotice('');
-                            setEditing(item);
-                          }}
-                        >
-                          配置
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+    <LedgerPageShell
+      title="计收组织归属"
+      data-testid="revenue-organizations-page"
+      filters={
+        <FilterForm<OrganizationFilters>
+          items={filterItems}
+          initialValues={filters}
+          loading={items === null && !error}
+          aria-label="组织归属筛选"
+          onSearch={(next) =>
+            setFilters({ keyword: next.keyword ?? '', status: next.status ?? '' })
+          }
+          onReset={() => setFilters({ keyword: '', status: '' })}
+        />
+      }
+      feedback={feedback}
+      toolbar={
+        <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
+          具体组织归属映射{' '}
+          <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
+            共 {filteredItems.length} 家组织
+          </Typography.Text>
+        </Typography.Title>
+      }
+      overlays={
+        <AppModal
+          open={Boolean(editing)}
+          title="配置归属省份"
+          width={480}
+          okText="保存"
+          cancelText="取消"
+          submitting={saving}
+          onOk={() => void save()}
+          onCancel={() => setEditing(null)}
+          data-testid="revenue-organization-modal"
+        >
+          {editing && (
+            <Form layout="vertical">
+              {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
+              <Form.Item label="组织全称" style={{ marginBottom: 12 }}>
+                <Typography.Text strong>{editing.name}</Typography.Text>
+              </Form.Item>
+              <Form.Item label="归属省份" style={{ marginBottom: 0 }}>
+                <Select
+                  aria-label={`${editing.name}的归属省份`}
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="未分配"
+                  disabled={saving}
+                  value={editing.provinceId ?? undefined}
+                  options={provinces.map((province) => ({
+                    value: province.id,
+                    label: province.name,
+                  }))}
+                  onChange={(next) => setEditing({ ...editing, provinceId: next ?? null })}
+                />
+              </Form.Item>
+            </Form>
+          )}
+        </AppModal>
+      }
+    >
+      <Table<OrganizationAssignment>
+        size="small"
+        rowKey="key"
+        aria-label="计收组织归属"
+        loading={items === null && !error}
+        columns={columns}
+        dataSource={filteredItems}
+        pagination={false}
+        scroll={{ x: 'max-content' }}
+        locale={{
+          emptyText: (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                items?.length === 0 ? '当前计收台账暂无具体组织。' : '暂无符合条件的组织。'
+              }
+            />
+          ),
+        }}
+      />
+    </LedgerPageShell>
   );
 }

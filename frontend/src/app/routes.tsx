@@ -127,7 +127,12 @@ export function AppRoutes({
         path="/revenue/:id"
         element={guard(
           can('revenue:view'),
-          <LedgerRouteModal title="计收详情" fallbackPath="/revenue" background={revenueListBg}>
+          <LedgerRouteModal
+            contentOwnsModal
+            title="计收详情"
+            fallbackPath="/revenue"
+            background={revenueListBg}
+          >
             <RevenueDetailPage me={me} />
           </LedgerRouteModal>,
         )}
@@ -171,6 +176,7 @@ export function AppRoutes({
         element={guard(
           can('production:view'),
           <LedgerRouteModal
+            contentOwnsModal
             title="排产详情"
             fallbackPath="/scheduling"
             background={productionListBg}
