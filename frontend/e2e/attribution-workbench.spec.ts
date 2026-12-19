@@ -1,3 +1,4 @@
+import { selectAntdOption } from './antd-helpers';
 import { pickMonth } from './support/monthPicker';
 import { test, expect } from '@playwright/test';
 import { chooseActor, ids, createProject, get } from './support/projects';
@@ -31,17 +32,21 @@ test('当前经营总览按所属月份和阶段统计，空结果和网络失�
     `/workbench/dashboard?from=${month}&to=${month}&stage=SOLUTION_EXCHANGE&part=OVERVIEW`,
   );
   expect(data.current.projectCount).toBeGreaterThan(0);
-  const readings = panel.locator('.dashboard-kpi').first().locator('strong');
+  const readings = panel.getByTestId('dashboard-kpi').first().locator('strong');
   await expect(readings.nth(0)).toHaveText(String(data.current.projectCount));
   await expect(readings.nth(1)).toHaveText(amount(data.current.totalAmount));
-  await page
-    .locator('.dashboard-trend')
-    .getByRole('combobox', { name: '产品类别' })
-    .selectOption('NETWORK');
-  await expect(page.locator('.dashboard-trend .stage-trend-legend button')).toHaveCount(1);
+  await selectAntdOption(
+    page,
+    page.getByTestId('dashboard-trend').getByRole('combobox', { name: '产品类别' }),
+    '5G工业专网',
+  );
+  await expect(
+    page.getByTestId('dashboard-trend').getByTestId('stage-trend-legend').getByRole('button'),
+  ).toHaveCount(1);
   await expect(
     page
-      .locator('.dashboard-trend .stage-trend-legend')
+      .getByTestId('dashboard-trend')
+      .getByTestId('stage-trend-legend')
       .getByRole('button', { name: '方案交流', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
   await pickMonth(panel.getByLabel('所属月份起始', { exact: true }), '1999-01');

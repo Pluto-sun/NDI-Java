@@ -1,3 +1,4 @@
+import { Button } from 'antd';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useState } from 'react';
 
@@ -21,14 +22,14 @@ export function DashboardMonthRange({
   const [draft, setDraft] = useState(value);
   return (
     <form
-      className="dashboard-inline-filters"
+      style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}
       aria-label={`${label}时间筛选`}
       onSubmit={(event) => {
         event.preventDefault();
         if (draft.from && draft.to && draft.from <= draft.to) onApply({ ...draft });
       }}
     >
-      <div className="month-filter-field">
+      <div style={{ width: 165 }}>
         {label}月份起始
         <MonthPicker
           aria-label={label + '月份起始'}
@@ -39,7 +40,7 @@ export function DashboardMonthRange({
           onChange={(selectedMonth) => setDraft({ ...draft, from: selectedMonth })}
         />
       </div>
-      <div className="month-filter-field">
+      <div style={{ width: 165 }}>
         {label}月份结束
         <MonthPicker
           aria-label={label + '月份结束'}
@@ -50,9 +51,9 @@ export function DashboardMonthRange({
           onChange={(selectedMonth) => setDraft({ ...draft, to: selectedMonth })}
         />
       </div>
-      <button className="secondary-button" disabled={busy}>
+      <Button htmlType="submit" disabled={busy}>
         应用{label}月份
-      </button>
+      </Button>
     </form>
   );
 }

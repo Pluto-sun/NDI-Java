@@ -1,17 +1,17 @@
+import { selectAntdOption } from './antd-helpers';
+import { mountAnalysis } from './support/workbench';
 import { pickMonth } from './support/monthPicker';
 import { test, expect } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 
 test('地图阶段组合筛选、终止联动及历史金额不受当前主档影响', async ({ page }, testInfo) => {
-  await page.goto('/workbench');
+  await mountAnalysis(page);
   await chooseActor(page, ids.leader);
-  await page
-    .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })
-    .click();
+  await expect(page.getByRole('heading', { name: '高级经营分析' })).toBeVisible();
   const map = page.getByRole('region', { name: '项目区域分布', exact: true });
   await pickMonth(map.getByLabel('统计月份', { exact: true }), '2020-01');
   const stages = map.getByRole('group', { name: '地图项目阶段', exact: true });
-  const rows = map.locator('.map-regions li');
+  const rows = map.getByTestId('map-regions').getByRole('listitem');
   const row = rows.filter({ hasText: '2 个项目 · 总金额 300 万元' });
   await expect(row).toHaveCount(1);
   await stages.getByRole('checkbox', { name: '方案交流', exact: true }).check();
@@ -24,7 +24,11 @@ test('地图阶段组合筛选、终止联动及历史金额不受当前主档�
   await map.getByRole('checkbox', { name: '含已终止项目', exact: true }).uncheck();
   await expect(stages.getByRole('checkbox', { name: '已终止', exact: true })).not.toBeChecked();
   await expect(row).toHaveCount(1);
-  await map.getByRole('combobox', { name: '着色与排行指标', exact: true }).selectOption('network');
+  await selectAntdOption(
+    page,
+    map.getByRole('combobox', { name: '着色与排行指标', exact: true }),
+    '5G工业专网金额',
+  );
   await expect(row.locator('strong')).toHaveText('60 万元');
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

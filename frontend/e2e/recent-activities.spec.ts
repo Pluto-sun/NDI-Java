@@ -74,7 +74,7 @@ test('近期动态遵守地市和省分范围，待审驳回撤销不展示，�
   await page.goto('/workbench');
   await chooseActor(page, ids.reporter);
   await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
-  const activities = page.locator('.dashboard-activities');
+  const activities = page.getByTestId('dashboard-activities');
   const ownRows = activities
     .getByRole('row')
     .filter({ has: page.locator(`a[href="/projects/${own.id}"]`) });

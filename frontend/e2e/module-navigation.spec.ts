@@ -75,7 +75,7 @@ test('六个模块与顶栏消息、多级菜单、占位页及个人中心可�
 
   await nav.getByRole('link', { name: '项目管理驾驶舱', exact: true }).click();
   await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();
-  await expect(page.locator('.dashboard-kpi')).toHaveCount(4);
+  await expect(page.getByTestId('dashboard-kpi')).toHaveCount(4);
   await expect(page.locator('.dev-banner')).toHaveCount(0);
   await assertDesktopLayoutHealth(page, {
     checkPagination: false,

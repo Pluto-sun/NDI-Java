@@ -1,4 +1,4 @@
-import { mapShapes } from '../workbench/mapGeometry';
+import { mapShapes } from '../../shared/cockpit/mapGeometry';
 
 type Point = [number, number];
 type Polygon = Point[][];

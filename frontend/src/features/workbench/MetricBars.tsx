@@ -1,3 +1,4 @@
+import { Empty, Progress } from 'antd';
 import { amount } from '../../shared/ui/format';
 
 interface MetricItem {
@@ -9,19 +10,17 @@ interface MetricItem {
 
 /** 可视长度仅用于比较，数值和单位始终以文字呈现。 */
 export function MetricBars({ items }: { items: MetricItem[] }) {
-  if (items.length === 0) return <div className="empty-state">暂无统计数据</div>;
+  if (items.length === 0) return <Empty description="暂无统计数据" />;
   const maximum = Math.max(1, ...items.map((item) => item.count));
   return (
-    <ol className="metric-bars">
+    <ol>
       {items.map((item) => (
         <li key={item.key}>
-          <div className="metric-bars-heading">
+          <div>
             <span>{item.label}</span>
             <strong>{item.count} 个</strong>
           </div>
-          <div className="metric-bars-track" aria-hidden="true">
-            <span style={{ width: `${(item.count / maximum) * 100}%` }} />
-          </div>
+          <Progress showInfo={false} percent={(item.count / maximum) * 100} />
           <small>{amount(item.expectedAmount)} 万元</small>
         </li>
       ))}

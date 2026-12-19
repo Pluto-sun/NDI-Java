@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { projectsApi } from '../projects/api';
+import { projectsApi } from '../../shared/cockpit/api';
 import { wangwuBoundaries } from './mapBoundaries';
 import { number, type WangwuOverview } from './api';
 

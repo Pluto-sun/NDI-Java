@@ -1,3 +1,4 @@
+import { Button, Checkbox } from 'antd';
 import { Link } from 'react-router-dom';
 import type { ProjectMapView } from '../../shared/types';
 import { amount } from '../../shared/ui/format';
@@ -31,54 +32,46 @@ export function MapRegionList({
   }
 
   return (
-    <div className="map-regions">
+    <div data-testid="map-regions">
       <h3>{map.level === 'NATIONAL' ? '省分' : '地市'}统计</h3>
-      <details className="map-region-filter">
+      <details>
         <summary>
           筛选区域（{selected.size}/{authorized.length}）
         </summary>
-        <div className="map-region-filter-actions">
-          <button
-            type="button"
-            onClick={() => onSelectionChange(authorized.map((item) => item.id))}
-          >
-            全选
-          </button>
-          <button type="button" onClick={() => onSelectionChange([])}>
-            清空
-          </button>
+        <div>
+          <Button onClick={() => onSelectionChange(authorized.map((item) => item.id))}>全选</Button>
+          <Button onClick={() => onSelectionChange([])}>清空</Button>
         </div>
-        <div className="map-region-filter-options">
+        <div>
           {authorized.map((region) => (
-            <label key={region.id}>
-              <input
-                type="checkbox"
-                checked={selected.has(region.id)}
-                onChange={() => toggle(region.id)}
-              />
+            <Checkbox
+              key={region.id}
+              checked={selected.has(region.id)}
+              onChange={() => toggle(region.id)}
+            >
               {region.name}
-            </label>
+            </Checkbox>
           ))}
         </div>
       </details>
       {visible.length === 0 ? (
-        <p className="subtle">请选择至少一个区域。</p>
+        <p>请选择至少一个区域。</p>
       ) : (
         <ol>
           {visible.map((region) => (
             <li key={region.id}>
               {readOnly ? (
-                <div className="map-region-readonly">
+                <div>
                   <span>{region.name}</span>
                   <strong>{metricText(region, metric)}</strong>
                 </div>
               ) : map.level === 'NATIONAL' ? (
-                <button type="button" onClick={() => onOpen(region)}>
+                <Button onClick={() => onOpen(region)}>
                   <span>{region.name}</span>
                   <strong>{metricText(region, metric)}</strong>
-                </button>
+                </Button>
               ) : map.month || map.attributionFrom ? (
-                <div className="map-region-readonly">
+                <div>
                   <span>{region.name}</span>
                   <strong>{metricText(region, metric)}</strong>
                 </div>

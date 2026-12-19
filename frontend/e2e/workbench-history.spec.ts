@@ -1,3 +1,5 @@
+import { selectAntdOption } from './antd-helpers';
+import { mountAnalysis } from './support/workbench';
 import { accountAction } from './antd-helpers';
 import { pickMonth } from './support/monthPicker';
 import { test, expect } from '@playwright/test';
@@ -5,14 +7,12 @@ import { chooseActor, ids } from './support/projects';
 
 test('历史月报六指标、阶段组合、终止口径及冻结属地和行业', async ({ page }, testInfo) => {
   await page.clock.setFixedTime(new Date('2026-10-31T12:00:00Z'));
-  await page.goto('/workbench');
+  await mountAnalysis(page);
   await chooseActor(page, ids.leader);
-  await page
-    .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })
-    .click();
+  await expect(page.getByRole('heading', { name: '高级经营分析' })).toBeVisible();
   const from = page.getByLabel('趋势起始月份', { exact: true });
   const to = page.getByLabel('报表／趋势结束月份', { exact: true });
-  await expect(to).toHaveText('2026-09');
+  await expect(to).toHaveValue('2026-09');
   await pickMonth(from, '2020-01');
   await pickMonth(to, '2020-01');
   const stages = page.getByRole('group', { name: '趋势阶段', exact: true });
@@ -21,7 +21,7 @@ test('历史月报六指标、阶段组合、终止口径及冻结属地和行�
   await load.click();
   const count = (month: string) =>
     page
-      .locator('.kpi')
+      .getByTestId('snapshot-kpi')
       .filter({ hasText: `${month} 项目数` })
       .locator('strong');
   await expect(count('2020-01')).toHaveText('2');
@@ -39,7 +39,7 @@ test('历史月报六指标、阶段组合、终止口径及冻结属地和行�
     ['wangwu', '万悟工业智能体平台金额', ['1 万元', '2 万元']],
   ] as const;
   for (const [code, label, values] of metrics) {
-    await metric.selectOption(code);
+    await selectAntdOption(page, metric, label);
     const table = page.getByRole('table', {
       name: `各月月末项目阶段指标明细：${label}`,
       exact: true,
@@ -49,7 +49,7 @@ test('历史月报六指标、阶段组合、终止口径及冻结属地和行�
     ]);
   }
   await pickMonth(to, '2020-02');
-  await metric.selectOption('totalExpectedAmount');
+  await selectAntdOption(page, metric, '项目总金额');
   await load.click();
   await expect(count('2020-02')).toHaveText('2');
   await expect(cities).toContainText('历史甲市');
@@ -94,8 +94,7 @@ test('历史月报六指标、阶段组合、终止口径及冻结属地和行�
   await stages.getByRole('button', { name: '方案交流', exact: true }).click();
   await stages.getByRole('button', { name: '招投标', exact: true }).click();
   await from.click();
-  const monthChoices = from.locator('..').getByRole('group');
-  await expect(monthChoices.getByRole('button', { name: '3月', exact: true })).toBeDisabled();
+  await expect(page.locator('td[title="2020-03"]:visible')).toHaveClass(/disabled/);
   await from.press('Escape');
   await pickMonth(from, '2020-01');
   await pickMonth(to, '2020-02');
@@ -108,9 +107,7 @@ test('历史月报六指标、阶段组合、终止口径及冻结属地和行�
   await page.screenshot({ path: testInfo.outputPath('monthly-dimensions.png'), fullPage: true });
   await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.reporter);
-  await page
-    .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })
-    .click();
+  await expect(page.getByRole('heading', { name: '高级经营分析' })).toBeVisible();
   await pickMonth(page.getByLabel('趋势起始月份', { exact: true }), '2020-01');
   await pickMonth(page.getByLabel('报表／趋势结束月份', { exact: true }), '2020-01');
   await page.getByRole('button', { name: '查看月报与趋势', exact: true }).click();
@@ -132,17 +129,13 @@ test('上月跨年按经营时区计算，历史月报加载失败后重试恢�
       });
     else await route.continue();
   });
-  await page.goto('/workbench');
+  await mountAnalysis(page);
   await chooseActor(page, ids.leader);
-  await page
-    .getByRole('button', { name: '展开高级分析：历史月报、地图下钻与行业分析', exact: true })
-    .click();
-  await expect(page.getByLabel('报表／趋势结束月份', { exact: true })).toHaveText('2025-12');
+  await expect(page.getByRole('heading', { name: '高级经营分析' })).toBeVisible();
+  await expect(page.getByLabel('报表／趋势结束月份', { exact: true })).toHaveValue('2025-12');
   const mapMonth = page.getByLabel('统计月份', { exact: true });
   await mapMonth.click();
-  const mapMonths = mapMonth.locator('..').getByRole('group');
-  await mapMonths.getByRole('spinbutton', { name: '年份', exact: true }).fill('2026');
-  await expect(mapMonths.getByRole('button', { name: '1月', exact: true })).toBeDisabled();
+  await expect(page.locator('td[title="2026-01"]:visible')).toHaveClass(/disabled/);
   await mapMonth.press('Escape');
   await pickMonth(page.getByLabel('趋势起始月份', { exact: true }), '2020-01');
   await pickMonth(page.getByLabel('报表／趋势结束月份', { exact: true }), '2020-01');
@@ -152,7 +145,7 @@ test('上月跨年按经营时区计算，历史月报加载失败后重试恢�
   unavailable = false;
   await load.click();
   await expect(
-    page.locator('.kpi').filter({ hasText: '2020-01 项目数' }).locator('strong'),
+    page.getByTestId('snapshot-kpi').filter({ hasText: '2020-01 项目数' }).locator('strong'),
   ).toHaveText('2');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

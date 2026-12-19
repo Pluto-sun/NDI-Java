@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
-import { projectsApi } from '../projects/api';
-import { chinaMapBoundaries, NON_INTERACTIVE_ADCODES } from '../workbench/mapGeometry';
+import { projectsApi } from '../../shared/cockpit/api';
+import { chinaMapBoundaries, NON_INTERACTIVE_ADCODES } from '../../shared/cockpit/mapGeometry';
 import {
   amountDescription,
   formatMoney,
