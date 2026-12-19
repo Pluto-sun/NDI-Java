@@ -232,7 +232,11 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                       <Card
                         size="small"
                         variant="outlined"
-                        title="当前生效认定"
+                        title={
+                          <span role="heading" aria-level={3}>
+                            当前生效认定
+                          </span>
+                        }
                         extra={
                           entry.recognizedAt ? (
                             <Typography.Text type="secondary" style={{ fontSize: 12 }}>

@@ -66,6 +66,7 @@ export function DetailDrawer({
     <Drawer
       open={open}
       aria-label={ariaLabel}
+      aria-labelledby={ariaLabel ? '' : undefined}
       title={title}
       extra={extra}
       footer={footer}
