@@ -473,14 +473,21 @@ export async function closeAllOverlays(page: Page): Promise<void> {
     if (!count) return;
     const modal = page.locator('.ant-modal-wrap:visible [role="dialog"], dialog[open]').last();
     const layer = (await modal.count()) ? modal : dialogs.last();
-    const close = layer
-      .locator(
-        '.ant-modal-close, .ant-drawer-close, .modal-close-button, button[aria-label^="关闭"]',
-      )
-      .first();
-    if (await close.count()) await close.click();
-    else await page.keyboard.press('Escape');
-    await expect.poll(() => dialogs.count()).toBeLessThan(count);
+    // Pin this layer: a live .last() locator can retarget the parent during exit.
+    const current = await layer.elementHandle();
+    if (!current) continue;
+    const close = await current.$(
+      '.ant-modal-close, .ant-drawer-close, .modal-close-button, button[aria-label^="关闭"]',
+    );
+    try {
+      if (close) await close.click();
+      else await page.keyboard.press('Escape');
+    } catch (error) {
+      // Only accept a concurrent exit; a still-visible layer is a real failure.
+      if (await current.isVisible()) throw error;
+    }
+    await current.waitForElementState('hidden');
+    await current.dispose();
   }
   await expect(dialogs).toHaveCount(0);
 }

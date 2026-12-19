@@ -1,3 +1,9 @@
+import {
+  activeSelectDropdown,
+  closeAllOverlays,
+  getAntdTableRows,
+  selectAntdOption,
+} from './antd-helpers';
 import { verifyRoam } from './support/workbench';
 import { pickMonth } from './support/monthPicker';
 import { randomUUID } from 'node:crypto';
@@ -58,7 +64,7 @@ test('四区月份独立，阶段切换保留时间，地图支持缩放和键�
     exact: true,
   });
   await expect(
-    page.getByTestId('dashboard-map').getByRole('button', { name: '广东省' }),
+    page.getByTestId('dashboard-map').getByRole('button', { name: /^广东省/ }),
   ).toBeVisible();
   await verifyRoam(page, svg);
   expect(
@@ -91,7 +97,7 @@ test('负责人自由名单在详情弹窗配置职责与账号，省分负责�
   const reviewer = '55555555-5555-4555-8555-555555555555';
   await chooseActor(page, reviewer);
   await expect(
-    page.locator('.project-person-list').getByText('负责人甲', { exact: true }),
+    page.locator('[aria-label="项目负责人信息"]').getByText('负责人甲', { exact: true }),
   ).toBeVisible();
   const initial = await get<ProjectDetail>(request, ids.reporter, `/${project.id}`);
   expect(
@@ -101,27 +107,43 @@ test('负责人自由名单在详情弹窗配置职责与账号，省分负责�
   ).toBeTruthy();
   await page.getByRole('button', { name: '配置人员', exact: true }).click();
   const modal = page.getByRole('dialog', { name: '配置项目负责人', exact: true });
-  const first = modal.getByRole('group', { name: '负责人 1', exact: true });
-  await first
-    .getByRole('combobox', { name: '项目职责', exact: true })
-    .selectOption('PROVINCE_LEADER');
-  await expect(first.getByRole('combobox', { name: '关联系统账号', exact: true })).toBeEnabled();
-  await first.getByRole('combobox', { name: '关联系统账号', exact: true }).selectOption(ids.leader);
-  const second = modal.getByRole('group', { name: '负责人 2', exact: true });
-  await expect(second.locator('option[value="PROVINCE_LEADER"]')).toHaveAttribute('disabled', '');
-  await second
-    .getByRole('combobox', { name: '项目职责', exact: true })
-    .selectOption('SOLUTION_SUPPORT');
-  const secondAccount = second.getByRole('combobox', { name: '关联系统账号', exact: true });
-  await expect(secondAccount.locator(`option[value="${reviewer}"]`)).toBeAttached();
-  await expect(secondAccount.locator(`option[value="${ids.admin}"]`)).toHaveCount(0);
-  await secondAccount.selectOption(reviewer);
+  const duty = (index: number) =>
+    modal.getByRole('combobox', { name: `负责人 ${index} 项目职责`, exact: true });
+  const account = (index: number) =>
+    modal.getByRole('combobox', { name: `负责人 ${index} 关联系统账号`, exact: true });
+  await selectAntdOption(page, duty(1), '省分负责人', { scope: modal });
+  await expect(account(1)).toBeEnabled();
+  const users = await get<{ id: string; displayName: string }[]>(
+    request,
+    reviewer,
+    `/${project.id}/people/accounts?keyword=&provinceOnly=false`,
+  );
+  const accountLabel = (id: string) => {
+    const user = users.find((candidate) => candidate.id === id);
+    if (!user) throw new Error(`缺少人员账号 ${id}`);
+    return `${user.displayName} · ${id.slice(0, 8)}`;
+  };
+  await selectAntdOption(page, account(1), accountLabel(ids.leader), { scope: modal });
+  await duty(2).click();
+  const duties = await activeSelectDropdown(page, duty(2));
+  await expect(
+    duties.locator('.ant-select-item-option').filter({ hasText: '省分负责人' }),
+  ).toHaveAttribute('aria-disabled', 'true');
+  await duty(2).press('Escape');
+  await selectAntdOption(page, duty(2), '解决方案支撑', { scope: modal });
+  await account(2).click();
+  const accounts = await activeSelectDropdown(page, account(2));
+  await expect(accounts.getByText(accountLabel(reviewer), { exact: true })).toBeVisible();
+  await account(2).fill(ids.admin.slice(0, 8));
+  await expect(accounts.locator('.ant-select-item-option')).toHaveCount(0);
+  await account(2).press('Escape');
+  await selectAntdOption(page, account(2), accountLabel(reviewer), {
+    scope: modal,
+    search: reviewer.slice(0, 8),
+  });
   await modal.getByRole('button', { name: '添加负责人', exact: true }).click();
-  const third = modal.getByRole('group', { name: '负责人 3', exact: true });
-  await third.getByRole('textbox', { name: '姓名', exact: true }).fill('负责人丙');
-  await third
-    .getByRole('combobox', { name: '项目职责', exact: true })
-    .selectOption('SOLUTION_SUPPORT');
+  await modal.getByRole('textbox', { name: '负责人 3 姓名', exact: true }).fill('负责人丙');
+  await selectAntdOption(page, duty(3), '解决方案支撑', { scope: modal });
   await page.screenshot({
     path: testInfo.outputPath('people-configuration-modal.png'),
     fullPage: false,
@@ -137,10 +159,7 @@ test('负责人自由名单在详情弹窗配置职责与账号，省分负责�
   expect(configured.responsiblePersons[1].userId).toBe(reviewer);
   expect(configured.versionNo).toBeGreaterThan(initial.versionNo);
   await page.getByRole('button', { name: '配置人员', exact: true }).click();
-  await modal
-    .getByRole('group', { name: '负责人 1', exact: true })
-    .getByRole('textbox', { name: '姓名', exact: true })
-    .fill('未保存的名字');
+  await modal.getByRole('textbox', { name: '负责人 1 姓名', exact: true }).fill('未保存的名字');
   await modal.getByRole('button', { name: '取消', exact: true }).click();
   expect((await get<ProjectDetail>(request, ids.reporter, `/${project.id}`)).versionNo).toBe(
     configured.versionNo,
@@ -171,17 +190,19 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   );
   await page.goto('/projects');
   await chooseActor(page, ids.reporter);
-  await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(prefix);
+  const filters = page.getByTestId('projects-filter-form');
+  await filters.getByLabel(/^项目名称/).fill(prefix);
+  await filters.getByRole('button', { name: '展开', exact: true }).click();
   await expect(page.getByText('更多筛选条件', { exact: true })).toHaveCount(0);
-  await page.getByRole('textbox', { name: '项目负责人', exact: true }).fill('返回验收负责人');
-  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await filters.getByLabel(/^项目负责人/).fill('返回验收负责人');
+  await filters.getByRole('button', { name: '查询', exact: true }).click();
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   await expect(page).toHaveURL(/page=1/);
   await expect(
-    page.getByRole('table', { name: '项目清单', exact: true }).getByRole('row'),
-  ).toHaveCount(2);
+    getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),
+  ).toHaveCount(1);
   const appliedUrl = page.url();
-  await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(`${prefix}-未查询`);
+  await filters.getByLabel(/^项目名称/).fill(`${prefix}-未查询`);
   await page
     .getByRole('table', { name: '项目清单', exact: true })
     .getByRole('link')
@@ -190,23 +211,19 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   await expect(page.getByRole('button', { name: '配置人员', exact: true })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(appliedUrl);
-  await expect(page.getByRole('textbox', { name: '项目名称', exact: true })).toHaveValue(
-    `${prefix}-未查询`,
-  );
-  await expect(page.getByRole('textbox', { name: '项目负责人', exact: true })).toHaveValue(
-    '返回验收负责人',
-  );
+  const expand = filters.getByRole('button', { name: '展开', exact: true });
+  if (await expand.isVisible()) await expand.click();
+  await expect(filters.getByLabel(/^项目名称/)).toHaveValue(`${prefix}-未查询`);
+  await expect(filters.getByLabel(/^项目负责人/)).toHaveValue('返回验收负责人');
   await expect(
-    page.getByRole('table', { name: '项目清单', exact: true }).getByRole('row'),
-  ).toHaveCount(2);
+    getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),
+  ).toHaveCount(1);
   await page
     .getByRole('table', { name: '项目清单', exact: true })
     .getByRole('link')
     .first()
     .click();
-  await page.getByRole('dialog').last().locator('.modal-close-button').click();
+  await closeAllOverlays(page);
   await expect(page).toHaveURL(appliedUrl);
-  await expect(page.getByRole('textbox', { name: '项目名称', exact: true })).toHaveValue(
-    `${prefix}-未查询`,
-  );
+  await expect(filters.getByLabel(/^项目名称/)).toHaveValue(`${prefix}-未查询`);
 });

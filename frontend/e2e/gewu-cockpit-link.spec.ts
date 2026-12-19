@@ -41,12 +41,16 @@ test('格物入口复用新窗口并保留独立能力驾驶舱，正常及较�
     'href',
     '/external/gewu/',
   );
-  for (const width of [1440, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const [width, height] of [
+    [1440, 1000],
+    [1440, 850],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height });
     await assertDesktopLayoutHealth(page);
     await expect(link).toBeInViewport();
     await link.click({ trial: true });
-    await page.screenshot({ path: info.outputPath('gewu-menu-' + width + '.png') });
+    await page.screenshot({ path: info.outputPath('gewu-menu-' + width + '-' + height + '.png') });
   }
   await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '排产驾驶舱', exact: true })).toBeVisible();

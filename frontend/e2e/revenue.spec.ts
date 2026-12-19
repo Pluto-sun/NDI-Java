@@ -145,14 +145,14 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
     fullPage: true,
   });
   await page.goto('/revenue?search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody tr.ant-table-row')).toHaveCount(1);
   await page.getByRole('link', { name: '详情', exact: true }).click();
   await page
     .getByRole('dialog', { name: '计收详情', exact: true })
     .locator('.modal-close-button')
     .click();
   await expect(page).toHaveURL(new RegExp('search=' + contract));
-  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody tr.ant-table-row')).toHaveCount(1);
 });
 
 test('集团三步导入33字段、修正重复条款、只导入一次；省市填报角色无导入权限', async ({
@@ -221,7 +221,7 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await page.getByRole('button', { name: '确认导入 2 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue?search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await expect(page.locator('tbody tr.ant-table-row')).toHaveCount(2);
   await switchActor(page, ids.reporter);
   await page.goto('/revenue');
   await expect(page.locator('table.personalized-table')).toBeVisible();
@@ -333,7 +333,7 @@ test('创建和导入统一按七字段查重，费用账期不同可共存', as
   await page.getByRole('button', { name: '确认导入 4 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue?search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(6);
+  await expect(page.locator('tbody tr.ant-table-row')).toHaveCount(6);
 });
 
 test('数科固定组织、无审签日期与导入修正使用一致选项', async ({ page, request }, testInfo) => {
@@ -372,13 +372,15 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
     审签日期: '',
   });
   await page.goto('/revenue?province=DS_TECH&search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody tr.ant-table-row')).toHaveCount(1);
   await page.goto('/revenue?province=ORGANIZATION&search=' + contract);
   await expect(
     page.getByRole('heading', { name: '计收明细 共 0 条 · 元', exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole('table', { name: '计收明细清单', exact: true }).locator('tbody tr'),
+    page
+      .getByRole('table', { name: '计收明细清单', exact: true })
+      .locator('tbody tr.ant-table-row'),
   ).toHaveCount(0);
   await page.goto('/revenue/import');
   const record = {

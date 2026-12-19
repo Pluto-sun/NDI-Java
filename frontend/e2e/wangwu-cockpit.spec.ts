@@ -101,9 +101,11 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
   expect([401, 403]).toContain(denied.status());
   await page.goto('/workbench/capability');
   await chooseActor(page, ids.admin);
-  const popupEvent = context.waitForEvent('page');
+  const popupEvent = context
+    .waitForEvent('page')
+    .then((popup) => ({ popup, guard: attachAntdConsoleGuard(popup) }));
   await page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true }).click();
-  const popup = await popupEvent;
+  const { popup, guard } = await popupEvent;
   await expect(popup.getByRole('heading', { name: '万悟工业智能体平台' })).toBeVisible();
   await expect(popup).toHaveTitle(/万悟能力指标驾驶舱/);
   await expect(popup.getByRole('navigation', { name: '模块导航' })).toHaveCount(0);
@@ -115,15 +117,17 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
   await popup.getByRole('link', { name: '跳至客户用量分析' }).focus();
   await popup.keyboard.press('Enter');
   await expect(popup.getByRole('region', { name: '客户累计 Token 使用分析' })).toBeFocused();
-  for (const width of [1440, 1280]) {
-    await popup.setViewportSize({ width, height: width === 1440 ? 850 : 720 });
+  for (const [width, height] of [
+    [1440, 1000],
+    [1440, 850],
+    [1280, 720],
+  ]) {
+    await popup.setViewportSize({ width, height });
     const board = popup.getByTestId('wangwu-board');
-    const guard = attachAntdConsoleGuard(popup);
     await assertDesktopLayoutHealth(popup);
     await popup.getByText('深色大屏', { exact: true }).click();
     await expect(popup.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
     await popup.getByText('浅色办公', { exact: true }).click();
-    guard.assertClean();
     const button = popup.getByRole('button', { name: '展开' + customer, exact: true });
     await button.click();
     await expect(
@@ -133,10 +137,11 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
     await popup.getByRole('button', { name: '收起' + customer, exact: true }).click();
     await popup.getByRole('button', { name: '刷新数据', exact: true }).click();
     await expect(popup.getByRole('button', { name: '刷新数据', exact: true })).toBeEnabled();
+    guard.assertClean();
     const bounds = await board.boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(-1);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
-    await popup.screenshot({ path: info.outputPath('wangwu-' + width + '.png') });
+    await popup.screenshot({ path: info.outputPath('wangwu-' + width + '-' + height + '.png') });
   }
   await popup.reload();
   await expect(popup.getByRole('heading', { name: '万悟工业智能体平台' })).toBeVisible();

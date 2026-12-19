@@ -1,5 +1,6 @@
 import {
   selectAntdOption,
+  resolveAntdSelect,
   assertDesktopLayoutHealth,
   attachAntdConsoleGuard,
   getAntdTableRows,
@@ -53,9 +54,7 @@ test('同一入口复用独立标签页，拦截后可手动打开', async ({ pa
   ).toBe(sentinel);
 
   await popup.reload();
-  await expect(popup.getByRole('combobox', { name: '统计年份', exact: true })).toHaveValue(
-    previousYear,
-  );
+  await expect(resolveAntdSelect(popup, '统计年份')).toContainText(previousYear + ' 年');
   await popup.close();
   const reopen = context.waitForEvent('page');
   await entry.click();
@@ -243,6 +242,7 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
     await assertDesktopLayoutHealth(page);
     await page.getByText('深色大屏', { exact: true }).click();
     await expect(page.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
+    await expect(third.getByRole('img')).toHaveCount(1);
     await expect(third.getByRole('img')).toHaveAttribute('data-chart-theme', 'dark');
     await expect(page).toHaveURL(new RegExp('year=' + year));
     await page.getByText('浅色办公', { exact: true }).click();

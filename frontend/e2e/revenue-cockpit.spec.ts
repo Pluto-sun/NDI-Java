@@ -182,10 +182,14 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
     await details.scrollIntoViewIfNeeded();
     await expect(details).toBeInViewport();
     await expect(scroll.getByRole('columnheader', { name: '1月', exact: true })).toBeVisible();
-    await scroll.locator('.ant-table-content').evaluate((e) => {
+    await scroll.locator('.ant-table-body').evaluate((e) => {
       e.scrollLeft = e.scrollWidth;
     });
-    await expect(organization.getByRole('rowheader')).toBeVisible();
+    await expect(
+      scroll.getByRole('columnheader', { name: '金额差距', exact: true }),
+    ).toBeInViewport();
+    await expect(organization.getByRole('rowheader')).toHaveCSS('position', 'sticky');
+    await expect(organization.getByRole('rowheader')).toBeInViewport();
     guard.assertClean();
     await page.screenshot({ path: info.outputPath('revenue-' + width + '.png') });
   }
