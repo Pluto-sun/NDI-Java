@@ -196,11 +196,30 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   await page.goto('/projects');
   await chooseActor(page, ids.reporter);
   const filters = page.getByTestId('projects-filter-form');
+  await expect(filters.getByRole('button', { name: '查询', exact: true })).toBeEnabled();
   await filters.getByLabel(/^项目名称/).fill(prefix);
   await filters.getByRole('button', { name: '展开', exact: true }).click();
   await expect(page.getByText('更多筛选条件', { exact: true })).toHaveCount(0);
   await filters.getByLabel(/^项目负责人/).fill('返回验收负责人');
+  const filtered = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/api/v1/projects' &&
+      url.searchParams.get('projectName') === prefix &&
+      url.searchParams.get('responsiblePersonName') === '返回验收负责人' &&
+      url.searchParams.get('page') === '0'
+    );
+  });
   await filters.getByRole('button', { name: '查询', exact: true }).click();
+  const response = await filtered;
+  expect(response.ok()).toBeTruthy();
+  const result = (await response.json()).data;
+  expect(result.totalElements).toBe(21);
+  expect(result.items).toHaveLength(20);
+  await expect(page).toHaveURL(new RegExp(`projectName=${encodeURIComponent(prefix)}`));
+  await expect(
+    getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),
+  ).toHaveCount(20);
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   await expect(page).toHaveURL(/page=1/);
   await expect(
@@ -226,6 +245,7 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
     .getByRole('table', { name: '项目清单', exact: true })
     .getByRole('button', { name: '详情', exact: true })
     .click();
+  await expect(page.getByRole('button', { name: '配置人员', exact: true })).toBeVisible();
   await closeAllOverlays(page);
   await expect(page).toHaveURL(appliedUrl);
   await expect(filters.getByLabel(/^项目名称/)).toHaveValue(`${prefix}-未查询`);
@@ -242,7 +262,7 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   await expect(
     getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),
   ).toHaveCount(0);
-  await filters.getByRole('button', { name: '重置', exact: true }).click();
+  await filters.getByRole('button', { name: '重置筛选', exact: true }).click();
   await expect(filters.getByLabel(/^项目名称/)).toHaveValue('');
 });
 
@@ -270,7 +290,7 @@ test('相同列表 URL 的草稿按测试账号隔离，重置清除本账号草
   await expect(name).toHaveValue('账号 A 未查询');
   await page
     .getByTestId('projects-filter-form')
-    .getByRole('button', { name: '重置', exact: true })
+    .getByRole('button', { name: '重置筛选', exact: true })
     .click();
   await expect(name).toHaveValue('');
   await page.reload();

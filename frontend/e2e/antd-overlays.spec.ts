@@ -37,18 +37,21 @@ test('关闭助手容忍已退出子层的按钮脱离，仍关闭父层', async
 for (const searchable of [true, false]) {
   test(`Select 助手仅操作关联浮层并验证选择（搜索=${searchable}）`, async ({ page }) => {
     await page.setContent(`
-      <div class="ant-select"><input role="combobox" aria-label="目标" aria-expanded="false"
+      <div class="ant-select"><span class="ant-select-content"><input role="combobox" aria-label="目标" aria-expanded="false"
         aria-controls="current_list" ${searchable ? '' : 'readonly'}
         onclick="this.setAttribute('aria-expanded','true');document.querySelector('#current').hidden=false"
         oninput="document.querySelector('#target').hidden=false"
-        onkeydown="if(event.key==='ArrowDown')document.querySelector('#target').hidden=false" /></div>
+        onkeydown="if(event.key==='ArrowDown')document.querySelector('#target').hidden=false" /></span></div>
       <div class="ant-select-dropdown"><div id="stale_list"></div>
         <div class="ant-select-item-option-content">目标账号</div></div>
-      <div id="current" class="ant-select-dropdown" hidden><div id="current_list"></div>
+      <div id="current" class="ant-select-dropdown" hidden><div id="current_list">请选择账号</div>
         <div id="target" class="ant-select-item-option ant-select-item-option-content" hidden
-          onclick="document.querySelector('.ant-select').insertAdjacentHTML('beforeend','<span class=ant-select-selection-item>目标账号</span>');document.querySelector('input').setAttribute('aria-expanded','false');document.querySelector('#current').hidden=true">目标账号</div>
+          onclick="document.querySelector('.ant-select-content').prepend(document.createTextNode('目标账号'));document.querySelector('input').setAttribute('aria-expanded','false');document.querySelector('#current').hidden=true">目标账号</div>
       </div>`);
     await selectAntdOption(page, '目标', '目标账号');
-    await expect(page.locator('.ant-select-selection-item')).toHaveText('目标账号');
+    await expect(page.locator('#current')).toBeHidden();
+    await expect(page.locator('.ant-select-dropdown').first()).toBeVisible();
+    await expect(page.getByRole('combobox')).toHaveValue(searchable ? '目标账号' : '');
+    await expect(page.locator('.ant-select-content')).toHaveText('目标账号');
   });
 }

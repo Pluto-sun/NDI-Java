@@ -165,9 +165,8 @@ export async function selectAntdOption(
   const scope = options?.scope ?? page;
   const select = resolveAntdSelect(scope, selectOrLabel);
   await expect(select).toBeVisible();
-  await select.click();
-
   const input = select.getByRole('combobox');
+  await input.click();
   const dropdown = await activeSelectDropdown(page, input);
   const option = dropdown
     .locator('.ant-select-item-option-content')
@@ -193,11 +192,16 @@ export async function selectAntdOption(
     option.locator('xpath=ancestor-or-self::*[contains(@class,"ant-select-item-option")][1]'),
   ).not.toHaveAttribute('aria-disabled', 'true');
   await option.click();
-  await expect(
-    select.locator('.ant-select-selection-item').filter({ hasText: optionLabel }),
-  ).toHaveCount(1);
-  if (!(await select.evaluate((el) => el.classList.contains('ant-select-multiple'))))
+  const multiple = await select.evaluate((el) => el.classList.contains('ant-select-multiple'));
+  const value = multiple
+    ? select.locator('.ant-select-selection-item').filter({ hasText: optionLabel })
+    : select.locator('.ant-select-content');
+  await expect(value).toHaveText(optionLabel);
+  await expect(value).toBeVisible();
+  if (!multiple) {
     await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await expect(dropdown).toBeHidden();
+  }
 }
 
 /**

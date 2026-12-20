@@ -120,10 +120,12 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await page.screenshot({ path: testInfo.outputPath('revenue-inbox.png'), fullPage: true });
   await item.getByRole('link', { name: '查看并处理' }).click();
   await expect(page).toHaveURL('/revenue/' + id);
+  await page.getByRole('tab', { name: /^审核申请/ }).click();
   await page.getByRole('button', { name: '通过', exact: true }).click();
   const approval = page.getByRole('dialog', { name: '通过计收认定申请', exact: true });
   await approval.getByRole('button', { name: '确认', exact: true }).click();
   await expect(approval).toHaveCount(0);
+  await page.getByRole('tab', { name: '来源与认定', exact: true }).click();
   const current = page
     .locator('.ant-card')
     .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
@@ -139,10 +141,12 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await submitRecognition(edit);
   await expect(edit).toHaveCount(0);
   await expect(current).toContainText('180.00');
+  await page.getByRole('tab', { name: /^审核申请/ }).click();
   await page.getByRole('button', { name: '撤销申请', exact: true }).click();
   const withdraw = page.getByRole('dialog', { name: '撤销计收认定申请', exact: true });
   await withdraw.getByRole('button', { name: '确认', exact: true }).click();
   await expect(withdraw).toHaveCount(0);
+  await page.getByRole('tab', { name: '来源与认定', exact: true }).click();
   await expect(current).toContainText('180.00');
   const detail = await api<Entry>(request, ids.admin, '/' + id);
   expect(Number(detail.recognition!.amount)).toBe(180);
@@ -159,7 +163,8 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
     .getByRole('button', { name: '详情', exact: true })
     .click();
   await page
-    .getByRole('dialog', { name: '计收详情', exact: true })
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('tab', { name: '来源与认定', exact: true }) })
     .getByRole('button', { name: '关闭', exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp('search=' + contract));
