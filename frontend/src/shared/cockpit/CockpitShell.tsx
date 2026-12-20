@@ -319,67 +319,7 @@ export function CockpitSelect<ValueType = string>({
   );
 }
 
-export function TechPanel({
-  id,
-  title,
-  icon,
-  note,
-  extra,
-  noPad = false,
-  className = '',
-  style,
-  testId,
-  children,
-}: {
-  id?: string;
-  title: string;
-  icon?: ReactNode;
-  note?: string;
-  extra?: ReactNode;
-  noPad?: boolean;
-  className?: string;
-  style?: CSSProperties;
-  testId?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      id={id}
-      aria-label={title}
-      data-testid={testId}
-      className={`ndi-ck-panel ${className}`.trim()}
-      style={style}
-    >
-      <span className="ndi-ck-corner tl" aria-hidden="true" />
-      <span className="ndi-ck-corner tr" aria-hidden="true" />
-      <span className="ndi-ck-corner bl" aria-hidden="true" />
-      <span className="ndi-ck-corner br" aria-hidden="true" />
-      <div className="ndi-ck-panel-head">
-        <div className="ndi-ck-panel-title-wrap">
-          <span className="ndi-ck-panel-accent" aria-hidden="true" />
-          {icon && (
-            <span className="ndi-ck-panel-icon" aria-hidden="true">
-              {icon}
-            </span>
-          )}
-          <h2 className="ndi-ck-panel-title">{title}</h2>
-          <span className="ndi-ck-panel-slashes" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
-        </div>
-        {(note || extra) && (
-          <div className="ndi-ck-panel-extra">
-            {extra}
-            {note && <span className="ndi-ck-panel-note">{note}</span>}
-          </div>
-        )}
-      </div>
-      <div className={`ndi-ck-panel-body${noPad ? ' no-pad' : ''}`}>{children}</div>
-    </section>
-  );
-}
+export { TechPanel } from './TechPanel';
 
 export interface KpiItem {
   key?: string;

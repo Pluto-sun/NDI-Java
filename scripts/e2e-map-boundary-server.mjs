@@ -2,15 +2,15 @@ import { createServer } from "node:http";
 
 // 仅供隔离浏览器验收：矩形是合成几何，不代表真实行政边界，也不提供业务统计。
 const regions = [
-    { adcode: 440000, x: 110, y: 22 },
-    { adcode: 330000, x: 118, y: 28 },
-    { adcode: 370000, x: 116, y: 35 },
+    { adcode: 440000, name: '广东省', x: 110, y: 22 },
+    { adcode: 330000, name: '浙江省', x: 118, y: 28 },
+    { adcode: 370000, name: '山东省', x: 116, y: 35 },
 ];
 const body = JSON.stringify({
     type: "FeatureCollection",
-    features: regions.map(({ adcode, x, y }) => ({
+    features: regions.map(({ adcode, name, x, y }) => ({
         type: "Feature",
-        properties: { adcode },
+        properties: { adcode, name },
         geometry: {
             type: "Polygon",
             coordinates: [

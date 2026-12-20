@@ -1,3 +1,4 @@
+import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
 import { CategoryChart, provinceAxis } from '../../shared/cockpit/Chart';
 import { DARK_AXIS_COMMON, DARK_TOOLTIP_STYLE } from '../../shared/cockpit/CockpitShell';
 import { canonical } from '../../shared/cockpit/provinces';
@@ -6,6 +7,7 @@ import { formatMoney, formatRate } from './overview';
 type Point = { name: string; planned: string; recognized: string; rate: number | null };
 
 export function CockpitChart({ rows }: { rows: Point[] }) {
+  const drill = useLedgerDrill('scheduling');
   const shortNames = rows.map((r) => canonical(r.name));
   const items = rows.map((r) => ({
     name: r.name,
@@ -24,6 +26,13 @@ export function CockpitChart({ rows }: { rows: Point[] }) {
 
   return (
     <CategoryChart
+      onSelect={
+        drill
+          ? (name) => {
+              void drill(name);
+            }
+          : undefined
+      }
       label="各省排产与计收双柱折线图"
       height="100%"
       items={items}

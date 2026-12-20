@@ -1,3 +1,4 @@
+import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
 import { Empty } from 'antd';
 import { AmountMap } from '../../shared/cockpit/Panels';
 import { amountDescription, formatMoney, formatRate, type OverviewProvince } from './overview';
@@ -9,8 +10,17 @@ export function CockpitMap({
   provinces: OverviewProvince[];
   nationwide: boolean;
 }) {
+  const drill = useLedgerDrill('scheduling');
   return (
     <AmountMap
+      onSelect={
+        drill
+          ? (id) => {
+              const region = provinces.find((r) => r.key === id);
+              if (region) void drill(region.name);
+            }
+          : undefined
+      }
       unit="亿元"
       label={(nationwide ? '全国' : '可见范围') + '省分排产计收地图'}
       rows={provinces.map((r) => ({

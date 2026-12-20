@@ -1,7 +1,7 @@
+import { assertFrozenCockpit } from './support/workbench';
 import {
   selectAntdOption,
   resolveAntdSelect,
-  assertDesktopLayoutHealth,
   attachAntdConsoleGuard,
   getAntdTableRows,
 } from './antd-helpers';
@@ -209,16 +209,16 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   await chooseActor(page, ids.admin);
   const board = page.getByTestId('scheduling-board');
   const metrics = page.getByRole('region', { name: '累计指标' });
-  await expect(metrics.getByRole('heading')).toHaveCount(6);
+  await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
   await expect(metrics.getByText('12.89', { exact: true }).first()).toBeVisible();
   await expect(metrics.getByText('1', { exact: true })).toHaveCount(2);
   await expect(metrics.getByText('11.48', { exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: '全国省分排产计收地图' })).toBeVisible();
-  const first = page.getByRole('region', { name: '全国三化排产计收区域分布' });
+  const first = page.getByRole('region', { name: '三化排产／计收概览' });
   const second = page.getByRole('region', { name: '省分排产计收 TOP 10' });
   const third = page.getByRole('region', { name: '各省排产与计收', exact: true });
   await expect(first).toBeVisible();
-  await expect(getAntdTableRows(second)).toHaveCount(10);
+  await expect(second.getByRole('rowgroup').getByRole('row')).toHaveCount(10);
   await expect(third.getByTestId('chart-category')).toHaveCount(31);
   const fullNames = await third.getByTestId('chart-category').allTextContents();
   expect(fullNames).toContain('广东省');
@@ -239,13 +239,11 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   ]) {
     await page.setViewportSize({ width, height });
     const guard = attachAntdConsoleGuard(page);
-    await assertDesktopLayoutHealth(page);
-    await page.getByText('深色大屏', { exact: true }).click();
-    await expect(page.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
+    await assertFrozenCockpit(page, 'scheduling-board');
+    await expect(page.getByTestId('scheduling-board')).toHaveAttribute('data-theme', 'dark');
     await expect(third.getByRole('img')).toHaveCount(1);
     await expect(third.getByRole('img')).toHaveAttribute('data-chart-theme', 'dark');
     await expect(page).toHaveURL(new RegExp('year=' + year));
-    await page.getByText('浅色办公', { exact: true }).click();
     guard.assertClean();
     expect((await board.boundingBox())!.x).toBeGreaterThanOrEqual(-1);
     expect(
@@ -267,15 +265,16 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
     Number(row.total.recognized),
   );
   expect(recognized).toEqual([...recognized].sort((a, b) => b - a));
-  await expect(getAntdTableRows(second).first()).toContainText(data.provinces[0].name);
+  await expect(second.getByRole('rowgroup').getByRole('row').first()).toContainText(
+    data.provinces[0].name,
+  );
   const graphItem = third.getByTestId('chart-category').filter({ hasText: '广东省' });
   await graphItem.focus();
-  await expect(third.getByRole('tooltip')).toContainText('广东省');
+  await expect(third.locator('[aria-live=polite]')).toContainText('广东省');
   expect(formatMoney('150')).toBe('0.02');
   expect(formatMoney('150.125', '万')).toBe('150.13');
   expect(formatMoney('-0.001', '万')).toBe('0');
-  await graphItem.hover();
-  await expect(third.getByRole('tooltip')).toContainText('亿元');
+  await expect(third.locator('[aria-live=polite]')).toContainText('亿元');
   await chooseYear(page, String(new Date().getFullYear() - 1));
   await expect(page).toHaveURL(/year=\d{4}/);
   await expect(

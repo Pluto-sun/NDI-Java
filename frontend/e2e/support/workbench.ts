@@ -1,12 +1,6 @@
 import { expect, type Page, type Locator } from '@playwright/test';
-// Only the test server substitutes the retired analysis component. Auth, shell and API remain real.
+// All journeys now load the real frozen workbench; no retired component injection.
 export async function mountAnalysis(page: Page) {
-  await page.route('**/src/features/workbench/WorkbenchPage.tsx*', (route) =>
-    route.fulfill({
-      contentType: 'application/javascript',
-      body: "export {AdvancedWorkbench as WorkbenchPage} from '/src/features/workbench/AdvancedWorkbench.tsx';",
-    }),
-  );
   await page.goto('/workbench');
 }
 export function inspectChart(host: Locator) {
@@ -18,16 +12,20 @@ export function inspectChart(host: Locator) {
 }
 export async function verifyRoam(page: Page, canvas: Locator) {
   const initial = await inspectChart(canvas);
-  await page.getByRole('button', { name: '放大地图', exact: true }).focus();
-  await page.keyboard.press('Enter');
-  await expect.poll(async () => (await inspectChart(canvas)).zoom).toBeGreaterThan(initial.zoom);
-  const zoomed = await inspectChart(canvas);
-  await canvas.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(async () => (await inspectChart(canvas)).center).not.toEqual(zoomed.center);
-  await page.getByRole('button', { name: '重置地图', exact: true }).click();
-  await expect.poll(async () => (await inspectChart(canvas)).zoom).toBe(initial.zoom);
+  expect(initial.roam).toBe(false);
+  await canvas.hover();
+  await page.mouse.wheel(0, -120);
+  expect((await inspectChart(canvas)).zoom).toBe(initial.zoom);
   expect((await inspectChart(canvas)).center).toEqual(initial.center);
+  await expect(page.getByRole('button', { name: '放大地图', exact: true })).toHaveCount(0);
+}
+export async function assertFrozenCockpit(page: Page, id: string) {
+  const stage = page.getByTestId(id);
+  await expect(stage).toHaveAttribute('data-theme', 'dark');
+  await expect
+    .poll(async () => stage.evaluate((el) => Math.abs(el.clientWidth / el.clientHeight - 16 / 9)))
+    .toBeLessThan(0.01);
+  await expect(page.getByTestId('app-sidebar')).toHaveCount(0);
 }
 
 // Explicit offline boundary fixture; only geometry is synthetic, never business data or access.

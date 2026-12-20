@@ -100,11 +100,13 @@ export function Loading({
 }
 
 export function AmountMap({
+  onSelect,
   rows,
   label,
   unit,
   height,
 }: {
+  onSelect?: (id: string) => void;
   rows: RegionValue[];
   label: string;
   bands?: { below: number; label: string; color: string }[];
@@ -116,6 +118,7 @@ export function AmountMap({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <RegionMap
+        onSelect={onSelect}
         code="100000"
         label={label}
         unit={unit}

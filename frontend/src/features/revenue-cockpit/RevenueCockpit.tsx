@@ -1,3 +1,4 @@
+import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
 import { Alert, Collapse } from 'antd';
 import {
   ApartmentOutlined,
@@ -103,6 +104,7 @@ export default function RevenueCockpit() {
     '工业三化计收驾驶舱数据加载失败。',
   );
 
+  const drill = useLedgerDrill('revenue', data?.year);
   return (
     <CockpitScreen
       id="revenue-board"
@@ -150,6 +152,14 @@ export default function RevenueCockpit() {
                 note="累计计收 · 万元"
               >
                 <AmountMap
+                  onSelect={
+                    drill
+                      ? (id) => {
+                          const region = data.regions.find((r) => r.key === id);
+                          if (region) void drill(region.name);
+                        }
+                      : undefined
+                  }
                   unit="万元"
                   label="三化累计计收省分地图"
                   rows={data.regions

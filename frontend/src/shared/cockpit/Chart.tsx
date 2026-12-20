@@ -102,11 +102,13 @@ export function provinceAxis(names: string[]): EChartsOption {
 
 // 视觉隐藏读数按钮，保留键盘与无障碍读数语义，避免 31 省裸按钮撑爆大屏高度。
 export function CategoryChart({
+  onSelect,
   label,
   option,
   items,
   height = '100%',
 }: {
+  onSelect?: (name: string) => void;
   label: string;
   option: EChartsOption;
   items: { name: string; detail: string }[];
@@ -116,7 +118,12 @@ export function CategoryChart({
   const detail = items.find((i) => i.name === active)?.detail;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%' }}>
-      <Chart label={label} option={option} height={height} />
+      <Chart
+        label={label}
+        option={option}
+        height={height}
+        events={onSelect ? { click: (e) => onSelect(e.name) } : undefined}
+      />
       <div className="ndi-ck-sr-only" aria-label="图表读数">
         {items.map(({ name }) => (
           <button
@@ -124,7 +131,10 @@ export function CategoryChart({
             key={name}
             data-testid="chart-category"
             onFocus={() => setActive(name)}
-            onClick={() => setActive(name)}
+            onClick={() => {
+              setActive(name);
+              onSelect?.(name);
+            }}
           >
             {name}
           </button>

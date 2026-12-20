@@ -1,4 +1,5 @@
-import { assertDesktopLayoutHealth, attachAntdConsoleGuard } from './antd-helpers';
+import { assertFrozenCockpit } from './support/workbench';
+import { attachAntdConsoleGuard } from './antd-helpers';
 import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
@@ -124,10 +125,8 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
   ]) {
     await popup.setViewportSize({ width, height });
     const board = popup.getByTestId('wangwu-board');
-    await assertDesktopLayoutHealth(popup);
-    await popup.getByText('深色大屏', { exact: true }).click();
-    await expect(popup.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
-    await popup.getByText('浅色办公', { exact: true }).click();
+    await assertFrozenCockpit(popup, 'wangwu-board');
+    await expect(popup.getByTestId('wangwu-board')).toHaveAttribute('data-theme', 'dark');
     const button = popup.getByRole('button', { name: '展开' + customer, exact: true });
     await button.click();
     await expect(
@@ -263,11 +262,11 @@ test('长客户名单独立滚动、固定表头及地图键盘查看', async ({
   const metrics = page.getByRole('region', { name: '能力核心指标' });
   await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(4);
   for (const label of ['智能体总数', '累计 Token 总量', '服务客户数', '参与省份数'])
-    await expect(metrics.getByRole('heading', { name: label, exact: true })).toBeVisible();
+    await expect(metrics.getByText(label, { exact: true })).toBeVisible();
   await expect(metrics.getByRole('link')).toHaveCount(0);
   await expect(metrics.getByRole('button')).toHaveCount(0);
   await expect(metrics.locator('[tabindex], [role=button], [onclick]')).toHaveCount(0);
   await metrics.scrollIntoViewIfNeeded();
   await expect(metrics).toBeInViewport();
-  await assertDesktopLayoutHealth(page);
+  await assertFrozenCockpit(page, 'wangwu-board');
 });

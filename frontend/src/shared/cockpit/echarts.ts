@@ -9,10 +9,11 @@ import {
   VisualMapComponent,
 } from 'echarts/components';
 import { LabelLayout } from 'echarts/features';
-import { SVGRenderer } from 'echarts/renderers';
+import { SVGRenderer, CanvasRenderer } from 'echarts/renderers';
 
 use([
   SVGRenderer,
+  CanvasRenderer,
   BarChart,
   LineChart,
   MapChart,
@@ -25,5 +26,5 @@ use([
   VisualMapComponent,
   LabelLayout,
 ]);
-export { init, registerMap } from 'echarts/core';
+export { init, registerMap, getInstanceByDom } from 'echarts/core';
 export type { ECharts, EChartsOption } from 'echarts';

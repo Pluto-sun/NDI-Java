@@ -1,4 +1,5 @@
-import { assertDesktopLayoutHealth, getAntdTableRow, attachAntdConsoleGuard } from './antd-helpers';
+import { assertFrozenCockpit } from './support/workbench';
+import { getAntdTableRow, attachAntdConsoleGuard } from './antd-helpers';
 import { revenueAmount, revenueCardAmount } from '../src/features/revenue-cockpit/format';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -150,7 +151,7 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   await chooseActor(page, ids.admin);
   const board = page.getByTestId('revenue-board');
   const metrics = page.getByRole('region', { name: '年度计收指标' });
-  await expect(metrics.getByRole('heading')).toHaveCount(6);
+  await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
   await expect(metrics.getByText('13', { exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: '三化累计计收省分地图' })).toBeVisible();
   const ranking = page.getByRole('region', { name: '累计计收金额 TOP 10' });
@@ -171,18 +172,16 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   ]) {
     await page.setViewportSize({ width, height });
     const guard = attachAntdConsoleGuard(page);
-    await assertDesktopLayoutHealth(page);
-    await page.getByText('深色大屏', { exact: true }).click();
-    await expect(page.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
+    await assertFrozenCockpit(page, 'revenue-board');
+    await expect(page.getByTestId('revenue-board')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByRole('img', { name: '全国各省计收金额柱状图' })).toHaveAttribute(
       'data-chart-theme',
       'dark',
     );
-    await page.getByText('浅色办公', { exact: true }).click();
     await details.scrollIntoViewIfNeeded();
     await expect(details).toBeInViewport();
     await expect(scroll.getByRole('columnheader', { name: '1月', exact: true })).toBeVisible();
-    await scroll.locator('.ant-table-body').evaluate((e) => {
+    await scroll.locator('.ant-table-content').evaluate((e) => {
       e.scrollLeft = e.scrollWidth;
     });
     await expect(
@@ -194,7 +193,8 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
     await page.screenshot({ path: info.outputPath('revenue-' + width + '.png') });
   }
   await expect(details.getByRole('button', { name: '下一页' })).toHaveCount(0);
-  await expect(metrics.getByText('千万元', { exact: true })).toHaveCount(5);
+  await expect(metrics.getByText('千万元', { exact: true })).toHaveCount(0);
+  await expect(metrics.getByText(/^(万元|亿元)$/)).toHaveCount(5);
   await expect(details.getByText('三化计收（万元）', { exact: true })).toBeVisible();
   expect(revenueCardAmount('12345')).toBe('12.35');
   expect(revenueCardAmount('-12345.5')).toBe('-12.35');
@@ -206,7 +206,7 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   await expect(trend.getByRole('tooltip')).toContainText('1月');
   await expect(trend.getByRole('tooltip')).toContainText('万元');
   await page.reload();
-  await expect(metrics.getByRole('heading')).toHaveCount(6);
+  await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
   expect([401, 403]).toContain((await request.get(root + '/annual-overview')).status());
 });
 
