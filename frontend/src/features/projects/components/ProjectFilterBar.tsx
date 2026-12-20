@@ -258,6 +258,7 @@ export function ProjectFilterBar({
         const next = extractValues({ ...form.getFieldsValue(true), ...raw });
         onSearch(next);
       }}
+      onValuesChange={() => onChangeDraft(extractValues(form.getFieldsValue(true)))}
       onReset={onReset}
     />
   );

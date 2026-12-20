@@ -139,7 +139,15 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       opportunityDateEnd: draftString('opportunityDateEnd', query.opportunityDateEnd),
     };
   };
-  const [draftFilters, setDraftFilters] = useState<ProjectFilterValues>(restoreDraft);
+  const [draftFilters, updateDraftFilters] = useState<ProjectFilterValues>(restoreDraft);
+  // Persist user edits synchronously; restoration must never write an old draft to a new URL/account.
+  const setDraftFilters = useCallback(
+    (next: ProjectFilterValues) => {
+      sessionStorage.setItem(draftKey, JSON.stringify(next));
+      updateDraftFilters(next);
+    },
+    [draftKey],
+  );
 
   const lastAppliedQuery = useRef({ query, userId });
   useLayoutEffect(() => {
@@ -147,12 +155,12 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       return;
     lastAppliedQuery.current = { query, userId };
     // A background list also sees the detail URL; restore the draft for the returning URL.
-    setDraftFilters(restoreDraft());
+    updateDraftFilters(restoreDraft());
   }, [query, userId, draftKey]);
 
   const applyFilters = useCallback(
     (next: ProjectFilterValues) => {
-      setDraftFilters(next);
+      updateDraftFilters(next);
       setQuery(
         {
           sortField: query.sortField,
@@ -168,13 +176,16 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
 
   const resetFilters = useCallback(() => {
     sessionStorage.removeItem(draftKey);
-    setDraftFilters(EMPTY_PROJECT_FILTERS);
-    setQuery({
-      sortField: '',
-      sortDirection: '',
-      page: 0,
-      ...EMPTY_PROJECT_FILTERS,
-    });
+    updateDraftFilters(EMPTY_PROJECT_FILTERS);
+    setQuery(
+      {
+        sortField: '',
+        sortDirection: '',
+        page: 0,
+        ...EMPTY_PROJECT_FILTERS,
+      },
+      EMPTY_PROJECT_FILTERS,
+    );
   }, [draftKey, setQuery]);
 
   const saveDraftToSession = useCallback(() => {
