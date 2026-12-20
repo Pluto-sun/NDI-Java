@@ -62,29 +62,30 @@ test('项目筛选支持多省单省多市，清空无效地市并恢复 URL', a
   await expect(guangzhou).toHaveCount(0);
 });
 
-test('省分分布与地图等高，只有超出表格内容滚动', async ({ page, request }) => {
+test('矮屏地图及区域明细末行整页可达，横滚限于表内', async ({ page, request }) => {
   await createProject(request, `分布验收-${randomUUID()}`);
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
-  const map = page.getByRole('region', { name: '驾驶舱项目区域分布', exact: true });
-  const ranking = page.getByRole('region', { name: '省分分布', exact: true });
-  const tableArea = ranking.getByRole('region', { name: '省分分布表格' });
-  await expect(map).toBeVisible();
-  await expect(tableArea.locator('tbody tr').first()).toBeVisible();
-  const height = () => ranking.evaluate((element) => element.getBoundingClientRect().height);
-  const mapHeight = await map.evaluate((element) => element.getBoundingClientRect().height);
-  expect(await height()).toBeCloseTo(mapHeight, 0);
-  expect(await tableArea.evaluate((element) => element.scrollHeight)).toBe(
-    await tableArea.evaluate((element) => element.clientHeight),
-  );
-  await tableArea.locator('tbody').evaluate((body) => {
-    for (let i = 0; i < 35; i++) body.append(body.firstElementChild!.cloneNode(true));
-  });
-  expect(await height()).toBeCloseTo(mapHeight, 0);
-  expect(
-    await tableArea.evaluate((element) => {
-      element.scrollTop = 100;
-      return element.scrollTop;
-    }),
-  ).toBeGreaterThan(0);
+  const map = page.getByRole('group', { name: '省分项目分布地图' });
+  const rank = page.getByTestId('dashboard-ranking');
+  for (const [width, height] of [
+    [1440, 1000],
+    [1440, 850],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(map).toBeVisible();
+    const last = rank
+      .getByRole('row')
+      .filter({ has: page.getByRole('button') })
+      .last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await expect(last.getByRole('cell').first()).toHaveCSS('position', 'sticky');
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBeTruthy();
+  }
 });

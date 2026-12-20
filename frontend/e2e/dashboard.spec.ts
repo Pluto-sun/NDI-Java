@@ -1,3 +1,5 @@
+import { resolveAntdSelect, selectAntdOption } from './antd-helpers';
+import { inspectChart } from './support/workbench';
 import { chooseListOptions } from './support/listFilters';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -52,9 +54,9 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
     'aria-pressed',
     'true',
   );
-  await expect(page.locator('.dashboard-kpi')).toHaveCount(4);
-  await expect(page.locator('.dashboard-stage-distribution table')).toHaveCount(4);
-  await expect(page.locator('.dashboard-distribution-grid')).toHaveCount(0);
+  await expect(page.getByTestId('dashboard-kpi')).toHaveCount(4);
+  await expect(page.getByTestId('dashboard-stage-distribution').getByRole('table')).toHaveCount(4);
+  await expect(page.getByTestId('dashboard-distribution-grid')).toHaveCount(0);
   await expect(
     page.getByRole('heading', { name: '阶段分布概览（项目数／金额）', exact: true }),
   ).toBeVisible();
@@ -76,9 +78,7 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
   ]) {
     await page.setViewportSize(viewport);
     const controls = await page
-      .locator(
-        '.dashboard-inline-filters input, .dashboard-inline-filters select, .dashboard-inline-filters button',
-      )
+      .locator('form[aria-label] input:not([aria-hidden=true]), form[aria-label] button')
       .evaluateAll((elements) =>
         elements.map((element) => {
           const box = element.getBoundingClientRect();
@@ -102,25 +102,25 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
     ).toBeTruthy();
   }
   await page.setViewportSize(originalViewport);
-  const trend = page.locator('.dashboard-trend');
-  await expect(trend.getByRole('combobox', { name: '产品类别' })).toHaveValue('GEWU');
-  const legend = trend.locator('.stage-trend-legend');
+  const trend = page.getByTestId('dashboard-trend');
+  await expect(
+    resolveAntdSelect(page, trend.getByRole('combobox', { name: '产品类别', exact: true })),
+  ).toContainText('格物工业互联网平台');
+  const legend = trend.getByTestId('stage-trend-legend');
   await expect(legend.getByRole('button')).toHaveCount(4);
   const lineToggle = legend.getByRole('button', { name: '方案交流', exact: true });
   await lineToggle.click();
   await expect(lineToggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(trend.locator('.stage-trend-line')).toHaveCount(3);
+  expect((await inspectChart(trend.getByRole('img', { name: /趋势/ }))).names).toHaveLength(3);
   await lineToggle.click();
   const rank = page.getByRole('region', { name: '省分分布', exact: true });
   await rank.getByRole('button').first().click();
-  await expect(page.getByRole('heading', { name: '地市分布', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '返回全国', exact: true })).toHaveCount(0);
-  // The local demo province has no geographic boundary. Exercise readout on a real shape.
-  const map = page.getByRole('group', { name: '省分项目分布地图', exact: true });
-  await map.locator('.dashboard-map-province').filter({ hasText: '北京市' }).hover();
-  await expect(page.locator('.dashboard-map-readout strong')).toHaveText('北京市');
-  await expect(page.locator('.dashboard-map-readout span')).toContainText(
-    /万元|无数据或不在授权范围/,
+  await expect(page.getByRole('heading', { name: '地市分布', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '返回全国', exact: true }).click();
+  const map = page.getByTestId('dashboard-map');
+  await map.getByRole('button', { name: '北京市', exact: true }).hover();
+  await expect(map.getByTestId('dashboard-map-readout')).toContainText(
+    /北京市.*(万元|无数据或不在授权范围)/,
   );
   await expect(rank).toBeVisible();
   await page.evaluate(() => {
@@ -146,8 +146,10 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
         page.getByRole('heading', { name: `${heading}（${label}阶段）`, exact: true }),
       ).toBeVisible();
     }
-    await expect(page.locator('.dashboard-stage-distribution')).toHaveCount(0);
-    await expect(page.locator('.dashboard-distribution-grid .dashboard-donut')).toHaveCount(3);
+    await expect(page.getByTestId('dashboard-stage-distribution')).toHaveCount(0);
+    await expect(
+      page.getByTestId('dashboard-distribution-grid').getByTestId('dashboard-donut'),
+    ).toHaveCount(3);
     await expect(
       page.getByRole('heading', { name: `趋势分析（${label}阶段）`, exact: true }),
     ).toBeVisible();
@@ -157,19 +159,25 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
       ids.admin,
       `/workbench/dashboard?from=${now.slice(0, 4)}-01&to=${now}&stage=${code}`,
     );
-    await expect(page.locator('.dashboard-kpi').first().locator('strong').first()).toHaveText(
-      String(stats.current.projectCount),
-    );
+    await expect(
+      page.getByTestId('dashboard-kpi').first().getByTestId('reading').first(),
+    ).toHaveText(String(stats.current.projectCount));
   }
   await tabs.getByRole('button', { name: '方案交流', exact: true }).click();
-  const regionFilters = page.locator('.dashboard-section-toolbar');
-  await regionFilters
-    .getByRole('combobox', { name: '三化类别', exact: true })
-    .selectOption('INTELLIGENT');
-  await regionFilters.getByRole('combobox', { name: '产品', exact: true }).selectOption('BIG_DATA');
-  await expect(regionFilters.getByRole('combobox', { name: '产品', exact: true })).toHaveValue(
-    'BIG_DATA',
+  const regionFilters = page.getByTestId('dashboard-section-toolbar');
+  await selectAntdOption(
+    page,
+    regionFilters.getByRole('combobox', { name: '三化类别', exact: true }),
+    '智能化',
   );
+  await selectAntdOption(
+    page,
+    regionFilters.getByRole('combobox', { name: '产品', exact: true }),
+    '工业大数据平台',
+  );
+  await expect(
+    resolveAntdSelect(page, regionFilters.getByRole('combobox', { name: '产品', exact: true })),
+  ).toContainText('工业大数据平台');
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -181,8 +189,8 @@ test('驾驶舱五阶段、真实统计、产品筛选与项目清单即时筛�
   await page.screenshot({ path: testInfo.outputPath('dashboard-solution.png'), fullPage: true });
   await page.goto('/projects?stage=SOLUTION_EXCHANGE');
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
-  const stages = page.getByRole('button', { name: '当前阶段', exact: true });
-  await expect(stages).toHaveText('方案交流');
+  const stages = resolveAntdSelect(page, '当前阶段');
+  await expect(stages).toContainText('方案交流');
   await chooseListOptions(page, '当前阶段', ['招投标'], true);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL(/stage=BIDDING/);

@@ -200,7 +200,11 @@ function ColumnTable<Row extends { id: string }>({
   }, [selection, visibleIds, lookup, fixed, preferences.widths, actionWidth, actions]);
 
   return (
-    <div className="ndi-antd-scope" data-testid={testId} style={{ width: '100%', minWidth: 0 }}>
+    <div
+      className="ndi-antd-scope"
+      data-testid={testId}
+      style={{ width: '100%', minWidth: 0, minHeight: 320 }}
+    >
       {(error || storageError) && <Feedback tone="error">{error || storageError}</Feedback>}
       {selection?.feedback && <div className="column-table-feedback">{selection.feedback}</div>}
       <div className="column-table-tools column-table-heading">
@@ -231,7 +235,7 @@ function ColumnTable<Row extends { id: string }>({
         className={['personalized-table-wrap', scrollClassName].filter(Boolean).join(' ')}
         role="region"
         aria-label={scrollLabel}
-        style={{ width: '100%', minWidth: 0 }}
+        style={{ width: '100%', minWidth: 0, minHeight: 320 }}
       >
         <Table<Row>
           size="small"

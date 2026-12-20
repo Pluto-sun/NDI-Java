@@ -1,3 +1,4 @@
+import { Card } from 'antd';
 import { DashboardDonut } from './DashboardDonut';
 import { dashboardCategories, dashboardProducts, type DashboardSummary } from './dashboardApi';
 
@@ -9,8 +10,11 @@ export function StageDistributionOverview({
   stageLabel: string;
 }) {
   return (
-    <div className="dashboard-distribution-grid">
-      <section className="panel">
+    <div
+      data-testid="dashboard-distribution-grid"
+      style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,2fr)', gap: 12 }}
+    >
+      <Card size="small">
         <h2>项目分布概览{stageLabel}</h2>
         <DashboardDonut
           label="项目总数"
@@ -21,13 +25,11 @@ export function StageDistributionOverview({
             value: summary[key].count,
           }))}
         />
-        <p className="subtle">
-          总项目数按项目去重。同一项目可计入多个类别，占比按类别参与次数计算。
-        </p>
-      </section>
-      <section className="panel">
+        <p>总项目数按项目去重。同一项目可计入多个类别，占比按类别参与次数计算。</p>
+      </Card>
+      <Card size="small">
         <h2>产品分布概览{stageLabel}</h2>
-        <div className="dashboard-product-grid">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
           <div>
             <h3>按项目数</h3>
             <DashboardDonut
@@ -53,8 +55,8 @@ export function StageDistributionOverview({
             />
           </div>
         </div>
-        <p className="subtle">同一项目可计入多个产品，项目数占比按产品参与次数计算。</p>
-      </section>
+        <p>同一项目可计入多个产品，项目数占比按产品参与次数计算。</p>
+      </Card>
     </div>
   );
 }

@@ -130,12 +130,12 @@ export function getAntdFormItem(scope: Page | Locator, label: string | RegExp): 
  * Resolves the outer `.ant-select` container from either the container itself, a combobox, or a label.
  */
 export function resolveAntdSelect(scope: Page | Locator, target: Locator | string): Locator {
-  if (typeof target !== 'string') {
-    return target;
-  }
-  const combobox = scope.getByRole('combobox', { name: target, exact: true });
+  const combobox =
+    typeof target === 'string'
+      ? scope.getByRole('combobox', { name: target, exact: true })
+      : target;
   return combobox.locator(
-    'xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]',
+    'xpath=ancestor-or-self::div[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]',
   );
 }
 
@@ -165,31 +165,43 @@ export async function selectAntdOption(
   const scope = options?.scope ?? page;
   const select = resolveAntdSelect(scope, selectOrLabel);
   await expect(select).toBeVisible();
-  await select.click();
-
   const input = select.getByRole('combobox');
+  await input.click();
   const dropdown = await activeSelectDropdown(page, input);
   const option = dropdown
     .locator('.ant-select-item-option-content')
     .and(dropdown.getByText(optionLabel, { exact: true }));
-  // Virtual lists only mount the current window. Filter searchable lists by their visible label.
-  if (options?.search !== undefined || (!(await option.count()) && (await input.isEditable()))) {
+  // Antd search inputs may report editable inconsistently across browser engines.
+  const readOnly = await input.evaluate((element) => (element as HTMLInputElement).readOnly);
+  if (!readOnly) {
     await input.fill(options?.search ?? optionLabel);
-  } else if (!(await option.count())) {
-    // A read-only combobox scrolls via keyboard navigation, wrapping after the final option.
+  } else {
+    // Endpoints and single-item lists need not change the active descendant.
+    // Walk with real key events; never require a different active id as success.
+    await input.press('Home');
     const visited = new Set<string>();
-    while (!(await option.count())) {
+    for (let step = 0; step < 1000 && !(await option.isVisible()); step++) {
+      await input.press('ArrowDown');
       const active = await input.getAttribute('aria-activedescendant');
       if (active && visited.has(active)) break;
       if (active) visited.add(active);
-      await input.press('ArrowDown');
-      await expect.poll(() => input.getAttribute('aria-activedescendant')).not.toBe(active);
     }
   }
   await expect(option).toBeVisible();
+  await expect(
+    option.locator('xpath=ancestor-or-self::*[contains(@class,"ant-select-item-option")][1]'),
+  ).not.toHaveAttribute('aria-disabled', 'true');
   await option.click();
-  if (!(await select.evaluate((el) => el.classList.contains('ant-select-multiple'))))
+  const multiple = await select.evaluate((el) => el.classList.contains('ant-select-multiple'));
+  const value = multiple
+    ? select.locator('.ant-select-selection-item').filter({ hasText: optionLabel })
+    : select.locator('.ant-select-content');
+  await expect(value).toHaveText(optionLabel);
+  await expect(value).toBeVisible();
+  if (!multiple) {
     await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await expect(dropdown).toBeHidden();
+  }
 }
 
 /**
@@ -473,14 +485,21 @@ export async function closeAllOverlays(page: Page): Promise<void> {
     if (!count) return;
     const modal = page.locator('.ant-modal-wrap:visible [role="dialog"], dialog[open]').last();
     const layer = (await modal.count()) ? modal : dialogs.last();
-    const close = layer
-      .locator(
-        '.ant-modal-close, .ant-drawer-close, .modal-close-button, button[aria-label^="关闭"]',
-      )
-      .first();
-    if (await close.count()) await close.click();
-    else await page.keyboard.press('Escape');
-    await expect.poll(() => dialogs.count()).toBeLessThan(count);
+    // Pin this layer: a live .last() locator can retarget the parent during exit.
+    const [current] = await layer.elementHandles();
+    if (!current) continue;
+    const close = await current.$(
+      '.ant-modal-close, .ant-drawer-close, .modal-close-button, button[aria-label^="关闭"]',
+    );
+    try {
+      if (close) await close.click();
+      else await page.keyboard.press('Escape');
+    } catch (error) {
+      // Only accept a concurrent exit; a still-visible layer is a real failure.
+      if (await current.isVisible()) throw error;
+    }
+    await current.waitForElementState('hidden');
+    await current.dispose();
   }
   await expect(dialogs).toHaveCount(0);
 }
@@ -616,7 +635,7 @@ export async function chooseImportOption(page: Page, control: Locator, label: st
   await selectAntdOption(
     page,
     control.locator(
-      'xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," ant-select ")][1]',
+      'xpath=ancestor-or-self::div[contains(concat(" ",normalize-space(@class)," ")," ant-select ")][1]',
     ),
     label,
   );

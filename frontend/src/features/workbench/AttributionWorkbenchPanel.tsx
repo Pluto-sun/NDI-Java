@@ -1,7 +1,8 @@
+import { Button, Checkbox } from 'antd';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { Select } from '../../shared/ui/Select';
 import { useEffect, useRef, useState } from 'react';
-import { projectsApi } from '../projects/api';
+import { projectsApi } from '../../shared/cockpit/api';
 import type { AttributionWorkbench, ReferenceData } from '../../shared/types';
 import { amount, businessDate } from '../../shared/ui/format';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
@@ -78,9 +79,9 @@ export function AttributionWorkbenchPanel({ reference }: { reference: ReferenceD
       .reduce((sum, point) => sum + point.totalExpectedAmount, 0),
   }));
   return (
-    <section className="panel" aria-labelledby="attribution-title">
+    <section aria-labelledby="attribution-title">
       <h2 id="attribution-title">项目所属月份区间统计</h2>
-      <p className="subtle">
+      <p>
         每个项目只归属一个月份，区间内不重复累计。阶段推进获批后按发生月份归属，回退或终止获批后归入审批当月；待审、驳回和撤销不移动月份。
       </p>
       <form
@@ -89,8 +90,8 @@ export function AttributionWorkbenchPanel({ reference }: { reference: ReferenceD
           void load();
         }}
       >
-        <div className="filter-bar">
-          <div className="month-filter-field">
+        <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ width: 165 }}>
             所属月份起始
             <MonthPicker
               aria-label="所属月份起始"
@@ -100,7 +101,7 @@ export function AttributionWorkbenchPanel({ reference }: { reference: ReferenceD
               onChange={(selectedMonth) => setFrom(selectedMonth)}
             />
           </div>
-          <div className="month-filter-field">
+          <div style={{ width: 165 }}>
             所属月份结束
             <MonthPicker
               aria-label="所属月份结束"
@@ -113,6 +114,8 @@ export function AttributionWorkbenchPanel({ reference }: { reference: ReferenceD
           <label>
             归属省分
             <Select
+              aria-label="归属省分"
+              style={{ width: 190 }}
               value={provinceId}
               onChange={(event) => {
                 setProvinceId(event.target.value);
@@ -129,7 +132,12 @@ export function AttributionWorkbenchPanel({ reference }: { reference: ReferenceD
           </label>
           <label>
             归属地市
-            <Select value={cityId} onChange={(event) => setCityId(event.target.value)}>
+            <Select
+              aria-label="归属地市"
+              style={{ width: 190 }}
+              value={cityId}
+              onChange={(event) => setCityId(event.target.value)}
+            >
               <option value="">全部授权地市</option>
               {reference.cities
                 .filter((item) => !provinceId || item.provinceId === provinceId)
@@ -140,41 +148,40 @@ export function AttributionWorkbenchPanel({ reference }: { reference: ReferenceD
                 ))}
             </Select>
           </label>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={includeTerminated}
-              onChange={(event) => {
-                setIncludeTerminated(event.target.checked);
-                if (!event.target.checked)
-                  setStages((current) => current.filter((code) => code !== 'TERMINATED'));
-              }}
-            />
+          <Checkbox
+            checked={includeTerminated}
+            onChange={(event) => {
+              setIncludeTerminated(event.target.checked);
+              if (!event.target.checked)
+                setStages((current) => current.filter((code) => code !== 'TERMINATED'));
+            }}
+          >
             区间统计含已终止项目
-          </label>
-          <button className="primary-button" type="submit" disabled={busy}>
+          </Checkbox>
+          <Button htmlType="submit" disabled={busy}>
             {busy ? '查询中…' : '查询所属月份统计'}
-          </button>
+          </Button>
         </div>
-        <div className="map-stage-filter" role="group" aria-label="所属月份统计阶段">
+        <div
+          style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}
+          role="group"
+          aria-label="所属月份统计阶段"
+        >
           <span>阶段组合（未勾选时统计全部阶段）</span>
           {reference.stages.map((item) => (
-            <label className="checkbox-label" key={item.code}>
-              <input
-                type="checkbox"
-                checked={stages.includes(item.code)}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setStages((current) =>
-                    checked
-                      ? [...current, item.code]
-                      : current.filter((code) => code !== item.code),
-                  );
-                  if (checked && item.code === 'TERMINATED') setIncludeTerminated(true);
-                }}
-              />
+            <Checkbox
+              key={item.code}
+              checked={stages.includes(item.code)}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setStages((current) =>
+                  checked ? [...current, item.code] : current.filter((code) => code !== item.code),
+                );
+                if (checked && item.code === 'TERMINATED') setIncludeTerminated(true);
+              }}
+            >
               {item.label}
-            </label>
+            </Checkbox>
           ))}
         </div>
       </form>
@@ -182,41 +189,35 @@ export function AttributionWorkbenchPanel({ reference }: { reference: ReferenceD
       {error && (
         <Feedback tone="error">
           {error}
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => void load()}
-          >
-            重试所属月份统计
-          </button>
+          <Button onClick={() => void load()}>重试所属月份统计</Button>
         </Feedback>
       )}
       {result && (
         <>
-          <p className="subtle">
+          <p>
             已加载 {result.from} 至 {result.to} · {result.includeTerminated ? '包含' : '排除'}
             已终止项目 · 当前唯一所属月份口径，非月末存量快照
           </p>
-          <div className="kpi-grid">
-            <div className="kpi">
+          <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
+            <div data-testid="snapshot-kpi">
               <span>区间项目数量</span>
               <strong>{result.projectCount}</strong>
               <small>每项目仅计一次</small>
             </div>
-            <div className="kpi">
+            <div data-testid="snapshot-kpi">
               <span>区间项目总金额</span>
               <strong>{amount(result.totalExpectedAmount)}</strong>
               <small>万元</small>
             </div>
             {(['network', 'gewu', 'bigData', 'wangwu'] as const).map((code) => (
-              <div className="kpi" key={code}>
+              <div data-testid="snapshot-kpi" key={code}>
                 <span>{metrics.find((item) => item.value === code)?.label}</span>
                 <strong>{amount(result.categoryTotals[code])}</strong>
                 <small>万元</small>
               </div>
             ))}
           </div>
-          <div className="detail-grid">
+          <div>
             <div>
               <h3>区间阶段分布</h3>
               <MetricBars items={stageTotals} />
@@ -247,6 +248,8 @@ export function AttributionWorkbenchPanel({ reference }: { reference: ReferenceD
           <label>
             所属月份趋势指标
             <Select
+              aria-label="所属月份趋势指标"
+              style={{ width: 190 }}
               value={metric}
               onChange={(event) => setMetric(event.target.value as StageTrendMetric)}
             >

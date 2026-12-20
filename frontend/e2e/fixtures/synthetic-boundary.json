@@ -1,0 +1,62 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "adcode": 440000,
+        "name": "广东省"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [110, 22],
+            [113, 22],
+            [113, 24],
+            [110, 24],
+            [110, 22]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "adcode": 330000,
+        "name": "浙江省"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [118, 28],
+            [121, 28],
+            [121, 30],
+            [118, 30],
+            [118, 28]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "adcode": 370000,
+        "name": "山东省"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [116, 35],
+            [119, 35],
+            [119, 37],
+            [116, 37],
+            [116, 35]
+          ]
+        ]
+      }
+    }
+  ]
+}

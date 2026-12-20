@@ -1,3 +1,4 @@
+import { query } from './dashboardQuery';
 import { request } from '../../shared/api/http';
 
 export interface DashboardValue {
@@ -59,13 +60,6 @@ export interface DashboardActivity {
   afterStage: string | null;
   beforeAmount: number | null;
   afterAmount: number | null;
-}
-function query(filter: DashboardFilter) {
-  const params = new URLSearchParams();
-  Object.entries(filter).forEach(([key, value]) => {
-    if (value !== '' && value !== undefined) params.set(key, String(value));
-  });
-  return params;
 }
 export const dashboardApi = {
   view: (filter: DashboardFilter, signal?: AbortSignal) =>

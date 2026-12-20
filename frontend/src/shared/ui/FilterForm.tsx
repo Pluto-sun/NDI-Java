@@ -31,6 +31,7 @@ export interface FilterFormProps<
   initialValues?: Partial<TValues>;
   onSearch: (values: TValues) => void;
   onReset?: () => void;
+  onValuesChange?: (changed: Partial<TValues>, values: TValues) => void;
   loading?: boolean;
   defaultVisibleCount?: number;
   searchText?: string;
@@ -116,6 +117,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
   initialValues,
   onSearch,
   onReset,
+  onValuesChange,
   loading = false,
   defaultVisibleCount = 3,
   searchText = '查询',
@@ -145,6 +147,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
       size="small"
       initialValues={initialValues as Partial<TValues>}
       onFinish={onSearch}
+      onValuesChange={onValuesChange}
       className={['ndi-antd-scope', className].filter(Boolean).join(' ')}
       data-testid={testId}
       aria-label={ariaLabel}

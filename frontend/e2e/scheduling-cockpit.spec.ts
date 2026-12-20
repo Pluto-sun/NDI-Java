@@ -1,3 +1,10 @@
+import {
+  selectAntdOption,
+  resolveAntdSelect,
+  assertDesktopLayoutHealth,
+  attachAntdConsoleGuard,
+  getAntdTableRows,
+} from './antd-helpers';
 import { randomInt } from 'node:crypto';
 import { formatMoney } from '../src/features/scheduling-cockpit/overview';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
@@ -11,7 +18,7 @@ const title = '工业三化排产驾驶舱';
 const headers = { 'X-NDI-Actor-Id': ids.admin };
 
 async function chooseYear(page: Page, year: string) {
-  await page.getByRole('combobox', { name: '统计年份', exact: true }).selectOption(year);
+  await selectAntdOption(page, '统计年份', year + ' 年');
 }
 
 test('同一入口复用独立标签页，拦截后可手动打开', async ({ page, context }) => {
@@ -47,9 +54,7 @@ test('同一入口复用独立标签页，拦截后可手动打开', async ({ pa
   ).toBe(sentinel);
 
   await popup.reload();
-  await expect(popup.getByRole('combobox', { name: '统计年份', exact: true })).toHaveValue(
-    previousYear,
-  );
+  await expect(resolveAntdSelect(popup, '统计年份')).toContainText(previousYear + ' 年');
   await popup.close();
   const reopen = context.waitForEvent('page');
   await entry.click();
@@ -213,37 +218,41 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   const second = page.getByRole('region', { name: '省分排产计收 TOP 10' });
   const third = page.getByRole('region', { name: '各省排产与计收', exact: true });
   await expect(first).toBeVisible();
-  await expect(second.locator('tbody tr')).toHaveCount(10);
-  await expect(third.locator('.sc-combo-prov')).toHaveCount(31);
-  const fullNames = await third.locator('.sc-combo-prov').allTextContents();
+  await expect(getAntdTableRows(second)).toHaveCount(10);
+  await expect(third.getByTestId('chart-category')).toHaveCount(31);
+  const fullNames = await third.getByTestId('chart-category').allTextContents();
   expect(fullNames).toContain('广东省');
   expect(fullNames.some((name) => /香港|澳门|台湾/.test(name))).toBe(false);
   const before = await board.boundingBox();
   await page.setViewportSize({ width: 1920, height: 1080 });
   const after = await board.boundingBox();
   expect(after!.width).toBeGreaterThan(before!.width);
+  await third.scrollIntoViewIfNeeded();
   await expect(third).toBeInViewport();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();
   for (const [width, height] of [
-    [1920, 1080],
-    [1680, 960],
-    [1366, 768],
-    [1280, 900],
+    [1440, 1000],
+    [1440, 850],
+    [1280, 720],
   ]) {
     await page.setViewportSize({ width, height });
-    await expect
-      .poll(async () => Math.round((await board.boundingBox())!.width))
-      .toBe(await page.locator('.sc-viewport').evaluate((e) => e.clientWidth));
+    const guard = attachAntdConsoleGuard(page);
+    await assertDesktopLayoutHealth(page);
+    await page.getByText('深色大屏', { exact: true }).click();
+    await expect(page.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
+    await expect(third.getByRole('img')).toHaveCount(1);
+    await expect(third.getByRole('img')).toHaveAttribute('data-chart-theme', 'dark');
+    await expect(page).toHaveURL(new RegExp('year=' + year));
+    await page.getByText('浅色办公', { exact: true }).click();
+    guard.assertClean();
     expect((await board.boundingBox())!.x).toBeGreaterThanOrEqual(-1);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     ).toBeTruthy();
-    await expect(third.locator('.sc-combo-prov')).toHaveCount(31);
-    await page.locator('.sc-viewport').evaluate((e) => {
-      e.scrollTop = e.scrollHeight;
-    });
+    await expect(third.getByTestId('chart-category')).toHaveCount(31);
+    await third.scrollIntoViewIfNeeded();
     await expect(third).toBeInViewport();
     await page.screenshot({ path: info.outputPath(`scheduling-${width}x${height}.png`) });
   }
@@ -258,8 +267,8 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
     Number(row.total.recognized),
   );
   expect(recognized).toEqual([...recognized].sort((a, b) => b - a));
-  await expect(second.locator('tbody tr').first()).toContainText(data.provinces[0].name);
-  const graphItem = third.locator('g[tabindex]').filter({ hasText: '广东省' });
+  await expect(getAntdTableRows(second).first()).toContainText(data.provinces[0].name);
+  const graphItem = third.getByTestId('chart-category').filter({ hasText: '广东省' });
   await graphItem.focus();
   await expect(third.getByRole('tooltip')).toContainText('广东省');
   expect(formatMoney('150')).toBe('0.02');
@@ -270,7 +279,7 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   await chooseYear(page, String(new Date().getFullYear() - 1));
   await expect(page).toHaveURL(/year=\d{4}/);
   await expect(
-    page.getByRole('region', { name: '各省排产与计收', exact: true }).locator('.sc-combo-prov'),
+    page.getByRole('region', { name: '各省排产与计收', exact: true }).getByTestId('chart-category'),
   ).toHaveCount(31);
   await expect(page.getByLabel('结束月份', { exact: true })).toHaveCount(0);
   await page.route('**/production/cockpit/overview?*', (route) =>

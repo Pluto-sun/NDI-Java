@@ -39,7 +39,7 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   fail = false;
   const refresh = page.getByRole('button', { name: '刷新驾驶舱', exact: true });
   await refresh.click();
-  const count = page.locator('.dashboard-kpi').first().locator('strong').first();
+  const count = page.getByTestId('dashboard-kpi').first().getByTestId('reading').first();
   await expect(count).toBeVisible();
   expect(historyRequests).toBe(0);
   const before = Number(await count.textContent());
@@ -47,7 +47,7 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   await createProject(request, name);
   await page.clock.fastForward(30_000);
   await expect(count).toHaveText(String(before + 1));
-  const activities = page.locator('.dashboard-activities');
+  const activities = page.getByTestId('dashboard-activities');
   await expect(
     activities.getByRole('heading', { name: '近期项目变动情况', exact: true }),
   ).toBeVisible();
@@ -87,8 +87,10 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   await refresh.click();
   await expect(page.getByRole('alert')).toContainText('读取权限已撤销');
   await expect(count).toHaveCount(0);
-  await expect(page.locator('.dashboard-activities')).toHaveCount(0);
-  await expect(page.locator('.project-dashboard a[href^="/projects/"]')).toHaveCount(0);
+  await expect(page.getByTestId('dashboard-activities')).toHaveCount(0);
+  await expect(page.getByTestId('project-dashboard').locator('a[href^="/projects/"]')).toHaveCount(
+    0,
+  );
   await page.clock.fastForward(30_000);
   await expect(activities.getByRole('link', { name, exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: '项目列表', exact: true }).click();

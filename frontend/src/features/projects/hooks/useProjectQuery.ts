@@ -54,7 +54,6 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const draftKey = `ndi.project-list-draft:${userId}:/projects${location.search}`;
-  const [savedDraft] = useState<Record<string, unknown> | null>(() => readDraft(draftKey));
 
   const legacyCityId = searchParams.get('cityId')?.split(',').find(Boolean);
   const legacyProvinceId = legacyCityId
@@ -92,7 +91,10 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
   }, [searchParams, legacyProvinceId]);
 
   const setQuery = useCallback(
-    (value: ProjectListQuery | ((current: ProjectListQuery) => ProjectListQuery)) => {
+    (
+      value: ProjectListQuery | ((current: ProjectListQuery) => ProjectListQuery),
+      appliedDraft?: ProjectFilterValues,
+    ) => {
       const next = typeof value === 'function' ? value(query) : value;
       const params = new URLSearchParams();
       Object.entries(next).forEach(([key, entry]) => {
@@ -102,12 +104,20 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
           params.set(key, String(entry));
         }
       });
+      if (appliedDraft) {
+        const search = params.toString();
+        sessionStorage.setItem(
+          `ndi.project-list-draft:${userId}:/projects${search ? `?${search}` : ''}`,
+          JSON.stringify(appliedDraft),
+        );
+      }
       setSearchParams(params);
     },
-    [query, setSearchParams],
+    [query, setSearchParams, userId],
   );
 
-  const [draftFilters, setDraftFilters] = useState<ProjectFilterValues>(() => {
+  const restoreDraft = () => {
+    const savedDraft = readDraft(draftKey);
     const draftString = (key: keyof ProjectFilterValues, fallback: string) =>
       typeof savedDraft?.[key] === 'string' ? String(savedDraft[key]) : fallback;
     const draftArray = (key: keyof ProjectFilterValues, fallback: string[]) => {
@@ -128,50 +138,54 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       opportunityDateStart: draftString('opportunityDateStart', query.opportunityDateStart),
       opportunityDateEnd: draftString('opportunityDateEnd', query.opportunityDateEnd),
     };
-  });
+  };
+  const [draftFilters, updateDraftFilters] = useState<ProjectFilterValues>(restoreDraft);
+  // Persist user edits synchronously; restoration must never write an old draft to a new URL/account.
+  const setDraftFilters = useCallback(
+    (next: ProjectFilterValues) => {
+      sessionStorage.setItem(draftKey, JSON.stringify(next));
+      updateDraftFilters(next);
+    },
+    [draftKey],
+  );
 
-  const lastAppliedQuery = useRef(query);
+  const lastAppliedQuery = useRef({ query, userId });
   useLayoutEffect(() => {
-    if (lastAppliedQuery.current === query) return;
-    lastAppliedQuery.current = query;
-    setDraftFilters({
-      projectName: query.projectName,
-      projectCode: query.projectCode,
-      stages: query.stages,
-      industryCodes: query.industryCodes,
-      coCreationBenchmark: query.coCreationBenchmark,
-      signingSubjectCodes: query.signingSubjectCodes,
-      productCodes: query.productCodes,
-      provinceIds: query.provinceIds,
-      cityIds: query.cityIds,
-      responsiblePersonName: query.responsiblePersonName,
-      opportunityDateStart: query.opportunityDateStart,
-      opportunityDateEnd: query.opportunityDateEnd,
-    });
-  }, [query]);
+    if (lastAppliedQuery.current.query === query && lastAppliedQuery.current.userId === userId)
+      return;
+    lastAppliedQuery.current = { query, userId };
+    // A background list also sees the detail URL; restore the draft for the returning URL.
+    updateDraftFilters(restoreDraft());
+  }, [query, userId, draftKey]);
 
   const applyFilters = useCallback(
     (next: ProjectFilterValues) => {
-      setDraftFilters(next);
-      setQuery({
-        sortField: query.sortField,
-        sortDirection: query.sortDirection,
-        page: 0,
-        ...next,
-      });
+      updateDraftFilters(next);
+      setQuery(
+        {
+          sortField: query.sortField,
+          sortDirection: query.sortDirection,
+          page: 0,
+          ...next,
+        },
+        next,
+      );
     },
     [query.sortDirection, query.sortField, setQuery],
   );
 
   const resetFilters = useCallback(() => {
     sessionStorage.removeItem(draftKey);
-    setDraftFilters(EMPTY_PROJECT_FILTERS);
-    setQuery({
-      sortField: '',
-      sortDirection: '',
-      page: 0,
-      ...EMPTY_PROJECT_FILTERS,
-    });
+    updateDraftFilters(EMPTY_PROJECT_FILTERS);
+    setQuery(
+      {
+        sortField: '',
+        sortDirection: '',
+        page: 0,
+        ...EMPTY_PROJECT_FILTERS,
+      },
+      EMPTY_PROJECT_FILTERS,
+    );
   }, [draftKey, setQuery]);
 
   const saveDraftToSession = useCallback(() => {

@@ -85,7 +85,7 @@ test('各模块常用页面在桌面与窄屏保持内容宽度', async ({ page 
     await page.goto(route);
     const independent = ['/workbench/revenue', '/workbench/scheduling'].includes(route);
     const content = independent
-      ? page.locator('.sc-board')
+      ? page.getByTestId('cockpit')
       : (await page.getByRole('dialog').count())
         ? page.getByRole('dialog').last()
         : page.locator('#main-content');

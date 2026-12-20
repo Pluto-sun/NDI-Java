@@ -1,4 +1,5 @@
 import {
+  getAntdTableRows,
   selectAntdOption,
   fillAntdDatePicker,
   accountAction,
@@ -100,27 +101,34 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await recognition.getByLabel('通报项目名称', { exact: true }).fill('正式通报名称');
   await selectAntdOption(page, '项目状态', '已上线', { scope: recognition });
   await selectAntdOption(page, '对应省分（集成）', '数科', { scope: recognition });
-  await selectAntdOption(page, '审核人', '验收集团用户', { scope: recognition });
+  await selectAntdOption(page, '审核人', '验收集团用户', {
+    scope: recognition,
+    search: '验收集团用户',
+  });
   await submitRecognition(recognition);
   await expect(recognition).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: '当前生效认定', exact: true }).locator('..'),
+    page
+      .locator('.ant-card')
+      .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) }),
   ).toContainText('尚无生效认定');
   await switchActor(page, group);
   await page.goto('/approvals?business=revenue');
   await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toBeVisible();
-  const item = page
-    .locator('.message-item')
-    .filter({ has: page.locator(`a[href="/revenue/${id}"]`) });
+  const item = page.getByRole('listitem').filter({ has: page.locator(`a[href="/revenue/${id}"]`) });
   await expect(item.getByRole('link')).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath('revenue-inbox.png'), fullPage: true });
   await item.getByRole('link', { name: '查看并处理' }).click();
   await expect(page).toHaveURL('/revenue/' + id);
+  await page.getByRole('tab', { name: /^审核申请/ }).click();
   await page.getByRole('button', { name: '通过', exact: true }).click();
   const approval = page.getByRole('dialog', { name: '通过计收认定申请', exact: true });
   await approval.getByRole('button', { name: '确认', exact: true }).click();
   await expect(approval).toHaveCount(0);
-  const current = page.getByRole('heading', { name: '当前生效认定', exact: true }).locator('..');
+  await page.getByRole('tab', { name: '来源与认定', exact: true }).click();
+  const current = page
+    .locator('.ant-card')
+    .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
   await expect(current).toContainText('180.00');
   await expect(current).toContainText('已上线');
   await expect(current).toContainText('数科');
@@ -133,10 +141,12 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await submitRecognition(edit);
   await expect(edit).toHaveCount(0);
   await expect(current).toContainText('180.00');
+  await page.getByRole('tab', { name: /^审核申请/ }).click();
   await page.getByRole('button', { name: '撤销申请', exact: true }).click();
   const withdraw = page.getByRole('dialog', { name: '撤销计收认定申请', exact: true });
   await withdraw.getByRole('button', { name: '确认', exact: true }).click();
   await expect(withdraw).toHaveCount(0);
+  await page.getByRole('tab', { name: '来源与认定', exact: true }).click();
   await expect(current).toContainText('180.00');
   const detail = await api<Entry>(request, ids.admin, '/' + id);
   expect(Number(detail.recognition!.amount)).toBe(180);
@@ -145,14 +155,22 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
     fullPage: true,
   });
   await page.goto('/revenue?search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(1);
-  await page.getByRole('link', { name: '详情', exact: true }).click();
+  await expect(
+    getAntdTableRows(page.getByRole('table', { name: '计收明细清单', exact: true })),
+  ).toHaveCount(1);
   await page
-    .getByRole('dialog', { name: '计收详情', exact: true })
-    .locator('.modal-close-button')
+    .getByRole('table', { name: '计收明细清单', exact: true })
+    .getByRole('button', { name: '详情', exact: true })
+    .click();
+  await page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('tab', { name: '来源与认定', exact: true }) })
+    .getByRole('button', { name: '关闭', exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp('search=' + contract));
-  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(
+    getAntdTableRows(page.getByRole('table', { name: '计收明细清单', exact: true })),
+  ).toHaveCount(1);
 });
 
 test('集团三步导入33字段、修正重复条款、只导入一次；省市填报角色无导入权限', async ({
@@ -221,10 +239,12 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await page.getByRole('button', { name: '确认导入 2 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue?search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await expect(
+    getAntdTableRows(page.getByRole('table', { name: '计收明细清单', exact: true })),
+  ).toHaveCount(2);
   await switchActor(page, ids.reporter);
   await page.goto('/revenue');
-  await expect(page.locator('table.personalized-table')).toBeVisible();
+  await expect(page.getByRole('table', { name: '计收明细清单', exact: true })).toBeVisible();
   await expect(page.getByText('正在加载…')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /^(?:upload )?计收导入$/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /^(?:plus )?新增计收$/ })).toHaveCount(0);
@@ -333,7 +353,9 @@ test('创建和导入统一按七字段查重，费用账期不同可共存', as
   await page.getByRole('button', { name: '确认导入 4 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue?search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(6);
+  await expect(
+    getAntdTableRows(page.getByRole('table', { name: '计收明细清单', exact: true })),
+  ).toHaveCount(6);
 });
 
 test('数科固定组织、无审签日期与导入修正使用一致选项', async ({ page, request }, testInfo) => {
@@ -372,13 +394,17 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
     审签日期: '',
   });
   await page.goto('/revenue?province=DS_TECH&search=' + contract);
-  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(
+    getAntdTableRows(page.getByRole('table', { name: '计收明细清单', exact: true })),
+  ).toHaveCount(1);
   await page.goto('/revenue?province=ORGANIZATION&search=' + contract);
   await expect(
     page.getByRole('heading', { name: '计收明细 共 0 条 · 元', exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole('table', { name: '计收明细清单', exact: true }).locator('tbody tr'),
+    page
+      .getByRole('table', { name: '计收明细清单', exact: true })
+      .locator('tbody tr.ant-table-row'),
   ).toHaveCount(0);
   await page.goto('/revenue/import');
   const record = {
@@ -790,13 +816,10 @@ test('混合工作簿预检按归属和分类校验地市，并导入负金额�
   await page.goto('/workbench/scheduling?year=2097');
   const metrics = page.getByRole('region', { name: '累计指标' });
   await expect(metrics.getByRole('heading')).toHaveCount(6);
-  const recognizedMetric = metrics.locator('.sc-metric').filter({ hasText: '累计计收金额' });
-  await expect(recognizedMetric.locator('.sc-metric-reading')).toHaveAttribute(
-    'title',
-    '-74.07 万元',
-  );
+  const recognizedMetric = metrics.getByTestId('dashboard-kpi').filter({ hasText: '累计计收金额' });
+  await expect(recognizedMetric.getByTestId('reading')).toHaveAttribute('title', '-74.07 万元');
   await expect(recognizedMetric).toContainText('-0.01');
-  const rateMetric = metrics.locator('.sc-metric').filter({ hasText: '兑现率' });
+  const rateMetric = metrics.getByTestId('dashboard-kpi').filter({ hasText: '兑现率' });
   await expect(rateMetric).toContainText('-74.1%');
   await expect(page.getByRole('region', { name: '各省排产与计收', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: '月度排产与计收趋势' })).toHaveCount(0);

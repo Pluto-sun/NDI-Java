@@ -24,10 +24,12 @@ export function DashboardFilters({
       (value.category === 'INTELLIGENT' && ['BIG_DATA', 'WANGWU'].includes(item.code)),
   );
   return (
-    <div className="dashboard-inline-filters dashboard-classification-filters">
+    <div style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
       <label>
         三化类别
         <Select
+          aria-label="三化类别"
+          style={{ width: 190 }}
           value={value.category}
           onChange={(event) => onChange({ category: event.target.value, product: '' })}
         >
@@ -40,6 +42,8 @@ export function DashboardFilters({
       <label>
         产品
         <Select
+          aria-label="产品"
+          style={{ width: 190 }}
           value={value.product}
           onChange={(event) => onChange({ ...value, product: event.target.value })}
         >
@@ -54,6 +58,8 @@ export function DashboardFilters({
       <label>
         指标维度
         <Select
+          aria-label="指标维度"
+          style={{ width: 190 }}
           value={metric}
           onChange={(event) => onMetricChange(event.target.value as 'amount' | 'count')}
         >

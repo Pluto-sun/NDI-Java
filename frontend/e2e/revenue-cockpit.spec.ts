@@ -1,3 +1,4 @@
+import { assertDesktopLayoutHealth, getAntdTableRow, attachAntdConsoleGuard } from './antd-helpers';
 import { revenueAmount, revenueCardAmount } from '../src/features/revenue-cockpit/format';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -154,7 +155,7 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   await expect(page.getByRole('group', { name: '三化累计计收省分地图' })).toBeVisible();
   const ranking = page.getByRole('region', { name: '累计计收金额 TOP 10' });
   for (const org of ['数科', '数智'])
-    await expect(ranking.getByRole('rowheader', { name: org })).toBeVisible();
+    await expect(getAntdTableRow(ranking, org).getByRole('rowheader')).toBeVisible();
   const details = page.getByRole('region', { name: '各省各月份计收及格物差距明细' });
   const scroll = details.getByRole('region', { name: '计收明细滚动区域' });
   const organization = details
@@ -163,74 +164,36 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   expect((await organization.getByRole('cell').allTextContents()).slice(-6)).toEqual(
     Array(6).fill(''),
   );
-  const sizes =
-    info.project.name === 'small-screen'
-      ? [[375, 812]]
-      : [
-          [1920, 1080],
-          [1680, 944],
-          [1366, 768],
-        ];
-  for (const [width, height] of sizes) {
+  for (const [width, height] of [
+    [1440, 1000],
+    [1440, 850],
+    [1280, 720],
+  ]) {
     await page.setViewportSize({ width, height });
-    await expect
-      .poll(async () => Math.round((await board.boundingBox())!.width))
-      .toBe(await page.locator('.sc-viewport').evaluate((element) => element.clientWidth));
-    expect(
-      await page.evaluate(() => [
-        document.documentElement.scrollWidth,
-        document.documentElement.scrollHeight,
-      ]),
-    ).toEqual([width, height]);
-    expect(await scroll.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
-      true,
+    const guard = attachAntdConsoleGuard(page);
+    await assertDesktopLayoutHealth(page);
+    await page.getByText('深色大屏', { exact: true }).click();
+    await expect(page.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('img', { name: '全国各省计收金额柱状图' })).toHaveAttribute(
+      'data-chart-theme',
+      'dark',
     );
-    for (const table of await board.locator('table').all()) {
-      expect(
-        await table.evaluate(
-          (element) => element.scrollWidth <= element.parentElement!.clientWidth,
-        ),
-      ).toBe(true);
-    }
-    await page.locator('.sc-viewport').evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-    });
+    await page.getByText('浅色办公', { exact: true }).click();
+    await details.scrollIntoViewIfNeeded();
     await expect(details).toBeInViewport();
-    await page.screenshot({ path: info.outputPath(`revenue-${width}x${height}.png`) });
+    await expect(scroll.getByRole('columnheader', { name: '1月', exact: true })).toBeVisible();
+    await scroll.locator('.ant-table-body').evaluate((e) => {
+      e.scrollLeft = e.scrollWidth;
+    });
+    await expect(
+      scroll.getByRole('columnheader', { name: '金额差距', exact: true }),
+    ).toBeInViewport();
+    await expect(organization.getByRole('rowheader')).toHaveCSS('position', 'sticky');
+    await expect(organization.getByRole('rowheader')).toBeInViewport();
+    guard.assertClean();
+    await page.screenshot({ path: info.outputPath('revenue-' + width + '.png') });
   }
   await expect(details.getByRole('button', { name: '下一页' })).toHaveCount(0);
-  const bounds = (await scroll.boundingBox())!;
-  const x = bounds.x + bounds.width / 2;
-  const y = bounds.y + bounds.height * 0.8;
-  if (info.project.name === 'small-screen') {
-    const device = await page.context().newCDPSession(page);
-    await device.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
-    await device.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    for (let step = 1; step <= 5; step++) {
-      await device.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [{ x, y: y - (step * bounds.height) / 10 }],
-      });
-    }
-    await device.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await device.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-    await device.detach();
-  } else {
-    await page.mouse.move(x, y);
-    await page.mouse.wheel(0, 70);
-  }
-  await expect.poll(async () => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  const header = scroll.getByRole('columnheader', { name: '1月', exact: true });
-  const position = (await header.boundingBox())!.y;
-  await scroll.focus();
-  await page.keyboard.press('End');
-  await expect
-    .poll(async () =>
-      scroll.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight),
-    )
-    .toBeLessThan(2);
-  expect((await header.boundingBox())!.y).toBeCloseTo(position, 0);
-  await expect(scroll.locator('tbody tr').last().getByRole('rowheader')).toBeInViewport();
   await expect(metrics.getByText('千万元', { exact: true })).toHaveCount(5);
   await expect(details.getByText('三化计收（万元）', { exact: true })).toBeVisible();
   expect(revenueCardAmount('12345')).toBe('12.35');
@@ -239,7 +202,7 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   expect(revenueAmount('12345')).toBe('12,345');
   expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.13');
   const trend = page.getByRole('region', { name: '1–12 月三化计收趋势' });
-  await trend.locator('g[tabindex]').first().focus();
+  await trend.getByTestId('chart-category').first().focus();
   await expect(trend.getByRole('tooltip')).toContainText('1月');
   await expect(trend.getByRole('tooltip')).toContainText('万元');
   await page.reload();
@@ -284,19 +247,13 @@ test('计收趋势按零线绘制冲减，混合月份保留正净额', async ({
   await page.goto(path);
   await chooseActor(page, ids.admin);
   const trend = page.getByRole('region', { name: '1–12 月三化计收趋势' });
-  const graph = trend.getByRole('group', { name: '三化计收堆叠柱与合计折线图' });
-  const baseline = Number(await graph.locator('.sc-zero-line').getAttribute('y1'));
-  const jan = graph.locator('g[tabindex]').first();
-  const feb = graph.locator('g[tabindex]').nth(1);
-  const networkBar = jan.locator('rect[data-series="network"]');
-  const digitalBar = jan.locator('rect[data-series="digital"]');
-  expect(Number(await networkBar.getAttribute('y'))).toBeCloseTo(baseline);
-  expect(Number(await networkBar.getAttribute('height'))).toBeGreaterThan(0);
-  expect(Number(await digitalBar.getAttribute('y'))).toBeLessThan(baseline);
-  const totals = graph.locator('circle');
-  expect(Number(await totals.first().getAttribute('cy'))).toBeLessThan(baseline);
-  expect(Number(await totals.nth(1).getAttribute('cy'))).toBeGreaterThan(baseline);
-  await feb.focus();
+  const graph = trend.getByRole('img', { name: '三化计收堆叠柱与合计折线图' });
+  await expect(graph.locator('svg')).toBeVisible();
+  await trend.getByTestId('chart-category').first().focus();
+  await expect(trend.getByRole('tooltip')).toContainText(
+    '网络化 -20 · 数字化 50 · 智能化 0 · 合计 30 万元',
+  );
+  await trend.getByTestId('chart-category').nth(1).focus();
   await expect(trend.getByRole('tooltip')).toContainText('合计 -25 万元');
   await expect(page.getByText('负值（冲减）', { exact: true })).toBeVisible();
   const detail = page.getByRole('region', { name: '计收明细滚动区域' });

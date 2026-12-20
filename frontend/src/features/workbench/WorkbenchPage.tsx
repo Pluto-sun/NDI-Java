@@ -18,9 +18,11 @@ import { DashboardMonthRange } from './DashboardMonthRange';
 import { DashboardFilters, type ClassificationFilter } from './DashboardFilters';
 import { DashboardRegionPanel } from './DashboardRegionPanel';
 import { DashboardActivities } from './DashboardActivities';
-import { DashboardShare } from './DashboardShare';
+
 import { StageDistributionOverview } from './StageDistributionOverview';
-import './dashboard.css';
+import { Cockpit, Indicators } from '../../shared/cockpit/Cockpit';
+import { StageTables } from './StageTables';
+import { Button, Checkbox, Flex, Card } from 'antd';
 
 export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const [searchParams] = useSearchParams();
@@ -81,7 +83,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
     reference.stages.find((item) => item.code === code)?.label ?? code;
   if (main.accessDenied || regions.accessDenied || trend.accessDenied) {
     return (
-      <section className="project-dashboard">
+      <section data-testid="project-dashboard">
         <Feedback tone="error">{main.error || regions.error || trend.error}</Feedback>
       </section>
     );
@@ -130,18 +132,18 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
     }),
   );
   return (
-    <section className="project-dashboard">
-      <section className="dashboard-overview" aria-label="经营总览">
-        <div className="dashboard-toolbar">
+    <Cockpit>
+      <section aria-label="经营总览">
+        <Flex wrap gap={12} align="end">
           <form
-            className="dashboard-inline-filters"
+            style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}
             aria-label="经营总览时间筛选"
             onSubmit={(event) => {
               event.preventDefault();
               if (from && to && from <= to) setRange({ from, to });
             }}
           >
-            <div className="month-filter-field">
+            <div style={{ width: 165 }}>
               所属月份起始
               <MonthPicker
                 aria-label="所属月份起始"
@@ -152,7 +154,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                 onChange={(selectedMonth) => setFrom(selectedMonth)}
               />
             </div>
-            <div className="month-filter-field">
+            <div style={{ width: 165 }}>
               所属月份结束
               <MonthPicker
                 aria-label="所属月份结束"
@@ -162,20 +164,17 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                 onChange={(selectedMonth) => setTo(selectedMonth)}
               />
             </div>
-            <button className="primary-button" disabled={main.busy}>
+            <Button htmlType="submit" type="primary" disabled={main.busy}>
               应用月份
-            </button>
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={includeTerminated}
-                onChange={(event) => setIncludeTerminated(event.target.checked)}
-              />
+            </Button>
+            <Checkbox
+              checked={includeTerminated}
+              onChange={(event) => setIncludeTerminated(event.target.checked)}
+            >
               含已终止项目
-            </label>
+            </Checkbox>
           </form>
-          <button
-            className="secondary-button"
+          <Button
             disabled={main.busy || regions.busy || trend.busy}
             onClick={() => {
               void main.refresh();
@@ -184,9 +183,9 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
             }}
           >
             刷新驾驶舱
-          </button>
-        </div>
-        <p className="subtle dashboard-scope">
+          </Button>
+        </Flex>
+        <p>
           {range.from} 至 {range.to} ·
           项目唯一所属月份，区间不重复累计；本时间范围仅控制经营总览。每 30 秒刷新。
           {main.updatedAt && ` 更新于 ${dateTime(main.updatedAt)}`}
@@ -201,74 +200,24 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
           !main.error && <Loading />
         ) : (
           <>
-            <div className="dashboard-kpis" aria-label="当前经营指标">
-              {cards.map((card) => (
-                <article className="dashboard-kpi" key={card.label}>
-                  <span>{card.label}</span>
-                  <div className="dashboard-kpi-pair">
-                    <div>
-                      <small>项目数（个）</small>
-                      <strong>{card.count}</strong>
-                    </div>
-                    <div>
-                      <small>项目总金额（万元）</small>
-                      <strong>{amount(card.total)}</strong>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
+            <Indicators
+              items={cards.map((card) => ({
+                label: card.label,
+                values: [
+                  { title: '项目数（个）', value: card.count },
+                  { title: '项目总金额（万元）', value: amount(card.total) },
+                ],
+              }))}
+            />
             {stage ? (
               <StageDistributionOverview summary={data.current} stageLabel={stageLabel} />
             ) : (
-              <section className="panel dashboard-stage-distribution">
-                <h2>阶段分布概览（项目数／金额）</h2>
-                <div className="dashboard-category-stages">
-                  {dashboardProducts.map((item) => (
-                    <article key={item.code}>
-                      <header>
-                        <h3>{item.label}</h3>
-                      </header>
-                      <table aria-label={`${item.label}阶段分布`}>
-                        <thead>
-                          <tr>
-                            <th>阶段</th>
-                            <th>项目数</th>
-                            <th>金额（万元）</th>
-                            <th>金额占比</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {data.stages.map((point) => (
-                            <tr key={point.stageCode}>
-                              <th scope="row">
-                                <span
-                                  className={`stage-chip stage-${point.stageCode.toLowerCase()}`}
-                                >
-                                  {stageName(point.stageCode)}
-                                </span>
-                              </th>
-                              <td>{point.summary[item.key].count}</td>
-                              <td>{amount(point.summary[item.key].amount)}</td>
-                              <td>
-                                <DashboardShare
-                                  value={point.summary[item.key].amount}
-                                  total={data.current[item.key].amount}
-                                />
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </article>
-                  ))}
-                </div>
-              </section>
+              <StageTables data={data} stageName={stageName} />
             )}
           </>
         )}
       </section>
-      <div className="dashboard-section-toolbar">
+      <Flex align="center" wrap gap={12} data-testid="dashboard-section-toolbar">
         <h2>区域经营分布{stageLabel}</h2>
         <DashboardMonthRange
           label="区域"
@@ -282,14 +231,14 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
           metric={regionMetric}
           onMetricChange={setRegionMetric}
         />
-      </div>
+      </Flex>
       {regions.error && <Feedback tone="error">{regions.error}</Feedback>}
       {regions.busy && !regions.data && <Loading />}
       {regions.data && (
         <DashboardRegionPanel data={regions.data} metric={regionMetric} stageLabel={stageLabel} />
       )}
-      <section className="panel dashboard-trend">
-        <div className="dashboard-panel-heading">
+      <Card size="small" data-testid="dashboard-trend">
+        <Flex wrap gap={12} align="center">
           <h2>趋势分析{stageLabel}</h2>
           <DashboardMonthRange
             label="趋势"
@@ -297,10 +246,12 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
             onApply={setTrendRange}
             busy={trend.busy}
           />
-          <div className="dashboard-trend-controls">
+          <Flex gap={12}>
             <label>
               产品类别
               <Select
+                style={{ width: 200 }}
+                aria-label="产品类别"
                 value={trendProduct}
                 onChange={(event) => setTrendProduct(event.target.value as typeof trendProduct)}
               >
@@ -314,6 +265,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
             <label>
               指标
               <Select
+                style={{ width: 135 }}
+                aria-label="指标"
                 value={trendMetric}
                 onChange={(event) => setTrendMetric(event.target.value as typeof trendMetric)}
               >
@@ -321,8 +274,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                 <option value="count">项目数量</option>
               </Select>
             </label>
-          </div>
-        </div>
+          </Flex>
+        </Flex>
         {trend.error && <Feedback tone="error">{trend.error}</Feedback>}
         {trend.busy && !trendPoints && <Loading />}
         {trendPoints && (
@@ -338,8 +291,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
             interactive
           />
         )}
-      </section>
+      </Card>
       <DashboardActivities filter={activityFilter} stageLabel={stageLabel} />
-    </section>
+    </Cockpit>
   );
 }

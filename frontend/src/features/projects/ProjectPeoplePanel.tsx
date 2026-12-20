@@ -105,7 +105,7 @@ export function ProjectPeoplePanel({
         editable ? (
           <Button
             size="small"
-            icon={<TeamOutlined />}
+            icon={<TeamOutlined aria-hidden="true" />}
             onClick={() => {
               setRows(project.responsiblePersons.map((person) => ({ ...person })));
               setKeyword('');
@@ -282,7 +282,7 @@ export function ProjectPeoplePanel({
           })}
 
           <Button
-            icon={<PlusOutlined />}
+            icon={<PlusOutlined aria-hidden="true" />}
             disabled={busy || rows.length >= 100}
             onClick={() =>
               setRows((current) => [

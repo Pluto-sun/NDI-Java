@@ -1,4 +1,5 @@
 import { useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 
 export const schedulingCockpitPath = '/workbench/scheduling';
 export const gewuCockpitPath = '/external/gewu/';
@@ -51,14 +52,16 @@ export function CockpitLink({
       <a href={path} target={windowName} onClick={open}>
         {label}
       </a>
-      {blocked && (
-        <div className="nav-popup-fallback" role="status">
-          浏览器阻止了新标签页。
-          <a href={path} target={windowName} aria-label={`打开${label}`}>
-            打开驾驶舱
-          </a>
-        </div>
-      )}
+      {blocked &&
+        createPortal(
+          <div className="nav-popup-fallback" role="status">
+            浏览器阻止了新标签页。
+            <a href={path} target={windowName} aria-label={`打开${label}`}>
+              打开驾驶舱
+            </a>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

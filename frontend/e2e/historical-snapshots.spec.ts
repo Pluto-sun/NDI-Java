@@ -109,9 +109,9 @@ test('补录无需项目编号、重复行分别计数、重导整月替换并�
   await pickMonth(page.getByLabel('趋势月份起始', { exact: true }), month);
   await pickMonth(page.getByLabel('趋势月份结束', { exact: true }), month);
   await page.getByRole('button', { name: '应用趋势月份', exact: true }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: `${month} 补录导入` })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: `${month} 补录导入` })).toBeVisible();
   await page
-    .locator('.dashboard-trend')
+    .getByTestId('dashboard-trend')
     .screenshot({ path: testInfo.outputPath('imported-trend-narrow-pc.png') });
 });
 
