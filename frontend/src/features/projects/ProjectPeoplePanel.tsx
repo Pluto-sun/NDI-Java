@@ -282,7 +282,7 @@ export function ProjectPeoplePanel({
           })}
 
           <Button
-            icon={<PlusOutlined />}
+            icon={<PlusOutlined aria-hidden="true" />}
             disabled={busy || rows.length >= 100}
             onClick={() =>
               setRows((current) => [
