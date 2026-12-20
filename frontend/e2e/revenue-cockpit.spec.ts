@@ -187,7 +187,7 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
     await details.scrollIntoViewIfNeeded();
     await expect(details).toBeInViewport();
     await expect(scroll.getByRole('columnheader', { name: '1月', exact: true })).toBeVisible();
-    await scroll.locator('.ant-table-content').evaluate((e) => {
+    await scroll.and(page.locator('.ndi-ck-table-fill')).evaluate((e) => {
       e.scrollLeft = e.scrollWidth;
     });
     await expect(
