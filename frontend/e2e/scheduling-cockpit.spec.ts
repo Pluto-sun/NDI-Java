@@ -137,33 +137,52 @@ async function seedRevenue(
     { headers, data: { version: createdReviewer.version, provinceIds: [provinceId] } },
   );
   expect(assignment.ok(), await assignment.text()).toBeTruthy();
-  const pending = await request.post(root + '/entries/' + id + '/recognition', {
-    headers: { 'X-NDI-Actor-Id': assignedReviewer },
-    data: {
-      version,
-      approverId: approver,
-      recognition: {
-        amount: amount.toString(),
-        reportedProjectName: '认定去重验收项目',
-        projectStatus: '实施中',
-      },
-    },
-  });
-  expect(pending.ok(), await pending.text()).toBeTruthy();
-  const pendingEntry = (await pending.json()).data;
-  const approved = await request.post(
-    root + '/entries/requests/' + pendingEntry.pendingRequestId + '/decision',
-    {
-      headers: { 'X-NDI-Actor-Id': approver },
+  try {
+    const pending = await request.post(root + '/entries/' + id + '/recognition', {
+      headers: { 'X-NDI-Actor-Id': assignedReviewer },
       data: {
-        entryVersion: pendingEntry.version,
-        requestVersion: 0,
-        decision: 'APPROVED',
-        opinion: '',
+        version,
+        approverId: approver,
+        recognition: {
+          amount: amount.toString(),
+          reportedProjectName: '认定去重验收项目',
+          projectStatus: '实施中',
+        },
       },
-    },
-  );
-  expect(approved.ok(), await approved.text()).toBeTruthy();
+    });
+    expect(pending.ok(), await pending.text()).toBeTruthy();
+    const pendingEntry = (await pending.json()).data;
+    const approved = await request.post(
+      root + '/entries/requests/' + pendingEntry.pendingRequestId + '/decision',
+      {
+        headers: { 'X-NDI-Actor-Id': approver },
+        data: {
+          entryVersion: pendingEntry.version,
+          requestVersion: 0,
+          decision: 'APPROVED',
+          opinion: '',
+        },
+      },
+    );
+    expect(approved.ok(), await approved.text()).toBeTruthy();
+  } finally {
+    // Release only this fixture's ownership before the next browser seeds the same province.
+    const current = await request.get(
+      'http://127.0.0.1:18080/api/v1/admin/reviewer-province-owners',
+      { headers },
+    );
+    expect(current.ok(), await current.text()).toBeTruthy();
+    const owner = (await current.json()).data.find(
+      (item: { provinceId: string; reviewerId: string; version: number }) =>
+        item.provinceId === provinceId && item.reviewerId === assignedReviewer,
+    );
+    expect(owner, '本次夹具仍持有其省分归属').toBeTruthy();
+    const released = await request.put(
+      'http://127.0.0.1:18080/api/v1/admin/users/' + assignedReviewer + '/reviewer-provinces',
+      { headers, data: { version: owner.version, provinceIds: [] } },
+    );
+    expect(released.ok(), await released.text()).toBeTruthy();
+  }
 }
 
 test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图', async ({

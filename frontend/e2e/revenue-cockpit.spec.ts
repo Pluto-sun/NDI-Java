@@ -1,5 +1,5 @@
 import { assertFrozenCockpit } from './support/workbench';
-import { getAntdTableRow, attachAntdConsoleGuard } from './antd-helpers';
+import { attachAntdConsoleGuard } from './antd-helpers';
 import { revenueAmount, revenueCardAmount } from '../src/features/revenue-cockpit/format';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -155,8 +155,14 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   await expect(metrics.getByTestId('reading').filter({ hasText: /^13个$/ })).toBeVisible();
   await expect(page.getByRole('group', { name: '三化累计计收省分地图' })).toBeVisible();
   const ranking = page.getByRole('region', { name: '累计计收金额 TOP 10' });
-  for (const org of ['数科', '数智'])
-    await expect(getAntdTableRow(ranking, org).getByRole('rowheader')).toBeVisible();
+  await expect(ranking.getByTestId('dashboard-ranking').locator('.ndi-ck-rank-item')).toHaveCount(
+    10,
+  );
+  for (const org of ['数科', '数智']) {
+    await expect(
+      ranking.getByTestId('dashboard-ranking').getByText(org, { exact: true }),
+    ).toBeVisible();
+  }
   const details = page.getByRole('region', { name: '各省各月份计收及格物差距明细' });
   const scroll = details.getByRole('region', { name: '计收明细滚动区域' });
   const organization = details
@@ -255,7 +261,9 @@ test('计收趋势按零线绘制冲减，混合月份保留正净额', async ({
   );
   await trend.getByTestId('chart-category').nth(1).focus();
   await expect(trend.locator('[aria-live=polite]')).toContainText('合计 -25 万元');
-  await expect(page.getByText('负值（冲减）', { exact: true })).toBeVisible();
+  await expect(trend.locator('[aria-live=polite]')).toContainText(
+    '网络化 -25 · 数字化 0 · 智能化 0 · 合计 -25 万元',
+  );
   const detail = page.getByRole('region', { name: '计收明细滚动区域' });
   await expect(
     detail
