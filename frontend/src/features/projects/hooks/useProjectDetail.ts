@@ -1,8 +1,12 @@
 import { App } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { refreshNotificationCounts } from '../../../shared/events/notificationEvents';
-import { projectsApi } from '../api';
-import type { ProjectDetail, ProjectMilestone, ProjectProgress } from '../types';
+import { projectsApi } from '../../../shared/projects/api';
+import type {
+  ProjectDetail,
+  ProjectMilestone,
+  ProjectProgress,
+} from '../../../shared/projects/types';
 
 export interface ProgressDraft {
   content: string;

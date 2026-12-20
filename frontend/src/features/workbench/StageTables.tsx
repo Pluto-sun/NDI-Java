@@ -1,3 +1,4 @@
+import { STAGE_CHART_COLORS } from '../../shared/projects/stageMeta';
 import type { ReactNode } from 'react';
 import {
   ClusterOutlined,
@@ -13,14 +14,6 @@ const PRODUCT_ICONS: Record<string, ReactNode> = {
   GEWU: <ClusterOutlined />,
   BIG_DATA: <DatabaseOutlined />,
   WANGWU: <RobotOutlined />,
-};
-
-const STAGE_COLORS: Record<string, string> = {
-  SOLUTION_EXCHANGE: '#38BDF8',
-  BIDDING: '#818CF8',
-  SIGNED: '#2DD4BF',
-  COLLECTION: '#F59E0B',
-  TERMINATED: '#E60012',
 };
 
 function compactWan(val: number): string {
@@ -77,7 +70,7 @@ export function StageTables({
                     className="ndi-ck-stack-seg"
                     style={{
                       width: `${pct}%`,
-                      background: STAGE_COLORS[s.stageCode] ?? '#38BDF8',
+                      background: STAGE_CHART_COLORS[s.stageCode] ?? '#38BDF8',
                     }}
                     title={`${stageName(s.stageCode)}：${s.summary[item.key].count}个 / ${amount(s.summary[item.key].amount)}万元`}
                   />
@@ -95,7 +88,7 @@ export function StageTables({
                   <div className="ndi-ck-stage-chip-top">
                     <span
                       className="ndi-ck-stage-dot"
-                      style={{ background: STAGE_COLORS[s.stageCode] ?? '#38BDF8' }}
+                      style={{ background: STAGE_CHART_COLORS[s.stageCode] ?? '#38BDF8' }}
                     />
                     <span>{stageName(s.stageCode).slice(0, 3)}</span>
                     <strong>{s.summary[item.key].count}</strong>

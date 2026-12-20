@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { downloadBlob } from '../../../shared/util/downloadAttachment';
-import { projectsApi } from '../api';
-import type { ExportTask } from '../types';
+import { projectsApi } from '../../../shared/projects/api';
+import type { ExportTask } from '../../../shared/projects/types';
 import type { ProjectListQuery } from './useProjectQuery';
 
 export function useProjectExport(query: ProjectListQuery) {

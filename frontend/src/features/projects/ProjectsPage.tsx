@@ -17,13 +17,13 @@ import { ListPagination } from '../../shared/ui/ListPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
-import { projectsApi } from './api';
+import { projectsApi } from '../../shared/projects/api';
 import { useProjectColumns } from './components/ProjectColumns';
 import { ProjectExportModal, ProjectExportStatusBar } from './components/ProjectExportModal';
 import { ProjectFilterBar } from './components/ProjectFilterBar';
 import { useProjectExport } from './hooks/useProjectExport';
 import { useProjectQuery } from './hooks/useProjectQuery';
-import type { ProjectSummary, ReferenceData } from './types';
+import type { ProjectSummary, ReferenceData } from '../../shared/projects/types';
 
 export function ProjectsPage({
   reference,

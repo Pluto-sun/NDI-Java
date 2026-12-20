@@ -1,24 +1,16 @@
+import { PROJECT_STAGE_TAG_COLORS, projectStageLabel } from '../../../shared/projects/stageMeta';
 import { Tag, Typography } from 'antd';
 import { useMemo } from 'react';
 import type { BusinessColumn } from '../../../shared/list-columns/PersonalizedTable';
 import { amount } from '../../../shared/ui/format';
 import { resolveIndustryLabel } from '../projectIndustryOptions';
-import type { ProjectSummary, ReferenceData } from '../types';
+import type { ProjectSummary, ReferenceData } from '../../../shared/projects/types';
 
 const PRODUCT_SHORT_NAMES: Record<string, string> = {
   NETWORK: '5G',
   GEWU: '格物',
   WANGWU: '万悟',
   BIG_DATA: '大数据',
-};
-
-export const PROJECT_STAGE_TAG_COLORS: Record<string, string> = {
-  SOLUTION_EXCHANGE: 'blue',
-  SOLUTION: 'blue',
-  BIDDING: 'geekblue',
-  SIGNED: 'purple',
-  COLLECTION: 'green',
-  TERMINATED: 'default',
 };
 
 function EllipsisCell({ text }: { text: string }) {
@@ -31,8 +23,7 @@ function EllipsisCell({ text }: { text: string }) {
 
 export function useProjectColumns(reference: ReferenceData): BusinessColumn<ProjectSummary>[] {
   return useMemo<BusinessColumn<ProjectSummary>[]>(() => {
-    const stageLabel = (code: string) =>
-      reference.stages.find((item) => item.code === code)?.label ?? code;
+    const stageLabel = (code: string) => projectStageLabel(code, reference.stages);
     const provinceMap = new Map(reference.provinces.map((item) => [item.id, item.name]));
     const cityMap = new Map(reference.cities.map((item) => [item.id, item.name]));
 

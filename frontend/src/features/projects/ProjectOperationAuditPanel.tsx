@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import type { Page } from '../../shared/api/http';
 import { dateTime } from '../../shared/ui/format';
 import { ListPagination } from '../../shared/ui/ListPagination';
-import { projectsApi } from './api';
-import type { ProjectOperationAudit } from './types';
+import { projectsApi } from '../../shared/projects/api';
+import type { ProjectOperationAudit } from '../../shared/projects/types';
 
 const COLUMNS: TableColumnsType<ProjectOperationAudit> = [
   {

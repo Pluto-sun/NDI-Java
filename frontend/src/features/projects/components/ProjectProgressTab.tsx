@@ -1,3 +1,4 @@
+import { projectStageLabel } from '../../../shared/projects/stageMeta';
 import {
   Alert,
   Button,
@@ -15,7 +16,11 @@ import {
 import dayjs from 'dayjs';
 import { businessDate, dateTime } from '../../../shared/ui/format';
 import type { ProgressDraft } from '../hooks/useProjectDetail';
-import type { ProjectMilestone, ProjectProgress, ReferenceData } from '../types';
+import type {
+  ProjectMilestone,
+  ProjectProgress,
+  ReferenceData,
+} from '../../../shared/projects/types';
 
 function toDayjs(value: string) {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? dayjs(value, 'YYYY-MM-DD') : null;
@@ -48,8 +53,7 @@ export function ProjectProgressTab({
   onStartCorrect: (item: ProjectProgress, fallbackDate: string) => void;
   onCancelCorrect: () => void;
 }) {
-  const stageLabel = (code: string) =>
-    reference.stages.find((item) => item.code === code)?.label ?? code;
+  const stageLabel = (code: string) => projectStageLabel(code, reference.stages);
 
   return (
     <Row gutter={[12, 12]}>

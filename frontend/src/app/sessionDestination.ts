@@ -1,5 +1,5 @@
 import { matchPath } from 'react-router-dom';
-import { projectsApi } from '../features/projects/api';
+import { projectsApi } from '../shared/projects/api';
 import { productionApi } from '../features/production/api';
 import { revenueApi } from '../features/revenue/api';
 import type { CurrentProjectUser } from '../shared/types';

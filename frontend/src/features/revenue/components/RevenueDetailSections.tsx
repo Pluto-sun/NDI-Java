@@ -8,7 +8,7 @@ import {
   type Recognition,
   type Reference,
 } from '../api';
-import { revenueText } from '../format';
+import { revenueText } from '../../../shared/revenue/format';
 import { SourceChange } from '../RevenueSourceForm';
 import { integratedAreaName } from '../sourceOptions';
 

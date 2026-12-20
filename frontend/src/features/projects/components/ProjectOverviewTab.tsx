@@ -3,7 +3,7 @@ import { amount, dateTime } from '../../../shared/ui/format';
 import { ProjectPeoplePanel } from '../ProjectPeoplePanel';
 import { ProjectProfileForm } from '../ProjectProfileForm';
 import { resolveIndustryLabel } from '../projectIndustryOptions';
-import type { ProjectDetail, ReferenceData } from '../types';
+import type { ProjectDetail, ReferenceData } from '../../../shared/projects/types';
 
 export function ProjectOverviewTab({
   detail,

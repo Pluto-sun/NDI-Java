@@ -1,7 +1,7 @@
 import { Alert, Button, Checkbox, Col, Row, Space, Spin, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { projectsApi } from './api';
-import type { ExportFieldOption } from './types';
+import { projectsApi } from '../../shared/projects/api';
+import type { ExportFieldOption } from '../../shared/projects/types';
 
 /** 字段清单由服务端白名单提供，避免前后端分别维护列代码。 */
 export function ProjectExportFieldPicker({

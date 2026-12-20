@@ -2,7 +2,7 @@ import { requiredRevenueFields } from './support/revenue';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, get, ids } from './support/projects';
-import type { ReferenceData } from '../src/features/projects/types';
+import type { ReferenceData } from '../src/shared/projects/types';
 
 const api = 'http://127.0.0.1:18080/api/v1';
 const headers = (actor = ids.admin) => ({ 'X-NDI-Actor-Id': actor });

@@ -18,7 +18,7 @@ import type {
   ProjectDuplicateCheck,
   ProvinceOption,
   ReferenceData,
-} from '../types';
+} from '../../../shared/projects/types';
 
 export function CreateProjectBasicsSection({
   reference,

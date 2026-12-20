@@ -1,3 +1,4 @@
+import { projectStageLabel } from '../../shared/projects/stageMeta';
 import { Alert, Button, Col, DatePicker, Form, Input, Row, Select, Space, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useState } from 'react';
@@ -6,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { AppModal } from '../../shared/ui/AppModal';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
-import { projectsApi } from './api';
+import { projectsApi } from '../../shared/projects/api';
 import { MajorChangeForm } from './MajorChangeForm';
 import type {
   InitiatorLevel,
@@ -14,7 +15,7 @@ import type {
   ProjectDocument,
   ProjectUser,
   ReferenceData,
-} from './types';
+} from '../../shared/projects/types';
 
 const NEXT_STAGES: Record<string, string | undefined> = {
   SOLUTION_EXCHANGE: 'BIDDING',
@@ -73,8 +74,7 @@ export function ProjectRequests({
   const target = NEXT_STAGES[project.currentStageCode];
   const materialPurpose = target ? EVIDENCE_PURPOSE[target] : undefined;
   const evidence = documents.filter((item) => item.purposeCode === materialPurpose);
-  const stageLabel = (code: string) =>
-    reference.stages.find((item) => item.code === code)?.label ?? code;
+  const stageLabel = (code: string) => projectStageLabel(code, reference.stages);
 
   useEffect(() => {
     if (!availableLevels.length) return;

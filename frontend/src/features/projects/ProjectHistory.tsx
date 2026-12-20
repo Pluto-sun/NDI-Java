@@ -1,3 +1,4 @@
+import { projectStageLabel } from '../../shared/projects/stageMeta';
 import { Alert, Button, Card, Empty, Space, Table, Tag, Timeline, Typography } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { useEffect, useState } from 'react';
@@ -6,8 +7,13 @@ import type { Page } from '../../shared/api/http';
 import { dateTime, previousBusinessMonth } from '../../shared/ui/format';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
-import { projectsApi } from './api';
-import type { ApprovalSummary, MonthlyRevision, ProjectUser, ReferenceData } from './types';
+import { projectsApi } from '../../shared/projects/api';
+import type {
+  ApprovalSummary,
+  MonthlyRevision,
+  ProjectUser,
+  ReferenceData,
+} from '../../shared/projects/types';
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
   PENDING: { label: '待审批', color: 'processing' },
@@ -73,8 +79,7 @@ export function ProjectHistory({
     };
   }, [projectId, page]);
 
-  const stageLabel = (code: string | null) =>
-    reference.stages.find((item) => item.code === code)?.label ?? code ?? '-';
+  const stageLabel = (code: string | null) => projectStageLabel(code, reference.stages);
 
   async function loadRevisions() {
     setRevisionError('');

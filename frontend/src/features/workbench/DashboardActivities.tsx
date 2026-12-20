@@ -1,3 +1,4 @@
+import { STAGE_ACTIVITY_COLORS, STAGE_LABELS } from '../../shared/projects/stageMeta';
 import { Button, Descriptions, Drawer, Empty, Tag } from 'antd';
 import { ThunderboltOutlined } from '@ant-design/icons';
 import { useCallback, useState } from 'react';
@@ -5,7 +6,6 @@ import { Link } from 'react-router-dom';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { amount, dateTime } from '../../shared/ui/format';
-import { PROJECT_STAGE_TABS } from '../../shared/ui/ProjectStageTabs';
 import { TechPanel } from '../../shared/cockpit/CockpitShell';
 import {
   dashboardApi,
@@ -22,18 +22,7 @@ const eventLabels: Record<string, string> = {
   PROJECT_PEOPLE_UPDATED: '人员配置',
 };
 
-const stageColors: Record<string, string> = {
-  SOLUTION_EXCHANGE: '#38BDF8',
-  BIDDING: '#818CF8',
-  SIGNED: '#2DD4BF',
-  COLLECTION: '#F59E0B',
-  TERMINATED: '#FF4D5A',
-};
-
-const stageName = (code: string | null) =>
-  code === 'TERMINATED'
-    ? '已终止'
-    : (PROJECT_STAGE_TABS.find((item) => item.code === code)?.label ?? '—');
+const stageName = (code: string | null) => STAGE_LABELS[code ?? ''] ?? '—';
 
 export function DashboardActivities({
   filter,
@@ -107,7 +96,7 @@ export function DashboardActivities({
             const badgeText = badgeStage
               ? stageName(badgeStage)
               : (eventLabels[row.eventType] ?? '变更');
-            const badgeColor = (badgeStage && stageColors[badgeStage]) || '#38BDF8';
+            const badgeColor = (badgeStage && STAGE_ACTIVITY_COLORS[badgeStage]) || '#38BDF8';
             return (
               <button
                 key={row.id}

@@ -1,4 +1,4 @@
-import type { CodeLabel } from './types';
+import type { CodeLabel } from '../../shared/projects/types';
 
 export const PROJECT_STANDARD_INDUSTRIES: CodeLabel[] = [
   { code: 'P01', label: '能源' },

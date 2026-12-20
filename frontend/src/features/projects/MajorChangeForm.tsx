@@ -2,15 +2,15 @@ import { Alert, Button, Checkbox, Col, Form, Input, Row, Select, Space, Typograp
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AppModal } from '../../shared/ui/AppModal';
-import { projectsApi } from './api';
-import { changeFieldLabels } from './majorChangeFields';
+import { projectsApi } from '../../shared/projects/api';
+import { changeFieldLabels } from '../../shared/projects/majorChangeFields';
 import type {
   InitiatorLevel,
   ProjectChangeField,
   ProjectDetail,
   ProjectUser,
   ReferenceData,
-} from './types';
+} from '../../shared/projects/types';
 
 const STAGE_ORDER = ['SOLUTION_EXCHANGE', 'BIDDING', 'SIGNED', 'COLLECTION'];
 const CATEGORY_CODES: Partial<Record<ProjectChangeField, string>> = {

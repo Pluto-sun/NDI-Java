@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, get, ids } from './support/projects';
 import { requiredRevenueFields } from './support/revenue';
-import type { ReferenceData } from '../src/features/projects/types';
+import type { ReferenceData } from '../src/shared/projects/types';
 import type { AnnualOverview } from '../src/features/revenue-cockpit/annualOverview';
 
 const path = '/workbench/revenue';

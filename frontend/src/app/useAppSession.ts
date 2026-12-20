@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { authApi, type AccountProfile, type AuthenticationMode } from '../features/auth/api';
-import { projectsApi } from '../features/projects/api';
+import { projectsApi } from '../shared/projects/api';
 import {
   ApiError,
   SESSION_EXPIRED_EVENT,

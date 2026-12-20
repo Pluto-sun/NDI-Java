@@ -1,6 +1,6 @@
 import { Card, Checkbox, Col, Form, Input, Row, Select, Space } from 'antd';
 import { MonthPicker } from '../../../shared/ui/MonthPicker';
-import type { ReferenceData } from '../types';
+import type { ReferenceData } from '../../../shared/projects/types';
 
 export function CreateProjectPlanSection({
   reference,

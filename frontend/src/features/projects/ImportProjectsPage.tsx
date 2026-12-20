@@ -1,6 +1,6 @@
 import { displayImportedProjectStage } from '../../shared/ui/ProjectStageTabs';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
-import { projectsApi } from './api';
+import { projectsApi } from '../../shared/projects/api';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 

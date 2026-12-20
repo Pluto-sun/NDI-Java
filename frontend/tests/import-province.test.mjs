@@ -12,7 +12,7 @@ const { outputFiles } = await build({
       export * from './src/shared/imports/context';
       export * from './src/shared/imports/importWizard';
       export * from './src/features/revenue/sourceOptions';
-      export { projectsApi } from './src/features/projects/api';
+      export { projectsApi } from './src/shared/projects/api';
       export { productionApi } from './src/features/production/api';
       export { revenueApi } from './src/features/revenue/api';
       export { searchSelectOptions } from './src/shared/ui/Select';`,

@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { projectFilterKey } from '../api';
-import type { ReferenceData } from '../types';
+import { projectFilterKey } from '../../../shared/projects/api';
+import type { ReferenceData } from '../../../shared/projects/types';
 
 export interface ProjectFilterValues {
   projectName: string;

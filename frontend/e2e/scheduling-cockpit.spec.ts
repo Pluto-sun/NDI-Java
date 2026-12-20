@@ -10,7 +10,7 @@ import { formatMoney } from '../src/features/scheduling-cockpit/overview';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { requiredRevenueFields } from './support/revenue';
 import { chooseActor, get, ids } from './support/projects';
-import type { ReferenceData } from '../src/features/projects/types';
+import type { ReferenceData } from '../src/shared/projects/types';
 
 const path = '/workbench/scheduling';
 const api = 'http://127.0.0.1:18080/api/v1/production/plans';

@@ -1,3 +1,4 @@
+import { projectStageLabel } from '../../shared/projects/stageMeta';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -101,8 +102,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const trend = useLiveQuery(loadTrend, '趋势分析加载失败');
   const data = main.data;
 
-  const stageName = (code: string) =>
-    reference.stages.find((item) => item.code === code)?.label ?? code;
+  const stageName = (code: string) => projectStageLabel(code, reference.stages);
 
   function setStage(code: string) {
     const next = new URLSearchParams(searchParams);

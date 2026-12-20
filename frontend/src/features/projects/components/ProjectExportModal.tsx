@@ -2,7 +2,7 @@ import { DownloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Space, Typography } from 'antd';
 import { AppModal } from '../../../shared/ui/AppModal';
 import { ProjectExportFieldPicker } from '../ProjectExportFieldPicker';
-import type { ExportTask } from '../types';
+import type { ExportTask } from '../../../shared/projects/types';
 
 export function ProjectExportModal({
   open,

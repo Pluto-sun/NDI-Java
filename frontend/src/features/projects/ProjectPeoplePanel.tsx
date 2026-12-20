@@ -15,8 +15,12 @@ import {
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { AppModal } from '../../shared/ui/AppModal';
-import { projectsApi } from './api';
-import type { ProjectDetail, ProjectResponsiblePerson, ProjectUser } from './types';
+import { projectsApi } from '../../shared/projects/api';
+import type {
+  ProjectDetail,
+  ProjectResponsiblePerson,
+  ProjectUser,
+} from '../../shared/projects/types';
 
 export const responsibilityLabels: Record<string, string> = {
   PROVINCE_LEADER: '省分负责人',

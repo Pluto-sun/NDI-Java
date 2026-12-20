@@ -1,5 +1,5 @@
-import { Layout } from 'antd';
-import { Suspense } from 'react';
+import { Button, Layout } from 'antd';
+import { Suspense, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { LoginPage } from '../features/auth/LoginPage';
 import { ActorPicker } from '../features/local-auth/ActorPicker';
@@ -15,6 +15,9 @@ import { pageTitle } from './pageTitle';
 import { AppRoutes } from './routes';
 import { useAppSession } from './useAppSession';
 
+import { RouteErrorBoundary } from './RouteErrorBoundary';
+import { readCollapsed, writeCollapsed } from './sidebarState';
+
 const { Sider, Content } = Layout;
 
 const ADMIN_WORKSPACE_ROUTES = new Set([
@@ -29,6 +32,14 @@ const ADMIN_WORKSPACE_ROUTES = new Set([
 export function App() {
   const location = useLocation();
   const session = useAppSession();
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return readCollapsed(window.localStorage);
+    } catch {
+      return false;
+    }
+  });
+  const routeKey = location.pathname + location.search;
 
   if (session.loading) {
     return (
@@ -102,7 +113,9 @@ export function App() {
   if (standaloneCockpitNode) {
     return (
       <PermissionProvider permissions={effectivePermissions} isAdmin={isAdmin}>
-        <Suspense fallback={<Loading />}>{standaloneCockpitNode}</Suspense>
+        <RouteErrorBoundary key={routeKey}>
+          <Suspense fallback={<Loading />}>{standaloneCockpitNode}</Suspense>
+        </RouteErrorBoundary>
       </PermissionProvider>
     );
   }
@@ -137,12 +150,31 @@ export function App() {
         </a>
         <Sider
           width={232}
+          collapsed={collapsed}
+          collapsedWidth={80}
           theme="light"
           className="sidebar ndi-antd-sider ndi-antd-scope"
           data-testid="app-sidebar"
         >
-          <BrandLogo />
+          <Button
+            block
+            aria-label={collapsed ? '展开侧栏' : '折叠侧栏'}
+            aria-expanded={!collapsed}
+            onClick={() => {
+              const next = !collapsed;
+              setCollapsed(next);
+              try {
+                writeCollapsed(window.localStorage, next);
+              } catch {
+                /* Disabled storage */
+              }
+            }}
+          >
+            {collapsed ? '展开' : '折叠侧栏'}
+          </Button>
+          {!collapsed && <BrandLogo />}
           <ModuleNavigation
+            collapsed={collapsed}
             canCreate={canCreate}
             canImport={canImport}
             admin={isAdmin}
@@ -167,31 +199,25 @@ export function App() {
             onConfirmLogout={session.handleLogout}
             onSwitchActor={() => session.clearAccount()}
           />
-          <Content
-            style={
-              location.pathname.startsWith('/admin/')
-                ? { height: 'auto', overflow: 'visible', minWidth: 0 }
-                : undefined
-            }
-            className={contentClassName}
-            id="main-content"
-          >
+          <Content className={contentClassName} id="main-content">
             {session.error && <Feedback tone="error">{session.error}</Feedback>}
-            <Suspense fallback={<Loading />}>
-              <AppRoutes
-                me={me}
-                profile={session.profile}
-                reference={reference}
-                mode={mode}
-                isAdmin={isAdmin}
-                can={can}
-                fallbackRoute={fallbackRoute}
-                loginTarget={session.loginTarget}
-                onReferenceChanged={session.handleReferenceChanged}
-                onProfileUpdated={session.handleProfileUpdated}
-                onClearAccount={session.clearAccount}
-              />
-            </Suspense>
+            <RouteErrorBoundary key={routeKey}>
+              <Suspense fallback={<Loading />}>
+                <AppRoutes
+                  me={me}
+                  profile={session.profile}
+                  reference={reference}
+                  mode={mode}
+                  isAdmin={isAdmin}
+                  can={can}
+                  fallbackRoute={fallbackRoute}
+                  loginTarget={session.loginTarget}
+                  onReferenceChanged={session.handleReferenceChanged}
+                  onProfileUpdated={session.handleProfileUpdated}
+                  onClearAccount={session.clearAccount}
+                />
+              </Suspense>
+            </RouteErrorBoundary>
           </Content>
         </Layout>
       </Layout>

@@ -1,3 +1,4 @@
+import { projectStageLabel } from '../../shared/projects/stageMeta';
 import { Alert, Space, Tabs, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -5,16 +6,16 @@ import { usePermissions } from '../../shared/auth/PermissionContext';
 import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
-import { PROJECT_STAGE_TAG_COLORS } from './components/ProjectColumns';
+import { PROJECT_STAGE_TAG_COLORS } from '../../shared/projects/stageMeta';
 import { ProjectOverviewTab } from './components/ProjectOverviewTab';
 import { ProjectProgressTab } from './components/ProjectProgressTab';
 import { useProjectDetail } from './hooks/useProjectDetail';
 import { ProjectDocuments } from './ProjectDocuments';
 import { ProjectHistory } from './ProjectHistory';
-import { ProjectInactivityAuditPanel } from './ProjectInactivityAuditPanel';
+import { ProjectInactivityAuditPanel } from '../../shared/projects/ProjectInactivityAuditPanel';
 import { ProjectOperationAuditPanel } from './ProjectOperationAuditPanel';
 import { ProjectRequests } from './ProjectRequests';
-import type { ProjectUser, ReferenceData } from './types';
+import type { ProjectUser, ReferenceData } from '../../shared/projects/types';
 
 export function ProjectDetailPage({
   reference,
@@ -33,8 +34,7 @@ export function ProjectDetailPage({
   const model = useProjectDetail(id);
 
   const detail = model.detail;
-  const stageLabel = (code: string) =>
-    reference.stages.find((item) => item.code === code)?.label ?? code;
+  const stageLabel = (code: string) => projectStageLabel(code, reference.stages);
 
   const canCollaborate = !!detail?.canCollaborate && hasPermission('projects:edit');
   const canProgress = canCollaborate && detail?.currentStageCode !== 'TERMINATED';

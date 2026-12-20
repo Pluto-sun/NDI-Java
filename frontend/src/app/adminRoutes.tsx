@@ -5,7 +5,7 @@ import { HistoricalSnapshotWizard } from '../features/admin/HistoricalSnapshotWi
 import ReminderRecipientsPage from '../features/admin/ReminderRecipientsPage';
 import { AccountSettingsPage } from '../features/auth/AccountSettingsPage';
 import type { AccountProfile, AuthenticationMode } from '../features/auth/api';
-import { projectsApi } from '../features/projects/api';
+import { projectsApi } from '../shared/projects/api';
 import type { CurrentProjectUser } from '../shared/types';
 import {
   AccountsPage,

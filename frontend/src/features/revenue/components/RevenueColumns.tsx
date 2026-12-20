@@ -2,7 +2,7 @@ import { Tag, Typography } from 'antd';
 import { useMemo } from 'react';
 import type { BusinessColumn } from '../../../shared/list-columns/PersonalizedTable';
 import { money, stateLabels, type Entry, type Reference } from '../api';
-import { revenueText } from '../format';
+import { revenueText } from '../../../shared/revenue/format';
 import { integratedAreaName } from '../sourceOptions';
 
 export const REVENUE_STATE_TAG_COLORS: Record<string, string> = {
