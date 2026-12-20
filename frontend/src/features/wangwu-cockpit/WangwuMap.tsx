@@ -7,14 +7,7 @@ export function WangwuMap({ regions }: { regions: WangwuOverview['regions'] }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <RegionMap
-        onSelect={
-          drill
-            ? (id) => {
-                const region = regions.find((r) => r.id === id);
-                if (region) void drill(region.name);
-              }
-            : undefined
-        }
+        onSelectName={drill}
         code="100000"
         label="省分累计 Token 地图"
         unit="万 Token"

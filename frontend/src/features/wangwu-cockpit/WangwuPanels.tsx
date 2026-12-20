@@ -171,22 +171,24 @@ export function CustomerTokens({
             // 将展开操作列显式放置在最右侧，恢复第1列排名、第2列最终客户标准顺序
             Table.EXPAND_COLUMN,
           ]}
-          expandable={{
-            columnTitle: '操作',
-            columnWidth: 96,
-            expandIcon: ({ expanded, onExpand, record, expandable }) =>
-              expandable ? (
+          components={{
+            ExpandIcon: ({ expanded, onClick, record, expandable, type }) =>
+              expandable && type === 'row' ? (
                 <Button
                   size="small"
                   type="link"
                   style={{ color: '#38BDF8', padding: '0 4px', fontSize: 12.5 }}
                   aria-expanded={expanded}
                   aria-label={(expanded ? '收起' : '展开') + record.name}
-                  onClick={(e) => onExpand(record, e)}
+                  onClick={onClick}
                 >
                   {expanded ? '收起' : '展开智能体'}
                 </Button>
               ) : null,
+          }}
+          expandable={{
+            columnTitle: '操作',
+            columnWidth: 96,
             expandedRowRender: (r) => (
               <Details
                 rowKey="id"

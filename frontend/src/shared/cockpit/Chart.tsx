@@ -37,6 +37,20 @@ export function useChart(option: EChartsOption, events?: Events, api?: RefObject
     const chart = instance.current;
     if (!chart || !events) return;
     const listeners = Object.entries(events).map(([key, handler]) => {
+      // Hit the category's plot band, including a zero-height bar. Keep one
+      // listener so populated bars and empty bands cannot navigate twice.
+      if (key === 'plotclick') {
+        const listener = (e: { offsetX: number; offsetY: number }) => {
+          const pixel = [e.offsetX, e.offsetY];
+          if (!chart.containPixel({ gridIndex: 0 }, pixel)) return;
+          const index = chart.convertFromPixel({ xAxisIndex: 0 }, pixel);
+          const axes = chart.getOption().xAxis as { data?: string[] }[] | undefined;
+          const name = typeof index === 'number' ? axes?.[0]?.data?.[Math.round(index)] : undefined;
+          if (typeof name === 'string') handler({ name });
+        };
+        chart.getZr().on('click', listener);
+        return () => chart.getZr().off('click', listener);
+      }
       const listener = (e: unknown) => {
         if (e && typeof e === 'object' && 'name' in e && typeof e.name === 'string')
           handler({ name: e.name });
@@ -122,7 +136,7 @@ export function CategoryChart({
         label={label}
         option={option}
         height={height}
-        events={onSelect ? { click: (e) => onSelect(e.name) } : undefined}
+        events={onSelect ? { plotclick: (e) => onSelect(e.name) } : undefined}
       />
       <div className="ndi-ck-sr-only" aria-label="图表读数">
         {items.map(({ name }) => (

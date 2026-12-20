@@ -152,18 +152,11 @@ export default function RevenueCockpit() {
                 note="累计计收 · 万元"
               >
                 <AmountMap
-                  onSelect={
-                    drill
-                      ? (id) => {
-                          const region = data.regions.find((r) => r.key === id);
-                          if (region) void drill(region.name);
-                        }
-                      : undefined
-                  }
+                  onSelectName={drill}
                   unit="万元"
                   label="三化累计计收省分地图"
                   rows={data.regions
-                    .filter((r) => r.geographic && r.hasRevenue)
+                    .filter((r) => r.geographic)
                     .map((r) => ({
                       id: r.key,
                       adcode: r.adcode,

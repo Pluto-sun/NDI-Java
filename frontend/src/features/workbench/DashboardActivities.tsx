@@ -131,7 +131,7 @@ export function DashboardActivities({
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
         title={selected?.projectName ?? '项目变动详情'}
-        width={460}
+        size={460}
         extra={
           selected && (
             <Link to={`/projects/${selected.projectId}`}>

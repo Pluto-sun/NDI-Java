@@ -173,6 +173,7 @@ export function RegionMap(props: {
   rows: RegionValue[];
   unit: string;
   onSelect?: (id: string) => void;
+  onSelectName?: (name: string) => void;
   label?: string;
   height?: number | string;
 }) {
@@ -237,6 +238,7 @@ function MapView({
   rows,
   unit,
   onSelect,
+  onSelectName,
   label,
   height,
 }: Parameters<typeof RegionMap>[0] & { boundary: Boundary }) {
@@ -397,7 +399,10 @@ function MapView({
     const region = regions.find((r) => r.raw === name);
     if (!region?.enabled) return;
     setHover(name);
-    if (click && region.row) onSelect?.(region.row.id);
+    if (click) {
+      onSelectName?.(region.name);
+      if (region.row) onSelect?.(region.row.id);
+    }
   };
 
   const ref = useChart(
