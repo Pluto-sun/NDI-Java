@@ -1,4 +1,4 @@
-import { expect, type Page, type Locator } from '@playwright/test';
+import { expect, type Page, type Locator, type BrowserContext } from '@playwright/test';
 // All journeys now load the real frozen workbench; no retired component injection.
 export async function mountAnalysis(page: Page) {
   await page.goto('/workbench');
@@ -36,4 +36,57 @@ export async function installSyntheticBoundary(page: Page) {
       path: new URL('../fixtures/synthetic-boundary.json', import.meta.url).pathname,
     }),
   );
+}
+
+// 全国离线边界替代三省矩形；只替代地理边界，不模拟业务响应。
+export async function installNationalBoundary(context: BrowserContext) {
+  await context.route('**/workbench/map/boundaries/100000', (route) =>
+    route.fulfill({
+      contentType: 'application/geo+json',
+      path: new URL('../fixtures/national-boundary.json', import.meta.url).pathname,
+    }),
+  );
+}
+
+export async function assertStageReachable(page: Page, id: string) {
+  await assertFrozenCockpit(page, id);
+  const viewport = page.locator('.ndi-ck-viewport');
+  const size = await viewport.evaluate((el) => ({
+    x: el.scrollWidth - el.clientWidth,
+    y: el.scrollHeight - el.clientHeight,
+    width: el.clientWidth,
+    height: el.clientHeight,
+  }));
+  if (Math.abs(size.width / size.height - 16 / 9) < 0.001) {
+    expect(size.x).toBeLessThanOrEqual(1);
+    expect(size.y).toBeLessThanOrEqual(1);
+  } else if (size.width / size.height < 16 / 9) {
+    expect(size.x).toBeGreaterThan(1);
+    expect(size.y).toBeLessThanOrEqual(1);
+  } else {
+    expect(size.y).toBeGreaterThan(1);
+    expect(size.x).toBeLessThanOrEqual(1);
+  }
+  for (const end of [false, true]) {
+    await viewport.evaluate((el, end) => {
+      el.scrollLeft = end ? el.scrollWidth : 0;
+      el.scrollTop = end ? el.scrollHeight : 0;
+    }, end);
+    const stage = await page.getByTestId(id).boundingBox();
+    const box = await viewport.boundingBox();
+    expect(stage).not.toBeNull();
+    expect(box).not.toBeNull();
+    if (!stage || !box) throw Error('舞台不可达');
+    if (end) {
+      expect(stage.x + stage.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(stage.y + stage.height).toBeLessThanOrEqual(box.y + box.height + 1);
+    } else {
+      expect(stage.x).toBeGreaterThanOrEqual(box.x - 1);
+      expect(stage.y).toBeGreaterThanOrEqual(box.y - 1);
+    }
+  }
+  await viewport.evaluate((el) => {
+    el.scrollLeft = 0;
+    el.scrollTop = 0;
+  });
 }

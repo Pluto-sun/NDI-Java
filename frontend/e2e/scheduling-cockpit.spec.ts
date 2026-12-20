@@ -1,3 +1,4 @@
+import { installNationalBoundary, assertStageReachable } from './support/workbench';
 import { assertFrozenCockpit } from './support/workbench';
 import {
   selectAntdOption,
@@ -165,7 +166,12 @@ async function seedRevenue(
   expect(approved.ok(), await approved.text()).toBeTruthy();
 }
 
-test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图', async ({ page, request }, info) => {
+test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图', async ({
+  page,
+  request,
+  context,
+}, info) => {
+  await installNationalBoundary(context);
   const year = ({ desktop: '2085', chrome: '2086', firefox: '2087', edge: '2088' } as const)[
     info.project.name as 'desktop' | 'chrome' | 'firefox' | 'edge'
   ];
@@ -232,10 +238,9 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   expect(after!.width).toBeGreaterThan(before!.width);
   await third.scrollIntoViewIfNeeded();
   await expect(third).toBeInViewport();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-  ).toBeTruthy();
+  await assertStageReachable(page, 'scheduling-board');
   for (const [width, height] of [
+    [1920, 1080],
     [1440, 1000],
     [1440, 850],
     [1280, 720],
@@ -252,10 +257,7 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
     ).toHaveAttribute('data-chart-theme', 'dark');
     await expect(page).toHaveURL(new RegExp('year=' + year));
     guard.assertClean();
-    expect((await board.boundingBox())!.x).toBeGreaterThanOrEqual(-1);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-    ).toBeTruthy();
+    await assertStageReachable(page, 'scheduling-board');
     await expect(third.getByTestId('chart-category')).toHaveCount(31);
     await third.scrollIntoViewIfNeeded();
     await expect(third).toBeInViewport();
