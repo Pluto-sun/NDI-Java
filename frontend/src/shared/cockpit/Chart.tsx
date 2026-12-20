@@ -43,7 +43,7 @@ export function useChart(option: EChartsOption, events?: Events, api?: RefObject
         const listener = (e: { offsetX: number; offsetY: number }) => {
           const pixel = [e.offsetX, e.offsetY];
           if (!chart.containPixel({ gridIndex: 0 }, pixel)) return;
-          const index = chart.convertFromPixel({ xAxisIndex: 0 }, pixel);
+          const index = chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX);
           const axes = chart.getOption().xAxis as { data?: string[] }[] | undefined;
           const name = typeof index === 'number' ? axes?.[0]?.data?.[Math.round(index)] : undefined;
           if (typeof name === 'string') handler({ name });
