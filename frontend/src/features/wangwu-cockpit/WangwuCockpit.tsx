@@ -1,13 +1,29 @@
-import { Button, Flex, Alert } from 'antd';
-import { Indicators, Details } from '../../shared/cockpit/Cockpit';
-import { Board, Panel, Loading } from '../../shared/cockpit/Panels';
-import { States, CustomerTokens } from './WangwuPanels';
+import { Alert } from 'antd';
+import {
+  CompassOutlined,
+  EnvironmentOutlined,
+  ReloadOutlined,
+  RobotOutlined,
+  TeamOutlined,
+  ThunderboltOutlined,
+  TrophyOutlined,
+} from '@ant-design/icons';
 import { useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Loading } from '../../shared/cockpit/Panels';
+import {
+  CockpitScreen,
+  KpiGrid,
+  RankBarList,
+  TechPanel,
+  type KpiItem,
+} from '../../shared/cockpit/CockpitShell';
+import { States, CustomerTokens } from './WangwuPanels';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
-import { loadOverview, number, type WangwuOverview } from './api';
+import { loadOverview, number } from './api';
 import { WangwuMap } from './WangwuMap';
+
 const scopeNames = { NATIONAL: '全国', PROVINCE: '授权省分', CITY: '本地市' };
+
 export default function WangwuCockpit() {
   useEffect(() => {
     const previous = document.title;
@@ -16,14 +32,18 @@ export default function WangwuCockpit() {
       document.title = previous;
     };
   }, []);
+
   const { data, error, busy, refresh } = useLiveQuery(loadOverview, '万悟能力驾驶舱加载失败');
-  const metrics = data
+
+  const kpiItems: KpiItem[] = data
     ? [
         {
           label: '智能体总数',
           value: number(data.agents),
           unit: '个',
-          hint: '已上线 + 开发中台账',
+          subText: '已上线 + 开发中台账',
+          tone: 'cyan',
+          icon: <RobotOutlined />,
         },
         {
           label: '累计 Token 总量',
@@ -31,79 +51,59 @@ export default function WangwuCockpit() {
             Number(data.tokenAmount) >= 10000 ? Number(data.tokenAmount) / 10000 : data.tokenAmount,
           ),
           unit: Number(data.tokenAmount) >= 10000 ? '亿' : '万',
-          hint: number(data.tokenAmount) + ' 万 Token',
+          subText: `${number(data.tokenAmount)} 万 Token`,
+          tone: 'amber',
+          icon: <ThunderboltOutlined />,
         },
         {
           label: '服务客户数',
           value: number(data.customers),
           unit: '家',
-          hint: '按最终客户名称去重',
+          subText: '按最终客户名称去重',
+          tone: 'emerald',
+          icon: <TeamOutlined />,
         },
         {
           label: '参与省份数',
           value: number(data.provinces),
           unit: '个',
-          hint: '智能体覆盖 + 万悟已部署',
+          subText: '智能体覆盖 + 万悟已部署',
+          tone: 'blue',
+          icon: <EnvironmentOutlined />,
         },
       ]
     : [];
+
   return (
-    <Board
+    <CockpitScreen
       id="wangwu-board"
-      title="万悟工业智能体平台"
+      title="万悟能力指标驾驶舱"
+      subtitle="WANGWU AI AGENT COCKPIT"
       controls={
-        <Flex gap={12}>
-          <Link to="/workbench">联通格物</Link>
-          <span>{data ? scopeNames[data.scope] : '当前可见范围'}</span>
-          <Button aria-label="刷新数据" loading={busy} onClick={() => void refresh()}>
-            刷新数据
-          </Button>
-          <Button
-            onClick={() =>
-              void (
-                document.fullscreenElement
-                  ? document.exitFullscreen()
-                  : document.documentElement.requestFullscreen()
-              ).catch(() => {})
-            }
-          >
-            全屏
-          </Button>
-        </Flex>
-      }
-    >
-      <a href="#ww-customer-tokens">跳至客户用量分析</a>
-      {data ? (
         <>
-          <section aria-label="能力核心指标">
-            <Indicators
-              items={metrics.map((m) => ({
-                label: m.label,
-                values: [{ title: m.hint, value: m.value, suffix: m.unit }],
-              }))}
-            />
-          </section>
-          <States data={data} />
-          <Panel id="ww-map" title="省分 Token 分布" note={scopeNames[data.scope] + '可见范围'}>
-            <WangwuMap regions={data.regions} />
-          </Panel>
-          <Panel id="ww-ranking" title="客户已上线智能体排行">
-            <Details
-              rowKey="name"
-              dataSource={data.customerRanking.slice(0, 10)}
-              columns={[
-                { title: '客户', dataIndex: 'name', rowScope: 'row' },
-                { title: '已上线智能体', dataIndex: 'count' },
-              ]}
-            />
-          </Panel>
-          <CustomerTokens data={data} />
-          <footer>
-            当前台账状态 · Token 为全部已登记月份累计 · 评审不参与统计
+          <span className="ndi-ck-panel-note">
+            {data ? `${scopeNames[data.scope]}可见范围` : '当前可见范围'}
+          </span>
+          <button
+            type="button"
+            className="ndi-ck-icon-btn"
+            aria-label="刷新数据"
+            disabled={busy}
+            onClick={() => void refresh()}
+          >
+            <ReloadOutlined spin={busy} aria-hidden="true" />
+            <span>刷新</span>
+          </button>
+        </>
+      }
+      footer={
+        data && (
+          <>
+            <span>当前台账状态 · Token 为全部已登记月份累计 · 评审不参与统计</span>
             {error ? (
               <Alert type="warning" title={error + '（暂显示上次成功数据）'} />
             ) : (
-              <span>
+              <span className="ndi-ck-num">
                 更新于{' '}
                 {new Date(data.generatedAt).toLocaleString('zh-CN', {
                   timeZone: 'Asia/Shanghai',
@@ -111,11 +111,52 @@ export default function WangwuCockpit() {
                 })}
               </span>
             )}
-          </footer>
+          </>
+        )
+      }
+    >
+      {data ? (
+        <>
+          <KpiGrid items={kpiItems} ariaLabel="能力核心指标" />
+
+          {/* 3列2行非对称网格：右侧排行跨行通底，底表仅跨左+中列，底边严格齐平 */}
+          <div className="ndi-ck-grid-wangwu">
+            <States data={data} className="ndi-ck-wangwu-states" />
+
+            <TechPanel
+              id="ww-map"
+              title="省分累计 Token 分布"
+              icon={<CompassOutlined />}
+              note={scopeNames[data.scope] + '可见范围'}
+              className="ndi-ck-wangwu-map"
+            >
+              <WangwuMap regions={data.regions} />
+            </TechPanel>
+
+            <TechPanel
+              id="ww-ranking"
+              title="客户维度 · 已上线智能体排行"
+              icon={<TrophyOutlined />}
+              note={`共 ${data.customerRanking.length} 家`}
+              className="ndi-ck-wangwu-ranking"
+            >
+              <RankBarList
+                emptyText="暂无已上线智能体客户排行"
+                items={data.customerRanking.map((r) => ({
+                  id: r.name,
+                  name: r.name,
+                  value: r.count,
+                  displayValue: `${r.count} 个`,
+                }))}
+              />
+            </TechPanel>
+
+            <CustomerTokens data={data} className="ndi-ck-wangwu-tokens" />
+          </div>
         </>
       ) : (
         <Loading error={error} busy={busy} retry={refresh} label="重新加载" />
       )}
-    </Board>
+    </CockpitScreen>
   );
 }

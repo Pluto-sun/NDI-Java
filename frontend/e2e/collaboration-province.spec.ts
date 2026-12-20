@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { chooseActor, get, ids } from './support/projects';
 import { importWorkbook } from './support/importWorkbook';
-import type { ProjectDetail, ReferenceData } from '../src/features/projects/types';
+import type { ProjectDetail, ReferenceData } from '../src/shared/projects/types';
 
 test('协作省份可单选清空，新增与导入只在详情展示协作信息', async ({ page, request }) => {
   const reference = await get<ReferenceData>(request, ids.reporter, '/reference-data');

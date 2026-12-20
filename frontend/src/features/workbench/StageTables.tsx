@@ -1,8 +1,26 @@
-import { Card } from 'antd';
-import { Details } from '../../shared/cockpit/Cockpit';
+import { STAGE_CHART_COLORS } from '../../shared/projects/stageMeta';
+import type { ReactNode } from 'react';
+import {
+  ClusterOutlined,
+  DatabaseOutlined,
+  DeploymentUnitOutlined,
+  RobotOutlined,
+} from '@ant-design/icons';
 import { amount } from '../../shared/ui/format';
 import { dashboardProducts, type Dashboard } from './dashboardApi';
-import { DashboardShare } from './DashboardShare';
+
+const PRODUCT_ICONS: Record<string, ReactNode> = {
+  NETWORK: <DeploymentUnitOutlined />,
+  GEWU: <ClusterOutlined />,
+  BIG_DATA: <DatabaseOutlined />,
+  WANGWU: <RobotOutlined />,
+};
+
+function compactWan(val: number): string {
+  if (!val) return '0万';
+  return `${amount(val)}万`;
+}
+
 export function StageTables({
   data,
   stageName,
@@ -11,33 +29,79 @@ export function StageTables({
   stageName: (code: string) => string;
 }) {
   return (
-    <section data-testid="dashboard-stage-distribution">
-      <h2>阶段分布概览（项目数／金额）</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
-        {dashboardProducts.map((item) => (
-          <Card key={item.code} size="small" title={item.label} style={{ minWidth: 0 }}>
-            <Details
-              aria-label={item.label + '阶段分布'}
-              rowKey="stageCode"
-              dataSource={data.stages}
-              columns={[
-                { title: '阶段', width: 100, render: (_, r) => stageName(r.stageCode) },
-                { title: '项目数', render: (_, r) => r.summary[item.key].count },
-                { title: '金额（万元）', render: (_, r) => amount(r.summary[item.key].amount) },
-                {
-                  title: '金额占比',
-                  render: (_, r) => (
-                    <DashboardShare
-                      value={r.summary[item.key].amount}
-                      total={data.current[item.key].amount}
+    <div className="ndi-ck-product-cards" data-testid="dashboard-stage-distribution">
+      {dashboardProducts.map((item) => {
+        const totalCount = data.current[item.key].count;
+        const totalAmount = data.current[item.key].amount;
+        const stageSum = Math.max(
+          1e-6,
+          data.stages.reduce((acc, s) => acc + Math.max(0, s.summary[item.key].amount), 0),
+        );
+        const countSum = Math.max(
+          1,
+          data.stages.reduce((acc, s) => acc + s.summary[item.key].count, 0),
+        );
+        const useCountBasis = totalAmount <= 0;
+
+        return (
+          <div key={item.code} className="ndi-ck-product-card">
+            <div className="ndi-ck-product-head">
+              <div className="ndi-ck-product-title">
+                <span className="ndi-ck-product-icon" aria-hidden="true">
+                  {PRODUCT_ICONS[item.code] ?? <ClusterOutlined />}
+                </span>
+                <span>{item.label}</span>
+              </div>
+              <div className="ndi-ck-product-total ndi-ck-num">
+                {totalCount}个 / {amount(totalAmount)}万元
+              </div>
+            </div>
+
+            <div className="ndi-ck-stack-bar" role="presentation">
+              {data.stages.map((s) => {
+                const metricVal = useCountBasis
+                  ? s.summary[item.key].count
+                  : Math.max(0, s.summary[item.key].amount);
+                const pct = (metricVal / (useCountBasis ? countSum : stageSum)) * 100;
+                if (pct <= 0) return null;
+                return (
+                  <div
+                    key={s.stageCode}
+                    className="ndi-ck-stack-seg"
+                    style={{
+                      width: `${pct}%`,
+                      background: STAGE_CHART_COLORS[s.stageCode] ?? '#38BDF8',
+                    }}
+                    title={`${stageName(s.stageCode)}：${s.summary[item.key].count}个 / ${amount(s.summary[item.key].amount)}万元`}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="ndi-ck-stage-chips ndi-ck-num">
+              {data.stages.slice(0, 4).map((s) => (
+                <div
+                  key={s.stageCode}
+                  className="ndi-ck-stage-chip"
+                  title={`${stageName(s.stageCode)}：${s.summary[item.key].count}个 / ${amount(s.summary[item.key].amount)}万元`}
+                >
+                  <div className="ndi-ck-stage-chip-top">
+                    <span
+                      className="ndi-ck-stage-dot"
+                      style={{ background: STAGE_CHART_COLORS[s.stageCode] ?? '#38BDF8' }}
                     />
-                  ),
-                },
-              ]}
-            />
-          </Card>
-        ))}
-      </div>
-    </section>
+                    <span>{stageName(s.stageCode).slice(0, 3)}</span>
+                    <strong>{s.summary[item.key].count}</strong>
+                  </div>
+                  <div className="ndi-ck-stage-chip-amt">
+                    {compactWan(s.summary[item.key].amount)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }

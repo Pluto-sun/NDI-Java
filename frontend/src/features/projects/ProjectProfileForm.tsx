@@ -15,9 +15,9 @@ import {
 import { useEffect, useId, useState } from 'react';
 import { AppModal } from '../../shared/ui/AppModal';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
-import { projectsApi } from './api';
+import { projectsApi } from '../../shared/projects/api';
 import { DEFAULT_PROJECT_INDUSTRY_CODE, resolveProjectIndustries } from './projectIndustryOptions';
-import type { ProjectDetail, ReferenceData } from './types';
+import type { ProjectDetail, ReferenceData } from '../../shared/projects/types';
 
 export function ProjectProfileForm({
   project,

@@ -16,7 +16,7 @@ import type {
   ReferenceData,
   ProjectDetail,
   ProjectProgress,
-} from '../src/features/projects/types';
+} from '../src/shared/projects/types';
 
 async function sourceRow(request: APIRequestContext, name: string) {
   const reference = await get<ReferenceData>(request, ids.reporter, '/reference-data');

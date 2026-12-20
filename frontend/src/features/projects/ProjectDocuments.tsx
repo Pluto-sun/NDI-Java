@@ -19,8 +19,8 @@ import { useEffect, useState } from 'react';
 import { uploadFileWithPresignedIntent } from '../../shared/api/uploadToPresignedUrl';
 import { dateTime } from '../../shared/ui/format';
 import { downloadAttachment } from '../../shared/util/downloadAttachment';
-import { projectsApi } from './api';
-import type { DocumentPurpose, ProjectDocument } from './types';
+import { projectsApi } from '../../shared/projects/api';
+import type { DocumentPurpose, ProjectDocument } from '../../shared/projects/types';
 
 const PURPOSES: Record<DocumentPurpose, string> = {
   GENERAL: '普通资料',

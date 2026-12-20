@@ -10,7 +10,7 @@ import { pickMonth } from './support/monthPicker';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { ids, chooseActor, get, post } from './support/projects';
-import type { ProjectDetail } from '../src/features/projects/types';
+import type { ProjectDetail } from '../src/shared/projects/types';
 
 test('四区月份独立，阶段切换保留时间，地图支持缩放和键盘平移', async ({ page }, testInfo) => {
   await installSyntheticBoundary(page);

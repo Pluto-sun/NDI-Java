@@ -2,7 +2,7 @@ import { requiredRevenueFields, clearRevenueImportTask } from './support/revenue
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { chooseActor, ids, get } from './support/projects';
-import type { ReferenceData } from '../src/features/projects/types';
+import type { ReferenceData } from '../src/shared/projects/types';
 import { importWorkbook } from './support/importWorkbook';
 
 for (const module of [

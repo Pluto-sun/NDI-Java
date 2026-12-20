@@ -1,4 +1,5 @@
-import { useLocation, useNavigate } from 'react-router-dom';
+import { usePermissions } from '../shared/auth/PermissionContext';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Avatar, Dropdown, Button, Layout, Modal } from 'antd';
 import { LogoutOutlined, SwapOutlined, UserOutlined } from '@ant-design/icons';
 import type { AuthenticationMode } from '../features/auth/api';
@@ -38,6 +39,7 @@ export function AppHeader({
   onSwitchActor,
 }: AppHeaderProps) {
   const location = useLocation();
+  const { fallbackRoute } = usePermissions();
   const navigate = useNavigate();
 
   const revenueListRoute = location.pathname === '/revenue' || location.pathname === '/revenue/';
@@ -55,15 +57,17 @@ export function AppHeader({
         data-testid="app-header"
       >
         <div className="topbar-main">
-          <div className="topbar-breadcrumb">
-            <span className="topbar-title">工业三化运营管理平台</span>
+          <nav aria-label="面包屑" className="topbar-breadcrumb">
+            <Link to={fallbackRoute} className="topbar-title" style={{ color: 'inherit' }}>
+              工业三化运营管理平台
+            </Link>
             {title && (
               <>
                 <span aria-hidden="true">/</span>
                 <h1>{title}</h1>
               </>
             )}
-          </div>
+          </nav>
           {hasStages && (
             <ProjectStageTabs
               value={stage}

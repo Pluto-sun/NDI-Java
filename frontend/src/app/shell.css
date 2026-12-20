@@ -1,12 +1,17 @@
 .ndi-antd-layout {
-  min-height: 100%;
+  height: 100vh;
+  overflow: hidden;
   background: #f5f6f8;
 }
 .ndi-antd-layout .main-shell {
   min-width: 0;
+  min-height: 0;
   flex: 1 1 auto;
 }
 .ndi-antd-layout .content {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -14,26 +19,35 @@
 .ndi-antd-sider {
   border-right: 1px solid #eaecef;
   background: #ffffff;
-  padding: 20px 10px 24px;
+  padding: 16px 10px 24px;
   position: sticky;
   top: 0;
   align-self: flex-start;
-  min-height: 100%;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex-shrink: 0;
 }
 .ndi-sidebar-nav {
-  margin-top: 18px;
+  margin-top: 14px;
 }
 .ndi-side-menu.ant-menu-inline {
   border-inline-end: 0;
   background: #ffffff;
 }
 .ndi-antd-header.ant-layout-header {
-  height: auto;
-  min-height: 64px;
-  line-height: 1.5;
-  padding: 10px 24px;
+  flex-shrink: 0;
+  height: 52px;
+  min-height: 52px;
+  max-height: 56px;
+  line-height: 1.4;
+  padding: 0 24px;
   background: #ffffff;
   border-bottom: 1px solid #eaecef;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
 }
 .nav-popup-fallback {
   position: fixed;
@@ -140,7 +154,7 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  padding-block: 10px;
+  padding-block: 0;
 }
 
 .topbar-main,

@@ -1,5 +1,6 @@
-import { assertDesktopLayoutHealth, attachAntdConsoleGuard } from './antd-helpers';
-import { readFileSync } from 'node:fs';
+import { installNationalBoundary, assertStageReachable } from './support/workbench';
+import { assertFrozenCockpit } from './support/workbench';
+import { attachAntdConsoleGuard } from './antd-helpers';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 import type { WangwuOverview } from '../src/features/wangwu-cockpit/api';
@@ -27,13 +28,7 @@ async function create(
   return (await response.json()).data as { id: string };
 }
 test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async ({ page, request, context }, info) => {
-  await context.route('**/workbench/map/boundaries/100000', (route) =>
-    route.fulfill({
-      json: JSON.parse(
-        readFileSync(new URL('./fixtures/national-boundary.json', import.meta.url), 'utf8'),
-      ),
-    }),
-  );
+  await installNationalBoundary(context);
   const before = await overview(request);
   const reference = await request.get(root + '/agents-live/reference-data', { headers });
   const provinces = (await reference.json()).data.provinces as { id: string; name: string }[];
@@ -99,35 +94,41 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
     headers: { 'X-NDI-Actor-Id': '00000000-0000-4000-8000-000000000099' },
   });
   expect([401, 403]).toContain(denied.status());
-  await page.goto('/workbench/capability');
+  await page.goto('/projects');
   await chooseActor(page, ids.admin);
   const popupEvent = context
     .waitForEvent('page')
     .then((popup) => ({ popup, guard: attachAntdConsoleGuard(popup) }));
   await page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true }).click();
   const { popup, guard } = await popupEvent;
-  await expect(popup.getByRole('heading', { name: '万悟工业智能体平台' })).toBeVisible();
+  await expect(popup.getByRole('heading', { name: '万悟能力指标驾驶舱' })).toBeVisible();
   await expect(popup).toHaveTitle(/万悟能力指标驾驶舱/);
   await expect(popup.getByRole('navigation', { name: '模块导航' })).toHaveCount(0);
   await page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true }).click();
   expect(context.pages()).toHaveLength(2);
   await expect(popup.getByRole('group', { name: '省分累计 Token 地图' })).toBeVisible();
-  await expect(popup.getByTestId('dashboard-map')).toHaveAttribute('data-boundaries', '35');
-  await expect(popup.getByTestId('silent-region')).toHaveCount(4);
-  await popup.getByRole('link', { name: '跳至客户用量分析' }).focus();
+  await expect(popup.getByTestId('dashboard-map')).toHaveAttribute('data-boundaries', '34');
+  await expect(popup.getByTestId('dashboard-map').getByRole('button')).toHaveCount(0);
+  // 裸省分按钮与旧跳转链接已移除；以现存客户展开按钮验证真实键盘能力。
+  const keyboardExpand = popup.getByRole('button', { name: '展开' + customer, exact: true });
+  await keyboardExpand.focus();
   await popup.keyboard.press('Enter');
-  await expect(popup.getByRole('region', { name: '客户累计 Token 使用分析' })).toBeFocused();
+  await expect(popup.getByRole('button', { name: '收起' + customer, exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await popup.keyboard.press('Enter');
+  await expect(keyboardExpand).toHaveAttribute('aria-expanded', 'false');
   for (const [width, height] of [
+    [1920, 1080],
     [1440, 1000],
     [1440, 850],
     [1280, 720],
   ]) {
     await popup.setViewportSize({ width, height });
     const board = popup.getByTestId('wangwu-board');
-    await assertDesktopLayoutHealth(popup);
-    await popup.getByText('深色大屏', { exact: true }).click();
-    await expect(popup.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
-    await popup.getByText('浅色办公', { exact: true }).click();
+    await assertFrozenCockpit(popup, 'wangwu-board');
+    await expect(popup.getByTestId('wangwu-board')).toHaveAttribute('data-theme', 'dark');
     const button = popup.getByRole('button', { name: '展开' + customer, exact: true });
     await button.click();
     await expect(
@@ -138,18 +139,16 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
     await popup.getByRole('button', { name: '刷新数据', exact: true }).click();
     await expect(popup.getByRole('button', { name: '刷新数据', exact: true })).toBeEnabled();
     guard.assertClean();
-    const bounds = await board.boundingBox();
-    expect(bounds!.x).toBeGreaterThanOrEqual(-1);
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
+    await assertStageReachable(popup, 'wangwu-board');
     await popup.screenshot({ path: info.outputPath('wangwu-' + width + '-' + height + '.png') });
   }
   await popup.reload();
-  await expect(popup.getByRole('heading', { name: '万悟工业智能体平台' })).toBeVisible();
+  await expect(popup.getByRole('heading', { name: '万悟能力指标驾驶舱' })).toBeVisible();
   await expect(popup).toHaveTitle(/万悟能力指标驾驶舱/);
   await popup.close();
 });
 test('加载失败重试、空态及权限失效清除旧数据', async ({ page }) => {
-  await page.goto('/workbench/capability');
+  await page.goto('/projects');
   await chooseActor(page, ids.admin);
   await page.route('**/api/v1/capability/wangwu-cockpit', (route) =>
     route.fulfill({ status: 503, json: { detail: '暂时不可用' } }),
@@ -192,15 +191,9 @@ test('加载失败重试、空态及权限失效清除旧数据', async ({ page 
   await expect(page.getByRole('region', { name: '能力核心指标' })).toHaveCount(0);
 });
 
-test('长客户名单独立滚动、固定表头及地图键盘查看', async ({ page, context }) => {
-  await context.route('**/workbench/map/boundaries/100000', (route) =>
-    route.fulfill({
-      json: JSON.parse(
-        readFileSync(new URL('./fixtures/national-boundary.json', import.meta.url), 'utf8'),
-      ),
-    }),
-  );
-  await page.goto('/workbench/capability');
+test('长客户名单独立滚动、固定表头及客户键盘展开', async ({ page, context }) => {
+  await installNationalBoundary(context);
+  await page.goto('/projects');
   await chooseActor(page, ids.admin);
   const customers = Array.from({ length: 30 }, (_, i) => ({
     name: '布局测试客户' + i + '某某工业互联网应用与智能制造研究有限公司',
@@ -246,11 +239,11 @@ test('长客户名单独立滚动、固定表头及地图键盘查看', async ({
     route.fulfill({ json: { code: 'OK', data: fixture } }),
   );
   await page.goto('/workbench/wangwu');
-  const province = page
-    .getByRole('group', { name: '地图区域' })
-    .getByRole('button', { name: '广东省', exact: true });
-  await province.focus();
-  await expect(page.getByTestId('dashboard-map-readout')).toHaveText('广东省 30 万 Token');
+  // 负责人永久移除省分裸按钮；保留真实客户名单键盘展开场景。
+  await expect(
+    page.getByRole('group', { name: '省分累计 Token 地图' }).locator('svg'),
+  ).toBeVisible();
+  await expect(page.getByTestId('dashboard-map').getByRole('button')).toHaveCount(0);
   const scroll = page.getByRole('region', { name: '客户累计 Token 使用分析' });
   const last = customers.at(-1)!;
   const button = page.getByRole('button', { name: '展开' + last.name, exact: true });
@@ -263,11 +256,11 @@ test('长客户名单独立滚动、固定表头及地图键盘查看', async ({
   const metrics = page.getByRole('region', { name: '能力核心指标' });
   await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(4);
   for (const label of ['智能体总数', '累计 Token 总量', '服务客户数', '参与省份数'])
-    await expect(metrics.getByRole('heading', { name: label, exact: true })).toBeVisible();
+    await expect(metrics.getByText(label, { exact: true })).toBeVisible();
   await expect(metrics.getByRole('link')).toHaveCount(0);
   await expect(metrics.getByRole('button')).toHaveCount(0);
   await expect(metrics.locator('[tabindex], [role=button], [onclick]')).toHaveCount(0);
   await metrics.scrollIntoViewIfNeeded();
   await expect(metrics).toBeInViewport();
-  await assertDesktopLayoutHealth(page);
+  await assertFrozenCockpit(page, 'wangwu-board');
 });

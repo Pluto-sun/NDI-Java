@@ -3,7 +3,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useMemo } from 'react';
 import { FilterForm, type FilterFieldItem } from '../../../shared/ui/FilterForm';
 import { resolveProjectIndustries } from '../projectIndustryOptions';
-import type { ReferenceData } from '../types';
+import type { ReferenceData } from '../../../shared/projects/types';
 import type { ProjectFilterValues } from '../hooks/useProjectQuery';
 
 type FilterFormModel = {

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { ids, chooseActor, createProject } from './support/projects';
 
-test('当前工作台地图键盘缩放、省分选择、分类筛选与动态跳转', async ({ page, request }, info) => {
+test('封板工作台固定地图、分类筛选与项目详情跳转', async ({ page, request }, info) => {
   const guard = attachAntdConsoleGuard(page);
   const name = '动态-' + randomUUID();
   const project = await createProject(request, name);
@@ -24,11 +24,8 @@ test('当前工作台地图键盘缩放、省分选择、分类筛选与动态�
   const canvas = map.getByRole('group', { name: '省分项目分布地图', exact: true });
   await expect(canvas).toBeVisible();
   await verifyRoam(page, canvas);
-  const regions = map.getByRole('group', { name: '地图区域' });
-  await expect(regions.getByRole('button')).toHaveCount(31);
-  for (const name of ['台湾', '香港', '澳门', '南海诸岛'])
-    await expect(regions.getByTestId('silent-region').filter({ hasText: name })).toHaveCount(1);
-  const filters = page.getByTestId('dashboard-section-toolbar');
+  await expect(map.getByRole('button')).toHaveCount(0);
+  const filters = page.getByRole('region', { name: '区域经营分布', exact: true });
   await selectAntdOption(
     page,
     filters.getByRole('combobox', { name: '三化类别', exact: true }),
@@ -64,24 +61,17 @@ test('当前工作台地图键盘缩放、省分选择、分类筛选与动态�
     ).toBeTruthy();
   }
   await expect(map.getByRole('button', { name: '返回全国', exact: true })).toHaveCount(0);
-  const cockpit = page.getByTestId('cockpit');
-  await expect(cockpit).toHaveAttribute('data-theme', 'light');
-  await page.getByText('深色大屏', { exact: true }).click();
-  await expect(cockpit).toHaveAttribute('data-theme', 'dark');
-  await expect(
-    resolveAntdSelect(page, filters.getByRole('combobox', { name: '产品', exact: true })),
-  ).toContainText('5G工业专网');
-  await expect(regions.getByRole('button')).toHaveCount(31);
-  await page.getByText('浅色办公', { exact: true }).click();
+  await expect(page.getByTestId('project-dashboard')).toHaveAttribute('data-theme', 'dark');
   guard.assertClean();
   const activity = page.getByTestId('dashboard-activities');
-  await expect(activity.getByRole('link', { name, exact: true })).toBeVisible();
+  await expect(activity.getByRole('listitem').filter({ hasText: name })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();
   await page.screenshot({ path: info.outputPath('workbench-current.png'), fullPage: true });
-  await activity.getByRole('link', { name, exact: true }).click();
+  await activity.getByRole('listitem').filter({ hasText: name }).click();
+  await page.getByRole('link', { name: '查看项目台账' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${project.id}$`));
   await expect(
     page

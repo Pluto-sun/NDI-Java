@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Page } from '../../../shared/api/http';
 import { amountToCents } from '../../../shared/ui/format';
-import { projectsApi } from '../api';
+import { projectsApi } from '../../../shared/projects/api';
 import { DEFAULT_PROJECT_INDUSTRY_CODE, resolveProjectIndustries } from '../projectIndustryOptions';
 import type {
   ProjectDraft,
@@ -11,7 +11,7 @@ import type {
   ProjectDuplicateCheck,
   ProjectUser,
   ReferenceData,
-} from '../types';
+} from '../../../shared/projects/types';
 
 export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) {
   const navigate = useNavigate();

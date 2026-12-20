@@ -1,3 +1,4 @@
+import { PROJECT_STAGE_TAG_COLORS, projectStageLabel } from '../projects/stageMeta';
 import { Card, Col, Progress, Row, Statistic, Table, Tag, Typography } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { useEffect, useLayoutEffect, useState } from 'react';
@@ -46,24 +47,6 @@ const PRODUCT_META = [
   { key: 'wangwu', label: '万悟工业智能体平台' },
 ] as const;
 
-const STAGE_LABELS: Record<string, string> = {
-  SOLUTION_EXCHANGE: '方案交流',
-  SOLUTION: '方案交流',
-  BIDDING: '招投标',
-  SIGNED: '签约',
-  COLLECTION: '待计收',
-  TERMINATED: '已终止',
-};
-
-const STAGE_TAG_COLORS: Record<string, string> = {
-  SOLUTION_EXCHANGE: 'blue',
-  SOLUTION: 'blue',
-  BIDDING: 'geekblue',
-  SIGNED: 'purple',
-  COLLECTION: 'green',
-  TERMINATED: 'default',
-};
-
 const CARD_STYLE = {
   backgroundColor: '#FFFFFF',
   borderColor: '#EAECEF',
@@ -77,7 +60,10 @@ const STAGE_COLUMNS: TableColumnsType<StageTableRow> = [
     dataIndex: 'stageLabel',
     key: 'stageLabel',
     render: (label: string, row: StageTableRow) => (
-      <Tag color={STAGE_TAG_COLORS[row.stageCode] ?? 'default'} style={{ marginInlineEnd: 0 }}>
+      <Tag
+        color={PROJECT_STAGE_TAG_COLORS[row.stageCode] ?? 'default'}
+        style={{ marginInlineEnd: 0 }}
+      >
         {label}
       </Tag>
     ),
@@ -163,8 +149,7 @@ export function ProjectNationalKpis({
     return <KpiStatusView loading={loading} error={error} empty={!loading && !error} />;
   }
 
-  const stageLabel = (code: string) =>
-    stages.find((item) => item.code === code)?.label ?? STAGE_LABELS[code] ?? code;
+  const stageLabel = (code: string) => projectStageLabel(code, stages);
 
   const cards = [
     {

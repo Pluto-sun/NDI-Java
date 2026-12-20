@@ -1,10 +1,11 @@
-import { assertDesktopLayoutHealth, getAntdTableRow, attachAntdConsoleGuard } from './antd-helpers';
+import { assertFrozenCockpit } from './support/workbench';
+import { attachAntdConsoleGuard } from './antd-helpers';
 import { revenueAmount, revenueCardAmount } from '../src/features/revenue-cockpit/format';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, get, ids } from './support/projects';
 import { requiredRevenueFields } from './support/revenue';
-import type { ReferenceData } from '../src/features/projects/types';
+import type { ReferenceData } from '../src/shared/projects/types';
 import type { AnnualOverview } from '../src/features/revenue-cockpit/annualOverview';
 
 const path = '/workbench/revenue';
@@ -150,12 +151,18 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   await chooseActor(page, ids.admin);
   const board = page.getByTestId('revenue-board');
   const metrics = page.getByRole('region', { name: '年度计收指标' });
-  await expect(metrics.getByRole('heading')).toHaveCount(6);
-  await expect(metrics.getByText('13', { exact: true })).toBeVisible();
+  await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
+  await expect(metrics.getByTestId('reading').filter({ hasText: /^13个$/ })).toBeVisible();
   await expect(page.getByRole('group', { name: '三化累计计收省分地图' })).toBeVisible();
   const ranking = page.getByRole('region', { name: '累计计收金额 TOP 10' });
-  for (const org of ['数科', '数智'])
-    await expect(getAntdTableRow(ranking, org).getByRole('rowheader')).toBeVisible();
+  await expect(ranking.getByTestId('dashboard-ranking').locator('.ndi-ck-rank-item')).toHaveCount(
+    10,
+  );
+  for (const org of ['数科', '数智']) {
+    await expect(
+      ranking.getByTestId('dashboard-ranking').getByText(org, { exact: true }),
+    ).toBeVisible();
+  }
   const details = page.getByRole('region', { name: '各省各月份计收及格物差距明细' });
   const scroll = details.getByRole('region', { name: '计收明细滚动区域' });
   const organization = details
@@ -171,18 +178,16 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   ]) {
     await page.setViewportSize({ width, height });
     const guard = attachAntdConsoleGuard(page);
-    await assertDesktopLayoutHealth(page);
-    await page.getByText('深色大屏', { exact: true }).click();
-    await expect(page.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
+    await assertFrozenCockpit(page, 'revenue-board');
+    await expect(page.getByTestId('revenue-board')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByRole('img', { name: '全国各省计收金额柱状图' })).toHaveAttribute(
       'data-chart-theme',
       'dark',
     );
-    await page.getByText('浅色办公', { exact: true }).click();
     await details.scrollIntoViewIfNeeded();
     await expect(details).toBeInViewport();
     await expect(scroll.getByRole('columnheader', { name: '1月', exact: true })).toBeVisible();
-    await scroll.locator('.ant-table-body').evaluate((e) => {
+    await scroll.and(page.locator('.ndi-ck-table-fill')).evaluate((e) => {
       e.scrollLeft = e.scrollWidth;
     });
     await expect(
@@ -194,7 +199,8 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
     await page.screenshot({ path: info.outputPath('revenue-' + width + '.png') });
   }
   await expect(details.getByRole('button', { name: '下一页' })).toHaveCount(0);
-  await expect(metrics.getByText('千万元', { exact: true })).toHaveCount(5);
+  await expect(metrics.getByText('千万元', { exact: true })).toHaveCount(0);
+  await expect(metrics.getByText(/^(万元|亿元)$/)).toHaveCount(5);
   await expect(details.getByText('三化计收（万元）', { exact: true })).toBeVisible();
   expect(revenueCardAmount('12345')).toBe('12.35');
   expect(revenueCardAmount('-12345.5')).toBe('-12.35');
@@ -203,10 +209,10 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.13');
   const trend = page.getByRole('region', { name: '1–12 月三化计收趋势' });
   await trend.getByTestId('chart-category').first().focus();
-  await expect(trend.getByRole('tooltip')).toContainText('1月');
-  await expect(trend.getByRole('tooltip')).toContainText('万元');
+  await expect(trend.locator('[aria-live=polite]')).toContainText('1月');
+  await expect(trend.locator('[aria-live=polite]')).toContainText('万元');
   await page.reload();
-  await expect(metrics.getByRole('heading')).toHaveCount(6);
+  await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
   expect([401, 403]).toContain((await request.get(root + '/annual-overview')).status());
 });
 
@@ -250,12 +256,14 @@ test('计收趋势按零线绘制冲减，混合月份保留正净额', async ({
   const graph = trend.getByRole('img', { name: '三化计收堆叠柱与合计折线图' });
   await expect(graph.locator('svg')).toBeVisible();
   await trend.getByTestId('chart-category').first().focus();
-  await expect(trend.getByRole('tooltip')).toContainText(
+  await expect(trend.locator('[aria-live=polite]')).toContainText(
     '网络化 -20 · 数字化 50 · 智能化 0 · 合计 30 万元',
   );
   await trend.getByTestId('chart-category').nth(1).focus();
-  await expect(trend.getByRole('tooltip')).toContainText('合计 -25 万元');
-  await expect(page.getByText('负值（冲减）', { exact: true })).toBeVisible();
+  await expect(trend.locator('[aria-live=polite]')).toContainText('合计 -25 万元');
+  await expect(trend.locator('[aria-live=polite]')).toContainText(
+    '网络化 -25 · 数字化 0 · 智能化 0 · 合计 -25 万元',
+  );
   const detail = page.getByRole('region', { name: '计收明细滚动区域' });
   await expect(
     detail

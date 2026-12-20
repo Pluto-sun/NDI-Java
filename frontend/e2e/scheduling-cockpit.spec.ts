@@ -1,7 +1,8 @@
+import { installNationalBoundary, assertStageReachable } from './support/workbench';
+import { assertFrozenCockpit } from './support/workbench';
 import {
   selectAntdOption,
   resolveAntdSelect,
-  assertDesktopLayoutHealth,
   attachAntdConsoleGuard,
   getAntdTableRows,
 } from './antd-helpers';
@@ -10,7 +11,7 @@ import { formatMoney } from '../src/features/scheduling-cockpit/overview';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { requiredRevenueFields } from './support/revenue';
 import { chooseActor, get, ids } from './support/projects';
-import type { ReferenceData } from '../src/features/projects/types';
+import type { ReferenceData } from '../src/shared/projects/types';
 
 const path = '/workbench/scheduling';
 const api = 'http://127.0.0.1:18080/api/v1/production/plans';
@@ -136,37 +137,64 @@ async function seedRevenue(
     { headers, data: { version: createdReviewer.version, provinceIds: [provinceId] } },
   );
   expect(assignment.ok(), await assignment.text()).toBeTruthy();
-  const pending = await request.post(root + '/entries/' + id + '/recognition', {
-    headers: { 'X-NDI-Actor-Id': assignedReviewer },
-    data: {
-      version,
-      approverId: approver,
-      recognition: {
-        amount: amount.toString(),
-        reportedProjectName: '认定去重验收项目',
-        projectStatus: '实施中',
-      },
-    },
-  });
-  expect(pending.ok(), await pending.text()).toBeTruthy();
-  const pendingEntry = (await pending.json()).data;
-  const approved = await request.post(
-    root + '/entries/requests/' + pendingEntry.pendingRequestId + '/decision',
-    {
-      headers: { 'X-NDI-Actor-Id': approver },
+  try {
+    const pending = await request.post(root + '/entries/' + id + '/recognition', {
+      headers: { 'X-NDI-Actor-Id': assignedReviewer },
       data: {
-        entryVersion: pendingEntry.version,
-        requestVersion: 0,
-        decision: 'APPROVED',
-        opinion: '',
+        version,
+        approverId: approver,
+        recognition: {
+          amount: amount.toString(),
+          reportedProjectName: '认定去重验收项目',
+          projectStatus: '实施中',
+        },
       },
-    },
-  );
-  expect(approved.ok(), await approved.text()).toBeTruthy();
+    });
+    expect(pending.ok(), await pending.text()).toBeTruthy();
+    const pendingEntry = (await pending.json()).data;
+    const approved = await request.post(
+      root + '/entries/requests/' + pendingEntry.pendingRequestId + '/decision',
+      {
+        headers: { 'X-NDI-Actor-Id': approver },
+        data: {
+          entryVersion: pendingEntry.version,
+          requestVersion: 0,
+          decision: 'APPROVED',
+          opinion: '',
+        },
+      },
+    );
+    expect(approved.ok(), await approved.text()).toBeTruthy();
+  } finally {
+    // Release only this fixture's ownership before the next browser seeds the same province.
+    const current = await request.get(
+      'http://127.0.0.1:18080/api/v1/admin/reviewer-province-owners',
+      { headers },
+    );
+    expect(current.ok(), await current.text()).toBeTruthy();
+    const owner = (await current.json()).data.find(
+      (item: { provinceId: string; reviewerId: string; version: number }) =>
+        item.provinceId === provinceId && item.reviewerId === assignedReviewer,
+    );
+    expect(owner, '本次夹具仍持有其省分归属').toBeTruthy();
+    const released = await request.put(
+      'http://127.0.0.1:18080/api/v1/admin/users/' + assignedReviewer + '/reviewer-provinces',
+      { headers, data: { version: owner.version, provinceIds: [] } },
+    );
+    expect(released.ok(), await released.text()).toBeTruthy();
+  }
 }
 
-test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图', async ({ page, request }, info) => {
-  const year = info.project.name === 'desktop' ? '2085' : '2086';
+test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图', async ({
+  page,
+  request,
+  context,
+}, info) => {
+  await installNationalBoundary(context);
+  const year = ({ desktop: '2085', chrome: '2086', firefox: '2087', edge: '2088' } as const)[
+    info.project.name as 'desktop' | 'chrome' | 'firefox' | 'edge'
+  ];
+  expect(year, '每个浏览器使用独立统计年度').toBeTruthy();
   const ref = await get<ReferenceData>(request, ids.admin, '/reference-data');
   const provinces = [
     ...['广东', '浙江', '山东', '江苏', '福建', '湖北', '四川', '河南', '安徽'].map((name) =>
@@ -209,16 +237,16 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   await chooseActor(page, ids.admin);
   const board = page.getByTestId('scheduling-board');
   const metrics = page.getByRole('region', { name: '累计指标' });
-  await expect(metrics.getByRole('heading')).toHaveCount(6);
-  await expect(metrics.getByText('12.89', { exact: true }).first()).toBeVisible();
-  await expect(metrics.getByText('1', { exact: true })).toHaveCount(2);
-  await expect(metrics.getByText('11.48', { exact: true })).toBeVisible();
+  await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
+  await expect(metrics.getByTestId('reading').filter({ hasText: /^12\.89亿元$/ })).toBeVisible();
+  await expect(metrics.getByTestId('reading').filter({ hasText: /^1个$/ })).toHaveCount(2);
+  await expect(metrics.getByTestId('reading').filter({ hasText: /^11\.48亿元$/ })).toBeVisible();
   await expect(page.getByRole('group', { name: '全国省分排产计收地图' })).toBeVisible();
-  const first = page.getByRole('region', { name: '全国三化排产计收区域分布' });
+  const first = page.getByRole('region', { name: '三化排产／计收概览' });
   const second = page.getByRole('region', { name: '省分排产计收 TOP 10' });
   const third = page.getByRole('region', { name: '各省排产与计收', exact: true });
   await expect(first).toBeVisible();
-  await expect(getAntdTableRows(second)).toHaveCount(10);
+  await expect(second.getByRole('rowgroup').getByRole('row')).toHaveCount(10);
   await expect(third.getByTestId('chart-category')).toHaveCount(31);
   const fullNames = await third.getByTestId('chart-category').allTextContents();
   expect(fullNames).toContain('广东省');
@@ -229,28 +257,26 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   expect(after!.width).toBeGreaterThan(before!.width);
   await third.scrollIntoViewIfNeeded();
   await expect(third).toBeInViewport();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-  ).toBeTruthy();
+  await assertStageReachable(page, 'scheduling-board');
   for (const [width, height] of [
+    [1920, 1080],
     [1440, 1000],
     [1440, 850],
     [1280, 720],
   ]) {
     await page.setViewportSize({ width, height });
     const guard = attachAntdConsoleGuard(page);
-    await assertDesktopLayoutHealth(page);
-    await page.getByText('深色大屏', { exact: true }).click();
-    await expect(page.getByTestId('cockpit')).toHaveAttribute('data-theme', 'dark');
-    await expect(third.getByRole('img')).toHaveCount(1);
-    await expect(third.getByRole('img')).toHaveAttribute('data-chart-theme', 'dark');
+    await assertFrozenCockpit(page, 'scheduling-board');
+    await expect(page.getByTestId('scheduling-board')).toHaveAttribute('data-theme', 'dark');
+    await expect(
+      third.getByRole('img', { name: '各省排产与计收双柱折线图', exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      third.getByRole('img', { name: '各省排产与计收双柱折线图', exact: true }),
+    ).toHaveAttribute('data-chart-theme', 'dark');
     await expect(page).toHaveURL(new RegExp('year=' + year));
-    await page.getByText('浅色办公', { exact: true }).click();
     guard.assertClean();
-    expect((await board.boundingBox())!.x).toBeGreaterThanOrEqual(-1);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-    ).toBeTruthy();
+    await assertStageReachable(page, 'scheduling-board');
     await expect(third.getByTestId('chart-category')).toHaveCount(31);
     await third.scrollIntoViewIfNeeded();
     await expect(third).toBeInViewport();
@@ -267,15 +293,16 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
     Number(row.total.recognized),
   );
   expect(recognized).toEqual([...recognized].sort((a, b) => b - a));
-  await expect(getAntdTableRows(second).first()).toContainText(data.provinces[0].name);
+  await expect(second.getByRole('rowgroup').getByRole('row').first()).toContainText(
+    data.provinces[0].name,
+  );
   const graphItem = third.getByTestId('chart-category').filter({ hasText: '广东省' });
   await graphItem.focus();
-  await expect(third.getByRole('tooltip')).toContainText('广东省');
+  await expect(third.locator('[aria-live=polite]')).toContainText('广东省');
   expect(formatMoney('150')).toBe('0.02');
   expect(formatMoney('150.125', '万')).toBe('150.13');
   expect(formatMoney('-0.001', '万')).toBe('0');
-  await graphItem.hover();
-  await expect(third.getByRole('tooltip')).toContainText('亿元');
+  await expect(third.locator('[aria-live=polite]')).toContainText('亿元');
   await chooseYear(page, String(new Date().getFullYear() - 1));
   await expect(page).toHaveURL(/year=\d{4}/);
   await expect(

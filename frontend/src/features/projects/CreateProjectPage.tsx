@@ -4,7 +4,7 @@ import { CreateProjectBasicsSection } from './components/CreateProjectBasicsSect
 import { CreateProjectPlanSection } from './components/CreateProjectPlanSection';
 import { ProjectDraftsCard } from './components/ProjectDraftsCard';
 import { useCreateProjectForm } from './hooks/useCreateProjectForm';
-import type { ProjectUser, ReferenceData } from './types';
+import type { ProjectUser, ReferenceData } from '../../shared/projects/types';
 
 export function CreateProjectPage({
   me,

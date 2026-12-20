@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { chooseActor, get, ids, post } from './support/projects';
 import { importWorkbook } from './support/importWorkbook';
-import type { ReferenceData } from '../src/features/projects/types';
+import type { ReferenceData } from '../src/shared/projects/types';
 
 const group = '77777777-7777-4777-8777-777777777777';
 const reviewer = '55555555-5555-4555-8555-555555555555';

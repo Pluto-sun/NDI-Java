@@ -1,48 +1,73 @@
+import { projectStageLabel } from '../../shared/projects/stageMeta';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Button, Checkbox, Popover } from 'antd';
+import {
+  ApartmentOutlined,
+  BarChartOutlined,
+  CalendarOutlined,
+  ClusterOutlined,
+  CompassOutlined,
+  LineChartOutlined,
+  PieChartOutlined,
+  ReloadOutlined,
+  RobotOutlined,
+  TrophyOutlined,
+} from '@ant-design/icons';
 import type { ReferenceData } from '../../shared/types';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { amount, businessDate, dateTime } from '../../shared/ui/format';
 import { PROJECT_STAGE_TABS } from '../../shared/ui/ProjectStageTabs';
 import {
+  CockpitScreen,
+  CockpitSelect,
+  KpiGrid,
+  RankBarList,
+  TechPanel,
+  type KpiItem,
+} from '../../shared/cockpit/CockpitShell';
+import { RegionMap, canonical } from '../../shared/cockpit/RegionMap';
+import { NON_INTERACTIVE_ADCODES } from '../../shared/cockpit/mapGeometry';
+import {
   dashboardApi,
   dashboardCategories,
   dashboardProducts,
+  percent,
   type DashboardFilter,
+  type DashboardRegion,
 } from './dashboardApi';
 import { StageTrendChart } from './StageTrendChart';
-import { Select } from '../../shared/ui/Select';
-import { DashboardMonthRange } from './DashboardMonthRange';
-import { DashboardFilters, type ClassificationFilter } from './DashboardFilters';
-import { DashboardRegionPanel } from './DashboardRegionPanel';
+import { type ClassificationFilter } from './DashboardFilters';
 import { DashboardActivities } from './DashboardActivities';
-
 import { StageDistributionOverview } from './StageDistributionOverview';
-import { Cockpit, Indicators } from '../../shared/cockpit/Cockpit';
 import { StageTables } from './StageTables';
-import { Button, Checkbox, Flex, Card } from 'antd';
 
 export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const stage = PROJECT_STAGE_TABS.some((item) => item.code === searchParams.get('stage'))
     ? searchParams.get('stage')!
     : '';
   const stageLabel = stage
     ? `（${PROJECT_STAGE_TABS.find((item) => item.code === stage)?.label}阶段）`
     : '';
+
+  useEffect(() => {
+    const prev = document.title;
+    document.title = '项目管理驾驶舱 · 联通格物';
+    return () => {
+      document.title = prev;
+    };
+  }, []);
+
   const currentMonth = businessDate(new Date().toISOString()).slice(0, 7);
-  const [from, setFrom] = useState(`${currentMonth.slice(0, 4)}-01`),
-    [to, setTo] = useState(currentMonth);
+  const [from, setFrom] = useState(`${currentMonth.slice(0, 4)}-01`);
+  const [to, setTo] = useState(currentMonth);
   const [range, setRange] = useState({ from, to });
-  const [regionRange, setRegionRange] = useState({ from, to });
-  const [trendRange, setTrendRange] = useState({ from, to });
   const [includeTerminated, setIncludeTerminated] = useState(false);
-  const activityFilter = useMemo(
-    () => ({ from: `${currentMonth.slice(0, 4)}-01`, to: currentMonth, stage, includeTerminated }),
-    [currentMonth, stage, includeTerminated],
-  );
+  const [dateOpen, setDateOpen] = useState(false);
+
   const [regionFilter, setRegionFilter] = useState<ClassificationFilter>({
     category: '',
     product: '',
@@ -51,6 +76,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
     useState<(typeof dashboardProducts)[number]['code']>('GEWU');
   const [regionMetric, setRegionMetric] = useState<'amount' | 'count'>('amount');
   const [trendMetric, setTrendMetric] = useState<'amount' | 'count'>('amount');
+
+  // 整屏统一受顶栏时间筛选器控制（含经营总览、区域分布、趋势分析与近期项目变动）
   const filter = useMemo<DashboardFilter>(
     () => ({ ...range, stage, includeTerminated }),
     [range, stage, includeTerminated],
@@ -61,50 +88,90 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   );
   const loadRegions = useCallback(
     (signal: AbortSignal) =>
-      dashboardApi.view(
-        { ...regionRange, stage, includeTerminated, ...regionFilter, part: 'REGIONS' },
-        signal,
-      ),
-    [regionRange, stage, includeTerminated, regionFilter],
+      dashboardApi.view({ ...filter, ...regionFilter, part: 'REGIONS' }, signal),
+    [filter, regionFilter],
   );
   const loadTrend = useCallback(
     (signal: AbortSignal) =>
-      dashboardApi.view(
-        { ...trendRange, stage, includeTerminated, product: trendProduct, part: 'TREND' },
-        signal,
-      ),
-    [trendRange, stage, includeTerminated, trendProduct],
+      dashboardApi.view({ ...filter, product: trendProduct, part: 'TREND' }, signal),
+    [filter, trendProduct],
   );
+
   const main = useLiveQuery(load, '驾驶舱加载失败');
   const regions = useLiveQuery(loadRegions, '区域分布加载失败');
   const trend = useLiveQuery(loadTrend, '趋势分析加载失败');
   const data = main.data;
-  const stageName = (code: string) =>
-    reference.stages.find((item) => item.code === code)?.label ?? code;
-  if (main.accessDenied || regions.accessDenied || trend.accessDenied) {
-    return (
-      <section data-testid="project-dashboard">
-        <Feedback tone="error">{main.error || regions.error || trend.error}</Feedback>
-      </section>
-    );
+
+  const stageName = (code: string) => projectStageLabel(code, reference.stages);
+
+  function setStage(code: string) {
+    const next = new URLSearchParams(searchParams);
+    if (code) next.set('stage', code);
+    else next.delete('stage');
+    setSearchParams(next, { replace: true });
   }
-  const cards = data
+
+  const regionRows = useMemo(() => {
+    if (!regions.data) return [];
+    const read = (row: DashboardRegion) =>
+      regionMetric === 'amount' ? row.summary.totalAmount : row.summary.projectCount;
+    return regions.data.provinces
+      .filter(
+        (r) =>
+          !NON_INTERACTIVE_ADCODES.has(r.adcode ?? '') &&
+          !['香港', '澳门', '台湾'].includes(canonical(r.name)),
+      )
+      .map((r) => ({ ...r, value: read(r) }))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+  }, [regions.data, regionMetric]);
+
+  const regionUnit = regionMetric === 'amount' ? '万元' : '个';
+
+  const availableProducts = dashboardProducts.filter(
+    (item) =>
+      !regionFilter.category ||
+      (regionFilter.category === 'NETWORK' && item.code === 'NETWORK') ||
+      (regionFilter.category === 'DIGITAL' && item.code === 'GEWU') ||
+      (regionFilter.category === 'INTELLIGENT' && ['BIG_DATA', 'WANGWU'].includes(item.code)),
+  );
+
+  const kpiItems: KpiItem[] = data
     ? [
         {
           label: '全国项目数及总金额',
-          count: data.current.projectCount,
-          total: data.current.totalAmount,
+          value: data.current.projectCount.toLocaleString('zh-CN'),
+          unit: '个',
+          secondaryValue: amount(data.current.totalAmount),
+          secondaryUnit: '万元',
+          subText: `覆盖 ${data.current.provinceCount} 个省分`,
+          tone: 'cyan',
+          icon: <BarChartOutlined />,
         },
-        ...dashboardCategories.map((item) => ({
-          label: `${item.label}项目数及总金额`,
-          count: data.current[item.key].count,
-          total: data.current[item.key].amount,
-        })),
+        ...dashboardCategories.map((item, idx) => {
+          const itemData = data.current[item.key];
+          const share =
+            data.current.totalAmount > 0
+              ? percent(itemData.amount, data.current.totalAmount)
+              : percent(itemData.count, data.current.projectCount);
+          return {
+            label: `${item.label}项目数及总金额`,
+            badge: `占比 ${share}`,
+            value: itemData.count.toLocaleString('zh-CN'),
+            unit: '个',
+            secondaryValue: amount(itemData.amount),
+            secondaryUnit: '万元',
+            subText: item.product,
+            tone: (['blue', 'emerald', 'purple'] as const)[idx],
+            icon: [<ApartmentOutlined />, <ClusterOutlined />, <RobotOutlined />][idx],
+          };
+        }),
       ]
     : [];
+
   const trendStages = stage
     ? [stage]
     : PROJECT_STAGE_TABS.filter((item) => item.code).map((item) => item.code);
+
   const monthSources = Object.fromEntries(
     (trend.data?.trend ?? []).map((month) => [
       month.month,
@@ -119,6 +186,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
               : '',
     ]),
   );
+
   const trendPoints = trend.data?.trend.flatMap((month) =>
     trendStages.map((stageCode) => {
       const product = month.productStages?.find((item) => item.stageCode === stageCode);
@@ -131,168 +199,271 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
       };
     }),
   );
+
+  const datePopover = (
+    <form
+      style={{ display: 'flex', flexDirection: 'column', gap: 10, width: 230 }}
+      aria-label="经营总览时间筛选"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (from && to && from <= to) {
+          setRange({ from, to });
+          setDateOpen(false);
+        }
+      }}
+    >
+      <div>
+        <div style={{ fontSize: 12, marginBottom: 4, color: '#CBD5E1' }}>所属月份起始</div>
+        <MonthPicker
+          aria-label="所属月份起始"
+          value={from}
+          max={to}
+          min="1000-01"
+          required
+          onChange={setFrom}
+        />
+      </div>
+      <div>
+        <div style={{ fontSize: 12, marginBottom: 4, color: '#CBD5E1' }}>所属月份结束</div>
+        <MonthPicker aria-label="所属月份结束" value={to} min={from} required onChange={setTo} />
+      </div>
+      <Checkbox
+        checked={includeTerminated}
+        onChange={(event) => setIncludeTerminated(event.target.checked)}
+      >
+        含已终止项目
+      </Checkbox>
+      <Button htmlType="submit" type="primary" size="small" disabled={main.busy}>
+        应用月份范围
+      </Button>
+    </form>
+  );
+
+  const headerControls = (
+    <>
+      <div className="ndi-ck-pill-group" role="tablist" aria-label="项目阶段切换">
+        {PROJECT_STAGE_TABS.map((tab) => (
+          <button
+            key={tab.code || 'ALL'}
+            type="button"
+            role="tab"
+            aria-selected={stage === tab.code}
+            className={`ndi-ck-pill${stage === tab.code ? ' is-active' : ''}`}
+            onClick={() => setStage(tab.code)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      <Popover
+        trigger="click"
+        open={dateOpen}
+        onOpenChange={setDateOpen}
+        content={datePopover}
+        placement="bottomRight"
+      >
+        <button type="button" className="ndi-ck-icon-btn" title="切换全局统计月份区间">
+          <CalendarOutlined aria-hidden="true" />
+          <span className="ndi-ck-num">
+            {range.from} 至 {range.to}
+          </span>
+        </button>
+      </Popover>
+      <button
+        type="button"
+        className="ndi-ck-icon-btn"
+        disabled={main.busy || regions.busy || trend.busy}
+        title="刷新驾驶舱"
+        aria-label="刷新驾驶舱"
+        onClick={() => {
+          void main.refresh();
+          void regions.refresh();
+          void trend.refresh();
+        }}
+      >
+        <ReloadOutlined spin={main.busy || regions.busy || trend.busy} aria-hidden="true" />
+      </button>
+    </>
+  );
+
   return (
-    <Cockpit>
-      <section aria-label="经营总览">
-        <Flex wrap gap={12} align="end">
-          <form
-            style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}
-            aria-label="经营总览时间筛选"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (from && to && from <= to) setRange({ from, to });
-            }}
-          >
-            <div style={{ width: 165 }}>
-              所属月份起始
-              <MonthPicker
-                aria-label="所属月份起始"
-                value={from}
-                max={to}
-                min="1000-01"
-                required
-                onChange={(selectedMonth) => setFrom(selectedMonth)}
-              />
+    <CockpitScreen
+      id="project-dashboard"
+      title={`项目管理驾驶舱${stageLabel}`}
+      subtitle="PROJECT MANAGEMENT COCKPIT"
+      controls={headerControls}
+      footer={
+        <>
+          <span>
+            统计区间 {range.from} 至 {range.to} · 项目唯一所属月份不重复累计 · 每 30 秒自动刷新
+          </span>
+          <span>{main.updatedAt ? `更新于 ${dateTime(main.updatedAt)}` : ''}</span>
+        </>
+      }
+    >
+      {main.accessDenied || regions.accessDenied || trend.accessDenied ? (
+        <Feedback tone="error">{main.error || regions.error || trend.error}</Feedback>
+      ) : (
+        <>
+          {main.error && (
+            <Feedback tone="error">
+              {main.error}
+              {data && '，当前保留上次成功数据。'}
+            </Feedback>
+          )}
+
+          {data ? (
+            <KpiGrid items={kpiItems} ariaLabel="全国与三化项目核心指标" />
+          ) : (
+            !main.error && <Loading />
+          )}
+
+          {/* 主体左 6 : 中 12 : 右 6 */}
+          <div className="ndi-ck-grid-workbench">
+            {/* 左列：上 46% 阶段分布概览 + 下 54% 近期项目变动 */}
+            <div className="ndi-ck-workbench-left">
+              <TechPanel
+                title={`阶段分布概览${stageLabel}`}
+                icon={<PieChartOutlined />}
+                note={stage ? '单阶段分布' : '项目数 / 金额'}
+              >
+                {!data ? (
+                  <Loading />
+                ) : stage ? (
+                  <StageDistributionOverview summary={data.current} stageLabel={stageLabel} />
+                ) : (
+                  <StageTables data={data} stageName={stageName} />
+                )}
+              </TechPanel>
+
+              <DashboardActivities filter={filter} stageLabel={stageLabel} />
             </div>
-            <div style={{ width: 165 }}>
-              所属月份结束
-              <MonthPicker
-                aria-label="所属月份结束"
-                value={to}
-                min={from}
-                required
-                onChange={(selectedMonth) => setTo(selectedMonth)}
-              />
+
+            {/* 中列：上 64% 区域经营分布（固定全国地图，取消下钻） + 下 36% 趋势分析 */}
+            <div className="ndi-ck-workbench-center">
+              <TechPanel
+                title={`区域经营分布${stageLabel}`}
+                icon={<CompassOutlined />}
+                extra={
+                  <>
+                    <CockpitSelect
+                      aria-label="三化类别"
+                      value={regionFilter.category}
+                      style={{ width: 92 }}
+                      onChange={(value) => setRegionFilter({ category: value, product: '' })}
+                      options={[
+                        { value: '', label: '全部三化' },
+                        { value: 'NETWORK', label: '网络化' },
+                        { value: 'DIGITAL', label: '数字化' },
+                        { value: 'INTELLIGENT', label: '智能化' },
+                      ]}
+                    />
+                    <CockpitSelect
+                      aria-label="产品"
+                      value={regionFilter.product}
+                      style={{ width: 124 }}
+                      onChange={(value) => setRegionFilter({ ...regionFilter, product: value })}
+                      options={[
+                        { value: '', label: '全部产品' },
+                        ...availableProducts.map((item) => ({
+                          value: item.code,
+                          label: item.label,
+                        })),
+                      ]}
+                    />
+                    <CockpitSelect<'amount' | 'count'>
+                      aria-label="指标维度"
+                      value={regionMetric}
+                      style={{ width: 98 }}
+                      onChange={(value) => setRegionMetric(value)}
+                      options={[
+                        { value: 'amount', label: '金额(万元)' },
+                        { value: 'count', label: '项目数(个)' },
+                      ]}
+                    />
+                  </>
+                }
+              >
+                {regions.error && <Feedback tone="error">{regions.error}</Feedback>}
+                {regions.busy && !regions.data ? (
+                  <Loading />
+                ) : (
+                  <RegionMap code="100000" rows={regionRows} unit={regionUnit} />
+                )}
+              </TechPanel>
+
+              <TechPanel
+                title={`趋势分析${stageLabel}`}
+                icon={<LineChartOutlined />}
+                testId="dashboard-trend"
+                extra={
+                  <>
+                    <CockpitSelect<typeof trendProduct>
+                      aria-label="产品类别"
+                      value={trendProduct}
+                      style={{ width: 136 }}
+                      onChange={(value) => setTrendProduct(value)}
+                      options={dashboardProducts.map((item) => ({
+                        value: item.code,
+                        label: item.label,
+                      }))}
+                    />
+                    <CockpitSelect<'amount' | 'count'>
+                      aria-label="指标"
+                      value={trendMetric}
+                      style={{ width: 92 }}
+                      onChange={(value) => setTrendMetric(value)}
+                      options={[
+                        { value: 'amount', label: '项目金额' },
+                        { value: 'count', label: '项目数量' },
+                      ]}
+                    />
+                  </>
+                }
+              >
+                {trend.error && <Feedback tone="error">{trend.error}</Feedback>}
+                {trend.busy && !trendPoints ? (
+                  <Loading />
+                ) : (
+                  trendPoints && (
+                    <StageTrendChart
+                      key={stage}
+                      points={trendPoints}
+                      stages={trendStages}
+                      stageName={stageName}
+                      metric={trendMetric === 'amount' ? 'totalExpectedAmount' : 'projectCount'}
+                      metricLabel={trendMetric === 'amount' ? '万元' : '个'}
+                      monthSources={monthSources}
+                      interactive
+                    />
+                  )
+                )}
+              </TechPanel>
             </div>
-            <Button htmlType="submit" type="primary" disabled={main.busy}>
-              应用月份
-            </Button>
-            <Checkbox
-              checked={includeTerminated}
-              onChange={(event) => setIncludeTerminated(event.target.checked)}
-            >
-              含已终止项目
-            </Checkbox>
-          </form>
-          <Button
-            disabled={main.busy || regions.busy || trend.busy}
-            onClick={() => {
-              void main.refresh();
-              void regions.refresh();
-              void trend.refresh();
-            }}
-          >
-            刷新驾驶舱
-          </Button>
-        </Flex>
-        <p>
-          {range.from} 至 {range.to} ·
-          项目唯一所属月份，区间不重复累计；本时间范围仅控制经营总览。每 30 秒刷新。
-          {main.updatedAt && ` 更新于 ${dateTime(main.updatedAt)}`}
-        </p>
-        {main.error && (
-          <Feedback tone="error">
-            {main.error}
-            {data && '，当前保留上次成功数据。'}
-          </Feedback>
-        )}
-        {!data ? (
-          !main.error && <Loading />
-        ) : (
-          <>
-            <Indicators
-              items={cards.map((card) => ({
-                label: card.label,
-                values: [
-                  { title: '项目数（个）', value: card.count },
-                  { title: '项目总金额（万元）', value: amount(card.total) },
-                ],
-              }))}
-            />
-            {stage ? (
-              <StageDistributionOverview summary={data.current} stageLabel={stageLabel} />
-            ) : (
-              <StageTables data={data} stageName={stageName} />
-            )}
-          </>
-        )}
-      </section>
-      <Flex align="center" wrap gap={12} data-testid="dashboard-section-toolbar">
-        <h2>区域经营分布{stageLabel}</h2>
-        <DashboardMonthRange
-          label="区域"
-          value={regionRange}
-          onApply={setRegionRange}
-          busy={regions.busy}
-        />
-        <DashboardFilters
-          value={regionFilter}
-          onChange={setRegionFilter}
-          metric={regionMetric}
-          onMetricChange={setRegionMetric}
-        />
-      </Flex>
-      {regions.error && <Feedback tone="error">{regions.error}</Feedback>}
-      {regions.busy && !regions.data && <Loading />}
-      {regions.data && (
-        <DashboardRegionPanel data={regions.data} metric={regionMetric} stageLabel={stageLabel} />
+
+            {/* 右列：省分分布排行（全量展示全部省分） */}
+            <TechPanel title="省分分布排行" icon={<TrophyOutlined />} note="全部省分">
+              <RankBarList
+                emptyText="此筛选条件下暂无区域项目"
+                items={regionRows.map((r) => ({
+                  id: r.id,
+                  name: canonical(r.name),
+                  value: r.value,
+                  displayValue:
+                    regionMetric === 'amount'
+                      ? `${amount(r.summary.totalAmount)}万元`
+                      : `${r.summary.projectCount}个`,
+                  subText:
+                    regionMetric === 'amount'
+                      ? `${r.summary.projectCount}个`
+                      : `${amount(r.summary.totalAmount)}万`,
+                  hint: `${r.name}：${r.summary.projectCount} 个 / ${amount(r.summary.totalAmount)} 万元`,
+                }))}
+              />
+            </TechPanel>
+          </div>
+        </>
       )}
-      <Card size="small" data-testid="dashboard-trend">
-        <Flex wrap gap={12} align="center">
-          <h2>趋势分析{stageLabel}</h2>
-          <DashboardMonthRange
-            label="趋势"
-            value={trendRange}
-            onApply={setTrendRange}
-            busy={trend.busy}
-          />
-          <Flex gap={12}>
-            <label>
-              产品类别
-              <Select
-                style={{ width: 200 }}
-                aria-label="产品类别"
-                value={trendProduct}
-                onChange={(event) => setTrendProduct(event.target.value as typeof trendProduct)}
-              >
-                {dashboardProducts.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.label}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label>
-              指标
-              <Select
-                style={{ width: 135 }}
-                aria-label="指标"
-                value={trendMetric}
-                onChange={(event) => setTrendMetric(event.target.value as typeof trendMetric)}
-              >
-                <option value="amount">项目金额</option>
-                <option value="count">项目数量</option>
-              </Select>
-            </label>
-          </Flex>
-        </Flex>
-        {trend.error && <Feedback tone="error">{trend.error}</Feedback>}
-        {trend.busy && !trendPoints && <Loading />}
-        {trendPoints && (
-          <StageTrendChart
-            key={stage}
-            points={trendPoints}
-            stages={trendStages}
-            stageName={stageName}
-            metric={trendMetric === 'amount' ? 'totalExpectedAmount' : 'projectCount'}
-            metricLabel={trendMetric === 'amount' ? '项目金额（万元）' : '项目数量（个）'}
-            caption="月末快照趋势"
-            monthSources={monthSources}
-            interactive
-          />
-        )}
-      </Card>
-      <DashboardActivities filter={activityFilter} stageLabel={stageLabel} />
-    </Cockpit>
+    </CockpitScreen>
   );
 }

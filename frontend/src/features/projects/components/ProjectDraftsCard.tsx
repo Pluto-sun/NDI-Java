@@ -2,7 +2,7 @@ import { Button, Card, Empty, Popconfirm, Space, Typography } from 'antd';
 import type { Page } from '../../../shared/api/http';
 import { dateTime } from '../../../shared/ui/format';
 import { ListPagination } from '../../../shared/ui/ListPagination';
-import type { ProjectDraft } from '../types';
+import type { ProjectDraft } from '../../../shared/projects/types';
 
 export function ProjectDraftsCard({
   drafts,

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { closeOpenDialogs } from '../support/modals';
 import { importWorkbook } from '../support/importWorkbook';
-import type { ImportTask, ImportBatch } from '../../src/features/projects/types';
+import type { ImportTask, ImportBatch } from '../../src/shared/projects/types';
 
 test('正式管理员会话从创建页导入，上传受 CSRF 保护且完成后不保留活动任务', async ({
   page,

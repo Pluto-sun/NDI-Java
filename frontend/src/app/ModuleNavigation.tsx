@@ -48,11 +48,13 @@ function resolveSelectedKey(pathname: string): string {
 }
 
 export function ModuleNavigation({
+  collapsed = false,
   reviewAccess,
   canCreate,
   canImport,
   admin,
 }: {
+  collapsed?: boolean;
   reviewAccess: boolean;
   canCreate: boolean;
   canImport: boolean;
@@ -293,8 +295,9 @@ export function ModuleNavigation({
     <nav aria-label="模块导航" data-testid="app-nav-menu" className="ndi-sidebar-nav">
       <Menu
         mode="inline"
+        inlineCollapsed={collapsed}
         selectedKeys={[selectedKey]}
-        openKeys={openKeys}
+        openKeys={collapsed ? undefined : openKeys}
         onOpenChange={(keys) => setOpenKeys(keys)}
         items={items}
         inlineIndent={16}

@@ -1,14 +1,8 @@
 import { Button, Space } from 'antd';
 
-const pendingCollection = '待计收';
-
-export const PROJECT_STAGE_TABS = [
-  { code: '', label: '全部' },
-  { code: 'SOLUTION_EXCHANGE', label: '方案交流' },
-  { code: 'BIDDING', label: '招投标' },
-  { code: 'SIGNED', label: '签约' },
-  { code: 'COLLECTION', label: pendingCollection },
-] as const;
+import { PROJECT_STAGE_TABS, STAGE_LABELS } from '../projects/stageMeta';
+export { PROJECT_STAGE_TABS } from '../projects/stageMeta';
+const pendingCollection = STAGE_LABELS.COLLECTION;
 
 export function displayImportedProjectStage(value: string) {
   return value === '计收' ? pendingCollection : value;

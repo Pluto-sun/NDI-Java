@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import type { NotificationCounts } from '../src/features/projects/types';
+import type { NotificationCounts } from '../src/shared/projects/types';
 import { accountAction } from './antd-helpers';
 import { chooseActor, createProject, get, ids, post } from './support/projects';
 

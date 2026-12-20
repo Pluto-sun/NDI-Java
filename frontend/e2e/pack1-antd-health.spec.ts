@@ -34,6 +34,15 @@ test('Pack 1 三视口布局健康、抽屉/弹窗/弹层交互正常且零 Antd
   await expect(page.getByTestId('app-shell')).toBeVisible();
   await expect(page.getByTestId('app-sidebar')).toBeVisible();
   await expect(page.getByTestId('app-header')).toBeVisible();
+  await page.getByRole('button', { name: '折叠侧栏', exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '展开侧栏', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await page.goto('/revenue');
+  await expect(page.getByRole('button', { name: '展开侧栏', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '展开侧栏', exact: true }).click();
 
   for (const vp of DESKTOP_VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
