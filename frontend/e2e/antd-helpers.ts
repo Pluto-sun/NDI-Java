@@ -172,22 +172,30 @@ export async function selectAntdOption(
   const option = dropdown
     .locator('.ant-select-item-option-content')
     .and(dropdown.getByText(optionLabel, { exact: true }));
-  // Virtual lists only mount the current window. Filter searchable lists by their visible label.
-  if (options?.search !== undefined || (!(await option.count()) && (await input.isEditable()))) {
+  // Antd search inputs may report editable inconsistently across browser engines.
+  const readOnly = await input.evaluate((element) => (element as HTMLInputElement).readOnly);
+  if (!readOnly) {
     await input.fill(options?.search ?? optionLabel);
-  } else if (!(await option.count())) {
-    // A read-only combobox scrolls via keyboard navigation, wrapping after the final option.
+  } else {
+    // Endpoints and single-item lists need not change the active descendant.
+    // Walk with real key events; never require a different active id as success.
+    await input.press('Home');
     const visited = new Set<string>();
-    while (!(await option.count())) {
+    for (let step = 0; step < 1000 && !(await option.isVisible()); step++) {
+      await input.press('ArrowDown');
       const active = await input.getAttribute('aria-activedescendant');
       if (active && visited.has(active)) break;
       if (active) visited.add(active);
-      await input.press('ArrowDown');
-      await expect.poll(() => input.getAttribute('aria-activedescendant')).not.toBe(active);
     }
   }
   await expect(option).toBeVisible();
+  await expect(
+    option.locator('xpath=ancestor-or-self::*[contains(@class,"ant-select-item-option")][1]'),
+  ).not.toHaveAttribute('aria-disabled', 'true');
   await option.click();
+  await expect(
+    select.locator('.ant-select-selection-item').filter({ hasText: optionLabel }),
+  ).toHaveCount(1);
   if (!(await select.evaluate((el) => el.classList.contains('ant-select-multiple'))))
     await expect(input).toHaveAttribute('aria-expanded', 'false');
 }

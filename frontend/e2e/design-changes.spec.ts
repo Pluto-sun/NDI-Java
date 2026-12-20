@@ -1,4 +1,5 @@
 import {
+  accountAction,
   activeSelectDropdown,
   closeAllOverlays,
   getAntdTableRows,
@@ -124,7 +125,10 @@ test('负责人自由名单在详情弹窗配置职责与账号，省分负责�
     if (!user) throw new Error(`缺少人员账号 ${id}`);
     return `${user.displayName} · ${id.slice(0, 8)}`;
   };
-  await selectAntdOption(page, account(1), accountLabel(ids.leader), { scope: modal });
+  await selectAntdOption(page, account(1), accountLabel(ids.leader), {
+    scope: modal,
+    search: ids.leader.slice(0, 8),
+  });
   await duty(2).click();
   const duties = await activeSelectDropdown(page, duty(2));
   await expect(
@@ -225,4 +229,50 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   await closeAllOverlays(page);
   await expect(page).toHaveURL(appliedUrl);
   await expect(filters.getByLabel(/^项目名称/)).toHaveValue(`${prefix}-未查询`);
+  expect(new URL(page.url()).searchParams.get('projectName')).toBe(
+    new URL(appliedUrl).searchParams.get('projectName'),
+  );
+  await expect(page).toHaveURL(appliedUrl);
+  await expect(
+    getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),
+  ).toHaveCount(1);
+  await filters.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(page).not.toHaveURL(appliedUrl);
+  await expect(filters.getByLabel(/^项目名称/)).toHaveValue(`${prefix}-未查询`);
+  await expect(
+    getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),
+  ).toHaveCount(0);
+  await filters.getByRole('button', { name: '重置', exact: true }).click();
+  await expect(filters.getByLabel(/^项目名称/)).toHaveValue('');
+});
+
+test('相同列表 URL 的草稿按测试账号隔离，重置清除本账号草稿', async ({ page }) => {
+  const url = `/projects?projectName=隔离-${randomUUID()}`;
+  await page.goto(url);
+  await chooseActor(page, ids.reporter);
+  const name = page.getByTestId('projects-filter-form').getByLabel(/^项目名称/);
+  const applied = new URL(page.url()).searchParams.get('projectName') ?? '';
+  await name.fill('账号 A 未查询');
+  await page.reload();
+  await expect(name).toHaveValue('账号 A 未查询');
+  await accountAction(page, '切换测试账号');
+  await chooseActor(page, ids.leader);
+  await expect(page.getByTestId('app-account-menu')).toBeVisible();
+  await page.goto(url);
+  await expect(name).toHaveValue(applied);
+  await name.fill('账号 B 未查询');
+  await page.reload();
+  await expect(name).toHaveValue('账号 B 未查询');
+  await accountAction(page, '切换测试账号');
+  await chooseActor(page, ids.reporter);
+  await expect(page.getByTestId('app-account-menu')).toBeVisible();
+  await page.goto(url);
+  await expect(name).toHaveValue('账号 A 未查询');
+  await page
+    .getByTestId('projects-filter-form')
+    .getByRole('button', { name: '重置', exact: true })
+    .click();
+  await expect(name).toHaveValue('');
+  await page.reload();
+  await expect(name).toHaveValue('');
 });

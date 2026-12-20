@@ -101,11 +101,16 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await recognition.getByLabel('通报项目名称', { exact: true }).fill('正式通报名称');
   await selectAntdOption(page, '项目状态', '已上线', { scope: recognition });
   await selectAntdOption(page, '对应省分（集成）', '数科', { scope: recognition });
-  await selectAntdOption(page, '审核人', '验收集团用户', { scope: recognition });
+  await selectAntdOption(page, '审核人', '验收集团用户', {
+    scope: recognition,
+    search: '验收集团用户',
+  });
   await submitRecognition(recognition);
   await expect(recognition).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: '当前生效认定', exact: true }).locator('..'),
+    page
+      .locator('.ant-card')
+      .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) }),
   ).toContainText('尚无生效认定');
   await switchActor(page, group);
   await page.goto('/approvals?business=revenue');
@@ -119,7 +124,9 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   const approval = page.getByRole('dialog', { name: '通过计收认定申请', exact: true });
   await approval.getByRole('button', { name: '确认', exact: true }).click();
   await expect(approval).toHaveCount(0);
-  const current = page.getByRole('heading', { name: '当前生效认定', exact: true }).locator('..');
+  const current = page
+    .locator('.ant-card')
+    .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
   await expect(current).toContainText('180.00');
   await expect(current).toContainText('已上线');
   await expect(current).toContainText('数科');

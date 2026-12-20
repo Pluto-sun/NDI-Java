@@ -13,6 +13,14 @@ import {
 import { closeOpenDialogs } from './support/modals';
 import { ids, get, chooseActor } from './support/projects';
 
+const timelines = new WeakMap<Page, object[]>();
+test.afterEach(async ({ page }, info) => {
+  await info.attach('local-actor-timeline', {
+    body: JSON.stringify(timelines.get(page) ?? [], null, 2),
+    contentType: 'application/json',
+  });
+});
+
 const reviewer = '55555555-5555-4555-8555-555555555555';
 const submittedLink = (page: Page) => page.getByRole('link', { name: '查看申请', exact: true });
 
@@ -21,8 +29,35 @@ async function switchActor(page: Page, actor: string) {
   await closeOpenDialogs(page);
   if (await page.getByTestId('app-account-menu').isVisible())
     await accountAction(page, '切换测试账号');
-  await chooseActor(page, actor);
+  const belongsToActor = (response: import('@playwright/test').Response) =>
+    response.request().headers()['x-ndi-actor-id'] === actor;
+  const meReady = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/v1/projects/me' && belongsToActor(response),
+  );
+  const referenceReady = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/v1/projects/reference-data' &&
+      belongsToActor(response),
+  );
+  const [me, reference] = await Promise.all([meReady, referenceReady, chooseActor(page, actor)]);
+  expect(me.ok()).toBeTruthy();
+  expect(reference.ok()).toBeTruthy();
+  const current: { data: { id: string; displayName: string } } = await me.json();
+  expect(current.data.id).toBe(actor);
+  await expect(page.getByTestId('app-account-menu')).toHaveAttribute(
+    'aria-label',
+    `账号菜单 ${current.data.displayName}`,
+  );
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('ndi.local.actor')))
+    .toBe(actor);
   await page.goto(destination);
+  await expect(page.getByTestId('app-account-menu')).toHaveAttribute(
+    'aria-label',
+    `账号菜单 ${current.data.displayName}`,
+  );
+  await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
 }
 
 async function approve(page: Page, actor: string) {
@@ -39,6 +74,51 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
   request,
 }, testInfo) => {
   test.setTimeout(120_000);
+  const timeline: object[] = [];
+  const started = Date.now();
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/(me|reference-data)$/.test(path))
+      timeline.push({
+        ms: Date.now() - started,
+        event: 'request',
+        path,
+        actor: request.headers()['x-ndi-actor-id'],
+      });
+  });
+  page.on('response', (response) => {
+    const path = new URL(response.url()).pathname;
+    if (/\/(me|reference-data)$/.test(path) || response.status() === 401)
+      timeline.push({
+        ms: Date.now() - started,
+        event: 'response',
+        path,
+        status: response.status(),
+        actor: response.request().headers()['x-ndi-actor-id'],
+      });
+  });
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame())
+      timeline.push({
+        ms: Date.now() - started,
+        event: 'navigation',
+        path: new URL(frame.url()).pathname,
+      });
+  });
+  await page.exposeFunction('recordLocalDrawerMount', (mounted: boolean, path: string) => {
+    timeline.push({ ms: Date.now() - started, event: 'drawer-mount', mounted, path });
+  });
+  await page.addInitScript(() => {
+    let previous = false;
+    new MutationObserver(() => {
+      const mounted = document.querySelector('[data-testid="project-detail-drawer"]') !== null;
+      if (mounted === previous) return;
+      previous = mounted;
+      const record: unknown = Reflect.get(window, 'recordLocalDrawerMount');
+      if (typeof record === 'function') void record(mounted, location.pathname);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  timelines.set(page, timeline);
   const name = `闭环-${randomUUID()}`;
   await page.goto('/projects/new');
   await chooseActor(page, ids.reporter);
@@ -84,6 +164,14 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
   async function advance(target: string, purpose: string, upload = true) {
     const activeDrawer = page.getByTestId('project-detail-drawer');
     await expect(activeDrawer).toBeVisible();
+    await expect(activeDrawer).toContainText(name);
+    timeline.push({
+      ms: Date.now() - started,
+      event: 'drawer-ready',
+      target,
+      path: new URL(page.url()).pathname,
+      actor: await page.evaluate(() => sessionStorage.getItem('ndi.local.actor')),
+    });
 
     if (purpose && upload) {
       await activeDrawer.getByRole('tab', { name: '项目资料', exact: true }).click();
