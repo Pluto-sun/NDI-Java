@@ -1,48 +1,37 @@
 import { useMemo } from 'react';
-import { Empty, Progress, type TableColumnsType } from 'antd';
+import { Empty, type TableColumnsType } from 'antd';
 import { Details } from '../../shared/cockpit/Cockpit';
+import { RankBarList } from '../../shared/cockpit/CockpitShell';
 import { revenueAmount } from './format';
 import type { AnnualOverview, Region } from './annualOverview';
 
 const dimension = { title: '省分 / 组织', dataIndex: 'name', rowScope: 'row' as const };
+
 function amount(value: string) {
   const display = revenueAmount(value);
   return <span title={display + ' 万元'}>{display}</span>;
 }
+
 export function RevenueRanking({ regions }: { regions: Region[] }) {
   const ranked = regions
     .filter((r) => r.hasRevenue && (r.geographic || r.organization))
     .slice(0, 10);
-  const max = Math.max(1, ...ranked.map((r) => Math.abs(Number(r.total.total))));
-  const columns = useMemo<TableColumnsType<Region>>(
-    () => [
-      dimension,
-      { title: '排名', render: (_, r, i) => i + 1 },
-      {
-        title: '累计计收金额',
-        render: (_, r) => (
-          <>
-            {amount(r.total.total)}
-            <Progress
-              showInfo={false}
-              percent={(100 * Math.abs(Number(r.total.total))) / max}
-              status={Number(r.total.total) < 0 ? 'exception' : 'normal'}
-            />
-          </>
-        ),
-      },
-    ],
-    [max],
-  );
+
   return (
-    <Details
-      columns={columns}
-      rowKey="key"
-      dataSource={ranked}
-      locale={{ emptyText: <Empty description="本年度暂无可排名的计收数据" /> }}
+    <RankBarList
+      compact
+      emptyText="本年度暂无可排名的计收数据"
+      items={ranked.map((r) => ({
+        id: r.key,
+        name: r.name,
+        value: Number(r.total.total),
+        displayValue: `${revenueAmount(r.total.total)} 万元`,
+        hint: `${r.name}：${revenueAmount(r.total.total)} 万元`,
+      }))}
     />
   );
 }
+
 const metrics = [
   ['签约数', 'signedCount'],
   ['计收数', 'recognizedCount'],
@@ -51,6 +40,7 @@ const metrics = [
   ['计收金额', 'recognizedAmount'],
   ['金额差距', 'amountGap'],
 ] as const;
+
 export function RevenueDetails({ data }: { data: AnnualOverview }) {
   const columns = useMemo<TableColumnsType<Region>>(
     () => [
@@ -84,11 +74,11 @@ export function RevenueDetails({ data }: { data: AnnualOverview }) {
     [data.months],
   );
   return (
-    <section aria-label="计收明细滚动区域" tabIndex={0}>
+    <section aria-label="计收明细滚动区域" tabIndex={0} className="ndi-ck-table-fill">
       <Details
-        sticky
         columns={columns}
         rowKey="key"
+        scroll={{ x: 'max-content' }}
         dataSource={data.regions}
         locale={{ emptyText: <Empty description="当前可见范围内暂无年度数据" /> }}
       />

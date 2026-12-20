@@ -10,7 +10,7 @@ import { Feedback, Loading } from '../shared/ui/Feedback';
 import { AppHeader } from './AppHeader';
 import { revenueCockpitPath, schedulingCockpitPath, wangwuCockpitPath } from './CockpitLink';
 import { ModuleNavigation } from './ModuleNavigation';
-import { RevenueCockpit, SchedulingCockpit, WangwuCockpit } from './lazyPages';
+import { RevenueCockpit, SchedulingCockpit, WangwuCockpit, WorkbenchPage } from './lazyPages';
 import { pageTitle } from './pageTitle';
 import { AppRoutes } from './routes';
 import { useAppSession } from './useAppSession';
@@ -79,26 +79,31 @@ export function App() {
   const can = (permissionKey: string) => effectivePermissions.has(permissionKey);
 
   const cockpitPath = location.pathname.replace(/\/$/, '');
-  const Cockpit =
-    cockpitPath === schedulingCockpitPath && can('cockpit.scheduling:view')
-      ? SchedulingCockpit
-      : cockpitPath === revenueCockpitPath && can('cockpit.revenue:view')
-        ? RevenueCockpit
-        : cockpitPath === wangwuCockpitPath && can('cockpit.wangwu:view')
-          ? WangwuCockpit
-          : null;
+  const isStandaloneWorkbench = cockpitPath === '/workbench';
+  const standaloneCockpitNode =
+    isStandaloneWorkbench && can('cockpit.projects:view') ? (
+      <WorkbenchPage reference={reference} />
+    ) : cockpitPath === schedulingCockpitPath && can('cockpit.scheduling:view') ? (
+      <SchedulingCockpit />
+    ) : cockpitPath === revenueCockpitPath && can('cockpit.revenue:view') ? (
+      <RevenueCockpit />
+    ) : cockpitPath === wangwuCockpitPath && can('cockpit.wangwu:view') ? (
+      <WangwuCockpit />
+    ) : null;
 
   if (
-    [schedulingCockpitPath, revenueCockpitPath, wangwuCockpitPath].includes(cockpitPath) &&
-    !Cockpit
+    ['/workbench', schedulingCockpitPath, revenueCockpitPath, wangwuCockpitPath].includes(
+      cockpitPath,
+    ) &&
+    !standaloneCockpitNode
   ) {
     return <Navigate to={fallbackRoute} replace />;
   }
-  if (Cockpit) {
+  if (standaloneCockpitNode) {
     return (
-      <Suspense fallback={<Loading />}>
-        <Cockpit />
-      </Suspense>
+      <PermissionProvider permissions={effectivePermissions} isAdmin={isAdmin}>
+        <Suspense fallback={<Loading />}>{standaloneCockpitNode}</Suspense>
+      </PermissionProvider>
     );
   }
 

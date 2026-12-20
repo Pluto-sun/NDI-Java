@@ -1,0 +1,1890 @@
+/* ==========================================================================
+   NDI 暗黑科技大屏样式系统（严格作用域限定在 .ndi-ck-* 内，绝不污染主业务浅色外壳）
+   全局锁定 16:9 固定比例画布：严禁 transform: scale()，杜绝异形屏/缩窗乱版
+   ========================================================================== */
+
+.ndi-ck-viewport {
+  width: 100vw;
+  height: 100vh;
+  overflow: auto;
+  background: #040b1b;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 229, 255, 0.34) transparent;
+}
+
+.ndi-cockpit-dark {
+  --ck-bg-deep: #040b1b;
+  --ck-bg-mid: #081836;
+  --ck-bg-glow: #0c2756;
+  --ck-panel-bg: rgba(10, 28, 62, 0.74);
+  --ck-panel-bg-strong: rgba(8, 22, 50, 0.88);
+  --ck-border: rgba(56, 189, 248, 0.26);
+  --ck-border-strong: rgba(0, 229, 255, 0.5);
+  --ck-cyan: #00e5ff;
+  --ck-blue: #38bdf8;
+  --ck-indigo: #6366f1;
+  --ck-purple: #a78bfa;
+  --ck-emerald: #2dd4bf;
+  --ck-amber: #f59e0b;
+  --ck-red: #e60012;
+  --ck-text: #f1f7ff;
+  --ck-text-secondary: #cbd5e1;
+  --ck-text-muted: #94a3b8;
+
+  width: max(100vw, calc(100vh * 16 / 9));
+  height: max(100vh, calc(100vw * 9 / 16));
+  box-sizing: border-box;
+  color: var(--ck-text);
+  background:
+    radial-gradient(ellipse 64% 54% at 50% 46%, rgba(16, 60, 128, 0.52) 0%, transparent 72%),
+    radial-gradient(circle at 12% 10%, rgba(0, 229, 255, 0.08) 0%, transparent 38%),
+    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.08) 0%, transparent 38%),
+    linear-gradient(180deg, #050d1f 0%, #091b3a 52%, #040b1b 100%);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+/* 全屏模式避开系统顶部安全区/悬浮栏热区，确保顶栏胶囊与按钮整块可点击 */
+.ndi-cockpit-dark.is-fullscreen {
+  padding-top: max(env(safe-area-inset-top, 0px), 32px);
+}
+
+@media (display-mode: fullscreen) {
+  .ndi-cockpit-dark {
+    padding-top: max(env(safe-area-inset-top, 0px), 32px);
+  }
+}
+
+.ndi-cockpit-dark *,
+.ndi-cockpit-dark *::before,
+.ndi-cockpit-dark *::after {
+  box-sizing: border-box;
+}
+
+/* 等宽数字 */
+.ndi-ck-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* 屏幕阅读器隐藏（保留无障碍语义） */
+.ndi-ck-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==================== 发光 SVG 顶栏 Header ==================== */
+.ndi-ck-header {
+  position: relative;
+  height: 58px;
+  flex: 0 0 58px;
+  padding: 0 18px;
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto minmax(260px, 1fr);
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(180deg, rgba(6, 18, 42, 0.94) 0%, rgba(7, 22, 50, 0.72) 100%);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.24);
+  z-index: 20;
+}
+
+.ndi-ck-header-bg-svg,
+.ndi-ck-header-bg-svg * {
+  pointer-events: none !important;
+}
+
+.ndi-ck-header-bg-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.ndi-ck-header-left,
+.ndi-ck-header-right {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.ndi-ck-header-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  pointer-events: none !important;
+}
+
+.ndi-ck-header-left {
+  gap: 12px;
+}
+
+.ndi-ck-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.ndi-ck-brand-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  background: linear-gradient(90deg, #ffffff 0%, #bae6fd 70%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ndi-ck-back-btn {
+  position: relative;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  background: rgba(10, 32, 72, 0.68);
+  color: #e0f2fe;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.ndi-ck-back-btn > *,
+.ndi-ck-icon-btn > *,
+.ndi-ck-pill > * {
+  pointer-events: none;
+}
+
+.ndi-ck-back-btn:hover {
+  border-color: var(--ck-cyan);
+  color: #ffffff;
+  background: rgba(0, 229, 255, 0.16);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.25);
+}
+
+.ndi-ck-header-center {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 0 36px;
+  text-align: center;
+}
+
+.ndi-ck-main-title {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  line-height: 1.18;
+  color: #f0f9ff;
+  text-shadow:
+    0 0 14px rgba(0, 229, 255, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+
+.ndi-ck-sub-title {
+  font-size: 10.5px;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: rgba(186, 230, 253, 0.82);
+  line-height: 1.15;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.ndi-ck-header-right {
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+/* 顶栏紧凑图标按钮与大屏切换 */
+.ndi-ck-icon-btn {
+  position: relative;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(10, 30, 68, 0.72);
+  color: #e0f2fe;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.ndi-ck-icon-btn:hover:not(:disabled) {
+  border-color: var(--ck-cyan);
+  color: #ffffff;
+  background: rgba(0, 229, 255, 0.18);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
+}
+
+.ndi-ck-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 阶段切换胶囊组 */
+.ndi-ck-pill-group {
+  position: relative;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(6, 20, 48, 0.78);
+  gap: 2px;
+}
+
+.ndi-ck-pill {
+  position: relative;
+  z-index: 10;
+  height: 25px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ck-text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.ndi-ck-pill:hover {
+  color: #ffffff;
+}
+
+.ndi-ck-pill.is-active {
+  background: linear-gradient(90deg, rgba(0, 229, 255, 0.3) 0%, rgba(56, 189, 248, 0.36) 100%);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.6);
+  font-weight: 600;
+}
+
+/* ==================== 主体内容画布 ==================== */
+.ndi-ck-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px 8px;
+  min-height: 0;
+  width: 100%;
+}
+
+/* ==================== KPI 发光卡片（紧凑干练 + 抬升字号对比度） ==================== */
+.ndi-ck-kpi-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(var(--kpi-cols, 4), minmax(0, 1fr));
+  flex: 0 0 auto;
+}
+
+.ndi-ck-kpi-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 15px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgba(12, 34, 74, 0.84) 0%, rgba(7, 21, 48, 0.78) 100%);
+  border: 1px solid var(--ck-border);
+  box-shadow:
+    inset 0 1px 0 rgba(125, 211, 252, 0.14),
+    0 6px 20px rgba(2, 8, 23, 0.42);
+  overflow: hidden;
+  min-width: 0;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.ndi-ck-kpi-card:hover {
+  border-color: rgba(0, 229, 255, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(0, 229, 255, 0.22),
+    0 0 18px rgba(0, 229, 255, 0.16);
+}
+
+.ndi-ck-kpi-card::before,
+.ndi-ck-kpi-card::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+}
+
+.ndi-ck-kpi-card::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--ck-cyan);
+  border-left: 2px solid var(--ck-cyan);
+}
+
+.ndi-ck-kpi-card::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--ck-cyan);
+  border-right: 2px solid var(--ck-cyan);
+}
+
+.ndi-ck-kpi-icon-hex {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+}
+
+.ndi-ck-kpi-icon-hex svg.ndi-ck-hex-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ndi-ck-kpi-icon-hex .ndi-ck-kpi-glyph {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ndi-ck-kpi-content {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ndi-ck-kpi-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ndi-ck-kpi-label {
+  font-size: 14.5px;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ndi-ck-kpi-badge {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(0, 229, 255, 0.14);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+
+.ndi-ck-kpi-values {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.ndi-ck-kpi-main {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: 0.3px;
+  color: #f0f9ff;
+  text-shadow: 0 0 14px rgba(0, 229, 255, 0.25);
+  white-space: nowrap;
+}
+
+.ndi-ck-kpi-values.is-dual .ndi-ck-kpi-main {
+  font-size: 26px;
+}
+
+.ndi-ck-kpi-unit {
+  font-size: 13px;
+  font-weight: 500;
+  color: #cbd5e1;
+  margin-left: 3px;
+}
+
+.ndi-ck-kpi-sep {
+  color: rgba(148, 163, 184, 0.55);
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.ndi-ck-kpi-sub {
+  font-size: 12px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+
+/* 6 卡紧凑尺寸（核心数字 24~25px，标题 14px） */
+.ndi-ck-kpi-grid.is-compact .ndi-ck-kpi-card {
+  padding: 8px 11px;
+  gap: 10px;
+}
+
+.ndi-ck-kpi-grid.is-compact .ndi-ck-kpi-icon-hex {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  font-size: 18px;
+}
+
+.ndi-ck-kpi-grid.is-compact .ndi-ck-kpi-label {
+  font-size: 14px;
+}
+
+.ndi-ck-kpi-grid.is-compact .ndi-ck-kpi-main {
+  font-size: 24px;
+}
+
+/* ==================== 科技角标面板 TechPanel ==================== */
+.ndi-ck-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 5px;
+  background: var(--ck-panel-bg);
+  border: 1px solid var(--ck-border);
+  box-shadow:
+    inset 0 0 24px rgba(8, 30, 74, 0.45),
+    0 8px 24px rgba(2, 8, 23, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+.ndi-ck-corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none !important;
+  z-index: 3;
+}
+
+.ndi-ck-corner.tl {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--ck-cyan);
+  border-left: 2px solid var(--ck-cyan);
+}
+
+.ndi-ck-corner.tr {
+  top: -1px;
+  right: -1px;
+  border-top: 2px solid var(--ck-cyan);
+  border-right: 2px solid var(--ck-cyan);
+}
+
+.ndi-ck-corner.bl {
+  bottom: -1px;
+  left: -1px;
+  border-bottom: 2px solid var(--ck-cyan);
+  border-left: 2px solid var(--ck-cyan);
+}
+
+.ndi-ck-corner.br {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--ck-cyan);
+  border-right: 2px solid var(--ck-cyan);
+}
+
+.ndi-ck-panel-head {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+  background: linear-gradient(
+    90deg,
+    rgba(0, 229, 255, 0.15) 0%,
+    rgba(14, 52, 110, 0.38) 38%,
+    rgba(10, 28, 62, 0.1) 100%
+  );
+  flex: 0 0 auto;
+}
+
+.ndi-ck-panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.ndi-ck-panel-accent {
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #00e5ff 0%, #38bdf8 100%);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.75);
+  flex: 0 0 3px;
+  pointer-events: none;
+}
+
+.ndi-ck-panel-icon {
+  color: var(--ck-cyan);
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.ndi-ck-panel-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  color: #f0f9ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-panel-slashes {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.ndi-ck-panel-slashes span {
+  display: block;
+  width: 3px;
+  height: 11px;
+  transform: skewX(-24deg);
+  background: linear-gradient(180deg, #00e5ff, rgba(56, 189, 248, 0.25));
+}
+
+.ndi-ck-panel-extra {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  font-size: 12px;
+  color: var(--ck-text-secondary);
+}
+
+.ndi-ck-panel-note {
+  padding: 2px 8px;
+  border-radius: 3px;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: rgba(6, 22, 52, 0.72);
+  color: #bae6fd;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ndi-ck-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ndi-ck-panel-body.no-pad {
+  padding: 0;
+}
+
+/* ==================== TOP / 全量排行发光进度条榜单 ==================== */
+.ndi-ck-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding-right: 3px;
+}
+
+/* 计收 TOP 10 紧凑模式：display: flex 纵向均匀排布，第 1~10 名全部完整露出 */
+.ndi-ck-rank-list.is-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  padding-right: 0;
+  height: 100%;
+}
+
+.ndi-ck-rank-list.is-compact .ndi-ck-rank-item {
+  flex: 1 1 0;
+  min-height: 0;
+  flex-shrink: 1;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 7px;
+  padding: 1px 7px;
+}
+
+.ndi-ck-rank-list.is-compact .ndi-ck-medal {
+  width: 18px;
+  height: 18px;
+  font-size: 10.5px;
+}
+
+.ndi-ck-rank-list.is-compact .ndi-ck-medal.rank-other {
+  height: 17px;
+}
+
+.ndi-ck-rank-list.is-compact .ndi-ck-rank-main {
+  gap: 2px;
+}
+
+.ndi-ck-rank-list.is-compact .ndi-ck-rank-name,
+.ndi-ck-rank-list.is-compact .ndi-ck-rank-val {
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.ndi-ck-rank-list.is-compact .ndi-ck-bar-track {
+  height: 3.5px;
+}
+
+.ndi-ck-rank-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: 4px;
+  background: rgba(8, 25, 58, 0.48);
+  border: 1px solid rgba(56, 189, 248, 0.12);
+  transition: all 0.16s ease;
+  flex-shrink: 0;
+}
+
+.ndi-ck-rank-item.is-clickable {
+  cursor: pointer;
+}
+
+.ndi-ck-rank-item.is-clickable:hover {
+  border-color: rgba(0, 229, 255, 0.44);
+  background: rgba(0, 229, 255, 0.08);
+}
+
+.ndi-ck-medal {
+  width: 24px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+}
+
+.ndi-ck-medal.rank-1 {
+  background: linear-gradient(135deg, #fde047 0%, #f59e0b 55%, #b45309 100%);
+  color: #1f1300;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.65);
+}
+
+.ndi-ck-medal.rank-2 {
+  background: linear-gradient(135deg, #f1f5f9 0%, #94a3b8 60%, #475569 100%);
+  color: #0f172a;
+}
+
+.ndi-ck-medal.rank-3 {
+  background: linear-gradient(135deg, #fdba74 0%, #c26a32 60%, #7c2d12 100%);
+  color: #fff7ed;
+}
+
+.ndi-ck-medal.rank-other {
+  background: rgba(30, 64, 118, 0.78);
+  color: #bae6fd;
+  clip-path: none;
+  border-radius: 4px;
+  height: 23px;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.ndi-ck-rank-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ndi-ck-rank-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ndi-ck-rank-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f1f7ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-rank-val {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #38bdf8;
+}
+
+.ndi-ck-rank-item.rank-1 .ndi-ck-rank-val {
+  color: #fcd34d;
+}
+
+.ndi-ck-rank-item.rank-2 .ndi-ck-rank-val {
+  color: #f1f5f9;
+}
+
+.ndi-ck-rank-item.rank-3 .ndi-ck-rank-val {
+  color: #fdba74;
+}
+
+.ndi-ck-rank-sub {
+  font-size: 13px;
+  color: #bae6fd;
+  margin-left: 8px;
+  font-weight: 600;
+}
+
+.ndi-ck-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 40, 84, 0.88);
+  overflow: hidden;
+}
+
+.ndi-ck-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 60%, #00e5ff 100%);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.5);
+  transition: width 0.3s ease;
+}
+
+.ndi-ck-rank-item.rank-1 .ndi-ck-bar-fill {
+  background: linear-gradient(90deg, #b45309 0%, #f59e0b 55%, #fde047 100%);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
+}
+
+.ndi-ck-rank-item.rank-2 .ndi-ck-bar-fill {
+  background: linear-gradient(90deg, #475569 0%, #94a3b8 55%, #e2e8f0 100%);
+  box-shadow: 0 0 6px rgba(226, 232, 240, 0.4);
+}
+
+.ndi-ck-rank-item.rank-3 .ndi-ck-bar-fill {
+  background: linear-gradient(90deg, #9a3412 0%, #ea580c 55%, #fdba74 100%);
+  box-shadow: 0 0 6px rgba(251, 146, 60, 0.45);
+}
+
+.ndi-ck-bar-fill.is-negative {
+  background: linear-gradient(90deg, #7f1d1d 0%, #e60012 100%);
+  box-shadow: 0 0 8px rgba(230, 0, 18, 0.45);
+}
+
+/* ==================== 中国地图容器与罗盘底纹（固定视口禁止缩放） ==================== */
+.ndi-ck-map-stage {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ndi-ck-map-compass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ndi-ck-map-canvas {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ndi-ck-map-readout {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 3;
+  padding: 5px 11px;
+  border-radius: 4px;
+  background: rgba(6, 20, 48, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  font-size: 13px;
+  color: #e0f2fe;
+  pointer-events: none;
+  max-width: 82%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-map-readout strong {
+  color: var(--ck-cyan);
+  margin-right: 6px;
+}
+
+/* 右下角标准南海诸岛小框 */
+.ndi-ck-nanhai-inset {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  width: 78px;
+  height: 102px;
+  border: 1px solid rgba(56, 189, 248, 0.44);
+  border-radius: 3px;
+  background: rgba(6, 20, 48, 0.78);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.16);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px;
+}
+
+.ndi-ck-nanhai-label {
+  font-size: 10.5px;
+  color: #bae6fd;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+
+.ndi-ck-map-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 5px 8px 0;
+  font-size: 12px;
+  color: #cbd5e1;
+  flex: 0 0 auto;
+}
+
+/* ==================== 底部状态栏 ==================== */
+.ndi-ck-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 2px 4px 0;
+  font-size: 12px;
+  color: #94a3b8;
+  flex: 0 0 auto;
+}
+
+/* ==================== 产线阶段视觉子卡（项目管理驾驶舱） ==================== */
+.ndi-ck-product-cards {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ndi-ck-product-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(12, 36, 78, 0.74) 0%, rgba(8, 24, 56, 0.58) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.ndi-ck-product-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ndi-ck-product-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f1f7ff;
+  min-width: 0;
+}
+
+.ndi-ck-product-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 229, 255, 0.14);
+  border: 1px solid rgba(0, 229, 255, 0.38);
+  color: var(--ck-cyan);
+  flex: 0 0 24px;
+  font-size: 13px;
+}
+
+.ndi-ck-product-total {
+  font-size: 13px;
+  color: #7dd3fc;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.ndi-ck-stack-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(15, 38, 78, 0.92);
+  gap: 1px;
+}
+
+.ndi-ck-stack-seg {
+  height: 100%;
+  min-width: 2px;
+  transition: width 0.25s ease;
+}
+
+.ndi-ck-stage-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 6px;
+}
+
+.ndi-ck-stage-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ndi-ck-stage-chip-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-stage-chip-top strong {
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ndi-ck-stage-chip-amt {
+  font-size: 11.5px;
+  color: #7dd3fc;
+  padding-left: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-stage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 6px;
+}
+
+/* ==================== 近期变动紧凑行（项目管理驾驶舱） ==================== */
+.ndi-ck-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-right: 3px;
+}
+
+.ndi-ck-activity-row {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 4px;
+  background: rgba(8, 24, 56, 0.56);
+  border: 1px solid rgba(56, 189, 248, 0.14);
+  cursor: pointer;
+  transition: all 0.16s ease;
+  text-align: left;
+  width: 100%;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.ndi-ck-activity-row:hover {
+  border-color: rgba(0, 229, 255, 0.45);
+  background: rgba(0, 229, 255, 0.1);
+}
+
+.ndi-ck-stage-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+
+.ndi-ck-activity-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #f1f7ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-activity-meta {
+  font-size: 12px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-activity-amount {
+  font-size: 13px;
+  font-weight: 700;
+  color: #38bdf8;
+  white-space: nowrap;
+}
+
+/* ==================== 四大驾驶舱 16:9 固定比例网格 ==================== */
+/* 1. 项目管理：左 6 : 中 12 : 右 6 */
+.ndi-ck-grid-workbench {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 12fr) minmax(0, 6fr);
+  gap: 12px;
+}
+
+.ndi-ck-workbench-left {
+  display: grid;
+  grid-template-rows: 46fr 54fr;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ndi-ck-workbench-center {
+  display: grid;
+  grid-template-rows: 64fr 36fr;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* 2. 计收大屏：上下两行 1.38fr : 1fr 贴底吃满 */
+.ndi-ck-grid-revenue {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 1.38fr 1fr;
+  gap: 12px;
+}
+
+.ndi-ck-grid-revenue-top {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 13fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+.ndi-ck-revenue-right-stack {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ndi-ck-grid-revenue-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 16fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+/* 3. 排产大屏：上下两行 1.48fr : 1fr；上行 5.2fr : 11.4fr : 7.4fr 兼顾三化高密子卡、中国地图与 TOP10 表格 */
+.ndi-ck-grid-scheduling {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 1.48fr 1fr;
+  gap: 12px;
+}
+
+.ndi-ck-grid-scheduling-top {
+  display: grid;
+  grid-template-columns: minmax(0, 5.6fr) minmax(0, 11fr) minmax(0, 7.4fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+.ndi-ck-grid-scheduling-bottom {
+  min-height: 0;
+}
+
+/* 4. 万悟大屏：3列2行非对称网格（右侧跨行通底，底表仅跨左+中列，底边齐平） */
+.ndi-ck-grid-wangwu {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 10fr) minmax(0, 7fr);
+  grid-template-rows: 1.15fr 1fr;
+  gap: 12px;
+}
+
+.ndi-ck-wangwu-states {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.ndi-ck-wangwu-map {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.ndi-ck-wangwu-ranking {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+
+.ndi-ck-wangwu-tokens {
+  grid-column: 1 / 3;
+  grid-row: 2;
+}
+
+/* 表格自适应撑满面板容器：由外层容器承担纵/横滚 + 纯 CSS sticky 固定表头（避免 Antd scroll.y 坍缩 0px） */
+.ndi-ck-table-fill {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+
+.ndi-ck-table-fill .ant-table-wrapper,
+.ndi-ck-table-fill .ant-spin-nested-loading,
+.ndi-ck-table-fill .ant-spin-container,
+.ndi-ck-table-fill .ant-table,
+.ndi-ck-table-fill .ant-table-container,
+.ndi-ck-table-fill .ant-table-content {
+  overflow: visible !important;
+}
+
+.ndi-ck-table-fill .ant-table-thead {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: #0b1e3d;
+}
+
+.ndi-ck-table-fill .ant-table-thead > tr > th,
+.ndi-ck-table-fill .ant-table-thead > tr > td {
+  background: #0b1e3d !important;
+  z-index: 40;
+}
+
+.ndi-ck-table-fill .ant-table-thead > tr > th.ant-table-cell-fix,
+.ndi-ck-table-fill .ant-table-thead > tr > td.ant-table-cell-fix,
+.ndi-ck-table-fill .ant-table-thead > tr > th.ant-table-cell-fix-left,
+.ndi-ck-table-fill .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  z-index: 45 !important;
+  background: #0b1e3d !important;
+}
+
+.ndi-ck-table-fill .ant-table-tbody > tr > th.ant-table-cell-fix,
+.ndi-ck-table-fill .ant-table-tbody > tr > td.ant-table-cell-fix,
+.ndi-ck-table-fill .ant-table-tbody > tr > th.ant-table-cell-fix-left,
+.ndi-ck-table-fill .ant-table-tbody > tr > td.ant-table-cell-fix-left,
+.ndi-ck-table-fill .ant-table-tbody > tr > th.ant-table-cell-fix-right,
+.ndi-ck-table-fill .ant-table-tbody > tr > td.ant-table-cell-fix-right {
+  z-index: 2 !important;
+  background: #08193a !important;
+}
+
+.ndi-ck-table-fill .ant-table-tbody > tr:hover > th.ant-table-cell-fix,
+.ndi-ck-table-fill .ant-table-tbody > tr:hover > td.ant-table-cell-fix,
+.ndi-ck-table-fill .ant-table-tbody > tr.ant-table-row:hover > th.ant-table-cell-fix,
+.ndi-ck-table-fill .ant-table-tbody > tr.ant-table-row:hover > td.ant-table-cell-fix {
+  background: #0d2552 !important;
+}
+
+/* 单阶段双环形图卡片（环心大字 + 底部紧凑胶囊图例，纵向均匀撑满消除留白） */
+.ndi-ck-donut-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.ndi-ck-donut-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: linear-gradient(160deg, rgba(12, 36, 78, 0.78) 0%, rgba(7, 22, 52, 0.64) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  min-height: 0;
+  min-width: 0;
+}
+
+.ndi-ck-donut-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #bae6fd;
+  letter-spacing: 0.4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.ndi-ck-donut-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 132px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ndi-ck-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+  text-align: center;
+  padding: 0 18px;
+}
+
+.ndi-ck-donut-center-val {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #00e5ff;
+  text-shadow: 0 0 12px rgba(0, 229, 255, 0.4);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ndi-ck-donut-center-sub {
+  font-size: 11px;
+  color: #cbd5e1;
+  margin-top: 2px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.ndi-ck-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.ndi-ck-donut-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(6, 20, 48, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.ndi-ck-donut-pill-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #dbeafe;
+}
+
+.ndi-ck-donut-pill-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.ndi-ck-donut-pill-val {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.ndi-ck-donut-pill-pct {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(0, 229, 255, 0.14);
+  color: #7dd3fc;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* 排产驾驶舱：左侧三化高信息密度三段式视觉子卡（顶行标题+胶囊兑现率 / 中行三槽数值 / 底行双轨条+占比） */
+.ndi-ck-sched-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ndi-ck-sched-cat-card {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgba(13, 38, 82, 0.88) 0%, rgba(7, 22, 50, 0.78) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(125, 211, 252, 0.14),
+    0 4px 16px rgba(2, 8, 23, 0.36);
+  overflow: hidden;
+}
+
+.ndi-ck-sched-cat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ndi-ck-sched-cat-head-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.ndi-ck-sched-cat-hex {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.ndi-ck-sched-cat-hex svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ndi-ck-sched-cat-hex-glyph {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ndi-ck-sched-cat-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.ndi-ck-sched-rate-pill {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ndi-ck-sched-cat-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ndi-ck-sched-cat-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 8px;
+  border-radius: 5px;
+  background: rgba(5, 16, 40, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  min-width: 0;
+}
+
+.ndi-ck-sched-cat-metric-lbl {
+  font-size: 13px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-sched-cat-metric-val {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ndi-ck-sched-cat-metric-unit {
+  font-size: 12px;
+  font-weight: 500;
+  color: #94a3b8;
+  margin-left: 2px;
+}
+
+.ndi-ck-sched-cat-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ndi-ck-sched-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.56fr) auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.ndi-ck-sched-dual-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(15, 40, 84, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  overflow: hidden;
+}
+
+.ndi-ck-sched-dual-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.ndi-ck-sched-share {
+  flex: 0 0 auto;
+  font-size: 13.5px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  min-width: 128px;
+  text-align: right;
+}
+
+.ndi-ck-sched-share strong {
+  color: #7dd3fc;
+  font-weight: 700;
+  font-size: 14px;
+  margin-left: 3px;
+}
+
+/* 排产驾驶舱：右上 TOP 10 全高均分表格（10 行均匀拉伸填满面板，省分列不折行） */
+.ndi-ck-top10-table {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ndi-ck-top10-head {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 44px minmax(112px, 1.3fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: rgba(12, 36, 80, 0.94);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+  color: #bae6fd;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ndi-ck-top10-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ndi-ck-top10-row {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 44px minmax(112px, 1.3fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.12);
+  color: #e6f2ff;
+  font-size: 14.5px;
+  transition: background 0.15s ease;
+}
+
+.ndi-ck-top10-row:last-child {
+  border-bottom: 0;
+}
+
+.ndi-ck-top10-row:hover {
+  background: rgba(0, 229, 255, 0.09);
+}
+
+.ndi-ck-top10-prov {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: #f1f7ff;
+}
+
+.ndi-ck-top10-head .is-right,
+.ndi-ck-top10-row .is-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ==================== Ant Design 暗黑大屏局部覆写（仅限 .ndi-cockpit-dark 内） ==================== */
+.ndi-cockpit-dark .ant-table-wrapper .ant-table {
+  background: transparent;
+  color: var(--ck-text);
+  font-size: 13px;
+}
+
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-thead > tr > th,
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-thead > tr > td {
+  background: #0b1e3d;
+  color: #bae6fd;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+  border-inline-end-color: rgba(56, 189, 248, 0.14) !important;
+  font-weight: 600;
+  font-size: 12.5px;
+  padding: 5px 8px;
+}
+
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-tbody > tr > th,
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-tbody > tr > td {
+  background: transparent;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.11);
+  color: #e6f2ff;
+  padding: 5px 8px;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-tbody > tr:hover > th,
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-tbody > tr:hover > td,
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > th,
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: rgba(0, 229, 255, 0.09) !important;
+}
+
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-cell-fix,
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-cell-fix-left,
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-cell-fix-right {
+  background: #08193a;
+}
+
+.ndi-cockpit-dark .ant-table-wrapper .ant-table-expanded-row > td {
+  background: rgba(5, 16, 38, 0.88) !important;
+}
+
+/* 排产 TOP10 紧凑表格（行高均匀拉伸填满容器，消除第 10 行下方留白） */
+.ndi-ck-compact-table {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ndi-ck-compact-table .ant-table-wrapper,
+.ndi-ck-compact-table .ant-spin-nested-loading,
+.ndi-ck-compact-table .ant-spin-container,
+.ndi-ck-compact-table .ant-table,
+.ndi-ck-compact-table .ant-table-container,
+.ndi-ck-compact-table .ant-table-content {
+  flex: 1 1 auto;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ndi-ck-compact-table .ant-table-content > table {
+  height: 100%;
+}
+
+.ndi-ck-compact-table .ant-table-thead > tr > th {
+  padding: 5px 6px !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+.ndi-ck-compact-table .ant-table-tbody > tr > td {
+  padding: 4px 6px !important;
+  font-size: 12.5px !important;
+  line-height: 1.35 !important;
+  vertical-align: middle;
+}
+
+/* 暗黑风格 Ant Design Select 触发器与玻璃态弹出面板（作用域严格限定 .ndi-ck-*） */
+.ndi-cockpit-dark .ndi-ck-select.ant-select .ant-select-selector,
+.ndi-cockpit-dark .ant-select-selector {
+  background: rgba(11, 30, 61, 0.88) !important;
+  border: 1px solid rgba(56, 189, 248, 0.38) !important;
+  color: #e6f2ff !important;
+  border-radius: 4px !important;
+  transition: all 0.16s ease;
+}
+
+.ndi-cockpit-dark .ndi-ck-select.ant-select:hover .ant-select-selector,
+.ndi-cockpit-dark .ndi-ck-select.ant-select-focused .ant-select-selector {
+  border-color: rgba(0, 229, 255, 0.72) !important;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.2) !important;
+}
+
+.ndi-cockpit-dark .ndi-ck-select .ant-select-arrow {
+  color: #7dd3fc;
+}
+
+.ndi-cockpit-dark .ndi-ck-select .ant-select-selection-item {
+  color: #e6f2ff !important;
+  font-size: 12px;
+}
+
+.ndi-ck-select-popup.ant-select-dropdown {
+  background: rgba(11, 30, 61, 0.96) !important;
+  border: 1px solid rgba(0, 229, 255, 0.36);
+  border-radius: 6px;
+  box-shadow:
+    0 12px 30px rgba(2, 8, 23, 0.72),
+    0 0 16px rgba(0, 229, 255, 0.14);
+  backdrop-filter: blur(10px);
+  padding: 4px;
+}
+
+.ndi-ck-select-popup .ant-select-item {
+  color: #dbeafe;
+  font-size: 12.5px;
+  border-radius: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+}
+
+.ndi-ck-select-popup .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: rgba(0, 229, 255, 0.15) !important;
+  color: #ffffff;
+}
+
+.ndi-ck-select-popup .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: rgba(0, 229, 255, 0.24) !important;
+  color: #00e5ff !important;
+  font-weight: 600;
+}
+
+/* 顶栏「切换大屏」深海蓝玻璃态下拉菜单 */
+.ndi-ck-dropdown-popup .ant-dropdown-menu {
+  background: rgba(11, 30, 61, 0.96) !important;
+  border: 1px solid rgba(0, 229, 255, 0.36);
+  border-radius: 6px;
+  box-shadow:
+    0 12px 30px rgba(2, 8, 23, 0.72),
+    0 0 16px rgba(0, 229, 255, 0.14);
+  backdrop-filter: blur(10px);
+  padding: 4px;
+}
+
+.ndi-ck-dropdown-popup .ant-dropdown-menu-item {
+  color: #dbeafe !important;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.ndi-ck-dropdown-popup .ant-dropdown-menu-item:hover:not(.ant-dropdown-menu-item-disabled) {
+  background: rgba(0, 229, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+.ndi-ck-dropdown-popup .ant-dropdown-menu-item-disabled {
+  color: #00e5ff !important;
+  background: rgba(0, 229, 255, 0.14) !important;
+  font-weight: 600;
+  opacity: 0.92;
+}
+
+.ndi-cockpit-dark .ant-checkbox-wrapper {
+  color: #e0f2fe;
+  font-size: 13px;
+}
+
+.ndi-cockpit-dark .ant-collapse {
+  background: rgba(8, 25, 58, 0.74);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+.ndi-cockpit-dark .ant-empty-description {
+  color: var(--ck-text-muted);
+}
+
+/* 统一暗黑极细滚动条（5px，半透明科技青滑块 + 透明轨道，覆盖外层比例壳、表格、榜单与下拉框） */
+.ndi-ck-viewport,
+.ndi-ck-viewport *,
+.ndi-ck-select-popup * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 229, 255, 0.34) transparent;
+}
+
+.ndi-ck-viewport::-webkit-scrollbar,
+.ndi-ck-viewport ::-webkit-scrollbar,
+.ndi-ck-select-popup ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.ndi-ck-viewport::-webkit-scrollbar-track,
+.ndi-ck-viewport ::-webkit-scrollbar-track,
+.ndi-ck-select-popup ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ndi-ck-viewport::-webkit-scrollbar-thumb,
+.ndi-ck-viewport ::-webkit-scrollbar-thumb,
+.ndi-ck-select-popup ::-webkit-scrollbar-thumb {
+  background: rgba(0, 229, 255, 0.34);
+  border-radius: 999px;
+}
+
+.ndi-ck-viewport::-webkit-scrollbar-thumb:hover,
+.ndi-ck-viewport ::-webkit-scrollbar-thumb:hover,
+.ndi-ck-select-popup ::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 229, 255, 0.65);
+}
+
+.ndi-ck-viewport::-webkit-scrollbar-corner,
+.ndi-ck-viewport ::-webkit-scrollbar-corner {
+  background: transparent;
+}

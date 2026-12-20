@@ -6,6 +6,7 @@ import {
   TooltipComponent,
   GeoComponent,
   LegendComponent,
+  VisualMapComponent,
 } from 'echarts/components';
 import { LabelLayout } from 'echarts/features';
 import { SVGRenderer } from 'echarts/renderers';
@@ -21,6 +22,7 @@ use([
   TooltipComponent,
   GeoComponent,
   LegendComponent,
+  VisualMapComponent,
   LabelLayout,
 ]);
 export { init, registerMap } from 'echarts/core';

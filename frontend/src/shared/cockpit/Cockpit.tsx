@@ -1,58 +1,37 @@
-import { createContext, useState, type ReactNode } from 'react';
-import {
-  App,
-  Card,
-  ConfigProvider,
-  Flex,
-  Segmented,
-  Statistic,
-  Table,
-  theme,
-  type TableProps,
-} from 'antd';
+import { createContext, type ReactNode } from 'react';
+import { App, ConfigProvider, Table, theme, type TableProps } from 'antd';
+import './cockpitDark.css';
 
-export const DarkMode = createContext(false);
+export const DarkMode = createContext(true);
+
 export function Cockpit({ children }: { children: ReactNode }) {
-  const [dark, setDark] = useState(false);
   return (
-    <DarkMode.Provider value={dark}>
+    <DarkMode.Provider value={true}>
       <ConfigProvider
         theme={{
-          algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+          algorithm: theme.darkAlgorithm,
           token: {
-            colorBgLayout: dark ? '#101722' : '#F5F6F8',
-            colorBgContainer: dark ? '#192435' : '#FFFFFF',
-            colorBorderSecondary: dark ? '#344056' : '#EAECEF',
+            colorPrimary: '#00B8D9',
+            colorBgLayout: '#050D1F',
+            colorBgContainer: '#091A3A',
+            colorBgElevated: '#0C224A',
+            colorBorder: 'rgba(56, 189, 248, 0.28)',
+            colorBorderSecondary: 'rgba(56, 189, 248, 0.16)',
+            colorText: '#EEF6FF',
+            colorTextSecondary: '#93B4D8',
           },
         }}
       >
         <App className="ndi-antd-scope">
-          <Flex
-            vertical
-            gap={16}
-            data-testid="cockpit"
-            data-theme={dark ? 'dark' : 'light'}
-            style={{
-              minWidth: 0,
-              padding: 16,
-              background: dark ? '#101722' : '#F5F6F8',
-              color: dark ? '#eef3fa' : '#232936',
-            }}
-          >
-            <Flex justify="end">
-              <Segmented
-                options={['浅色办公', '深色大屏']}
-                value={dark ? '深色大屏' : '浅色办公'}
-                onChange={(v) => setDark(v === '深色大屏')}
-              />
-            </Flex>
-            {children}
-          </Flex>
+          <div className="ndi-cockpit-dark" data-testid="cockpit" data-theme="dark">
+            <div className="ndi-ck-body">{children}</div>
+          </div>
         </App>
       </ConfigProvider>
     </DarkMode.Provider>
   );
 }
+
 export function Indicators({
   items,
 }: {
@@ -64,56 +43,45 @@ export function Indicators({
   }[];
 }) {
   return (
-    <Flex wrap gap={12} aria-label="当前经营指标">
+    <div
+      className="ndi-ck-kpi-grid"
+      style={{ gridTemplateColumns: `repeat(${Math.max(1, items.length)}, minmax(0, 1fr))` }}
+      aria-label="当前经营指标"
+    >
       {items.map(({ label, values, action, href }) => (
-        <Card
-          size="small"
-          style={{ flex: '1 1 145px' }}
-          key={label}
-          title={
-            <span role="heading" aria-level={2}>
+        <div className="ndi-ck-kpi-card" key={label} data-testid="dashboard-kpi">
+          <div className="ndi-ck-kpi-content">
+            <div className="ndi-ck-kpi-label">
               {href ? <a href={href}>{label}</a> : label}
-            </span>
-          }
-          extra={action}
-          data-testid="dashboard-kpi"
-        >
-          <Flex justify="space-between" wrap gap={8}>
-            {values.map((v) => (
-              <Statistic
-                key={v.title}
-                value={v.value}
-                title={v.title}
-                suffix={v.suffix}
-                formatter={(value) => (
-                  <strong title={v.hint} data-testid="reading">
-                    {value}
+              {action}
+            </div>
+            <div className="ndi-ck-kpi-values ndi-ck-num">
+              {values.map((v, idx) => (
+                <span key={v.title || idx} title={v.hint}>
+                  {idx > 0 && <span className="ndi-ck-kpi-sep"> / </span>}
+                  <strong className="ndi-ck-kpi-main" data-testid="reading">
+                    {v.value}
+                    {v.suffix && <span className="ndi-ck-kpi-unit">{v.suffix}</span>}
                   </strong>
-                )}
-                styles={{
-                  content: {
-                    fontSize: 19,
-                    fontVariantNumeric: 'tabular-nums',
-                    whiteSpace: 'nowrap',
-                  },
-                }}
-              />
-            ))}
-          </Flex>
-        </Card>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
       ))}
-    </Flex>
+    </div>
   );
 }
-export function Details<T extends object>({ columns, ...props }: TableProps<T>) {
+
+export function Details<T extends object>({ columns, scroll, ...props }: TableProps<T>) {
   return (
     <Table<T>
-      style={{ minHeight: 200, fontVariantNumeric: 'tabular-nums' }}
+      style={{ fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       {...props}
       size="small"
-      scroll={{ x: 'max-content' }}
-      columns={columns?.map((col, i) => (i === 0 ? { width: 140, ...col, fixed: 'left' } : col))}
+      scroll={{ x: 'max-content', ...scroll }}
+      columns={columns?.map((col, i) => (i === 0 ? { width: 130, ...col, fixed: 'left' } : col))}
     />
   );
 }

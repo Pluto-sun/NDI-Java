@@ -1,9 +1,10 @@
 import { useState, useContext, useEffect, useRef, type RefObject } from 'react';
 import { init, type ECharts, type EChartsOption } from './echarts';
-import { Button, Flex } from 'antd';
 import { DarkMode } from './Cockpit';
+import { COCKPIT_PALETTE, DARK_AXIS_COMMON, DARK_TOOLTIP_STYLE } from './CockpitShell';
 
 type Events = Record<string, (event: { name: string }) => void>;
+
 export function useChart(option: EChartsOption, events?: Events, api?: RefObject<ECharts | null>) {
   const dark = useContext(DarkMode);
   const host = useRef<HTMLDivElement>(null);
@@ -14,9 +15,12 @@ export function useChart(option: EChartsOption, events?: Events, api?: RefObject
     const chart = init(node, dark ? 'dark' : undefined, { renderer: 'svg' });
     instance.current = chart;
     if (api) api.current = chart;
-    const observer = new ResizeObserver(() => chart.resize());
+    const handleResize = () => chart.resize();
+    const observer = new ResizeObserver(handleResize);
     observer.observe(node);
+    window.addEventListener('resize', handleResize);
     return () => {
+      window.removeEventListener('resize', handleResize);
       observer.disconnect();
       chart.dispose();
       instance.current = null;
@@ -27,7 +31,6 @@ export function useChart(option: EChartsOption, events?: Events, api?: RefObject
     const chart = instance.current;
     if (!chart) return;
     chart.setOption({ ...option, animation: false, backgroundColor: 'transparent' }, true);
-    // The named host exposes the chart; the renderer SVG is decorative.
     chart.getDom().querySelector('svg')?.setAttribute('aria-hidden', 'true');
   }, [option, dark, api]);
   useEffect(() => {
@@ -47,15 +50,16 @@ export function useChart(option: EChartsOption, events?: Events, api?: RefObject
   }, [events, dark, api]);
   return host;
 }
+
 export function Chart({
   option,
   label,
-  height = 300,
+  height = '100%',
   events,
 }: {
   option: EChartsOption;
   label: string;
-  height?: number;
+  height?: number | string;
   events?: Events;
 }) {
   const dark = useContext(DarkMode);
@@ -66,61 +70,67 @@ export function Chart({
       ref={ref}
       role="img"
       aria-label={label}
-      style={{ height, width: '100%', minWidth: 0 }}
+      style={{
+        height,
+        width: '100%',
+        minWidth: 0,
+        minHeight: height === '100%' ? 0 : undefined,
+        flex: height === '100%' ? '1 1 auto' : undefined,
+      }}
     />
   );
 }
+
+/** 全量 31 省无滚动坐标轴（移除 dataZoom，45° 倾斜省名一次性完整展示） */
 export function provinceAxis(names: string[]): EChartsOption {
   return {
-    tooltip: { trigger: 'axis', confine: true, renderMode: 'richText' },
-    grid: { bottom: 135, left: 70, right: 38 },
-    xAxis: { type: 'category', data: names, axisLabel: { rotate: 45, hideOverlap: true } },
-    dataZoom: [
-      { type: 'inside', startValue: 0, endValue: Math.min(9, names.length - 1) },
-      { type: 'slider', bottom: 6, height: 22 },
-    ],
+    tooltip: { trigger: 'axis', confine: true, ...DARK_TOOLTIP_STYLE },
+    grid: { top: 34, bottom: 42, left: 52, right: 16 },
+    xAxis: {
+      type: 'category',
+      data: names,
+      ...DARK_AXIS_COMMON,
+      axisLabel: {
+        color: COCKPIT_PALETTE.textSecondary,
+        fontSize: 11.5,
+        rotate: 45,
+        interval: 0,
+      },
+    },
   };
 }
 
-// Provide the same readings to keyboard users, including categories outside the zoom window.
+// 视觉隐藏读数按钮，保留键盘与无障碍读数语义，避免 31 省裸按钮撑爆大屏高度。
 export function CategoryChart({
   label,
   option,
   items,
+  height = '100%',
 }: {
   label: string;
   option: EChartsOption;
   items: { name: string; detail: string }[];
+  height?: number | string;
 }) {
   const [active, setActive] = useState<string>();
   const detail = items.find((i) => i.name === active)?.detail;
   return (
-    <>
-      <Chart label={label} option={option} height={400} />
-      <Flex wrap gap={4} aria-label="图表读数">
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%' }}>
+      <Chart label={label} option={option} height={height} />
+      <div className="ndi-ck-sr-only" aria-label="图表读数">
         {items.map(({ name }) => (
-          <Button
-            size="small"
-            type="text"
+          <button
+            type="button"
             key={name}
             data-testid="chart-category"
-            onMouseEnter={() => setActive(name)}
             onFocus={() => setActive(name)}
             onClick={() => setActive(name)}
           >
             {name}
-          </Button>
+          </button>
         ))}
-      </Flex>
-      <div style={{ minHeight: 24 }} aria-live="polite">
-        {detail ? (
-          <span role="tooltip">
-            {active} · {detail}
-          </span>
-        ) : (
-          '悬停或聚焦查看明细'
-        )}
+        <div aria-live="polite">{detail ? `${active} · ${detail}` : ''}</div>
       </div>
-    </>
+    </div>
   );
 }

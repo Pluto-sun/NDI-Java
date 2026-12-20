@@ -1,52 +1,73 @@
 import type { ReactNode } from 'react';
-import { Alert, Button, Card, Flex, Spin, Typography, Badge } from 'antd';
-import { Cockpit } from './Cockpit';
+import { Alert, Button, Spin } from 'antd';
+import { CockpitScreen, TechPanel } from './CockpitShell';
 import { RegionMap, type RegionValue } from './RegionMap';
 
 export function Board({
   id,
   title,
+  subtitle = 'INDUSTRIAL OPERATIONS COCKPIT',
   controls,
+  footer,
+  singleScreen,
   children,
 }: {
   id: string;
   title: string;
+  subtitle?: string;
   controls: ReactNode;
+  footer?: ReactNode;
+  singleScreen?: boolean;
   children: ReactNode;
 }) {
   return (
-    <main data-testid={id} aria-label={title}>
-      <Cockpit>
-        <Flex align="center" justify="space-between" wrap gap={12}>
-          <Typography.Title level={1} style={{ fontSize: 24, margin: 0 }}>
-            {title}
-          </Typography.Title>
-          {controls}
-        </Flex>
-        {children}
-      </Cockpit>
-    </main>
+    <CockpitScreen
+      id={id}
+      title={title}
+      subtitle={subtitle}
+      controls={controls}
+      footer={footer}
+      singleScreen={singleScreen}
+    >
+      {children}
+    </CockpitScreen>
   );
 }
+
 export function Panel({
   title,
   note,
+  extra,
+  icon,
   children,
   id,
+  noPad,
+  className,
 }: {
   title: string;
   note?: string;
+  extra?: ReactNode;
+  icon?: ReactNode;
   children: ReactNode;
   id?: string;
+  noPad?: boolean;
+  className?: string;
 }) {
   return (
-    <section id={id} aria-label={title} style={{ minWidth: 0 }}>
-      <Card size="small" title={title} extra={note}>
-        {children}
-      </Card>
-    </section>
+    <TechPanel
+      id={id}
+      title={title}
+      note={note}
+      extra={extra}
+      icon={icon}
+      noPad={noPad}
+      className={className}
+    >
+      {children}
+    </TechPanel>
   );
 }
+
 export function Loading({
   error,
   retry,
@@ -70,43 +91,42 @@ export function Loading({
       }
     />
   ) : (
-    <Spin />
+    <div
+      style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 280 }}
+    >
+      <Spin size="large" />
+    </div>
   );
 }
+
 export function AmountMap({
   rows,
   label,
-  bands,
   unit,
+  height,
 }: {
   rows: RegionValue[];
   label: string;
-  bands: { below: number; label: string; color: string }[];
+  bands?: { below: number; label: string; color: string }[];
   unit: string;
+  height?: number | string;
+  legendTitle?: string;
 }) {
-  const palette = rows.some((r) => r.value < 0)
-    ? [{ below: 0, label: '负值（冲减）', color: '#7195bc' }, ...bands]
-    : bands;
   const missing = rows.filter((r) => !r.adcode);
   return (
-    <>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <RegionMap
         code="100000"
         label={label}
         unit={unit}
-        rows={rows
-          .filter((r) => r.adcode)
-          .map((r) => ({ ...r, color: palette.find((b) => r.value < b.below)?.color }))}
+        height={height}
+        rows={rows.filter((r) => r.adcode)}
       />
-      <Flex gap={16} wrap>
-        累计计收金额（{unit}）
-        {palette.map((b) => (
-          <Badge key={b.label} color={b.color} text={b.label} />
-        ))}
-      </Flex>
       {missing.length > 0 && (
-        <div>未上图归属：{missing.map((r) => r.name + ' ' + r.detail).join('、')}</div>
+        <div style={{ fontSize: 12, color: '#94A3B8', padding: '4px 8px 0' }}>
+          未上图归属：{missing.map((r) => r.name + ' ' + r.detail).join('、')}
+        </div>
       )}
-    </>
+    </div>
   );
 }
