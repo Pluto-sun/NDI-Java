@@ -100,7 +100,7 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
     headers: { 'X-NDI-Actor-Id': '00000000-0000-4000-8000-000000000099' },
   });
   expect([401, 403]).toContain(denied.status());
-  await page.goto('/workbench/capability');
+  await page.goto('/projects');
   await chooseActor(page, ids.admin);
   const popupEvent = context
     .waitForEvent('page')
@@ -148,7 +148,7 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
   await popup.close();
 });
 test('加载失败重试、空态及权限失效清除旧数据', async ({ page }) => {
-  await page.goto('/workbench/capability');
+  await page.goto('/projects');
   await chooseActor(page, ids.admin);
   await page.route('**/api/v1/capability/wangwu-cockpit', (route) =>
     route.fulfill({ status: 503, json: { detail: '暂时不可用' } }),
@@ -199,7 +199,7 @@ test('长客户名单独立滚动、固定表头及地图键盘查看', async ({
       ),
     }),
   );
-  await page.goto('/workbench/capability');
+  await page.goto('/projects');
   await chooseActor(page, ids.admin);
   const customers = Array.from({ length: 30 }, (_, i) => ({
     name: '布局测试客户' + i + '某某工业互联网应用与智能制造研究有限公司',

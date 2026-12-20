@@ -166,7 +166,10 @@ async function seedRevenue(
 }
 
 test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图', async ({ page, request }, info) => {
-  const year = info.project.name === 'desktop' ? '2085' : '2086';
+  const year = ({ desktop: '2085', chrome: '2086', firefox: '2087', edge: '2088' } as const)[
+    info.project.name as 'desktop' | 'chrome' | 'firefox' | 'edge'
+  ];
+  expect(year, '每个浏览器使用独立统计年度').toBeTruthy();
   const ref = await get<ReferenceData>(request, ids.admin, '/reference-data');
   const provinces = [
     ...['广东', '浙江', '山东', '江苏', '福建', '湖北', '四川', '河南', '安徽'].map((name) =>
@@ -210,9 +213,9 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   const board = page.getByTestId('scheduling-board');
   const metrics = page.getByRole('region', { name: '累计指标' });
   await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
-  await expect(metrics.getByText('12.89', { exact: true }).first()).toBeVisible();
-  await expect(metrics.getByText('1', { exact: true })).toHaveCount(2);
-  await expect(metrics.getByText('11.48', { exact: true })).toBeVisible();
+  await expect(metrics.getByTestId('reading').filter({ hasText: /^12\.89亿元$/ })).toBeVisible();
+  await expect(metrics.getByTestId('reading').filter({ hasText: /^1个$/ })).toHaveCount(2);
+  await expect(metrics.getByTestId('reading').filter({ hasText: /^11\.48亿元$/ })).toBeVisible();
   await expect(page.getByRole('group', { name: '全国省分排产计收地图' })).toBeVisible();
   const first = page.getByRole('region', { name: '三化排产／计收概览' });
   const second = page.getByRole('region', { name: '省分排产计收 TOP 10' });
@@ -241,8 +244,12 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
     const guard = attachAntdConsoleGuard(page);
     await assertFrozenCockpit(page, 'scheduling-board');
     await expect(page.getByTestId('scheduling-board')).toHaveAttribute('data-theme', 'dark');
-    await expect(third.getByRole('img')).toHaveCount(1);
-    await expect(third.getByRole('img')).toHaveAttribute('data-chart-theme', 'dark');
+    await expect(
+      third.getByRole('img', { name: '各省排产与计收双柱折线图', exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      third.getByRole('img', { name: '各省排产与计收双柱折线图', exact: true }),
+    ).toHaveAttribute('data-chart-theme', 'dark');
     await expect(page).toHaveURL(new RegExp('year=' + year));
     guard.assertClean();
     expect((await board.boundingBox())!.x).toBeGreaterThanOrEqual(-1);

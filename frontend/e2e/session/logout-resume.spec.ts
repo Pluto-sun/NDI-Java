@@ -48,7 +48,9 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await logout(page);
   await login(page, 'e2e_group');
   await expect(page).toHaveURL(/\/workbench$/);
-  await expect(page.getByRole('region', { name: '经营总览', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: '全国与三化项目核心指标', exact: true }),
+  ).toBeVisible();
   await expect(page.getByTestId('dashboard-kpi')).toHaveCount(4);
   await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();
 });
@@ -81,6 +83,9 @@ test('同账号恢复已保存详情时，403和404均实际校验并返回首�
   await expect(page).toHaveURL(/\/projects$/);
   for (const status of [403, 404]) {
     const path = '/projects/' + randomUUID();
+    // 独立驾驶舱没有账号菜单，回到主壳后执行真实退出。
+    await page.goto('/projects');
+    await expect(page.getByTestId('app-account-menu')).toBeVisible();
     await logout(page);
     await page.evaluate((path) => {
       const saved = JSON.parse(sessionStorage.getItem('ndi.logout-destination')!);
@@ -94,7 +99,9 @@ test('同账号恢复已保存详情时，403和404均实际校验并返回首�
     await login(page);
     await expect(page).toHaveURL(/\/workbench$/);
     expect(reads).toBe(1);
-    await expect(page.getByRole('region', { name: '经营总览', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: '全国与三化项目核心指标', exact: true }),
+    ).toBeVisible();
     await expect(page.getByTestId('project-detail-drawer')).toHaveCount(0);
     await page.unroute('**/api/v1' + path);
   }

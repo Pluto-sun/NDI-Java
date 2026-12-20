@@ -32,3 +32,14 @@ export function inspect(host: HTMLElement) {
     zoomTypes: dataZoom?.map((d) => d.type),
   };
 }
+
+export function categoryPoint(host: HTMLElement, name: string) {
+  const chart = getInstanceByDom(host);
+  if (!chart) throw Error('柱图尚未初始化');
+  const option = chart.getOption() as { xAxis: { data: string[] }[] };
+  const index = option.xAxis[0].data.findIndex((value) => name.startsWith(value));
+  if (index < 0) throw Error('未找到省分柱图类别：' + name);
+  const pixel = chart.convertToPixel({ gridIndex: 0 }, [index, 0]) as number[];
+  const box = host.getBoundingClientRect();
+  return { x: box.x + pixel[0], y: box.y + pixel[1] - 3 };
+}

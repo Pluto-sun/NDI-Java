@@ -152,7 +152,7 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   const board = page.getByTestId('revenue-board');
   const metrics = page.getByRole('region', { name: '年度计收指标' });
   await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
-  await expect(metrics.getByText('13', { exact: true })).toBeVisible();
+  await expect(metrics.getByTestId('reading').filter({ hasText: /^13个$/ })).toBeVisible();
   await expect(page.getByRole('group', { name: '三化累计计收省分地图' })).toBeVisible();
   const ranking = page.getByRole('region', { name: '累计计收金额 TOP 10' });
   for (const org of ['数科', '数智'])
@@ -203,8 +203,8 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.13');
   const trend = page.getByRole('region', { name: '1–12 月三化计收趋势' });
   await trend.getByTestId('chart-category').first().focus();
-  await expect(trend.getByRole('tooltip')).toContainText('1月');
-  await expect(trend.getByRole('tooltip')).toContainText('万元');
+  await expect(trend.locator('[aria-live=polite]')).toContainText('1月');
+  await expect(trend.locator('[aria-live=polite]')).toContainText('万元');
   await page.reload();
   await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
   expect([401, 403]).toContain((await request.get(root + '/annual-overview')).status());
@@ -250,11 +250,11 @@ test('计收趋势按零线绘制冲减，混合月份保留正净额', async ({
   const graph = trend.getByRole('img', { name: '三化计收堆叠柱与合计折线图' });
   await expect(graph.locator('svg')).toBeVisible();
   await trend.getByTestId('chart-category').first().focus();
-  await expect(trend.getByRole('tooltip')).toContainText(
+  await expect(trend.locator('[aria-live=polite]')).toContainText(
     '网络化 -20 · 数字化 50 · 智能化 0 · 合计 30 万元',
   );
   await trend.getByTestId('chart-category').nth(1).focus();
-  await expect(trend.getByRole('tooltip')).toContainText('合计 -25 万元');
+  await expect(trend.locator('[aria-live=polite]')).toContainText('合计 -25 万元');
   await expect(page.getByText('负值（冲减）', { exact: true })).toBeVisible();
   const detail = page.getByRole('region', { name: '计收明细滚动区域' });
   await expect(
