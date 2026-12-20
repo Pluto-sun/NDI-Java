@@ -43,3 +43,9 @@
 - 未闭合契约：`IntelligenceController.java#list` 只支持 provinceId/reviewer/place/progress，万悟状态/环节柱图与客户排行不能按该维度过滤；未伪造 status/stage/customer URL，需协调者决定是否另立后端需求。
 - 历史 `workbench-history.spec.ts`、`map-stage-filter.spec.ts`、`map-attribution-range.spec.ts` 仍包含被封板替代的高级分析/组合阶段/项目下钻场景，保留断言且未执行，需要独立 QA 与负责人重订等价覆盖，不能宣告完整 E2E 收口。
 - 独立 QA 增补：重跑本次 3 场景（PNG 实际签名、3x 尺寸与主题、过滤后的请求和刷新）；计收/排产柱图、无目标查看权与范围外省分、面包屑权限回退、项目无下钻、全屏 resize；Chrome/Firefox，无 Edge。
+
+## 6. 负责人批准收口（item59 e840）
+- 负责人明确批准本次 HIGH_RISK=YES（登录壳抽离与会话适配，既有 SESSION 6/6），目标 main、PR 合并；豁免第四轮 QA 与探针未覆盖项的合入阻断，历史 QA 结论保持原样，不宣称全量通过。
+- 最终测试修复 `139cec489ae23c38b79c34a1e26411594b3fea78`：仅将年度快照滚动表达式定位到计收明细 section 自身的 `.ndi-ck-table-fill`，保留金额列、组织 sticky 及其余断言；产品/视觉零修改。
+- 定向年度快照 Chrome/Firefox 2/2 通过；format/build 通过。首次字符串替换因误找后代 0/2，最终以源码 `RevenueTables.tsx` 的 section 自身类名核对并修正作用域；两次证据保留于 `.orca-artifacts/2026-12-ui-polish-cockpits/closeout/`，runner 截图/trace 路径见日志。
+- 未重跑全量 IT/E2E、已绿模块、SESSION 或 Edge；探针未覆盖项仍见 `05-qa-report.md`，由负责人承担验收豁免。无部署；总账已准确，仅核对未改写。
