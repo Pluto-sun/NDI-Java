@@ -16,3 +16,75 @@
   min-width: 0;
   min-height: 320px;
 }
+
+.inactivity-admin .drill-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(240px, 22%) auto;
+  align-items: end;
+  gap: 4px 12px;
+}
+.inactivity-admin .drill-controls > label {
+  min-width: 0;
+}
+.inactivity-admin .drill-results {
+  grid-area: 2 / 1 / 3 / 3;
+  align-self: center;
+}
+.inactivity-admin .drill-controls .subtle {
+  grid-area: 2 / 3 / 3 / 5;
+  align-self: center;
+  margin: 0;
+}
+.inactivity-admin h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 32px;
+}
+.inactivity-admin .inline-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: 8px;
+}
+.backup-page .backup-records {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  min-height: 320px;
+}
+.backup-page .backup-records > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(120px, 0.65fr) repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  line-height: 22px;
+  border-top: 1px solid #eaecef;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.backup-page .backup-records h2,
+.backup-page .backup-records p {
+  font-size: inherit;
+  margin: 0;
+}
+.backup-page .backup-records > li > span:nth-of-type(5) {
+  grid-column: 1;
+}
+.backup-page .backup-records p {
+  grid-column: 3 / 6;
+}
+.backup-page .backup-records button {
+  grid-area: 1 / 6 / 3 / 7;
+}
+@media (max-width: 1599px) {
+  .backup-page .backup-records > li {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+  .backup-page .backup-records p {
+    grid-column: 1 / 4;
+  }
+  .backup-page .backup-records button {
+    grid-area: 1 / 4 / 4 / 5;
+  }
+}

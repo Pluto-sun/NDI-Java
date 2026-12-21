@@ -20,7 +20,6 @@ const errors: Record<string, string> = {
   INTERNAL_ERROR: '任务异常，请联系管理员核查日志。',
 };
 
-import { Card, Descriptions } from 'antd';
 export function BackupRecord({
   item,
   downloading,
@@ -32,46 +31,37 @@ export function BackupRecord({
 }) {
   return (
     <li>
-      <Card size="small">
-        <h2>{item.backupCode}</h2>
-        <p>
-          状态：<strong>{statuses[item.status]}</strong>
+      <h2>{item.backupCode}</h2>
+      <span>
+        状态：<strong>{statuses[item.status]}</strong>
+      </span>
+      <span>申请时间：{dateTime(item.requestedAt)}</span>
+      <span>快照时间：{item.snapshotAt ? dateTime(item.snapshotAt) : '—'}</span>
+      <span>完成时间：{item.finishedAt ? dateTime(item.finishedAt) : '—'}</span>
+      <span>
+        归档大小：
+        {item.archiveBytes === null ? '—' : `${(item.archiveBytes / 1024 / 1024).toFixed(2)} MiB`}
+      </span>
+      <span>
+        数据表／正式对象：{item.tableCount ?? '—'}／{item.objectCount ?? '—'}
+      </span>
+      {item.sha256 && (
+        <p className="backup-checksum">
+          SHA-256：<code>{item.sha256}</code>
         </p>
-        <Descriptions size="small" bordered column={3}>
-          <Descriptions.Item label="申请时间">{dateTime(item.requestedAt)}</Descriptions.Item>
-          <Descriptions.Item label="快照时间">
-            {item.snapshotAt ? dateTime(item.snapshotAt) : '—'}
-          </Descriptions.Item>
-          <Descriptions.Item label="完成时间">
-            {item.finishedAt ? dateTime(item.finishedAt) : '—'}
-          </Descriptions.Item>
-          <Descriptions.Item label="归档大小">
-            {item.archiveBytes === null
-              ? '—'
-              : `${(item.archiveBytes / 1024 / 1024).toFixed(2)} MiB`}
-          </Descriptions.Item>
-          <Descriptions.Item label="数据表／正式对象">
-            {item.tableCount ?? '—'}／{item.objectCount ?? '—'}
-          </Descriptions.Item>
-        </Descriptions>
-        {item.sha256 && (
-          <p className="backup-checksum">
-            SHA-256：<code>{item.sha256}</code>
-          </p>
-        )}
-        {item.status === 'FAILED' && (
-          <p>失败原因：{errors[item.errorCode ?? ''] ?? '未知异常，请联系管理员核查。'}</p>
-        )}
-        {item.status === 'SUCCEEDED' && (
-          <Button
-            htmlType="button"
-            disabled={downloading !== null}
-            onClick={() => void download(item)}
-          >
-            {downloading === item.id ? '正在校验下载…' : '下载归档'}
-          </Button>
-        )}
-      </Card>
+      )}
+      {item.status === 'FAILED' && (
+        <p>失败原因：{errors[item.errorCode ?? ''] ?? '未知异常，请联系管理员核查。'}</p>
+      )}
+      {item.status === 'SUCCEEDED' && (
+        <Button
+          htmlType="button"
+          disabled={downloading !== null}
+          onClick={() => void download(item)}
+        >
+          {downloading === item.id ? '正在校验下载…' : '下载归档'}
+        </Button>
+      )}
     </li>
   );
 }

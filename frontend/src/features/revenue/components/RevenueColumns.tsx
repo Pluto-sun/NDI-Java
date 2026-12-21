@@ -107,6 +107,7 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         label: '条款金额（元）',
         width: 160,
         className: 'numeric',
+        align: 'right',
         cell: (entry) => <AmountCell value={entry.clauseAmount} />,
       },
       {
@@ -114,6 +115,7 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         label: '来源本月计收（元）',
         width: 170,
         className: 'numeric',
+        align: 'right',
         cell: (entry) => <AmountCell value={entry.sourceAmount} />,
       },
       {
@@ -121,6 +123,7 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         label: '认定金额（元）',
         width: 160,
         className: 'numeric',
+        align: 'right',
         cell: (entry) => <AmountCell value={entry.recognition?.amount} strong />,
       },
       {

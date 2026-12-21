@@ -81,6 +81,7 @@ export function DeploymentFilters({
             <div style={{ minWidth: 0 }}>
               <MultiSelect
                 label="上一周期设备接入"
+                minWidth={0}
                 values={draft.values('connected')}
                 options={['是', '否'].map((label) => ({ value: label, label }))}
                 onChange={(values) => draft.change('connected', values)}

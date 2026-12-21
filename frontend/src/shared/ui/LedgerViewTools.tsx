@@ -28,20 +28,37 @@ export function LedgerViewTools({
   loading: boolean;
 }) {
   const key = viewStorageKey(accountId, route);
+  const selectionKey = key + ':selected';
   const [views, setViews] = useState<LedgerView[]>([]);
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<string>();
   const [warning, setWarning] = useState('');
+  function selectView(value?: string) {
+    setSelected(value);
+    try {
+      if (value) sessionStorage.setItem(selectionKey, value);
+      else sessionStorage.removeItem(selectionKey);
+    } catch {
+      // Storage may be disabled. Keep the selection in this component.
+    }
+  }
   useEffect(() => {
     setSelected(undefined);
     try {
-      setViews(readViews(localStorage.getItem(key)));
+      const saved = readViews(localStorage.getItem(key));
+      setViews(saved);
+      try {
+        const last = sessionStorage.getItem(selectionKey);
+        setSelected(saved.find((view) => view.name === last)?.name);
+      } catch {
+        setSelected(undefined);
+      }
       setWarning('');
     } catch {
       setViews([]);
       setWarning('保存视图不可用或已损坏，请重新保存；仍可使用筛选。');
     }
-  }, [key]);
+  }, [key, selectionKey]);
   const cleaned = cleanLedgerQuery(query, rules);
   function persist(next: LedgerView[]) {
     try {
@@ -77,7 +94,13 @@ export function LedgerViewTools({
             </Tag>
           ))}
         {[...cleaned.params].some(([k]) => k !== 'page' && k !== 'size') && (
-          <Button size="small" onClick={() => onChange(new URLSearchParams())}>
+          <Button
+            size="small"
+            onClick={() => {
+              selectView();
+              onChange(new URLSearchParams());
+            }}
+          >
             清空筛选
           </Button>
         )}
@@ -88,8 +111,8 @@ export function LedgerViewTools({
           value={selected}
           style={{ width: 150 }}
           options={views.map((v) => ({ value: v.name, label: v.name }))}
-          onChange={(value) => {
-            setSelected(value);
+          onSelect={(value) => {
+            selectView(value);
             const view = views.find((v) => v.name === value);
             if (view) onChange(cleanLedgerQuery(view.query, rules).params);
           }}
@@ -131,7 +154,7 @@ export function LedgerViewTools({
           disabled={!selected}
           onClick={() => {
             persist(views.filter((v) => v.name !== selected));
-            setSelected(undefined);
+            selectView();
           }}
         >
           删除视图

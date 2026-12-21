@@ -41,7 +41,7 @@ export function ReminderFailuresPanel() {
         <Table
           aria-label="督办重试"
           size="small"
-          style={{ minHeight: 120, fontVariantNumeric: 'tabular-nums' }}
+          style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
           pagination={false}
           scroll={{ x: 'max-content' }}
           locale={{ emptyText: '暂无数据' }}

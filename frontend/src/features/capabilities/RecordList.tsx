@@ -139,6 +139,7 @@ export function RecordList({
         {data && (
           <section style={{ minHeight: 280, minWidth: 0 }} aria-busy={listing.busy}>
             <PersonalizedTable
+              fixedLayout
               summary={<CapabilitySummary rows={data.items} />}
               emptyText="暂无符合条件的记录"
               heading={

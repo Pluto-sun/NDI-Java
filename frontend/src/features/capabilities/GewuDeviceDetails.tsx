@@ -1,5 +1,5 @@
 import { Button, Descriptions, Table } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { jsonBody, requestAt } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
@@ -38,14 +38,15 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
     [root, month, page],
   );
   const result = useLiveQuery(load, '设备明细加载失败');
-  useEffect(() => {
-    if (params.get('device') === 'new' && canEdit && result.data?.canMaintain) {
-      setEditing(null);
+  const newDevice = params.get('device') === 'new';
+  function closeEditor() {
+    setEditing(undefined);
+    if (newDevice) {
       const next = new URLSearchParams(params);
       next.delete('device');
       setParams(next, { replace: true });
     }
-  }, [params, result.data, setParams]);
+  }
   const update = (values: Record<string, string>) => {
     const next = new URLSearchParams(params);
     Object.entries(values).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
@@ -160,16 +161,16 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
           onPageChange={(p) => update({ devicePage: String(p) })}
         />
       )}
-      {editing !== undefined && (
+      {canEdit && result.data?.canMaintain && (editing !== undefined || newDevice) && (
         <DeviceEditor
-          item={editing}
-          onClose={() => setEditing(undefined)}
+          item={editing ?? null}
+          onClose={closeEditor}
           save={async (input) => {
             await requestAt(root, editing ? '/' + editing.id : '', {
               method: editing ? 'PUT' : 'POST',
               ...jsonBody(editing ? { version: editing.version, device: input } : input),
             });
-            setEditing(undefined);
+            closeEditor();
             await result.refresh();
           }}
         />

@@ -123,6 +123,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
             aria-label="格物部署记录"
           >
             <PersonalizedTable
+              fixedLayout
               summary={
                 <CapabilitySummary
                   rows={data.items}

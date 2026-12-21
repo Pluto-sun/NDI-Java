@@ -1,7 +1,7 @@
 import { Skeleton } from 'antd';
 import { useMemo } from 'react';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
-import { Button, Empty, Input } from 'antd';
+import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Page } from '../../shared/api/http';
@@ -153,7 +153,7 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
       {loading ? (
         <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
-        <section className="panel">
+        <section className="panel drill-controls">
           <h2 className="title-with-tip">
             选择演练对象
             <InfoTooltip
@@ -183,21 +183,24 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
               ))}
             </Select>
           </label>
-          {!projects?.items.length && (
-            <Empty description="暂无符合条件的未终止项目，请调整查询条件。" />
-          )}
-          {projects && (
-            <ListPagination
-              label="督办项目"
-              page={query.page}
-              totalPages={projects.totalPages}
-              totalElements={projects.totalElements}
-              onPageChange={(next) => {
-                clearSelection();
-                setQuery({ ...query, page: next });
-              }}
-            />
-          )}
+
+          <div className="drill-results">
+            {!projects?.items.length && (
+              <span role="status">暂无符合条件的未终止项目，请调整查询条件。</span>
+            )}
+            {projects && (
+              <ListPagination
+                label="督办项目"
+                page={query.page}
+                totalPages={projects.totalPages}
+                totalElements={projects.totalElements}
+                onPageChange={(next) => {
+                  clearSelection();
+                  setQuery({ ...query, page: next });
+                }}
+              />
+            )}
+          </div>
           <label>
             模拟未变动天数
             <Select

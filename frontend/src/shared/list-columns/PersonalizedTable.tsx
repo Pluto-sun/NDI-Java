@@ -24,6 +24,7 @@ export type BusinessColumn<Row> = Field & {
   heading?: ReactNode;
   className?: string;
   cellClassName?: string;
+  align?: 'left' | 'right' | 'center';
   title?: (row: Row) => string | undefined;
 };
 
@@ -35,6 +36,7 @@ export type PersonalizedTableProps<Row> = {
   rows: Row[];
   summary?: ReactNode;
   sticky?: boolean;
+  fixedLayout?: boolean;
   className?: string;
   scrollClassName?: string;
   scrollLabel: string;
@@ -84,6 +86,7 @@ function ColumnTable<Row extends { id: string }>({
   heading,
   summary,
   sticky,
+  fixedLayout,
   loading = false,
   emptyText = '暂无数据',
   'data-testid': testId,
@@ -175,6 +178,7 @@ function ColumnTable<Row extends { id: string }>({
           </span>
         ),
         width: colWidth,
+        align: col.align,
         fixed: isFixed ? 'left' : undefined,
         onHeaderCell: () =>
           ({
@@ -263,7 +267,12 @@ function ColumnTable<Row extends { id: string }>({
               : undefined
           }
           loading={loading || (!data && !error)}
-          scroll={{ x: 'max-content' }}
+          tableLayout={fixedLayout ? 'fixed' : undefined}
+          scroll={{
+            x: fixedLayout
+              ? tableColumns.reduce((sum, column) => sum + Number(column.width), 0)
+              : 'max-content',
+          }}
           aria-label={label}
           locale={{
             emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />,

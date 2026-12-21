@@ -12,6 +12,10 @@ import { requestUuid } from '../../shared/util/crypto';
 import { backupApi, type BackupTask } from './backupApi';
 
 import { BackupRecord } from './BackupRecord';
+function focusConfirmation(title: HTMLHeadingElement | null) {
+  title?.focus();
+}
+
 export function BackupsPage({
   accountId,
   localDevelopment,
@@ -33,7 +37,6 @@ export function BackupsPage({
   const [downloading, setDownloading] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
   const submitting = useRef(false);
-  const confirmation = useRef<HTMLHeadingElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
   const previousConfirmation = useRef(false);
@@ -45,8 +48,7 @@ export function BackupsPage({
     };
   }, []);
   useEffect(() => {
-    if (confirming) confirmation.current?.focus();
-    else if (previousConfirmation.current) createButton.current?.focus();
+    if (!confirming && previousConfirmation.current) createButton.current?.focus();
     previousConfirmation.current = confirming;
   }, [confirming]);
   useEffect(() => {
@@ -185,7 +187,7 @@ export function BackupsPage({
       {confirming && (
         <Modal title="确认创建完整备份" busy={busy} onClose={() => setConfirming(false)}>
           <section className="panel" aria-labelledby="backup-confirm-title">
-            <h2 ref={confirmation} id="backup-confirm-title" tabIndex={-1}>
+            <h2 ref={focusConfirmation} id="backup-confirm-title" tabIndex={-1}>
               确认创建完整备份
             </h2>
             <p>
