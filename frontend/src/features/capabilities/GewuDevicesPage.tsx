@@ -1,13 +1,16 @@
-import { Button } from 'antd';
+import { CapabilitySummary } from './CapabilitySummary';
+import { CapabilityViewTools } from './CapabilityViewTools';
+import { useCapabilityQuery } from './useCapabilityQuery';
+import { Button, Skeleton } from 'antd';
 import { useCallback, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { requestAt, requestBlobAt } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { filterPage } from '../../shared/ui/ledgerFilters';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
@@ -26,7 +29,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   const canImport = hasPermission('capability.gewu_devices:import');
   const canDelete = hasPermission('capability.gewu_devices:delete');
   const canEdit = hasPermission('capability.gewu_devices:edit');
-  const [params, setParams] = useSearchParams(),
+  const [params, setParams] = useCapabilityQuery('gewu-devices'),
     query = params.toString();
   const load = useCallback(
     (signal: AbortSignal) =>
@@ -56,8 +59,8 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   };
   const exportScopeHint = `导出范围：${params.get('from') || '不限起月'} 至 ${params.get('to') || '不限止月'}，包含两端月份及当前筛选，附件不导出。`;
   return (
-    <LedgerPageShell data-testid="capability-list" className="tabular-nums">
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12, padding: 16 }}>
+    <LedgerPageShell compact data-testid="capability-list" className="tabular-nums">
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 8 }}>
         <div className="page-heading">
           <div className="inline-actions">
             {canEdit && <GewuArchiveUpload key={accountId} />}
@@ -80,10 +83,24 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
           </div>
         </div>
         <DeviceFilters reference={reference} loading={result.busy} />
+        {result.busy && result.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
+        <CapabilityViewTools
+          labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
+          kind={'gewu-devices'}
+          accountId={accountId}
+          loading={result.busy}
+          onRefresh={result.refresh}
+        />
         {(error || result.error) && <Feedback tone="error">{error || result.error}</Feedback>}
         {data ? (
           <section style={{ minHeight: 280, minWidth: 0 }}>
             <PersonalizedTable
+              summary={
+                <CapabilitySummary
+                  rows={data.items}
+                  fields={{ 当月新增接入设备数量: '台', '日均数据采集量（条）': '条' }}
+                />
+              }
               emptyText="暂无设备明细，可调整筛选或从已有部署项目导入。"
               heading={
                 <h2>
@@ -130,7 +147,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             />
           </section>
         ) : (
-          !result.error && <Loading />
+          !result.error && <Skeleton active paragraph={{ rows: 8 }} title={false} />
         )}
       </div>
     </LedgerPageShell>

@@ -1,6 +1,9 @@
-import { Button } from 'antd';
+import { CapabilitySummary } from './CapabilitySummary';
+import { CapabilityViewTools } from './CapabilityViewTools';
+import { useCapabilityQuery } from './useCapabilityQuery';
+import { Button, Skeleton } from 'antd';
 import { useCallback, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { requestBlobAt, type Page } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
@@ -10,7 +13,7 @@ import {
 } from '../../shared/list-columns/PersonalizedTable';
 import { AppModal } from '../../shared/ui/AppModal';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { filterPage } from '../../shared/ui/ledgerFilters';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ListPagination } from '../../shared/ui/ListPagination';
@@ -28,7 +31,7 @@ import { api, columns, counters, Deployment, Reference, root, title } from './de
 export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; accountId: string }) {
   const [exporting, setExporting] = useState(false),
     [exportError, setExportError] = useState('');
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useCapabilityQuery('gewu');
   const navigate = useNavigate();
   const query = params.toString();
 
@@ -60,8 +63,8 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
   const canCreate = hasPermission('capability.gewu:create');
 
   return (
-    <LedgerPageShell data-testid="capability-list" className="tabular-nums">
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12, padding: 16 }}>
+    <LedgerPageShell compact data-testid="capability-list" className="tabular-nums">
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 8 }}>
         <div className="page-heading">
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {canExport && (
@@ -104,7 +107,15 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
         {reference.error && <Feedback tone="error">{reference.error}</Feedback>}
         {listing.error && <Feedback tone="error">{listing.error}</Feedback>}
         {ref && <DeploymentFilters reference={ref} loading={listing.busy} />}
-        {!data && listing.busy && <Loading />}
+        {listing.busy && listing.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
+        <CapabilityViewTools
+          labels={Object.fromEntries((ref?.provinces ?? []).map((p) => [p.id, p.name]))}
+          kind={'gewu'}
+          accountId={accountId}
+          loading={listing.busy}
+          onRefresh={listing.refresh}
+        />
+        {!data && listing.busy && <Skeleton active paragraph={{ rows: 8 }} title={false} />}
         {data && (
           <section
             style={{ minHeight: 280, minWidth: 0 }}
@@ -112,6 +123,17 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
             aria-label="格物部署记录"
           >
             <PersonalizedTable
+              summary={
+                <CapabilitySummary
+                  rows={data.items}
+                  fields={{
+                    物模型总数: '个',
+                    接入设备总数量: '台',
+                    协议数量: '个',
+                    日均上报数据量: '条',
+                  }}
+                />
+              }
               emptyText="暂无符合筛选条件的部署记录"
               heading={
                 <h2>
