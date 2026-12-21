@@ -1,53 +1,39 @@
 # 测试验收报告（05-qa-report）
 
-HIGH_RISK=YES | 命中: AUTH/SEC:frontend/e2e/ledger-details-and-anchored-filters.spec.ts, AUTH/SEC:frontend/e2e/ledger-filters-layout.spec.ts, AUTH/SEC:frontend/e2e/session/administration.spec.ts, AUTH/SEC:frontend/src/features/admin/PermissionMatrix.tsx, AUTH/SEC:frontend/src/features/admin/RolePermissionsPage.tsx, AUTH/SEC:frontend/src/features/admin/rolePermissions.css, AUTH/SEC:frontend/src/features/capabilities/DeploymentFilters.tsx, AUTH/SEC:frontend/src/features/capabilities/DeviceFilters.tsx, AUTH/SEC:frontend/src/features/capabilities/RecordFilters.tsx, AUTH/SEC:frontend/src/shared/ui/FilterForm.tsx
+HIGH_RISK=YES | 命中: AUTH/SEC:frontend/e2e/ledger-details-and-anchored-filters.spec.ts, AUTH/SEC:frontend/e2e/ledger-filters-layout.spec.ts, AUTH/SEC:frontend/e2e/session/administration.spec.ts, AUTH/SEC:frontend/e2e/session/reviewer-provinces.spec.ts, AUTH/SEC:frontend/src/features/admin/PermissionMatrix.tsx, AUTH/SEC:frontend/src/features/admin/RolePermissionsPage.tsx, AUTH/SEC:frontend/src/features/admin/rolePermissions.css, AUTH/SEC:frontend/src/features/capabilities/DeploymentFilters.tsx, AUTH/SEC:frontend/src/features/capabilities/DeviceFilters.tsx, AUTH/SEC:frontend/src/features/capabilities/RecordFilters.tsx, AUTH/SEC:frontend/src/shared/ui/FilterForm.tsx
 
-- 第 1 轮独立验收 **不通过，待修复**。冻结 `67bbfcfd1b35bb5570b27ea6402cbee768c308ae`，开工 diff 和状态均空，943cdcd 后仅 4 个 E2E 文件变化。
-- 证据根 Q 为 `/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-ui-polish-ledgers/qa-artifacts/`，下文 I/ 指 Q 下 `independent/`。脚本、日志、截图、trace 均未入库。
-- 同一任务中断后原位续验。复用 Q 下同 SHA 的 run/session/supp.log、两浏览器 JSONL、local/、session/、it.log、build.log。Doctor 均 PASS，JAR SHA256 前缀 631087541e4c。I 为本次补测。
-- 原锁 PID 81391 已退出，经协调人确认、核对 Compose 配置后仅删除所属停止容器与失效锁，见 I/precheck、owner。一次重入被锁拦截，等前次退出再串行启动。
-- 复现用当前工作树根、空闲隔离端口，将 Q/led67.cjs 或 I/ledger-67-{final,stable}.cjs 复制到 /tmp，导出 Q 绝对路径，逐次执行 `.agents/skills/verify-ndi-java/helpers/run.sh --exec 'node /tmp/脚本名.cjs'`。led67 另设 SUPPLEMENT=1 或 NDI_E2E_AUTH_MODE=SESSION 分轮运行，复跑请先另存证据。
-- 无 02-openapi.yaml，01b §3 与 04 §1 声明无接口增量。按 01、01b、04 验收，未跑全量 IT、历史回归或 Edge。
+- 第 2 轮定向复验，冻结 `aa38914a951ba01bfa322f6ddba0458bea78250f`，开始时工作区干净。相对 `67bbfcfd1b35bb5570b27ea6402cbee768c308ae` 变更 21 文件，406 增、154 删。
+- **定向验收通过，保留 3 项 P2**。P0/P1 均 0，L05 两行展示未达标，另有两处原例定位问题。高危审查与合入另行决定。
+- 证据 D 为 `/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-ui-polish-ledgers/qa-artifacts/round2-aa38914/`。首轮未改且已通过项沿用上级目录及 independent/measurements.csv，未计为本轮执行。
+- 从工作树根用 D 下 `bash run SESSION`、`bash localrun LOCAL_ACTOR`、`bash checkrun SESSION`（脚本用绝对路径）串行调用 verify-ndi-java/helpers/run.sh --exec。重跑需独立证据目录，localdrive 由 job 执行补测、end 结束。各日志首行指向底座证据。
+- 外置 tests.cjs、start.cjs、probe.cjs、matrix.cjs、return.cjs、views.cjs、timer.cjs、last.cjs、chrome.cjs、firefox.cjs 及 msg/、backup/。以 summary.py 汇总的 measurements.csv、finalchrome/finalfirefox.log 为准，过程截图与 trace 保留在 D。
 
 ## 1. 四层验证矩阵
 | 验证维度 | 结果 | 关键说明 / 证据路径 |
 | :--- | :---: | :--- |
-| 接口契约与数据落库 | 定向 PASS | Q/classes 先列名单，it.log 82 通过，0 失败、错误、跳过。RevenueIT、ProductionPlanIT、AgentPromotionIT、GewuDevicesAndAgentReviewsIT、GewuImportIT、ProjectAttributionIT，另选 ProjectApprovalIT、IdentityAdministrationIT、IdentitySessionIT 的审批消息、授权与会话方法。转上线审计异常为回滚用例注入。 |
-| PC E2E | FAIL | Chrome LOCAL_ACTOR 11 过 20 败，SESSION 4 过 2 败，均无跳过。Q/local.json、session.json。独立探针另计，开发预检不累加。 |
-| 视觉还原 | FAIL | 20 路由 × Chrome/Firefox × 1920×1080、1440×850、1280×720，I/measurements.csv 含 120 组基础数据和 72 组补测，重复路由以稳定有数据样本优先。无表头记空。 |
-| 离线合规 | PASS | 对 900e7a5 的前端差异未见新增外链或依赖，无后端、迁移或四驾驶舱变更。Q/build.log 格式与构建通过。 |
+| 接口与落库 | 定向通过 | 无后端差异，首轮 82 项 IT 沿用。格物新增 POST 200 后重载可见。审核交接后旧会话、越界项目与旧导出被拒。备份校验见下。 |
+| PC E2E | 有残留 | LOCAL_ACTOR 原例每浏览器 9 条，Chrome 4 过 5 败、Firefox 3 过 6 败。SESSION 每浏览器 3 条，均 2 过 1 败。无跳过，外置复测另列。见 local.log、session.log 及各自 JSON。 |
+| 视觉 | L05 未关闭 | Chrome、Firefox × 1920×1080、1440×850、1280×720 × 9 页共 54 组。宽屏双占比均 ≤35%，完整行 ≥8，主区和文档横溢出、嵌套 Card 均 0。 |
+| 离线合规 | 通过 | 增量未见公网资源及依赖改动，frontend 下 npm run format:check && npm run build 通过，保留构建体积提示，见 build.log。 |
 
-### AC 核对
-- AC-01、02、13：04 逐页登记，三域使用 shared/ui/KpiStrip，旧共享入口删除。封板 5de4de4 早于三片与预检，负责人点选据 01b，未独立见证。
-- AC-03～05、12：宽屏项目双占比约 8.3%/28.2%，12 行，权限无筛选、表头 27.8%，分组累计 8 行。计收约 12%/33.5%，排产约 12%/31.2%，超过目标但未超硬线。两浏览器阶段表 0→4，嵌套 Card 和文档横溢出均 0。
-- 17 个表格路由均补到至少 8 条，宽屏完整行均 ≥8。补样见 Q/supplement-*.jsonl（评审、组织、账号、审核范围）及 I/final.log（审批、历史、督办）。列配置为编辑器，消息与备份按列表另验。
-- 矮屏主区滚动及末行、分页坐标见 CSV bottom。1280 两浏览器各 11 路实点末行动作，另补评审、组织等，见 Q/*.jsonl 的 clicked、act。其余尺寸的 trial 只证可点击性，未穷举各行菜单与全部业务后续。
-- AC-06～08：计收月份+两分类+文本，重载、删月份回首页、清空、后退与前进见 tags。非法参数提示、显式 URL 优先、跨路由隔离，Chrome 切账号无串用。损坏、读取异常、写入超额均提示且可清空继续，见 supplement 的 storage/clear。Firefox 切账号探针未完成。
-- AC-09～10：两浏览器项目复制成功反馈。项目 20×100、3×100 万元；格物 10×99 台，设备 10×2 台；补录 9 个月 900 万元。计收未认定全空显示破折号，三条混合样本筛选汇总 180 元。排产格物 20×28、3×28 万元，降序样本 22 至 3 合计 250，末页 2+1+空合计 3。见 Q/*.jsonl 的 pages、I/final.log。
-- AC-11：排产等待 sortField 生效后翻页、刷新保持筛选、降序与末页数据。项目请求中断有 Skeleton、重试后 20 条；格物空态恢复通过。Chrome 审批三组、消息四组刷新 URL 见 group。未逐页验证故障恢复或独立重算全国所有指标。
-- 权限矩阵 SESSION 保存、恢复、快捷草稿及失败重试、在线排产撤权 403、退出恢复通过。评审退回重提、结果导入修正、排产导入和批删通过。后端通过不替代受阻 UI 步骤。
-- 消息智能体评审组 10 条，见 Q/ds-*.zip 的 capability-file-list 与 supp-chrome11-1920.png，非表格项未计入 CSV 的 tr 数。督办消息补测为空，未验证该组已读闭环。备份 8 条完成，末条与分页可滚到，密度见 L08。
-- I/stable.log 独立确认计收 23 条数据的组合分享链接 page=1 显示第 2 页 3 条，重载一致。Q/*.jsonl 的 tags 曾在并行造数期间见 page=2 空页，未能独立重现。Chrome 剪贴板读得完整格式项目号，未逐字段核对原始值。
-- I/cleanup 记录收尾无隔离容器、端口监听或锁。I/run.log 是中间探针，最终以 I/final.log、stable.log 和对应 trace 为准，脚本退出码不代表所有交互通过。
+- CSV 的 0/1/2/3/6/7/8/15/16 依次为项目、计收、排产、格物部署、万悟、上线、开发中、备份、督办。备份用首项代替表头，督办量失败表，空态另见 start.log。主区自然纵滚后末行和分页完整可见，七张业务表 region ≥320px。右固定动作按横滚两端坐标和 trial 核对，开发中以可用详情复测，非逐行执行。
+- 1280 实点详情并关闭，筛选 URL 与表内横滚恢复。两浏览器项目、计收、格物、万悟、上线、开发中分别为 581、826、1415、220、1018、1188px，见 return.log、finalfirefox.log。
+- Chrome 连删两条排产，随后阻断列表读取。提示距第二次约 5.24 秒消失，错误仍在，恢复网络后重试 20 行，见 timer.log。正常删除两浏览器均验消失。
+- Firefox 并发时只读抽屉超时，原断言复跑只读、计收 2/2 通过（serial.log）。独立探针早取到加载态及不足 8 条备份，等数据就绪重测。三次 Doctor 通过，隔离容器、监听和锁已清理，见 cleanup。
+- 未跑 Edge、全量回归、全量 IT 或生产验证，未逐项复跑无差异页面。无推送、合并或部署。
 
 ## 2. 当前未关闭缺陷清单（P0/P1 阻断合入）
-
-| ID / 等级 / 归属 | 复现与预期 | 实际与证据（相对 Q） |
-| :--- | :--- | :--- |
-| L01 P1 前端公共视图 AC-08/11 | 管理员带筛选保存、重载、清空后键盘应用，列表稳定或局部刷新后应仍可删除 | URL 正确但删除禁用。Chrome 能力六页、项目、组织、审批、审核范围、收件人、历史均卡删除；计收、排产、格物另复现刷新失选。项目补测有成功，非必现。run.log、local/、chrome-delete.png、firefox-delete.png、I/stable.log、I/*-apply.png |
-| L02 P1 前端督办 AC-03 | 1920 默认折叠打开 /admin/inactivity，表头应 ≤35% | 两浏览器空态 60.53%，10 条时仍 48.58%～48.59%。supp-*16 对应图（如 supp-chrome16-1920.png）、I/final.log、I/firefox16-1920.png |
-| L03 P1 前端格物 AC-04 | 1280 打开 /capability/gewu，主区应无横滚 | 两浏览器 main 均多 19px，document 为 0。I/measurements.csv、chrome-3-1280.png、firefox-3-1280.png |
-| L04 P1 前端格物 AC-01/09 | 已部署格物行点新增明细，应保持新增设备弹窗直到用户操作 | 两浏览器加载后 device=new 消失，仅剩详情；Chrome 原例弹窗一度可见，取消前已消失。local/gewu*/、I/final-*-device.png、I/final.log |
-| L05 P2 前端能力表 AC-09 | 格物、万悟、上线及开发中放超长名称，列应截断并悬停看全文 | 行高一致、悬停有全文，但列撑至 3258～3261px，未截断。run.log 391～530、chrome.jsonl 的 long/tooltip、chrome-hover{3,6,7,8}.png |
-| L06 P2 前端计收 AC-09 | 打开计收明细，比对金额列，应保留右对齐 | 三列 td.numeric 及子元素计算值 start，样本 120.35、10.01、--。I/stable.log 的 page、chrome.jsonl 的 pages。另有旧定位器 T01 |
-| L07 P2 前端备份 / 交互契约 | SESSION 管理员点创建备份，既有回归要求焦点在确认标题 | 标题 inactive，LOCAL_ACTOR 两浏览器均落到关闭按钮，取消可用。session/backups*/、I/final.log 的 focus。待确认是否接受焦点变化 |
-| L08 P1 前端备份 AC-03 | 隔离管理员连续创建 8 条完成备份，1920 首屏应完整显示至少 8 条 | 两浏览器均只显示 2 条，1440/1280 分别 2/1 条。I/stable.log 的 cards 15、I/listchrome15-1920.png、I/listfirefox15-1920.png |
-
-### 定位器及剩余验证（不计作新增业务缺陷）
-- T01 P2 E2E：计收金额选择器 .revenue-numeric 命中 0，实际 td.numeric。排产硬要求横滚 >250 实得 0，独立宽表确有内滚且编辑可点。只读详情“基本信息”为文本，非 heading。见 Q/run.log 891～991 与 local/*/error-context.md。
-- T02 P2 E2E：审核范围 SESSION 查找“详情：项目名”链接，实际为行内“详情”按钮，见 session/reviewer*/error-context.md。后续撤销与导出、排产只读深链写拒绝、备份下载及失败校验未由这批浏览器用例验证。
-- 初探排序名称漏图标前缀、保存后误等输入框消失、Firefox 切账号后续连带失败，不据此报产品错。I/final.log 取排序稳定后结果；Q/supplement 覆盖初探存储失败。金额与长文断言不得随选择器同步而删除。
-- 合入前需修复并复验阻断项，完成高危路径审查。未推送、合并或部署。
+- L05 P2 前端视觉 AC-09。四张能力表输入“很长且需要查看更多的字段”重复 20 次。列宽已收至 204px，全量悬停提示正确，操作固定可点。但计算样式 nowrap，clientHeight 与 scrollHeight 均 21px，scrollWidth 3231/3233px，仍为单行。两浏览器 compact-ledgers 8 例均卡在 truncated=false。见 return.log 的 cell、matrix.log 的 long、*hover*.png、local*/compact*/。
+- T03 P2 测试定位。SESSION backups.spec.ts:65 将常驻敏感提示与下载校验反馈同时选中，刷新后也不能要求全部 alert 消失。原例均已验真实下载与 SHA-256。外置定位区分常驻提示后 2/2 通过，含模拟 410 不再下载、刷新清错及匿名 401 和非管理员 403，见 check.log。
+- T04 P2 测试时序与定位。notifications.spec.ts 标记已读后菜单退出动画期间读到旧值 2 后菜单消失，错误态铃铛名称也会改变。见 local*/notifications*/。外置脚本等计数和菜单状态，保留审批、督办、换账号及 503 恢复断言。两端通过，见 msgdone.log、calfirefox.log 和 ff-original.ts。
 
 ## 3. 本轮已关闭历史缺陷（每条 1 行）
-- 首轮无历史缺陷关闭。
+- L01 P1。项目、计收、排产、格物保存重载、清空键盘应用、局部刷新仍可删除，删除重载无选项。v1 键含账号路由，跨页与换账号均不可见，切回可见。views.log、finalfirefox.log。
+- L02 P1。督办 1920 两端空态筛选 4.91%、表头 29.44%，10 条时 4.91%、27.50%，完整 10 行。start.log、matrix.log。
+- L03 P1。格物 1280 两端主区和文档均 0px 横溢出，末行详情和分页可达。measurements.csv。
+- L04 P1。两端新增设备加载后保留 device=new，取消与保存才移除，重载见新增设备。probe.log、final*.log、gewu 原例。
+- L06 P2。三金额列 120.35、10.01、-- 的 td 及内容均 right。matrix.log 的 align。
+- L07 P2。确认创建完整备份标题获得焦点，取消无 POST。probe.log、session*/backups*/。
+- L08 P1。8 条完成备份两端完整可见行均为 8/5/3，摘要、大小、表与对象数及下载入口保留，矮屏末项与分页可达。*checkgrid15*、final*.log。
+- T01 P2。计收筛选返回、金额及矮屏，排产编辑删除与只读深链 PUT 403 两端通过。local.log、serial.log。
+- T02 P2。按项目行进入审核详情，两端验证撤权、导出和交接，另验 SESSION 切账号。session.log。
