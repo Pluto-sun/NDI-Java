@@ -64,7 +64,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   const [reference, setReference] = useState<Reference | null>(null);
   const [result, setResult] = useState<Page<Plan> | null>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [deletedId, setDeletedId] = useState('');
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -72,6 +72,14 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
 
   const listScroll = useLedgerScroll(!loading && !!result);
   const columns = useProductionColumns();
+
+  useEffect(() => {
+    if (!deletedId) return;
+    const timer = window.setTimeout(() => {
+      setDeletedId((current) => (current === deletedId ? '' : current));
+    }, 5_000);
+    return () => window.clearTimeout(timer);
+  }, [deletedId]);
 
   const load = useCallback(async () => {
     const request = new URLSearchParams(query);
@@ -108,7 +116,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
     try {
       await productionApi.delete(action);
       setAction(null);
-      setNotice('排产记录已删除');
+      setDeletedId(action.id);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '删除失败');
@@ -149,7 +157,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   );
 
   const feedback =
-    (error && !action) || notice ? (
+    (error && !action) || deletedId ? (
       <Space orientation="vertical" size={8} style={{ width: '100%' }}>
         {error && !action && (
           <Alert
@@ -159,7 +167,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
             action={<Button onClick={() => setReload((v) => v + 1)}>重试</Button>}
           />
         )}
-        {notice && <Alert type="success" showIcon title={notice} />}
+        {deletedId && <Alert type="success" showIcon title="排产记录已删除" />}
       </Space>
     ) : undefined;
 
