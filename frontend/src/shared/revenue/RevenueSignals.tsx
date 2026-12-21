@@ -1,3 +1,4 @@
+import { useManagementLedger } from '../ui/useManagementLedger';
 import { Button, Empty } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -8,9 +9,12 @@ import { ListPagination } from '../ui/ListPagination';
 import { dateTime } from '../ui/format';
 import { money, revenueApi, statusLabels, type Approval, type Notice } from './api';
 const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败，请稍后重试');
-export function RevenuePending() {
-  const [view, setView] = useState('pending'),
-    [page, setPage] = useState(0);
+export function RevenuePending({ refreshRevision = 0 }: { refreshRevision?: number }) {
+  const ledger = useManagementLedger('', { revenueView: ['pending', 'mine', 'history'] });
+  const view = ledger.get('revenueView', 'pending');
+  const setView = (v: string) => ledger.set('revenueView', v);
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (v: number) => ledger.set('page', v);
   const [pages, setPages] = useState(0),
     [total, setTotal] = useState(0);
   const [items, setItems] = useState<Approval[]>([]),
@@ -43,7 +47,7 @@ export function RevenuePending() {
     return () => {
       active = false;
     };
-  }, [view, page]);
+  }, [view, page, refreshRevision]);
   return (
     <section className="message-section" aria-label="计收审核列表">
       <div className="message-section-heading">
@@ -160,13 +164,15 @@ export function RevenuePending() {
     </section>
   );
 }
-export function RevenueNotices() {
+export function RevenueNotices({ refreshRevision = 0 }: { refreshRevision?: number }) {
   const [items, setItems] = useState<Notice[]>([]),
     [error, setError] = useState('');
   const [loading, setLoading] = useState(true),
     [reading, setReading] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
+    setError('');
+    setLoading(true);
     revenueApi
       .notices()
       .then((items) => {
@@ -181,7 +187,7 @@ export function RevenueNotices() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshRevision]);
   async function read(id: string) {
     setReading(id);
     setError('');

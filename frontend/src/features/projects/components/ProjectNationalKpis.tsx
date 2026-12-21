@@ -1,10 +1,10 @@
-import { PROJECT_STAGE_TAG_COLORS, projectStageLabel } from '../projects/stageMeta';
-import { Card, Col, Progress, Row, Statistic, Table, Tag, Typography } from 'antd';
+import { PROJECT_STAGE_TAG_COLORS, projectStageLabel } from '../../../shared/projects/stageMeta';
+import { Progress, Table, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { request } from '../api/http';
-import { amount } from './format';
-import { KpiStatusView } from './ListNationalKpiStrip';
+import { request } from '../../../shared/api/http';
+import { amount } from '../../../shared/ui/format';
+import { KpiStrip, KpiStatusView } from '../../../shared/ui/KpiStrip';
 
 interface CountAmount {
   count: number;
@@ -47,13 +47,6 @@ const PRODUCT_META = [
   { key: 'wangwu', label: '万悟工业智能体平台' },
 ] as const;
 
-const CARD_STYLE = {
-  backgroundColor: '#FFFFFF',
-  borderColor: '#EAECEF',
-  boxShadow: 'none',
-  height: '100%',
-} as const;
-
 const STAGE_COLUMNS: TableColumnsType<StageTableRow> = [
   {
     title: '阶段',
@@ -76,27 +69,27 @@ const STAGE_COLUMNS: TableColumnsType<StageTableRow> = [
     render: (val: number) => <span className="tabular-nums">{val}</span>,
   },
   {
-    title: '金额（万元）',
+    title: '金额(万)',
     dataIndex: 'amount',
     key: 'amount',
     align: 'right',
     render: (val: number) => <span className="tabular-nums">{amount(val)}</span>,
   },
   {
-    title: '金额占比',
+    title: '占比',
     dataIndex: 'pct',
     key: 'pct',
-    width: 112,
+    width: 96,
     render: (pct: number) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+      <div className="stage-pct">
         <Progress
           percent={Math.max(0, Math.min(100, pct))}
           showInfo={false}
           size="small"
           strokeColor="#D61F26"
-          style={{ flex: 1, margin: 0, minWidth: 44 }}
+          style={{ width: 36, minWidth: 36, margin: 0 }}
         />
-        <span className="tabular-nums" style={{ fontSize: 12, color: '#5A606D', minWidth: 38 }}>
+        <span className="tabular-nums stage-pct-value" style={{ minWidth: 34 }}>
           {pct.toFixed(1)}%
         </span>
       </div>
@@ -107,6 +100,7 @@ const STAGE_COLUMNS: TableColumnsType<StageTableRow> = [
 export interface ProjectNationalKpisProps {
   stages?: { code: string; label: string }[];
   id?: string;
+  showStages: boolean;
   onReady?: () => void;
   'data-testid'?: string;
 }
@@ -114,6 +108,7 @@ export interface ProjectNationalKpisProps {
 export function ProjectNationalKpis({
   stages = [],
   id,
+  showStages,
   onReady,
   'data-testid': testId,
 }: ProjectNationalKpisProps) {
@@ -153,7 +148,7 @@ export function ProjectNationalKpis({
 
   const cards = [
     {
-      label: '全国项目数及总金额',
+      label: '当年全国项目数及总金额',
       count: data.current.projectCount,
       total: data.current.totalAmount,
     },
@@ -182,70 +177,17 @@ export function ProjectNationalKpis({
       data-testid={testId}
       style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}
     >
-      <Row gutter={[12, 12]}>
-        {cards.map((card) => (
-          <Col key={card.label} xs={24} sm={12} lg={6} style={{ minWidth: 0 }}>
-            <Card
-              size="small"
-              variant="outlined"
-              style={CARD_STYLE}
-              styles={{ body: { padding: '12px 14px' } }}
-            >
-              <Typography.Text
-                strong
-                style={{ display: 'block', marginBottom: 8, fontSize: 13, color: '#1F2329' }}
-              >
-                {card.label}
-              </Typography.Text>
-              <Row gutter={12}>
-                <Col span={10}>
-                  <Statistic
-                    title={<span style={{ fontSize: 12, color: '#5A606D' }}>项目数（个）</span>}
-                    value={card.count}
-                    styles={{
-                      content: {
-                        fontSize: 18,
-                        fontWeight: 600,
-                        fontVariantNumeric: 'tabular-nums',
-                        whiteSpace: 'nowrap',
-                      },
-                    }}
-                  />
-                </Col>
-                <Col span={14}>
-                  <Statistic
-                    title={
-                      <span style={{ fontSize: 12, color: '#5A606D' }}>项目总金额（万元）</span>
-                    }
-                    value={amount(card.total)}
-                    styles={{
-                      content: {
-                        fontSize: 18,
-                        fontWeight: 600,
-                        fontVariantNumeric: 'tabular-nums',
-                        whiteSpace: 'nowrap',
-                      },
-                    }}
-                  />
-                </Col>
-              </Row>
-            </Card>
-          </Col>
-        ))}
-      </Row>
-
-      <Card
-        size="small"
-        variant="outlined"
-        style={CARD_STYLE}
-        title={
-          <Typography.Title level={5} style={{ margin: 0, fontSize: 14 }}>
-            阶段分布概览（项目数／金额）
-          </Typography.Title>
-        }
-        styles={{ body: { padding: 12 } }}
-      >
-        <Row gutter={[12, 12]}>
+      <KpiStrip
+        ariaLabel="当年全国项目指标"
+        items={cards.map((card) => ({
+          label: card.label,
+          value: card.count.toLocaleString('zh-CN'),
+          unit: '个',
+          secondary: amount(card.total),
+        }))}
+      />
+      {showStages && (
+        <div className="project-stage-grid" aria-label="阶段分布概览（项目数／金额）">
           {PRODUCT_META.map((product) => {
             const productTotal = data.current[product.key].amount || 0;
             const tableRows: StageTableRow[] = data.stages.map((row) => {
@@ -260,32 +202,21 @@ export function ProjectNationalKpis({
               };
             });
             return (
-              <Col key={product.key} xs={24} xl={12} style={{ minWidth: 0 }}>
-                <Card
+              <section key={product.key} style={{ minWidth: 0 }}>
+                <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>{product.label}</h3>
+                <Table<StageTableRow>
                   size="small"
-                  variant="outlined"
-                  style={CARD_STYLE}
-                  title={
-                    <span style={{ fontSize: 13, fontWeight: 600, color: '#1F2329' }}>
-                      {product.label}
-                    </span>
-                  }
-                  styles={{ body: { padding: 0 } }}
-                >
-                  <Table<StageTableRow>
-                    size="small"
-                    rowKey="stageCode"
-                    columns={STAGE_COLUMNS}
-                    dataSource={tableRows}
-                    pagination={false}
-                    aria-label={`${product.label}阶段分布`}
-                  />
-                </Card>
-              </Col>
+                  rowKey="stageCode"
+                  columns={STAGE_COLUMNS}
+                  dataSource={tableRows}
+                  pagination={false}
+                  aria-label={`${product.label}阶段分布`}
+                />
+              </section>
             );
           })}
-        </Row>
-      </Card>
+        </div>
+      )}
     </section>
   );
 }

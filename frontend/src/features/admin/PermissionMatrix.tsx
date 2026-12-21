@@ -33,7 +33,7 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
             key={group.id}
             size="small"
             title={group.title}
-            style={{ marginBottom: 12 }}
+
             extra={
               group.items.length > 1 && (
                 <Checkbox
@@ -54,11 +54,14 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
               rowKey="id"
               size="small"
               pagination={false}
-              scroll={{ x: 'max-content' }}
+              scroll={{ x: 760 }}
+              tableLayout="fixed"
+              sticky
               columns={[
                 {
                   title: '页面 / 模块',
                   key: 'page',
+                  width: '32%',
                   fixed: 'left',
                   render: (_, item) => (
                     <>
@@ -69,6 +72,7 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
                 },
                 ...PERMISSION_ACTION_COLUMNS.map((col) => ({
                   key: col.key,
+                  align: 'center' as const,
                   title: col.label,
                   render: (_: unknown, item: PermissionPageItem) => {
                     const key = item.actions[col.key];
@@ -118,6 +122,7 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
 
         <Table
           aria-label="审批流转权限"
+          sticky
           size="small"
           rowKey="id"
           pagination={false}

@@ -1,14 +1,16 @@
+import { Skeleton } from 'antd';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button } from 'antd';
 import { AgentReviewPending } from '../../shared/capabilities/AgentReviewSignals';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ListPagination } from '../../shared/ui/ListPagination';
 
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+
 import { projectsApi } from '../../shared/projects/api';
 import { RevenuePending } from '../../shared/revenue/RevenueSignals';
 import type { ApprovalSummary, ApprovalTask, ReferenceData } from '../../shared/types';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
 import { Select } from '../../shared/ui/Select';
@@ -16,13 +18,22 @@ import { Select } from '../../shared/ui/Select';
 import { statusLabels } from './approvalLabels';
 import { ApprovalTable } from './ApprovalTable';
 export function ApprovalsPage({
+  accountId,
   reference,
   reviewAccess = false,
 }: {
+  accountId: string;
   reference: ReferenceData;
   reviewAccess?: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
+  const ledger = useManagementLedger(accountId, {
+    business: ['project', 'revenue', ...(reviewAccess ? ['agent-review'] : [])],
+    view: ['inbox', 'submitted', 'records'],
+    revenueView: ['pending', 'mine', 'history'],
+    status: ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFLICT'],
+  });
+  const params = ledger.params;
+  const setParams = ledger.change;
   const business =
     reviewAccess && params.get('business') === 'agent-review'
       ? 'agent-review'
@@ -31,10 +42,13 @@ export function ApprovalsPage({
         : 'project';
   const [items, setItems] = useState<ApprovalTask[]>([]);
   const [summaries, setSummaries] = useState<ApprovalSummary[]>([]);
-  const [view, setView] = useState<'inbox' | 'submitted' | 'records'>('inbox');
-  const [status, setStatus] = useState<ApprovalSummary['status'] | ''>('');
+  const view = ledger.get('view', 'inbox');
+  const setView = (value: string) => ledger.set('view', value);
+  const status = ledger.get('status') as ApprovalSummary['status'] | '';
+  const setStatus = (value: string) => ledger.set('status', value);
   const [revision, setRevision] = useState(0);
-  const [page, setPage] = useState(0);
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (value: number) => ledger.set('page', value);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
   const [error, setError] = useState('');
@@ -73,13 +87,15 @@ export function ApprovalsPage({
     };
   }, [page, view, status, revision, business]);
   return (
-    <LedgerPageShell className="message-center">
+    <LedgerPageShell compact className="management-ledger message-center">
+      {ledger.tools(() => setRevision((v) => v + 1), loading && business === 'project')}
       <MessageCenterTabs
         label="审批业务分类"
         value={business}
         onChange={(value) => {
           const next = new URLSearchParams(params);
           next.set('business', value);
+          next.delete('page');
           setParams(next);
         }}
         options={[
@@ -91,9 +107,9 @@ export function ApprovalsPage({
         ]}
       />
       {business === 'agent-review' ? (
-        <AgentReviewPending />
+        <AgentReviewPending refreshRevision={revision} />
       ) : business === 'revenue' ? (
-        <RevenuePending />
+        <RevenuePending refreshRevision={revision} />
       ) : (
         <section className="message-section" aria-label="项目审批列表">
           <div className="message-section-heading">
@@ -174,7 +190,7 @@ export function ApprovalsPage({
             </Feedback>
           )}
           {loading ? (
-            <Loading />
+            <Skeleton active paragraph={{ rows: 8 }} />
           ) : (
             <div className="panel table-panel">
               <div className="panel-top">

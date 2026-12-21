@@ -1,5 +1,5 @@
+import { useCapabilityQuery } from './useCapabilityQuery';
 import { Input as AntInput } from 'antd';
-import { useSearchParams } from 'react-router-dom';
 import { FilterForm } from '../../shared/ui/FilterForm';
 import { useLedgerFilterDraft } from '../../shared/ui/ledgerFilters';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
@@ -12,7 +12,7 @@ export function DeviceFilters({
   reference: Reference | undefined;
   loading: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useCapabilityQuery('gewu-devices');
   const draft = useLedgerFilterDraft(params.toString());
   return (
     <FilterForm

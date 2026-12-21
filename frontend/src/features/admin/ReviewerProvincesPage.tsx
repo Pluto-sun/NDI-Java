@@ -1,7 +1,9 @@
+import { Skeleton } from 'antd';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Checkbox, Input } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import type { Page } from '../../shared/api/http';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ListPagination } from '../../shared/ui/ListPagination';
@@ -11,16 +13,20 @@ import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
 import { ReviewerTable } from './ReviewerTable';
 
 /** 全量省份占用信息与账号分页分离，避免分页造成重复分配。 */
-export function ReviewerProvincesPage() {
+export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
+  const ledger = useManagementLedger(accountId, { query: 'text' });
   const [configuration, setConfiguration] = useState<AdminConfiguration | null>(null);
   const [accounts, setAccounts] = useState<Page<AdminAccount> | null>(null);
   const [owners, setOwners] = useState<Awaited<ReturnType<typeof adminApi.owners>>>([]);
   const [unassigned, setUnassigned] = useState<
     Awaited<ReturnType<typeof adminApi.handoverPending>>
   >([]);
-  const [page, setPage] = useState(0),
-    [search, setSearch] = useState(''),
-    [query, setQuery] = useState('');
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (v: number) => ledger.set('page', v);
+  const query = ledger.get('query');
+  const setQuery = (v: string) => ledger.set('query', v);
+  const [search, setSearch] = useState(query);
+  useEffect(() => setSearch(query), [query]);
   const [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false);
@@ -40,6 +46,7 @@ export function ReviewerProvincesPage() {
       adminApi.handoverPending(),
     ]);
     setConfiguration(c);
+    setError('');
     setAccounts(a);
     setOwners(o);
     setUnassigned(u);
@@ -91,7 +98,10 @@ export function ReviewerProvincesPage() {
     }
   }
   return (
-    <LedgerPageShell>
+    <LedgerPageShell compact className="management-ledger">
+      {ledger.tools(() => {
+        void load().catch((c) => setError(c.message));
+      }, !accounts)}
       {error && !editor && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {unassigned.length > 0 && (
@@ -132,7 +142,7 @@ export function ReviewerProvincesPage() {
         </div>
       </form>
       {!accounts ? (
-        <Loading />
+        <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
         <section className="panel table-panel">
           <div className="table-scroll">

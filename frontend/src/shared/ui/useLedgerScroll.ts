@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 
+function tableScroller(region: HTMLDivElement | null) {
+  return region?.querySelector<HTMLElement>('.ant-table-body, .ant-table-content') ?? region;
+}
+
 /** 列表内容加载后恢复纵向位置及表格横向位置。 */
 export function useLedgerScroll(ready: boolean) {
   const { pathname, search } = useLocation();
@@ -13,7 +17,7 @@ export function useLedgerScroll(ready: boolean) {
     if (!saved) return;
     const frame = requestAnimationFrame(() => {
       const [top, left, innerTop = 0] = saved.split(',').map(Number);
-      if (table.current) table.current.scrollTo(left, innerTop);
+      tableScroller(table.current)?.scrollTo(left, innerTop);
       window.scrollTo(0, top);
       sessionStorage.removeItem(key);
     });
@@ -22,11 +26,13 @@ export function useLedgerScroll(ready: boolean) {
 
   return {
     table,
-    remember: () =>
+    remember: () => {
+      const scroller = tableScroller(table.current);
       sessionStorage.setItem(
         key,
-        `${window.scrollY},${table.current?.scrollLeft ?? 0},${table.current?.scrollTop ?? 0}`,
-      ),
+        `${window.scrollY},${scroller?.scrollLeft ?? 0},${scroller?.scrollTop ?? 0}`,
+      );
+    },
     state: { listSearch: search },
   };
 }

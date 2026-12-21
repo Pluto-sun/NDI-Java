@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Empty, Space, Spin } from 'antd';
+import { useManagementLedger } from '../ui/useManagementLedger';
+import { Alert, Button, Empty, Space, Spin } from 'antd';
 import { useEffect, useState } from 'react';
 import { refreshNotificationCounts } from '../events/notificationEvents';
 import { InfoTooltip } from '../ui/InfoTooltip';
@@ -6,10 +7,13 @@ import { ListPagination } from '../ui/ListPagination';
 import { InactivityNoticeCard } from './components/InactivityNoticeCard';
 import { inactivityApi, type InactivityCase } from './inactivityApi';
 
-export function ProjectInactivityNotices() {
+export function ProjectInactivityNotices({ refreshRevision = 0 }: { refreshRevision?: number }) {
   const [items, setItems] = useState<InactivityCase[]>([]);
-  const [history, setHistory] = useState(false);
-  const [page, setPage] = useState(0);
+  const ledger = useManagementLedger('', { history: ['true', 'false'] });
+  const history = ledger.get('history', 'false') === 'true';
+  const setHistory = (v: boolean) => ledger.set('history', v);
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (v: number) => ledger.set('page', v);
   const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -39,15 +43,11 @@ export function ProjectInactivityNotices() {
     return () => {
       active = false;
     };
-  }, [history, page, revision]);
+  }, [history, page, revision, refreshRevision]);
 
   return (
-    <Card
-      size="small"
-      variant="outlined"
-      className="ndi-antd-scope"
-      aria-labelledby="inactivity-heading"
-      title={
+    <section className="ndi-antd-scope" aria-labelledby="inactivity-heading">
+      <div>
         <Space orientation="horizontal" size={6}>
           <h2
             id="inactivity-heading"
@@ -62,8 +62,8 @@ export function ProjectInactivityNotices() {
             align="left"
           />
         </Space>
-      }
-      extra={
+      </div>
+      <div>
         <Space orientation="horizontal" size={6} aria-label="督办列表筛选">
           <Button
             size="small"
@@ -90,9 +90,7 @@ export function ProjectInactivityNotices() {
             处理历史
           </Button>
         </Space>
-      }
-      style={{ borderColor: '#EAECEF' }}
-    >
+      </div>
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         {notice && <Alert type="success" showIcon title={notice} />}
         {error && (
@@ -151,6 +149,6 @@ export function ProjectInactivityNotices() {
           )
         )}
       </Space>
-    </Card>
+    </section>
   );
 }

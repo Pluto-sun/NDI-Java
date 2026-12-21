@@ -185,6 +185,14 @@ test('排产详情可直达，金额边线和响应式分组在查看与新增�
     gewuOrderAmount: '20',
     gewuRevenueAmount: '8',
   });
+  await page.goto(`/scheduling?month=2026-11&search=${encodeURIComponent(name)}`);
+  await chooseActor(page, ids.admin);
+  const list = page.getByTestId('production-page');
+  await expect(list.locator('tfoot')).toContainText('本页合计（当前筛选，本页 1 条）');
+  await expect(list.locator('tfoot')).toContainText('28.00');
+  await list.getByRole('button', { name: '刷新列表', exact: true }).click();
+  await expect(list.locator('tfoot')).toContainText('28.00');
+  await expect(page).toHaveURL(new RegExp('month=2026-11'));
   await page.goto('/scheduling/' + entry.id);
   await chooseActor(page, ids.admin);
   await expectDescription(page, '产品简介', '—');

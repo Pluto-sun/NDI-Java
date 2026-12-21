@@ -86,7 +86,15 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         id: 'contract',
         label: '合同编号',
         width: 150,
-        cell: (entry) => <EllipsisCell text={revenueText(entry.contractNo)} />,
+        cell: (entry) => (
+          <Typography.Text
+            copyable={entry.contractNo ? { text: entry.contractNo } : false}
+            ellipsis={{ tooltip: true }}
+            style={{ maxWidth: '100%' }}
+          >
+            {revenueText(entry.contractNo)}
+          </Typography.Text>
+        ),
       },
       {
         id: 'clause',
@@ -99,6 +107,7 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         label: '条款金额（元）',
         width: 160,
         className: 'numeric',
+        align: 'right',
         cell: (entry) => <AmountCell value={entry.clauseAmount} />,
       },
       {
@@ -106,6 +115,7 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         label: '来源本月计收（元）',
         width: 170,
         className: 'numeric',
+        align: 'right',
         cell: (entry) => <AmountCell value={entry.sourceAmount} />,
       },
       {
@@ -113,6 +123,7 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         label: '认定金额（元）',
         width: 160,
         className: 'numeric',
+        align: 'right',
         cell: (entry) => <AmountCell value={entry.recognition?.amount} strong />,
       },
       {

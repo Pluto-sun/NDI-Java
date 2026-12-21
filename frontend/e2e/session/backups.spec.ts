@@ -18,7 +18,9 @@ test('管理员创建完整备份、核对摘要并下载；非管理员拒绝�
   page.on('request', (request) => {
     if (request.url().endsWith('/api/v1/admin/backups') && request.method() === 'POST') posts++;
   });
-  await expect(page.getByText(/归档包含敏感业务数据和密码摘要/)).toBeVisible();
+  const warning = '归档包含敏感业务数据和密码摘要';
+  const alerts = page.getByRole('alert');
+  await expect(alerts.filter({ hasText: warning })).toBeVisible();
   await create.click();
   await expect(page.getByText(/将读取完整数据库和已完成的正式对象/)).toBeVisible();
   await expect(page.getByRole('heading', { name: '确认创建完整备份', exact: true })).toBeFocused();
@@ -62,11 +64,13 @@ test('管理员创建完整备份、核对摘要并下载；非管理员拒绝�
     }),
   );
   await row.getByRole('button', { name: '下载归档', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('归档校验失败');
+  await expect(alerts.filter({ hasNotText: warning })).toContainText('归档校验失败，请核查存储');
   expect(downloads).toBe(1);
   await page.unroute(`**/api/v1/admin/backups/${task.id}/download-check`);
   await page.getByRole('button', { name: '刷新备份记录', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(alerts).toHaveCount(1);
+  await expect(alerts).toContainText(warning);
+  expect(downloads).toBe(1);
   await expect(row).toContainText(ready.sha256);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

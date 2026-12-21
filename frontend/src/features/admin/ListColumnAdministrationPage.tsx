@@ -1,8 +1,10 @@
+import '../../shared/ui/managementLedger.css';
+import { Skeleton } from 'antd';
 import { Button } from 'antd';
 import { useEffect, useState } from 'react';
 import { ColumnChoices, moveColumn } from '../../shared/list-columns/ColumnChoices';
 import { listColumnsApi, type ListId } from '../../shared/list-columns/api';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { Select } from '../../shared/ui/Select';
@@ -10,6 +12,7 @@ import { Select } from '../../shared/ui/Select';
 type Catalog = Awaited<ReturnType<typeof listColumnsApi.manage>>;
 
 export default function ListColumnAdministrationPage() {
+  const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [listId, setListId] = useState<ListId>('REVENUE');
   const [draft, setDraft] = useState<string[]>([]);
@@ -25,7 +28,9 @@ export default function ListColumnAdministrationPage() {
       .then((result) => {
         if (!active) return;
         setCatalog(result);
-        setDraft(result.lists.find(({ id }) => id === 'REVENUE')?.fixedFields ?? []);
+        setDraft(result.lists.find(({ id }) => id === listId)?.fixedFields ?? []);
+        setOrder(null);
+        setSortable(null);
       })
       .catch((cause) => {
         if (active) setError((cause as Error).message);
@@ -33,9 +38,14 @@ export default function ListColumnAdministrationPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [revision]);
 
-  if (!catalog) return error ? <Feedback tone="error">{error}</Feedback> : <Loading />;
+  if (!catalog)
+    return error ? (
+      <Feedback tone="error">{error}</Feedback>
+    ) : (
+      <Skeleton active paragraph={{ rows: 8 }} />
+    );
   const list = catalog.lists.find(({ id }) => id === listId);
   if (!list) return null;
   const fixed = draft.flatMap((id) => list.fields.find((field) => field.id === id) ?? []);
@@ -75,7 +85,14 @@ export default function ListColumnAdministrationPage() {
   }
 
   return (
-    <LedgerPageShell className="panel list-column-admin" aria-label="列表列配置">
+    <LedgerPageShell
+      compact
+      className="management-ledger list-column-admin"
+      aria-label="列表列配置"
+    >
+      <Button size="small" onClick={() => setRevision((v) => v + 1)}>
+        刷新列表
+      </Button>
       <header className="column-admin-header">
         <div className="title-with-tip">
           <label className="column-list-select">

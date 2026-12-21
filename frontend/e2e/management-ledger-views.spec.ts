@@ -1,0 +1,54 @@
+import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { chooseActor, ids } from './support/projects';
+
+// Local browser storage and view names are isolated; these cases never mutate business rows.
+for (const [route, key, fixed] of [
+  ['/projects', 'projectName', ''],
+  ['/revenue/organizations', 'keyword', ''],
+  ['/approvals', 'view', 'records'],
+  ['/notifications', 'unreadOnly', 'false'],
+  ['/admin/accounts', 'appliedSearch', ''],
+  ['/admin/inactivity', 'projectName', ''],
+  ['/admin/reviewer-provinces', 'query', ''],
+  ['/admin/reminder-recipients', 'query', ''],
+  ['/admin/historical-snapshots', 'month', '2026-12'],
+] as const) {
+  test(`${route} saved view, URL history, tags and refresh`, async ({ page }, info) => {
+    const name = `management-${info.project.name}-${randomUUID().slice(0, 8)}`;
+    const value = fixed || name;
+    await page.goto(route);
+    await chooseActor(page, ids.admin);
+    await page.goto(`${route}?${key}=${encodeURIComponent(value)}&unknown=ignored`);
+    const ledger = page.locator('section.ndi-antd-scope').first();
+    await expect(ledger.getByText('已忽略未知或非法的筛选参数。')).toBeVisible();
+    await expect(ledger.locator('.ant-card .ant-card')).toHaveCount(0);
+    await ledger.getByRole('button', { name: '保存视图', exact: true }).click();
+    await page.getByRole('textbox', { name: '视图名称' }).fill(name);
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.reload();
+    await ledger.getByRole('button', { name: '刷新列表', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
+    await ledger.getByRole('button', { name: '清空筛选', exact: true }).click();
+    await expect(page).toHaveURL((url) => !url.searchParams.has(key));
+    await ledger.getByRole('combobox', { name: '保存的视图', exact: true }).click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get(key) === value && !url.searchParams.has('page'),
+    );
+    await ledger.getByRole('button', { name: '删除视图', exact: true }).click();
+    await page.goBack();
+    await expect(page).toHaveURL((url) => !url.searchParams.has(key));
+    await page.goForward();
+    await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
+  });
+}
+for (const route of ['/admin/backups', '/admin/list-columns']) {
+  test(`${route} refresh keeps the current route`, async ({ page }) => {
+    await page.goto(route);
+    await chooseActor(page, ids.admin);
+    await page.getByRole('button', { name: '刷新列表', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname === route);
+  });
+}

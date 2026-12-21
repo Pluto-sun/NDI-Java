@@ -11,6 +11,7 @@ export function MultiSelect({
   disabledReason,
   optionsForSearch,
   className,
+  minWidth = 160,
 }: {
   label: string;
   values: string[];
@@ -19,6 +20,7 @@ export function MultiSelect({
   disabledReason?: string;
   optionsForSearch?: (term: string) => FilterOption[];
   className?: string;
+  minWidth?: number;
 }) {
   const [search, setSearch] = useState('');
 
@@ -52,7 +54,7 @@ export function MultiSelect({
       onSearch={optionsForSearch ? setSearch : undefined}
       onChange={(next) => onChange(next)}
       className={['ndi-antd-scope', className].filter(Boolean).join(' ')}
-      style={{ width: '100%', minWidth: 160 }}
+      style={{ width: '100%', minWidth }}
     />
   );
 }

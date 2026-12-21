@@ -1,7 +1,9 @@
+import { Skeleton } from 'antd';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Empty } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import type { Page } from '../../shared/api/http';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ListPagination } from '../../shared/ui/ListPagination';
@@ -10,10 +12,22 @@ import { requestUuid } from '../../shared/util/crypto';
 import { backupApi, type BackupTask } from './backupApi';
 
 import { BackupRecord } from './BackupRecord';
-export function BackupsPage({ localDevelopment }: { localDevelopment: boolean }) {
+function focusConfirmation(title: HTMLHeadingElement | null) {
+  title?.focus();
+}
+
+export function BackupsPage({
+  accountId,
+  localDevelopment,
+}: {
+  accountId: string;
+  localDevelopment: boolean;
+}) {
+  const ledger = useManagementLedger(accountId, {});
   const [records, setRecords] = useState<Page<BackupTask> | null>(null);
   const [enabled, setEnabled] = useState(false);
-  const [page, setPage] = useState(0);
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (value: number) => ledger.set('page', value);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -23,7 +37,6 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
   const [downloading, setDownloading] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
   const submitting = useRef(false);
-  const confirmation = useRef<HTMLHeadingElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
   const previousConfirmation = useRef(false);
@@ -35,8 +48,7 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
     };
   }, []);
   useEffect(() => {
-    if (confirming) confirmation.current?.focus();
-    else if (previousConfirmation.current) createButton.current?.focus();
+    if (!confirming && previousConfirmation.current) createButton.current?.focus();
     previousConfirmation.current = confirming;
   }, [confirming]);
   useEffect(() => {
@@ -140,7 +152,10 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
   }
   const activeTask = records?.items.some((item) => ['PENDING', 'RUNNING'].includes(item.status));
   return (
-    <LedgerPageShell className="backup-page">
+    <LedgerPageShell compact className="management-ledger backup-page">
+      <Button size="small" loading={loading} onClick={() => setRevision((v) => v + 1)}>
+        刷新列表
+      </Button>
       <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
         <Button
           ref={createButton}
@@ -172,7 +187,7 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
       {confirming && (
         <Modal title="确认创建完整备份" busy={busy} onClose={() => setConfirming(false)}>
           <section className="panel" aria-labelledby="backup-confirm-title">
-            <h2 ref={confirmation} id="backup-confirm-title" tabIndex={-1}>
+            <h2 ref={focusConfirmation} id="backup-confirm-title" tabIndex={-1}>
               确认创建完整备份
             </h2>
             <p>
@@ -237,7 +252,7 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
         </span>
       </div>
       {loading ? (
-        <Loading />
+        <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
         records && (
           <>

@@ -30,6 +30,15 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await chooseActor(page, ids.leader);
   await page.getByRole('button', { name: '可见审批记录', exact: true }).click();
   await selectAntdOption(page, '审批记录状态', '已驳回');
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get('view') === 'records' && url.searchParams.get('status') === 'REJECTED',
+  );
+  await page.reload();
+  await expect(page.getByRole('button', { name: '可见审批记录', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toContainText('已驳回');
   await expect(row).toContainText('记录验收驳回');

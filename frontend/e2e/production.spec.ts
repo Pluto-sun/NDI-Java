@@ -1,3 +1,4 @@
+import { checkLedgerViewport, scrollLedger } from './support/ledgerViewport';
 import {
   selectAntdOption,
   fillAntdDatePicker,
@@ -6,7 +7,7 @@ import {
   chooseImportOption,
 } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomInt } from 'node:crypto';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { ids, chooseActor } from './support/projects';
 import { importWorkbook } from './support/importWorkbook';
@@ -75,6 +76,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(dialog.getByLabel('格物工业互联网平台总排产金额', { exact: true })).toHaveText('28');
   await save.click();
   await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: '展开', exact: true }).click();
   await page.getByLabel('项目 / 客户 / 接口人', { exact: true }).fill(name);
   const queried = page.waitForResponse((result) => {
     const url = new URL(result.url());
@@ -93,22 +95,19 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(async () => (await row.boundingBox())!.height).toBeLessThanOrEqual(50);
-    await expect(row.getByRole('link', { name: '编辑', exact: true })).toBeInViewport();
+    await expect(row.getByRole('button', { name: '编辑', exact: true })).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('production-single-row-' + width + '.png') });
   }
   await expect(row).toContainText('产品简介验收');
   await expect(row.locator('td[data-column-id="category"]')).toHaveText('格物');
-  await expect(row.locator('td.numeric')).toHaveText(['0', '28', '—', '—']);
+  await expect(row.locator('td.numeric')).toHaveText(['0', '28', '-', '-']);
   const scroll = page.getByRole('region', { name: '排产明细横向滚动区域', exact: true });
-  await expect
-    .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
-    .toBeGreaterThan(250);
-  const scrollLeft = await scroll.evaluate((element) => {
-    element.scrollLeft = 250;
-    return element.scrollLeft;
-  });
-  expect(scrollLeft).toBeGreaterThan(0);
-  await row.getByRole('link', { name: '编辑', exact: true }).click();
+  await checkLedgerViewport(page, scroll, '排产计划分页');
+  const { body, left } = await scrollLedger(
+    scroll,
+    row.getByRole('button', { name: '编辑', exact: true }),
+  );
+  await row.getByRole('button', { name: '编辑', exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('mode') === 'edit');
   await page.reload();
   await page.getByRole('button', { name: '取消', exact: true }).click();
@@ -124,8 +123,8 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(dialog.getByText('基本信息', { exact: true })).toBeVisible();
   await dialog.locator('.ant-drawer-close').click();
   await expect(page).toHaveURL((url) => url.searchParams.get('search') === name);
-  await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(scrollLeft);
-  await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '—', '—']);
+  await expect.soft.poll(() => body.evaluate((element) => element.scrollLeft)).toBe(left);
+  await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '-', '-']);
   await expect(row).toContainText('修改备注');
   await page.screenshot({ path: testInfo.outputPath('production-list.png'), fullPage: true });
   await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
@@ -285,10 +284,10 @@ test('排产导入串行步骤、必填映射、暂存恢复及一次性选中�
     '10006',
   ]);
   await expect(rows.filter({ hasText: '修正' }).locator('td.numeric')).toHaveText([
-    '—',
+    '-',
     '2.34',
-    '—',
-    '—',
+    '-',
+    '-',
   ]);
   const result = await call<{ items: Record<string, string>[] }>(
     request,
@@ -366,7 +365,7 @@ test('管理员可批量删除带两个格物分项的排产记录', async ({ pa
   }
   await page.goto(`/scheduling?search=${encodeURIComponent(name)}`);
   await chooseActor(page, ids.admin);
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
+  await expect(page.getByRole('table').locator('tbody tr.ant-table-row')).toHaveCount(2);
   await page.getByRole('checkbox', { name: '选择本页全部记录' }).check();
   await page.getByRole('button', { name: '批量删除（2）' }).click();
   await page
@@ -383,8 +382,8 @@ test('只读账号从排产列表进入详情，直达编辑地址与写请求�
     headers: { 'X-NDI-Actor-Id': ids.admin },
     data: {
       account: {
-        loginName: '13911112222',
-        email: 'production-readonly@example.test',
+        loginName: `139${randomInt(10000000, 99999999)}`,
+        email: `production-${unique}@example.test`,
         displayName: '排产只读验收',
         roleCodes: ['DS_INTELLIGENCE'],
       },
@@ -405,11 +404,14 @@ test('只读账号从排产列表进入详情，直达编辑地址与写请求�
   await page.goto('/scheduling?search=' + encodeURIComponent(unique));
   await chooseActor(page, reader);
   const row = page.getByRole('row').filter({ hasText: draft.projectName });
-  await expect(row.getByRole('link', { name: '编辑', exact: true })).toHaveCount(0);
-  await row.getByRole('link', { name: '详情', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '基本信息', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0);
+  await row.getByRole('button', { name: '详情', exact: true }).click();
+  const drawer = page.getByTestId('production-detail-drawer');
+  await expect(drawer.getByText('基本信息', { exact: true })).toBeVisible();
+  await expect(drawer).toContainText(draft.projectName);
   await page.goto('/scheduling/' + plan.id + '?mode=edit');
   await expect(page).not.toHaveURL(/mode=edit/);
+  await expect(drawer).toContainText(draft.projectName);
   await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0);
   const denied = await request.put(root + '/' + plan.id, {
     headers: { 'X-NDI-Actor-Id': reader },

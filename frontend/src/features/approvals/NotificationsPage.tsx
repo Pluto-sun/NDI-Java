@@ -1,15 +1,17 @@
+import { Skeleton } from 'antd';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Checkbox, Empty } from 'antd';
 import { AgentReviewNotices } from '../../shared/capabilities/AgentReviewSignals';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { ProjectInactivityNotices } from '../../shared/projects/ProjectInactivityNotices';
 import { projectsApi } from '../../shared/projects/api';
 import { RevenueNotices } from '../../shared/revenue/RevenueSignals';
 import type { ApprovalNotification } from '../../shared/types';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
@@ -25,9 +27,21 @@ const labels: Record<string, string> = {
   CONFLICT: '申请发生冲突',
 };
 
-export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boolean }) {
+export function NotificationsPage({
+  accountId,
+  reviewAccess = false,
+}: {
+  accountId: string;
+  reviewAccess?: boolean;
+}) {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const ledger = useManagementLedger(accountId, {
+    category: ['approval', 'inactivity', 'revenue', ...(reviewAccess ? ['agent-review'] : [])],
+    unreadOnly: ['true', 'false'],
+    history: ['true', 'false'],
+  });
+  const params = ledger.params;
+  const setParams = ledger.change;
   const category = ['inactivity', 'revenue', ...(reviewAccess ? ['agent-review'] : [])].includes(
     params.get('category') ?? '',
   )
@@ -35,11 +49,13 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
     : 'approval';
   const [total, setTotal] = useState(0);
   const [items, setItems] = useState<ApprovalNotification[]>([]);
-  const [page, setPage] = useState(0);
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (value: number) => ledger.set('page', value);
   const [pages, setPages] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
-  const [unreadOnly, setUnreadOnly] = useState(true);
+  const unreadOnly = ledger.get('unreadOnly', 'true') === 'true';
+  const setUnreadOnly = (value: boolean) => ledger.set('unreadOnly', value);
   const [revision, setRevision] = useState(0);
   const [reading, setReading] = useState<string | null>(null);
   useEffect(() => {
@@ -85,13 +101,15 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
     }
   }
   return (
-    <LedgerPageShell className="message-center">
+    <LedgerPageShell compact className="management-ledger message-center">
+      {ledger.tools(() => setRevision((v) => v + 1), busy && category === 'approval')}
       <MessageCenterTabs
         label="消息分类"
         value={category}
         onChange={(value) => {
           const next = new URLSearchParams(params);
           next.set('category', value);
+          next.delete('page');
           setParams(next);
         }}
         options={[
@@ -104,11 +122,11 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
         ]}
       />
       {category === 'agent-review' ? (
-        <AgentReviewNotices />
+        <AgentReviewNotices refreshRevision={revision} />
       ) : category === 'revenue' ? (
-        <RevenueNotices />
+        <RevenueNotices refreshRevision={revision} />
       ) : category === 'inactivity' ? (
-        <ProjectInactivityNotices />
+        <ProjectInactivityNotices refreshRevision={revision} />
       ) : (
         <section className="panel table-panel message-section" aria-label="审批通知列表">
           <div className="panel-top message-section-heading">
@@ -134,7 +152,7 @@ export function NotificationsPage({ reviewAccess = false }: { reviewAccess?: boo
           </div>
           {error && <Feedback tone="error">{error}</Feedback>}
           {busy ? (
-            <Loading />
+            <Skeleton active paragraph={{ rows: 8 }} />
           ) : (
             <>
               <ul style={{ listStyle: 'none', padding: 0 }}>

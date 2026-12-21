@@ -1,12 +1,14 @@
-import { Input as AntInput, Button } from 'antd';
+import { CapabilityViewTools } from './CapabilityViewTools';
+import { useCapabilityQuery } from './useCapabilityQuery';
+import { Input as AntInput, Button, Skeleton } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { jsonBody } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { AppModal } from '../../shared/ui/AppModal';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { FilterForm } from '../../shared/ui/FilterForm';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
@@ -32,7 +34,7 @@ import {
   View,
 } from './reviewModel';
 export function ReviewList({ reference, accountId }: { reference: Reference; accountId: string }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useCapabilityQuery('agent-reviews');
   const query = params.toString(),
     view = params.get('view') ?? 'REVIEWED',
     page = Number(params.get('page') ?? 0);
@@ -91,8 +93,8 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
     result.refresh,
   );
   return (
-    <LedgerPageShell data-testid="capability-list" className="tabular-nums">
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12, padding: 16 }}>
+    <LedgerPageShell compact data-testid="capability-list" className="tabular-nums">
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 8 }}>
         <div className="page-heading">
           <div className="page-heading-start">
             <div
@@ -189,11 +191,19 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
             },
           ]}
         />
+        {result.busy && result.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
+        <CapabilityViewTools
+          labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
+          kind={'agent-reviews'}
+          accountId={accountId}
+          loading={result.busy}
+          onRefresh={result.refresh}
+        />
         {result.error && <Feedback tone="error">{result.error}</Feedback>}
         {notice && <Feedback tone="success">{notice}</Feedback>}
         <section style={{ minHeight: 280, minWidth: 0 }}>
           {result.busy && !result.data ? (
-            <Loading />
+            <Skeleton active paragraph={{ rows: 8 }} title={false} />
           ) : (
             <PersonalizedTable
               heading={

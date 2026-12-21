@@ -32,7 +32,21 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
         id: 'name',
         label: '项目名称',
         width: 280,
-        cell: (project) => <EllipsisCell text={project.projectName} />,
+        cell: (project) => (
+          <div style={{ display: 'grid', minWidth: 0 }}>
+            <EllipsisCell text={project.projectName} />
+            {project.projectCode && (
+              <Typography.Text
+                type="secondary"
+                style={{ fontSize: 12 }}
+                ellipsis={{ tooltip: true }}
+                copyable={{ text: project.projectCode }}
+              >
+                {project.projectCode}
+              </Typography.Text>
+            )}
+          </div>
+        ),
       },
       {
         id: 'location',
@@ -92,9 +106,9 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
       },
       {
         id: 'total',
-        label: '预计总金额',
-        width: 118,
-        cellClassName: 'number',
+        label: '预计总金额（万元）',
+        width: 144,
+        className: 'numeric',
         cell: (project) => (
           <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
             {amount(project.totalAmount)}

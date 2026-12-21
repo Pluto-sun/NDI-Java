@@ -100,6 +100,9 @@ for (const [width, height] of [
       await page.goto('/capability/' + domain);
       const list = page.getByTestId('capability-list');
       await expect(list.locator('.ant-table').first()).toBeVisible();
+      await expect(list.locator('.ant-card .ant-card')).toHaveCount(0);
+      await expect(list.getByRole('button', { name: '保存视图', exact: true })).toBeVisible();
+      await expect(list.getByRole('button', { name: '刷新列表', exact: true })).toBeVisible();
       if (domain === 'agent-reviews') {
         await expect(list.getByRole('group', { name: '评审记录视图' })).toHaveCSS(
           'margin-bottom',

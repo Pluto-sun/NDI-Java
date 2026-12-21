@@ -69,7 +69,11 @@ export function AppRoutes({
     <ProjectsPage reference={reference} userId={me.id} admin={can('projects:delete')} />
   ) : null;
   const approvalsListBg = can('approvals:view') ? (
-    <ApprovalsPage reviewAccess={can('capability.agent_reviews:view')} reference={reference} />
+    <ApprovalsPage
+      accountId={me.id}
+      reviewAccess={can('capability.agent_reviews:view')}
+      reference={reference}
+    />
   ) : null;
 
   const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
@@ -99,7 +103,10 @@ export function AppRoutes({
           <RevenueListPage accountId={me.id} admin={can('revenue:delete')} />,
         )}
       />
-      <Route path="/revenue/organizations" element={guard(isAdmin, <RevenueOrganizationsPage />)} />
+      <Route
+        path="/revenue/organizations"
+        element={guard(isAdmin, <RevenueOrganizationsPage accountId={me.id} />)}
+      />
       <Route
         path="/revenue/new"
         element={guard(
@@ -248,6 +255,7 @@ export function AppRoutes({
         element={guard(
           can('approvals:view'),
           <ApprovalsPage
+            accountId={me.id}
             reviewAccess={can('capability.agent_reviews:view')}
             reference={reference}
           />,
@@ -257,7 +265,10 @@ export function AppRoutes({
         path="/notifications"
         element={guard(
           can('notifications:view'),
-          <NotificationsPage reviewAccess={can('capability.agent_reviews:view')} />,
+          <NotificationsPage
+            accountId={me.id}
+            reviewAccess={can('capability.agent_reviews:view')}
+          />,
         )}
       />
       <Route

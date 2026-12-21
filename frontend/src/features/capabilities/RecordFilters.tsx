@@ -1,5 +1,5 @@
+import { useCapabilityQuery } from './useCapabilityQuery';
 import { Input as AntInput } from 'antd';
-import { useSearchParams } from 'react-router-dom';
 import { FilterForm } from '../../shared/ui/FilterForm';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
 import { useLedgerFilterDraft } from '../../shared/ui/ledgerFilters';
@@ -14,7 +14,7 @@ export function RecordFilters({
   reference: Reference;
   loading: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useCapabilityQuery(kind);
   const draft = useLedgerFilterDraft(params.toString());
   return (
     <FilterForm
@@ -54,7 +54,7 @@ export function RecordFilters({
                     <AntInput
                       aria-label="部署地点"
                       name="place"
-                      maxLength={4000}
+                      maxLength={300}
                       value={draft.text('place')}
                       onChange={(event) => draft.change('place', event.target.value)}
                     />

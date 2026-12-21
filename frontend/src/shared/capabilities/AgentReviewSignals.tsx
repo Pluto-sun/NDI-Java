@@ -1,3 +1,4 @@
+import { useManagementLedger } from '../ui/useManagementLedger';
 import { Button, Empty } from 'antd';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -12,10 +13,19 @@ const load = (signal: AbortSignal) =>
   requestAt<
     { id: string; reviewId: string; kind: string; read_at: string | null; created_at: string }[]
   >(root, '/notices', { signal });
-export function AgentReviewNotices() {
+export function AgentReviewNotices({ refreshRevision = 0 }: { refreshRevision?: number }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  const result = useLiveQuery(useCallback(load, []), '评审通知加载失败');
+  const result = useLiveQuery(
+    useCallback(
+      (signal: AbortSignal) => {
+        void refreshRevision;
+        return load(signal);
+      },
+      [refreshRevision],
+    ),
+    '评审通知加载失败',
+  );
   return (
     <section className="panel">
       <h2>智能体评审通知</h2>
@@ -72,8 +82,10 @@ export function AgentReviewNotices() {
     </section>
   );
 }
-export function AgentReviewPending() {
-  const [page, setPage] = useState(0);
+export function AgentReviewPending({ refreshRevision = 0 }: { refreshRevision?: number }) {
+  const ledger = useManagementLedger('', {});
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (v: number) => ledger.set('page', v);
   const load = useCallback(
     (signal: AbortSignal) =>
       requestAt<{
@@ -81,7 +93,7 @@ export function AgentReviewPending() {
         totalElements: number;
         totalPages: number;
       }>(root, '?view=PENDING_REVIEW&page=' + page, { signal }),
-    [page],
+    [page, refreshRevision],
   );
   const result = useLiveQuery(load, '待评审队列加载失败');
   return (

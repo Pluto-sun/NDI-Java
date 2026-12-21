@@ -1,4 +1,5 @@
-import { Button, Empty, Input } from 'antd';
+import './rolePermissions.css';
+import { Button, Empty, Input, theme, Skeleton } from 'antd';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
@@ -6,6 +7,7 @@ import { Modal } from '../../shared/ui/Modal';
 import { PermissionMatrix } from './PermissionMatrix';
 import { scopeLabels, usePermissionDraft } from './usePermissionDraft';
 export function RolePermissionsPage() {
+  const { token } = theme.useToken();
   const model = usePermissionDraft();
   const {
     loading,
@@ -38,9 +40,12 @@ export function RolePermissionsPage() {
     applyRoleSelection,
   } = model;
   return (
-    <LedgerPageShell className="role-permissions-page" aria-label="角色权限配置">
-      {loading && <p role="status">正在加载角色权限配置…</p>}
-      <div className="page-heading role-permissions-heading" style={{ justifyContent: 'flex-end' }}>
+    <LedgerPageShell compact className="role-permissions-page" aria-label="角色权限配置">
+      <div
+        className="role-permissions-heading"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+      >
+        <h2>角色权限配置</h2>
         <div
           style={{
             display: 'flex',
@@ -90,6 +95,11 @@ export function RolePermissionsPage() {
         </div>
       </div>
 
+      {loading && (
+        <div role="status" aria-label="正在加载角色权限配置">
+          <Skeleton active />
+        </div>
+      )}
       {selectedRole && promotionSelected && (
         <p className="subtle" role="status">
           开发中转已上线所需四项权限已全部勾选
@@ -98,8 +108,15 @@ export function RolePermissionsPage() {
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '230px minmax(0,1fr)', gap: 16 }}>
-        <aside className="panel role-selector-panel" aria-label="角色列表">
+      <div style={{ display: 'grid', gridTemplateColumns: '230px minmax(0,1fr)', gap: 12 }}>
+        <aside
+          style={{
+            borderInlineEnd: '1px solid ' + token.colorBorderSecondary,
+            paddingInlineEnd: 12,
+          }}
+          className="panel role-selector-panel"
+          aria-label="角色列表"
+        >
           <div className="role-selector-head">
             <h2>系统角色（{roles.length}）</h2>
             <Input
@@ -137,7 +154,10 @@ export function RolePermissionsPage() {
                         marginBottom: 6,
                         textAlign: 'left',
                         display: 'block',
-                        borderColor: active ? '#D61F26' : undefined,
+                        borderColor: active ? token.colorPrimary : 'transparent',
+                        background: active ? token.colorPrimaryBg : undefined,
+                        boxShadow: 'none',
+                        padding: '6px 10px',
                       }}
                       onClick={() => handleSelectRole(role.code)}
                     >
@@ -151,10 +171,7 @@ export function RolePermissionsPage() {
                         </span>
                         <span className="role-count-text">{count} 项权限</span>
                       </div>
-                      <code
-                        className="role-code-text"
-                        style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
-                      >
+                      <code className="role-code-text" title={role.code}>
                         {role.code}
                       </code>
                     </Button>

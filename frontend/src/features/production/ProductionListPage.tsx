@@ -1,5 +1,5 @@
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
-import { Alert, Space, Typography } from 'antd';
+import { Alert, Button, Skeleton, Space, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Page } from '../../shared/api/http';
@@ -8,15 +8,25 @@ import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { AppModal } from '../../shared/ui/AppModal';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { filterPage, filterValues, replaceFilter } from '../../shared/ui/ledgerFilters';
+import { cleanLedgerQuery, pageAmount, type LedgerRules } from '../../shared/ui/ledgerState';
+import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { SchedulingNationalKpis } from '../../shared/ui/ListNationalKpis';
+import { SchedulingNationalKpis } from './components/SchedulingNationalKpis';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
-import { productionApi, type Plan, type Reference } from './api';
+import { categories, productionApi, type Plan, type Reference } from './api';
 import { useProductionColumns } from './components/ProductionColumns';
 import { ProductionFilterBar, type ProductionFilterValues } from './components/ProductionFilterBar';
+
+const filterRules: LedgerRules = {
+  month: 'month',
+  provinceId: 'id',
+  cityId: 'id',
+  category: categories.map((c) => c.code),
+  search: 'text',
+};
 
 function readFilterValues(params: URLSearchParams): ProductionFilterValues {
   return {
@@ -47,19 +57,29 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   const canEdit = hasPermission('production:edit');
 
   const [params, setParams] = useSearchParams();
-  const query = params.toString();
+  const rawQuery = params.toString();
+  const query = cleanLedgerQuery(rawQuery, filterRules).params.toString();
   const currentFilters = useMemo(() => readFilterValues(new URLSearchParams(query)), [query]);
 
   const [reference, setReference] = useState<Reference | null>(null);
   const [result, setResult] = useState<Page<Plan> | null>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [deletedId, setDeletedId] = useState('');
   const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<Plan | null>(null);
 
   const listScroll = useLedgerScroll(!loading && !!result);
   const columns = useProductionColumns();
+
+  useEffect(() => {
+    if (!deletedId) return;
+    const timer = window.setTimeout(() => {
+      setDeletedId((current) => (current === deletedId ? '' : current));
+    }, 5_000);
+    return () => window.clearTimeout(timer);
+  }, [deletedId]);
 
   const load = useCallback(async () => {
     const request = new URLSearchParams(query);
@@ -83,7 +103,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
     return () => {
       active = false;
     };
-  }, [load]);
+  }, [load, reload]);
 
   const batch = useBatchDelete(admin, 'PRODUCTION', query, result?.items ?? [], async () => {
     if (result?.page) setParams(filterPage(params, 0));
@@ -96,7 +116,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
     try {
       await productionApi.delete(action);
       setAction(null);
-      setNotice('排产记录已删除');
+      setDeletedId(action.id);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '删除失败');
@@ -137,15 +157,23 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   );
 
   const feedback =
-    (error && !action) || notice ? (
+    (error && !action) || deletedId ? (
       <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-        {error && !action && <Alert type="error" showIcon title={error} />}
-        {notice && <Alert type="success" showIcon title={notice} />}
+        {error && !action && (
+          <Alert
+            type="error"
+            showIcon
+            title={error}
+            action={<Button onClick={() => setReload((v) => v + 1)}>重试</Button>}
+          />
+        )}
+        {deletedId && <Alert type="success" showIcon title="排产记录已删除" />}
       </Space>
     ) : undefined;
 
   return (
     <LedgerPageShell
+      compact
       title="排产管理"
       headerExtra={headerExtra}
       data-testid="production-page"
@@ -167,6 +195,33 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
               'data-testid': 'production-selection-alert',
             }
           : null
+      }
+      toolbar={
+        <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+          <LedgerViewTools
+            accountId={accountId}
+            route="/scheduling"
+            query={rawQuery}
+            rules={filterRules}
+            labels={{
+              month: '排产月份',
+              provinceId: '省份',
+              cityId: '地市',
+              category: '三化分类',
+              search: '搜索',
+              ...Object.fromEntries(
+                [...(reference?.provinces ?? []), ...(reference?.cities ?? [])].map((p) => [
+                  p.id,
+                  p.name,
+                ]),
+              ),
+              ...Object.fromEntries(categories.map((c) => [c.code, c.label])),
+            }}
+            onChange={setParams}
+            onRefresh={() => setReload((value) => value + 1)}
+            loading={loading}
+          />
+        </Space>
       }
       feedback={feedback}
       pagination={
@@ -201,63 +256,80 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
         </AppModal>
       }
     >
-      <PersonalizedTable
-        heading={
-          <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
-            排产明细{' '}
-            <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
-              共 {result?.totalElements ?? 0} 条 · 万元
-            </Typography.Text>
-          </Typography.Title>
-        }
-        list="PRODUCTION"
-        accountId={accountId}
-        label="排产计划清单"
-        className="production-table"
-        scrollRef={listScroll.table}
-        scrollLabel="排产明细横向滚动区域"
-        rows={result?.items ?? []}
-        loading={loading}
-        emptyText="暂无排产记录，调整筛选条件或新增排产。"
-        selection={admin ? batch : undefined}
-        columns={columns}
-        actions={(plan) => (
-          <TableActionCell
-            data-testid={`production-actions-${plan.id}`}
-            items={[
-              {
-                key: 'detail',
-                label: canEdit && plan.writable ? '编辑' : '详情',
-                'data-testid': `production-detail-${plan.id}`,
-                onClick: () => {
-                  listScroll.remember();
-                  void navigate(
-                    {
-                      pathname: `/scheduling/${plan.id}`,
-                      search: new URLSearchParams({
-                        ...(query ? { from: query } : {}),
-                        ...(canEdit && plan.writable ? { mode: 'edit' } : {}),
-                      }).toString(),
-                    },
-                    { state: listScroll.state },
-                  );
+      {loading ? (
+        <Skeleton active paragraph={{ rows: 8 }} />
+      ) : (
+        <PersonalizedTable
+          sticky
+          summary={
+            result?.items.length ? (
+              <span>
+                本页合计（当前筛选，本页 {result.items.length} 条） ·{' '}
+                {categories.map((c) => (
+                  <span key={c.code}>
+                    {c.label}（万元）：{pageAmount(result.items.map((plan) => plan[c.amount]))}{' '}
+                  </span>
+                ))}
+              </span>
+            ) : undefined
+          }
+          heading={
+            <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
+              排产明细{' '}
+              <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
+                共 {result?.totalElements ?? 0} 条 · 万元
+              </Typography.Text>
+            </Typography.Title>
+          }
+          list="PRODUCTION"
+          accountId={accountId}
+          label="排产计划清单"
+          className="production-table"
+          scrollRef={listScroll.table}
+          scrollLabel="排产明细横向滚动区域"
+          rows={result?.items ?? []}
+          loading={loading}
+          emptyText="暂无排产记录，调整筛选条件或新增排产。"
+          selection={admin ? batch : undefined}
+          columns={columns}
+          actions={(plan) => (
+            <TableActionCell
+              data-testid={`production-actions-${plan.id}`}
+              items={[
+                {
+                  key: 'detail',
+                  label: canEdit && plan.writable ? '编辑' : '详情',
+                  'data-testid': `production-detail-${plan.id}`,
+                  onClick: () => {
+                    listScroll.remember();
+                    void navigate(
+                      {
+                        pathname: `/scheduling/${plan.id}`,
+                        search: new URLSearchParams({
+                          ...(query ? { from: query } : {}),
+                          ...(canEdit && plan.writable ? { mode: 'edit' } : {}),
+                        }).toString(),
+                      },
+                      { state: listScroll.state },
+                    );
+                  },
                 },
-              },
-              {
-                key: 'delete',
-                label: '删除',
-                danger: true,
-                hidden: !admin,
-                'data-testid': `production-delete-${plan.id}`,
-                onClick: () => {
-                  setError('');
-                  setAction(plan);
+                {
+                  key: 'delete',
+                  label: '删除',
+                  danger: true,
+                  hidden: !admin,
+                  'data-testid': `production-delete-${plan.id}`,
+                  onClick: () => {
+                    setError('');
+                    setAction(plan);
+                  },
                 },
-              },
-            ]}
-          />
-        )}
-      />
+              ]}
+            />
+          )}
+        />
+      )}
     </LedgerPageShell>
   );
 }

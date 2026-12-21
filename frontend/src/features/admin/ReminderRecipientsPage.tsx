@@ -1,7 +1,9 @@
+import { Skeleton } from 'antd';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Checkbox, Input } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { jsonBody, requestAt } from '../../shared/api/http';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { Modal } from '../../shared/ui/Modal';
@@ -18,11 +20,14 @@ type Candidate = {
 };
 export type Configuration = { key: string; version: number; recipients: Candidate[] };
 const root = '/api/v1/admin/reminder-recipients';
-export default function ReminderRecipientsPage() {
+export default function ReminderRecipientsPage({ accountId }: { accountId: string }) {
+  const ledger = useManagementLedger(accountId, { query: 'text' });
   const [rows, setRows] = useState<(Configuration & { title: string })[] | null>(null);
   const [roleLabels, setRoleLabels] = useState<Record<string, string>>({});
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
+  const query = ledger.get('query');
+  const setQuery = (value: string) => ledger.set('query', value);
+  const [search, setSearch] = useState(query);
+  useEffect(() => setSearch(query), [query]);
   const [editing, setEditing] = useState<Configuration | null>(null);
   const [selected, setSelected] = useState<Candidate[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
@@ -43,6 +48,7 @@ export default function ReminderRecipientsPage() {
       })),
     );
     setRows(loaded);
+    setError('');
   }, []);
   useEffect(() => {
     void load().catch((cause) => setError(cause.message));
@@ -96,11 +102,14 @@ export default function ReminderRecipientsPage() {
     setError('');
   }
   return (
-    <LedgerPageShell className="reminder-config-page">
+    <LedgerPageShell compact className="management-ledger reminder-config-page">
+      {ledger.tools(() => {
+        void load().catch((c) => setError(c.message));
+      }, !rows)}
       {error && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
       {!rows ? (
-        <Loading />
+        <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
         <>
           <section className="panel">
@@ -229,7 +238,7 @@ export default function ReminderRecipientsPage() {
               </Checkbox>
             ))}
           </fieldset>
-          {loading && <Loading />}
+          {loading && <Skeleton active paragraph={{ rows: 8 }} />}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
             <Button
               htmlType="button"

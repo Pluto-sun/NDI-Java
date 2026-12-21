@@ -1,6 +1,9 @@
-import { Button } from 'antd';
+import { CapabilitySummary } from './CapabilitySummary';
+import { CapabilityViewTools } from './CapabilityViewTools';
+import { useCapabilityQuery } from './useCapabilityQuery';
+import { Button, Skeleton } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { requestAt, type Page } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import {
@@ -8,7 +11,7 @@ import {
   type BusinessColumn,
 } from '../../shared/list-columns/PersonalizedTable';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
@@ -43,7 +46,7 @@ export function RecordList({
   admin: boolean;
   accountId: string;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useCapabilityQuery(kind);
   const query = params.toString();
 
   const [promotion, setPromotion] = useState<Entry | null>(null);
@@ -87,8 +90,8 @@ export function RecordList({
   const canImport = hasPermission(`${permPrefix}:import`);
   const canCreate = hasPermission(`${permPrefix}:create`);
   return (
-    <LedgerPageShell data-testid="capability-list" className="tabular-nums">
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12, padding: 16 }}>
+    <LedgerPageShell compact data-testid="capability-list" className="tabular-nums">
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 8 }}>
         {successId && <PromotionFeedback id={successId} />}
         {promotion && (
           <PromoteLiveModal
@@ -123,11 +126,21 @@ export function RecordList({
           </div>
         </div>
         <RecordFilters kind={kind} reference={reference} loading={listing.busy} />
+        {listing.busy && listing.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
+        <CapabilityViewTools
+          labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
+          kind={kind}
+          accountId={accountId}
+          loading={listing.busy}
+          onRefresh={listing.refresh}
+        />
         {listing.error && <Feedback tone="error">{listing.error}</Feedback>}
-        {!data && listing.busy && <Loading />}
+        {!data && listing.busy && <Skeleton active paragraph={{ rows: 8 }} title={false} />}
         {data && (
           <section style={{ minHeight: 280, minWidth: 0 }} aria-busy={listing.busy}>
             <PersonalizedTable
+              fixedLayout
+              summary={<CapabilitySummary rows={data.items} />}
               emptyText="暂无符合条件的记录"
               heading={
                 <h2>

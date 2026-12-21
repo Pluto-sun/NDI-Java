@@ -1,9 +1,11 @@
+import { Skeleton } from 'antd';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Input } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+
 import type { Page } from '../../shared/api/http';
 import { DetailDrawer } from '../../shared/ui/DetailDrawer';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ListPagination } from '../../shared/ui/ListPagination';
@@ -22,14 +24,24 @@ export function AccountsPage({
   myId: string;
   onReferenceChanged: () => Promise<void>;
 }) {
-  const [params, setParams] = useSearchParams();
+  const ledger = useManagementLedger(myId, {
+    role: 'id',
+    appliedSearch: 'text',
+    enabled: ['true', 'false'],
+  });
+  const params = ledger.params;
+  const setParams = ledger.change;
   const role = params.get('role') || 'CITY_REPORTER';
   const [configuration, setConfiguration] = useState<AdminConfiguration | null>(null);
   const [result, setResult] = useState<Page<AdminAccount> | null>(null);
-  const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
-  const [enabled, setEnabled] = useState('');
-  const [page, setPage] = useState(0);
+  const appliedSearch = ledger.get('appliedSearch');
+  const setAppliedSearch = (value: string) => ledger.set('appliedSearch', value);
+  const enabled = ledger.get('enabled');
+  const setEnabled = (value: string) => ledger.set('enabled', value);
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (value: number) => ledger.set('page', value);
+  const [search, setSearch] = useState(appliedSearch);
+  useEffect(() => setSearch(appliedSearch), [appliedSearch]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -42,6 +54,7 @@ export function AccountsPage({
   const load = useCallback(async () => {
     const accounts = await adminApi.accounts(appliedSearch, enabled, page, role);
     setResult(accounts);
+    setError('');
   }, [appliedSearch, enabled, page, role]);
   useEffect(() => {
     let active = true;
@@ -96,6 +109,9 @@ export function AccountsPage({
   }
   return (
     <LedgerPageShell>
+      {ledger.tools(() => {
+        void load().catch((c) => setError(c.message));
+      }, loading)}
       <div className="page-heading">
         <div className="title-with-stage">
           <label className="role-view-picker" style={{ whiteSpace: 'nowrap' }}>
@@ -181,7 +197,7 @@ export function AccountsPage({
         </div>
       </form>
       {loading ? (
-        <Loading />
+        <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
         result && (
           <section className="panel table-panel" aria-label="账号列表">

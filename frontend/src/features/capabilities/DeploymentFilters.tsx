@@ -1,5 +1,5 @@
+import { useCapabilityQuery } from './useCapabilityQuery';
 import { Input as AntInput } from 'antd';
-import { useSearchParams } from 'react-router-dom';
 import { FilterForm } from '../../shared/ui/FilterForm';
 import { locationOptions, useLedgerFilterDraft } from '../../shared/ui/ledgerFilters';
 import { MultiSelect } from '../../shared/ui/MultiSelect';
@@ -12,7 +12,7 @@ export function DeploymentFilters({
   reference: Reference;
   loading: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useCapabilityQuery('gewu');
   const draft = useLedgerFilterDraft(params.toString());
   const cities = reference.cities ?? [];
   const cityFilter = locationOptions(draft.values('provinceId'), cities, draft.values('cityId'));
@@ -81,6 +81,7 @@ export function DeploymentFilters({
             <div style={{ minWidth: 0 }}>
               <MultiSelect
                 label="上一周期设备接入"
+                minWidth={0}
                 values={draft.values('connected')}
                 options={['是', '否'].map((label) => ({ value: label, label }))}
                 onChange={(values) => draft.change('connected', values)}
