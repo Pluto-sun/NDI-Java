@@ -33,3 +33,5 @@ deploy/gewu/*.url
 # Orca local verification artifacts (screenshots, playwright traces, logs)
 .orca-artifacts/
 tmp/
+
+node_modules
