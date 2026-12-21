@@ -135,3 +135,14 @@
 .column-admin-footer > button {
   flex-shrink: 0;
 }
+
+/* 四张能力表沿用操作列的 24px 按钮和上下各 8px 留白，文本两行也占 40px。 */
+.gewu-scroll .two-line-register .ant-table-tbody > tr > td:has(.cell-text-two) {
+  height: 41px;
+  padding-block: 4px;
+}
+
+.gewu-scroll .two-line-register .cell-text-two {
+  white-space: normal;
+  line-height: 16px;
+}
