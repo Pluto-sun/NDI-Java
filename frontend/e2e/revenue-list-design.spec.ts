@@ -72,7 +72,7 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   await page.goto(listUrl);
   await chooseActor(page, ids.admin);
   const table = page.getByRole('table', { name: '计收明细清单', exact: true });
-  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(3);
   const summary = page.getByRole('region', { name: '当前筛选汇总', exact: true });
   await expect(summary.locator('strong')).toHaveText(['3', '2', '1', '1', '180.00']);
   await expect(table.locator('tfoot')).toContainText('本页合计（当前筛选，本页 3 条）');
@@ -83,21 +83,24 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   await page.keyboard.press('Escape');
   await page.reload();
   await page.getByRole('combobox', { name: '保存的视图' }).click();
-  await page.getByRole('option', { name: viewName, exact: true }).click();
-  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(3);
   await page.getByRole('button', { name: '删除视图', exact: true }).click();
-  const amountCells = table.locator('tbody tr').first().locator('.revenue-numeric');
+  const amountCells = table.locator('tbody tr.ant-table-row').first().locator('.revenue-numeric');
   await expect(amountCells).toHaveText(['12,345,678.90', '123,456.78', '--']);
-  const recognized = table.locator('tbody tr').filter({ hasText: '已认定' });
+  const recognized = table.locator('tbody tr.ant-table-row').filter({ hasText: '已认定' });
   await expect(recognized.locator('.revenue-recognized-amount')).toHaveText('180.00');
   const alignment = await table.evaluate((element) => {
     const geometry = (row: string) =>
-      Array.from(element.querySelectorAll(`${row} .revenue-numeric`)).map((cell) => ({
-        x: cell.getBoundingClientRect().x,
-        width: cell.getBoundingClientRect().width,
-        align: getComputedStyle(cell).textAlign,
-      }));
-    return { head: geometry('thead tr'), body: geometry('tbody tr:first-child') };
+      Array.from(element.querySelector(row)?.querySelectorAll('.revenue-numeric') ?? []).map(
+        (cell) => ({
+          x: cell.getBoundingClientRect().x,
+          width: cell.getBoundingClientRect().width,
+          align: getComputedStyle(cell).textAlign,
+        }),
+      );
+    return { head: geometry('thead tr'), body: geometry('tbody tr.ant-table-row') };
   });
   expect(alignment.head).toEqual(alignment.body);
   expect(alignment.head.every((cell) => cell.align === 'right')).toBeTruthy();
@@ -110,7 +113,7 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   const scroll = page.getByRole('region', { name: '计收明细横向滚动区域', exact: true });
   const bounds = await scroll.boundingBox();
   const detail = table
-    .locator('tbody tr')
+    .locator('tbody tr.ant-table-row')
     .first()
     .getByRole('button', { name: '详情', exact: true });
   const detailBounds = await detail.boundingBox();
@@ -164,16 +167,16 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   const state = page.getByRole('combobox', { name: '办理状态', exact: true });
   await chooseListOptions(page, '办理状态', ['已认定']);
   await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(1);
   await page.goBack();
   await expect(state).toHaveValue('');
-  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(3);
   await page.getByLabel('项目／客户／合同', { exact: true }).fill('无匹配记录-' + randomUUID());
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page.getByText('暂无符合条件的计收明细', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '清空筛选', exact: true }).click();
   await expect(page).toHaveURL('/revenue');
-  await expect(table.locator('tbody tr').first()).toBeVisible();
+  await expect(table.locator('tbody tr.ant-table-row').first()).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();

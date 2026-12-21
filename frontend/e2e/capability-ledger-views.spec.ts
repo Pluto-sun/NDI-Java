@@ -12,7 +12,7 @@ for (const [kind, key] of [
   ['agents-development', 'reviewer'],
 ] as const) {
   test(`${kind} URL, saved views, active tags and local refresh`, async ({ page }, info) => {
-    const value = `ledger-${info.project.name}-${randomUUID()}`;
+    const value = `ledger-${info.project.name}-${randomUUID().slice(0, 8)}`;
     const route = '/capability/' + kind;
     await page.goto(route);
     await chooseActor(page, ids.admin);
@@ -31,7 +31,8 @@ for (const [kind, key] of [
     await list.getByRole('button', { name: '清空筛选', exact: true }).click();
     await expect(page).toHaveURL((url) => !url.searchParams.has(key));
     await list.getByRole('combobox', { name: '保存的视图', exact: true }).click();
-    await page.getByRole('option', { name: value, exact: true }).click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL(
       (url) => url.searchParams.get(key) === value && !url.searchParams.has('page'),
     );

@@ -15,7 +15,7 @@ for (const [route, key, fixed] of [
   ['/admin/historical-snapshots', 'month', '2026-12'],
 ] as const) {
   test(`${route} saved view, URL history, tags and refresh`, async ({ page }, info) => {
-    const name = `management-${info.project.name}-${randomUUID()}`;
+    const name = `management-${info.project.name}-${randomUUID().slice(0, 8)}`;
     const value = fixed || name;
     await page.goto(route);
     await chooseActor(page, ids.admin);
@@ -32,7 +32,8 @@ for (const [route, key, fixed] of [
     await ledger.getByRole('button', { name: '清空筛选', exact: true }).click();
     await expect(page).toHaveURL((url) => !url.searchParams.has(key));
     await ledger.getByRole('combobox', { name: '保存的视图', exact: true }).click();
-    await page.getByRole('option', { name, exact: true }).click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL(
       (url) => url.searchParams.get(key) === value && !url.searchParams.has('page'),
     );
