@@ -1,0 +1,78 @@
+.role-permissions-page .ledger-body {
+  padding: 10px 14px;
+}
+.role-permissions-page h2 {
+  font-size: 15px;
+  line-height: 24px;
+  margin: 0;
+}
+.role-permissions-page .role-permissions-heading {
+  margin-bottom: 10px;
+}
+.role-permissions-page p,
+.role-permissions-page dl,
+.role-permissions-page dd {
+  margin: 0;
+}
+.role-permissions-page .role-selector-head h2 {
+  margin-bottom: 8px;
+}
+.role-permissions-page .role-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-block: 0 10px;
+}
+.role-permissions-page .role-summary-bar dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.role-permissions-page
+  :is(.role-code-text, .role-summary-desc, .role-count-text, .subtle, dt, .ant-card-body > p) {
+  color: var(--ant-color-text-secondary, #5a606d);
+  font-size: 12px;
+}
+.role-permissions-page .role-scope-pill,
+.role-permissions-page .role-dirty-pill {
+  color: var(--ant-color-primary, #d61f26);
+}
+.role-permissions-page .permission-section .panel-top {
+  margin: 0 0 8px;
+}
+.role-permissions-page .permission-section .ant-card-body {
+  padding: 0;
+}
+.role-permissions-page .permission-section .ant-card-body > p {
+  padding: 4px 12px;
+}
+.role-permissions-page .permission-section .ant-card-head {
+  min-height: 32px;
+}
+.role-permissions-page .permission-section .ant-table-tbody > tr > td {
+  padding-block: 4px;
+}
+
+.role-permissions-page .role-permissions-heading + .subtle {
+  margin: -4px 0 6px;
+  text-align: right;
+}
+.role-permissions-page .role-matrix-workspace {
+  min-width: 0;
+}
+
+.role-permissions-page .role-code-text {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-align: left;
+}
+
+.role-permissions-page .permission-section .ant-card {
+  margin-bottom: 8px;
+}

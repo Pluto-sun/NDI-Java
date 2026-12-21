@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { requestAt } from '../api/http';
-import { KpiStatusView, ListNationalKpiStrip, type KpiMetricItem } from './ListNationalKpiStrip';
-
-export { ProjectNationalKpis, type ProjectNationalKpisProps } from './ProjectNationalKpis';
+import { KpiStatusView, KpiStrip, type KpiMetricItem } from './KpiStrip';
 
 const formatQianwan = (wan: string | number) => {
   const num = Number(wan) / 1000;
@@ -73,7 +71,7 @@ export function RevenueNationalKpis({ 'data-testid': testId }: { 'data-testid'?:
   if (loading || error || items.length === 0) {
     return <KpiStatusView loading={loading} error={error} empty={!loading && !error} />;
   }
-  return <ListNationalKpiStrip ariaLabel="当年全国计收指标" items={items} data-testid={testId} />;
+  return <KpiStrip ariaLabel="当年全国计收指标" items={items} data-testid={testId} />;
 }
 
 export function SchedulingNationalKpis({ 'data-testid': testId }: { 'data-testid'?: string } = {}) {
@@ -127,5 +125,5 @@ export function SchedulingNationalKpis({ 'data-testid': testId }: { 'data-testid
   if (loading || error || items.length === 0) {
     return <KpiStatusView loading={loading} error={error} empty={!loading && !error} />;
   }
-  return <ListNationalKpiStrip ariaLabel="当年全国排产指标" items={items} data-testid={testId} />;
+  return <KpiStrip ariaLabel="当年全国排产指标" items={items} data-testid={testId} />;
 }

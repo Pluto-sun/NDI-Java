@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Space, Typography } from 'antd';
+import { Alert, Button, theme, Space, Typography } from 'antd';
 import type { ReactNode } from 'react';
 
 export interface LedgerSelectionAlert {
@@ -11,6 +11,7 @@ export interface LedgerSelectionAlert {
 }
 
 export interface LedgerPageShellProps {
+  compact?: boolean;
   title?: ReactNode;
   subtitle?: ReactNode;
   headerExtra?: ReactNode;
@@ -27,12 +28,8 @@ export interface LedgerPageShellProps {
   'aria-label'?: string;
 }
 
-const CARD_STYLE = {
-  backgroundColor: '#FFFFFF',
-  borderColor: '#EAECEF',
-} as const;
-
 export function LedgerPageShell({
+  compact,
   title,
   subtitle,
   headerExtra,
@@ -48,6 +45,13 @@ export function LedgerPageShell({
   'data-testid': testId,
   'aria-label': ariaLabel,
 }: LedgerPageShellProps) {
+  const { token } = theme.useToken();
+  const surface = {
+    minWidth: 0,
+    background: token.colorBgContainer,
+    border: '1px solid ' + token.colorBorderSecondary,
+    borderRadius: token.borderRadius,
+  };
   const showHeader = Boolean(title || subtitle || headerExtra);
   const showSelection = Boolean(selectionAlert && selectionAlert.count > 0);
 
@@ -59,7 +63,9 @@ export function LedgerPageShell({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: 12,
+        padding: compact ? '10px 14px' : undefined,
+        boxSizing: 'border-box',
+        gap: 8,
         width: '100%',
         minWidth: 0,
       }}
@@ -71,7 +77,7 @@ export function LedgerPageShell({
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 8,
             minWidth: 0,
           }}
         >
@@ -98,17 +104,16 @@ export function LedgerPageShell({
         </div>
       )}
 
-      {kpis && <div style={{ minWidth: 0 }}>{kpis}</div>}
+      {kpis && (
+        <div className="ledger-kpis" style={{ minWidth: 0 }}>
+          {kpis}
+        </div>
+      )}
 
       {filters && (
-        <Card
-          size="small"
-          variant="outlined"
-          style={CARD_STYLE}
-          styles={{ body: { padding: '12px 16px 4px' } }}
-        >
+        <div className="ledger-filters" style={{ ...surface, padding: '8px 12px 0' }}>
           {filters}
-        </Card>
+        </div>
       )}
 
       {feedback && <div style={{ minWidth: 0 }}>{feedback}</div>}
@@ -149,12 +154,7 @@ export function LedgerPageShell({
         />
       )}
 
-      <Card
-        size="small"
-        variant="outlined"
-        style={CARD_STYLE}
-        styles={{ body: { padding: 0, minWidth: 0 } }}
-      >
+      <div className="ledger-body" style={surface}>
         {toolbar && (
           <div
             style={{
@@ -183,7 +183,7 @@ export function LedgerPageShell({
             {pagination}
           </div>
         )}
-      </Card>
+      </div>
 
       {overlays}
     </section>

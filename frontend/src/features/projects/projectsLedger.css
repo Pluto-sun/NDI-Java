@@ -1,0 +1,81 @@
+.projects-ledger .ledger-filters form > .ant-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) max-content;
+}
+.projects-ledger .ledger-filters form > .ant-row > .ant-col {
+  max-width: 100%;
+  width: 100%;
+}
+.projects-ledger .ledger-filters form > .ant-row.ndi-filter-row-expanded {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 1440px) {
+  .projects-ledger .ledger-filters form > .ant-row.ndi-filter-row-expanded {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1600px) {
+  .projects-ledger .ledger-filters form > .ant-row,
+  .projects-ledger .ledger-filters form > .ant-row.ndi-filter-row-expanded {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .projects-ledger .ledger-filters form > .ant-row.ndi-filter-row-expanded > .ant-col:last-child {
+    grid-column: span 4;
+  }
+}
+.projects-ledger .ledger-body > .ant-skeleton {
+  padding: 16px;
+}
+
+.projects-ledger .project-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 1600px) {
+  .projects-ledger .project-stage-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.projects-ledger .stage-pct {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.projects-ledger .stage-pct .ant-progress {
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  margin: 0;
+}
+.projects-ledger .stage-pct-value {
+  font-size: 12px;
+  color: #5a606d;
+  text-align: right;
+}
+
+.projects-ledger .ant-table-summary strong {
+  white-space: nowrap;
+  position: sticky;
+  left: 12px;
+}
+
+.projects-ledger .project-list-table th.numeric,
+.projects-ledger .project-list-table td.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.projects-ledger .project-list-table .ant-typography-copy:not(.ant-typography-copy-success) {
+  color: #bfbfbf;
+}
+
+.projects-ledger .project-list-table .ant-typography-copy:not(.ant-typography-copy-success):hover,
+.projects-ledger
+  .project-list-table
+  .ant-typography-copy:not(.ant-typography-copy-success):focus-visible,
+.projects-ledger .project-list-table .ant-typography-copy:not(.ant-typography-copy-success):active {
+  color: var(--ant-color-primary, #d61f26);
+}

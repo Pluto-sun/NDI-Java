@@ -33,6 +33,8 @@ export type PersonalizedTableProps<Row> = {
   label: string;
   columns: BusinessColumn<Row>[];
   rows: Row[];
+  summary?: ReactNode;
+  sticky?: boolean;
   className?: string;
   scrollClassName?: string;
   scrollLabel: string;
@@ -80,6 +82,8 @@ function ColumnTable<Row extends { id: string }>({
   actions,
   actionWidth = 96,
   heading,
+  summary,
+  sticky,
   loading = false,
   emptyText = '暂无数据',
   'data-testid': testId,
@@ -240,10 +244,24 @@ function ColumnTable<Row extends { id: string }>({
         <Table<Row>
           size="small"
           rowKey="id"
+          sticky={sticky}
           className={className}
           columns={tableColumns}
           dataSource={rows}
           pagination={false}
+          summary={
+            summary
+              ? () => (
+                  <Table.Summary>
+                    <Table.Summary.Row>
+                      <Table.Summary.Cell index={0} colSpan={tableColumns.length}>
+                        {summary}
+                      </Table.Summary.Cell>
+                    </Table.Summary.Row>
+                  </Table.Summary>
+                )
+              : undefined
+          }
           loading={loading || (!data && !error)}
           scroll={{ x: 'max-content' }}
           aria-label={label}

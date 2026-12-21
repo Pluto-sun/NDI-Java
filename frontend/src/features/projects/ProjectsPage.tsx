@@ -1,18 +1,21 @@
+import './projectsLedger.css';
 import {
   DownOutlined,
   ExportOutlined,
   PlusOutlined,
+  ReloadOutlined,
   UploadOutlined,
   UpOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Space, Typography } from 'antd';
+import { Alert, Button, Space, Typography, Skeleton } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Page } from '../../shared/api/http';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
+import { amount } from '../../shared/ui/format';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ProjectNationalKpis } from '../../shared/ui/ListNationalKpis';
+import { ProjectNationalKpis } from './components/ProjectNationalKpis';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
@@ -55,7 +58,7 @@ export function ProjectsPage({
 
   const exportState = useProjectExport(query);
   const [reload, setReload] = useState(0);
-  const [kpisCollapsed, setKpisCollapsed] = useState(false);
+  const [kpisCollapsed, setKpisCollapsed] = useState(true);
   const [data, setData] = useState<Page<ProjectSummary> | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
@@ -95,10 +98,17 @@ export function ProjectsPage({
     };
   }, [query, reload]);
 
+  const amounts =
+    data?.items.map((row) => row.totalAmount).filter((value) => Number.isFinite(value)) ?? [];
+  const sum = amounts.length
+    ? amounts.reduce((total, value) => total + Math.round(value * 100), 0) / 100
+    : null;
   const combinedError = error || exportState.exportError;
 
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
+      {/* TODO(DEV): 按账号、路由和版本接入保存视图，补齐已生效标签与 URL 回显。 */}
+      <Button disabled>保存视图</Button>
       <Button
         icon={
           kpisCollapsed ? <DownOutlined aria-hidden="true" /> : <UpOutlined aria-hidden="true" />
@@ -107,7 +117,7 @@ export function ProjectsPage({
         aria-controls="project-kpi-overview"
         onClick={() => setKpisCollapsed((collapsed) => !collapsed)}
       >
-        {kpisCollapsed ? '展开指标与阶段分布' : '收起指标与阶段分布'}
+        {kpisCollapsed ? '展开阶段分布' : '收起阶段分布'}
       </Button>
       {canExport && (
         <Button
@@ -156,23 +166,37 @@ export function ProjectsPage({
           task={exportState.exportTask}
           onDownload={() => void exportState.downloadExport()}
         />
-        {combinedError && <Alert type="error" showIcon title={combinedError} />}
+        {combinedError && (
+          <Alert
+            type="error"
+            showIcon
+            title={combinedError}
+            action={
+              error ? (
+                <Button size="small" onClick={() => setReload((v) => v + 1)}>
+                  重试
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
       </Space>
     ) : undefined;
 
   return (
     <LedgerPageShell
+      compact
+      className="projects-ledger"
       title="项目管理"
       headerExtra={headerExtra}
       data-testid="projects-page"
       kpis={
-        !kpisCollapsed ? (
-          <ProjectNationalKpis
-            id="project-kpi-overview"
-            stages={reference.stages}
-            data-testid="projects-national-kpis"
-          />
-        ) : undefined
+        <ProjectNationalKpis
+          showStages={!kpisCollapsed}
+          id="project-kpi-overview"
+          stages={reference.stages}
+          data-testid="projects-national-kpis"
+        />
       }
       filters={
         <ProjectFilterBar
@@ -218,52 +242,70 @@ export function ProjectsPage({
         />
       }
     >
-      <PersonalizedTable
-        heading={
-          <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
-            项目清单{' '}
-            <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
-              共 {data?.totalElements ?? 0} 个项目
-            </Typography.Text>
-          </Typography.Title>
-        }
-        list="PROJECTS"
-        accountId={userId}
-        label="项目清单"
-        className="project-list-table"
-        scrollLabel="项目清单表格，可横向滚动"
-        rows={data?.items ?? []}
-        loading={busy}
-        emptyText="暂无符合条件的项目"
-        scrollRef={listScroll.table}
-        selection={admin ? batch : undefined}
-        columns={columns}
-        actions={(project) => (
-          <TableActionCell
-            data-testid={`project-actions-${project.id}`}
-            items={[
-              {
-                key: 'detail',
-                label: '详情',
-                'data-testid': `project-detail-${project.id}`,
-                onClick: () => {
-                  listScroll.remember();
-                  saveDraftToSession();
-                  void navigate(
-                    {
-                      pathname: `/projects/${project.id}`,
-                      search: location.search
-                        ? new URLSearchParams({ from: location.search }).toString()
-                        : undefined,
-                    },
-                    { state: { projectListReturnTo: returnTo } },
-                  );
+      {busy && <Skeleton active paragraph={{ rows: 8 }} />}
+      <div hidden={busy || !!error}>
+        <PersonalizedTable
+          sticky
+          summary={
+            data?.items.length ? (
+              <strong className="tabular-nums">
+                本页合计（当前筛选，本页 {data.items.length} 条）　预计总金额 {amount(sum)} 万元
+              </strong>
+            ) : undefined
+          }
+          heading={
+            <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
+              项目清单{' '}
+              <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
+                共 {data?.totalElements ?? 0} 个项目
+              </Typography.Text>
+              <Button
+                size="small"
+                type="text"
+                aria-label="刷新项目清单"
+                icon={<ReloadOutlined />}
+                onClick={() => setReload((v) => v + 1)}
+              />
+            </Typography.Title>
+          }
+          list="PROJECTS"
+          accountId={userId}
+          label="项目清单"
+          className="project-list-table"
+          scrollLabel="项目清单表格，可横向滚动"
+          rows={data?.items ?? []}
+          loading={busy}
+          emptyText="暂无符合条件的项目"
+          scrollRef={listScroll.table}
+          selection={admin ? batch : undefined}
+          columns={columns}
+          actions={(project) => (
+            <TableActionCell
+              data-testid={`project-actions-${project.id}`}
+              items={[
+                {
+                  key: 'detail',
+                  label: '详情',
+                  'data-testid': `project-detail-${project.id}`,
+                  onClick: () => {
+                    listScroll.remember();
+                    saveDraftToSession();
+                    void navigate(
+                      {
+                        pathname: `/projects/${project.id}`,
+                        search: location.search
+                          ? new URLSearchParams({ from: location.search }).toString()
+                          : undefined,
+                      },
+                      { state: { projectListReturnTo: returnTo } },
+                    );
+                  },
                 },
-              },
-            ]}
-          />
-        )}
-      />
+              ]}
+            />
+          )}
+        />
+      </div>
     </LedgerPageShell>
   );
 }

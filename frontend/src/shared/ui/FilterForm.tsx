@@ -153,7 +153,11 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
       aria-label={ariaLabel}
       style={{ width: '100%', minWidth: 0 }}
     >
-      <Row gutter={[12, 8]} align="middle">
+      <Row
+        gutter={[12, 8]}
+        align="middle"
+        className={expanded ? 'ndi-filter-row-expanded' : undefined}
+      >
         {visibleItems.map((item) => (
           <Col key={item.name} span={item.colSpan ?? 6} style={{ minWidth: 0 }}>
             <Form.Item
