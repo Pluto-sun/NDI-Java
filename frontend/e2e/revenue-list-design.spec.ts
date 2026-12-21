@@ -1,7 +1,8 @@
+import { checkLedgerViewport, scrollLedger } from './support/ledgerViewport';
 import { chooseListOptions } from './support/listFilters';
 import { requiredRevenueFields } from './support/revenue';
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { chooseActor, ids } from './support/projects';
 import type { Approval, Entry } from '../src/features/revenue/api';
 
@@ -87,28 +88,48 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   await page.keyboard.press('Enter');
   await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(3);
   await page.getByRole('button', { name: '删除视图', exact: true }).click();
-  const amountCells = table.locator('tbody tr.ant-table-row').first().locator('.revenue-numeric');
+  const amountCells = table.locator('tbody tr.ant-table-row').first().locator('td.numeric');
   await expect(amountCells).toHaveText(['12,345,678.90', '123,456.78', '--']);
   const recognized = table.locator('tbody tr.ant-table-row').filter({ hasText: '已认定' });
-  await expect(recognized.locator('.revenue-recognized-amount')).toHaveText('180.00');
-  const alignment = await table.evaluate((element) => {
-    const geometry = (row: string) =>
-      Array.from(element.querySelector(row)?.querySelectorAll('.revenue-numeric') ?? []).map(
-        (cell) => ({
-          x: cell.getBoundingClientRect().x,
-          width: cell.getBoundingClientRect().width,
-          align: getComputedStyle(cell).textAlign,
-        }),
-      );
-    return { head: geometry('thead tr'), body: geometry('tbody tr.ant-table-row') };
-  });
-  expect(alignment.head).toEqual(alignment.body);
-  expect(alignment.head.every((cell) => cell.align === 'right')).toBeTruthy();
-  expect(
-    await table
-      .locator('tbody td')
-      .evaluateAll((cells) => cells.every((cell) => cell.scrollWidth <= cell.clientWidth)),
-  ).toBeTruthy();
+  await expect(recognized.locator('td[data-column-id="recognized-amount"]')).toHaveText('180.00');
+  const geometry = (locator: Locator) =>
+    locator.evaluateAll((cells) =>
+      cells.map((cell) => ({
+        id: cell.getAttribute('data-column-id'),
+        x: cell.getBoundingClientRect().x,
+        width: cell.getBoundingClientRect().width,
+        align: getComputedStyle(cell).textAlign,
+      })),
+    );
+  const head = await geometry(table.locator('thead th.numeric'));
+  expect(head).toHaveLength(3);
+  expect(head.every((cell) => cell.align === 'right')).toBe(true);
+  expect(await geometry(amountCells)).toEqual(head);
+  // 固定选择列的阴影延伸到相邻列，单独校验复选框本身完整落在单元格内。
+  const overflow = await table.locator('thead th, tbody tr.ant-table-row td').evaluateAll((cells) =>
+    cells
+      .filter((cell) => {
+        const checkbox = cell.querySelector('input[type=checkbox]');
+        if (!checkbox) return cell.scrollWidth > cell.clientWidth;
+        const control = checkbox.getBoundingClientRect();
+        const bounds = cell.getBoundingClientRect();
+        return (
+          control.width <= 0 ||
+          control.height <= 0 ||
+          control.left < bounds.left ||
+          control.right > bounds.right ||
+          control.top < bounds.top ||
+          control.bottom > bounds.bottom
+        );
+      })
+      .map((cell) => [
+        cell.getAttribute('data-column-id'),
+        cell.textContent,
+        cell.scrollWidth,
+        cell.clientWidth,
+      ]),
+  );
+  expect.soft(overflow).toEqual([]);
 
   const scroll = page.getByRole('region', { name: '计收明细横向滚动区域', exact: true });
   const bounds = await scroll.boundingBox();
@@ -119,11 +140,6 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   const detailBounds = await detail.boundingBox();
   expect(detailBounds!.x).toBeGreaterThan(bounds!.x);
   expect(detailBounds!.x + detailBounds!.width).toBeLessThan(bounds!.x + bounds!.width + 1);
-  expect(
-    await table
-      .locator('th')
-      .evaluateAll((cells) => cells.every((cell) => cell.scrollWidth <= cell.clientWidth)),
-  ).toBeTruthy();
   const controls = await page
     .getByRole('form', { name: '计收筛选', exact: true })
     .evaluate((form) =>
@@ -153,25 +169,27 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
     });
   });
   await page.screenshot({ path: testInfo.outputPath('revenue-list-overview.png'), fullPage: true });
-  await scroll.evaluate((element) => {
-    element.scrollLeft = element.scrollWidth;
-  });
+  await checkLedgerViewport(page, scroll, '计收列表分页');
+  await scrollLedger(scroll, detail);
   await page.screenshot({ path: testInfo.outputPath('revenue-list-amounts.png'), fullPage: true });
   await detail.click();
-  await page.getByRole('link', { name: '返回计收列表', exact: true }).click();
-  await expect(page.getByLabel('项目／客户／合同', { exact: true })).toHaveValue(prefix);
-  await expect(
-    page.getByRole('form', { name: '计收筛选' }).getByLabel('费用账期', { exact: true }),
-  ).toHaveText('2026-09');
-  await page.getByRole('button', { name: /展开/ }).click();
-  const state = page.getByRole('combobox', { name: '办理状态', exact: true });
+  const drawer = page.getByTestId('revenue-detail-drawer');
+  await expect(drawer).toBeVisible();
+  await page.getByRole('dialog').filter({ has: drawer }).locator('.ant-drawer-close').click();
+  await expect(drawer).toBeHidden();
+  const filters = page.getByTestId('revenue-filter-form');
+  await filters.getByRole('button', { name: '展开', exact: true }).click();
+  await expect(filters.getByLabel('项目／客户／合同', { exact: true })).toHaveValue(prefix);
+  await expect(filters.getByTitle('2026-09', { exact: true })).toBeVisible();
+  const state = filters.locator('.ant-form-item').filter({ hasText: '办理状态' });
   await chooseListOptions(page, '办理状态', ['已认定']);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(1);
   await page.goBack();
-  await expect(state).toHaveValue('');
+  await expect(state).toContainText('全部状态');
   await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(3);
-  await page.getByLabel('项目／客户／合同', { exact: true }).fill('无匹配记录-' + randomUUID());
+  await filters.getByRole('button', { name: '展开', exact: true }).click();
+  await filters.getByLabel('项目／客户／合同', { exact: true }).fill('无匹配记录-' + randomUUID());
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page.getByText('暂无符合条件的计收明细', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '清空筛选', exact: true }).click();

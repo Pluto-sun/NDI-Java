@@ -1,3 +1,4 @@
+import { checkLedgerViewport, scrollLedger } from './support/ledgerViewport';
 import {
   selectAntdOption,
   fillAntdDatePicker,
@@ -6,7 +7,7 @@ import {
   chooseImportOption,
 } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomInt } from 'node:crypto';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { ids, chooseActor } from './support/projects';
 import { importWorkbook } from './support/importWorkbook';
@@ -101,14 +102,11 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(row.locator('td[data-column-id="category"]')).toHaveText('格物');
   await expect(row.locator('td.numeric')).toHaveText(['0', '28', '-', '-']);
   const scroll = page.getByRole('region', { name: '排产明细横向滚动区域', exact: true });
-  await expect
-    .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
-    .toBeGreaterThan(250);
-  const scrollLeft = await scroll.evaluate((element) => {
-    element.scrollLeft = 250;
-    return element.scrollLeft;
-  });
-  expect(scrollLeft).toBeGreaterThan(0);
+  await checkLedgerViewport(page, scroll, '排产计划分页');
+  const { body, left } = await scrollLedger(
+    scroll,
+    row.getByRole('button', { name: '编辑', exact: true }),
+  );
   await row.getByRole('button', { name: '编辑', exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('mode') === 'edit');
   await page.reload();
@@ -125,7 +123,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(dialog.getByText('基本信息', { exact: true })).toBeVisible();
   await dialog.locator('.ant-drawer-close').click();
   await expect(page).toHaveURL((url) => url.searchParams.get('search') === name);
-  await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(scrollLeft);
+  await expect.soft.poll(() => body.evaluate((element) => element.scrollLeft)).toBe(left);
   await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '-', '-']);
   await expect(row).toContainText('修改备注');
   await page.screenshot({ path: testInfo.outputPath('production-list.png'), fullPage: true });
@@ -384,8 +382,8 @@ test('只读账号从排产列表进入详情，直达编辑地址与写请求�
     headers: { 'X-NDI-Actor-Id': ids.admin },
     data: {
       account: {
-        loginName: '13911112222',
-        email: 'production-readonly@example.test',
+        loginName: `139${randomInt(10000000, 99999999)}`,
+        email: `production-${unique}@example.test`,
         displayName: '排产只读验收',
         roleCodes: ['DS_INTELLIGENCE'],
       },
@@ -408,9 +406,12 @@ test('只读账号从排产列表进入详情，直达编辑地址与写请求�
   const row = page.getByRole('row').filter({ hasText: draft.projectName });
   await expect(row.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0);
   await row.getByRole('button', { name: '详情', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '基本信息', exact: true })).toBeVisible();
+  const drawer = page.getByTestId('production-detail-drawer');
+  await expect(drawer.getByText('基本信息', { exact: true })).toBeVisible();
+  await expect(drawer).toContainText(draft.projectName);
   await page.goto('/scheduling/' + plan.id + '?mode=edit');
   await expect(page).not.toHaveURL(/mode=edit/);
+  await expect(drawer).toContainText(draft.projectName);
   await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0);
   const denied = await request.put(root + '/' + plan.id, {
     headers: { 'X-NDI-Actor-Id': reader },

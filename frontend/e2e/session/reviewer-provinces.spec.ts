@@ -181,15 +181,13 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
     await login(reviewer, 'local_reviewer', 'e2e-session-password');
     const readerPage = await reviewer.newPage();
     await readerPage.goto('/projects');
-    await expect(
-      readerPage.getByRole('link', { name: `详情：${names[0]}`, exact: true }),
-    ).toBeVisible();
-    await expect(
-      readerPage.getByRole('link', { name: `详情：${names[1]}`, exact: true }),
-    ).toBeVisible();
-    await expect(
-      readerPage.getByRole('link', { name: `详情：${names[2]}`, exact: true }),
-    ).toHaveCount(0);
+    const projectRow = (index: number) =>
+      readerPage.getByRole('row').filter({ hasText: names[index] });
+    const detail = (index: number) =>
+      projectRow(index).getByRole('button', { name: '详情', exact: true });
+    await expect(detail(0)).toBeVisible();
+    await expect(detail(1)).toBeVisible();
+    await expect(projectRow(2)).toHaveCount(0);
     expect((await reviewer.request.get(`${root}/projects/${projectIds[2]}`)).status()).toBe(403);
     const exportTask = await mutate<{ id: string }>(
       reviewer.request,
@@ -213,12 +211,8 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
     expect((await reviewer.request.get(`${root}/auth/me`)).status()).toBe(401);
     await login(reviewer, 'local_reviewer', 'e2e-session-password');
     await readerPage.reload();
-    await expect(
-      readerPage.getByRole('link', { name: `详情：${names[0]}`, exact: true }),
-    ).toBeVisible();
-    await expect(
-      readerPage.getByRole('link', { name: `详情：${names[1]}`, exact: true }),
-    ).toHaveCount(0);
+    await expect(detail(0)).toBeVisible();
+    await expect(projectRow(1)).toHaveCount(0);
     expect((await reviewer.request.get(`${root}/projects/${projectIds[1]}`)).status()).toBe(403);
     expect(
       (await reviewer.request.get(`${root}/projects/exports/${exportTask.id}/download`)).status(),
