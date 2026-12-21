@@ -24,3 +24,13 @@ test('legacy comma-separated multi filters still restore', () => {
 test('large monetary values retain cents', () => {
   assert.equal(pageAmount(['9999999999999999.99', '-9999999999999999.98']), '0.01');
 });
+test('calendar day filters reject impossible dates and retain leap days', () => {
+  const rules = { start: 'date' };
+  assert.equal(cleanLedgerQuery('start=2026-02-30', rules).params.size, 0);
+  assert.equal(cleanLedgerQuery('start=2024-02-29', rules).params.get('start'), '2024-02-29');
+});
+test('empty filter values from reset are ignored without an invalid-URL warning', () => {
+  const result = cleanLedgerQuery('keyword=&status=', { keyword: 'text', status: ['assigned'] });
+  assert.equal(result.params.size, 0);
+  assert.equal(result.invalid, false);
+});

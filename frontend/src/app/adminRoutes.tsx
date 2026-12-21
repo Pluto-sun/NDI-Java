@@ -47,7 +47,7 @@ export function renderAdminAndAccountRoutes({
       <Route
         key="admin-historical-snapshots"
         path="/admin/historical-snapshots"
-        element={<HistoricalSnapshotsPage />}
+        element={<HistoricalSnapshotsPage accountId={me.id} />}
       />,
       <Route
         key="admin-historical-snapshots-import"
@@ -61,7 +61,7 @@ export function renderAdminAndAccountRoutes({
     <Route
       key="admin-reminder-recipients"
       path="/admin/reminder-recipients"
-      element={guard(isAdmin, <ReminderRecipientsPage />, '/workbench')}
+      element={guard(isAdmin, <ReminderRecipientsPage accountId={me.id} />, '/workbench')}
     />,
     <Route
       key="admin-list-columns"
@@ -71,17 +71,20 @@ export function renderAdminAndAccountRoutes({
     <Route
       key="admin-backups"
       path="/admin/backups"
-      element={guard(isAdmin, <BackupsPage localDevelopment={mode === 'LOCAL_ACTOR'} />)}
+      element={guard(
+        isAdmin,
+        <BackupsPage accountId={me.id} localDevelopment={mode === 'LOCAL_ACTOR'} />,
+      )}
     />,
     <Route
       key="admin-inactivity"
       path="/admin/inactivity"
-      element={guard(isAdmin, <InactivityAdministrationPage />)}
+      element={guard(isAdmin, <InactivityAdministrationPage accountId={me.id} />)}
     />,
     <Route
       key="admin-reviewer-provinces"
       path="/admin/reviewer-provinces"
-      element={guard(isAdmin, <ReviewerProvincesPage />)}
+      element={guard(isAdmin, <ReviewerProvincesPage accountId={me.id} />)}
     />,
     <Route
       key="admin-permissions"

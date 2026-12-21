@@ -1,3 +1,4 @@
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Alert, Empty, Form, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,10 +13,20 @@ interface OrganizationFilters extends Record<string, unknown> {
   status: string;
 }
 
-export function RevenueOrganizationsPage() {
+export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
+  const ledger = useManagementLedger(accountId, {
+    keyword: 'text',
+    status: ['assigned', 'unassigned'],
+  });
   const [items, setItems] = useState<OrganizationAssignment[] | null>(null);
   const [provinces, setProvinces] = useState<Reference['provinces']>([]);
-  const [filters, setFilters] = useState<OrganizationFilters>({ keyword: '', status: '' });
+  const filters: OrganizationFilters = {
+    keyword: ledger.get('keyword'),
+    status: ledger.get('status'),
+  };
+  const setFilters = (next: OrganizationFilters) =>
+    ledger.change(new URLSearchParams({ keyword: next.keyword, status: next.status }));
+  const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<OrganizationAssignment | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -26,6 +37,7 @@ export function RevenueOrganizationsPage() {
     Promise.all([revenueApi.organizations(), revenueApi.reference()])
       .then(([rows, reference]) => {
         if (!active) return;
+        setError('');
         setItems(rows);
         setProvinces(reference.provinces);
       })
@@ -35,7 +47,7 @@ export function RevenueOrganizationsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [revision]);
 
   const provinceMap = useMemo(
     () => new Map(provinces.map((province) => [province.id, province.name])),
@@ -167,10 +179,12 @@ export function RevenueOrganizationsPage() {
 
   return (
     <LedgerPageShell
+      compact
       title="计收组织归属"
       data-testid="revenue-organizations-page"
       filters={
         <FilterForm<OrganizationFilters>
+          key={ledger.params.toString()}
           items={filterItems}
           initialValues={filters}
           loading={items === null && !error}
@@ -183,12 +197,15 @@ export function RevenueOrganizationsPage() {
       }
       feedback={feedback}
       toolbar={
-        <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
-          具体组织归属映射{' '}
-          <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
-            共 {filteredItems.length} 家组织
-          </Typography.Text>
-        </Typography.Title>
+        <Space orientation="vertical" size={4} style={{ width: '100%', minWidth: 0 }}>
+          {ledger.tools(() => setRevision((v) => v + 1), items === null)}
+          <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
+            具体组织归属映射{' '}
+            <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
+              共 {filteredItems.length} 家组织
+            </Typography.Text>
+          </Typography.Title>
+        </Space>
       }
       overlays={
         <AppModal
@@ -230,6 +247,7 @@ export function RevenueOrganizationsPage() {
       }
     >
       <Table<OrganizationAssignment>
+        sticky
         size="small"
         rowKey="key"
         aria-label="计收组织归属"

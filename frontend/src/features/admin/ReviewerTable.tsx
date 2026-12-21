@@ -1,4 +1,5 @@
-import { Button, Table } from 'antd';
+import { TableActionCell } from '../../shared/ui/TableActionCell';
+import { Table } from 'antd';
 import type { AdminAccount, AdminConfiguration } from './api';
 export function ReviewerTable({
   items,
@@ -11,8 +12,9 @@ export function ReviewerTable({
 }) {
   return (
     <Table
+      sticky
       size="small"
-      style={{ minHeight: 120, fontVariantNumeric: 'tabular-nums' }}
+      style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
       locale={{ emptyText: '暂无数据' }}
@@ -51,20 +53,22 @@ export function ReviewerTable({
           key: '操作',
           fixed: 'right',
           render: (_, user) => (
-            <>
-              <div className="admin-row-actions">
-                <Button type="link" disabled={!user.enabled} onClick={() => open(user)}>
-                  配置
-                </Button>
-                <Button
-                  type="link"
-                  disabled={!user.reviewerProvinceIds.length}
-                  onClick={() => open(user, true)}
-                >
-                  交接
-                </Button>
-              </div>
-            </>
+            <TableActionCell
+              items={[
+                {
+                  key: 'configure',
+                  label: '配置',
+                  disabled: !user.enabled,
+                  onClick: () => open(user),
+                },
+                {
+                  key: 'handover',
+                  label: '交接',
+                  disabled: !user.reviewerProvinceIds.length,
+                  onClick: () => open(user, true),
+                },
+              ]}
+            />
           ),
         },
       ]}

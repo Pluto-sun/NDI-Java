@@ -15,7 +15,7 @@
 | --- | --- | --- | --- | --- | --- |
 | SLICE-01 核心经营 | 无 | 01～11、13 | /revenue、/scheduling；shared/ui 筛选状态/视图；各域 KPI 数据适配 | 纯函数 URL/存储隔离/合计定点测试；格式、构建；更新既有经营 E2E，不运行浏览器 | [v] |
 | SLICE-02 能力 | 01 | 01、03～11 | /capability/gewu、/capability/gewu-devices、/capability/agent-reviews、/capability/wangwu、/capability/agents-live、/capability/agents-development | 复用状态契约，按页面加最小字段/动作断言；格式、构建 | [v] |
-| SLICE-03 待办与管理 | 02 | 01、03～11 | /revenue/organizations、/approvals、/notifications、/admin/historical-snapshots、/admin/reminder-recipients、/admin/list-columns、/admin/backups、/admin/inactivity、/admin/reviewer-provinces、/admin/accounts | URL/刷新及既有业务定点断言；格式、构建 | [ ] |
+| SLICE-03 待办与管理 | 02 | 01、03～11 | /revenue/organizations、/approvals、/notifications、/admin/historical-snapshots、/admin/reminder-recipients、/admin/list-columns、/admin/backups、/admin/inactivity、/admin/reviewer-provinces、/admin/accounts | URL/刷新及既有业务定点断言；格式、构建 | [v] |
 
 ## 4. 页面适用登记
 | 页面 | KPI / 合计 | 筛选、视图、刷新与操作 |
@@ -54,3 +54,7 @@
 - SLICE-02 自测：Node 定点 7/7、format:check/build；六页 URL/保存视图/刷新 E2E 与既有健康检查同步，仅静态枚举，未运行浏览器。
 - 能力合计：格物部署/设备汇总本页可加数量；万悟/智能体仅本页记录数，Token 月历史不在列表响应中，不推算；评审无合计。
 - 后续预检：六页各 ≥8 行、双占比、三尺寸纵滚/表内横滚、固定动作；六页视图、标签/历史回显、损坏存储；保留转上线/评审/导入与组织权限回归。
+
+- SLICE-03 自测：Node 定点10/10（日期非法值及空筛选先红后绿）、format:check/build、文档预算；E2E仅静态枚举，未运行浏览器。
+- 已接入组织、审批、消息、七管理页及项目样板；备份无业务筛选、列配置为编辑器，仅刷新不造保存视图；管理表不造合计，补录月表合计条目数/万元。
+- 待收尾预检：上述11页及审批/消息所有业务分组的刷新、URL/视图/标签/历史回显、存储损坏；三尺寸几何、首屏8行、矮屏纵滚、固定操作、阶段迷你表展开零嵌套，仍未视觉验收。

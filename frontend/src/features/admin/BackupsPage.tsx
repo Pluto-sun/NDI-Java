@@ -1,7 +1,9 @@
+import { Skeleton } from 'antd';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Empty } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import type { Page } from '../../shared/api/http';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ListPagination } from '../../shared/ui/ListPagination';
@@ -10,10 +12,18 @@ import { requestUuid } from '../../shared/util/crypto';
 import { backupApi, type BackupTask } from './backupApi';
 
 import { BackupRecord } from './BackupRecord';
-export function BackupsPage({ localDevelopment }: { localDevelopment: boolean }) {
+export function BackupsPage({
+  accountId,
+  localDevelopment,
+}: {
+  accountId: string;
+  localDevelopment: boolean;
+}) {
+  const ledger = useManagementLedger(accountId, {});
   const [records, setRecords] = useState<Page<BackupTask> | null>(null);
   const [enabled, setEnabled] = useState(false);
-  const [page, setPage] = useState(0);
+  const page = Number(ledger.get('page', '0'));
+  const setPage = (value: number) => ledger.set('page', value);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -140,7 +150,10 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
   }
   const activeTask = records?.items.some((item) => ['PENDING', 'RUNNING'].includes(item.status));
   return (
-    <LedgerPageShell className="backup-page">
+    <LedgerPageShell compact className="management-ledger backup-page">
+      <Button size="small" loading={loading} onClick={() => setRevision((v) => v + 1)}>
+        刷新列表
+      </Button>
       <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
         <Button
           ref={createButton}
@@ -237,7 +250,7 @@ export function BackupsPage({ localDevelopment }: { localDevelopment: boolean })
         </span>
       </div>
       {loading ? (
-        <Loading />
+        <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
         records && (
           <>

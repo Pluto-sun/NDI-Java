@@ -23,45 +23,37 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
   await page.setViewportSize({ width: 1140, height: 800 });
-  const trigger = page.getByRole('button', { name: '归属省分', exact: true });
-  await trigger.click();
-  const search = page.getByRole('combobox', { name: '搜索归属省分', exact: true });
-  try {
-    await expect(search).toBeFocused();
-  } finally {
-    releaseSummary();
-  }
-  await expect(page.getByRole('region', { name: '当年全国项目指标与阶段分布' })).toBeVisible();
-  await expect(trigger).toBeInViewport({ ratio: 1 });
-  await expect(search).toBeFocused();
-  await expect(search).toBeInViewport();
+  const filter = page.getByTestId('projects-filter-form');
+  await filter.getByRole('button', { name: /展开/ }).click();
+  const province = resolveAntdSelect(page, '归属省分');
+  const search = province.getByRole('combobox');
+  await search.click();
+  releaseSummary();
+  await expect(page.getByTestId('projects-national-kpis')).toBeVisible();
   await search.fill('粤粤');
-  await expect(page.getByText('无匹配选项')).toBeVisible();
+  await expect(page.getByText('暂无数据', { exact: true }).last()).toBeVisible();
   await search.dispatchEvent('compositionstart', { data: '广' });
   await search.fill('广东');
   await search.dispatchEvent('compositionend', { data: '广东' });
   await search.press('ArrowDown');
-  await page.keyboard.press('Space');
-  await expect(page.getByRole('checkbox', { name: '广东省', exact: true })).toBeChecked();
-  await expect(page.locator('.multi-select-option.selected')).toContainText('✓');
-  await page.getByRole('button', { name: '清空搜索' }).click();
-  await search.fill('江西');
   await search.press('Enter');
-  await expect(trigger).toHaveText('广东省；江西省');
-  await page.getByRole('button', { name: '清空搜索' }).click();
-  await expect(page.getByRole('checkbox', { name: '广东省', exact: true })).toBeChecked();
-  await page.screenshot({ path: info.outputPath('multiselect-desktop.png') });
   await search.press('Escape');
-  await expect(trigger).toBeFocused();
-  await expect(page.getByRole('button', { name: '归属地市／区县' })).toBeDisabled();
+  await chooseListOptions(page, '归属省分', ['广东省', '江西省'], true);
+  await expect(resolveAntdSelect(page, '归属地市／区县').getByRole('combobox')).toBeDisabled();
   await chooseListOptions(page, '当前阶段', ['方案交流', '待计收']);
-  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await filter.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL(
     (url) => url.searchParams.getAll('stage').join() === 'SOLUTION_EXCHANGE,COLLECTION',
   );
   await page.reload();
-  await expect(trigger).toHaveText('广东省；江西省');
-  await expect(page.getByRole('button', { name: '当前阶段' })).toHaveText('方案交流；待计收');
+  await filter.getByRole('button', { name: /展开/ }).click();
+  await expect(resolveAntdSelect(page, '归属省分')).toContainText('广东省');
+  await expect(resolveAntdSelect(page, '归属省分')).toContainText('江西省');
+  await expect(resolveAntdSelect(page, '当前阶段')).toContainText('方案交流');
+  await expect(resolveAntdSelect(page, '当前阶段')).toContainText('待计收');
+  await chooseListOptions(page, '归属省分', [], true);
+  await expect(resolveAntdSelect(page, '当前阶段')).toContainText('方案交流');
+  await page.screenshot({ path: info.outputPath('multiselect-desktop.png') });
   for (const [path, label, value, param, expected] of [
     ['/scheduling', '排产月份', '2026-10', 'month', '2026-10'],
     ['/capability/gewu', '上一周期设备接入', '是', 'connected', '是'],

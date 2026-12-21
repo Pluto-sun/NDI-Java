@@ -20,8 +20,9 @@ export function ApprovalTable({
     reference.stages.find((item) => item.code === code)?.label ?? code ?? '—';
   return inbox ? (
     <Table
+      sticky
       size="small"
-      style={{ minHeight: 120, fontVariantNumeric: 'tabular-nums' }}
+      style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
       locale={{ emptyText: '暂无申请' }}
@@ -82,8 +83,9 @@ export function ApprovalTable({
     />
   ) : (
     <Table
+      sticky
       size="small"
-      style={{ minHeight: 120, fontVariantNumeric: 'tabular-nums' }}
+      style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
       locale={{ emptyText: '暂无申请' }}

@@ -1,3 +1,7 @@
+import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
+import { pageAmount } from '../../shared/ui/ledgerState';
 import { Button, Table } from 'antd';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 
@@ -12,7 +16,8 @@ import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 const root = '/api/v1/admin/historical-snapshots';
 
 const route = '/admin/historical-snapshots';
-export function HistoricalSnapshotsPage() {
+export function HistoricalSnapshotsPage({ accountId }: { accountId: string }) {
+  const ledger = useManagementLedger(accountId, { month: 'month' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revisions, setRevisions] = useState<Record<string, string | number | null>[]>();
@@ -20,8 +25,20 @@ export function HistoricalSnapshotsPage() {
     useCallback((signal: AbortSignal) => requestAt(root, '/months', { signal }), []),
     '补录月份加载失败',
   );
+  const rows = (months.data ?? []).filter(
+    (row) => !ledger.get('month') || row.month === ledger.get('month'),
+  );
   return (
-    <LedgerPageShell className="historical-snapshots-page">
+    <LedgerPageShell compact className="management-ledger historical-snapshots-page">
+      <DatePicker
+        picker="month"
+        aria-label="补录月份筛选"
+        value={ledger.get('month') ? dayjs(ledger.get('month')) : null}
+        onChange={(value) => ledger.set('month', value?.format('YYYY-MM') ?? '')}
+      />
+      {ledger.tools(() => {
+        void months.refresh();
+      }, months.busy)}
       <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
         <Link className="primary-button" to={route + '/import'}>
           Excel 导入
@@ -51,7 +68,21 @@ export function HistoricalSnapshotsPage() {
               scroll={{ x: 'max-content' }}
               locale={{ emptyText: '暂无数据' }}
               rowKey={(row) => row.month}
-              dataSource={months.data}
+              sticky
+              dataSource={rows}
+              summary={() =>
+                rows.length ? (
+                  <Table.Summary>
+                    <Table.Summary.Row>
+                      <Table.Summary.Cell index={0} colSpan={6}>
+                        本页合计（当前筛选，本页 {rows.length} 条）　项目条目数{' '}
+                        {pageAmount(rows.map((r) => r.rowCount))} 个　总金额{' '}
+                        {pageAmount(rows.map((r) => r.totalAmount))} 万元
+                      </Table.Summary.Cell>
+                    </Table.Summary.Row>
+                  </Table.Summary>
+                ) : null
+              }
               columns={[
                 { title: '月份', key: '月份', render: (_, row) => <>{row.month}</> },
                 { title: '来源', key: '来源', render: (_, row) => <>补录导入（非系统计算）</> },

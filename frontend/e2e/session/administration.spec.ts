@@ -38,6 +38,9 @@ test('管理员使用既有地市创建账号、编辑、重置密码和启停�
   await expect(page.getByText('账号已创建。', { exact: true })).toBeVisible();
   await page.getByLabel('搜索账号', { exact: true }).fill(phone);
   await page.getByRole('button', { name: '查询账号', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get('appliedSearch') === phone);
+  await page.reload();
+  await expect(page.getByLabel('搜索账号', { exact: true })).toHaveValue(phone);
   const row = page.getByRole('row').filter({ hasText: phone });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(cityName);

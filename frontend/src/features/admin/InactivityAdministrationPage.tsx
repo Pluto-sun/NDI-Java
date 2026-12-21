@@ -1,3 +1,6 @@
+import { Skeleton } from 'antd';
+import { useMemo } from 'react';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Empty, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -7,7 +10,7 @@ import { projectsApi } from '../../shared/projects/api';
 import { inactivityApi, type InactivityTriggerResult } from '../../shared/projects/inactivityApi';
 import { ProjectInactivityAuditPanel } from '../../shared/projects/ProjectInactivityAuditPanel';
 import type { ProjectSummary } from '../../shared/types';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ListPagination } from '../../shared/ui/ListPagination';
@@ -20,10 +23,26 @@ const levels = [
   { days: 36, label: '36 天：通知集团' },
 ];
 
-export function InactivityAdministrationPage() {
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [query, setQuery] = useState({ projectName: '', projectCode: '', page: 0 });
+export function InactivityAdministrationPage({ accountId }: { accountId: string }) {
+  const ledger = useManagementLedger(accountId, { projectName: 'text', projectCode: 'text' });
+  const key = ledger.params.toString();
+  const query = useMemo(
+    () => ({
+      projectName: new URLSearchParams(key).get('projectName') ?? '',
+      projectCode: new URLSearchParams(key).get('projectCode') ?? '',
+      page: Number(new URLSearchParams(key).get('page') ?? 0),
+    }),
+    [key],
+  );
+  const setQuery = (next: typeof query) =>
+    ledger.change(new URLSearchParams({ ...next, page: String(next.page) }));
+  const [name, setName] = useState(query.projectName);
+  const [code, setCode] = useState(query.projectCode);
+  useEffect(() => {
+    setName(query.projectName);
+    setCode(query.projectCode);
+    clearSelection();
+  }, [key]);
   const [projects, setProjects] = useState<Page<ProjectSummary> | null>(null);
   const [selected, setSelected] = useState<ProjectSummary | null>(null);
   const [days, setDays] = useState(30);
@@ -66,7 +85,7 @@ export function InactivityAdministrationPage() {
     return () => {
       active = false;
     };
-  }, [query]);
+  }, [query, revision]);
   function clearSelection() {
     setSelected(null);
     setResult(null);
@@ -91,7 +110,8 @@ export function InactivityAdministrationPage() {
     }
   }
   return (
-    <LedgerPageShell className="inactivity-admin">
+    <LedgerPageShell compact className="management-ledger inactivity-admin">
+      {ledger.tools(() => setRevision((v) => v + 1), loading)}
       {error && (
         <div ref={summary} tabIndex={-1}>
           <Feedback tone="error">{error}</Feedback>
@@ -131,7 +151,7 @@ export function InactivityAdministrationPage() {
         </div>
       </form>
       {loading ? (
-        <Loading />
+        <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
         <section className="panel">
           <h2 className="title-with-tip">

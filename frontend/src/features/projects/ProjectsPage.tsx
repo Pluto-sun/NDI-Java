@@ -1,3 +1,4 @@
+import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import './projectsLedger.css';
 import {
   DownOutlined,
@@ -46,6 +47,9 @@ export function ProjectsPage({
   const {
     query,
     setQuery,
+    setSearchParams,
+    rawParams,
+    ledgerRules,
     searchParams,
     location,
     draftFilters,
@@ -107,8 +111,6 @@ export function ProjectsPage({
 
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
-      {/* TODO(DEV): 按账号、路由和版本接入保存视图，补齐已生效标签与 URL 回显。 */}
-      <Button disabled>保存视图</Button>
       <Button
         icon={
           kpisCollapsed ? <DownOutlined aria-hidden="true" /> : <UpOutlined aria-hidden="true" />
@@ -216,6 +218,24 @@ export function ProjectsPage({
               'data-testid': 'projects-selection-alert',
             }
           : null
+      }
+      toolbar={
+        <LedgerViewTools
+          accountId={userId}
+          route="/projects"
+          query={rawParams.toString()}
+          rules={ledgerRules}
+          labels={{
+            projectName: '项目名称',
+            projectCode: '项目编号',
+            stage: '阶段',
+            provinceIds: '省份',
+            cityIds: '地市',
+          }}
+          onChange={setSearchParams}
+          onRefresh={() => setReload((v) => v + 1)}
+          loading={busy}
+        />
       }
       feedback={feedback}
       pagination={

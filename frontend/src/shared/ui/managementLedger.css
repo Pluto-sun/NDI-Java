@@ -1,0 +1,18 @@
+.management-ledger .panel,
+.management-ledger .table-panel {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.management-ledger .table-scroll {
+  min-height: 320px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.management-ledger form {
+  flex-wrap: wrap;
+}
+.management-ledger .ant-table-wrapper {
+  min-width: 0;
+  min-height: 320px;
+}

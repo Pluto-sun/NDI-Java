@@ -1,7 +1,30 @@
+import { cleanLedgerQuery, type LedgerRules } from '../../../shared/ui/ledgerState';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { projectFilterKey } from '../../../shared/projects/api';
 import type { ReferenceData } from '../../../shared/projects/types';
+
+export const projectLedgerRules: LedgerRules = {
+  projectName: 'text',
+  projectCode: 'text',
+  responsiblePersonName: 'text',
+  stages: 'id',
+  stage: 'id',
+  industryCodes: 'id',
+  industryCode: 'id',
+  signingSubjectCodes: 'id',
+  signingSubjectCode: 'id',
+  productCodes: 'id',
+  provinceIds: 'id',
+  provinceId: 'id',
+  cityIds: 'id',
+  cityId: 'id',
+  coCreationBenchmark: ['true', 'false'],
+  opportunityDateStart: 'date',
+  opportunityDateEnd: 'date',
+  sortField: 'id',
+  sortDirection: ['asc', 'desc', 'ASC', 'DESC'],
+};
 
 export interface ProjectFilterValues {
   projectName: string;
@@ -51,7 +74,25 @@ function readDraft(draftKey: string): Record<string, unknown> | null {
 }
 
 export function useProjectQuery(reference: ReferenceData, userId: string) {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [rawParams, setSearchParams] = useSearchParams();
+  const ledgerRules = useMemo<LedgerRules>(
+    () => ({
+      ...projectLedgerRules,
+      stages: reference.stages.map((s) => s.code),
+      stage: reference.stages.map((s) => s.code),
+      provinceIds: reference.readableProvinceIds,
+      provinceId: reference.readableProvinceIds,
+      cityIds: reference.readableCityIds,
+      cityId: reference.readableCityIds,
+      signingSubjectCodes: ['PROVINCE_SIGN', 'DS_SIGN'],
+      signingSubjectCode: ['PROVINCE_SIGN', 'DS_SIGN'],
+    }),
+    [reference],
+  );
+  const searchParams = useMemo(
+    () => cleanLedgerQuery(rawParams.toString(), ledgerRules).params,
+    [rawParams, ledgerRules],
+  );
   const location = useLocation();
   const draftKey = `ndi.project-list-draft:${userId}:/projects${location.search}`;
 
@@ -195,6 +236,9 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
   return {
     query,
     setQuery,
+    setSearchParams,
+    rawParams,
+    ledgerRules,
     searchParams,
     location,
     draftFilters,

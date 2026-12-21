@@ -69,6 +69,7 @@ export function LedgerViewTools({
                 next.delete(k, v);
                 next.delete('page');
                 if (k === 'provinceId') next.delete('cityId');
+                if (k === 'provinceIds') next.delete('cityIds');
                 onChange(next);
               }}
             >

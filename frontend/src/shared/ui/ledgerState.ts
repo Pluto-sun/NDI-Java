@@ -1,4 +1,4 @@
-export type LedgerRules = Record<string, 'text' | 'month' | 'id' | readonly string[]>;
+export type LedgerRules = Record<string, 'text' | 'month' | 'date' | 'id' | readonly string[]>;
 export function cleanLedgerQuery(query: string, rules: LedgerRules) {
   const params = new URLSearchParams();
   let invalid = false;
@@ -10,6 +10,7 @@ export function cleanLedgerQuery(query: string, rules: LedgerRules) {
   for (const [key, raw] of entries) {
     const value = raw.trim();
     const rule = rules[key];
+    if (!value && rule) continue;
     const valid =
       key === 'page' || key === 'size'
         ? /^\d{1,4}$/.test(value) && (key !== 'size' || Number(value) > 0)
@@ -17,9 +18,13 @@ export function cleanLedgerQuery(query: string, rules: LedgerRules) {
           ? value.length <= 300
           : rule === 'month'
             ? /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
-            : rule === 'id'
-              ? /^[\w-]{1,80}$/.test(value)
-              : Array.isArray(rule) && rule.includes(value);
+            : rule === 'date'
+              ? /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+                !Number.isNaN(Date.parse(value)) &&
+                new Date(value).toISOString().slice(0, 10) === value
+              : rule === 'id'
+                ? /^[\w-]{1,80}$/.test(value)
+                : Array.isArray(rule) && rule.includes(value);
     if (valid && value) {
       if (!params.getAll(key).includes(value)) params.append(key, value);
     } else invalid = true;
