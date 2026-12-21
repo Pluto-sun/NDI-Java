@@ -13,7 +13,7 @@
 ## 3. 垂直切片清单
 | 切片 | 依赖 | AC | 页面/文件 | 最低成本自测 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| SLICE-01 核心经营 | 无 | 01～11、13 | /revenue、/scheduling；shared/ui 筛选状态/视图；各域 KPI 数据适配 | 纯函数 URL/存储隔离/合计定点测试；格式、构建；更新既有经营 E2E，不运行浏览器 | [~] |
+| SLICE-01 核心经营 | 无 | 01～11、13 | /revenue、/scheduling；shared/ui 筛选状态/视图；各域 KPI 数据适配 | 纯函数 URL/存储隔离/合计定点测试；格式、构建；更新既有经营 E2E，不运行浏览器 | [v] |
 | SLICE-02 能力 | 01 | 01、03～11 | /capability/gewu、/capability/gewu-devices、/capability/agent-reviews、/capability/wangwu、/capability/agents-live、/capability/agents-development | 复用状态契约，按页面加最小字段/动作断言；格式、构建 | [ ] |
 | SLICE-03 待办与管理 | 02 | 01、03～11 | /revenue/organizations、/approvals、/notifications、/admin/historical-snapshots、/admin/reminder-recipients、/admin/list-columns、/admin/backups、/admin/inactivity、/admin/reviewer-provinces、/admin/accounts | URL/刷新及既有业务定点断言；格式、构建 | [ ] |
 
@@ -48,3 +48,5 @@
 - 各片只静默定点单测、静态检查、格式及构建；不跑浏览器、全量集成。
 - 三片完成后协调人另派单主浏览器预检，再交 ndi-qa 按 AC-12 六组合验收；未经运行不标视觉通过。
 - 每片本地提交后交接 SHA、检查与余片；禁止 push、PR、合并。
+
+- SLICE-01 自测：Node 定点 5/5（含旧逗号参数、大额分币精度），format:check/build；E2E 仅更新与静态枚举，未浏览器运行。

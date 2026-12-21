@@ -1,13 +1,15 @@
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
-import { Alert, Card, Col, Row, Space, Statistic, Typography } from 'antd';
+import { Alert, Button, Skeleton, Space, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { filterPage, filterValues, replaceFilter } from '../../shared/ui/ledgerFilters';
+import { cleanLedgerQuery, pageAmount, type LedgerRules } from '../../shared/ui/ledgerState';
+import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { RevenueNationalKpis } from '../../shared/ui/ListNationalKpis';
+import { RevenueNationalKpis } from './components/RevenueNationalKpis';
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
@@ -19,6 +21,16 @@ import { RevenueFilterBar, type RevenueFilterValues } from './components/Revenue
 
 const errorMessage = (cause: unknown) =>
   cause instanceof Error ? cause.message : '操作失败，请稍后重试';
+
+const filterRules: LedgerRules = {
+  month: 'month',
+  feeMonth: 'month',
+  category: ['网络化', '数字化', '智能化'],
+  province: 'id',
+  organization: 'text',
+  state: ['UNRECOGNIZED', 'PENDING', 'RECOGNIZED', 'CHANGE_PENDING'],
+  search: 'text',
+};
 
 function readFilterValues(params: URLSearchParams): RevenueFilterValues {
   return {
@@ -51,7 +63,8 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   const canInitiate = hasPermission('approval.revenue_recognition:initiate');
 
   const [params, setParams] = useSearchParams();
-  const query = params.toString();
+  const rawQuery = params.toString();
+  const query = cleanLedgerQuery(rawQuery, filterRules).params.toString();
   const currentFilters = useMemo(() => readFilterValues(new URLSearchParams(query)), [query]);
 
   const [reference, setReference] = useState<Reference | null>(null);
@@ -121,80 +134,43 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   );
 
   const summaryBar = data ? (
-    <Card
-      size="small"
-      variant="outlined"
-      aria-label="当前筛选汇总"
-      aria-busy={loading}
-      style={{ backgroundColor: '#FFFFFF', borderColor: '#EAECEF' }}
-      styles={{ body: { padding: '10px 16px' } }}
-    >
-      <Row gutter={[16, 8]} align="middle">
-        <Col flex="1 1 110px">
-          <Statistic
-            title="明细数"
-            value={data.summary.total}
-            styles={{ content: { fontSize: 16, fontVariantNumeric: 'tabular-nums' } }}
-          />
-        </Col>
-        <Col flex="1 1 130px">
-          <Statistic
-            title="未认定（含待审）"
-            value={data.summary.unrecognized}
-            styles={{ content: { fontSize: 16, fontVariantNumeric: 'tabular-nums' } }}
-          />
-        </Col>
-        <Col flex="1 1 150px">
-          <Statistic
-            title="已认定（含修改待审）"
-            value={data.summary.recognized}
-            styles={{ content: { fontSize: 16, fontVariantNumeric: 'tabular-nums' } }}
-          />
-        </Col>
-        <Col flex="1 1 110px">
-          <Statistic
-            title="待审核"
-            value={data.summary.pending}
-            styles={{ content: { fontSize: 16, fontVariantNumeric: 'tabular-nums' } }}
-          />
-        </Col>
-        <Col flex="1 1 200px">
-          <Statistic
-            title="生效认定金额（元）"
-            value={money(data.summary.recognizedAmount)}
-            styles={{
-              content: {
-                fontSize: 16,
-                fontVariantNumeric: 'tabular-nums',
-                whiteSpace: 'nowrap',
-                color: '#D61F26',
-              },
-            }}
-          />
-        </Col>
-      </Row>
-    </Card>
+    <Space role="region" aria-label="当前筛选汇总" size={12} wrap>
+      {[
+        ['明细数', data.summary.total],
+        ['未认定（含待审）', data.summary.unrecognized],
+        ['已认定（含修改待审）', data.summary.recognized],
+        ['待审核', data.summary.pending],
+        ['生效认定金额（元）', money(data.summary.recognizedAmount)],
+      ].map(([label, value]) => (
+        <Typography.Text key={label}>
+          {label}：<strong>{value}</strong>
+        </Typography.Text>
+      ))}
+    </Space>
   ) : null;
 
   const feedback =
     error || notice ? (
       <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-        {error && <Alert type="error" showIcon title={error} />}
+        {error && (
+          <Alert
+            type="error"
+            showIcon
+            title={error}
+            action={<Button onClick={() => setReload((v) => v + 1)}>重试</Button>}
+          />
+        )}
         {notice && <Alert type="success" showIcon title={notice} />}
       </Space>
     ) : undefined;
 
   return (
     <LedgerPageShell
+      compact
       title="计收管理"
       headerExtra={headerExtra}
       data-testid="revenue-page"
-      kpis={
-        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-          <RevenueNationalKpis />
-          {summaryBar}
-        </Space>
-      }
+      kpis={<RevenueNationalKpis />}
       filters={
         <RevenueFilterBar
           reference={reference}
@@ -212,6 +188,30 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
               'data-testid': 'revenue-selection-alert',
             }
           : null
+      }
+      toolbar={
+        <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+          <LedgerViewTools
+            accountId={accountId}
+            route="/revenue"
+            query={rawQuery}
+            rules={filterRules}
+            labels={{
+              month: '费用账期',
+              feeMonth: '费用账期',
+              category: '三化分类',
+              province: '省份',
+              organization: '组织',
+              state: '状态',
+              search: '搜索',
+              ...Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name])),
+            }}
+            onChange={setParams}
+            onRefresh={() => setReload((value) => value + 1)}
+            loading={loading}
+          />
+          {summaryBar}
+        </Space>
       }
       feedback={feedback}
       pagination={
@@ -239,56 +239,69 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
         ) : undefined
       }
     >
-      <PersonalizedTable
-        heading={
-          <Typography.Title level={5} id="revenue-list-title" style={{ margin: 0, fontSize: 15 }}>
-            计收明细{' '}
-            <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
-              共 {data?.totalElements ?? 0} 条 · 元
-            </Typography.Text>
-          </Typography.Title>
-        }
-        list="REVENUE"
-        accountId={accountId}
-        label="计收明细清单"
-        className="revenue-list-table"
-        scrollLabel="计收明细横向滚动区域"
-        rows={data?.items ?? []}
-        loading={loading}
-        emptyText="暂无符合条件的计收明细"
-        scrollRef={listScroll.table}
-        selection={admin ? batch : undefined}
-        columns={columns}
-        actions={(entry) => (
-          <TableActionCell
-            data-testid={`revenue-actions-${entry.id}`}
-            items={[
-              {
-                key: 'detail',
-                label: '详情',
-                'data-testid': `revenue-detail-${entry.id}`,
-                onClick: () => {
-                  listScroll.remember();
-                  void navigate(
-                    `/revenue/${entry.id}?from=${encodeURIComponent('/revenue' + (query ? '?' + query : ''))}`,
-                  );
+      {loading ? (
+        <Skeleton active paragraph={{ rows: 8 }} />
+      ) : (
+        <PersonalizedTable
+          sticky
+          summary={
+            data?.items.length ? (
+              <span>
+                本页合计（当前筛选，本页 {data.items.length} 条） · 本页认定金额（元）：
+                {pageAmount(data.items.map((entry) => entry.recognition?.amount))}
+              </span>
+            ) : undefined
+          }
+          heading={
+            <Typography.Title level={5} id="revenue-list-title" style={{ margin: 0, fontSize: 15 }}>
+              计收明细{' '}
+              <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
+                共 {data?.totalElements ?? 0} 条 · 元
+              </Typography.Text>
+            </Typography.Title>
+          }
+          list="REVENUE"
+          accountId={accountId}
+          label="计收明细清单"
+          className="revenue-list-table"
+          scrollLabel="计收明细横向滚动区域"
+          rows={data?.items ?? []}
+          loading={loading}
+          emptyText="暂无符合条件的计收明细"
+          scrollRef={listScroll.table}
+          selection={admin ? batch : undefined}
+          columns={columns}
+          actions={(entry) => (
+            <TableActionCell
+              data-testid={`revenue-actions-${entry.id}`}
+              items={[
+                {
+                  key: 'detail',
+                  label: '详情',
+                  'data-testid': `revenue-detail-${entry.id}`,
+                  onClick: () => {
+                    listScroll.remember();
+                    void navigate(
+                      `/revenue/${entry.id}?from=${encodeURIComponent('/revenue' + (query ? '?' + query : ''))}`,
+                    );
+                  },
                 },
-              },
-              {
-                key: 'recognize',
-                label: '认定',
-                hidden: !(canInitiate && entry.canRecognize),
-                disabled: loading || !reference,
-                'data-testid': `revenue-recognize-${entry.id}`,
-                onClick: () => {
-                  setNotice('');
-                  setRecognizing(entry);
+                {
+                  key: 'recognize',
+                  label: '认定',
+                  hidden: !(canInitiate && entry.canRecognize),
+                  disabled: loading || !reference,
+                  'data-testid': `revenue-recognize-${entry.id}`,
+                  onClick: () => {
+                    setNotice('');
+                    setRecognizing(entry);
+                  },
                 },
-              },
-            ]}
-          />
-        )}
-      />
+              ]}
+            />
+          )}
+        />
+      )}
     </LedgerPageShell>
   );
 }

@@ -75,6 +75,17 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   await expect(table.locator('tbody tr')).toHaveCount(3);
   const summary = page.getByRole('region', { name: '当前筛选汇总', exact: true });
   await expect(summary.locator('strong')).toHaveText(['3', '2', '1', '1', '180.00']);
+  await expect(table.locator('tfoot')).toContainText('本页合计（当前筛选，本页 3 条）');
+  const viewName = `计收视图-${testInfo.project.name}`;
+  await page.getByRole('button', { name: '保存视图', exact: true }).click();
+  await page.getByRole('textbox', { name: '视图名称' }).fill(viewName);
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.getByRole('combobox', { name: '保存的视图' }).click();
+  await page.getByRole('option', { name: viewName, exact: true }).click();
+  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await page.getByRole('button', { name: '删除视图', exact: true }).click();
   const amountCells = table.locator('tbody tr').first().locator('.revenue-numeric');
   await expect(amountCells).toHaveText(['12,345,678.90', '123,456.78', '--']);
   const recognized = table.locator('tbody tr').filter({ hasText: '已认定' });
@@ -98,7 +109,10 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
 
   const scroll = page.getByRole('region', { name: '计收明细横向滚动区域', exact: true });
   const bounds = await scroll.boundingBox();
-  const detail = table.locator('tbody tr').first().getByRole('link', { name: '详情', exact: true });
+  const detail = table
+    .locator('tbody tr')
+    .first()
+    .getByRole('button', { name: '详情', exact: true });
   const detailBounds = await detail.boundingBox();
   expect(detailBounds!.x).toBeGreaterThan(bounds!.x);
   expect(detailBounds!.x + detailBounds!.width).toBeLessThan(bounds!.x + bounds!.width + 1);
@@ -142,23 +156,22 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   await page.screenshot({ path: testInfo.outputPath('revenue-list-amounts.png'), fullPage: true });
   await detail.click();
   await page.getByRole('link', { name: '返回计收列表', exact: true }).click();
-  await expect(page.getByLabel('项目／客户／合同／条款', { exact: true })).toHaveValue(prefix);
+  await expect(page.getByLabel('项目／客户／合同', { exact: true })).toHaveValue(prefix);
   await expect(
     page.getByRole('form', { name: '计收筛选' }).getByLabel('费用账期', { exact: true }),
   ).toHaveText('2026-09');
-  const state = page.getByRole('button', { name: '办理状态', exact: true });
+  await page.getByRole('button', { name: /展开/ }).click();
+  const state = page.getByRole('combobox', { name: '办理状态', exact: true });
   await chooseListOptions(page, '办理状态', ['已认定']);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await page.goBack();
-  await expect(state).toHaveText('全部');
+  await expect(state).toHaveValue('');
   await expect(table.locator('tbody tr')).toHaveCount(3);
-  await page
-    .getByLabel('项目／客户／合同／条款', { exact: true })
-    .fill('无匹配记录-' + randomUUID());
+  await page.getByLabel('项目／客户／合同', { exact: true }).fill('无匹配记录-' + randomUUID());
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page.getByText('暂无符合条件的计收明细', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '重置', exact: true }).click();
+  await page.getByRole('button', { name: '清空筛选', exact: true }).click();
   await expect(page).toHaveURL('/revenue');
   await expect(table.locator('tbody tr').first()).toBeVisible();
   expect(

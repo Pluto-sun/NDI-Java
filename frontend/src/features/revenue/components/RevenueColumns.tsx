@@ -86,7 +86,15 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         id: 'contract',
         label: '合同编号',
         width: 150,
-        cell: (entry) => <EllipsisCell text={revenueText(entry.contractNo)} />,
+        cell: (entry) => (
+          <Typography.Text
+            copyable={entry.contractNo ? { text: entry.contractNo } : false}
+            ellipsis={{ tooltip: true }}
+            style={{ maxWidth: '100%' }}
+          >
+            {revenueText(entry.contractNo)}
+          </Typography.Text>
+        ),
       },
       {
         id: 'clause',
