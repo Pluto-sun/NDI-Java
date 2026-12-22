@@ -21,7 +21,16 @@ for (const [route, key, fixed] of [
     await chooseActor(page, ids.admin);
     await page.goto(`${route}?${key}=${encodeURIComponent(value)}&unknown=ignored`);
     const ledger = page.locator('section.ndi-antd-scope').first();
-    await expect(ledger.getByText('已忽略未知或非法的筛选参数。')).toBeVisible();
+    if (route === '/projects') {
+      await expect(page.getByText('暂无符合条件的项目', { exact: true })).toBeVisible();
+    }
+    const tools = page
+      .getByRole('group', { name: '列表视图工具', exact: true })
+      .filter({ visible: true });
+    await expect(tools).toHaveCount(1);
+    const warning = tools.getByText('已忽略未知或非法的筛选参数。', { exact: true });
+    await expect(warning).toHaveCount(1);
+    await expect(warning).toBeVisible();
     await expect(ledger.locator('.ant-card .ant-card')).toHaveCount(0);
     await page
       .getByRole('group', { name: '列表视图工具' })

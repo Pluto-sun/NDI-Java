@@ -48,8 +48,14 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await page.unroute('**/approvals/records?*');
   await page.getByRole('button', { name: '重新加载审批列表', exact: true }).click();
   await selectAntdOption(page, '审批记录状态', '已驳回');
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get('view') === 'records' && url.searchParams.get('status') === 'REJECTED',
+  );
+  const records = new URL(page.url());
   await row.getByRole('link', { name: '查看申请', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/approvals/${approval.id}$`));
+  await expect(page).toHaveURL((url) => url.pathname === `/approvals/${approval.id}`);
+  expect(new URL(page.url()).search).toBe(records.search);
   await expect(page.getByRole('heading', { name: '申请详情', exact: true })).toBeVisible();
   const detail = page.getByRole('dialog', { name: '审批详情', exact: true });
   const projectLink = detail.getByRole('link', { name, exact: true });
@@ -62,6 +68,7 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await expect(detail.getByText('记录验收驳回', { exact: true })).toBeVisible();
   await detail.getByRole('button', { name: '关闭审批详情', exact: true }).click();
   await expect(detail).toHaveCount(0);
+  await expect(page).toHaveURL(records.href);
   await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
   await page.goto(`/approvals/${approval.id}`);

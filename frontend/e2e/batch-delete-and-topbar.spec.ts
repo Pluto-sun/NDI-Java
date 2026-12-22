@@ -263,8 +263,7 @@ async function rejectMixedThenDelete(
   removable: string,
   pending: string,
 ) {
-  const row = (id: string) =>
-    page.locator('tbody tr').filter({ has: page.locator(`a[href*="/${id}"]`) });
+  const row = (id: string) => page.locator(`tbody tr[data-row-key="${id}"]`);
   await expect(row(removable)).toBeVisible();
   await expect(row(pending)).toBeVisible();
   await allRows(page).check();

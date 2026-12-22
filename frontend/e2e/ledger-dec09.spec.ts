@@ -78,11 +78,27 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
   await jump.press('Enter');
   await expect(current).toHaveText('2');
   for (const value of [50, 100, 20]) {
+    await expect(size).toBeEnabled();
+    const loaded = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        response.request().method() === 'GET' &&
+        url.pathname === '/api/v1/production/plans' &&
+        url.searchParams.get('search') === prefix &&
+        url.searchParams.get('month') === '2026-12' &&
+        url.searchParams.get('size') === String(value)
+      );
+    });
     await size.click();
     await page
       .getByText(value + ' 条/页', { exact: true })
-      .last()
+      .filter({ visible: true })
       .click();
+    const response = await loaded;
+    expect(response.ok()).toBe(true);
+    expect(await response.finished()).toBeNull();
+    await expect(size).toBeEnabled();
+    await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(Math.min(value, 21));
     await expect(page).toHaveURL(
       (url) =>
         !url.searchParams.has('page') &&
@@ -92,15 +108,15 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
   }
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
-    const button = jump;
-    await expect(button).toBeInViewport();
-    await button.click({ trial: true });
+    await jump.scrollIntoViewIfNeeded();
+    await expect(jump).toBeInViewport({ ratio: 1 });
+    await jump.click({ trial: true });
     const bounds = await pager.boundingBox();
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
     await page.screenshot({ path: info.outputPath('pagination-' + width + '.png') });
   }
   const downloadEvent = page.waitForEvent('download');
-  await page.getByRole('button', { name: '导出 CSV', exact: true }).click();
+  await page.getByRole('button', { name: /^(download )?导出 CSV$/ }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe('排产计划.csv');
   const text = await readFile((await download.path())!, 'utf8');
@@ -111,8 +127,17 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
   await page.goto('/workbench/capability');
   await expect(page).toHaveURL(/\/workbench$/);
   await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: '格物能力指标驾驶舱', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true })).toBeVisible();
+  // 独立驾驶舱没有侧栏，返回工作台后核对模块导航。
+  await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: '模块导航', exact: true });
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
+  const gewu = nav.getByRole('link', { name: '格物能力指标驾驶舱', exact: true });
+  const wangwu = nav.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true });
+  await expect(gewu).toBeVisible();
+  await expect(gewu).toHaveAttribute('href', '/external/gewu/');
+  await expect(wangwu).toBeVisible();
+  await expect(wangwu).toHaveAttribute('href', '/workbench/wangwu');
 });
 test('全部台账CSV入口、重复参数与无权限账号拦截', async ({ request }) => {
   for (const path of [
