@@ -1,3 +1,4 @@
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { useCapabilityQuery } from './useCapabilityQuery';
 import { Input as AntInput } from 'antd';
 import { FilterForm } from '../../shared/ui/FilterForm';
@@ -21,7 +22,7 @@ export function DeviceFilters({
       loading={loading}
       onReset={() => {
         draft.reset();
-        setParams({});
+        setParams(withLedgerSize(params));
       }}
       onSearch={() => {
         setParams(draft.apply());

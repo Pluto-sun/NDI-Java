@@ -2,7 +2,7 @@ import { Button } from 'antd';
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { AppModal } from '../ui/AppModal';
-import { ImportStepsShell } from '../ui/ImportStepsShell';
+import { ImportWizardModal } from './ImportWizardModal';
 import { useImportTask } from './useImportTask';
 import { ImportUpload } from './ImportUpload';
 import { ImportReview } from './ImportReview';
@@ -23,11 +23,11 @@ export function ImportWizardPage({
 }) {
   return (
     <ImportWizardProvider value={config}>
-      <ImportWizardBody renderHeading={renderHeading} />
+      <ImportWizardContent renderHeading={renderHeading} />
     </ImportWizardProvider>
   );
 }
-function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) {
+function ImportWizardContent({ renderHeading }: { renderHeading?: ImportHeading }) {
   const state = useImportTask();
   const {
     blocking,
@@ -80,166 +80,156 @@ function ImportWizardBody({ renderHeading }: { renderHeading?: ImportHeading }) 
         </>
       )}
 
-      <AppModal
+      <ImportWizardModal
         open
-        width="min(1120px,94vw)"
-        footer={null}
+        mapping
+        step={pending?.step ?? step}
+        completed={!!completed}
+        footer={
+          !loading && !pending && !completed ? (
+            <>
+              {step > 1 && (
+                <Button
+                  disabled={busy || saving > 0 || batch?.status === 'CONFIRMING'}
+                  onClick={() => void move(step - 1)}
+                >
+                  上一步
+                </Button>
+              )}
+              {step < 3 ? (
+                <Button
+                  type="primary"
+                  disabled={
+                    busy ||
+                    saving > 0 ||
+                    !task ||
+                    !configuration.sheetName ||
+                    !configuration.headerRowNo ||
+                    (step === 2 && missing.length > 0)
+                  }
+                  onClick={() => void move(step + 1)}
+                >
+                  {busy ? '处理中…' : step === 1 ? '下一步：字段映射' : '下一步：开始预检'}
+                </Button>
+              ) : (
+                <Button
+                  type="primary"
+                  disabled={busy || saving > 0 || !canConfirm}
+                  onClick={() =>
+                    config.confirmationMessage ? setConfirming(true) : void confirm()
+                  }
+                >
+                  {busy ? '正在导入…' : `确认导入 ${selected.size} 行并结束任务`}
+                </Button>
+              )}
+            </>
+          ) : null
+        }
         submitting={busy}
         onCancel={() => void close()}
         title={renderHeading ? renderHeading(busy || saving > 0) : `Excel ${config.title}导入`}
         closeLabel={`关闭Excel ${config.title}导入`}
         data-testid="import-wizard"
       >
-        <ImportStepsShell step={pending?.step ?? step} completed={!!completed}>
-          <div className="import-wizard" ref={wizardBody} aria-busy={busy}>
-            {error && (
-              <Feedback tone="error">
-                {error}
+        <div className="import-wizard" ref={wizardBody} aria-busy={busy}>
+          {error && (
+            <Feedback tone="error">
+              {error}
+              <Button
+                type="link"
+                disabled={busy || saving > 0}
+                onClick={() =>
+                  void action(async () => {
+                    const result = await projectsApi.importTask();
+                    saveFailed.current = false;
+                    setPending(result);
+                    if (!result) {
+                      current.current = null;
+                      setTask(null);
+                    }
+                  })
+                }
+              >
+                重新读取任务
+              </Button>
+              {task && (
                 <Button
                   type="link"
                   disabled={busy || saving > 0}
                   onClick={() =>
                     void action(async () => {
-                      const result = await projectsApi.importTask();
-                      saveFailed.current = false;
-                      setPending(result);
-                      if (!result) {
-                        current.current = null;
-                        setTask(null);
-                      }
+                      await persist(configRef.current, selectedRef.current);
                     })
                   }
                 >
-                  重新读取任务
+                  重试暂存
                 </Button>
-                {task && (
-                  <Button
-                    type="link"
-                    disabled={busy || saving > 0}
-                    onClick={() =>
-                      void action(async () => {
-                        await persist(configRef.current, selectedRef.current);
-                      })
-                    }
-                  >
-                    重试暂存
-                  </Button>
-                )}
-              </Feedback>
-            )}
-            {loading ? (
-              <p role="status">正在读取未完成任务…</p>
-            ) : pending ? (
-              <section aria-label="恢复导入任务">
-                <h2 tabIndex={-1}>存在未完成的导入任务</h2>
-                <p>
-                  {pending.fileName} · 上次停留在第 {pending.step === 1 ? 1 : 2} 步
-                </p>
-                <p className="subtle">
-                  {dateTime(pending.updatedAt)}。继续可恢复原步骤和修改；从头导入会放弃该任务。
-                </p>
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
-                  <Button
-                    disabled={busy || pending.batch?.status === 'CONFIRMING'}
-                    onClick={() => void startOver()}
-                  >
-                    从头导入
-                  </Button>
-                  <Button
-                    type="primary"
-                    disabled={busy}
-                    onClick={() => {
-                      install(pending);
-                      setPending(null);
-                    }}
-                  >
-                    继续完成导入
-                  </Button>
-                </div>
-              </section>
-            ) : completed ? (
-              <ImportResult {...state} />
-            ) : (
-              <>
-                <p className="import-save-state" role="status">
-                  {saving
-                    ? '正在自动暂存…'
-                    : task
-                      ? `已暂存 · ${dateTime(task.updatedAt)}`
-                      : '上传后自动暂存；每次只保留一项未完成任务。'}
-                </p>
-                {step === 1 && <ImportUpload {...state} />}{' '}
-                {step === 2 && task && (
-                  <ImportFieldMapping
-                    task={task}
-                    configuration={configuration}
-                    disabled={busy}
-                    onChange={changeConfiguration}
-                  />
-                )}
-                {step === 3 && <ImportReview {...state} />}{' '}
-                {step === 2 && missing.length > 0 && (
-                  <Feedback tone="error">请先映射必填字段：{missing.join('、')}</Feedback>
-                )}
-                <footer
-                  style={{
-                    position: 'sticky',
-                    bottom: 0,
-                    zIndex: 3,
-                    background: 'white',
-                    paddingBlock: 1,
+              )}
+            </Feedback>
+          )}
+          {loading ? (
+            <p role="status">正在读取未完成任务…</p>
+          ) : pending ? (
+            <section aria-label="恢复导入任务">
+              <h2 tabIndex={-1}>存在未完成的导入任务</h2>
+              <p>
+                {pending.fileName} · 上次停留在第 {pending.step} 步
+              </p>
+              <p className="subtle">
+                {dateTime(pending.updatedAt)}。继续可恢复原步骤和修改；从头导入会放弃该任务。
+              </p>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+                <Button
+                  disabled={busy || pending.batch?.status === 'CONFIRMING'}
+                  onClick={() => void startOver()}
+                >
+                  从头导入
+                </Button>
+                <Button
+                  type="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    install(pending);
+                    setPending(null);
                   }}
                 >
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBlock: 12 }}>
-                    {step > 1 && (
-                      <Button
-                        disabled={busy || saving > 0 || batch?.status === 'CONFIRMING'}
-                        onClick={() => void move(step - 1)}
-                      >
-                        上一步
-                      </Button>
-                    )}
-                    {step < 3 ? (
-                      <Button
-                        type="primary"
-                        disabled={
-                          busy ||
-                          saving > 0 ||
-                          !task ||
-                          !configuration.sheetName ||
-                          !configuration.headerRowNo ||
-                          (step === 2 && missing.length > 0)
-                        }
-                        onClick={() => void move(step + 1)}
-                      >
-                        {busy ? '处理中…' : step === 1 ? '下一步：字段映射' : '下一步：开始预检'}
-                      </Button>
-                    ) : (
-                      <Button
-                        type="primary"
-                        disabled={busy || saving > 0 || !canConfirm}
-                        onClick={() =>
-                          config.confirmationMessage ? setConfirming(true) : void confirm()
-                        }
-                      >
-                        {busy ? '正在导入…' : `确认导入 ${selected.size} 行并结束任务`}
-                      </Button>
-                    )}
-                  </div>
-                </footer>
-                {step === 3 &&
-                  !canConfirm &&
-                  selected.size > 0 &&
-                  batch?.status === 'PREVIEWED' && (
-                    <p className="subtle">
-                      {selectionError || '请先处理所选行的相似项目提示，或取消选择相关行。'}
-                    </p>
-                  )}
-              </>
-            )}
-          </div>
-        </ImportStepsShell>
-      </AppModal>
+                  继续完成导入
+                </Button>
+              </div>
+            </section>
+          ) : completed ? (
+            <ImportResult {...state} />
+          ) : (
+            <>
+              <p className="import-save-state" role="status">
+                {saving
+                  ? '正在自动暂存…'
+                  : task
+                    ? `已暂存 · ${dateTime(task.updatedAt)}`
+                    : '上传后自动暂存；每次只保留一项未完成任务。'}
+              </p>
+              {step === 1 && <ImportUpload {...state} />}{' '}
+              {step === 2 && task && (
+                <ImportFieldMapping
+                  task={task}
+                  configuration={configuration}
+                  disabled={busy}
+                  onChange={changeConfiguration}
+                />
+              )}
+              {step === 3 && <ImportReview {...state} />}{' '}
+              {step === 2 && missing.length > 0 && (
+                <Feedback tone="error">请先映射必填字段：{missing.join('、')}</Feedback>
+              )}
+              {step === 3 && !canConfirm && selected.size > 0 && batch?.status === 'PREVIEWED' && (
+                <p className="subtle">
+                  {selectionError || '请先处理所选行的相似项目提示，或取消选择相关行。'}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </ImportWizardModal>
       {confirming && (
         <AppModal
           open

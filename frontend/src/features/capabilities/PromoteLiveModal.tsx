@@ -1,5 +1,5 @@
-import { Input as AntInput, Button, DatePicker, Form } from 'antd';
-import dayjs from 'dayjs';
+import { Input as AntInput, Button, Form } from 'antd';
+import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
@@ -156,13 +156,10 @@ export function PromoteLiveModal({
                     ) : field.includes('简述') || field.includes('组件') ? (
                       <AntInput.TextArea {...common} maxLength={4000} />
                     ) : ref.months.includes(field) ? (
-                      <DatePicker
-                        picker="month"
+                      <MonthPicker
                         aria-label={common['aria-label']}
-                        value={common.value ? dayjs(common.value + '-01') : null}
-                        onChange={(v) =>
-                          setValues({ ...values, [field]: v?.format('YYYY-MM') ?? '' })
-                        }
+                        value={common.value}
+                        onChange={(v) => setValues({ ...values, [field]: v })}
                       />
                     ) : (
                       <AntInput {...common} maxLength={4000} />

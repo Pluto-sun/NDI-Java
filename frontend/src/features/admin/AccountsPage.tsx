@@ -1,3 +1,5 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Input } from 'antd';
@@ -8,7 +10,7 @@ import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
 import { AccountEditor } from './AccountEditor';
@@ -24,6 +26,7 @@ export function AccountsPage({
   myId: string;
   onReferenceChanged: () => Promise<void>;
 }) {
+  const { success } = useFeedback();
   const ledger = useManagementLedger(myId, {
     role: 'id',
     appliedSearch: 'text',
@@ -43,7 +46,7 @@ export function AccountsPage({
   const [search, setSearch] = useState(appliedSearch);
   useEffect(() => setSearch(appliedSearch), [appliedSearch]);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
@@ -52,35 +55,41 @@ export function AccountsPage({
     if (error) errorSummary.current?.focus();
   }, [error]);
   const load = useCallback(async () => {
-    const accounts = await adminApi.accounts(appliedSearch, enabled, page, role);
+    const accounts = await adminApi.accounts(appliedSearch, enabled, page, role, ledger.pageSize);
     setResult(accounts);
     setError('');
-  }, [appliedSearch, enabled, page, role]);
+  }, [appliedSearch, enabled, page, role, ledger.pageSize]);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
-    Promise.all([adminApi.configuration(), adminApi.accounts(appliedSearch, enabled, page, role)])
-      .then(([config, accounts]) => {
-        if (active) {
-          setConfiguration(config);
-          setResult(accounts);
-        }
-      })
-      .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : '管理数据加载失败');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    queueMicrotask(() => {
+      if (!active) return;
+      Promise.all([
+        adminApi.configuration(),
+        adminApi.accounts(appliedSearch, enabled, page, role, ledger.pageSize),
+      ])
+        .then(([config, accounts]) => {
+          if (active) {
+            setConfiguration(config);
+            setResult(accounts);
+          }
+        })
+        .catch((cause) => {
+          if (active) setError(cause instanceof Error ? cause.message : '管理数据加载失败');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    });
     return () => {
       active = false;
     };
-  }, [appliedSearch, enabled, page, role]);
+  }, [appliedSearch, enabled, page, role, ledger.pageSize]);
 
   async function changeStatus(user: AdminAccount) {
     if (busy || user.id === myId) return;
-    setNotice('');
+
     setBusy(true);
     setError('');
     try {
@@ -94,7 +103,7 @@ export function AccountsPage({
   }
   async function complete(message: string) {
     setAction(null);
-    setNotice(message);
+    success(message);
     try {
       await load();
       await onReferenceChanged();
@@ -104,11 +113,25 @@ export function AccountsPage({
   }
   function begin(next: Action) {
     setAction(next);
-    setNotice('');
+
     setError('');
   }
   return (
-    <LedgerPageShell>
+    <LedgerPageShell
+      title="账号与组织"
+      headerExtra={
+        <ActionButton
+          kind="create"
+
+          disabled={!configuration || busy}
+          onClick={() => begin({ type: 'edit', user: null })}
+        >
+          新建账号
+        </ActionButton>
+      }
+      compact
+      className="settings-ledger management-ledger"
+    >
       {ledger.tools(() => {
         void load().catch((c) => setError(c.message));
       }, loading)}
@@ -139,13 +162,6 @@ export function AccountsPage({
             align="left"
           />
         </div>
-        <Button
-          type="primary"
-          disabled={!configuration || busy}
-          onClick={() => begin({ type: 'edit', user: null })}
-        >
-          新建账号
-        </Button>
       </div>
       {error && (
         <div ref={errorSummary} tabIndex={-1}>
@@ -157,7 +173,6 @@ export function AccountsPage({
           </Feedback>
         </div>
       )}
-      {notice && <Feedback tone="success">{notice}</Feedback>}
       <form
         style={{ display: 'flex', gap: 12, alignItems: 'end', marginBottom: 12 }}
         onSubmit={(event) => {
@@ -191,9 +206,9 @@ export function AccountsPage({
           </Select>
         </label>
         <div className="filter-actions">
-          <Button htmlType="submit" disabled={loading}>
+          <ActionButton kind="query" htmlType="submit" disabled={loading}>
             查询账号
-          </Button>
+          </ActionButton>
         </div>
       </form>
       {loading ? (
@@ -216,10 +231,11 @@ export function AccountsPage({
                 changeStatus={changeStatus}
               />
             </div>
-            <ListPagination
+            <LedgerPagination
               label="账号"
               page={page}
-              totalPages={result.totalPages}
+              pageSize={ledger.pageSize}
+              onSizeChange={ledger.setPageSize}
               totalElements={result.totalElements}
               onPageChange={setPage}
             />

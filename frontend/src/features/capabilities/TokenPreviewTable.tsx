@@ -31,7 +31,7 @@ export function TokenPreviewTable({
       pagination={false}
       rowKey="key"
       dataSource={rows}
-      scroll={{ x: 820 }}
+      tableLayout="fixed"
       columns={[
         {
           title: '选中',

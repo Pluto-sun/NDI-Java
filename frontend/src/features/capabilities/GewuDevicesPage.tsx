@@ -1,11 +1,14 @@
+import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
+import { fitVisibleColumn } from './visibleColumn';
+import '../../shared/ui/managementLedger.css';
+import './capabilityLedger.css';
 import { CapabilitySummary } from './CapabilitySummary';
 import { CapabilityViewTools } from './CapabilityViewTools';
-import { useCapabilityQuery } from './useCapabilityQuery';
-import { Button, Skeleton } from 'antd';
+import { useCapabilityQuery, useCapabilityList } from './useCapabilityQuery';
+import { Skeleton } from 'antd';
 import { useCallback, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { requestAt, requestBlobAt } from '../../shared/api/http';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
@@ -14,7 +17,7 @@ import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { filterPage } from '../../shared/ui/ledgerFilters';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination, ledgerSizeProps } from '../../shared/ui/LedgerPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
@@ -39,7 +42,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
       ]),
     [query],
   );
-  const result = useLiveQuery(load, '设备明细加载失败');
+  const result = useCapabilityList(load, '设备明细加载失败');
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const scroll = useLedgerScroll(!result.busy && !!result.data);
@@ -58,54 +61,71 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
     }
   };
   const exportScopeHint = `导出范围：${params.get('from') || '不限起月'} 至 ${params.get('to') || '不限止月'}，包含两端月份及当前筛选，附件不导出。`;
+  const viewTools = (
+    <CapabilityViewTools
+      labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
+      kind={'gewu-devices'}
+      accountId={accountId}
+      loading={result.busy}
+      onRefresh={result.refresh}
+    />
+  );
   return (
-    <LedgerPageShell compact data-testid="capability-list" className="tabular-nums">
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 8 }}>
-        <div className="page-heading">
-          <div className="inline-actions">
-            {canEdit && <GewuArchiveUpload key={accountId} />}
-            {canExport && (
-              <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />
-            )}
-            {canExport && (
-              <span className="title-with-tip">
-                <Button disabled={busy || !data} title={exportScopeHint} onClick={exportRows}>
-                  导出 Excel
-                </Button>
-                <InfoTooltip content={exportScopeHint} label="导出范围说明" align="right" />
-              </span>
-            )}
-            {canImport && (
-              <Link className="primary-button" to="/capability/gewu-devices/import">
-                设备明细导入
-              </Link>
-            )}
-          </div>
+    <LedgerPageShell
+      compact
+      data-testid="capability-list"
+      className="tabular-nums capability-ledger"
+      title="已部署格物项目明细"
+      headerExtra={
+        <div className="inline-actions">
+          {canEdit && <GewuArchiveUpload key={accountId} />}
+          {canExport && <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />}
+          {canExport && (
+            <span className="title-with-tip">
+              <ActionButton
+                kind="export"
+                disabled={busy || !data}
+                title={exportScopeHint}
+                onClick={exportRows}
+              >
+                导出 Excel
+              </ActionButton>
+              <InfoTooltip content={exportScopeHint} label="导出范围说明" align="right" />
+            </span>
+          )}
+          {canImport && (
+            <ActionLink kind="import" to="/capability/gewu-devices/import">
+              设备明细导入
+            </ActionLink>
+          )}
         </div>
+      }
+    >
+      <div className="capability-content" ref={fitVisibleColumn}>
         <DeviceFilters reference={reference} loading={result.busy} />
         {result.busy && result.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
-        <CapabilityViewTools
-          labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
-          kind={'gewu-devices'}
-          accountId={accountId}
-          loading={result.busy}
-          onRefresh={result.refresh}
-        />
+        {!data && viewTools}
         {(error || result.error) && <Feedback tone="error">{error || result.error}</Feedback>}
         {data ? (
           <section style={{ minHeight: 280, minWidth: 0 }}>
             <PersonalizedTable
+              fixedLayout
               summary={
-                <CapabilitySummary
-                  rows={data.items}
-                  fields={{ 当月新增接入设备数量: '台', '日均数据采集量（条）': '条' }}
-                />
+                data.items.length > 0 && (
+                  <CapabilitySummary
+                    rows={data.items}
+                    fields={{ 当月新增接入设备数量: '台', '日均数据采集量（条）': '条' }}
+                  />
+                )
               }
               emptyText="暂无设备明细，可调整筛选或从已有部署项目导入。"
               heading={
-                <h2>
-                  设备明细 <span>共 {data.totalElements} 条</span>
-                </h2>
+                <>
+                  <h2>
+                    设备明细 <span>共 {data.totalElements} 条</span>
+                  </h2>
+                  {viewTools}
+                </>
               }
               className="two-line-register"
               scrollLabel="设备明细滚动区域"
@@ -138,10 +158,10 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
                 />
               )}
             />
-            <ListPagination
+            <LedgerPagination
               label="设备明细"
               page={data.page}
-              totalPages={data.totalPages}
+              {...ledgerSizeProps(params, setParams)}
               totalElements={data.totalElements}
               onPageChange={(p) => setParams(filterPage(params, p))}
             />

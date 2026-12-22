@@ -77,7 +77,7 @@ export function TableActionCell({
         const button = (
           <Button
             key={item.key}
-            type="link"
+            type={item.danger ? 'default' : 'link'}
             size="small"
             danger={item.danger}
             disabled={item.disabled}

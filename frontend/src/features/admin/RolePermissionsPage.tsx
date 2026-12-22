@@ -86,7 +86,8 @@ export function RolePermissionsPage() {
           </Button>
           <Button
             htmlType="button"
-            type="primary"
+            color="primary"
+            variant="outlined"
             disabled={!selectedRole || saving || resetting || !isDirty}
             onClick={() => void handleSave()}
           >

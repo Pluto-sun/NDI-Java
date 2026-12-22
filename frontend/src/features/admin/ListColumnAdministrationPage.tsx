@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import '../../shared/ui/managementLedger.css';
 import { Skeleton } from 'antd';
 import { Button } from 'antd';
@@ -12,6 +13,7 @@ import { Select } from '../../shared/ui/Select';
 type Catalog = Awaited<ReturnType<typeof listColumnsApi.manage>>;
 
 export default function ListColumnAdministrationPage() {
+  const { success } = useFeedback();
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [listId, setListId] = useState<ListId>('REVENUE');
@@ -19,7 +21,7 @@ export default function ListColumnAdministrationPage() {
   const [order, setOrder] = useState<string[] | null>(null);
   const [sortable, setSortable] = useState<string[] | null>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
@@ -57,7 +59,7 @@ export default function ListColumnAdministrationPage() {
   async function submit() {
     setBusy(true);
     setError('');
-    setNotice('');
+
     try {
       const result = await listColumnsApi.save(listId, draft, {
         defaultOrder: [...draft, ...currentOrder.filter((id) => !draft.includes(id))],
@@ -76,7 +78,7 @@ export default function ListColumnAdministrationPage() {
       setDraft(result.fixedFields);
       setOrder(null);
       setSortable(null);
-      setNotice(`${list?.title}的列配置已保存。`);
+      success(`${list?.title}的列配置已保存。`);
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -86,51 +88,45 @@ export default function ListColumnAdministrationPage() {
 
   return (
     <LedgerPageShell
+      title="列表列配置"
+      headerExtra={<Button onClick={() => setRevision((v) => v + 1)}>刷新列表</Button>}
       compact
-      className="management-ledger list-column-admin"
+      className="settings-ledger management-ledger list-column-admin"
       aria-label="列表列配置"
     >
-      <Button size="small" onClick={() => setRevision((v) => v + 1)}>
-        刷新列表
-      </Button>
       <header className="column-admin-header">
-        <div className="title-with-tip">
-          <label className="column-list-select">
-            选择列表
-            <Select
-              aria-label="选择列表"
-              value={listId}
-              disabled={busy}
-              onChange={(event) => {
-                const id = event.target.value as ListId;
-                setListId(id);
-                setOrder(null);
-                setSortable(null);
-                setDraft(catalog.lists.find((item) => item.id === id)?.fixedFields ?? []);
-                setNotice('');
-                setError('');
-              }}
-            >
-              {catalog.lists.map(({ id, title }) => (
-                <option key={id} value={id}>
-                  {title}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <InfoTooltip
-            content={`每个列表最多固定 ${catalog.maxFixed} 列。用户打开列表时，固定列按下方顺序显示在左侧。`}
-            label="固定列配置说明"
-            align="left"
-          />
+        <div className="column-list-select">
+          <span className="title-with-tip">
+            选择列表{' '}
+            <InfoTooltip
+              content={`每个列表最多固定 ${catalog.maxFixed} 列。用户打开列表时，固定列按下方顺序显示在左侧。`}
+              label="固定列配置说明"
+              align="left"
+            />
+          </span>
+          <Select
+            aria-label="选择列表"
+            value={listId}
+            disabled={busy}
+            onChange={(event) => {
+              const id = event.target.value as ListId;
+              setListId(id);
+              setOrder(null);
+              setSortable(null);
+              setDraft(catalog.lists.find((item) => item.id === id)?.fixedFields ?? []);
+
+              setError('');
+            }}
+          >
+            {catalog.lists.map(({ id, title }) => (
+              <option key={id} value={id}>
+                {title}
+              </option>
+            ))}
+          </Select>
         </div>
       </header>
-      <div
-        className="column-admin-body"
-        style={{ maxHeight: 'max(180px,calc(100dvh - 350px))', overflowY: 'auto' }}
-        tabIndex={0}
-        aria-label="列配置内容"
-      >
+      <div className="column-admin-body" tabIndex={0} aria-label="列配置内容">
         <div className="column-admin-columns">
           <section aria-label="可固定的业务列">
             <h2 className="column-section-title">可固定的业务列</h2>
@@ -139,7 +135,6 @@ export default function ListColumnAdministrationPage() {
                 fields={remaining}
                 selected={() => false}
                 toggle={(id) => {
-                  setNotice('');
                   if (busy) return;
                   if (draft.length >= catalog.maxFixed) {
                     setError(`最多固定 ${catalog.maxFixed} 列，请先取消一列。`);
@@ -159,7 +154,7 @@ export default function ListColumnAdministrationPage() {
                 selected={() => true}
                 toggle={(id) => {
                   if (busy) return;
-                  setNotice('');
+
                   setError('');
                   setDraft(draft.filter((item) => item !== id));
                 }}
@@ -203,11 +198,11 @@ export default function ListColumnAdministrationPage() {
           <strong>当前列表：{list.title}</strong>
           <span>仅保存当前列表的固定列、默认顺序和排序字段。</span>
           {error && <Feedback tone="error">{error}</Feedback>}
-          {notice && <Feedback tone="success">{notice}</Feedback>}
         </div>
         <Button
           htmlType="button"
-          type="primary"
+          color="primary"
+          variant="outlined"
           disabled={!changed || busy}
           onClick={() => void submit()}
         >

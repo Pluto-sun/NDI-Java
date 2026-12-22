@@ -138,6 +138,8 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
     ) => {
       const next = typeof value === 'function' ? value(query) : value;
       const params = new URLSearchParams();
+      const size = searchParams.get('size');
+      if (size) params.set('size', size);
       Object.entries(next).forEach(([key, entry]) => {
         if (Array.isArray(entry)) {
           entry.forEach((id) => params.append(projectFilterKey(key), id));
@@ -154,7 +156,7 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       }
       setSearchParams(params);
     },
-    [query, setSearchParams, userId],
+    [query, searchParams, setSearchParams, userId],
   );
 
   const restoreDraft = () => {

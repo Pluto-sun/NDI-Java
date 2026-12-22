@@ -1,3 +1,5 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Checkbox, Input } from 'antd';
@@ -6,7 +8,7 @@ import type { Page } from '../../shared/api/http';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { Modal } from '../../shared/ui/Modal';
 import { Select } from '../../shared/ui/Select';
 import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
@@ -14,6 +16,7 @@ import { ReviewerTable } from './ReviewerTable';
 
 /** 全量省份占用信息与账号分页分离，避免分页造成重复分配。 */
 export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
+  const { success } = useFeedback();
   const ledger = useManagementLedger(accountId, { query: 'text' });
   const [configuration, setConfiguration] = useState<AdminConfiguration | null>(null);
   const [accounts, setAccounts] = useState<Page<AdminAccount> | null>(null);
@@ -28,7 +31,6 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
   const [search, setSearch] = useState(query);
   useEffect(() => setSearch(query), [query]);
   const [error, setError] = useState(''),
-    [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false);
   const [provinceSearch, setProvinceSearch] = useState('');
   const [editor, setEditor] = useState<AdminAccount | null>(null),
@@ -41,7 +43,7 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
   const load = useCallback(async () => {
     const [c, a, o, u] = await Promise.all([
       adminApi.configuration(),
-      adminApi.accounts(query, '', page, 'INTERFACE_REVIEWER'),
+      adminApi.accounts(query, '', page, 'INTERFACE_REVIEWER', ledger.pageSize),
       adminApi.owners(),
       adminApi.handoverPending(),
     ]);
@@ -50,7 +52,7 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
     setAccounts(a);
     setOwners(o);
     setUnassigned(u);
-  }, [page, query]);
+  }, [page, query, ledger.pageSize]);
   useEffect(() => {
     load().catch((c) => setError(c.message));
   }, [load]);
@@ -89,7 +91,7 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
           { reviewerId: editor.id, version: editor.version, provinceIds: ids },
         ]);
       setEditor(null);
-      setNotice(transfer ? '范围及相关待审申请已交接' : '负责范围已保存');
+      success(transfer ? '范围及相关待审申请已交接' : '负责范围已保存');
       await load();
     } catch (c) {
       setError(c instanceof Error ? c.message : '保存失败');
@@ -98,12 +100,11 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
     }
   }
   return (
-    <LedgerPageShell compact className="management-ledger">
+    <LedgerPageShell title="接口人范围" compact className="settings-ledger management-ledger">
       {ledger.tools(() => {
         void load().catch((c) => setError(c.message));
       }, !accounts)}
       {error && !editor && <Feedback tone="error">{error}</Feedback>}
-      {notice && <Feedback tone="success">{notice}</Feedback>}
       {unassigned.length > 0 && (
         <Feedback tone="error">
           有 {unassigned.length}{' '}
@@ -131,9 +132,9 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <div className="filter-actions">
-          <Button htmlType="submit" type="primary">
+          <ActionButton kind="query" htmlType="submit">
             查询
-          </Button>
+          </ActionButton>
           <InfoTooltip
             content="每省仅由一名接口人负责。范围变更同步交接相关待审申请，审批期限保持不变。"
             label="接口人范围交接规则"
@@ -148,10 +149,11 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
           <div className="table-scroll">
             <ReviewerTable items={accounts.items} configuration={configuration} open={open} />{' '}
           </div>
-          <ListPagination
+          <LedgerPagination
             label="接口人"
             page={page}
-            totalPages={accounts.totalPages}
+            pageSize={ledger.pageSize}
+            onSizeChange={ledger.setPageSize}
             totalElements={accounts.totalElements}
             onPageChange={setPage}
           />

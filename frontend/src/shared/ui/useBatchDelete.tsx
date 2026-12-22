@@ -1,4 +1,6 @@
-import { Button, Checkbox } from 'antd';
+import { useFeedback, confirmDanger } from './feedbackService';
+import { ActionButton } from './ActionButton';
+import { Checkbox } from 'antd';
 import { useState } from 'react';
 import { jsonBody, requestAt } from '../api/http';
 import { AppModal } from './AppModal';
@@ -34,7 +36,7 @@ export function useBatchDelete(
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { success } = useFeedback();
   const selected = selection.query === query ? selection.records : [];
   const records = selected.filter(({ id }) => rows.some((row) => row.id === id));
   const select = (next: RecordVersion[]) => setSelection({ query, records: next });
@@ -45,7 +47,7 @@ export function useBatchDelete(
     await blocking.run('正在批量删除记录…', async (signal) => {
       setBusy(true);
       setError('');
-      setNotice('');
+
       try {
         const deleted = await requestAt<number>('/api/v1/record-deletions', `/${register}`, {
           method: 'POST',
@@ -54,7 +56,7 @@ export function useBatchDelete(
         });
         select([]);
         setConfirm(false);
-        setNotice(`已删除 ${deleted} 条记录`);
+        success(`已删除 ${deleted} 条记录`);
         removed = true;
       } catch (cause) {
         if (signal.reason?.name !== 'AbortError')
@@ -104,9 +106,9 @@ export function useBatchDelete(
     ) : null;
 
   const action = selectable ? (
-    <Button
+    <ActionButton
+      kind="danger"
       size="small"
-      danger={records.length > 0}
       disabled={busy || !records.length}
       onClick={() => {
         setError('');
@@ -114,22 +116,17 @@ export function useBatchDelete(
       }}
     >
       批量删除{records.length ? `（${records.length}）` : ''}
-    </Button>
+    </ActionButton>
   ) : null;
 
-  const hasFeedback = admin && (!!blocking.overlay || !!notice || (!confirm && !!error) || confirm);
+  const hasFeedback = admin && (!!blocking.overlay || (!confirm && !!error) || confirm);
   const feedback = hasFeedback ? (
     <>
       {blocking.overlay}
-      {notice && <Feedback tone="success">{notice}</Feedback>}
       {!confirm && error && <Feedback tone="error">{error}</Feedback>}
       <AppModal
         open={confirm}
-        title="确认批量删除"
-        width={420}
-        okText="确认删除"
-        cancelText="取消"
-        okDanger
+        {...confirmDanger('确认批量删除')}
         okDisabled={!records.length}
         submitting={busy}
         onOk={() => void remove()}

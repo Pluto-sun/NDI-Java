@@ -137,6 +137,11 @@ export function Select({
         {children}
       </select>
       <AntdSelect<string>
+        allowClear={
+          !rest.required && visibleOptions.some((option) => option.value === '' && !option.disabled)
+            ? undefined
+            : false
+        }
         showSearch={{ optionFilterProp: 'label' }}
         value={currentValue}
         disabled={disabled}
@@ -146,7 +151,7 @@ export function Select({
           label: opt.label,
           disabled: opt.disabled,
         }))}
-        onChange={handleSelectChange}
+        onChange={(next) => handleSelectChange(next ?? '')}
         style={{ width: '100%' }}
       />
     </span>

@@ -225,18 +225,16 @@
 }
 
 .topbar-message-dropdown {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 304px;
-  border: 1px solid #eaecef;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 14px 36px rgba(48, 32, 38, 0.16);
-  z-index: 60;
+  width: 352px;
   overflow: hidden;
 }
 
+.topbar-message-heading {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid #eaecef;
+}
 .topbar-message-items {
   display: grid;
   padding: 6px;
@@ -280,15 +278,24 @@
   line-height: 1.4;
 }
 
-.topbar-item-count {
+.topbar-message-dropdown .topbar-item-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 7px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  color: white;
+  background: #d61f26;
   min-width: 22px;
   height: 22px;
   font-size: 11px;
   flex-shrink: 0;
 }
 
-.topbar-item-count-zero {
-  background: #b7acb0;
+.topbar-message-dropdown .topbar-item-count-zero {
+  color: #5a606d;
+  background: #f0f2f5;
 }
 
 .topbar-message-dropdown-foot {

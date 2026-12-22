@@ -54,3 +54,12 @@ export function previousBusinessMonth(now = new Date()): string {
   const [year, month] = businessDate(now.toISOString()).split('-').map(Number);
   return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`;
 }
+
+// 保持原始小数精度，不经浮点数转换。
+export function groupedAmount(value: string | null | undefined) {
+  if (value == null || value.trim() === '') return '—';
+  return value.replace(
+    /^([+-]?)(\d+)/,
+    (_, sign: string, integer: string) => sign + integer.replace(/\B(?=(\d{3})+(?!\d))/g, ','),
+  );
+}

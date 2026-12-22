@@ -74,3 +74,19 @@ export function locationOptions<T extends { id: string; provinceId: string; name
     disabledReason: province ? undefined : '请先单选省份',
   };
 }
+
+export function withLedgerSize(
+  current: URLSearchParams,
+  next = new URLSearchParams(),
+  keepSort = false,
+) {
+  if (keepSort)
+    for (const key of ['sortField', 'sortDirection']) {
+      const value = current.get(key);
+      if (value) next.set(key, value);
+    }
+  const size = current.get('size');
+  if (size) next.set('size', size);
+  next.delete('page');
+  return next;
+}

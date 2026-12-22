@@ -25,11 +25,11 @@ export function ImportFieldMapping({
     const mapping = configuration.fieldMapping;
     const label = (name: string) => fieldLabel?.(name) ?? name;
     return [
-      { title: '系统字段', dataIndex: 'name', rowScope: 'row', width: 220, render: label },
+      { title: '系统字段', dataIndex: 'name', rowScope: 'row', width: '16%', render: label },
       {
         title: '填写要求',
         dataIndex: 'requirement',
-        width: 100,
+        width: '10%',
         render: (value) =>
           value === 'REQUIRED' ? (
             <Tag color="red">必填</Tag>
@@ -42,7 +42,7 @@ export function ImportFieldMapping({
       {
         title: 'Excel 表头',
         key: 'mapping',
-        width: 330,
+        width: '34%',
         render: (_, { name }) => (
           <Select
             aria-label={`映射：${label(name)}`}
@@ -73,7 +73,7 @@ export function ImportFieldMapping({
           />
         ),
       },
-      { title: '填写说明', dataIndex: 'hint' },
+      { title: '填写说明', dataIndex: 'hint', width: '40%' },
     ];
   }, [task, configuration, onChange, disabled, fieldLabel]);
   return (
@@ -87,7 +87,7 @@ export function ImportFieldMapping({
           rowKey="name"
           size="small"
           pagination={false}
-          scroll={{ x: 950, y: 'max(240px, 42vh)' }}
+          tableLayout="fixed"
           columns={columns}
           dataSource={task.fieldRules}
         />

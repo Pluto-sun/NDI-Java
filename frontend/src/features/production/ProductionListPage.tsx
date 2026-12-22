@@ -1,7 +1,10 @@
-import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
+import { ActionLink } from '../../shared/ui/ActionButton';
+
 import { Alert, Button, Skeleton, Space, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Page } from '../../shared/api/http';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
@@ -12,7 +15,7 @@ import { cleanLedgerQuery, pageAmount, type LedgerRules } from '../../shared/ui/
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { SchedulingNationalKpis } from './components/SchedulingNationalKpis';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination, ledgerSizeProps } from '../../shared/ui/LedgerPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
@@ -26,6 +29,8 @@ const filterRules: LedgerRules = {
   cityId: 'id',
   category: categories.map((c) => c.code),
   search: 'text',
+  sortField: 'id',
+  sortDirection: ['asc', 'desc', 'ASC', 'DESC'],
 };
 
 function readFilterValues(params: URLSearchParams): ProductionFilterValues {
@@ -64,7 +69,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   const [reference, setReference] = useState<Reference | null>(null);
   const [result, setResult] = useState<Page<Plan> | null>(null);
   const [error, setError] = useState('');
-  const [deletedId, setDeletedId] = useState('');
+  const { success } = useFeedback();
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -73,17 +78,9 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   const listScroll = useLedgerScroll(!loading && !!result);
   const columns = useProductionColumns();
 
-  useEffect(() => {
-    if (!deletedId) return;
-    const timer = window.setTimeout(() => {
-      setDeletedId((current) => (current === deletedId ? '' : current));
-    }, 5_000);
-    return () => window.clearTimeout(timer);
-  }, [deletedId]);
-
   const load = useCallback(async () => {
     const request = new URLSearchParams(query);
-    request.set('size', '20');
+
     const [ref, page] = await Promise.all([productionApi.reference(), productionApi.list(request)]);
     setReference(ref);
     setResult(page);
@@ -93,13 +90,16 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   useEffect(() => {
     let active = true;
     setLoading(true);
-    load()
-      .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : '排产计划加载失败');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    queueMicrotask(() => {
+      if (!active) return;
+      load()
+        .catch((cause) => {
+          if (active) setError(cause instanceof Error ? cause.message : '排产计划加载失败');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    });
     return () => {
       active = false;
     };
@@ -116,7 +116,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
     try {
       await productionApi.delete(action);
       setAction(null);
-      setDeletedId(action.id);
+      success('排产记录已删除');
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '删除失败');
@@ -131,33 +131,25 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
         <CsvExportButton root="/api/v1/production/plans" query={query} filename="排产计划" />
       )}
       {canImport && (
-        <Link
-          to="/scheduling/import"
-          state={{ listSearch: query }}
-          className="ant-btn ant-btn-default ant-btn-color-default ant-btn-variant-outlined"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <UploadOutlined />
+        <ActionLink kind="import" to="/scheduling/import" state={{ listSearch: query }}>
           排产导入
-        </Link>
+        </ActionLink>
       )}
       {canCreate && (
-        <Link
+        <ActionLink
+          kind="create"
           to="/scheduling/new"
           state={{ listSearch: query }}
-          className="ant-btn ant-btn-primary ant-btn-color-primary ant-btn-variant-solid"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           data-testid="production-create-link"
         >
-          <PlusOutlined />
           新增排产
-        </Link>
+        </ActionLink>
       )}
     </Space>
   );
 
   const feedback =
-    (error && !action) || deletedId ? (
+    error && !action ? (
       <Space orientation="vertical" size={8} style={{ width: '100%' }}>
         {error && !action && (
           <Alert
@@ -167,10 +159,34 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
             action={<Button onClick={() => setReload((v) => v + 1)}>重试</Button>}
           />
         )}
-        {deletedId && <Alert type="success" showIcon title="排产记录已删除" />}
       </Space>
     ) : undefined;
 
+  const viewTools = (
+    <LedgerViewTools
+      accountId={accountId}
+      route="/scheduling"
+      query={rawQuery}
+      rules={filterRules}
+      labels={{
+        month: '排产月份',
+        provinceId: '省份',
+        cityId: '地市',
+        category: '三化分类',
+        search: '搜索',
+        ...Object.fromEntries(
+          [...(reference?.provinces ?? []), ...(reference?.cities ?? [])].map((p) => [
+            p.id,
+            p.name,
+          ]),
+        ),
+        ...Object.fromEntries(categories.map((c) => [c.code, c.label])),
+      }}
+      onChange={setParams}
+      onRefresh={() => setReload((value) => value + 1)}
+      loading={loading}
+    />
+  );
   return (
     <LedgerPageShell
       compact
@@ -183,8 +199,8 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
           reference={reference}
           values={currentFilters}
           loading={loading}
-          onSearch={(next) => setParams(writeFilterValues(next))}
-          onReset={() => setParams({})}
+          onSearch={(next) => setParams(withLedgerSize(params, writeFilterValues(next), true))}
+          onReset={() => setParams(withLedgerSize(params))}
         />
       }
       selectionAlert={
@@ -196,40 +212,13 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
             }
           : null
       }
-      toolbar={
-        <Space orientation="vertical" size={4} style={{ width: '100%' }}>
-          <LedgerViewTools
-            accountId={accountId}
-            route="/scheduling"
-            query={rawQuery}
-            rules={filterRules}
-            labels={{
-              month: '排产月份',
-              provinceId: '省份',
-              cityId: '地市',
-              category: '三化分类',
-              search: '搜索',
-              ...Object.fromEntries(
-                [...(reference?.provinces ?? []), ...(reference?.cities ?? [])].map((p) => [
-                  p.id,
-                  p.name,
-                ]),
-              ),
-              ...Object.fromEntries(categories.map((c) => [c.code, c.label])),
-            }}
-            onChange={setParams}
-            onRefresh={() => setReload((value) => value + 1)}
-            loading={loading}
-          />
-        </Space>
-      }
       feedback={feedback}
       pagination={
-        <ListPagination
+        <LedgerPagination
           label="排产计划"
           disabled={loading}
           page={result?.page ?? 0}
-          totalPages={result?.totalPages ?? 0}
+          {...ledgerSizeProps(params, setParams)}
           totalElements={result?.totalElements ?? 0}
           onPageChange={(page) => setParams(filterPage(params, page))}
         />
@@ -237,11 +226,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       overlays={
         <AppModal
           open={Boolean(action)}
-          title="删除排产"
-          width={440}
-          okText="确认删除"
-          cancelText="取消"
-          okDanger
+          {...confirmDanger('删除排产')}
           submitting={busy}
           onOk={() => void remove()}
           onCancel={() => setAction(null)}
@@ -256,6 +241,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
         </AppModal>
       }
     >
+      {loading && viewTools}
       {loading ? (
         <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
@@ -274,12 +260,15 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
             ) : undefined
           }
           heading={
-            <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
-              排产明细{' '}
-              <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
-                共 {result?.totalElements ?? 0} 条 · 万元
-              </Typography.Text>
-            </Typography.Title>
+            <>
+              <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
+                排产明细{' '}
+                <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
+                  共 {result?.totalElements ?? 0} 条 · 万元
+                </Typography.Text>
+              </Typography.Title>
+              {viewTools}
+            </>
           }
           list="PRODUCTION"
           accountId={accountId}

@@ -41,7 +41,18 @@ export function AccountSettingsPage({
   }
 
   return (
-    <div className="ndi-antd-scope" style={{ display: 'grid', gap: 16, padding: 20 }}>
+    <div
+      className="ndi-antd-scope"
+      style={{
+        display: 'grid',
+        gap: 'var(--ndi-section-gap)',
+        padding: '12px var(--ndi-page-gutter-x)',
+        width: '100%',
+        maxWidth: 'none',
+        boxSizing: 'border-box',
+      }}
+    >
+      <h2 style={{ margin: 0, fontSize: 18 }}>个人设置</h2>
       <Card title="基本资料">
         <Form
           layout="vertical"
@@ -66,6 +77,7 @@ export function AccountSettingsPage({
             <Form.Item label="姓名" htmlFor="profile-name">
               {' '}
               <Input
+                allowClear
                 id="profile-name"
                 required
                 maxLength={100}
@@ -77,6 +89,7 @@ export function AccountSettingsPage({
             <Form.Item label="邮箱（选填）" htmlFor="profile-email">
               {' '}
               <Input
+                allowClear
                 id="profile-email"
                 type="email"
                 maxLength={254}
@@ -121,7 +134,7 @@ export function AccountSettingsPage({
           {profileError && <Feedback tone="error">{profileError}</Feedback>}
           {saved && <Feedback tone="success">个人资料已保存。</Feedback>}
           <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'end' }}>
-            <Button htmlType="submit" type="primary" disabled={busy !== null}>
+            <Button htmlType="submit" color="primary" variant="outlined" disabled={busy !== null}>
               {busy === 'profile' ? '正在保存…' : '保存资料'}
             </Button>
           </div>

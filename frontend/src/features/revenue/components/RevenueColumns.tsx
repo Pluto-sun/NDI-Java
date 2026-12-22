@@ -29,7 +29,7 @@ function AmountCell({
 }) {
   return (
     <Typography.Text strong={strong} className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
-      {money(value)}
+      {value == null || value === '' ? '—' : money(value)}
     </Typography.Text>
   );
 }

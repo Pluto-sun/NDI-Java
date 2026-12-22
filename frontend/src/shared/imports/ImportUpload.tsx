@@ -28,7 +28,7 @@ export function ImportUpload({
           return Upload.LIST_IGNORE;
         }}
       >
-        <InboxOutlined style={{ color: '#D61F26', fontSize: 32 }} />
+        <InboxOutlined style={{ color: 'var(--ant-color-primary, #d61f26)', fontSize: 32 }} />
         <p data-testid="import-upload-prompt">点击或拖放 Excel 文件到此处</p>
       </Upload.Dragger>
       <Alert
@@ -62,7 +62,7 @@ export function ImportUpload({
           <p>
             已上传：<strong>{task.fileName}</strong>
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 16 }}>
+          <div className="import-sheet-grid">
             <div>
               工作表
               <Select

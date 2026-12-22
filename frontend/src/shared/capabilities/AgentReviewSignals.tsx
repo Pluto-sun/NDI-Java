@@ -7,7 +7,7 @@ import { useLiveQuery } from '../api/useLiveQuery';
 import { refreshNotificationCounts } from '../events/notificationEvents';
 import { Feedback, Loading } from '../ui/Feedback';
 import { InfoTooltip } from '../ui/InfoTooltip';
-import { ListPagination } from '../ui/ListPagination';
+import { LedgerPagination, localLedgerPage } from '../ui/LedgerPagination';
 const root = '/api/v1/capability/agent-reviews';
 const load = (signal: AbortSignal) =>
   requestAt<
@@ -26,6 +26,8 @@ export function AgentReviewNotices({ refreshRevision = 0 }: { refreshRevision?: 
     ),
     '评审通知加载失败',
   );
+  const ledger = useManagementLedger('', {});
+  const notices = localLedgerPage('智能体评审通知', result.data ?? [], ledger);
   return (
     <section className="panel">
       <h2>智能体评审通知</h2>
@@ -33,7 +35,7 @@ export function AgentReviewNotices({ refreshRevision = 0 }: { refreshRevision?: 
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
       {!result.data && result.busy && <Loading />}
       <ul className="capability-file-list">
-        {result.data?.map((n) => (
+        {notices.rows.map((n) => (
           <li key={n.id}>
             <span>
               {
@@ -78,6 +80,7 @@ export function AgentReviewNotices({ refreshRevision = 0 }: { refreshRevision?: 
           </li>
         ))}
       </ul>
+      {result.data && notices.pagination}
       {result.data?.length === 0 && <Empty description="暂无评审通知。" />}
     </section>
   );
@@ -92,8 +95,8 @@ export function AgentReviewPending({ refreshRevision = 0 }: { refreshRevision?: 
         items: { id: string; fields: Record<string, string> }[];
         totalElements: number;
         totalPages: number;
-      }>(root, '?view=PENDING_REVIEW&page=' + page, { signal }),
-    [page, refreshRevision],
+      }>(root, '?view=PENDING_REVIEW&page=' + page + '&size=' + ledger.pageSize, { signal }),
+    [page, ledger.pageSize, refreshRevision],
   );
   const result = useLiveQuery(load, '待评审队列加载失败');
   return (
@@ -127,10 +130,11 @@ export function AgentReviewPending({ refreshRevision = 0 }: { refreshRevision?: 
       </ul>
       {result.data?.totalElements === 0 && <Empty description="暂无待评审记录。" />}
       {result.data && (
-        <ListPagination
+        <LedgerPagination
           label="智能体待评审"
           page={page}
-          totalPages={result.data.totalPages}
+          pageSize={ledger.pageSize}
+          onSizeChange={ledger.setPageSize}
           totalElements={result.data.totalElements}
           onPageChange={setPage}
         />

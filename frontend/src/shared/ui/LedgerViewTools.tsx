@@ -1,3 +1,5 @@
+import { withLedgerSize } from './ledgerFilters';
+import { TableToolbar } from './TableToolbar';
 import { Alert, Button, Input, Popover, Select, Space, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import {
@@ -70,7 +72,7 @@ export function LedgerViewTools({
     }
   }
   return (
-    <Space orientation="vertical" size={4} style={{ width: '100%', minWidth: 0 }}>
+    <TableToolbar>
       {(warning || cleaned.invalid) && (
         <Alert type="warning" showIcon title={warning || '已忽略未知或非法的筛选参数。'} />
       )}
@@ -98,7 +100,7 @@ export function LedgerViewTools({
             size="small"
             onClick={() => {
               selectView();
-              onChange(new URLSearchParams());
+              onChange(withLedgerSize(cleaned.params));
             }}
           >
             清空筛选
@@ -109,12 +111,14 @@ export function LedgerViewTools({
           aria-label="保存的视图"
           placeholder="保存的视图"
           value={selected}
+          onClear={() => selectView()}
           style={{ width: 150 }}
           options={views.map((v) => ({ value: v.name, label: v.name }))}
           onSelect={(value) => {
             selectView(value);
             const view = views.find((v) => v.name === value);
-            if (view) onChange(cleanLedgerQuery(view.query, rules).params);
+            if (view)
+              onChange(withLedgerSize(cleaned.params, cleanLedgerQuery(view.query, rules).params));
           }}
         />
         <Popover
@@ -151,6 +155,7 @@ export function LedgerViewTools({
         </Popover>
         <Button
           size="small"
+          danger
           disabled={!selected}
           onClick={() => {
             persist(views.filter((v) => v.name !== selected));
@@ -163,6 +168,6 @@ export function LedgerViewTools({
           刷新列表
         </Button>
       </Space>
-    </Space>
+    </TableToolbar>
   );
 }

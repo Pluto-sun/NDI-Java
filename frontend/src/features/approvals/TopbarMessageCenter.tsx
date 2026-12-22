@@ -82,6 +82,8 @@ function TopbarMessageCenterInner({
       onOpenChange={setOpen}
       destroyOnHidden
       placement="bottomRight"
+      arrow={false}
+      styles={{ container: { padding: 0 } }}
       content={
         <div
           id={menuId}
@@ -89,7 +91,7 @@ function TopbarMessageCenterInner({
           role="menu"
           aria-label="消息与审批入口"
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <div className="topbar-message-heading">
             <strong>消息与审批</strong>
             <span>
               {failed ? '加载异常' : totalCount === undefined ? '加载中…' : `共 ${totalCount} 项`}
@@ -101,12 +103,7 @@ function TopbarMessageCenterInner({
               <Link
                 to="/approvals"
                 role="menuitem"
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  gap: 24,
-                  paddingBlock: 10,
-                }}
+                className="topbar-message-item"
                 onClick={() => setOpen(false)}
               >
                 <div className="topbar-message-item-text">
@@ -127,12 +124,7 @@ function TopbarMessageCenterInner({
               <Link
                 to="/notifications"
                 role="menuitem"
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  gap: 24,
-                  paddingBlock: 10,
-                }}
+                className="topbar-message-item"
                 onClick={() => setOpen(false)}
               >
                 <div className="topbar-message-item-text">

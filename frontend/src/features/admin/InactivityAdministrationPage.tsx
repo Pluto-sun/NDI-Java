@@ -1,3 +1,4 @@
+import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
 import { useMemo } from 'react';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
@@ -13,7 +14,7 @@ import type { ProjectSummary } from '../../shared/types';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { Select } from '../../shared/ui/Select';
 import { ReminderFailuresPanel } from './ReminderFailuresPanel';
 
@@ -35,7 +36,9 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
     [key],
   );
   const setQuery = (next: typeof query) =>
-    ledger.change(new URLSearchParams({ ...next, page: String(next.page) }));
+    ledger.change(
+      new URLSearchParams({ ...next, size: String(ledger.pageSize), page: String(next.page) }),
+    );
   const [name, setName] = useState(query.projectName);
   const [code, setCode] = useState(query.projectCode);
   useEffect(() => {
@@ -72,7 +75,7 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
     setProjects(null);
     setError('');
     projectsApi
-      .list({ ...query, includeTerminated: false })
+      .list({ ...query, includeTerminated: false }, ledger.pageSize)
       .then((data) => {
         if (active) setProjects(data);
       })
@@ -85,7 +88,7 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
     return () => {
       active = false;
     };
-  }, [query, revision]);
+  }, [query, revision, ledger.pageSize]);
   function clearSelection() {
     setSelected(null);
     setResult(null);
@@ -110,7 +113,11 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
     }
   }
   return (
-    <LedgerPageShell compact className="management-ledger inactivity-admin">
+    <LedgerPageShell
+      title="督办管理"
+      compact
+      className="settings-ledger management-ledger inactivity-admin"
+    >
       {ledger.tools(() => setRevision((v) => v + 1), loading)}
       {error && (
         <div ref={summary} tabIndex={-1}>
@@ -145,9 +152,9 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
           />
         </label>
         <div className="filter-actions">
-          <Button htmlType="submit" disabled={busy || loading}>
+          <ActionButton kind="query" htmlType="submit" disabled={busy || loading}>
             查询督办项目
-          </Button>
+          </ActionButton>
         </div>
       </form>
       {loading ? (
@@ -189,10 +196,11 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
               <span role="status">暂无符合条件的未终止项目，请调整查询条件。</span>
             )}
             {projects && (
-              <ListPagination
+              <LedgerPagination
                 label="督办项目"
                 page={query.page}
-                totalPages={projects.totalPages}
+                pageSize={ledger.pageSize}
+                onSizeChange={ledger.setPageSize}
                 totalElements={projects.totalElements}
                 onPageChange={(next) => {
                   clearSelection();
@@ -223,10 +231,11 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
           <p className="subtle">
             仅触发选定层级，不补发其他层级；同一项目周期已处理或已发送的层级不会重复发送。已终止项目只读。
           </p>
-          <Button
+          <ActionButton
+            kind="create"
             ref={submitButton}
             htmlType="button"
-            type="primary"
+
             disabled={!selected || busy || confirming}
             onClick={() => {
               setConfirming(true);
@@ -235,7 +244,7 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
             }}
           >
             手动发起督办
-          </Button>
+          </ActionButton>
         </section>
       )}
       {confirming && selected && (

@@ -20,6 +20,8 @@ export function useManagementLedger(accountId: string, rules: LedgerRules) {
   }
   return {
     params,
+    pageSize: Number(params.get('size') ?? 20),
+    setPageSize: (size: number) => set('size', size),
     get: (key: string, fallback = '') => params.get(key) ?? fallback,
     set,
     change,

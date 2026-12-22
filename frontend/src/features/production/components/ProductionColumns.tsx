@@ -1,3 +1,4 @@
+import { groupedAmount } from '../../../shared/ui/format';
 import { Space, Tag, Typography } from 'antd';
 import { useMemo } from 'react';
 import type { BusinessColumn } from '../../../shared/list-columns/PersonalizedTable';
@@ -76,12 +77,13 @@ export function useProductionColumns(): BusinessColumn<Plan>[] {
       },
       ...categories.map<BusinessColumn<Plan>>((c) => ({
         id: c.code,
-        label: c.label,
-        width: 148,
+        label: c.label + '（万元）',
+        align: 'right',
+        width: 190,
         className: 'numeric',
         cell: (plan) => (
           <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
-            {plan[c.amount] !== null ? plainAmount(plan[c.amount]!) : '-'}
+            {plan[c.amount] != null ? groupedAmount(plainAmount(plan[c.amount]!)) : '—'}
           </span>
         ),
       })),

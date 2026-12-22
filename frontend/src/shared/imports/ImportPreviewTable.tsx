@@ -1,3 +1,4 @@
+import { StatusTabs } from '../ui/StatusTabs';
 import { Button, Table, Checkbox, Tag, Space, type TableColumnsType } from 'antd';
 import { useRef, useState, useMemo, type ComponentProps } from 'react';
 import { useImportWizard } from './context';
@@ -40,7 +41,7 @@ export function ImportPreviewTable({
   const start = safePage * pageSize;
   const changePage = (value: number) => {
     setPage(value);
-    if (scroll.current) scroll.current.scrollTop = 0;
+    if (scroll.current) scroll.current.closest('.import-step-content')?.scrollTo(0, 0);
   };
 
   const columns = useMemo<TableColumnsType<ImportRow>>(
@@ -70,20 +71,22 @@ export function ImportPreviewTable({
         width: 320,
         render: (_, row) => {
           const cells = sourceCells(row.sourceCellsJson);
+          const title =
+            (config.rowTitleFields ?? ['项目名称'])
+              .map((field) => config.displayCell?.(field, cells[field] ?? '') ?? cells[field])
+              .filter((value) =>
+                config.emptyValueLabel
+                  ? value?.trim() && value.trim() !== config.emptyValueLabel
+                  : Boolean(value),
+              )
+              .join(' · ') ||
+            config.emptyValueLabel ||
+            '未填写标识';
           return (
             <Space orientation="vertical" size={2}>
               {' '}
-              <strong>
-                {(config.rowTitleFields ?? ['项目名称'])
-                  .map((field) => config.displayCell?.(field, cells[field] ?? '') ?? cells[field])
-                  .filter((value) =>
-                    config.emptyValueLabel
-                      ? value?.trim() && value.trim() !== config.emptyValueLabel
-                      : Boolean(value),
-                  )
-                  .join(' · ') ||
-                  config.emptyValueLabel ||
-                  '未填写标识'}
+              <strong className="import-row-title" title={title}>
+                {title}
               </strong>
               <small>
                 {(config.rowLocationFields ?? ['省分', '地市'])
@@ -148,7 +151,7 @@ export function ImportPreviewTable({
       {
         title: '操作',
         key: 'action',
-        fixed: 'end',
+
         width: 210,
         render: (_, row) => (
           <div className="import-row-actions">
@@ -173,51 +176,37 @@ export function ImportPreviewTable({
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <div className="import-status-filters" role="group" aria-label="预检状态筛选">
-          {[
-            { key: 'ALL', label: '全部', count: batch.rows.length },
-            { key: 'PASSED', label: '预检通过', count: passedCount },
-            { key: 'FAILED', label: '失败', count: batch.rows.length - passedCount },
-          ].map((item) => (
-            <Button
-              key={item.key}
-
-              aria-label={item.label}
-              type={filter === item.key ? 'primary' : 'default'}
-              aria-pressed={filter === item.key}
-              disabled={disabled}
-              onClick={() => {
-                setFilter(item.key);
-                changePage(0);
-              }}
-            >
-              {item.label}
-              <span>{item.count}</span>
-            </Button>
-          ))}
-        </div>
+        <StatusTabs
+          label="预检状态筛选"
+          activeKey={filter}
+          items={[
+            { key: 'ALL', label: '全部' + batch.rows.length },
+            { key: 'PASSED', label: '预检通过' + passedCount },
+            { key: 'FAILED', label: '失败' + (batch.rows.length - passedCount) },
+          ].map((item) => ({ ...item, disabled }))}
+          onChange={(key) => {
+            setFilter(key);
+            changePage(0);
+          }}
+        />
         <span className="subtle">每页 10 条，筛选及翻页保留已选行</span>
       </div>
       <p className="subtle">失败筛选包含字段错误及待确认的相似项目；修正或确认后重新归类。</p>
-      <div
-        style={{ overflowY: 'auto', maxHeight: 'max(280px,42vh)', minHeight: 200 }}
-        ref={scroll}
-        tabIndex={0}
-        aria-label="预检结果，可滚动"
-      >
+      <div className="import-preview" ref={scroll} tabIndex={0} aria-label="预检结果，可滚动">
         <Table<ImportRow>
           rowKey="rowNumber"
           size="small"
           columns={columns}
           dataSource={rows.slice(start, start + pageSize)}
           pagination={false}
-          scroll={{ x: 930 }}
+          tableLayout="fixed"
           components={{ table: PreviewTable }}
           locale={{ emptyText: '暂无符合筛选条件的数据' }}
           onRow={(_, index) => ({ 'aria-rowindex': start + (index ?? 0) + 2 })}
         />
       </div>
       <nav
+        className="import-pagination"
         aria-label={`${config.title}导入预检分页`}
         style={{
           display: 'flex',

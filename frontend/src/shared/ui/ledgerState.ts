@@ -13,7 +13,7 @@ export function cleanLedgerQuery(query: string, rules: LedgerRules) {
     if (!value && rule) continue;
     const valid =
       key === 'page' || key === 'size'
-        ? /^\d{1,4}$/.test(value) && (key !== 'size' || Number(value) > 0)
+        ? /^\d{1,4}$/.test(value) && (key !== 'size' || ['20', '50', '100'].includes(value))
         : rule === 'text'
           ? value.length <= 300
           : rule === 'month'

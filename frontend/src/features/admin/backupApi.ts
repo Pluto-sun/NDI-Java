@@ -16,8 +16,8 @@ export interface BackupTask {
 }
 const root = '/api/v1/admin/backups';
 export const backupApi = {
-  list: (page: number, signal?: AbortSignal) =>
-    requestAt<{ enabled: boolean; records: Page<BackupTask> }>(root, `?page=${page}&size=20`, {
+  list: (page: number, signal?: AbortSignal, size = 20) =>
+    requestAt<{ enabled: boolean; records: Page<BackupTask> }>(root, `?page=${page}&size=${size}`, {
       signal,
       cache: 'no-store',
     }),

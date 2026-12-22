@@ -134,8 +134,8 @@ export const revenueApi = {
     }),
   requests: (id: string) => request<Approval[]>(`/${id}/requests`),
   history: (id: string) => request<History[]>(`/${id}/history`),
-  requestPage: (view: string, page: number) =>
-    request<Page<Approval>>(`/requests?view=${view}&page=${page}&size=20`),
+  requestPage: (view: string, page: number, size = 20) =>
+    request<Page<Approval>>(`/requests?view=${view}&page=${page}&size=${size}`),
   pending: () => request<Approval[]>('/pending'),
   notices: () => request<Notice[]>('/notices'),
   read: (id: string) => request<void>(`/notices/${id}/read`, { method: 'POST' }),

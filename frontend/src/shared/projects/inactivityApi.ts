@@ -39,8 +39,10 @@ export const inactivityApi = {
     }),
   audit: (projectId: string, page: number) =>
     request<Page<InactivityAudit>>(`/${projectId}/inactivity-audit?page=${page}&size=20`),
-  mine: (history: boolean, page: number) =>
-    request<Page<InactivityCase>>(`/inactivity-notices?history=${history}&page=${page}&size=20`),
+  mine: (history: boolean, page: number, size = 20) =>
+    request<Page<InactivityCase>>(
+      `/inactivity-notices?history=${history}&page=${page}&size=${size}`,
+    ),
   recipients: (id: string) => request<ProjectUser[]>(`/inactivity-cases/${id}/recipients`),
   markRead: (id: string) => request<void>(`/inactivity-cases/${id}/read`, { method: 'POST' }),
   forward: (id: string, recipientId: string, note: string) =>

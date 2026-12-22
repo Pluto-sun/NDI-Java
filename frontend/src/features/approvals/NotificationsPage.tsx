@@ -13,7 +13,7 @@ import { RevenueNotices } from '../../shared/revenue/RevenueSignals';
 import type { ApprovalNotification } from '../../shared/types';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
 import { dateTime } from '../../shared/ui/format';
 
@@ -51,7 +51,6 @@ export function NotificationsPage({
   const [items, setItems] = useState<ApprovalNotification[]>([]);
   const page = Number(ledger.get('page', '0'));
   const setPage = (value: number) => ledger.set('page', value);
-  const [pages, setPages] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const unreadOnly = ledger.get('unreadOnly', 'true') === 'true';
@@ -63,11 +62,10 @@ export function NotificationsPage({
     let active = true;
     setBusy(true);
     projectsApi
-      .notifications(page, unreadOnly)
+      .notifications(page, unreadOnly, ledger.pageSize)
       .then((result) => {
         if (active) {
           setItems(result.items);
-          setPages(result.totalPages);
           setTotal(result.totalElements);
           setError('');
         }
@@ -81,7 +79,7 @@ export function NotificationsPage({
     return () => {
       active = false;
     };
-  }, [page, unreadOnly, revision, category]);
+  }, [page, ledger.pageSize, unreadOnly, revision, category]);
   async function read(item: ApprovalNotification, open = false) {
     setError('');
     setReading(item.id);
@@ -101,7 +99,11 @@ export function NotificationsPage({
     }
   }
   return (
-    <LedgerPageShell compact className="management-ledger message-center">
+    <LedgerPageShell
+      title="消息通知"
+      compact
+      className="settings-ledger management-ledger message-center"
+    >
       {ledger.tools(() => setRevision((v) => v + 1), busy && category === 'approval')}
       <MessageCenterTabs
         label="消息分类"
@@ -214,15 +216,14 @@ export function NotificationsPage({
                 ))}
               </ul>
               {!items.length && <Empty description="暂无通知" />}
-              {pages > 1 && (
-                <ListPagination
-                  label="审批通知"
-                  page={page}
-                  totalPages={pages}
-                  totalElements={total}
-                  onPageChange={setPage}
-                />
-              )}
+              <LedgerPagination
+                label="审批通知"
+                page={page}
+                pageSize={ledger.pageSize}
+                onSizeChange={ledger.setPageSize}
+                totalElements={total}
+                onPageChange={setPage}
+              />
             </>
           )}
         </section>

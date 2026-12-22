@@ -1,16 +1,16 @@
+import { StatusTabs } from '../../shared/ui/StatusTabs';
 import { Alert, Input as AntInput, Button, Result, Upload } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { requestAt, requestBlobAt } from '../../shared/api/http';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import { validateExcelUpload } from '../../shared/imports/limits';
-import { AppModal } from '../../shared/ui/AppModal';
+import { ImportWizardModal } from '../../shared/imports/ImportWizardModal';
 import { Feedback } from '../../shared/ui/Feedback';
-import { ImportStepsShell } from '../../shared/ui/ImportStepsShell';
+
 import { ListPagination } from '../../shared/ui/ListPagination';
 import { useBlockingOperation } from '../../shared/ui/useBlockingOperation';
 import { labels, Row, TokenPreviewTable } from './TokenPreviewTable';
-import { actionBar } from './actionBar';
 
 import { Select } from '../../shared/ui/Select';
 import { LiveAgentImportTabs } from './LiveAgentImportTabs';
@@ -124,171 +124,177 @@ export function MonthlyTokenImportDialog({ onSwitch }: { onSwitch: (monthly: boo
 
   const rows = preview?.rows.filter((row) => filter === 'ALL' || filter === row.status) ?? [];
   return (
-    <AppModal
+    <ImportWizardModal
       data-testid="monthly-token-import"
       open
-      width={1080}
-      footer={null}
+      step={preview ? 2 : 1}
+      completed={imported !== undefined}
+      footer={
+        <>
+          {' '}
+          <Button
+            form="monthly-token-preview"
+            htmlType="submit"
+            type="primary"
+            disabled={busy || !file}
+          >
+            开始预检
+          </Button>
+          {preview && (
+            <Button
+              htmlType="button"
+              type="primary"
+              disabled={busy || selected.length === 0}
+              onClick={() => void submit('confirm')}
+            >
+              确认导入 {selected.length} 条
+            </Button>
+          )}
+        </>
+      }
       title={<LiveAgentImportTabs monthly disabled={busy} onChange={onSwitch} />}
       submitting={busy}
       onCancel={() => navigate('/capability/agents-live')}
     >
-      <ImportStepsShell step={preview ? 2 : 1} completed={imported !== undefined}>
-        {blocking.overlay}
-        <div
-          style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0,1fr)', marginTop: 12 }}
-          aria-busy={busy}
-        >
-          <Alert
-            type="info"
-            showIcon
+      {blocking.overlay}
+      <div
+        style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0,1fr)', marginTop: 12 }}
+        aria-busy={busy}
+      >
+        <Alert
+          type="info"
+          showIcon
 
-            description={
-              <details>
-                <summary>导入规则与匹配说明（最大 20 MB）</summary>
-                <p>
-                  上传原有横表，文件最大 20
-                  MB。填写统计年份。按省分、智能体名称和应用项目名称匹配已有记录，也可在 Excel
-                  中填写「系统ID」。导入只读取文字和用量，忽略内嵌图片、截图链接及图片公式；截图可在明细中手动补录。
-                </p>
-              </details>
-            }
-          />
-          {error && <Feedback tone="error">{error}</Feedback>}
-          {imported !== undefined && (
-            <Result status="success" title={`已处理 ${imported} 条月度记录。`} />
-          )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit('preview');
-            }}
-          >
-            <div className="form-grid">
+          description={
+            <details>
+              <summary>导入规则与匹配说明（最大 20 MB）</summary>
+              <p>
+                上传原有横表，文件最大 20
+                MB。填写统计年份。按省分、智能体名称和应用项目名称匹配已有记录，也可在 Excel
+                中填写「系统ID」。导入只读取文字和用量，忽略内嵌图片、截图链接及图片公式；截图可在明细中手动补录。
+              </p>
+            </details>
+          }
+        />
+        {error && <Feedback tone="error">{error}</Feedback>}
+        {imported !== undefined && (
+          <Result status="success" title={`已处理 ${imported} 条月度记录。`} />
+        )}
+        <form
+          id="monthly-token-preview"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit('preview');
+          }}
+        >
+          <div className="form-grid">
+            <label>
+              统计年份
+              <AntInput
+                type="number"
+                required
+                min={1900}
+                max={9999}
+                disabled={busy}
+                value={year}
+                onChange={(event) => {
+                  setYear(event.target.value);
+                  setPreview(undefined);
+                }}
+              />
+            </label>
+            <Upload.Dragger
+              aria-label="Excel 文件"
+              disabled={busy}
+              accept=".xlsx"
+              maxCount={1}
+              key={imported ?? 'file'}
+              onRemove={() => {
+                setFile(undefined);
+                setPreview(undefined);
+                setSheets([]);
+                setSheet('');
+              }}
+              beforeUpload={(f) => {
+                setFile(f);
+                setPreview(undefined);
+                setSheets([]);
+                setSheet('');
+                setImported(undefined);
+                return false;
+              }}
+            >
+              Excel 文件 · 点击或拖拽上传 {file?.name}
+            </Upload.Dragger>
+            {sheets.length > 0 && (
               <label>
-                统计年份
-                <AntInput
-                  type="number"
-                  required
-                  min={1900}
-                  max={9999}
+                工作表
+                <Select
+                  value={sheet}
                   disabled={busy}
-                  value={year}
                   onChange={(event) => {
-                    setYear(event.target.value);
+                    setSheet(event.target.value);
+                    setPreview(undefined);
+                    setSelected([]);
                     setPreview(undefined);
                   }}
-                />
+                >
+                  {sheets.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </Select>
               </label>
-              <Upload.Dragger
-                aria-label="Excel 文件"
-                disabled={busy}
-                accept=".xlsx"
-                maxCount={1}
-                key={imported ?? 'file'}
-                onRemove={() => {
-                  setFile(undefined);
-                  setPreview(undefined);
-                  setSheets([]);
-                  setSheet('');
-                }}
-                beforeUpload={(f) => {
-                  setFile(f);
-                  setPreview(undefined);
-                  setSheets([]);
-                  setSheet('');
-                  setImported(undefined);
-                  return false;
-                }}
-              >
-                Excel 文件 · 点击或拖拽上传 {file?.name}
-              </Upload.Dragger>
-              {sheets.length > 0 && (
-                <label>
-                  工作表
-                  <Select
-                    value={sheet}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setSheet(event.target.value);
-                      setPreview(undefined);
-                      setSelected([]);
-                      setPreview(undefined);
-                    }}
-                  >
-                    {sheets.map((name) => (
-                      <option key={name}>{name}</option>
-                    ))}
-                  </Select>
-                </label>
-              )}
-            </div>
-            <Button htmlType="submit" type="primary" disabled={busy || !file}>
-              开始预检
-            </Button>
-          </form>
-          {preview && (
-            <>
-              {preview.rows.some((row) => row.status === 'FAILED') && (
-                <div className="action-row">
-                  <Button
-                    htmlType="button"
-
-                    disabled={busy}
-                    onClick={() => void submit('export')}
-                  >
-                    导出预检失败原始数据
-                  </Button>
-                </div>
-              )}
-              <div className="action-row" role="group" aria-label="月度 Token 预检状态">
-                {Object.entries({ ALL: '全部', ...labels }).map(([key, label]) => (
-                  <Button
-                    htmlType="button"
-                    key={key}
-                    type={filter === key ? 'primary' : 'default'}
-                    disabled={busy}
-                    aria-pressed={filter === key}
-                    onClick={() => {
-                      setFilter(key);
-                      setPage(0);
-                    }}
-                  >
-                    {label}
-                    {key === 'ALL'
-                      ? preview.rows.length
-                      : preview.rows.filter((row) => row.status === key).length}
-                  </Button>
-                ))}
-              </div>
-              <TokenPreviewTable
-                rows={rows.slice(page * pageSize, (page + 1) * pageSize)}
-                selected={selected}
-                busy={busy}
-                setSelected={setSelected}
-              />
-              <ListPagination
-                label="预检结果"
-                page={page}
-                totalPages={Math.ceil(rows.length / pageSize)}
-                totalElements={rows.length}
-                onPageChange={setPage}
-                disabled={busy}
-              />
-              <div style={actionBar}>
+            )}
+          </div>
+        </form>
+        {preview && (
+          <>
+            {preview.rows.some((row) => row.status === 'FAILED') && (
+              <div className="action-row">
                 <Button
                   htmlType="button"
-                  type="primary"
-                  disabled={busy || selected.length === 0}
-                  onClick={() => void submit('confirm')}
+
+                  disabled={busy}
+                  onClick={() => void submit('export')}
                 >
-                  确认导入 {selected.length} 条
+                  导出预检失败原始数据
                 </Button>
               </div>
-            </>
-          )}
-        </div>
-      </ImportStepsShell>
-    </AppModal>
+            )}
+            <StatusTabs
+              label="月度 Token 预检状态"
+              activeKey={filter}
+              items={Object.entries({ ALL: '全部', ...labels }).map(([key, label]) => ({
+                key,
+                disabled: busy,
+                label:
+                  label +
+                  (key === 'ALL'
+                    ? preview.rows.length
+                    : preview.rows.filter((row) => row.status === key).length),
+              }))}
+              onChange={(key) => {
+                setFilter(key);
+                setPage(0);
+              }}
+            />
+            <TokenPreviewTable
+              rows={rows.slice(page * pageSize, (page + 1) * pageSize)}
+              selected={selected}
+              busy={busy}
+              setSelected={setSelected}
+            />
+            <ListPagination
+              label="预检结果"
+              page={page}
+              totalPages={Math.ceil(rows.length / pageSize)}
+              totalElements={rows.length}
+              onPageChange={setPage}
+              disabled={busy}
+            />
+          </>
+        )}
+      </div>
+    </ImportWizardModal>
   );
 }
