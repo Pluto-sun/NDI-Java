@@ -60,7 +60,41 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   const detail = page.getByRole('dialog', { name: '审批详情', exact: true });
   const projectLink = detail.getByRole('link', { name, exact: true });
   await expect(projectLink).toBeVisible();
-  expect(await projectLink.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(projectLink).toHaveText(name);
+  // Inline links have no clientWidth. Measure every text fragment against the cell content box.
+  const { lines, bounds } = await projectLink.evaluate((link) => {
+    const cell = link.closest('td');
+    if (!cell) throw new Error('项目链接缺少详情单元格');
+    const rect = cell.getBoundingClientRect();
+    const style = getComputedStyle(cell);
+    const range = document.createRange();
+    range.selectNodeContents(link);
+    return {
+      lines: Array.from(range.getClientRects(), ({ left, right, top, bottom, width, height }) => ({
+        left,
+        right,
+        top,
+        bottom,
+        width,
+        height,
+      })),
+      bounds: {
+        left: rect.left + cell.clientLeft + parseFloat(style.paddingLeft),
+        right: rect.left + cell.clientLeft + cell.clientWidth - parseFloat(style.paddingRight),
+        top: rect.top + cell.clientTop + parseFloat(style.paddingTop),
+        bottom: rect.top + cell.clientTop + cell.clientHeight - parseFloat(style.paddingBottom),
+      },
+    };
+  });
+  expect(new Set(lines.map((line) => line.top)).size).toBeGreaterThan(1);
+  for (const line of lines) {
+    expect(line.width).toBeGreaterThan(0);
+    expect(line.height).toBeGreaterThan(0);
+    expect(line.left).toBeGreaterThanOrEqual(bounds.left - 1);
+    expect(line.right).toBeLessThanOrEqual(bounds.right + 1);
+    expect(line.top).toBeGreaterThanOrEqual(bounds.top - 1);
+    expect(line.bottom).toBeLessThanOrEqual(bounds.bottom + 1);
+  }
   await expectDescription(detail, '变更原因', '审批记录复现');
   await expectDescription(detail, '审核意见', '记录验收驳回');
   await expectRule(detail, '审批生效说明', '审批通过前不更改项目正式数据');
