@@ -50,7 +50,7 @@ for (const [width, height] of [
         return range.getClientRects().length;
       }),
     ).toBe(1);
-    await page.getByRole('button', { name: '新建账号', exact: true }).click();
+    await page.getByRole('button', { name: /^(?:plus )?新建账号$/ }).click();
     const drawer = await waitForAntdDrawer(page, '创建账号');
     await drawer.getByRole('button', { name: '创建账号', exact: true }).click({ trial: true });
     await drawer.getByRole('button', { name: '取消', exact: true }).click();

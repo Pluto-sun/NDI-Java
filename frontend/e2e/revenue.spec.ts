@@ -107,11 +107,11 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   });
   await submitRecognition(recognition);
   await expect(recognition).toHaveCount(0);
-  await expect(
-    page
-      .locator('.ant-card')
-      .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) }),
-  ).toContainText('尚无生效认定');
+  const current = page
+    .getByRole('tabpanel', { name: '来源与认定' })
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
+  await expect(current).toContainText('尚无生效认定');
   await switchActor(page, group);
   await page.goto('/approvals?business=revenue');
   await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toBeVisible();
@@ -126,9 +126,6 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await approval.getByRole('button', { name: '确认', exact: true }).click();
   await expect(approval).toHaveCount(0);
   await page.getByRole('tab', { name: '来源与认定', exact: true }).click();
-  const current = page
-    .locator('.ant-card')
-    .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
   await expect(current).toContainText('180.00');
   await expect(current).toContainText('已上线');
   await expect(current).toContainText('数科');
@@ -166,6 +163,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
     .getByRole('dialog')
     .filter({ has: page.getByRole('tab', { name: '来源与认定', exact: true }) })
     .getByRole('button', { name: '关闭', exact: true })
+    .last()
     .click();
   await expect(page).toHaveURL(new RegExp('search=' + contract));
   await expect(

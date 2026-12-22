@@ -29,7 +29,16 @@ test('计收和排产使用同一具名标签页，刷新主页面后仍复用',
   await entry.click({ clickCount: 2 });
   expect(context.pages()).toHaveLength(2);
   expect(await page.evaluate(() => window.name)).toBe('ndi-workbench-tab');
+  await page.evaluate(() => {
+    const focus = window.focus.bind(window);
+    window.focus = () => {
+      document.body.dataset.openerFocused = 'true';
+      focus();
+    };
+  });
   await cockpit.getByRole('link', { name: '返回工作台' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-opener-focused', 'true');
+  expect(page.url()).toBe(mainUrl);
   await expect(cockpit.getByTestId('revenue-board')).toBeVisible();
   for (const [label, path] of [
     ['工业三化排产驾驶舱', '/workbench/scheduling'],
@@ -41,6 +50,13 @@ test('计收和排产使用同一具名标签页，刷新主页面后仍复用',
     await expect(cockpit).toHaveURL(path);
     if (path === '/workbench/scheduling')
       await expect(cockpit.getByTestId('scheduling-board')).toBeVisible();
+    if (path === '/external/gewu/')
+      await expect(
+        cockpit.getByRole('heading', { name: '格物能力指标驾驶舱暂不可用' }),
+      ).toBeVisible();
+    if (path === '/workbench/wangwu')
+      await expect(cockpit.getByTestId('wangwu-board')).toBeVisible();
+    if (path === '/workbench') await expect(cockpit.getByTestId('dashboard-kpi')).toHaveCount(4);
     expect(await cockpit.evaluate(() => window.name)).toBe('ndi-cockpit-tab');
     expect(context.pages()).toHaveLength(2);
   }
@@ -64,8 +80,12 @@ test('计收和排产使用同一具名标签页，刷新主页面后仍复用',
   await expect(page.getByText('浏览器阻止了新标签页。')).toBeVisible();
   const fallback = context.waitForEvent('page');
   await page.getByRole('link', { name: '打开工业三化计收驾驶舱' }).click();
-  await expect((await fallback).getByTestId('revenue-board')).toBeVisible();
+  const manual = await fallback;
+  await expect(manual.getByTestId('revenue-board')).toBeVisible();
   expect(page.url()).toBe(mainUrl);
+  await page.close();
+  await manual.getByRole('link', { name: '返回工作台' }).click();
+  await expect(manual).toHaveURL('/projects');
 });
 
 async function addRecognition(

@@ -232,14 +232,29 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
     getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),
   ).toHaveCount(1);
   const appliedUrl = page.url();
+  const horizontal = page
+    .getByRole('region', { name: '项目清单表格，可横向滚动', exact: true })
+    .locator('.ant-table-content, .ant-table-body')
+    .first();
+  const left = await horizontal.evaluate((el) => {
+    el.scrollLeft = 160;
+    return el.scrollLeft;
+  });
+  expect(left).toBeGreaterThan(0);
   await filters.getByLabel(/^项目名称/).fill(`${prefix}-未查询`);
   await page
     .getByRole('table', { name: '项目清单', exact: true })
     .getByRole('button', { name: '详情', exact: true })
     .click();
   await expect(page.getByRole('button', { name: '配置人员', exact: true })).toBeVisible();
+  const edit = page.getByRole('button', { name: '编辑普通信息', exact: true });
+  await edit.click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
+  await expect(edit).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(appliedUrl);
+  await expect.poll(() => horizontal.evaluate((el) => el.scrollLeft)).toBe(left);
   const expand = filters.getByRole('button', { name: '展开', exact: true });
   if (await expand.isVisible()) await expand.click();
   await expect(filters.getByLabel(/^项目名称/)).toHaveValue(`${prefix}-未查询`);

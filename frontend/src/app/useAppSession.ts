@@ -199,7 +199,8 @@ export function useAppSession() {
       setConfirmLogout(false);
       setLoginTarget(null);
       clearAccount('已退出登录。');
-      navigate('/login', { replace: true, state: null });
+      // 同步提交退出路由，避免匿名守卫将上一账号的页面记作新深链。
+      navigate('/login', { replace: true, state: null, flushSync: true });
     } catch (cause) {
       setLogoutError(cause instanceof Error ? cause.message : '退出失败，请重试');
     } finally {

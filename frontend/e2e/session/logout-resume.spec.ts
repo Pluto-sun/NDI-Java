@@ -23,6 +23,11 @@ test('无深链登录默认进入项目列表', async ({ page }) => {
   await page.goto('/login');
   await login(page);
   await expect(page).toHaveURL('/projects');
+  await page.goto('/');
+  await expect(page).toHaveURL('/projects');
+  await expect(
+    page.getByTestId('app-nav-menu').locator('.ant-menu-submenu-open > .ant-menu-submenu-title'),
+  ).toHaveText(['项目管理']);
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
 });
 

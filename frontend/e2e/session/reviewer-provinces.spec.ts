@@ -177,7 +177,10 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await second.getByRole('button', { name: '配置', exact: true }).click();
     await expect(page.getByRole('checkbox', { name: /^浙江省/ })).toBeDisabled();
-    await page.getByRole('button', { name: '关闭配置接口人范围', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: '配置接口人范围' })
+      .getByRole('button', { name: '关闭', exact: true })
+      .click();
     await login(reviewer, 'local_reviewer', 'e2e-session-password');
     const readerPage = await reviewer.newPage();
     await readerPage.goto('/projects');
