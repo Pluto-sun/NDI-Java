@@ -24,7 +24,8 @@ test('新增项目保留查询串，后退可继续编辑，改回原值后直�
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
   await expect(page).toHaveURL(list);
   await open.click();
-  await name.fill('待放弃');
+  // Firefox 中文 fill 会触发输入法保护，这里验证普通键入后的首次 Esc。
+  await name.pressSequentially('discard');
   await name.press('Escape');
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect(page).toHaveURL(list);

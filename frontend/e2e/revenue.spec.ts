@@ -88,6 +88,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
   await expect(page).toHaveURL(/\/revenue\/[0-9a-f-]+$/);
   const id = page.url().split('/').pop()!;
+  await expect(page.getByRole('heading', { name: '当前生效认定', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '首次认定', exact: true })).toHaveCount(0);
   await switchActor(page, ids.reporter);
   await page.goto('/revenue/' + id);

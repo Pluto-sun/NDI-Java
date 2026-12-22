@@ -84,7 +84,7 @@ for (const [width, height] of [
     await expect(search).toHaveValue('');
 
     for (const [route, ready] of [
-      ['backups', page.getByRole('button', { name: '创建备份', exact: true })],
+      ['backups', page.getByRole('button', { name: /^(?:plus )?创建备份$/ })],
       ['inactivity', page.getByRole('form', { name: '查询督办项目' })],
       ['reminder-recipients', page.getByRole('heading', { name: /集团督办人/ })],
       ['reviewer-provinces', page.getByLabel('账号或姓名', { exact: true })],
