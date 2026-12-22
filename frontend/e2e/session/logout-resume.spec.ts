@@ -19,12 +19,22 @@ async function logout(page: Page) {
   await expect(page).toHaveURL(/\/login$/);
 }
 
+test('无深链登录默认进入项目列表', async ({ page }) => {
+  await page.goto('/login');
+  await login(page);
+  await expect(page).toHaveURL('/projects');
+  await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
+});
+
 test('取消保持会话，同账号恢复筛选，切换账号返回首页', async ({ page }) => {
   const path = '/scheduling?month=2026-10&category=GEWU&search=验收';
   await page.goto(path);
   await login(page);
   const list = page.getByRole('heading', { name: '排产计划', exact: true });
   await expect(list).toBeVisible();
+  await expect(
+    page.getByTestId('app-nav-menu').locator('.ant-menu-submenu-open > .ant-menu-submenu-title'),
+  ).toHaveText(['排产管理']);
   const original = page.url();
   await closeOpenDialogs(page);
   await accountAction(page, '退出登录');
@@ -47,7 +57,9 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await expect(page.getByLabel('项目 / 客户 / 接口人', { exact: true })).toHaveValue('验收');
   await logout(page);
   await login(page, 'e2e_group');
-  await expect(page).toHaveURL(/\/workbench$/);
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
+  await page.goto('/workbench');
   await expect(
     page.getByRole('region', { name: '全国与三化项目核心指标', exact: true }),
   ).toBeVisible();
@@ -83,7 +95,7 @@ test('同账号恢复已保存详情时，403和404均实际校验并返回首�
   await expect(page).toHaveURL(/\/projects$/);
   for (const status of [403, 404]) {
     const path = '/projects/' + randomUUID();
-    // 独立驾驶舱没有账号菜单，回到主壳后执行真实退出。
+    // 从项目列表执行真实退出。
     await page.goto('/projects');
     await expect(page.getByTestId('app-account-menu')).toBeVisible();
     await logout(page);
@@ -97,11 +109,9 @@ test('同账号恢复已保存详情时，403和404均实际校验并返回首�
       return route.fulfill({ status, json: { code: 'REJECTED' } });
     });
     await login(page);
-    await expect(page).toHaveURL(/\/workbench$/);
+    await expect(page).toHaveURL(/\/projects$/);
     expect(reads).toBe(1);
-    await expect(
-      page.getByRole('region', { name: '全国与三化项目核心指标', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
     await expect(page.getByTestId('project-detail-drawer')).toHaveCount(0);
     await page.unroute('**/api/v1' + path);
   }

@@ -1,3 +1,4 @@
+import { expandSidebarGroup } from './antd-helpers';
 import { installNationalBoundary, assertStageReachable } from './support/workbench';
 import { assertFrozenCockpit } from './support/workbench';
 import { attachAntdConsoleGuard } from './antd-helpers';
@@ -96,6 +97,7 @@ test('真实聚合、权限、独立窗口与正常及较窄 PC 交互', async (
   expect([401, 403]).toContain(denied.status());
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
+  await expandSidebarGroup(page, '驾驶舱');
   const popupEvent = context
     .waitForEvent('page')
     .then((popup) => ({ popup, guard: attachAntdConsoleGuard(popup) }));

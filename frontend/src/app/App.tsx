@@ -1,9 +1,10 @@
 import { Button, Layout } from 'antd';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { LoginPage } from '../features/auth/LoginPage';
 import { ActorPicker } from '../features/local-auth/ActorPicker';
 import { PermissionProvider } from '../shared/auth/PermissionContext';
+import { cockpitTab } from '../shared/cockpit/navigation';
 import { firstAccessibleRoute } from '../shared/auth/permissions';
 import { BrandLogo } from '../shared/ui/BrandLogo';
 import { Feedback, Loading } from '../shared/ui/Feedback';
@@ -28,6 +29,13 @@ const ADMIN_WORKSPACE_ROUTES = new Set([
   '/revenue/organizations',
   '/admin/reminder-recipients',
 ]);
+
+function WorkbenchTab() {
+  useEffect(() => {
+    if (window.name !== cockpitTab) window.name = 'ndi-workbench-tab';
+  }, []);
+  return null;
+}
 
 export function App() {
   const location = useLocation();
@@ -145,6 +153,9 @@ export function App() {
   return (
     <PermissionProvider permissions={effectivePermissions} isAdmin={isAdmin}>
       <Layout className="app-shell ndi-antd-layout" data-testid="app-shell">
+        {!['', '/login', '/external/gewu', '/workbench/capability'].includes(cockpitPath) && (
+          <WorkbenchTab />
+        )}
         <a className="skip-link" href="#main-content">
           跳到主内容
         </a>

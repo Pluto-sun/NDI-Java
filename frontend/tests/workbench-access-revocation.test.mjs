@@ -8,6 +8,7 @@ const result = await build({
     import { MemoryRouter } from 'react-router-dom';
     import assert from 'node:assert/strict';
     import { WorkbenchPage } from './src/features/workbench/WorkbenchPage';
+    globalThis.document = { fullscreenElement: null };
     const html = renderToStaticMarkup(<MemoryRouter><WorkbenchPage reference={{stages:[]}} /></MemoryRouter>);
     assert.ok(!html.includes('/projects/revoked'), '403 must remove dependent project links even if another query retained cached data');
     assert.match(html, /读取权限已撤销/);

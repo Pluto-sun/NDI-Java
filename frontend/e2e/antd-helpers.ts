@@ -94,25 +94,28 @@ export async function navigateSidebarMenu(
   const nav = page.getByTestId('app-nav-menu');
   await expect(nav).toBeVisible();
 
-  if (submenuLabel) {
-    const submenuTitle = nav
-      .locator('.ant-menu-submenu-title')
-      .filter({ hasText: submenuLabel })
-      .first();
-    await expect(submenuTitle).toBeVisible();
-    const submenu = submenuTitle.locator('xpath=ancestor::li[contains(@class,"ant-menu-submenu")]');
-    const isOpen = await submenu.evaluate((el) => el.classList.contains('ant-menu-submenu-open'));
-    if (!isOpen) {
-      await submenuTitle.click();
-    }
-  }
-
+  if (submenuLabel) await expandSidebarGroup(page, submenuLabel);
   const link = nav.getByRole('link', { name: itemLabel, exact: true });
   if ((await link.count()) > 0) {
     await link.first().click();
     return;
   }
   await nav.locator('.ant-menu-item').filter({ hasText: itemLabel }).first().click();
+}
+
+export async function expandSidebarGroup(page: Page, submenuLabel: string) {
+  const nav = page.getByTestId('app-nav-menu');
+
+  const submenuTitle = nav
+    .locator('.ant-menu-submenu-title')
+    .filter({ hasText: submenuLabel })
+    .first();
+  await expect(submenuTitle).toBeVisible();
+  const submenu = submenuTitle.locator('xpath=ancestor::li[contains(@class,"ant-menu-submenu")]');
+  const isOpen = await submenu.evaluate((el) => el.classList.contains('ant-menu-submenu-open'));
+  if (!isOpen) {
+    await submenuTitle.click();
+  }
 }
 
 /**

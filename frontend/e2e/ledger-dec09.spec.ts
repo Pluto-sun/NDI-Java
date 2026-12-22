@@ -1,3 +1,4 @@
+import { expandSidebarGroup } from './antd-helpers';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -125,12 +126,14 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
   expect(text).toContain('验收备注');
   expect(page.context().pages()).toHaveLength(1);
   await page.goto('/workbench/capability');
-  await expect(page).toHaveURL(/\/workbench$/);
+  await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
+  await page.goto('/workbench');
   // 独立驾驶舱没有侧栏，返回工作台后核对模块导航。
   await page.getByRole('link', { name: '返回工作台', exact: true }).click();
   const nav = page.getByRole('navigation', { name: '模块导航', exact: true });
   await expect(nav).toBeVisible();
+  await expandSidebarGroup(page, '驾驶舱');
   await expect(nav.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
   const gewu = nav.getByRole('link', { name: '格物能力指标驾驶舱', exact: true });
   const wangwu = nav.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true });

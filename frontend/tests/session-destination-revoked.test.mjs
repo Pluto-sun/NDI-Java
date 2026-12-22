@@ -4,6 +4,7 @@ const result = await build({
   stdin: {
     contents: String.raw`
   import assert from 'node:assert/strict';import {rememberLogout,takeLogoutDestination,resumeDestination,home} from './src/app/sessionDestination';
+  assert.equal(home,'/projects');
   const storage=new Map();globalThis.sessionStorage={setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)??null,removeItem:k=>storage.delete(k)};
   globalThis.window={location:{origin:'http://127.0.0.1:15173'}};
   for(const status of [403,404]){
@@ -26,7 +27,7 @@ const result = await build({
     {
       name: 'project-api',
       setup(b) {
-        b.onLoad({ filter: /[/\\]features[/\\]projects[/\\]api.ts$/ }, () => ({
+        b.onLoad({ filter: /[/\\]shared[/\\]projects[/\\]api.ts$/ }, () => ({
           contents:
             'export const projectsApi={detail:async()=>{globalThis.detailReads++;throw new Error(String(globalThis.detailFailure))}};',
           loader: 'js',

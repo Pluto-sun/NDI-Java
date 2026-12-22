@@ -6,7 +6,7 @@ import type { CurrentProjectUser } from '../shared/types';
 import { requestAt } from '../shared/api/http';
 import { pageTitle } from './pageTitle';
 
-export const home = '/workbench';
+export const home = '/projects';
 const logoutKey = 'ndi.logout-destination';
 
 export function rememberLogout(userId: string, path: string) {

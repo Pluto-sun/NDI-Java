@@ -1,3 +1,4 @@
+import { expandSidebarGroup } from './antd-helpers';
 import { installNationalBoundary, assertStageReachable } from './support/workbench';
 import { assertFrozenCockpit } from './support/workbench';
 import {
@@ -26,6 +27,7 @@ test('同一入口复用独立标签页，拦截后可手动打开', async ({ pa
   await page.goto('/projects?stage=EXCHANGE');
   await chooseActor(page, ids.admin);
   const mainUrl = page.url();
+  await expandSidebarGroup(page, '驾驶舱');
   const entry = page.getByRole('link', { name: '工业三化排产驾驶舱', exact: true });
   const popupPromise = context.waitForEvent('page');
   await entry.click();
@@ -40,22 +42,18 @@ test('同一入口复用独立标签页，拦截后可手动打开', async ({ pa
   await chooseYear(popup, previousYear);
   const chosen = popup.url();
   expect(chosen).toContain('year=' + previousYear);
-  const sentinel = await popup.evaluate(() => {
-    return ((window as Window & { cockpitSentinel?: number }).cockpitSentinel = Date.now());
-  });
+  await popup.reload();
+  await expect(resolveAntdSelect(popup, '统计年份')).toContainText(previousYear + ' 年');
+  await expandSidebarGroup(page, '排产管理');
   await page.getByRole('link', { name: '排产计划', exact: true }).click();
   await expect(page).toHaveURL(/\/scheduling$/);
   await entry.click();
+  await expect(popup).toHaveURL('/workbench/scheduling');
   await page.reload();
+  await expandSidebarGroup(page, '驾驶舱');
   await entry.click();
+  await expect(popup.getByRole('heading', { name: title })).toBeVisible();
   expect(context.pages()).toHaveLength(2);
-  expect(popup.url()).toBe(chosen);
-  expect(
-    await popup.evaluate(() => (window as Window & { cockpitSentinel?: number }).cockpitSentinel),
-  ).toBe(sentinel);
-
-  await popup.reload();
-  await expect(resolveAntdSelect(popup, '统计年份')).toContainText(previousYear + ' 年');
   await popup.close();
   const reopen = context.waitForEvent('page');
   await entry.click();

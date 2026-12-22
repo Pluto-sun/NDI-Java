@@ -1,7 +1,9 @@
 import { Button, Result } from 'antd';
-import { Link } from 'react-router-dom';
+import { returnToWorkbench } from '../shared/cockpit/navigation';
+import { useNavigate } from 'react-router-dom';
 
 export function GewuUnavailablePage() {
+  const navigate = useNavigate();
   return (
     <Result
       status="warning"
@@ -11,9 +13,9 @@ export function GewuUnavailablePage() {
         <Button key="retry" onClick={() => window.location.reload()}>
           重试
         </Button>,
-        <Link key="back" to="/workbench">
-          返回项目管理驾驶舱
-        </Link>,
+        <Button key="back" onClick={() => returnToWorkbench(navigate)}>
+          返回工作台
+        </Button>,
       ]}
     />
   );

@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { returnToWorkbench } from './navigation';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { App, ConfigProvider, Dropdown, Empty, Select, theme, type SelectProps } from 'antd';
 import {
   AppstoreOutlined,
@@ -39,15 +40,6 @@ export const DARK_AXIS_COMMON = {
   axisLabel: { color: COCKPIT_PALETTE.textSecondary, fontSize: 12 },
   splitLine: { lineStyle: { color: COCKPIT_PALETTE.gridLine, type: 'dashed' as const } },
 } as const;
-
-const WORKBENCH_FALLBACK_ROUTES = [
-  { key: 'projects:view', path: '/projects' },
-  { key: 'revenue:view', path: '/revenue' },
-  { key: 'production:view', path: '/scheduling' },
-  { key: 'capability.gewu:view', path: '/capability/gewu' },
-  { key: 'capability.agents_live:view', path: '/capability/agents-live' },
-  { key: 'approvals:view', path: '/approvals' },
-] as const;
 
 const COCKPIT_SWITCH_ITEMS = [
   { key: '/workbench', label: '项目管理驾驶舱', perm: 'cockpit.projects:view' },
@@ -193,9 +185,6 @@ export function CockpitScreen({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const backTarget =
-    WORKBENCH_FALLBACK_ROUTES.find((r) => hasPermission(r.key))?.path ?? '/projects';
-
   const switchMenuItems = COCKPIT_SWITCH_ITEMS.filter((item) => hasPermission(item.perm)).map(
     (item) => ({
       key: item.key,
@@ -245,10 +234,17 @@ export function CockpitScreen({
                     <BrandHexLogo />
                     <span className="ndi-ck-brand-title">工业三化运营平台</span>
                   </div>
-                  <Link to={backTarget} className="ndi-ck-back-btn">
+                  <a
+                    href="/projects"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      returnToWorkbench(navigate);
+                    }}
+                    className="ndi-ck-back-btn"
+                  >
                     <LeftOutlined aria-hidden="true" style={{ fontSize: 11 }} />
                     返回工作台
-                  </Link>
+                  </a>
                 </div>
 
                 <div className="ndi-ck-header-center">

@@ -1,3 +1,4 @@
+import { expandSidebarGroup } from '../antd-helpers';
 import { expectRule } from '../support/ledgerLayout';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -94,10 +95,9 @@ test('管理员创建完整备份、核对摘要并下载；非管理员拒绝�
     );
     const otherPage = await outsider.newPage();
     await otherPage.goto('/admin/backups');
-    await expect(otherPage).toHaveURL(/\/workbench$/);
-    await expect(
-      otherPage.getByRole('heading', { name: '项目管理驾驶舱', exact: true }),
-    ).toBeVisible();
+    await expect(otherPage).toHaveURL(/\/projects$/);
+    await expect(otherPage.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
+    await expandSidebarGroup(otherPage, '个人中心');
     await expect(otherPage.getByRole('link', { name: '备份管理', exact: true })).toHaveCount(0);
   } finally {
     await outsider.close();

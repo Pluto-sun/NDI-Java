@@ -174,12 +174,14 @@ export function useAppSession() {
       const returnTo = (location.state as { returnTo?: string } | null)?.returnTo ?? undefined;
       await loadSession(async (user) => {
         const saved = takeLogoutDestination();
-        if (saved) {
+        if (returnTo && returnTo !== '/') {
+          setLoginTarget(returnTo);
+        } else if (saved && !returnTo) {
           setLoginTarget(
             saved.userId === user.id ? await resumeDestination(user, saved.path) : home,
           );
         } else {
-          setLoginTarget(returnTo ?? home);
+          setLoginTarget(home);
         }
       });
       setMessage('');

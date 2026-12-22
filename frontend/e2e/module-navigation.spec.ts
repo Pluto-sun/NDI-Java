@@ -1,3 +1,4 @@
+import { expandSidebarGroup } from './antd-helpers';
 import { test, expect } from '@playwright/test';
 import {
   assertDesktopLayoutHealth,
@@ -8,7 +9,7 @@ import { chooseActor, ids } from './support/projects';
 
 test('六个模块与顶栏消息、多级菜单、占位页及个人中心可用', async ({ page }, testInfo) => {
   const guard = attachAntdConsoleGuard(page);
-  await page.goto('/workbench');
+  await page.goto('/');
   await expect(page.getByRole('img', { name: '联通格物', exact: true })).toBeVisible();
   await expect(page).toHaveTitle('联通格物 · 运营管理平台');
   await chooseActor(page, ids.admin);
@@ -21,6 +22,13 @@ test('六个模块与顶栏消息、多级菜单、占位页及个人中心可�
   }
   await expect(page.getByRole('button', { name: /^消息与审批，共/ })).toBeVisible();
 
+  await expect(page).toHaveURL(/\/projects$/);
+  const opened = nav.locator('.ant-menu-submenu-open > .ant-menu-submenu-title');
+  await expect(opened).toHaveText(['项目管理']);
+  await opened.click();
+  await expect(opened).toHaveCount(0);
+  for (const group of ['计收管理', '排产管理', '能力指标管理', '个人中心'])
+    await expandSidebarGroup(page, group);
   for (const [link, title] of [
     ['计收列表', '计收列表'],
     ['排产计划', '排产计划'],
@@ -73,18 +81,24 @@ test('六个模块与顶栏消息、多级菜单、占位页及个人中心可�
   await expect(modal.locator('.ant-select').filter({ hasText: '北京市' }).first()).toBeVisible();
   await modal.getByRole('button', { name: '关闭', exact: true }).click();
 
+  await expect(opened).toHaveCount(4);
+  await expandSidebarGroup(page, '驾驶舱');
+  const opening = page.waitForEvent('popup');
   await nav.getByRole('link', { name: '项目管理驾驶舱', exact: true }).click();
-  await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();
-  await expect(page.getByTestId('dashboard-kpi')).toHaveCount(4);
+  const cockpit = await opening;
+  const cockpitGuard = attachAntdConsoleGuard(cockpit);
+  await expect(cockpit.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();
+  await expect(cockpit.getByTestId('dashboard-kpi')).toHaveCount(4);
   await expect(
-    page.getByTestId('dashboard-kpi').first().getByTestId('reading').first(),
+    cockpit.getByTestId('dashboard-kpi').first().getByTestId('reading').first(),
   ).toBeVisible();
-  await expect(page.locator('.dev-banner')).toHaveCount(0);
-  await assertDesktopLayoutHealth(page, {
+  await expect(cockpit.locator('.dev-banner')).toHaveCount(0);
+  await assertDesktopLayoutHealth(cockpit, {
     checkPagination: false,
     checkFixedRightActions: false,
     checkOverlayFooter: false,
   });
   guard.assertClean();
-  await page.screenshot({ path: testInfo.outputPath('module-navigation.png'), fullPage: true });
+  cockpitGuard.assertClean();
+  await cockpit.screenshot({ path: testInfo.outputPath('module-navigation.png'), fullPage: true });
 });
