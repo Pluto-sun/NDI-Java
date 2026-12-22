@@ -1,3 +1,4 @@
+import { FormSection, OverlayActions } from '../../shared/ui/OverlayShell';
 import { Button, Checkbox, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Feedback } from '../../shared/ui/Feedback';
@@ -74,6 +75,7 @@ export function AccountEditor({
   }
   return (
     <form
+      id="account-editor"
       className="panel form-panel admin-editor"
       aria-labelledby="account-editor-title"
       aria-busy={busy}
@@ -131,7 +133,7 @@ export function AccountEditor({
           />
         </label>
         <label>
-          账号邮箱（选填）
+          账号邮箱
           <Input
             type="email"
             maxLength={254}
@@ -155,8 +157,7 @@ export function AccountEditor({
           </label>
         )}
       </div>
-      <fieldset className="change-fieldset">
-        <legend>账号角色</legend>
+      <FormSection title="账号角色">
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           {configuration.roles.map((role) => (
             <Checkbox
@@ -169,13 +170,13 @@ export function AccountEditor({
             </Checkbox>
           ))}
         </div>
-      </fieldset>
+      </FormSection>
       {hasProvince && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
           <label>
-            {scopes.includes('REVIEWER') ? '当前负责省份（选填）' : '所属省分'}
+            {scopes.includes('REVIEWER') ? '当前负责省份' : '所属省分'}
             <Select
-              aria-label={scopes.includes('REVIEWER') ? '当前负责省份（选填）' : '所属省分'}
+              aria-label={scopes.includes('REVIEWER') ? '当前负责省份' : '所属省分'}
               required={!scopes.includes('REVIEWER')}
               value={values.provinceId ?? ''}
               onChange={(event) =>
@@ -221,22 +222,11 @@ export function AccountEditor({
           接口人不绑定单个属地。创建账号后，请到“接口人范围”配置负责省份，支持多个省份；未配置时没有项目权限。
         </Feedback>
       )}
-      <div
-        style={{
-          display: 'flex',
-          gap: 8,
-          flexWrap: 'wrap',
-          justifyContent: 'flex-end',
-          marginBlock: 12,
-        }}
-      >
-        <Button htmlType="button" disabled={busy} onClick={onCancel}>
-          取消编辑
-        </Button>
-        <Button htmlType="submit" type="primary" disabled={busy}>
+      <OverlayActions busy={busy} onCancel={onCancel}>
+        <Button form="account-editor" htmlType="submit" type="primary" disabled={busy}>
           {busy ? '正在保存…' : user ? '保存账号' : '创建账号'}
         </Button>
-      </div>
+      </OverlayActions>
     </form>
   );
 }

@@ -1,3 +1,4 @@
+import { StatusTag, EmptyState } from '../../shared/ui/OverlayShell';
 import { Table } from 'antd';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { type AdminAccount, type AdminConfiguration } from './api';
@@ -6,6 +7,7 @@ export type Action =
   { type: 'edit'; user: AdminAccount | null } | { type: 'reset'; user: AdminAccount };
 
 export function AccountTable({
+  resetEmpty,
   items,
   configuration,
   busy,
@@ -13,6 +15,7 @@ export function AccountTable({
   myId,
   changeStatus,
 }: {
+  resetEmpty?: () => void;
   items: AdminAccount[];
   configuration: AdminConfiguration | null;
   busy: boolean;
@@ -28,7 +31,7 @@ export function AccountTable({
       style={{ fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
-      locale={{ emptyText: '没有符合条件的账号。' }}
+      locale={{ emptyText: <EmptyState onReset={resetEmpty} /> }}
       rowKey={(user) => user.id}
       dataSource={items}
       columns={[
@@ -83,7 +86,9 @@ export function AccountTable({
           key: '状态',
           render: (_, user) => (
             <>
-              {user.enabled ? '已启用' : '已停用'}
+              <StatusTag tone={user.enabled ? 'success' : 'default'}>
+                {user.enabled ? '已启用' : '已停用'}
+              </StatusTag>
               {!user.passwordInitialized && (
                 <>
                   <br />

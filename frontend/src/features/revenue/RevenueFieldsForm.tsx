@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Col, Collapse, Form, Input, Row, Select } from 'antd';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import type { Reference } from './api';
@@ -11,11 +12,13 @@ const decimalFields = new Set(['条款金额', '产品本月计收不含税额/�
 export function RevenueFieldsForm({
   reference,
   allowNetwork = false,
+  reviewer,
   values,
   onChange,
 }: {
   reference: Reference;
   allowNetwork?: boolean;
+  reviewer?: ReactNode;
   values: Record<string, string>;
   onChange: (field: string, value: string) => void;
 }) {
@@ -32,7 +35,7 @@ export function RevenueFieldsForm({
     '自然客户名称',
   ]);
 
-  const renderField = (field: string) => {
+  const renderField = (field: string, span: number) => {
     const options =
       field === '三化分类'
         ? ['', ...(allowNetwork ? ['网络化'] : []), '数字化', '智能化']
@@ -41,7 +44,6 @@ export function RevenueFieldsForm({
       reference.required.includes(field) ||
       (field === '合同编号' && values['三化分类'] !== '网络化') ||
       (field === '地市/组织名称' && values['省份名称'] === '具体组织');
-    const span = longFields.has(field) ? 24 : 12;
 
     const handleSelectChange = (selected: string) => {
       const next = changeSourceField(values, field, selected, reference);
@@ -54,18 +56,14 @@ export function RevenueFieldsForm({
 
     return (
       <Col key={field} span={span}>
-        <Form.Item
-          label={isRequired ? field : `${field}（选填）`}
-          required={isRequired}
-          style={{ marginBottom: 12 }}
-        >
+        <Form.Item label={field} required={isRequired}>
           {options ? (
             <Select
               aria-label={field}
               showSearch
               allowClear={!isRequired}
               optionFilterProp="label"
-              placeholder="--"
+              placeholder={`请选择${field}`}
               value={currentSelectValue || undefined}
               options={options
                 .filter((value) => value !== '')
@@ -85,13 +83,7 @@ export function RevenueFieldsForm({
               value={values[field] ?? ''}
               required={isRequired}
               inputMode={decimalFields.has(field) ? 'decimal' : undefined}
-              placeholder={
-                field === '条款编号'
-                  ? '留空或 -- 均表示未填；纯数字去除前导零'
-                  : field === '审签日期'
-                    ? '日期、日期时间或 --（无日期）'
-                    : '--'
-              }
+              placeholder={field === '审签日期' ? '请输入日期或日期时间' : `请输入${field}`}
               maxLength={2000}
               onChange={(event) => onChange(field, event.target.value)}
             />
@@ -101,21 +93,43 @@ export function RevenueFieldsForm({
     );
   };
 
+  // Keep names together and balance the last row when the reference changes.
+  const renderRows = (fields: string[], extra?: ReactNode) => {
+    const short = fields.filter((f) => !longFields.has(f));
+    const names = fields.filter((f) => longFields.has(f));
+    const offset = extra ? 1 : 0;
+    let triples = Math.floor((short.length + offset) / 3);
+    if ((fields.length + offset - triples * 3) % 2 && triples) triples--;
+    const span = (index: number) => (index < triples * 3 ? 8 : 12);
+    const items = [...short, ...names].map((field, index) =>
+      renderField(field, span(index >= short.length ? index + offset : index)),
+    );
+    if (extra)
+      items.splice(
+        short.length,
+        0,
+        <Col key="reviewer" span={span(short.length)}>
+          {extra}
+        </Col>,
+      );
+    return items;
+  };
   const primaryFields = reference.fields.filter((f) => primary.has(f));
   const optionalFields = reference.fields.filter((f) => !primary.has(f));
 
   return (
     <div className="ndi-antd-scope">
-      <Row gutter={16}>{primaryFields.map(renderField)}</Row>
+      <Row gutter={16}>{renderRows(primaryFields, reviewer)}</Row>
       {optionalFields.length > 0 && (
         <Collapse
+          ghost
           size="small"
           style={{ marginTop: 4 }}
           items={[
             {
               key: 'optional',
-              label: `其他来源字段（选填，共 ${optionalFields.length} 项）`,
-              children: <Row gutter={16}>{optionalFields.map(renderField)}</Row>,
+              label: `其他来源字段（共 ${optionalFields.length} 项）`,
+              children: <Row gutter={16}>{renderRows(optionalFields)}</Row>,
             },
           ]}
         />

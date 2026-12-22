@@ -1,3 +1,5 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { drawerSearch } from '../../shared/ui/ledgerDrawer';
 import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
@@ -152,7 +154,9 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                   />
                 )
               }
-              emptyText="暂无符合筛选条件的部署记录"
+              resetEmpty={
+                hasLedgerFilters(params) ? () => setParams(withLedgerSize(params)) : undefined
+              }
               heading={
                 <>
                   <h2>

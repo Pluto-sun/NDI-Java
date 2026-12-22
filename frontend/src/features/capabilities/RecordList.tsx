@@ -1,3 +1,5 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
 import { fitVisibleColumn } from './visibleColumn';
 import '../../shared/ui/managementLedger.css';
@@ -27,7 +29,7 @@ import { RecordFilters } from './RecordFilters';
 
 import { usePermissions } from '../../shared/auth/PermissionContext';
 
-import { RecordEditor } from './RecordEditor';
+import { RecordEditor, recordNames } from './RecordEditor';
 import {
   base,
   display,
@@ -119,7 +121,7 @@ export function RecordList({
           )}
           {canCreate && (
             <ActionButton kind="create" onClick={() => setEditor('new')}>
-              新增记录
+              新增{recordNames[kind]}
             </ActionButton>
           )}
         </div>
@@ -149,7 +151,9 @@ export function RecordList({
             <PersonalizedTable
               fixedLayout
 
-              emptyText="暂无符合条件的记录"
+              resetEmpty={
+                hasLedgerFilters(params) ? () => setParams(withLedgerSize(params)) : undefined
+              }
               heading={
                 <>
                   <h2>

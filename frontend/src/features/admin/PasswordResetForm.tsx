@@ -1,3 +1,4 @@
+import { OverlayActions } from '../../shared/ui/OverlayShell';
 import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Feedback } from '../../shared/ui/Feedback';
@@ -24,6 +25,7 @@ export function PasswordResetForm({
   }, []);
   return (
     <form
+      id="password-reset-form"
       className="panel form-panel admin-editor"
       aria-busy={busy}
       onSubmit={async (event) => {
@@ -83,22 +85,11 @@ export function PasswordResetForm({
           />
         </label>
       </div>
-      <div
-        style={{
-          display: 'flex',
-          gap: 8,
-          flexWrap: 'wrap',
-          justifyContent: 'flex-end',
-          marginBlock: 12,
-        }}
-      >
-        <Button htmlType="button" disabled={busy} onClick={onCancel}>
-          取消重置
-        </Button>
-        <Button htmlType="submit" type="primary" disabled={busy}>
+      <OverlayActions busy={busy} onCancel={onCancel}>
+        <Button form="password-reset-form" htmlType="submit" type="primary" disabled={busy}>
           {busy ? '正在重置…' : '确认重置密码'}
         </Button>
-      </div>
+      </OverlayActions>
     </form>
   );
 }

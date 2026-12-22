@@ -1,3 +1,4 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { drawerSearch } from '../../shared/ui/ledgerDrawer';
 import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { withLedgerSize } from '../../shared/ui/ledgerFilters';
@@ -279,7 +280,9 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
           scrollLabel="排产明细横向滚动区域"
           rows={result?.items ?? []}
           loading={loading}
-          emptyText="暂无排产记录，调整筛选条件或新增排产。"
+          resetEmpty={
+            hasLedgerFilters(params) ? () => setParams(withLedgerSize(params)) : undefined
+          }
           selection={admin ? batch : undefined}
           columns={columns}
           actionWidth={admin ? 116 : 72}

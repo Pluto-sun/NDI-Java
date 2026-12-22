@@ -1,3 +1,5 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
 import { fitVisibleColumn } from './visibleColumn';
 import '../../shared/ui/managementLedger.css';
@@ -118,7 +120,9 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
                   />
                 )
               }
-              emptyText="暂无设备明细，可调整筛选或从已有部署项目导入。"
+              resetEmpty={
+                hasLedgerFilters(params) ? () => setParams(withLedgerSize(params)) : undefined
+              }
               heading={
                 <>
                   <h2>

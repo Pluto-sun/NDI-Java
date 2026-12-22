@@ -36,9 +36,11 @@ export function GewuDeploymentDetailPage() {
         {!item && result.busy && <Loading />}
         {item && (
           <section className="panel ledger-detail">
-            <div className="page-heading">
-              <h2>{editing ? '编辑格物部署' : '部署信息'}</h2>
-            </div>
+            {!editing && (
+              <div className="page-heading">
+                <h2>部署信息</h2>
+              </div>
+            )}
             {editing && reference.data ? (
               <DeploymentEditor
                 reference={reference.data}
@@ -52,7 +54,6 @@ export function GewuDeploymentDetailPage() {
               />
             ) : (
               <Descriptions
-                bordered
                 size="small"
                 column={2}
                 styles={{ content: { overflowWrap: 'anywhere' } }}

@@ -1,4 +1,4 @@
-import { AppModal } from '../../shared/ui/AppModal';
+import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Button, Input } from 'antd';
 import { useState } from 'react';
 import { authApi } from './api';
@@ -13,8 +13,9 @@ export function LoginNameDialog({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <AppModal open footer={null} title="修改登录账号" submitting={busy} onCancel={onClose}>
+    <FormModalShell open footer={null} title="修改登录账号" submitting={busy} onCancel={onClose}>
       <form
+        id="login-name-dialog"
         style={{ display: 'grid', gap: 12 }}
         onSubmit={async (event) => {
           event.preventDefault();
@@ -35,37 +36,36 @@ export function LoginNameDialog({
         }}
       >
         <p>修改后请使用新账号重新登录。</p>
-        <label>
-          新登录账号
-          <Input
-            name="loginName"
-            inputMode="numeric"
-            autoComplete="username"
-            maxLength={11}
-            pattern="1[0-9]{10}"
-            required
-          />
-        </label>
-        <label>
-          当前密码
-          <Input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            maxLength={128}
-            required
-          />
-        </label>
+        <div className="overlay-pair">
+          <label>
+            新登录账号
+            <Input
+              name="loginName"
+              inputMode="numeric"
+              autoComplete="username"
+              maxLength={11}
+              pattern="1[0-9]{10}"
+              required
+            />
+          </label>
+          <label>
+            当前密码
+            <Input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              maxLength={128}
+              required
+            />
+          </label>
+        </div>
         {error && <Feedback tone="error">{error}</Feedback>}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
-          <Button onClick={onClose} disabled={busy}>
-            取消
-          </Button>
-          <Button htmlType="submit" type="primary" disabled={busy}>
+        <OverlayActions busy={busy} onCancel={onClose}>
+          <Button form="login-name-dialog" htmlType="submit" type="primary" disabled={busy}>
             保存并重新登录
           </Button>
-        </div>
+        </OverlayActions>
       </form>
-    </AppModal>
+    </FormModalShell>
   );
 }

@@ -1,3 +1,4 @@
+import { EmptyState } from '../ui/OverlayShell';
 import { Button, Empty, Space, Table } from 'antd';
 import type { TableColumnsType } from 'antd';
 import {
@@ -52,6 +53,7 @@ export type PersonalizedTableProps<Row> = {
   heading?: ReactNode;
   loading?: boolean;
   emptyText?: ReactNode;
+  resetEmpty?: () => void;
   'data-testid'?: string;
 };
 
@@ -88,7 +90,8 @@ function ColumnTable<Row extends { id: string }>({
   sticky,
   fixedLayout,
   loading = false,
-  emptyText = '暂无数据',
+  resetEmpty,
+  emptyText,
   'data-testid': testId,
 }: PersonalizedTableProps<Row> & { storageKey: string }) {
   const [preferences, setPreferences] = useState(() => readPreferences(storageKey));
@@ -271,7 +274,12 @@ function ColumnTable<Row extends { id: string }>({
           }}
           aria-label={label}
           locale={{
-            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />,
+            emptyText:
+              emptyText === undefined ? (
+                <EmptyState onReset={resetEmpty} />
+              ) : (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />
+              ),
           }}
         />
       </div>

@@ -1,3 +1,4 @@
+import { FormModalShell } from '../../shared/ui/OverlayShell';
 import { PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import {
   Alert,
@@ -14,7 +15,6 @@ import {
   Typography,
 } from 'antd';
 import { useEffect, useState } from 'react';
-import { AppModal } from '../../shared/ui/AppModal';
 import { projectsApi } from '../../shared/projects/api';
 import type {
   ProjectDetail,
@@ -151,10 +151,10 @@ export function ProjectPeoplePanel({
         ))}
       </Space>
 
-      <AppModal
+      <FormModalShell
         open={open}
         title="配置项目负责人"
-        width={760}
+        width={720}
         okText={busy ? '保存中…' : '保存人员配置'}
         cancelText="取消"
         submitting={busy}
@@ -169,6 +169,7 @@ export function ProjectPeoplePanel({
 
           <Space.Compact style={{ width: '100%' }}>
             <Input
+              data-search
               aria-label="搜索系统账号"
               maxLength={100}
               value={keyword}
@@ -219,6 +220,7 @@ export function ProjectPeoplePanel({
                     size="small"
                     danger
                     disabled={rows.length <= 1 || busy}
+                    data-dirty
                     onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
                   >
                     移除负责人 {index + 1}
@@ -288,6 +290,7 @@ export function ProjectPeoplePanel({
           <Button
             icon={<PlusOutlined aria-hidden="true" />}
             disabled={busy || rows.length >= 100}
+            data-dirty
             onClick={() =>
               setRows((current) => [
                 ...current,
@@ -305,7 +308,7 @@ export function ProjectPeoplePanel({
             添加负责人
           </Button>
         </Space>
-      </AppModal>
+      </FormModalShell>
     </Card>
   );
 }

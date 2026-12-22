@@ -181,6 +181,7 @@ export function ApprovalsPage({
               </div>
               <div className="table-scroll">
                 <ApprovalTable
+                  resetEmpty={view === 'records' && status ? () => setStatus('') : undefined}
                   inbox={view === 'inbox'}
                   items={items}
                   summaries={summaries}

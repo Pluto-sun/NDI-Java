@@ -1,3 +1,4 @@
+import { StatusTag, statusTone, EmptyState } from '../../shared/ui/OverlayShell';
 import { Table } from 'antd';
 
 import { Link, useLocation } from 'react-router-dom';
@@ -16,11 +17,13 @@ const actionColumn = {
 };
 
 export function ApprovalTable({
+  resetEmpty,
   inbox,
   items,
   summaries,
   reference,
 }: {
+  resetEmpty?: () => void;
   inbox: boolean;
   items: ApprovalTask[];
   summaries: ApprovalSummary[];
@@ -36,7 +39,7 @@ export function ApprovalTable({
       style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
-      locale={{ emptyText: '暂无申请' }}
+      locale={{ emptyText: <EmptyState onReset={resetEmpty} /> }}
       rowKey={(item) => item.requestId}
       dataSource={items}
       columns={[
@@ -93,7 +96,7 @@ export function ApprovalTable({
       style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
-      locale={{ emptyText: '暂无申请' }}
+      locale={{ emptyText: <EmptyState onReset={resetEmpty} /> }}
       rowKey={(item) => item.id}
       dataSource={summaries}
       columns={[
@@ -134,9 +137,7 @@ export function ApprovalTable({
           key: '状态',
           render: (_, item) => (
             <>
-              <span className={`message-state message-state-${item.status.toLowerCase()}`}>
-                {statusLabels[item.status]}
-              </span>
+              <StatusTag tone={statusTone(item.status)}>{statusLabels[item.status]}</StatusTag>
               {item.reviewOpinion && <small className="table-subtitle">{item.reviewOpinion}</small>}
             </>
           ),

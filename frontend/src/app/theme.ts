@@ -15,6 +15,12 @@ export const ndiTheme: ThemeConfig = {
     fontFamily: NDI_FONT_STACK,
   },
   components: {
+    Form: {
+      labelFontSize: 13,
+      labelColor: '#262626',
+      verticalLabelPadding: '0 0 4px',
+      itemMarginBottom: 12,
+    },
     Layout: {
       bodyBg: '#F5F6F8',
       headerBg: '#FFFFFF',

@@ -1,6 +1,8 @@
-import { Input as AntInput, Button } from 'antd';
+import { FormSection, formColumns } from '../../shared/ui/FormSection';
+import { OverlayActions } from '../../shared/ui/OverlayShell';
+import { Input as AntInput, Form, Button } from 'antd';
 import { useState } from 'react';
-import { actionBar } from './actionBar';
+
 import { CapabilityFormError } from './CapabilityFormError';
 
 import { Select } from '../../shared/ui/Select';
@@ -23,6 +25,7 @@ export function ApplicationForm({
     [error, setError] = useState('');
   return (
     <form
+      id="application-form"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -39,36 +42,29 @@ export function ApplicationForm({
       }}
     >
       <CapabilityFormError message={error} />
-      <p className="subtle">
-        可先保存不完整草稿。提交时申请字段均必填；项目名称须由填报人核对与合同完全一致。
-      </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 16 }}>
-        <label className="facts-form-item">
-          <span className="facts-form-label">省分</span>
-          <span className="facts-form-control">
-            <Select value={province} onChange={(e) => setProvince(e.target.value)}>
-              <option value="">暂不填写</option>
-              {reference.provinces.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </span>
-        </label>
-        {appFields.map((k) => (
-          <label
-            key={k}
-            className={
-              k === '项目名称' || k === '智能体功能简述'
-                ? 'facts-form-item facts-span-full'
-                : 'facts-form-item'
-            }
-          >
-            <span className="facts-form-label">{k}</span>
-            <span className="facts-form-control">
-              {reference.options[k] ? (
+      <FormSection
+        title="评审申请信息"
+        description="可先保存不完整草稿。提交时申请字段均必填，项目名称须与合同完全一致。"
+      >
+        <div className="overlay-fields">
+          {formColumns(['省分', ...appFields]).map(({ field: k, style }) => (
+            <Form.Item key={k} label={k} layout="vertical" style={style}>
+              {k === '省分' ? (
                 <Select
+                  aria-label={k}
+                  value={province}
+                  onChange={(e) => setProvince(e.target.value)}
+                >
+                  <option value="">暂不填写</option>
+                  {reference.provinces.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              ) : reference.options[k] ? (
+                <Select
+                  aria-label={k}
                   value={fields[k] ?? ''}
                   onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
                 >
@@ -79,6 +75,8 @@ export function ApplicationForm({
                 </Select>
               ) : (
                 <AntInput
+                  aria-label={k}
+                  placeholder={`请输入${k}`}
                   autoComplete="off"
                   maxLength={k === '合同编号' ? 255 : 500}
                   inputMode={k.includes('金额') ? 'decimal' : 'text'}
@@ -86,18 +84,15 @@ export function ApplicationForm({
                   onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
                 />
               )}
-            </span>
-          </label>
-        ))}
-      </div>
-      <div style={actionBar}>
-        <Button htmlType="button" disabled={busy} onClick={onCancel}>
-          取消
-        </Button>
-        <Button htmlType="submit" type="primary" disabled={busy}>
+            </Form.Item>
+          ))}
+        </div>
+      </FormSection>
+      <OverlayActions busy={busy} onCancel={onCancel}>
+        <Button form="application-form" htmlType="submit" type="primary" disabled={busy}>
           {busy ? '保存中…' : '保存草稿'}
         </Button>
-      </div>
+      </OverlayActions>
     </form>
   );
 }

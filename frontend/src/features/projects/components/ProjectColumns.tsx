@@ -1,5 +1,6 @@
-import { PROJECT_STAGE_TAG_COLORS, projectStageLabel } from '../../../shared/projects/stageMeta';
-import { Tag, Typography } from 'antd';
+import { StatusTag, statusTone } from '../../../shared/ui/OverlayShell';
+import { projectStageLabel } from '../../../shared/projects/stageMeta';
+import { Typography } from 'antd';
 import { useMemo } from 'react';
 import type { BusinessColumn } from '../../../shared/list-columns/PersonalizedTable';
 import { amount } from '../../../shared/ui/format';
@@ -76,12 +77,9 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
         label: '阶段',
         width: 100,
         cell: (project) => (
-          <Tag
-            color={PROJECT_STAGE_TAG_COLORS[project.currentStageCode] ?? 'default'}
-            style={{ marginInlineEnd: 0 }}
-          >
+          <StatusTag tone={statusTone(project.currentStageCode)}>
             {stageLabel(project.currentStageCode)}
-          </Tag>
+          </StatusTag>
         ),
       },
       {

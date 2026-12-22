@@ -1,3 +1,4 @@
+import { FormModalShell } from '../../shared/ui/OverlayShell';
 import { projectStageLabel } from '../../shared/projects/stageMeta';
 import { Alert, Button, Col, DatePicker, Form, Input, Row, Select, Space, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -5,7 +6,6 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
-import { AppModal } from '../../shared/ui/AppModal';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { projectsApi } from '../../shared/projects/api';
 import { MajorChangeForm } from './MajorChangeForm';
@@ -221,10 +221,10 @@ export function ProjectRequests({
       )}
 
       {target && (
-        <AppModal
+        <FormModalShell
           open={stageOpen}
           title="阶段推进申请"
-          width={620}
+          width={680}
           okText={busy ? '提交中…' : '提交阶段推进申请'}
           cancelText="取消"
           submitting={busy}
@@ -277,7 +277,7 @@ export function ProjectRequests({
                 </Col>
               )}
               {materialPurpose ? (
-                <Col span={24}>
+                <Col span={12}>
                   <Form.Item
                     label={target === 'BIDDING' ? '客户侧交流方案' : '中标通知书'}
                     required={target === 'SIGNED'}
@@ -323,7 +323,7 @@ export function ProjectRequests({
               )}
             </Row>
           </Form>
-        </AppModal>
+        </FormModalShell>
       )}
 
       {canChange && (

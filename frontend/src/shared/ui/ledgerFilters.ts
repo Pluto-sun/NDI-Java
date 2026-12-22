@@ -90,3 +90,10 @@ export function withLedgerSize(
   next.delete('page');
   return next;
 }
+
+export function hasLedgerFilters(params: URLSearchParams) {
+  return Array.from(params.entries()).some(
+    ([key, value]) =>
+      value.trim() !== '' && !['size', 'page', 'sortField', 'sortDirection', 'view'].includes(key),
+  );
+}

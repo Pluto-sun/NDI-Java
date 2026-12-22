@@ -1,3 +1,4 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { ActionLink } from '../../shared/ui/ActionButton';
@@ -273,7 +274,9 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           scrollLabel="计收明细横向滚动区域"
           rows={data?.items ?? []}
           loading={loading}
-          emptyText="暂无符合条件的计收明细"
+          resetEmpty={
+            hasLedgerFilters(params) ? () => setParams(withLedgerSize(params)) : undefined
+          }
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}

@@ -1,3 +1,5 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
+import { FormModalShell, StatusTag, statusTone } from '../../shared/ui/OverlayShell';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
@@ -13,7 +15,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { jsonBody } from '../../shared/api/http';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
-import { AppModal } from '../../shared/ui/AppModal';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { Feedback } from '../../shared/ui/Feedback';
 import { FilterForm } from '../../shared/ui/FilterForm';
@@ -206,6 +207,15 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
             <Skeleton active paragraph={{ rows: 8 }} title={false} />
           ) : (
             <PersonalizedTable
+              resetEmpty={
+                hasLedgerFilters(params)
+                  ? () => {
+                      setSearch('');
+                      setProvince('');
+                      setParams(withLedgerSize(params, new URLSearchParams({ view })));
+                    }
+                  : undefined
+              }
               fixedLayout
               heading={
                 <>
@@ -241,12 +251,15 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
                           : k === '评审材料是否提交'
                             ? 134
                             : 160,
-                cell: (e: Entry) => (
-                  <TruncatedText
-                    twoLines
-                    text={k.includes('金额') ? groupedAmount(fieldValue(e, k)) : fieldValue(e, k)}
-                  />
-                ),
+                cell: (e: Entry) =>
+                  k === '状态' ? (
+                    <StatusTag tone={statusTone(e.status)}>{states[e.status]}</StatusTag>
+                  ) : (
+                    <TruncatedText
+                      twoLines
+                      text={k.includes('金额') ? groupedAmount(fieldValue(e, k)) : fieldValue(e, k)}
+                    />
+                  ),
               }))}
               actionWidth={
                 canDelete && result.data?.items.some((item) => item.canDeleteDraft) ? 116 : 72
@@ -290,7 +303,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
           />
         </section>
         {creating && (
-          <AppModal
+          <FormModalShell
             open
             footer={null}
             width={960}
@@ -309,7 +322,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
                 });
               }}
             />
-          </AppModal>
+          </FormModalShell>
         )}
         {deleting && (
           <DraftDeleteDialog

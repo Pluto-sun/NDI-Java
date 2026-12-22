@@ -1,4 +1,5 @@
-import { Card, Col, Form, Input, Row, Typography } from 'antd';
+import { FormSection } from '../../../shared/ui/OverlayShell';
+import { Col, Form, Input, Row, Typography } from 'antd';
 import { expandScientificAmount, formatAmountUnits, parseAmountUnits } from '../amounts';
 import { categories, type AmountField, type PlanValues } from '../api';
 
@@ -12,13 +13,7 @@ export function PlanAmountsCard({
   onChange: (key: AmountField, value: string | null) => void;
 }) {
   return (
-    <Card
-      size="small"
-      variant="outlined"
-      title="产品金额（万元）"
-      aria-label="产品金额"
-      style={{ backgroundColor: '#FFFFFF', borderColor: '#EAECEF' }}
-    >
+    <FormSection title="产品金额（万元）">
       <Row gutter={[12, 12]}>
         {categories.map((product) => {
           const amounts = product.fields
@@ -31,19 +26,19 @@ export function PlanAmountsCard({
               : '-';
           return (
             <Col key={product.code} span={12}>
-              <Card size="small" type="inner" title={product.label} style={{ height: '100%' }}>
+              <FormSection title={product.label}>
                 {product.fields.map((key) => {
                   const label = key.endsWith('OrderAmount')
                     ? '政企运营平台预计下单金额'
                     : '数智业务管理系统预计计收金额';
                   return (
-                    <Form.Item key={key} label={label} style={{ marginBottom: 10 }}>
+                    <Form.Item key={key} label={label}>
                       <Input
                         aria-label={`${product.label}-${label}`}
                         disabled={busy}
                         inputMode="decimal"
                         maxLength={21}
-                        placeholder="未填写"
+                        placeholder="请选择"
                         value={values[key] ?? ''}
                         onChange={(event) => onChange(key, event.target.value.trim() || null)}
                         onBlur={(event) =>
@@ -71,11 +66,11 @@ export function PlanAmountsCard({
                     {total}
                   </output>
                 </div>
-              </Card>
+              </FormSection>
             </Col>
           );
         })}
       </Row>
-    </Card>
+    </FormSection>
   );
 }

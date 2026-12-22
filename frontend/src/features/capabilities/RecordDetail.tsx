@@ -52,9 +52,11 @@ export function RecordDetail({ kind, reference }: { kind: Kind; reference: Refer
         {entry && (
           <>
             <section className="panel ledger-detail">
-              <div className="page-heading">
-                <h2>{edit ? '编辑记录' : '基本信息'}</h2>
-              </div>
+              {!edit && (
+                <div className="page-heading">
+                  <h2>基本信息</h2>
+                </div>
+              )}
               {edit ? (
                 <RecordEditor
                   kind={kind}
@@ -69,7 +71,6 @@ export function RecordDetail({ kind, reference }: { kind: Kind; reference: Refer
                 />
               ) : (
                 <Descriptions
-                  bordered
                   size="small"
                   column={2}
                   styles={{ content: { overflowWrap: 'anywhere' } }}

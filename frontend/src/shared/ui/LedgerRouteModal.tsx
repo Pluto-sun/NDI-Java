@@ -3,7 +3,7 @@ import { createContext, Suspense, useContext, useState, type ReactNode } from 'r
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Loading } from './Feedback';
-import { Modal } from './Modal';
+import { FormModalShell } from './OverlayShell';
 
 const LedgerModalActionsContext = createContext<HTMLDivElement | null>(null);
 const LedgerRouteCloseContext = createContext<(() => void) | null>(null);
@@ -86,22 +86,22 @@ export function LedgerRouteModal({
           <Suspense fallback={<Loading />}>{children}</Suspense>
         </LedgerRouteCloseContext.Provider>
       ) : (
-        <Modal
-          title={title}
-          className="ledger-route-modal"
-          renderHeading={renderHeading}
-          renderActions={() => (
-            <div
-              ref={setActionsHost}
-              className="ledger-detail-actions ledger-modal-header-actions"
-            />
-          )}
-          onClose={handleClose}
+        <FormModalShell
+          open
+          width={960}
+          footer={null}
+          title={
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              {renderHeading?.(false) ?? title}
+              <div ref={setActionsHost} />
+            </div>
+          }
+          onCancel={handleClose}
         >
           <LedgerModalActionsContext.Provider value={actionsHost}>
             <Suspense fallback={<Loading />}>{children}</Suspense>
           </LedgerModalActionsContext.Provider>
-        </Modal>
+        </FormModalShell>
       )}
     </>
   );

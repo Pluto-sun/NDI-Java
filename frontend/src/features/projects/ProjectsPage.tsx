@@ -1,3 +1,4 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import './projectsLedger.css';
@@ -283,7 +284,7 @@ export function ProjectsPage({
           scrollLabel="项目清单表格，可横向滚动"
           rows={data?.items ?? []}
           loading={busy}
-          emptyText="暂无符合条件的项目"
+          resetEmpty={hasLedgerFilters(searchParams) ? resetFilters : undefined}
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}

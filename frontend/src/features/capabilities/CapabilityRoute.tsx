@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Suspense, createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loading } from '../../shared/ui/Feedback';
-import { DetailDrawer } from '../../shared/ui/DetailDrawer';
+import { DetailDrawerShell } from '../../shared/ui/OverlayShell';
 import { LedgerRouteModal, useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
 const Actions = createContext<HTMLDivElement | null>(null);
 export function CapabilityActions({ children }: { children: ReactNode }) {
@@ -14,10 +14,10 @@ function CapabilityDetail({ title, children }: { title: string; children: ReactN
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const close = useLedgerRouteClose();
   return (
-    <DetailDrawer
-      footer={<div ref={setHost} style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }} />}
+    <DetailDrawerShell
+      extra={<div ref={setHost} style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }} />}
       open
-      size="min(1120px, 92vw)"
+      size={960}
       title={title}
       onClose={close ?? undefined}
       data-testid="capability-detail"
@@ -26,7 +26,7 @@ function CapabilityDetail({ title, children }: { title: string; children: ReactN
         {/* 懒加载只挂起详情内容，避免中断抽屉的入场动画和焦点初始化。 */}
         <Suspense fallback={<Loading />}>{children}</Suspense>
       </Actions.Provider>
-    </DetailDrawer>
+    </DetailDrawerShell>
   );
 }
 

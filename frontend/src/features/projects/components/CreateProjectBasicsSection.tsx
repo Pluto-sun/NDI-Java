@@ -1,16 +1,5 @@
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Col,
-  Form,
-  Input,
-  Row,
-  Select,
-  Space,
-  Typography,
-} from 'antd';
+import { FormSection } from '../../../shared/ui/OverlayShell';
+import { Alert, Button, Checkbox, Col, Form, Input, Row, Select, Space, Typography } from 'antd';
 import { Link } from 'react-router-dom';
 import type {
   CityOption,
@@ -94,16 +83,7 @@ export function CreateProjectBasicsSection({
   onChangeDuplicateReason: (value: string) => void;
 }) {
   return (
-    <Card
-      size="small"
-      variant="outlined"
-      title={
-        <span id="project-basics-title" style={{ fontSize: 14, fontWeight: 600 }}>
-          基本信息
-        </span>
-      }
-      style={{ borderColor: '#EAECEF' }}
-    >
+    <FormSection title={<span id="project-basics-title">基本信息</span>}>
       <Row gutter={[16, 4]}>
         <Col span={8}>
           <Form.Item label="归属省分" required={canSelectProvince}>
@@ -117,7 +97,7 @@ export function CreateProjectBasicsSection({
                 onChange={(val) => onSelectProvince(val ?? '')}
               />
             ) : (
-              <Input value={province?.name ?? '未设置'} disabled />
+              <Input placeholder="请输入" value={province?.name ?? '未设置'} disabled />
             )}
           </Form.Item>
         </Col>
@@ -141,7 +121,7 @@ export function CreateProjectBasicsSection({
               allowClear
               showSearch
               optionFilterProp="label"
-              placeholder="未填写"
+              placeholder="请选择"
               value={collaborationProvinceId || undefined}
               options={reference.provinces.map((item) => ({ value: item.id, label: item.name }))}
               onChange={(val) => onChangeCollaborationProvince(val ?? '')}
@@ -158,7 +138,7 @@ export function CreateProjectBasicsSection({
             />
           </Col>
         )}
-        <Col span={16}>
+        <Col span={12}>
           <Form.Item label="项目名称" required>
             <Space.Compact style={{ width: '100%' }}>
               <Input
@@ -180,9 +160,10 @@ export function CreateProjectBasicsSection({
             </Space.Compact>
           </Form.Item>
         </Col>
-        <Col span={8}>
+        <Col span={12}>
           <Form.Item label="客户名称">
             <Input
+              placeholder="请输入"
               maxLength={200}
               value={customerName}
               onChange={(event) => onChangeCustomerName(event.target.value)}
@@ -241,7 +222,7 @@ export function CreateProjectBasicsSection({
                           required
                           maxLength={2000}
                           rows={2}
-                          placeholder="请填写另建原因"
+                          placeholder="请输入另建原因"
                           value={duplicateReason}
                           onChange={(event) => onChangeDuplicateReason(event.target.value)}
                         />
@@ -256,6 +237,7 @@ export function CreateProjectBasicsSection({
         <Col span={8}>
           <Form.Item label="所属行业" required>
             <Select
+              placeholder="请选择"
               showSearch
               optionFilterProp="label"
               value={industryCode}
@@ -267,6 +249,7 @@ export function CreateProjectBasicsSection({
         <Col span={8}>
           <Form.Item label="是否共创标杆" required>
             <Select
+              placeholder="请选择"
               value={coCreationBenchmark ? 'true' : 'false'}
               options={[
                 { value: 'false', label: '否' },
@@ -279,6 +262,7 @@ export function CreateProjectBasicsSection({
         <Col span={8}>
           <Form.Item label="项目总金额（万元）" required>
             <Input
+              placeholder="请输入"
               type="number"
               min="0"
               step="0.01"
@@ -291,6 +275,7 @@ export function CreateProjectBasicsSection({
         <Col span={16}>
           <Form.Item label="客户需求" required>
             <Input.TextArea
+              placeholder="请输入"
               rows={2}
               value={customerNeed}
               onChange={(event) => onChangeCustomerNeed(event.target.value)}
@@ -298,8 +283,9 @@ export function CreateProjectBasicsSection({
           </Form.Item>
         </Col>
         <Col span={8}>
-          <Form.Item label="备注（选填）">
+          <Form.Item label="备注">
             <Input.TextArea
+              placeholder="请输入"
               rows={2}
               maxLength={10000}
               value={remark}
@@ -308,6 +294,6 @@ export function CreateProjectBasicsSection({
           </Form.Item>
         </Col>
       </Row>
-    </Card>
+    </FormSection>
   );
 }

@@ -1,12 +1,12 @@
+import { FormSection, formColumns } from '../../shared/ui/FormSection';
+import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Button, Form } from 'antd';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { usePermissions } from '../../shared/auth/PermissionContext';
-import { AppModal } from '../../shared/ui/AppModal';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { actionBar } from './actionBar';
 
 import { Select } from '../../shared/ui/Select';
 import { useBlockingOperation } from '../../shared/ui/useBlockingOperation';
@@ -105,7 +105,7 @@ export function PromoteLiveModal({
     }
   }
   return (
-    <AppModal
+    <FormModalShell
       open
       footer={null}
       width={960}
@@ -116,78 +116,88 @@ export function PromoteLiveModal({
       {result.error && <Feedback tone="error">{result.error}</Feedback>}
       {!ref && !result.error && <Loading />}
       {ref && (
-        <Form layout="vertical" onFinish={submit} disabled={busy}>
+        <Form id="promote-live-modal" layout="vertical" onFinish={submit} disabled={busy}>
           <fieldset style={{ border: 0, padding: 0 }} disabled={busy}>
-            <legend>补全已上线智能体信息</legend>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              {ref.fields.map((field) => {
-                const message = invalid(field);
-                const common = {
-                  name: field,
-                  value: values[field] ?? '',
-                  required: ref.required.includes(field),
-                  'aria-invalid': !!message,
-                  'aria-label': field + (ref.required.includes(field) ? ' *' : ''),
-                  onChange: (
-                    event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
-                  ) => setValues({ ...values, [field]: event.target.value }),
-                };
-                return (
-                  <Form.Item
-                    key={field}
-                    label={field}
-                    required={common.required}
-                    help={message || undefined}
-                    validateStatus={message ? 'error' : undefined}
-                  >
-                    {field === '省分' ? (
-                      <Select {...common}>
-                        <option value="">请选择</option>
-                        {ref.provinces.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : ref.options[field] ? (
-                      <Select {...common}>
-                        <option value="">请选择</option>
-                        {ref.options[field].map((value) => (
-                          <option key={value}>{value}</option>
-                        ))}
-                      </Select>
-                    ) : field.includes('简述') || field.includes('组件') ? (
-                      <AntInput.TextArea {...common} maxLength={4000} />
-                    ) : ref.months.includes(field) ? (
-                      <MonthPicker
-                        aria-label={common['aria-label']}
-                        value={common.value}
-                        onChange={(v) => setValues({ ...values, [field]: v })}
-                      />
-                    ) : (
-                      <AntInput {...common} maxLength={4000} />
-                    )}
-                  </Form.Item>
-                );
-              })}
-            </div>
+            <FormSection title="补全已上线智能体信息">
+              <div className="overlay-fields">
+                {formColumns(
+                  ref.fields,
+                  (field) =>
+                    !ref.options[field] && (field.includes('简述') || field.includes('组件')),
+                ).map(({ field, style }) => {
+                  const message = invalid(field);
+                  const common = {
+                    name: field,
+                    value: values[field] ?? '',
+                    required: ref.required.includes(field),
+                    'aria-invalid': !!message,
+                    'aria-label': field,
+                    onChange: (
+                      event: ChangeEvent<
+                        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+                      >,
+                    ) => setValues({ ...values, [field]: event.target.value }),
+                  };
+                  return (
+                    <Form.Item
+                      key={field}
+                      style={style}
+                      label={field}
+                      required={common.required}
+                      help={message || undefined}
+                      validateStatus={message ? 'error' : undefined}
+                    >
+                      {field === '省分' ? (
+                        <Select {...common}>
+                          <option value="">请选择</option>
+                          {ref.provinces.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : ref.options[field] ? (
+                        <Select {...common}>
+                          <option value="">请选择</option>
+                          {ref.options[field].map((value) => (
+                            <option key={value}>{value}</option>
+                          ))}
+                        </Select>
+                      ) : field.includes('简述') || field.includes('组件') ? (
+                        <AntInput.TextArea
+                          placeholder={`请输入${field}`}
+                          {...common}
+                          maxLength={4000}
+                        />
+                      ) : ref.months.includes(field) ? (
+                        <MonthPicker
+                          aria-label={common['aria-label']}
+                          value={common.value}
+                          onChange={(v) => setValues({ ...values, [field]: v })}
+                        />
+                      ) : (
+                        <AntInput placeholder={`请输入${field}`} {...common} maxLength={4000} />
+                      )}
+                    </Form.Item>
+                  );
+                })}
+              </div>
+            </FormSection>
           </fieldset>
           {error && <Feedback tone="error">{error}</Feedback>}
-          <div style={actionBar}>
-            <Button htmlType="button" disabled={busy} onClick={onClose}>
-              取消
-            </Button>
+          <OverlayActions busy={busy} onCancel={onClose}>
             <Button
+              form="promote-live-modal"
               htmlType="submit"
               type="primary"
               disabled={busy || ref.fields.some((field) => invalid(field))}
             >
               确认转为已上线
             </Button>
-          </div>
+          </OverlayActions>
         </Form>
       )}
       {blocking.overlay}
-    </AppModal>
+    </FormModalShell>
   );
 }

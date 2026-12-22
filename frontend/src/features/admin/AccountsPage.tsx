@@ -1,3 +1,4 @@
+import { DetailDrawerShell, FormModalShell } from '../../shared/ui/OverlayShell';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
@@ -6,12 +7,11 @@ import { Button, Input } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Page } from '../../shared/api/http';
-import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
-import { Modal } from '../../shared/ui/Modal';
+
 import { Select } from '../../shared/ui/Select';
 import { AccountEditor } from './AccountEditor';
 import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
@@ -223,6 +223,16 @@ export function AccountsPage({
               tabIndex={0}
             >
               <AccountTable
+                resetEmpty={
+                  appliedSearch || enabled
+                    ? () => {
+                        const next = new URLSearchParams(params);
+                        for (const key of ['page', 'enabled', 'appliedSearch']) next.delete(key);
+                        setSearch('');
+                        setParams(next);
+                      }
+                    : undefined
+                }
                 items={result.items}
                 configuration={configuration}
                 busy={busy}
@@ -243,7 +253,7 @@ export function AccountsPage({
         )
       )}
       {configuration && action?.type === 'edit' && (
-        <DetailDrawer
+        <DetailDrawerShell
           open
           title={action.user ? '编辑账号' : '创建账号'}
           onClose={() => setAction(null)}
@@ -258,10 +268,10 @@ export function AccountsPage({
             }
             onCancel={() => setAction(null)}
           />
-        </DetailDrawer>
+        </DetailDrawerShell>
       )}
       {action?.type === 'reset' && (
-        <Modal title="设置账号密码" onClose={() => setAction(null)}>
+        <FormModalShell open footer={null} title="设置账号密码" onCancel={() => setAction(null)}>
           <PasswordResetForm
             key={action.user.id}
             user={action.user}
@@ -269,7 +279,7 @@ export function AccountsPage({
             onSaved={() => complete('密码已重置，所有旧会话已失效。')}
             onCancel={() => setAction(null)}
           />
-        </Modal>
+        </FormModalShell>
       )}
     </LedgerPageShell>
   );

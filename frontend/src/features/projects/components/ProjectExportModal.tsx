@@ -1,6 +1,6 @@
+import { FormModalShell } from '../../../shared/ui/OverlayShell';
 import { DownloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Space, Typography } from 'antd';
-import { AppModal } from '../../../shared/ui/AppModal';
 import { ProjectExportFieldPicker } from '../ProjectExportFieldPicker';
 import type { ExportTask } from '../../../shared/projects/types';
 
@@ -26,7 +26,7 @@ export function ProjectExportModal({
   onClose: () => void;
 }) {
   return (
-    <AppModal
+    <FormModalShell
       open={open}
       title="配置项目导出"
       width={680}
@@ -49,7 +49,7 @@ export function ProjectExportModal({
         />
         {error && <Alert type="error" showIcon title={error} />}
       </Space>
-    </AppModal>
+    </FormModalShell>
   );
 }
 

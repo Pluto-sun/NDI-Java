@@ -1,12 +1,20 @@
+import { CopyOutlined } from '@ant-design/icons';
 import { projectStageLabel } from '../../shared/projects/stageMeta';
-import { Alert, Space, Tabs, Tag, Typography } from 'antd';
-import { useState } from 'react';
+import { Alert, Button, Space, Tabs, Typography, theme } from 'antd';
+import { useState, useRef, useId } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
-import { DetailDrawer } from '../../shared/ui/DetailDrawer';
+import {
+  DetailDrawerShell,
+  FormFooter,
+  StatusTag,
+  statusTone,
+  useDirtyFormGuard,
+} from '../../shared/ui/OverlayShell';
+import { ProjectProfileForm } from './ProjectProfileForm';
 import { useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
-import { PROJECT_STAGE_TAG_COLORS } from '../../shared/projects/stageMeta';
+
 import { ProjectOverviewTab } from './components/ProjectOverviewTab';
 import { ProjectProgressTab } from './components/ProjectProgressTab';
 import { useProjectDetail } from './hooks/useProjectDetail';
@@ -33,6 +41,11 @@ export function ProjectDetailPage({
   const [documentsVersion, setDocumentsVersion] = useState(0);
   const model = useProjectDetail(id);
 
+  const [editingId, setEditingId] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const cancelEdit = useRef<(() => void) | null>(null);
+  const formId = useId();
+  const { token } = theme.useToken();
   const detail = model.detail;
   const stageLabel = (code: string) => projectStageLabel(code, reference.stages);
 
@@ -42,6 +55,8 @@ export function ProjectDetailPage({
     !!detail?.canEditProfile &&
     hasPermission('projects:edit') &&
     detail?.currentStageCode !== 'TERMINATED';
+  const editing = canEditProfile && !!detail && editingId === detail.id;
+  const cancel = () => cancelEdit.current?.();
   const canShowRequests =
     canCollaborate ||
     hasPermission('approval.project_stage:initiate') ||
@@ -56,6 +71,11 @@ export function ProjectDetailPage({
     }
   };
 
+  const progressId = useId();
+  const [activeTab, setActiveTab] = useState('overview');
+  const hasDraft = Object.values(model.draft).some(Boolean);
+  const closeDrawer = useDirtyFormGuard(hasDraft, model.saving, handleClose);
+  const cancelProgress = useDirtyFormGuard(hasDraft, model.saving, model.cancelCorrect);
   const drawerTitle = detail ? (
     <Space orientation="horizontal" size={8} wrap>
       <Typography.Text
@@ -67,13 +87,17 @@ export function ProjectDetailPage({
       >
         {detail.projectName}
       </Typography.Text>
-      <Tag
-        color={PROJECT_STAGE_TAG_COLORS[detail.currentStageCode] ?? 'default'}
-        style={{ marginInlineEnd: 0 }}
-      >
+      <StatusTag tone={statusTone(detail.currentStageCode)}>
         {stageLabel(detail.currentStageCode)}
-      </Tag>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+      </StatusTag>
+      <Typography.Text
+        type="secondary"
+        copyable={{
+          text: detail.projectCode,
+          icon: <CopyOutlined style={{ color: token.colorTextQuaternary }} />,
+        }}
+        style={{ fontSize: 12 }}
+      >
         {detail.projectCode}
       </Typography.Text>
     </Space>
@@ -82,17 +106,63 @@ export function ProjectDetailPage({
   );
 
   return (
-    <DetailDrawer
+    <DetailDrawerShell
       open
       size={960}
       title={drawerTitle}
       aria-label="项目详情"
       loading={model.loading && !detail}
-      extra={<div ref={setPageActions} style={{ display: 'flex', alignItems: 'center', gap: 6 }} />}
-      onClose={handleClose}
+      extra={
+        editing ? (
+          '编辑项目普通信息'
+        ) : (
+          <Space>
+            {canEditProfile && (
+              <Button onClick={() => setEditingId(detail?.id)}>编辑普通信息</Button>
+            )}
+            <div ref={setPageActions} style={{ display: 'flex', alignItems: 'center', gap: 6 }} />
+          </Space>
+        )
+      }
+      onClose={editing ? cancel : closeDrawer}
+      footer={
+        editing ? (
+          <FormFooter form={formId} busy={busy} onCancel={cancel} submit="保存普通信息" />
+        ) : (
+          <Space>
+            {activeTab === 'overview' && canProgress && (hasDraft || model.correcting) ? (
+              <FormFooter
+                form={progressId}
+                busy={model.saving}
+                onCancel={cancelProgress}
+                submit={model.correcting ? '提交更正' : '追加进展'}
+                cancel={model.correcting ? '取消更正' : '取消'}
+              />
+            ) : (
+              <Button onClick={closeDrawer}>关闭</Button>
+            )}
+          </Space>
+        )
+      }
       data-testid="project-detail-drawer"
     >
-      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+      {editing && detail && (
+        <ProjectProfileForm
+          project={detail}
+          reference={reference}
+          formId={formId}
+          busy={busy}
+          setBusy={setBusy}
+          cancelRef={cancelEdit}
+          onCancel={() => setEditingId(undefined)}
+          onSaved={(updated) => {
+            model.setDetail(updated);
+            refreshNotificationCounts();
+            setEditingId(undefined);
+          }}
+        />
+      )}
+      <div hidden={editing}>
         {model.error && <Alert type="error" showIcon title={model.error} />}
         {model.notice && <Alert type="success" showIcon title={model.notice} />}
 
@@ -109,7 +179,8 @@ export function ProjectDetailPage({
             )}
 
             <Tabs
-              defaultActiveKey="overview"
+              activeKey={activeTab}
+              onChange={setActiveTab}
               items={[
                 {
                   key: 'overview',
@@ -119,7 +190,7 @@ export function ProjectDetailPage({
                       <ProjectOverviewTab
                         detail={detail}
                         reference={reference}
-                        canEditProfile={canEditProfile}
+
                         canProgress={canProgress}
                         onDetailUpdated={(updated) => {
                           model.setDetail(updated);
@@ -134,11 +205,10 @@ export function ProjectDetailPage({
                         milestones={model.milestones}
                         draft={model.draft}
                         correcting={model.correcting}
-                        saving={model.saving}
+                        formId={progressId}
                         onChangeDraft={model.setDraft}
                         onAppend={() => void model.appendProgress()}
                         onStartCorrect={model.startCorrect}
-                        onCancelCorrect={model.cancelCorrect}
                       />
                     </Space>
                   ),
@@ -181,7 +251,7 @@ export function ProjectDetailPage({
             />
           </>
         )}
-      </Space>
-    </DetailDrawer>
+      </div>
+    </DetailDrawerShell>
   );
 }

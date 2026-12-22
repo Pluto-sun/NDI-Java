@@ -1,3 +1,4 @@
+import { EmptyState } from '../../../shared/ui/OverlayShell';
 import { projectStageLabel } from '../../../shared/projects/stageMeta';
 import {
   Alert,
@@ -5,7 +6,6 @@ import {
   Card,
   Col,
   DatePicker,
-  Empty,
   Form,
   Input,
   Row,
@@ -34,11 +34,10 @@ export function ProjectProgressTab({
   milestones,
   draft,
   correcting,
-  saving,
+  formId,
   onChangeDraft,
   onAppend,
   onStartCorrect,
-  onCancelCorrect,
 }: {
   reference: ReferenceData;
   terminated: boolean;
@@ -47,48 +46,39 @@ export function ProjectProgressTab({
   milestones: ProjectMilestone[];
   draft: ProgressDraft;
   correcting: ProjectProgress | null;
-  saving: boolean;
+  formId: string;
   onChangeDraft: (next: ProgressDraft) => void;
   onAppend: () => void;
   onStartCorrect: (item: ProjectProgress, fallbackDate: string) => void;
-  onCancelCorrect: () => void;
 }) {
   const stageLabel = (code: string) => projectStageLabel(code, reference.stages);
 
   return (
     <Row gutter={[12, 12]}>
       <Col span={14}>
-        <Card
-          size="small"
-          variant="outlined"
-          title={<span style={{ fontSize: 14, fontWeight: 600 }}>项目进展</span>}
-          style={{ borderColor: '#EAECEF' }}
-        >
+        <Card size="small" variant="outlined" title="项目进展" style={{ borderColor: '#EAECEF' }}>
           <Space orientation="vertical" size={12} style={{ width: '100%' }}>
             {canProgress && (
-              <Form layout="vertical" size="small" onFinish={onAppend}>
+              <Form id={formId} layout="vertical" size="small" onFinish={onAppend}>
                 {correcting && (
                   <Alert
                     type="info"
                     showIcon
                     style={{ marginBottom: 10 }}
                     title={`正在更正 ${dateTime(correcting.occurredAt)} 的进展。原记录保留，新记录会关联原记录。`}
-                    action={
-                      <Button size="small" type="link" onClick={onCancelCorrect}>
-                        取消更正
-                      </Button>
-                    }
                   />
                 )}
-                <Form.Item label="进展内容" required style={{ marginBottom: 8 }}>
+                <Form.Item label="进展内容" required>
                   <Input.TextArea
+                    placeholder="请输入"
                     rows={3}
                     value={draft.content}
                     onChange={(event) => onChangeDraft({ ...draft, content: event.target.value })}
                   />
                 </Form.Item>
-                <Form.Item label="下一步动作" required style={{ marginBottom: 8 }}>
+                <Form.Item label="下一步动作" required>
                   <Input.TextArea
+                    placeholder="请输入"
                     rows={2}
                     value={draft.nextAction}
                     onChange={(event) =>
@@ -98,7 +88,7 @@ export function ProjectProgressTab({
                 </Form.Item>
                 <Row gutter={8}>
                   <Col span={8}>
-                    <Form.Item label="进展发生日期（选填）" style={{ marginBottom: 8 }}>
+                    <Form.Item label="进展发生日期">
                       <DatePicker
                         style={{ width: '100%' }}
                         value={toDayjs(draft.progressDate)}
@@ -112,8 +102,9 @@ export function ProjectProgressTab({
                     </Form.Item>
                   </Col>
                   <Col span={8}>
-                    <Form.Item label="负责人（选填）" style={{ marginBottom: 8 }}>
+                    <Form.Item label="负责人">
                       <Input
+                        placeholder="请输入"
                         maxLength={100}
                         value={draft.ownerName}
                         onChange={(event) =>
@@ -123,7 +114,7 @@ export function ProjectProgressTab({
                     </Form.Item>
                   </Col>
                   <Col span={8}>
-                    <Form.Item label="计划完成日期（选填）" style={{ marginBottom: 8 }}>
+                    <Form.Item label="计划完成日期">
                       <DatePicker
                         style={{ width: '100%' }}
                         value={toDayjs(draft.dueDate)}
@@ -143,9 +134,6 @@ export function ProjectProgressTab({
                 >
                   发生日期不填则按提交当天记录；记录写入时间另行保留。
                 </Typography.Text>
-                <Button type="primary" htmlType="submit" loading={saving} disabled={saving}>
-                  {saving ? '保存中…' : correcting ? '提交更正' : '追加进展'}
-                </Button>
               </Form>
             )}
 
@@ -198,19 +186,14 @@ export function ProjectProgressTab({
                 }))}
               />
             ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无进展" />
+              <EmptyState />
             )}
           </Space>
         </Card>
       </Col>
 
       <Col span={10}>
-        <Card
-          size="small"
-          variant="outlined"
-          title={<span style={{ fontSize: 14, fontWeight: 600 }}>阶段里程碑</span>}
-          style={{ borderColor: '#EAECEF' }}
-        >
+        <Card size="small" variant="outlined" title="阶段里程碑" style={{ borderColor: '#EAECEF' }}>
           {milestones.length > 0 ? (
             <Timeline
               items={milestones.map((item) => ({
@@ -229,7 +212,7 @@ export function ProjectProgressTab({
               }))}
             />
           ) : (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无里程碑" />
+            <EmptyState />
           )}
         </Card>
       </Col>

@@ -1,11 +1,11 @@
-import { Alert, Button, Card, Descriptions, Space, Tabs, Tag, Typography } from 'antd';
+import { FieldGroup, StatusTag, statusTone, DetailDrawerShell } from '../../shared/ui/OverlayShell';
+import { Alert, Button, Descriptions, Space, Tabs, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ApprovalDecisionDialog } from '../../shared/approval/ApprovalDecisionDialog';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import type { ProjectUser } from '../../shared/types';
-import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { dateTime } from '../../shared/ui/format';
 import { useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
 import {
@@ -17,7 +17,6 @@ import {
   type Reference,
 } from './api';
 import { RecognitionFormModal } from './components/RecognitionFormModal';
-import { REVENUE_STATE_TAG_COLORS } from './components/RevenueColumns';
 import {
   detailText,
   RecognitionDescriptions,
@@ -122,12 +121,9 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
       <Typography.Text strong ellipsis={{ tooltip: true }} style={{ maxWidth: 420, fontSize: 15 }}>
         {entry.source['项目名称'] || entry.contractNo || '计收详情'}
       </Typography.Text>
-      <Tag
-        color={REVENUE_STATE_TAG_COLORS[entry.state] ?? 'default'}
-        style={{ marginInlineEnd: 0 }}
-      >
+      <StatusTag tone={statusTone(entry.state)}>
         {stateLabels[entry.state] ?? entry.state}
-      </Tag>
+      </StatusTag>
       <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
         月账期 {entry.month}
       </Typography.Text>
@@ -158,7 +154,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
   );
 
   return (
-    <DetailDrawer
+    <DetailDrawerShell
       open
       size={920}
       title={drawerTitle}
@@ -181,9 +177,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                   label: '来源与认定',
                   children: (
                     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-                      <Card
-                        size="small"
-                        variant="outlined"
+                      <FieldGroup
                         title={sourceEditing ? '修改来源信息' : '来源信息'}
                         extra={
                           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -213,7 +207,6 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                         ) : (
                           <Descriptions
                             size="small"
-                            bordered
                             column={2}
                             items={reference.fields.map((field) => {
                               const text = detailText(entry.source[field]);
@@ -227,11 +220,9 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                             })}
                           />
                         )}
-                      </Card>
+                      </FieldGroup>
 
-                      <Card
-                        size="small"
-                        variant="outlined"
+                      <FieldGroup
                         title={
                           <span role="heading" aria-level={3}>
                             当前生效认定
@@ -246,12 +237,13 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                         }
                       >
                         <RecognitionDescriptions value={entry.recognition} reference={reference} />
-                      </Card>
+                      </FieldGroup>
                     </Space>
                   ),
                 },
                 {
                   key: 'requests',
+                  disabled: sourceEditing,
                   label: `审核申请（${requests.length}）`,
                   children: (
                     <RevenueRequestsSection
@@ -265,6 +257,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                 },
                 {
                   key: 'history',
+                  disabled: sourceEditing,
                   label: `认定修改历史（${history.length}）`,
                   children: <RevenueHistorySection history={history} reference={reference} />,
                 },
@@ -312,6 +305,6 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
           </>
         )}
       </Space>
-    </DetailDrawer>
+    </DetailDrawerShell>
   );
 }

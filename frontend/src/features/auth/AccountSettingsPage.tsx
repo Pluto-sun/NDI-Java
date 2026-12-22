@@ -1,4 +1,4 @@
-import { AppModal } from '../../shared/ui/AppModal';
+import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { LoginNameDialog } from './LoginNameDialog';
 import { Button, Card, Descriptions, Form, Input, Tag } from 'antd';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
@@ -86,7 +86,7 @@ export function AccountSettingsPage({
                 onChange={(event) => setDisplayName(event.target.value)}
               />
             </Form.Item>
-            <Form.Item label="邮箱（选填）" htmlFor="profile-email">
+            <Form.Item label="邮箱" htmlFor="profile-email">
               {' '}
               <Input
                 allowClear
@@ -168,7 +168,8 @@ export function AccountSettingsPage({
       {loginNameOpen && (
         <LoginNameDialog onClose={() => setLoginNameOpen(false)} onChanged={onLoginNameChanged} />
       )}
-      <AppModal
+      <FormModalShell
+        width={860}
         open={passwordOpen}
         footer={null}
         title="修改密码"
@@ -176,6 +177,7 @@ export function AccountSettingsPage({
         onCancel={closePassword}
       >
         <form
+          id="account-settings-page"
           style={{ display: 'grid', gap: 12 }}
           aria-busy={busy === 'password'}
           onKeyDown={(event) => {
@@ -227,7 +229,7 @@ export function AccountSettingsPage({
             readOnly
             hidden
           />
-          <div style={{ display: 'grid', gap: 16 }}>
+          <div className="overlay-fields">
             <label>
               当前密码
               <Input
@@ -266,16 +268,18 @@ export function AccountSettingsPage({
             </label>
           </div>
           {passwordError && <Feedback tone="error">{passwordError}</Feedback>}
-          <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'end' }}>
-            <Button disabled={busy !== null} onClick={closePassword}>
-              取消
-            </Button>
-            <Button htmlType="submit" type="primary" disabled={busy !== null}>
+          <OverlayActions busy={busy !== null} onCancel={closePassword}>
+            <Button
+              form="account-settings-page"
+              htmlType="submit"
+              type="primary"
+              disabled={busy !== null}
+            >
               {busy === 'password' ? '正在修改…' : '修改密码并重新登录'}
             </Button>
-          </div>
+          </OverlayActions>
         </form>
-      </AppModal>
+      </FormModalShell>
     </div>
   );
 }

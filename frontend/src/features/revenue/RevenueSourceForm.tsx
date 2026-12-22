@@ -1,8 +1,8 @@
-import { Alert, Button, Form, Select, Space, Table, Typography } from 'antd';
+import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
+import { Alert, Button, Form, Select, Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useRef, useState } from 'react';
 import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
-import { AppModal } from '../../shared/ui/AppModal';
 import { RevenueFieldsForm } from './RevenueFieldsForm';
 import { revenueApi, type Entry, type Reference } from './api';
 
@@ -61,6 +61,7 @@ export function RevenueSourceForm({
 
   const formContent = (
     <Form
+      id="revenue-source-form"
       layout="vertical"
       aria-label="修改来源信息"
       aria-busy={busy}
@@ -75,58 +76,56 @@ export function RevenueSourceForm({
       </Typography.Paragraph>
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
       <RevenueFieldsForm
+        reviewer={
+          permissions.approvalRequired && (
+            <Form.Item label="审核人" required>
+              <Select
+                aria-label="审核人"
+                showSearch
+                optionFilterProp="label"
+                placeholder="请选择审核人"
+                value={approver || undefined}
+                options={permissions.approvers.map((user) => ({
+                  value: user.id,
+                  label: user.displayName,
+                }))}
+                onChange={(next) => setApprover(next ?? '')}
+              />
+            </Form.Item>
+          )
+        }
         allowNetwork
         reference={reference}
         values={values}
         onChange={(field, value) => setValues((previous) => ({ ...previous, [field]: value }))}
       />
-      {permissions.approvalRequired && (
-        <Form.Item label="审核人" required style={{ marginTop: 12, maxWidth: 360 }}>
-          <Select
-            aria-label="审核人"
-            showSearch
-            optionFilterProp="label"
-            placeholder="请选择审核人"
-            value={approver || undefined}
-            options={permissions.approvers.map((user) => ({
-              value: user.id,
-              label: user.displayName,
-            }))}
-            onChange={(next) => setApprover(next ?? '')}
-          />
-        </Form.Item>
-      )}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-        <Space orientation="horizontal" size={8}>
-          <Button disabled={busy} onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            type="primary"
-            htmlType="submit"
-            loading={busy}
-            disabled={busy || (permissions.approvalRequired && !permissions.approvers.length)}
-          >
-            {busy ? '保存中…' : permissions.approvalRequired ? '提交来源修改申请' : '保存来源信息'}
-          </Button>
-        </Space>
-      </div>
+      <OverlayActions busy={busy} onCancel={onClose}>
+        <Button
+          type="primary"
+          form="revenue-source-form"
+          htmlType="submit"
+          loading={busy}
+          disabled={busy || (permissions.approvalRequired && !permissions.approvers.length)}
+        >
+          {busy ? '保存中…' : permissions.approvalRequired ? '提交来源修改申请' : '保存来源信息'}
+        </Button>
+      </OverlayActions>
     </Form>
   );
 
   return inline ? (
     formContent
   ) : (
-    <AppModal
+    <FormModalShell
       open
       title="修改来源信息"
-      width={780}
+      width={920}
       footer={null}
       submitting={busy}
       onCancel={onClose}
     >
       {formContent}
-    </AppModal>
+    </FormModalShell>
   );
 }
 

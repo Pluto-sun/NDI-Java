@@ -44,27 +44,28 @@ export function GewuDeviceDetailPage() {
   );
   return (
     <section className="tabular-nums">
-      <LedgerDetailActions>
-        <Link to={{ pathname: listPath, search: params.toString() }}>返回明细列表</Link>
-        {canDelete && result.data?.[0].canDelete && item && (
-          <Button danger onClick={() => deletion.deleteOne(item)}>
-            删除明细
-          </Button>
-        )}
-        {canEdit && result.data?.[0].canMaintain && item && (
-          <Button type="primary" onClick={() => setEditing(true)}>
-            编辑明细
-          </Button>
-        )}
-      </LedgerDetailActions>
+      {!editing && (
+        <LedgerDetailActions>
+          <Link to={{ pathname: listPath, search: params.toString() }}>返回明细列表</Link>
+          {canDelete && result.data?.[0].canDelete && item && (
+            <Button danger onClick={() => deletion.deleteOne(item)}>
+              删除明细
+            </Button>
+          )}
+          {canEdit && result.data?.[0].canMaintain && item && (
+            <Button type="primary" onClick={() => setEditing(true)}>
+              编辑明细
+            </Button>
+          )}
+        </LedgerDetailActions>
+      )}
       {deletion.toolbar}
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0,1fr)' }}>
         {result.error && <Feedback tone="error">{result.error}</Feedback>}
-        {item && (
+        {item && !editing && (
           <section className="panel">
             <h2>{item.fields['接入设备名称']}</h2>
             <Descriptions
-              bordered
               size="small"
               column={2}
               styles={{ content: { overflowWrap: 'anywhere' } }}
@@ -93,6 +94,7 @@ export function GewuDeviceDetailPage() {
         )}
         {editing && item && (
           <DeviceEditor
+            inline
             item={item}
             onClose={() => setEditing(false)}
             save={async (input) => {

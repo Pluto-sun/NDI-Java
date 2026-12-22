@@ -160,6 +160,7 @@ export function App() {
             block
             aria-label={collapsed ? '展开侧栏' : '折叠侧栏'}
             aria-expanded={!collapsed}
+            style={{ marginBottom: collapsed ? 0 : 14 }}
             onClick={() => {
               const next = !collapsed;
               setCollapsed(next);

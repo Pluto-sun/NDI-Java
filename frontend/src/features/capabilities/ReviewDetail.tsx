@@ -1,3 +1,4 @@
+import { StatusTag, statusTone } from '../../shared/ui/OverlayShell';
 import { Button, Descriptions, Timeline } from 'antd';
 import { useCallback, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -75,7 +76,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
           <strong className="review-detail-title" title={e?.fields['智能体应用项目名称']}>
             {e?.fields['智能体应用项目名称'] || '评审申请'}
           </strong>
-          {e && <span className="status-tag">{states[e.status]}</span>}
+          {e && <StatusTag tone={statusTone(e.status)}>{states[e.status]}</StatusTag>}
         </div>
         {(result.error || error) && <Feedback tone="error">{result.error || error}</Feedback>}
         {notice && <Feedback tone="success">{notice}</Feedback>}
@@ -83,7 +84,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
         {v && (
           <>
             <section className="panel">
-              <h2>申请信息</h2>
+              {!editing && <h2>申请信息</h2>}
               {editing ? (
                 <ApplicationForm
                   reference={reference}
@@ -101,7 +102,6 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
                 />
               ) : (
                 <Descriptions
-                  bordered
                   size="small"
                   column={2}
                   styles={{ content: { overflowWrap: 'anywhere' } }}
@@ -137,7 +137,6 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
                   <p className="subtle">历史导入结果，未虚构业务评审人。</p>
                 )}
                 <Descriptions
-                  bordered
                   size="small"
                   column={2}
                   styles={{ content: { overflowWrap: 'anywhere' } }}

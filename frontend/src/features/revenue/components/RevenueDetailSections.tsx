@@ -1,4 +1,5 @@
-import { Button, Card, Descriptions, Empty, Space, Tag, Timeline, Typography } from 'antd';
+import { StatusTag, statusTone, EmptyState } from '../../../shared/ui/OverlayShell';
+import { Button, Card, Descriptions, Space, Timeline, Typography } from 'antd';
 import { dateTime } from '../../../shared/ui/format';
 import {
   money,
@@ -22,13 +23,6 @@ export function detailMoney(value: string | number | null | undefined) {
   return text === '--' ? '-' : text;
 }
 
-const REQUEST_STATUS_COLORS: Record<string, string> = {
-  PENDING: 'processing',
-  APPROVED: 'success',
-  REJECTED: 'error',
-  WITHDRAWN: 'default',
-};
-
 export function RecognitionDescriptions({
   value,
   reference,
@@ -42,7 +36,6 @@ export function RecognitionDescriptions({
   return (
     <Descriptions
       size="small"
-      bordered
       column={2}
       items={[
         {
@@ -88,7 +81,7 @@ export function RevenueRequestsSection({
   onOpenDecision: (request: Approval, kind: string) => void;
 }) {
   if (requests.length === 0) {
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无审核申请" />;
+    return <EmptyState />;
   }
 
   return (
@@ -103,12 +96,9 @@ export function RevenueRequestsSection({
               <Typography.Text strong>
                 {request.requestType === 'SOURCE_CHANGE' ? '来源修改' : '认定'}
               </Typography.Text>
-              <Tag
-                color={REQUEST_STATUS_COLORS[request.status] ?? 'default'}
-                style={{ marginInlineEnd: 0 }}
-              >
+              <StatusTag tone={statusTone(request.status)}>
                 {statusLabels[request.status] ?? request.status}
-              </Tag>
+              </StatusTag>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {request.initiatorName} → {request.approverName}
               </Typography.Text>
@@ -173,7 +163,7 @@ export function RevenueHistorySection({
   reference: Reference;
 }) {
   if (history.length === 0) {
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无生效历史" />;
+    return <EmptyState />;
   }
 
   return (

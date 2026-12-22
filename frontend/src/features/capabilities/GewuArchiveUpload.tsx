@@ -1,3 +1,5 @@
+import { FormSection } from '../../shared/ui/FormSection';
+import { FormModalShell } from '../../shared/ui/OverlayShell';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { Button } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -150,7 +152,7 @@ function ArchiveDialog({
     }
   }
   return (
-    <AppModal
+    <FormModalShell
       open
       footer={null}
       width={960}
@@ -173,11 +175,9 @@ function ArchiveDialog({
         upload={upload}
         progress={progress}
       />
-      <section aria-label="已上传文件">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>
-            已上传 <span>{items?.total ?? '—'}</span>
-          </h2>
+      <FormSection
+        title={`已上传文件（${items?.total ?? '—'}）`}
+        extra={
           <Button
             htmlType="button"
             type="link"
@@ -186,13 +186,17 @@ function ArchiveDialog({
           >
             刷新列表
           </Button>
-        </div>
-        <p className="subtle">
-          {items?.canReadAll
-            ? '当前账号可查看所有人的上传文件；删除按钮按权限显示。'
-            : '仅显示你上传的文件。'}
-          下载文件名自动添加上传时间前缀（北京时间）。
-        </p>
+        }
+        description={
+          <>
+            {' '}
+            {items?.canReadAll
+              ? '当前账号可查看所有人的上传文件；删除按钮按权限显示。'
+              : '仅显示你上传的文件。'}
+            下载文件名自动添加上传时间前缀（北京时间）。{' '}
+          </>
+        }
+      >
         {listing.error && <Feedback tone="error">{listing.error}</Feedback>}
         {listing.busy && <Loading />}
         {items && (
@@ -208,7 +212,7 @@ function ArchiveDialog({
             onPageChange={setPage}
           />
         )}
-      </section>
+      </FormSection>
       {remove && (
         <AppModal
           open
@@ -256,6 +260,6 @@ function ArchiveDialog({
           </div>
         </AppModal>
       )}
-    </AppModal>
+    </FormModalShell>
   );
 }
