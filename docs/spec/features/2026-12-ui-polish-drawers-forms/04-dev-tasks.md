@@ -12,16 +12,11 @@
 
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及文件与范围 | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `SLICE-01` | 无 | AC-04 | run-project-e2e.sh、verify-ndi-java、TestDatabase、AGENTS.md | MySQL 512m、MinIO 256m tmpfs，检查挂载、正常与异常退出、匿名卷差集 | [v] |
-| `SLICE-02` | 01 | AC-14、AC-15、AC-16、AC-17 | app 路由、登录、ModuleNavigation、CockpitLink 与返回入口 | 根与登录默认 /projects，无权回退、深链优先。首次仅展开当前组，保留手动选择及 Logo 间距 | [v] |
-| `SLICE-03` | 02 | AC-01、AC-02、AC-03、AC-05、AC-06、AC-07、AC-08、AC-09、AC-10、AC-11、AC-12、AC-13 | TableToolbar、OverlayShell、路由壳、01b 全部非导入表单和抽屉、后台旧 Modal | 复验 Gate 2 样板、双认证权限、深链滚动、脏退出、校验与失败保值、导入旁路 | [v] |
+| `SLICE-01` | 无 | AC-04 | run-project-e2e.sh、verify-ndi-java、TestDatabase、AGENTS.md | MySQL 512m、MinIO 256m tmpfs，检查挂载、正常与异常退出、匿名卷差集 | [OK] |
+| `SLICE-02` | 01 | AC-14、AC-15、AC-16、AC-17 | app 路由、登录、ModuleNavigation、CockpitLink 与返回入口 | 根与登录默认 /projects，无权回退、深链优先。首次仅展开当前组，保留手动选择及 Logo 间距 | [OK] |
+| `SLICE-03` | 02 | AC-01、AC-02、AC-03、AC-05、AC-06、AC-07、AC-08、AC-09、AC-10、AC-11、AC-12、AC-13 | TableToolbar、OverlayShell、路由壳、01b 全部非导入表单和抽屉、后台旧 Modal | 复验 Gate 2 样板、双认证权限、深链滚动、脏退出、校验与失败保值、导入旁路 | [OK] |
 
-## 4. 串行交接
-- 02 让五个驾驶舱共用 ndi-cockpit-tab，成功即 focus。业务页使用 ndi-workbench-tab，返回优先 opener.focus()，不可用时当前标签回退 /projects（与 navigation.ts 及单测一致）。保留同源 opener。
-- 03 清理筛选标签、重复重置和含格物在内的 10 个详情抽屉返回按钮。落实 OverlayShell 两处 TODO，覆盖浏览器返回、自定义控件、草稿恢复及改回原值。
-- 03 复核后台五页六处迁移，账号、督办、接口人已接壳，迁清权限与备份三处确认，确认无引用再删旧 Modal。
-- 每片静态核对并同步受影响 E2E。另派收尾只跑 Chrome 一轮至多 15 例，QA 按 AC-12 定向双浏览器、多视口审图。
-
-## 5. 开发自测交接
-- 真实 Chrome 单视口共 11 例，含定向复验执行 15 次，10 例通过。修正退出时旧路由误作深链、后台和计收定位、驾驶舱切换等待。六模块用例已到账号页，新建账号图标前缀定位仅以失败快照复核，QA 补跑后半段。
-- 格物仅验证本地不可用页及非空部署明细。仓外代理、双浏览器审图、全角色与输入层矩阵待 QA，未标记 QA 通过。
+## 4. 返修与验收
+- AC-15 五入口复用 `ndi-cockpit-tab`。返回时聚焦存活的来源页，来源关闭或不存在时在当前标签转到 `/projects`。
+- F01 修复连续导航误清本地账号 ID。F02、T01、T02 分别修正输入法保护场景、备份按钮定位和计收详情等待。
+- `[OK]` 限于 05-qa-report.md 签署的 Chrome、Firefox 定向范围，冻结代码 `f240b76`。仓外格物代理未验。高危审批待办，禁止合入。
