@@ -5,6 +5,16 @@ import type { ApprovalSummary, ApprovalTask, ReferenceData } from '../../shared/
 import { dateTime } from '../../shared/ui/format';
 
 import { changeLabels, statusLabels } from './approvalLabels';
+
+const actionColumn = {
+  title: '操作',
+  key: '操作',
+  width: 72,
+  fixed: 'right' as const,
+  align: 'center' as const,
+  onCell: () => ({ style: { paddingInline: 2, whiteSpace: 'nowrap' as const } }),
+};
+
 export function ApprovalTable({
   inbox,
   items,
@@ -69,19 +79,9 @@ export function ApprovalTable({
           ),
         },
         {
-          title: '操作',
-          key: '操作',
-          width: 72,
-          fixed: 'right',
+          ...actionColumn,
           render: (_, item) => (
-            <>
-              <Link
-                className="secondary-button compact-button"
-                to={{ pathname: `/approvals/${item.requestId}`, search }}
-              >
-                查看并处理
-              </Link>
-            </>
+            <Link to={{ pathname: `/approvals/${item.requestId}`, search }}>查看并处理</Link>
           ),
         },
       ]}
@@ -142,19 +142,9 @@ export function ApprovalTable({
           ),
         },
         {
-          title: '操作',
-          key: '操作',
-          width: 72,
-          fixed: 'right',
+          ...actionColumn,
           render: (_, item) => (
-            <>
-              <Link
-                className="secondary-button compact-button"
-                to={{ pathname: `/approvals/${item.id}`, search }}
-              >
-                查看申请
-              </Link>
-            </>
+            <Link to={{ pathname: `/approvals/${item.id}`, search }}>查看申请</Link>
           ),
         },
       ]}
