@@ -143,7 +143,7 @@ test('Pack 2/3 未迁移代表页面过渡兼容冒烟正常且零页面报错',
       path: '/admin/accounts',
       heading: '账号与组织',
       interact: async () => {
-        const createBtn = page.getByRole('button', { name: '新建账号', exact: true });
+        const createBtn = page.getByRole('button', { name: /^(?:plus )?新建账号$/ });
         await expect(createBtn).toBeVisible();
         await createBtn.click();
         await expect(page.getByRole('dialog')).toBeVisible();

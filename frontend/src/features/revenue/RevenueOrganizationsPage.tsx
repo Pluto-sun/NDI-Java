@@ -1,10 +1,10 @@
+import { FormModalShell, EmptyState, StatusTag } from '../../shared/ui/OverlayShell';
 import { localLedgerPage } from '../../shared/ui/LedgerPagination';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
-import { Alert, Empty, Form, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Form, Select, Space, Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
-import { AppModal } from '../../shared/ui/AppModal';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
@@ -142,17 +142,13 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
         width: 220,
         render: (provinceId: string | null) => {
           if (!provinceId) {
-            return <Tag style={{ marginInlineEnd: 0 }}>未分配</Tag>;
+            return <StatusTag tone="default">未分配</StatusTag>;
           }
           const name = provinceMap.get(provinceId);
           return name ? (
-            <Tag color="blue" style={{ marginInlineEnd: 0 }}>
-              {name}
-            </Tag>
+            <StatusTag tone="processing">{name}</StatusTag>
           ) : (
-            <Tag color="warning" style={{ marginInlineEnd: 0 }}>
-              省份已停用
-            </Tag>
+            <StatusTag tone="default">省份已停用</StatusTag>
           );
         },
       },
@@ -218,10 +214,11 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
         </Space>
       }
       overlays={
-        <AppModal
+        <FormModalShell
+          values={editing}
           open={Boolean(editing)}
           title="配置归属省份"
-          width={480}
+          width={680}
           okText="保存"
           cancelText="取消"
           submitting={saving}
@@ -232,28 +229,30 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
           {editing && (
             <Form layout="vertical">
               {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
-              <Form.Item label="组织全称" style={{ marginBottom: 12 }}>
-                <Typography.Text strong>{editing.name}</Typography.Text>
-              </Form.Item>
-              <Form.Item label="归属省份" style={{ marginBottom: 0 }}>
-                <Select
-                  aria-label={`${editing.name}的归属省份`}
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="未分配"
-                  disabled={saving}
-                  value={editing.provinceId ?? undefined}
-                  options={provinces.map((province) => ({
-                    value: province.id,
-                    label: province.name,
-                  }))}
-                  onChange={(next) => setEditing({ ...editing, provinceId: next ?? null })}
-                />
-              </Form.Item>
+              <div className="overlay-pair">
+                <Form.Item label="组织全称" style={{ marginBottom: 12 }}>
+                  <Typography.Text strong>{editing.name}</Typography.Text>
+                </Form.Item>
+                <Form.Item label="归属省份" style={{ marginBottom: 0 }}>
+                  <Select
+                    aria-label={`${editing.name}的归属省份`}
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    placeholder="未分配"
+                    disabled={saving}
+                    value={editing.provinceId ?? undefined}
+                    options={provinces.map((province) => ({
+                      value: province.id,
+                      label: province.name,
+                    }))}
+                    onChange={(next) => setEditing({ ...editing, provinceId: next ?? null })}
+                  />
+                </Form.Item>
+              </div>
             </Form>
           )}
-        </AppModal>
+        </FormModalShell>
       }
     >
       <Table<OrganizationAssignment>
@@ -268,10 +267,11 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
         scroll={{ x: 'max-content' }}
         locale={{
           emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={
-                items?.length === 0 ? '当前计收台账暂无具体组织。' : '暂无符合条件的组织。'
+            <EmptyState
+              onReset={
+                filters.keyword || filters.status
+                  ? () => setFilters({ keyword: '', status: '' })
+                  : undefined
               }
             />
           ),

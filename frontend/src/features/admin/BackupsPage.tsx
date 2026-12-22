@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
@@ -8,7 +9,7 @@ import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
-import { Modal } from '../../shared/ui/Modal';
+import { AppModal } from '../../shared/ui/AppModal';
 import { requestUuid } from '../../shared/util/crypto';
 import { backupApi, type BackupTask } from './backupApi';
 
@@ -32,6 +33,7 @@ export function BackupsPage({
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const { success } = useFeedback();
   const [notice, setNotice] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -107,7 +109,7 @@ export function BackupsPage({
     try {
       const task = await backupApi.create(requestId.current);
       if (!mounted.current) return;
-      setNotice(`备份任务已受理：${task.backupCode}。请等待状态变为已完成。`);
+      success(`备份任务已受理：${task.backupCode}。请等待状态变为已完成。`);
       requestId.current = null;
       setConfirming(false);
       setPage(0);
@@ -185,7 +187,7 @@ export function BackupsPage({
       className="settings-ledger management-ledger backup-page"
     >
       <Feedback>归档包含敏感业务数据和密码摘要，请限制访问并妥善保管。</Feedback>
-      {error && (
+      {error && !confirming && (
         <div ref={errorSummary} tabIndex={-1}>
           <Feedback tone="error">{error}</Feedback>
         </div>
@@ -197,7 +199,19 @@ export function BackupsPage({
         </Feedback>
       )}
       {confirming && (
-        <Modal title="确认创建完整备份" busy={busy} onClose={() => setConfirming(false)}>
+        <AppModal
+          open
+          title="确认创建完整备份"
+          submitting={busy}
+          okText="确认创建"
+          cancelText="取消创建"
+          onOk={() => void submit()}
+          onCancel={() => {
+            setConfirming(false);
+            requestId.current = null;
+          }}
+        >
+          {error && <Feedback tone="error">{error}</Feedback>}
           <section className="panel" aria-labelledby="backup-confirm-title">
             <h2 ref={focusConfirmation} id="backup-confirm-title" tabIndex={-1}>
               确认创建完整备份
@@ -208,36 +222,8 @@ export function BackupsPage({
             <p>
               网络异常后请先刷新记录，重试会沿用本次请求编号。取消页面确认不会撤销已受理的任务。
             </p>
-            <div
-              style={{
-                display: 'flex',
-                gap: 8,
-                flexWrap: 'wrap',
-                justifyContent: 'flex-end',
-                marginBlock: 12,
-              }}
-            >
-              <Button
-                htmlType="button"
-                disabled={busy}
-                onClick={() => {
-                  setConfirming(false);
-                  requestId.current = null;
-                }}
-              >
-                取消创建
-              </Button>
-              <Button
-                htmlType="button"
-                type="primary"
-                disabled={busy}
-                onClick={() => void submit()}
-              >
-                {busy ? '正在提交…' : '确认创建'}
-              </Button>
-            </div>
           </section>
-        </Modal>
+        </AppModal>
       )}
       <div
         style={{

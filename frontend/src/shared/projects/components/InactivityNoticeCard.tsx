@@ -1,7 +1,7 @@
+import { FormModalShell } from '../../ui/OverlayShell';
 import { Alert, Button, Card, Form, Input, Select, Space, Tag, Timeline, Typography } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AppModal } from '../../ui/AppModal';
 import { dateTime } from '../../ui/format';
 import { inactivityApi, type InactivityCase } from '../inactivityApi';
 import type { ProjectUser } from '../types';
@@ -134,7 +134,8 @@ export function InactivityNoticeCard({
           </Typography.Text>
         )}
 
-        <AppModal
+        <FormModalShell
+          values={[recipientId, note]}
           open={item.canForward && recipients !== null}
           title="转发督办"
           width={520}
@@ -184,7 +185,7 @@ export function InactivityNoticeCard({
               />
             </Form.Item>
           </Form>
-        </AppModal>
+        </FormModalShell>
       </Space>
     </Card>
   );

@@ -1,6 +1,6 @@
 import { withLedgerSize } from './ledgerFilters';
 import { TableToolbar } from './TableToolbar';
-import { Alert, Button, Input, Popover, Select, Space, Tag } from 'antd';
+import { Alert, Button, Input, Popover, Select, Space } from 'antd';
 import { useEffect, useState } from 'react';
 import {
   cleanLedgerQuery,
@@ -15,7 +15,6 @@ export function LedgerViewTools({
   route,
   query,
   rules,
-  labels,
   onChange,
   onRefresh,
   loading,
@@ -24,7 +23,6 @@ export function LedgerViewTools({
   route: string;
   query: string;
   rules: LedgerRules;
-  labels: Record<string, string>;
   onChange: (params: URLSearchParams) => void;
   onRefresh: () => void;
   loading: boolean;
@@ -77,35 +75,6 @@ export function LedgerViewTools({
         <Alert type="warning" showIcon title={warning || '已忽略未知或非法的筛选参数。'} />
       )}
       <Space size={4} wrap>
-        {[...cleaned.params]
-          .filter(([k]) => k !== 'page' && k !== 'size')
-          .map(([k, v]) => (
-            <Tag
-              key={`${k}:${v}`}
-              closable
-              onClose={() => {
-                const next = new URLSearchParams(cleaned.params);
-                next.delete(k, v);
-                next.delete('page');
-                if (k === 'provinceId') next.delete('cityId');
-                if (k === 'provinceIds') next.delete('cityIds');
-                onChange(next);
-              }}
-            >
-              {labels[k] ?? k}：{labels[v] ?? v}
-            </Tag>
-          ))}
-        {[...cleaned.params].some(([k]) => k !== 'page' && k !== 'size') && (
-          <Button
-            size="small"
-            onClick={() => {
-              selectView();
-              onChange(withLedgerSize(cleaned.params));
-            }}
-          >
-            清空筛选
-          </Button>
-        )}
         <Select
           size="small"
           aria-label="保存的视图"

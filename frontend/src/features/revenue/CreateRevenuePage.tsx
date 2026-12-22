@@ -1,20 +1,8 @@
+import { FormSection, OverlayActions } from '../../shared/ui/OverlayShell';
 import { UploadOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  App,
-  Button,
-  Card,
-  Col,
-  Form,
-  Input,
-  Row,
-  Select,
-  Space,
-  Spin,
-  Typography,
-} from 'antd';
+import { Alert, App, Button, Col, Form, Input, Row, Select, Spin, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { revenueApi, type Reference } from './api';
@@ -31,6 +19,7 @@ export function CreateRevenuePage() {
   const canImport = hasPermission('revenue:import');
   const canRecognizeDirectly = hasPermission('revenue:direct_recognize');
   const navigate = useNavigate();
+  const { search } = useLocation();
 
   const [reference, setReference] = useState<Reference | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -56,6 +45,7 @@ export function CreateRevenuePage() {
   }, []);
 
   const hasRecognitionAmount = Boolean(recognition['认定金额']?.trim());
+  const showApprover = !canRecognizeDirectly && hasRecognitionAmount;
 
   async function submit() {
     if (inFlight.current) return;
@@ -83,7 +73,7 @@ export function CreateRevenuePage() {
         approverId || undefined,
       );
       antdMessage.success('计收明细已创建');
-      void navigate(`/revenue/${entry.id}`);
+      void navigate({ pathname: `/revenue/${entry.id}`, search }, { replace: true });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -115,40 +105,34 @@ export function CreateRevenuePage() {
 
       {reference?.canCreate ? (
         <Form
+          id="create-revenue-page"
           layout="vertical"
           onFinish={() => void submit()}
           style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
         >
-          <Card
-            size="small"
-            variant="outlined"
+          <FormSection
             title="来源信息"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#EAECEF' }}
+            description="支持新增数字化、智能化计收。网络化仅管理员和集团可导入，不参与重复校验。条款编号可留空，纯数字编号会去除前导零。"
           >
-            <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-              新增支持数字化、智能化；网络化仅管理员和集团可导入且不参与重复校验。填写认定金额时须补齐其余认定信息；未填金额保存为未认定。
-            </Typography.Paragraph>
             <RevenueFieldsForm
               reference={reference}
               values={values}
               onChange={(key, val) => setValues((old) => ({ ...old, [key]: val }))}
             />
-          </Card>
+          </FormSection>
 
-          <Card
-            size="small"
-            variant="outlined"
-            title="认定信息（选填）"
-            style={{ backgroundColor: '#FFFFFF', borderColor: '#EAECEF' }}
+          <FormSection
+            title="认定信息"
+            description="认定金额留空时保存为未认定。填写金额后，请补齐其余认定信息。"
           >
             <Row gutter={16}>
               <Col span={12}>
-                <Form.Item label="认定金额" style={{ marginBottom: 12 }}>
+                <Form.Item label="认定金额">
                   <Input
                     aria-label="认定金额"
                     inputMode="decimal"
                     value={recognition['认定金额'] ?? ''}
-                    placeholder="未填则保存为未认定"
+                    placeholder="请输入认定金额"
                     onChange={(event) =>
                       setRecognition((old) => ({ ...old, 认定金额: event.target.value }))
                     }
@@ -156,13 +140,10 @@ export function CreateRevenuePage() {
                 </Form.Item>
               </Col>
               <Col span={12}>
-                <Form.Item
-                  label="通报项目名称"
-                  required={hasRecognitionAmount}
-                  style={{ marginBottom: 12 }}
-                >
+                <Form.Item label="通报项目名称" required={hasRecognitionAmount}>
                   <Input
                     aria-label="通报项目名称"
+                    placeholder="请输入通报项目名称"
                     required={hasRecognitionAmount}
                     value={recognition['通报项目名称'] ?? ''}
                     onChange={(event) =>
@@ -171,12 +152,8 @@ export function CreateRevenuePage() {
                   />
                 </Form.Item>
               </Col>
-              <Col span={12}>
-                <Form.Item
-                  label="项目状态"
-                  required={hasRecognitionAmount}
-                  style={{ marginBottom: 12 }}
-                >
+              <Col span={showApprover ? 8 : 12}>
+                <Form.Item label="项目状态" required={hasRecognitionAmount}>
                   <Select
                     aria-label="项目状态"
                     allowClear
@@ -190,12 +167,8 @@ export function CreateRevenuePage() {
                   />
                 </Form.Item>
               </Col>
-              <Col span={12}>
-                <Form.Item
-                  label="对应省分（集成）"
-                  required={hasRecognitionAmount}
-                  style={{ marginBottom: 12 }}
-                >
+              <Col span={showApprover ? 8 : 12}>
+                <Form.Item label="对应省分（集成）" required={hasRecognitionAmount}>
                   <Select
                     aria-label="对应省分（集成）"
                     showSearch
@@ -216,44 +189,30 @@ export function CreateRevenuePage() {
                   />
                 </Form.Item>
               </Col>
+              {showApprover && (
+                <Col span={8} className="overlay-approver">
+                  <CreationApproverField value={approverId} onChange={setApproverId} />
+                </Col>
+              )}
             </Row>
-
-            {!canRecognizeDirectly && hasRecognitionAmount && (
-              <CreationApproverField value={approverId} onChange={setApproverId} />
-            )}
-
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {canRecognizeDirectly
                 ? '完整有效的认定信息保存后直接生效。'
                 : '认定信息由指定审核人审核通过后生效。'}
             </Typography.Text>
-          </Card>
+          </FormSection>
 
-          <div
-            style={{
-              position: 'sticky',
-              bottom: 0,
-              zIndex: 10,
-              backgroundColor: '#FFFFFF',
-              borderTop: '1px solid #EAECEF',
-              padding: '10px 0 2px',
-              display: 'flex',
-              justifyContent: 'flex-end',
-            }}
-          >
-            <Space orientation="horizontal" size={8}>
-              <Link
-                to="/revenue"
-                className="ant-btn ant-btn-default ant-btn-color-default ant-btn-variant-outlined"
-                style={{ display: 'inline-flex', alignItems: 'center' }}
-              >
-                取消
-              </Link>
-              <Button type="primary" htmlType="submit" loading={busy} disabled={busy}>
-                {busy ? '保存中…' : '创建计收明细'}
-              </Button>
-            </Space>
-          </div>
+          <OverlayActions values={[values, recognition, approverId]} busy={busy}>
+            <Button
+              type="primary"
+              form="create-revenue-page"
+              htmlType="submit"
+              loading={busy}
+              disabled={busy}
+            >
+              {busy ? '保存中…' : '创建计收明细'}
+            </Button>
+          </OverlayActions>
         </Form>
       ) : reference ? (
         <Alert type="error" showIcon title="当前账号不能创建或导入计收。" />

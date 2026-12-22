@@ -20,17 +20,8 @@ import { usePermissions } from '../shared/auth/PermissionContext';
 
 type MenuItem = Required<MenuProps>['items'][number];
 
-const DEFAULT_OPEN_KEYS = [
-  'cockpit',
-  'projects',
-  'revenue',
-  'production',
-  'capability',
-  'personal',
-];
-
 function resolveSelectedKey(pathname: string): string {
-  if (pathname.startsWith('/workbench')) return '/workbench';
+  if (pathname === '/external/gewu') return gewuCockpitPath;
   if (pathname.startsWith('/projects')) return '/projects';
   if (pathname.startsWith('/revenue/organizations')) return '/revenue/organizations';
   if (pathname.startsWith('/revenue')) return '/revenue';
@@ -62,7 +53,6 @@ export function ModuleNavigation({
 }) {
   const { pathname } = useLocation();
   const { hasPermission } = usePermissions();
-  const [openKeys, setOpenKeys] = useState<string[]>(DEFAULT_OPEN_KEYS);
 
   void canCreate;
   void canImport;
@@ -74,59 +64,31 @@ export function ModuleNavigation({
     if (hasPermission('cockpit.projects:view')) {
       cockpitChildren.push({
         key: '/workbench',
-        label: (
-          <NavLink to="/workbench" end>
-            项目管理驾驶舱
-          </NavLink>
-        ),
+        label: <CockpitLink path="/workbench" label="项目管理驾驶舱" />,
       });
     }
     if (hasPermission('cockpit.revenue:view')) {
       cockpitChildren.push({
         key: revenueCockpitPath,
-        label: (
-          <CockpitLink
-            path={revenueCockpitPath}
-            windowName="ndi-revenue-cockpit"
-            label="工业三化计收驾驶舱"
-          />
-        ),
+        label: <CockpitLink path={revenueCockpitPath} label="工业三化计收驾驶舱" />,
       });
     }
     if (hasPermission('cockpit.scheduling:view')) {
       cockpitChildren.push({
         key: schedulingCockpitPath,
-        label: (
-          <CockpitLink
-            path={schedulingCockpitPath}
-            windowName="ndi-scheduling-cockpit"
-            label="工业三化排产驾驶舱"
-          />
-        ),
+        label: <CockpitLink path={schedulingCockpitPath} label="工业三化排产驾驶舱" />,
       });
     }
     if (hasPermission('cockpit.gewu:view')) {
       cockpitChildren.push({
         key: gewuCockpitPath,
-        label: (
-          <CockpitLink
-            path={gewuCockpitPath}
-            windowName="ndi-gewu-capability-cockpit"
-            label="格物能力指标驾驶舱"
-          />
-        ),
+        label: <CockpitLink path={gewuCockpitPath} label="格物能力指标驾驶舱" />,
       });
     }
     if (hasPermission('cockpit.wangwu:view')) {
       cockpitChildren.push({
         key: wangwuCockpitPath,
-        label: (
-          <CockpitLink
-            path={wangwuCockpitPath}
-            windowName="ndi-wangwu-capability-cockpit"
-            label="万悟能力指标驾驶舱"
-          />
-        ),
+        label: <CockpitLink path={wangwuCockpitPath} label="万悟能力指标驾驶舱" />,
       });
     }
     if (cockpitChildren.length > 0) {
@@ -290,6 +252,15 @@ export function ModuleNavigation({
   }, [admin, hasPermission, reviewAccess]);
 
   const selectedKey = resolveSelectedKey(pathname);
+  // 根路径和登录页可能先挂载侧栏，等权限守卫确定实际菜单项再初始化。
+  const [openKeys, setOpenKeys] = useState<string[]>();
+  if (!openKeys) {
+    const group = items.find(
+      (item) =>
+        item && 'children' in item && item.children?.some((child) => child?.key === selectedKey),
+    );
+    if (group?.key) setOpenKeys([String(group.key)]);
+  }
 
   return (
     <nav aria-label="模块导航" data-testid="app-nav-menu" className="ndi-sidebar-nav">
@@ -297,8 +268,10 @@ export function ModuleNavigation({
         mode="inline"
         inlineCollapsed={collapsed}
         selectedKeys={[selectedKey]}
-        openKeys={collapsed ? undefined : openKeys}
-        onOpenChange={(keys) => setOpenKeys(keys)}
+        openKeys={collapsed ? undefined : (openKeys ?? [])}
+        onOpenChange={(keys) => {
+          if (!collapsed) setOpenKeys(keys);
+        }}
         items={items}
         inlineIndent={16}
         className="ndi-side-menu"

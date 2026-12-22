@@ -50,10 +50,10 @@ for (const [width, height] of [
         return range.getClientRects().length;
       }),
     ).toBe(1);
-    await page.getByRole('button', { name: '新建账号', exact: true }).click();
+    await page.getByRole('button', { name: /^(?:plus )?新建账号$/ }).click();
     const drawer = await waitForAntdDrawer(page, '创建账号');
     await drawer.getByRole('button', { name: '创建账号', exact: true }).click({ trial: true });
-    await drawer.getByRole('button', { name: '取消编辑' }).click();
+    await drawer.getByRole('button', { name: '取消', exact: true }).click();
     await expect(drawer).toBeHidden();
 
     await page.goto('/admin/permissions');
@@ -84,7 +84,7 @@ for (const [width, height] of [
     await expect(search).toHaveValue('');
 
     for (const [route, ready] of [
-      ['backups', page.getByRole('button', { name: '创建备份', exact: true })],
+      ['backups', page.getByRole('button', { name: /^(?:plus )?创建备份$/ })],
       ['inactivity', page.getByRole('form', { name: '查询督办项目' })],
       ['reminder-recipients', page.getByRole('heading', { name: /集团督办人/ })],
       ['reviewer-provinces', page.getByLabel('账号或姓名', { exact: true })],
@@ -172,7 +172,7 @@ test('1280×720 新建项目校验后底栏完整可操作', async ({ page }) =>
     dialog.getByRole('alert').filter({ hasText: '项目名称至少需要 2 个字符。' }),
   ).toBeVisible();
   for (const action of [
-    dialog.getByRole('link', { name: '取消' }),
+    dialog.getByRole('button', { name: '取消', exact: true }),
     dialog.getByRole('button', { name: /^(保存|更新)草稿$/ }),
     submit,
   ]) {

@@ -74,7 +74,11 @@ export function AppModal({
       destroyOnHidden={destroyOnHidden}
       centered={centered}
       onOk={onOk}
-      onCancel={onCancel}
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!submitting) onCancel?.(event);
+      }}
       styles={mergedStyles}
       rootClassName={['ndi-antd-scope', className].filter(Boolean).join(' ')}
     >

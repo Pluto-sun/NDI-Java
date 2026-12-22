@@ -1,4 +1,6 @@
-import { Input as AntInput, Button, DatePicker, Empty, Table } from 'antd';
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { OverlayActions, FormModalShell, EmptyState } from '../../shared/ui/OverlayShell';
+import { Input as AntInput, Form, Button, DatePicker, Table } from 'antd';
 import dayjs from 'dayjs';
 import { useCallback, useState } from 'react';
 import { jsonBody, requestAt } from '../../shared/api/http';
@@ -7,7 +9,7 @@ import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { AppModal } from '../../shared/ui/AppModal';
 import { Feedback } from '../../shared/ui/Feedback';
 import { downloadAttachment } from '../../shared/util/downloadAttachment';
-import { actionBar } from './actionBar';
+
 import { ScreenshotUpload } from './ScreenshotUpload';
 
 import { usePermissions } from '../../shared/auth/PermissionContext';
@@ -22,6 +24,7 @@ export function TokenPanel({
   onUpdated: () => Promise<void>;
 }) {
   const endpoint = '/' + agent + '/tokens';
+  const { success } = useFeedback();
   const [editor, setEditor] = useState<Token | 'new' | null>(null);
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('capability.agents_live:edit');
@@ -40,6 +43,7 @@ export function TokenPanel({
   function refresh() {
     void result.refresh();
     void onUpdated();
+    success('月度 Token 信息已更新');
   }
   function close() {
     setError('');
@@ -93,7 +97,7 @@ export function TokenPanel({
         rowKey="id"
         dataSource={result.data ?? []}
         scroll={{ x: 620 }}
-        locale={{ emptyText: <Empty description="暂无月度记录" /> }}
+        locale={{ emptyText: <EmptyState /> }}
         columns={[
           { title: '统计月份', dataIndex: 'month' },
           { title: 'Token 量（万）', dataIndex: 'amount' },
@@ -158,7 +162,7 @@ export function TokenPanel({
         ]}
       />
       {editor && (
-        <AppModal
+        <FormModalShell
           open
           footer={null}
           width={960}
@@ -167,6 +171,7 @@ export function TokenPanel({
           onCancel={close}
         >
           <form
+            id="token-panel"
             onSubmit={async (event) => {
               event.preventDefault();
               const values = new FormData(event.currentTarget);
@@ -203,10 +208,10 @@ export function TokenPanel({
               }
             }}
           >
-            <div className="form-grid">
-              <label>
-                统计月份
+            <div className="overlay-pair">
+              <Form.Item layout="vertical" label="统计月份" required>
                 <DatePicker
+                  placeholder="请选择统计月份"
                   name="month"
                   aria-label="统计月份"
                   picker="month"
@@ -214,10 +219,11 @@ export function TokenPanel({
                   defaultValue={token ? dayjs(token.month + '-01') : null}
                   allowClear={false}
                 />
-              </label>
-              <label>
-                Token 量（万）
+              </Form.Item>
+              <Form.Item layout="vertical" label="Token 量（万）" required>
                 <AntInput
+                  aria-label="Token 量（万）"
+                  placeholder="请输入 Token 量"
                   type="number"
                   min="0"
                   step="0.0001"
@@ -225,23 +231,22 @@ export function TokenPanel({
                   required
                   defaultValue={token?.amount}
                 />
-              </label>
+              </Form.Item>
             </div>
-            <label>
-              截图（选填）
+            <Form.Item layout="vertical" label="截图">
               <ScreenshotUpload busy={busy} onChange={setImage} />
-            </label>
+            </Form.Item>
             {error && <Feedback tone="error">{error}</Feedback>}
-            <div style={actionBar}>
-              <Button htmlType="submit" type="primary" disabled={busy}>
+            <OverlayActions formId="token-panel" busy={busy} onCancel={close}>
+              <Button form="token-panel" htmlType="submit" type="primary" disabled={busy}>
                 保存月度记录
               </Button>
-            </div>
+            </OverlayActions>
           </form>
-        </AppModal>
+        </FormModalShell>
       )}
       {uploadTarget && (
-        <AppModal
+        <FormModalShell
           open
           footer={null}
           width={960}
@@ -250,6 +255,7 @@ export function TokenPanel({
           onCancel={close}
         >
           <form
+            id="token-panel-upload"
             onSubmit={async (event) => {
               event.preventDefault();
               const file = image;
@@ -270,18 +276,17 @@ export function TokenPanel({
               }
             }}
           >
-            <label>
-              截图
+            <Form.Item layout="vertical" label="截图" required>
               <ScreenshotUpload busy={busy} onChange={setImage} />
-            </label>
+            </Form.Item>
             {error && <Feedback tone="error">{error}</Feedback>}
-            <div style={actionBar}>
-              <Button htmlType="submit" type="primary" disabled={busy}>
+            <OverlayActions dirty={!!image} busy={busy} onCancel={close}>
+              <Button form="token-panel-upload" htmlType="submit" type="primary" disabled={busy}>
                 保存截图
               </Button>
-            </div>
+            </OverlayActions>
           </form>
-        </AppModal>
+        </FormModalShell>
       )}
       {preview && (
         <AppModal open footer={null} width={960} title="月度截图" onCancel={() => setPreview(null)}>

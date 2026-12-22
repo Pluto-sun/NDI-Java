@@ -1,3 +1,4 @@
+import { expandSidebarGroup } from './antd-helpers';
 import { requiredRevenueFields } from './support/revenue';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -197,7 +198,8 @@ test('能力统计接口保留原计数范围，已撤下的驾驶舱旧地址�
   }
   await page.goto('/workbench/capability');
   await chooseActor(page, ids.admin);
-  await expect(page).toHaveURL(/\/workbench$/);
+  await expect(page).toHaveURL(/\/projects$/);
+  await expandSidebarGroup(page, '驾驶舱');
   await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '格物能力指标驾驶舱', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true })).toBeVisible();

@@ -5,6 +5,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.testcontainers.containers.MySQLContainer;
 
 /** Database handles share a single container, but never a schema unless explicitly requested. */
@@ -17,6 +18,7 @@ public final class TestDatabase {
 
     private static MySQLContainer<?> startServer() {
         var server = new MySQLContainer<>("mysql:8.4").withDatabaseName("ndi")
+                .withTmpFs(Map.of("/var/lib/mysql", "rw,size=512m"))
                 .withUsername("ndi").withPassword("ndi_test_password")
                 .withCommand("--log-bin-trust-function-creators=1");
         server.start(); // Ryuk owns shutdown after all cached Spring contexts have closed.

@@ -1,7 +1,7 @@
-import { Alert, Button, Checkbox, Col, Form, Input, Row, Select, Space, Typography } from 'antd';
+import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
+import { Alert, Button, Checkbox, Col, Form, Input, Row, Select, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AppModal } from '../../shared/ui/AppModal';
 import { projectsApi } from '../../shared/projects/api';
 import { changeFieldLabels } from '../../shared/projects/majorChangeFields';
 import type {
@@ -108,6 +108,10 @@ export function MajorChangeForm({
       disabled={disabled}
       onClick={() => {
         setError('');
+        setSelected(['PROJECT_NAME']);
+        setValues({});
+        setApproverId('');
+        setReason('');
         setOpen(true);
       }}
     >
@@ -127,7 +131,7 @@ export function MajorChangeForm({
   return (
     <>
       {triggerContainer ? createPortal(trigger, triggerContainer) : trigger}
-      <AppModal
+      <FormModalShell
         open={open}
         title="重大变更申请"
         width={680}
@@ -136,6 +140,7 @@ export function MajorChangeForm({
         onCancel={() => setOpen(false)}
       >
         <Form
+          id="major-change-form"
           layout="vertical"
           size="small"
           aria-label="重大变更申请"
@@ -237,23 +242,23 @@ export function MajorChangeForm({
             />
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Space orientation="horizontal" size={8}>
-              <Button disabled={busy} onClick={() => setOpen(false)}>
-                取消
-              </Button>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={busy}
-                disabled={busy || disabled || !approvers.length || !selected.length}
-              >
-                {busy ? '提交中…' : '提交重大变更申请'}
-              </Button>
-            </Space>
-          </div>
+          <OverlayActions
+            values={[selected, values, approverId, reason]}
+            busy={busy}
+            onCancel={() => setOpen(false)}
+          >
+            <Button
+              type="primary"
+              form="major-change-form"
+              htmlType="submit"
+              loading={busy}
+              disabled={busy || disabled || !approvers.length || !selected.length}
+            >
+              {busy ? '提交中…' : '提交重大变更申请'}
+            </Button>
+          </OverlayActions>
         </Form>
-      </AppModal>
+      </FormModalShell>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { Button, Descriptions, Table } from 'antd';
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -24,6 +25,7 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
   const [params, setParams] = useSearchParams();
   const month = params.get('deviceMonth') ?? '',
     page = Number(params.get('devicePage') ?? 0);
+  const { success } = useFeedback();
   const [filter, setFilter] = useState(month),
     [editing, setEditing] = useState<Device | null | undefined>(),
     [deleting, setDeleting] = useState<Device | null>(null),
@@ -216,33 +218,28 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
       {deleting && (
         <AppModal
           open
-          footer={null}
-          width={960}
-          title="确认删除设备明细"
+          {...confirmDanger('确认删除设备明细')}
           submitting={busy}
           onCancel={() => setDeleting(null)}
+          onOk={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await requestAt(root, `/${deleting.id}?version=${deleting.version}`, {
+                method: 'DELETE',
+              });
+              setDeleting(null);
+              success('设备明细已删除');
+              await result.refresh();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : '删除失败');
+            } finally {
+              setBusy(false);
+            }
+          }}
         >
           <p>确认删除 {deleting.fields['接入设备名称']} 及其附件？</p>
-          <Button
-            type="primary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await requestAt(root, `/${deleting.id}?version=${deleting.version}`, {
-                  method: 'DELETE',
-                });
-                setDeleting(null);
-                await result.refresh();
-              } catch (e) {
-                setError(e instanceof Error ? e.message : '删除失败');
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            确认删除
-          </Button>
+          {error && <Feedback tone="error">{error}</Feedback>}
         </AppModal>
       )}
     </section>

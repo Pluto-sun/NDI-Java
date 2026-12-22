@@ -1,20 +1,20 @@
-import { Card, Col, Descriptions, Row, Space, Statistic, Typography } from 'antd';
+import { Col, Descriptions, Row, Space, Statistic, Typography } from 'antd';
 import { amount, dateTime } from '../../../shared/ui/format';
 import { ProjectPeoplePanel } from '../ProjectPeoplePanel';
-import { ProjectProfileForm } from '../ProjectProfileForm';
+import { FieldGroup } from '../../../shared/ui/OverlayShell';
 import { resolveIndustryLabel } from '../projectIndustryOptions';
 import type { ProjectDetail, ReferenceData } from '../../../shared/projects/types';
 
 export function ProjectOverviewTab({
   detail,
   reference,
-  canEditProfile,
+
   canProgress,
   onDetailUpdated,
 }: {
   detail: ProjectDetail;
   reference: ReferenceData;
-  canEditProfile: boolean;
+
   canProgress: boolean;
   onDetailUpdated: (project: ProjectDetail) => void;
 }) {
@@ -26,29 +26,27 @@ export function ProjectOverviewTab({
       ?.map(
         (code) => reference.applicationScenarios.find((item) => item.code === code)?.label ?? code,
       )
-      .join('、') || '-';
+      .join('、') || '—';
 
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
       <ProjectPeoplePanel project={detail} editable={canProgress} onSaved={onDetailUpdated} />
 
-      <Card
-        size="small"
-        variant="outlined"
-        title={<span style={{ fontSize: 14, fontWeight: 600 }}>项目主档</span>}
+      <FieldGroup
+        title="项目主档"
         extra={
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             版本 {detail.versionNo} · 更新于 {dateTime(detail.updatedAt)}
           </Typography.Text>
         }
-        style={{ borderColor: '#EAECEF' }}
       >
         <Descriptions
           size="small"
           column={3}
-          bordered
+          colon={false}
+          styles={{ label: { minWidth: 88 }, content: { overflowWrap: 'anywhere' } }}
           items={[
-            { key: 'customer', label: '客户名称', children: detail.customerName || '-' },
+            { key: 'customer', label: '客户名称', children: detail.customerName || '—' },
             {
               key: 'date',
               label: '项目日期',
@@ -59,7 +57,7 @@ export function ProjectOverviewTab({
             {
               key: 'industry',
               label: '所属行业',
-              children: resolveIndustryLabel(detail.industryCode, reference.industries) || '-',
+              children: resolveIndustryLabel(detail.industryCode, reference.industries) || '—',
             },
             {
               key: 'benchmark',
@@ -71,12 +69,12 @@ export function ProjectOverviewTab({
               label: assignedProvince?.municipality ? '归属区县' : '归属地市',
               children: assignedCity?.legacyMunicipalityCity
                 ? '未细分区县'
-                : (assignedCity?.name ?? '-'),
+                : (assignedCity?.name ?? '—'),
             },
             {
               key: 'collab',
               label: '协作省份',
-              children: detail.collaborationProvinceName ?? '-',
+              children: detail.collaborationProvinceName ?? '—',
             },
             {
               key: 'total',
@@ -91,14 +89,14 @@ export function ProjectOverviewTab({
               key: 'month',
               label: '项目所属月份',
               children: (
-                <span className="tabular-nums">{detail.attributionMonth?.slice(0, 7) ?? '-'}</span>
+                <span className="tabular-nums">{detail.attributionMonth?.slice(0, 7) ?? '—'}</span>
               ),
             },
             {
               key: 'plannedBid',
               label: '拟招标月份',
               children: (
-                <span className="tabular-nums">{detail.plannedBidMonth?.slice(0, 7) ?? '-'}</span>
+                <span className="tabular-nums">{detail.plannedBidMonth?.slice(0, 7) ?? '—'}</span>
               ),
             },
             {
@@ -114,7 +112,7 @@ export function ProjectOverviewTab({
             {
               key: 'contractNo',
               label: '合同编号',
-              children: detail.contractNo ?? '-',
+              children: detail.contractNo ?? '—',
             },
             {
               key: 'signedAmount',
@@ -122,7 +120,7 @@ export function ProjectOverviewTab({
               span: 3,
               children:
                 detail.signedAmount == null ? (
-                  '-'
+                  '—'
                 ) : (
                   <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
                     {amount(detail.signedAmount)} 万元
@@ -133,13 +131,13 @@ export function ProjectOverviewTab({
               key: 'customerNeed',
               label: '客户需求',
               span: 3,
-              children: detail.customerNeed || '-',
+              children: detail.customerNeed || '—',
             },
             {
               key: 'remark',
               label: '备注',
               span: 3,
-              children: detail.remark || '-',
+              children: detail.remark || '—',
             },
           ]}
         />
@@ -154,40 +152,28 @@ export function ProjectOverviewTab({
           <Row gutter={[10, 10]}>
             {detail.categoryAmounts.map((item) => (
               <Col key={item.categoryCode} span={6}>
-                <Card
-                  size="small"
-                  variant="outlined"
-                  style={{ borderColor: '#EAECEF', backgroundColor: '#FAFAFB' }}
-                  styles={{ body: { padding: '8px 12px' } }}
-                >
-                  <Statistic
-                    title={
-                      <span style={{ fontSize: 12 }}>
-                        {reference.categories.find(
-                          (category) => category.code === item.categoryCode,
-                        )?.label ?? item.categoryCode}
-                      </span>
-                    }
-                    value={amount(item.expectedAmount)}
-                    styles={{
-                      content: {
-                        fontSize: 16,
-                        fontWeight: 600,
-                        fontVariantNumeric: 'tabular-nums',
-                        whiteSpace: 'nowrap',
-                      },
-                    }}
-                  />
-                </Card>
+                <Statistic
+                  title={
+                    <span style={{ fontSize: 12 }}>
+                      {reference.categories.find((category) => category.code === item.categoryCode)
+                        ?.label ?? item.categoryCode}
+                    </span>
+                  }
+                  value={amount(item.expectedAmount)}
+                  styles={{
+                    content: {
+                      fontSize: 16,
+                      fontWeight: 600,
+                      fontVariantNumeric: 'tabular-nums',
+                      whiteSpace: 'nowrap',
+                    },
+                  }}
+                />
               </Col>
             ))}
           </Row>
         </section>
-      </Card>
-
-      {canEditProfile && (
-        <ProjectProfileForm project={detail} reference={reference} onSaved={onDetailUpdated} />
-      )}
+      </FieldGroup>
     </Space>
   );
 }

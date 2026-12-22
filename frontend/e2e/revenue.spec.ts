@@ -33,7 +33,7 @@ async function api<T>(
 }
 async function fillSource(page: Page, values: Record<string, string>) {
   const scope = page.getByTestId('create-revenue-page');
-  await scope.getByText(/^其他来源字段（选填，共 \d+ 项）$/).click();
+  await scope.getByText(/^其他来源字段（共 \d+ 项）$/).click();
   for (const [field, value] of Object.entries(values)) {
     const control = scope.getByLabel(field, { exact: true });
     if (['省份名称', '三化分类', '地市/组织名称'].includes(field))
@@ -88,6 +88,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
   await expect(page).toHaveURL(/\/revenue\/[0-9a-f-]+$/);
   const id = page.url().split('/').pop()!;
+  await expect(page.getByRole('heading', { name: '当前生效认定', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '首次认定', exact: true })).toHaveCount(0);
   await switchActor(page, ids.reporter);
   await page.goto('/revenue/' + id);
@@ -107,11 +108,11 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   });
   await submitRecognition(recognition);
   await expect(recognition).toHaveCount(0);
-  await expect(
-    page
-      .locator('.ant-card')
-      .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) }),
-  ).toContainText('尚无生效认定');
+  const current = page
+    .getByRole('tabpanel', { name: '来源与认定' })
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
+  await expect(current).toContainText('尚无生效认定');
   await switchActor(page, group);
   await page.goto('/approvals?business=revenue');
   await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toBeVisible();
@@ -126,9 +127,6 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await approval.getByRole('button', { name: '确认', exact: true }).click();
   await expect(approval).toHaveCount(0);
   await page.getByRole('tab', { name: '来源与认定', exact: true }).click();
-  const current = page
-    .locator('.ant-card')
-    .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
   await expect(current).toContainText('180.00');
   await expect(current).toContainText('已上线');
   await expect(current).toContainText('数科');
@@ -166,6 +164,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
     .getByRole('dialog')
     .filter({ has: page.getByRole('tab', { name: '来源与认定', exact: true }) })
     .getByRole('button', { name: '关闭', exact: true })
+    .last()
     .click();
   await expect(page).toHaveURL(new RegExp('search=' + contract));
   await expect(
@@ -373,7 +372,7 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
     page.locator('.ant-select-dropdown:visible .ant-select-item-option-content'),
   ).toHaveText(['联通数字科技有限公司本部']);
   await organization.getByRole('combobox').press('Escape');
-  await scope.getByText(/^其他来源字段（选填，共 \d+ 项）$/).click();
+  await scope.getByText(/^其他来源字段（共 \d+ 项）$/).click();
   await fillAntdDatePicker(page, scope.getByLabel('月账期', { exact: true }), '2026-11');
   await scope.getByLabel('合同编号', { exact: true }).fill(contract);
   await fillAntdDatePicker(page, scope.getByLabel('费用账期', { exact: true }), '2026-10');

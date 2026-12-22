@@ -1,3 +1,5 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { StatusTag, statusTone } from '../../shared/ui/OverlayShell';
 import { Button, Descriptions, Timeline } from 'antd';
 import { useCallback, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -37,11 +39,11 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
   const [deleting, setDeleting] = useState(false);
   const load = useCallback((signal: AbortSignal) => api<View>('/' + id, { signal }), [id]);
   const result = useLiveQuery(load, '评审记录加载失败');
+  const { success } = useFeedback();
   const [editing, setEditing] = useState(false),
     [action, setAction] = useState<'submit' | 'review' | 'return' | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [notice, setNotice] = useState('');
+    [error, setError] = useState('');
   const v = result.data,
     e = v?.entry;
   const back = location.search;
@@ -75,15 +77,15 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
           <strong className="review-detail-title" title={e?.fields['智能体应用项目名称']}>
             {e?.fields['智能体应用项目名称'] || '评审申请'}
           </strong>
-          {e && <span className="status-tag">{states[e.status]}</span>}
+          {e && <StatusTag tone={statusTone(e.status)}>{states[e.status]}</StatusTag>}
         </div>
         {(result.error || error) && <Feedback tone="error">{result.error || error}</Feedback>}
-        {notice && <Feedback tone="success">{notice}</Feedback>}
+
         {!v && <Loading />}
         {v && (
           <>
             <section className="panel">
-              <h2>申请信息</h2>
+              {!editing && <h2>申请信息</h2>}
               {editing ? (
                 <ApplicationForm
                   reference={reference}
@@ -95,13 +97,12 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
                       ...jsonBody({ version: v.entry.version, application: input }),
                     });
                     setEditing(false);
-                    setNotice('申请草稿已保存');
+                    success('申请草稿已保存');
                     await result.refresh();
                   }}
                 />
               ) : (
                 <Descriptions
-                  bordered
                   size="small"
                   column={2}
                   styles={{ content: { overflowWrap: 'anywhere' } }}
@@ -137,7 +138,6 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
                   <p className="subtle">历史导入结果，未虚构业务评审人。</p>
                 )}
                 <Descriptions
-                  bordered
                   size="small"
                   column={2}
                   styles={{ content: { overflowWrap: 'anywhere' } }}
@@ -214,38 +214,31 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
         (action === 'submit' ? (
           <AppModal
             open
-            footer={null}
-            width={960}
             title="确认提交评审"
+            okText="确认提交"
             submitting={busy}
             onCancel={() => setAction(null)}
+            onOk={async () => {
+              setBusy(true);
+              setError('');
+              try {
+                await api('/' + id + '/submit', {
+                  method: 'POST',
+                  ...jsonBody({ version: v.entry.version }),
+                });
+                setAction(null);
+                success('已提交数智评审');
+                refreshNotificationCounts();
+                await result.refresh();
+              } catch (e) {
+                setError(e instanceof Error ? e.message : '提交失败');
+              } finally {
+                setBusy(false);
+              }
+            }}
           >
             <p>提交后申请和材料将锁定，等待数智评审。无需材料也可提交。</p>
-            <Button
-              type="primary"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setError('');
-                try {
-                  await api('/' + id + '/submit', {
-                    method: 'POST',
-                    ...jsonBody({ version: v.entry.version }),
-                  });
-                  setAction(null);
-                  setNotice('已提交数智评审');
-                  refreshNotificationCounts();
-                  await result.refresh();
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : '提交失败');
-                  setAction(null);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              确认提交
-            </Button>
+            {error && <Feedback tone="error">{error}</Feedback>}
           </AppModal>
         ) : (
           <DecisionForm
@@ -258,7 +251,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
                 ...jsonBody({ version: v.entry.version, ...data }),
               });
               setAction(null);
-              setNotice(action === 'review' ? '评审已完成' : '已退回修改');
+              success(action === 'review' ? '评审已完成' : '已退回修改');
               refreshNotificationCounts();
               await result.refresh();
             }}

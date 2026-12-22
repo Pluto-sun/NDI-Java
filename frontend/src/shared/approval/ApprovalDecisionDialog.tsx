@@ -1,6 +1,6 @@
+import { FormModalShell } from '../ui/OverlayShell';
 import { Form, Input } from 'antd';
 import type { ReactNode } from 'react';
-import { AppModal } from '../ui/AppModal';
 import { Feedback } from '../ui/Feedback';
 
 /** 业务只传动作与提交方法；焦点约束、错误展示和重复提交保护统一处理。 */
@@ -29,7 +29,8 @@ export function ApprovalDecisionDialog({
 }) {
   const [form] = Form.useForm();
   return (
-    <AppModal
+    <FormModalShell
+      values={opinion?.value}
       open
       title={title}
       submitting={busy}
@@ -61,7 +62,7 @@ export function ApprovalDecisionDialog({
           </Form.Item>
         )}
       </Form>
-    </AppModal>
+    </FormModalShell>
   );
 }
 export function ApprovalOpinionField({

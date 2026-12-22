@@ -1,3 +1,4 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { drawerSearch } from '../../shared/ui/ledgerDrawer';
 import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { withLedgerSize } from '../../shared/ui/ledgerFilters';
@@ -76,7 +77,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<Plan | null>(null);
 
-  const listScroll = useLedgerScroll(!loading && !!result);
+  const listScroll = useLedgerScroll(accountId, !loading && !!result);
   const columns = useProductionColumns();
 
   const load = useCallback(async () => {
@@ -139,7 +140,8 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       {canCreate && (
         <ActionLink
           kind="create"
-          to="/scheduling/new"
+          onClick={listScroll.remember}
+          to={{ pathname: '/scheduling/new', search: rawQuery }}
           state={{ listSearch: query }}
           data-testid="production-create-link"
         >
@@ -169,20 +171,6 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       route="/scheduling"
       query={rawQuery}
       rules={filterRules}
-      labels={{
-        month: '排产月份',
-        provinceId: '省份',
-        cityId: '地市',
-        category: '三化分类',
-        search: '搜索',
-        ...Object.fromEntries(
-          [...(reference?.provinces ?? []), ...(reference?.cities ?? [])].map((p) => [
-            p.id,
-            p.name,
-          ]),
-        ),
-        ...Object.fromEntries(categories.map((c) => [c.code, c.label])),
-      }}
       onChange={setParams}
       onRefresh={() => setReload((value) => value + 1)}
       loading={loading}
@@ -279,7 +267,9 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
           scrollLabel="排产明细横向滚动区域"
           rows={result?.items ?? []}
           loading={loading}
-          emptyText="暂无排产记录，调整筛选条件或新增排产。"
+          resetEmpty={
+            hasLedgerFilters(params) ? () => setParams(withLedgerSize(params)) : undefined
+          }
           selection={admin ? batch : undefined}
           columns={columns}
           actionWidth={admin ? 116 : 72}

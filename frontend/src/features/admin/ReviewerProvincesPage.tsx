@@ -1,3 +1,4 @@
+import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
@@ -9,7 +10,7 @@ import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
-import { Modal } from '../../shared/ui/Modal';
+
 import { Select } from '../../shared/ui/Select';
 import { adminApi, type AdminAccount, type AdminConfiguration } from './api';
 import { ReviewerTable } from './ReviewerTable';
@@ -160,12 +161,15 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
         </section>
       )}
       {editor && (
-        <Modal
+        <FormModalShell
+          open
+          footer={null}
           title={transfer ? '交接负责省份及待审申请' : '配置接口人范围'}
-          onClose={() => setEditor(null)}
-          busy={busy}
+          onCancel={() => setEditor(null)}
+          submitting={busy}
         >
           <form
+            id="reviewer-provinces-page"
             onSubmit={(e) => {
               e.preventDefault();
               void save();
@@ -252,20 +256,22 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
                   );
                 })}
             </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-              <Button htmlType="button" onClick={() => setEditor(null)} disabled={busy}>
-                取消
-              </Button>
+            <OverlayActions
+              values={[[...ids].sort(), transfer, target]}
+              busy={busy}
+              onCancel={() => setEditor(null)}
+            >
               <Button
+                form="reviewer-provinces-page"
                 htmlType="submit"
                 type="primary"
                 disabled={busy || (transfer && (!ids.length || !target))}
               >
                 {busy ? '保存中…' : transfer ? '确认交接' : '保存配置'}
               </Button>
-            </div>
+            </OverlayActions>
           </form>
-        </Modal>
+        </FormModalShell>
       )}
     </LedgerPageShell>
   );

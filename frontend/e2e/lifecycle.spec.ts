@@ -141,7 +141,10 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
   await getAntdFormItem(createPage, '预计金额（万元）').locator('input').fill('50');
   await getAntdFormItem(createPage, '项目进展').locator('textarea').fill('客户需求已明确');
   await getAntdFormItem(createPage, '下一步动作').locator('textarea').fill('提交客户交流方案');
-  await createPage.getByRole('button', { name: '创建项目', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: /^新建项目/ })
+    .getByRole('button', { name: '创建项目', exact: true })
+    .click();
 
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
   const drawer = page.getByTestId('project-detail-drawer');
@@ -260,7 +263,10 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
     await expect(approverOption).toBeVisible();
     await approverOption.click();
     await getAntdFormItem(form, '变更原因').locator('textarea').fill('隔离验收阶段边界');
-    await form.getByRole('button', { name: '提交重大变更申请', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: '重大变更申请', exact: true })
+      .getByRole('button', { name: '提交重大变更申请', exact: true })
+      .click();
     await approve(page, ids.leader);
     await page.goto(`/projects/${projectId}`);
   }

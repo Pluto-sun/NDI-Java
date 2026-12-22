@@ -1,5 +1,6 @@
-import { Alert, Button, Form, Space } from 'antd';
-import { Link } from 'react-router-dom';
+import { OverlayActions } from '../../shared/ui/OverlayShell';
+import { Alert, Button, Form } from 'antd';
+
 import { CreateProjectBasicsSection } from './components/CreateProjectBasicsSection';
 import { CreateProjectPlanSection } from './components/CreateProjectPlanSection';
 import { ProjectDraftsCard } from './components/ProjectDraftsCard';
@@ -31,6 +32,7 @@ export function CreateProjectPage({
       />
 
       <Form
+        id="create-project-page"
         layout="vertical"
         aria-labelledby="project-basics-title"
         onFinish={() => void model.submit()}
@@ -105,38 +107,24 @@ export function CreateProjectPage({
         {model.error && <Alert type="error" showIcon title={model.error} />}
         {model.notice && <Alert type="success" showIcon title={model.notice} />}
 
-        <div
-          style={{
-            position: 'sticky',
-            bottom: 0,
-            zIndex: 10,
-            backgroundColor: '#FFFFFF',
-            borderTop: '1px solid #EAECEF',
-            padding: '10px 0 2px',
-            display: 'flex',
-            justifyContent: 'flex-end',
-          }}
-        >
-          <Space orientation="horizontal" size={8}>
-            <Link
-              to="/projects"
-              className="ant-btn ant-btn-default ant-btn-color-default ant-btn-variant-outlined"
-              style={{ display: 'inline-flex', alignItems: 'center' }}
-            >
-              取消
-            </Link>
-            <Button
-              disabled={model.draftBusy || model.busy}
-              loading={model.draftBusy}
-              onClick={() => void model.saveDraft()}
-            >
-              {model.draftBusy ? '保存中…' : model.draftId ? '更新草稿' : '保存草稿'}
-            </Button>
-            <Button type="primary" htmlType="submit" loading={model.busy} disabled={model.busy}>
-              {model.busy ? '正在创建…' : '创建项目'}
-            </Button>
-          </Space>
-        </div>
+        <OverlayActions dirty={model.dirty} busy={model.busy || model.draftBusy}>
+          <Button
+            disabled={model.draftBusy || model.busy}
+            loading={model.draftBusy}
+            onClick={() => void model.saveDraft()}
+          >
+            {model.draftBusy ? '保存中…' : model.draftId ? '更新草稿' : '保存草稿'}
+          </Button>
+          <Button
+            type="primary"
+            form="create-project-page"
+            htmlType="submit"
+            loading={model.busy}
+            disabled={model.busy || model.draftBusy}
+          >
+            {model.busy ? '正在创建…' : '创建项目'}
+          </Button>
+        </OverlayActions>
       </Form>
     </section>
   );

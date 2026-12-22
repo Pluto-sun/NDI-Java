@@ -3,7 +3,8 @@ import { Button, Empty, Input, theme, Skeleton } from 'antd';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { Modal } from '../../shared/ui/Modal';
+import { confirmDanger } from '../../shared/ui/feedbackService';
+import { AppModal } from '../../shared/ui/AppModal';
 import { PermissionMatrix } from './PermissionMatrix';
 import { scopeLabels, usePermissionDraft } from './usePermissionDraft';
 export function RolePermissionsPage() {
@@ -106,7 +107,7 @@ export function RolePermissionsPage() {
           开发中转已上线所需四项权限已全部勾选
         </p>
       )}
-      {error && <Feedback tone="error">{error}</Feedback>}
+      {error && !confirmReset && <Feedback tone="error">{error}</Feedback>}
       {notice && <Feedback tone="success">{notice}</Feedback>}
 
       <div style={{ display: 'grid', gridTemplateColumns: '230px minmax(0,1fr)', gap: 12 }}>
@@ -240,63 +241,35 @@ export function RolePermissionsPage() {
       </div>
 
       {confirmReset && selectedRole && (
-        <Modal title="确认恢复默认权限" busy={resetting} onClose={() => setConfirmReset(false)}>
+        <AppModal
+          open
+          {...confirmDanger('确认恢复默认权限', '确认恢复默认')}
+          submitting={resetting}
+          onOk={() => void handleConfirmReset()}
+          onCancel={() => setConfirmReset(false)}
+        >
+          {error && <Feedback tone="error">{error}</Feedback>}
           <h2 tabIndex={-1}>将「{selectedRole.label}」恢复为系统初始默认权限？</h2>
           <p>
             恢复后将覆盖该角色当前的页面访问、操作及审批流转配置，并记录系统审计日志。在线用户重新登录后更新菜单，后端接口校验即时生效。
           </p>
-          <div
-            style={{
-              display: 'flex',
-              gap: 8,
-              flexWrap: 'wrap',
-              justifyContent: 'flex-end',
-              marginBlock: 12,
-            }}
-          >
-            <Button htmlType="button" disabled={resetting} onClick={() => setConfirmReset(false)}>
-              取消
-            </Button>
-            <Button
-              htmlType="button"
-              type="primary"
-              disabled={resetting}
-              onClick={() => void handleConfirmReset()}
-            >
-              {resetting ? '正在恢复…' : '确认恢复默认'}
-            </Button>
-          </div>
-        </Modal>
+        </AppModal>
       )}
 
       {pendingSwitchRole && (
-        <Modal title="未保存的权限变更" onClose={() => setPendingSwitchRole(null)}>
+        <AppModal
+          open
+          {...confirmDanger('未保存的权限变更', '放弃修改并切换')}
+          cancelText="留在当前角色"
+          onOk={() => applyRoleSelection(pendingSwitchRole)}
+          onCancel={() => setPendingSwitchRole(null)}
+        >
           <h2 tabIndex={-1}>当前角色有尚未保存的修改，是否放弃并切换？</h2>
           <p>
             你已修改「{selectedRole?.label}
             」的权限勾选但尚未点击「保存配置」。继续切换将放弃本次未保存改动。
           </p>
-          <div
-            style={{
-              display: 'flex',
-              gap: 8,
-              flexWrap: 'wrap',
-              justifyContent: 'flex-end',
-              marginBlock: 12,
-            }}
-          >
-            <Button htmlType="button" onClick={() => setPendingSwitchRole(null)}>
-              留在当前角色
-            </Button>
-            <Button
-              htmlType="button"
-              type="primary"
-              onClick={() => applyRoleSelection(pendingSwitchRole)}
-            >
-              放弃修改并切换
-            </Button>
-          </div>
-        </Modal>
+        </AppModal>
       )}
     </LedgerPageShell>
   );

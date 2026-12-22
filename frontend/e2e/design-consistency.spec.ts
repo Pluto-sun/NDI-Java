@@ -30,8 +30,8 @@ test('项目创建卡片对齐，主要操作和返回按钮统一，列表提�
     expect(box.x + box.width).toBeLessThanOrEqual(modal.x + modal.width);
   }
 
-  const create = basics.getByRole('button', { name: '创建项目' });
-  const save = basics.getByRole('button', { name: '保存草稿' });
+  const create = main.getByRole('button', { name: '创建项目' });
+  const save = main.getByRole('button', { name: '保存草稿' });
   const back = main.getByRole('button', { name: '关闭新建项目', exact: true });
   await expect(create).toHaveCSS('background-color', 'rgb(214, 31, 38)');
   await expect(save).toHaveCSS('background-color', 'rgb(255, 255, 255)');

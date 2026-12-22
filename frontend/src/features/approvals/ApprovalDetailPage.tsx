@@ -1,6 +1,12 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
+import {
+  StatusTag,
+  statusTone,
+  OverlayActions,
+  DetailDrawerShell,
+} from '../../shared/ui/OverlayShell';
 import { Button, Table } from 'antd';
 import { usePermissions } from '../../shared/auth/PermissionContext';
-import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
 import { ApprovalFacts } from './ApprovalFacts';
 
@@ -40,7 +46,8 @@ export function ApprovalDetailPage({
   const [evidence, setEvidence] = useState<ProjectDocument | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const { success } = useFeedback();
+
   const loadRevision = useRef(0);
   const load = useCallback(async () => {
     if (!id) return;
@@ -77,14 +84,12 @@ export function ApprovalDetailPage({
     }
     setBusy(true);
     setError('');
-    setMessage('');
+
     try {
       const result = await projectsApi.decide(id, approved, opinion.trim());
       setItem(result);
       refreshNotificationCounts();
-      setMessage(
-        approved ? '审批已通过，项目正式数据已更新。' : '申请已驳回，项目正式数据未变化。',
-      );
+      success(approved ? '审批已通过，项目正式数据已更新。' : '申请已驳回，项目正式数据未变化。');
     } catch (cause) {
       await load();
       setError(cause instanceof Error ? cause.message : '审批失败，请刷新申请后重试');
@@ -114,7 +119,7 @@ export function ApprovalDetailPage({
           ? { ...current, status: result.status, decidedAt: result.decidedAt, canReview: false }
           : null,
       );
-      setMessage('申请已撤销。');
+      success('申请已撤销。');
       setWithdrawOpen(false);
       refreshNotificationCounts();
     } catch (cause) {
@@ -132,20 +137,9 @@ export function ApprovalDetailPage({
         : 'approval.project_province_change';
 
   return (
-    <DetailDrawer
-      open
-      title="审批详情"
-      size={860}
-      onClose={close ?? undefined}
-      closable={false}
-      extra={
-        <Button aria-label="关闭审批详情" onClick={() => close?.()}>
-          关闭
-        </Button>
-      }
-    >
+    <DetailDrawerShell open title="审批详情" size={860} onClose={close ?? undefined}>
       {error && <Feedback tone="error">{error}</Feedback>}
-      {message && <Feedback tone="success">{message}</Feedback>}
+
       {!item && !error && <Loading />}
       {item && (
         <div className="panel approval-detail">
@@ -163,7 +157,7 @@ export function ApprovalDetailPage({
                 />
               </h2>
             </div>
-            <span className="stage">{statusLabels[item.status]}</span>
+            <StatusTag tone={statusTone(item.status)}>{statusLabels[item.status]}</StatusTag>
           </div>
           <ApprovalFacts
             item={item}
@@ -211,6 +205,7 @@ export function ApprovalDetailPage({
             item.approverId === me.id &&
             hasPermission(`${rule}:approve`) && (
               <form
+                id="approval-detail-page"
                 className="request-form"
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -222,26 +217,19 @@ export function ApprovalDetailPage({
                   value={opinion}
                   onChange={setOpinion}
                 />
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                    justifyContent: 'flex-end',
-                    marginBlock: 12,
-                  }}
-                >
+                <OverlayActions values={opinion} busy={busy}>
                   <Button htmlType="button" disabled={busy} onClick={() => void decide(false)}>
                     驳回申请
                   </Button>
                   <Button
+                    form="approval-detail-page"
                     htmlType="submit"
                     type="primary"
                     disabled={busy || (!!item.evidenceDocumentId && !evidence)}
                   >
                     {busy ? '处理中…' : '审批通过'}
                   </Button>
-                </div>
+                </OverlayActions>
               </form>
             )}
           {item.status === 'PENDING' &&
@@ -276,6 +264,6 @@ export function ApprovalDetailPage({
           )}
         </div>
       )}
-    </DetailDrawer>
+    </DetailDrawerShell>
   );
 }

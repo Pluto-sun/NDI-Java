@@ -107,6 +107,7 @@ export function useAppSession() {
     setMe(null);
     setProfile(null);
     setReference(null);
+    const restoring = getActorId() === id;
     setActorId(id);
     setError('');
     try {
@@ -118,7 +119,12 @@ export function useAppSession() {
       setProfile(user);
     } catch (cause) {
       if (!abort.signal.aborted) {
-        setActorId(null);
+        // Rapid named-tab navigation can cancel fetch before pagehide fires.
+        // Keep only the previously selected ID for revalidation on the next load.
+        const interrupted =
+          cause instanceof ApiError &&
+          (cause.code === 'NETWORK_ERROR' || (cause.code === 'HTTP_ERROR' && cause.status === 200));
+        if (!restoring || !interrupted) setActorId(null);
         setError(cause instanceof Error ? cause.message : '账号加载失败');
       }
     }
@@ -126,6 +132,12 @@ export function useAppSession() {
 
   useEffect(() => {
     let active = true;
+    // A replacement navigation can interrupt account requests before React unmounts.
+    // The departing document must not clear the next document's local actor.
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) actorLoad.current?.abort();
+    };
+    window.addEventListener('pagehide', onPageHide);
     authApi
       .mode()
       .then(async ({ mode: selectedMode }) => {
@@ -154,6 +166,7 @@ export function useAppSession() {
         if (active) setLoading(false);
       });
     return () => {
+      window.removeEventListener('pagehide', onPageHide);
       active = false;
       actorLoad.current?.abort();
     };
@@ -174,12 +187,14 @@ export function useAppSession() {
       const returnTo = (location.state as { returnTo?: string } | null)?.returnTo ?? undefined;
       await loadSession(async (user) => {
         const saved = takeLogoutDestination();
-        if (saved) {
+        if (returnTo && returnTo !== '/') {
+          setLoginTarget(returnTo);
+        } else if (saved && !returnTo) {
           setLoginTarget(
             saved.userId === user.id ? await resumeDestination(user, saved.path) : home,
           );
         } else {
-          setLoginTarget(returnTo ?? home);
+          setLoginTarget(home);
         }
       });
       setMessage('');
@@ -197,7 +212,8 @@ export function useAppSession() {
       setConfirmLogout(false);
       setLoginTarget(null);
       clearAccount('已退出登录。');
-      navigate('/login', { replace: true, state: null });
+      // 同步提交退出路由，避免匿名守卫将上一账号的页面记作新深链。
+      navigate('/login', { replace: true, state: null, flushSync: true });
     } catch (cause) {
       setLogoutError(cause instanceof Error ? cause.message : '退出失败，请重试');
     } finally {

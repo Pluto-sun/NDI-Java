@@ -1,16 +1,10 @@
-import { Tag, Typography } from 'antd';
+import { StatusTag, statusTone } from '../../../shared/ui/OverlayShell';
+import { Typography } from 'antd';
 import { useMemo } from 'react';
 import type { BusinessColumn } from '../../../shared/list-columns/PersonalizedTable';
 import { money, stateLabels, type Entry, type Reference } from '../api';
 import { revenueText } from '../../../shared/revenue/format';
 import { integratedAreaName } from '../sourceOptions';
-
-export const REVENUE_STATE_TAG_COLORS: Record<string, string> = {
-  UNRECOGNIZED: 'default',
-  PENDING: 'processing',
-  RECOGNIZED: 'success',
-  CHANGE_PENDING: 'warning',
-};
 
 function EllipsisCell({ text }: { text: string }) {
   return (
@@ -147,12 +141,9 @@ export function useRevenueColumns(reference: Reference | null): BusinessColumn<E
         label: '办理状态',
         width: 112,
         cell: (entry) => (
-          <Tag
-            color={REVENUE_STATE_TAG_COLORS[entry.state] ?? 'default'}
-            style={{ marginInlineEnd: 0 }}
-          >
+          <StatusTag tone={statusTone(entry.state)}>
             {stateLabels[entry.state] ?? entry.state}
-          </Tag>
+          </StatusTag>
         ),
       },
     ],

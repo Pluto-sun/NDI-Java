@@ -1,9 +1,10 @@
-import { Alert, Button, Card, Col, Descriptions, Row, Space, Spin, Typography } from 'antd';
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { FieldGroup, DetailDrawerShell } from '../../shared/ui/OverlayShell';
+import { Alert, Button, Col, Descriptions, Row, Space, Spin, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { usePermissions } from '../../shared/auth/PermissionContext';
-import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
 import { plainAmount } from './amounts';
 import { categories, productionApi, type Plan } from './api';
@@ -17,7 +18,7 @@ export function ProductionDetailPage() {
   const routeClose = useLedgerRouteClose();
   const [params, setParams] = useSearchParams();
   const [editSnapshot, setEditSnapshot] = useState<Plan | null>(null);
-  const [notice, setNotice] = useState('');
+  const { success } = useFeedback();
 
   const editMode = params.get('mode') === 'edit';
 
@@ -82,7 +83,6 @@ export function ProductionDetailPage() {
         size="small"
         type="primary"
         onClick={() => {
-          setNotice('');
           setEditSnapshot(plan);
           setMode(true);
         }}
@@ -92,25 +92,24 @@ export function ProductionDetailPage() {
     ) : undefined;
 
   return (
-    <DetailDrawer
+    <DetailDrawerShell
       open
       size={860}
       title={drawerTitle}
       extra={drawerExtra}
       loading={!plan && result.busy}
-      onClose={handleClose}
+      onClose={editing ? endEdit : handleClose}
+      footer={editing && reference.error ? <Button onClick={endEdit}>取消</Button> : undefined}
       data-testid="production-detail-drawer"
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         {result.error && <Alert type="error" showIcon title={result.error} />}
-        {notice && <Alert type="success" showIcon title={notice} />}
 
         {plan &&
           (editing ? (
             reference.error ? (
               <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                 <Alert type="error" showIcon title={reference.error} />
-                <Button onClick={endEdit}>取消</Button>
               </Space>
             ) : reference.data ? (
               <PlanForm
@@ -121,7 +120,7 @@ export function ProductionDetailPage() {
                   await productionApi.update(editing, values);
                   await result.refresh();
                   endEdit();
-                  setNotice('排产记录已更新');
+                  success('排产记录已更新');
                 }}
               />
             ) : (
@@ -131,46 +130,40 @@ export function ProductionDetailPage() {
             )
           ) : (
             <>
-              <Card size="small" variant="outlined" title="基本信息">
+              <FieldGroup title="基本信息">
                 <Descriptions
                   size="small"
-                  bordered
                   column={2}
                   items={[
-                    { key: 'reviewer', label: '接口人', children: plan.reviewerName || '-' },
+                    { key: 'reviewer', label: '接口人', children: plan.reviewerName || '—' },
                     {
                       key: 'planMonth',
                       label: '排产月份',
                       children: (
                         <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
-                          {plan.planMonth || '-'}
+                          {plan.planMonth || '—'}
                         </span>
                       ),
                     },
-                    { key: 'province', label: '省份', children: plan.provinceName || '-' },
-                    { key: 'city', label: '地市', children: plan.cityName || '-' },
+                    { key: 'province', label: '省份', children: plan.provinceName || '—' },
+                    { key: 'city', label: '地市', children: plan.cityName || '—' },
                     {
                       key: 'project',
                       label: '项目名称',
-                      children: plan.projectName || '-',
+                      children: plan.projectName || '—',
                       span: 2,
                     },
-                    { key: 'customer', label: '客户名称', children: plan.customerName || '-' },
-                    { key: 'status', label: '项目状态', children: plan.projectStatus || '-' },
+                    { key: 'customer', label: '客户名称', children: plan.customerName || '—' },
+                    { key: 'status', label: '项目状态', children: plan.projectStatus || '—' },
                   ]}
                 />
-              </Card>
+              </FieldGroup>
 
-              <Card size="small" variant="outlined" title="产品金额（万元）" aria-label="产品金额">
+              <FieldGroup title="产品金额（万元）">
                 <Row gutter={[12, 12]}>
                   {categories.map((product) => (
                     <Col key={product.code} span={12}>
-                      <Card
-                        size="small"
-                        type="inner"
-                        title={product.label}
-                        style={{ height: '100%' }}
-                      >
+                      <FieldGroup title={product.label}>
                         <Descriptions
                           size="small"
                           column={1}
@@ -182,7 +175,7 @@ export function ProductionDetailPage() {
                                 : '数智业务管理系统预计计收金额',
                               children: (
                                 <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
-                                  {plan[key] !== null ? plainAmount(plan[key]!) : '-'}
+                                  {plan[key] !== null ? plainAmount(plan[key]!) : '—'}
                                 </span>
                               ),
                             })),
@@ -197,36 +190,35 @@ export function ProductionDetailPage() {
                                 >
                                   {plan[product.amount] !== null
                                     ? plainAmount(plan[product.amount]!)
-                                    : '-'}
+                                    : '—'}
                                 </Typography.Text>
                               ),
                             },
                           ]}
                         />
-                      </Card>
+                      </FieldGroup>
                     </Col>
                   ))}
                 </Row>
-              </Card>
+              </FieldGroup>
 
-              <Card size="small" variant="outlined" title="补充说明">
+              <FieldGroup title="补充说明">
                 <Descriptions
                   size="small"
-                  bordered
                   column={1}
                   items={[
                     {
                       key: 'intro',
                       label: '产品简介',
-                      children: plan.productIntroduction || '-',
+                      children: plan.productIntroduction || '—',
                     },
-                    { key: 'remark', label: '备注', children: plan.remark || '-' },
+                    { key: 'remark', label: '备注', children: plan.remark || '—' },
                   ]}
                 />
-              </Card>
+              </FieldGroup>
             </>
           ))}
       </Space>
-    </DetailDrawer>
+    </DetailDrawerShell>
   );
 }

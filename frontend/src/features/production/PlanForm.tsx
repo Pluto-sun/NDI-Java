@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Col, Form, Input, Row, Select, Space, Typography } from 'antd';
+import { FormSection, OverlayActions } from '../../shared/ui/OverlayShell';
+import { Alert, Button, Col, Form, Input, Row, Select } from 'antd';
 import { useState } from 'react';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { expandScientificAmount, parseAmountUnits, plainAmount } from './amounts';
@@ -123,6 +124,7 @@ export function PlanForm({
 
   return (
     <Form
+      id="plan-form"
       layout="vertical"
       className="ndi-antd-scope"
       aria-busy={busy}
@@ -130,20 +132,15 @@ export function PlanForm({
       style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
     >
       {error && <Alert type="error" showIcon title={error} />}
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        带 * 为必填。金额单位为万元；接口人为文本信息，不影响数据权限。
-      </Typography.Text>
-
-      <Card
-        size="small"
-        variant="outlined"
+      <FormSection
         title="基本信息"
-        style={{ backgroundColor: '#FFFFFF', borderColor: '#EAECEF' }}
+        description="金额单位为万元。接口人为文本信息，不影响数据权限。"
       >
         <Row gutter={16}>
-          <Col span={12}>
-            <Form.Item label="接口人" required style={{ marginBottom: 12 }}>
+          <Col span={8}>
+            <Form.Item label="接口人" required>
               <Input
+                placeholder="请输入"
                 aria-label="接口人"
                 required
                 disabled={busy}
@@ -153,8 +150,8 @@ export function PlanForm({
               />
             </Form.Item>
           </Col>
-          <Col span={12}>
-            <Form.Item label="排产月份" required style={{ marginBottom: 12 }}>
+          <Col span={8}>
+            <Form.Item label="排产月份" required>
               <MonthPicker
                 aria-label="排产月份"
                 required
@@ -164,8 +161,8 @@ export function PlanForm({
               />
             </Form.Item>
           </Col>
-          <Col span={12}>
-            <Form.Item label="省份" required style={{ marginBottom: 12 }}>
+          <Col span={8}>
+            <Form.Item label="省份" required>
               <Select
                 aria-label="省份"
                 showSearch
@@ -181,11 +178,7 @@ export function PlanForm({
             </Form.Item>
           </Col>
           <Col span={12}>
-            <Form.Item
-              label={reference.cityRequired ? '地市' : '地市（选填）'}
-              required={reference.cityRequired}
-              style={{ marginBottom: 12 }}
-            >
+            <Form.Item label="地市" required={reference.cityRequired}>
               <Select
                 aria-label="地市"
                 showSearch
@@ -200,8 +193,21 @@ export function PlanForm({
             </Form.Item>
           </Col>
           <Col span={12}>
-            <Form.Item label="项目名称" required style={{ marginBottom: 12 }}>
+            <Form.Item label="项目状态">
               <Input
+                placeholder="请输入"
+                aria-label="项目状态"
+                disabled={busy}
+                maxLength={200}
+                value={values.projectStatus ?? ''}
+                onChange={(event) => field('projectStatus', event.target.value)}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item label="项目名称" required>
+              <Input
+                placeholder="请输入"
                 aria-label="项目名称"
                 required
                 disabled={busy}
@@ -212,8 +218,9 @@ export function PlanForm({
             </Form.Item>
           </Col>
           <Col span={12}>
-            <Form.Item label="客户名称" style={{ marginBottom: 12 }}>
+            <Form.Item label="客户名称">
               <Input
+                placeholder="请输入"
                 aria-label="客户名称"
                 disabled={busy}
                 maxLength={300}
@@ -222,31 +229,16 @@ export function PlanForm({
               />
             </Form.Item>
           </Col>
-          <Col span={24}>
-            <Form.Item label="项目状态（选填）" style={{ marginBottom: 0 }}>
-              <Input
-                aria-label="项目状态（选填）"
-                disabled={busy}
-                maxLength={200}
-                value={values.projectStatus ?? ''}
-                onChange={(event) => field('projectStatus', event.target.value)}
-              />
-            </Form.Item>
-          </Col>
         </Row>
-      </Card>
+      </FormSection>
 
       <PlanAmountsCard values={values} busy={busy} onChange={field} />
 
-      <Card
-        size="small"
-        variant="outlined"
-        title="补充说明"
-        style={{ backgroundColor: '#FFFFFF', borderColor: '#EAECEF' }}
-      >
-        <Form.Item label="产品简介（选填）" style={{ marginBottom: 12 }}>
+      <FormSection title="补充说明">
+        <Form.Item label="产品简介">
           <Input.TextArea
-            aria-label="产品简介（选填）"
+            placeholder="请输入"
+            aria-label="产品简介"
             disabled={busy}
             maxLength={2000}
             rows={3}
@@ -254,9 +246,10 @@ export function PlanForm({
             onChange={(event) => field('productIntroduction', event.target.value)}
           />
         </Form.Item>
-        <Form.Item label="备注（选填）" style={{ marginBottom: 0 }}>
+        <Form.Item label="备注">
           <Input.TextArea
-            aria-label="备注（选填）"
+            placeholder="请输入"
+            aria-label="备注"
             disabled={busy}
             maxLength={2000}
             rows={3}
@@ -264,29 +257,13 @@ export function PlanForm({
             onChange={(event) => field('remark', event.target.value)}
           />
         </Form.Item>
-      </Card>
+      </FormSection>
 
-      <div
-        style={{
-          position: 'sticky',
-          bottom: 0,
-          zIndex: 10,
-          backgroundColor: '#FFFFFF',
-          borderTop: '1px solid #EAECEF',
-          padding: '10px 0 2px',
-          display: 'flex',
-          justifyContent: 'flex-end',
-        }}
-      >
-        <Space orientation="horizontal" size={8}>
-          <Button disabled={busy} onClick={onCancel}>
-            取消
-          </Button>
-          <Button type="primary" htmlType="submit" loading={busy} disabled={busy}>
-            {busy ? '保存中…' : '保存排产'}
-          </Button>
-        </Space>
-      </div>
+      <OverlayActions values={values} busy={busy} onCancel={onCancel}>
+        <Button type="primary" form="plan-form" htmlType="submit" loading={busy} disabled={busy}>
+          {busy ? '保存中…' : '保存排产'}
+        </Button>
+      </OverlayActions>
     </Form>
   );
 }

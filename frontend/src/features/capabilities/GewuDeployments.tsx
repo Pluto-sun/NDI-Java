@@ -1,3 +1,5 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { drawerSearch } from '../../shared/ui/ledgerDrawer';
 import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
@@ -57,7 +59,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
   const reference = useCapabilityList(loadReference, '组织目录加载失败');
   const data = listing.data;
   const ref = reference.data;
-  const listScroll = useLedgerScroll(!!data);
+  const listScroll = useLedgerScroll(accountId, !!data);
   const batch = useBatchDelete(admin, 'GEWU', query, data?.items ?? [], async () => {
     if (data?.page) setParams(filterPage(params, 0));
     else await listing.refresh();
@@ -70,7 +72,6 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
 
   const viewTools = (
     <CapabilityViewTools
-      labels={Object.fromEntries((ref?.provinces ?? []).map((p) => [p.id, p.name]))}
       kind={'gewu'}
       accountId={accountId}
       loading={listing.busy}
@@ -152,7 +153,9 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                   />
                 )
               }
-              emptyText="暂无符合筛选条件的部署记录"
+              resetEmpty={
+                hasLedgerFilters(params) ? () => setParams(withLedgerSize(params)) : undefined
+              }
               heading={
                 <>
                   <h2>

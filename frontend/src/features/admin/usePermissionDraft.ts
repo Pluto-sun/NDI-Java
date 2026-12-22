@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '../../shared/api/http';
 import {
@@ -46,6 +47,7 @@ export function usePermissionDraft() {
   const [resetting, setResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingSwitchRole, setPendingSwitchRole] = useState<string | null>(null);
+  const { success } = useFeedback();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -205,13 +207,13 @@ export function usePermissionDraft() {
       const updated = await resetRolePermission(selectedRole.code, currentRecord.version);
       setRecords((previous) => ({ ...previous, [updated.roleCode]: updated }));
       setDraft(new Set(updated.permissions));
-      setNotice(
+      setConfirmReset(false);
+      success(
         `已将「${selectedRole.label}」恢复为系统初始默认权限；在线用户重新登录后更新菜单，后端接口校验即时生效`,
       );
     } catch (cause) {
       await showChangeError(cause, selectedRole.code, '恢复默认权限失败，请重试');
     } finally {
-      setConfirmReset(false);
       setResetting(false);
     }
   }

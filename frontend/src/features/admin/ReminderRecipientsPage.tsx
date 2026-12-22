@@ -9,7 +9,8 @@ import { jsonBody, requestAt } from '../../shared/api/http';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { Modal } from '../../shared/ui/Modal';
+import { FormSection, FormModalShell } from '../../shared/ui/OverlayShell';
+
 import { adminApi } from './api';
 import { RecipientsTable } from './RecipientsTable';
 import { ReminderFailuresPanel } from './ReminderFailuresPanel';
@@ -176,11 +177,16 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
         </>
       )}
       {editing && (
-        <Modal
+        <FormModalShell
+          values={selected.map((item) => item.id).sort()}
+          open
+          okText="保存接收人"
+          onOk={() => void save()}
+          okDisabled={loading}
           title="配置督办接收人"
           className="reminder-recipient-modal"
-          busy={busy}
-          onClose={() => setEditing(null)}
+          submitting={busy}
+          onCancel={() => setEditing(null)}
         >
           {error && <Feedback tone="error">{error}</Feedback>}
           <p>已选 {selected.length} 个账号。配置不授予项目权限。</p>
@@ -189,6 +195,7 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
               <Button
                 key={user.id}
                 htmlType="button"
+                data-dirty
                 onClick={() => setSelected(selected.filter(({ id }) => id !== user.id))}
               >
                 {user.name} · 移除
@@ -198,6 +205,7 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
           <label>
             搜索账号或姓名
             <Input
+              data-search
               value={term}
               onChange={(event) => {
                 setTerm(event.target.value);
@@ -216,38 +224,40 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
             >
               清空搜索
             </Button>
-            <Button htmlType="button" type="link" onClick={() => setSelected([])}>
+            <Button htmlType="button" type="link" data-dirty onClick={() => setSelected([])}>
               清空已选
             </Button>
           </div>
-          <fieldset
-            className="reminder-candidates"
-            style={{ height: 180, overflowY: 'auto' }}
-            disabled={loading || busy}
-          >
-            <legend>可选账号</legend>
-            {candidates.map((user) => (
-              <Checkbox
-                key={user.id}
-                checked={selected.some(({ id }) => id === user.id)}
-                onChange={(event) =>
-                  setSelected(
-                    event.target.checked
-                      ? [...selected, user]
-                      : selected.filter(({ id }) => id !== user.id),
-                  )
-                }
-              >
-                <span>
-                  {user.name} · {user.loginName}
-                  <small>
-                    {user.provinceName ?? '未设置省份'} ·{' '}
-                    {user.roles.map((role) => roleLabels[role] ?? role).join('、')}
-                  </small>
-                </span>
-              </Checkbox>
-            ))}
-          </fieldset>
+          <FormSection title="可选账号">
+            <fieldset
+              aria-label="可选账号"
+              className="reminder-candidates"
+              style={{ border: 0, padding: 0 }}
+              disabled={loading || busy}
+            >
+              {candidates.map((user) => (
+                <Checkbox
+                  key={user.id}
+                  checked={selected.some(({ id }) => id === user.id)}
+                  onChange={(event) =>
+                    setSelected(
+                      event.target.checked
+                        ? [...selected, user]
+                        : selected.filter(({ id }) => id !== user.id),
+                    )
+                  }
+                >
+                  <span>
+                    {user.name} · {user.loginName}
+                    <small>
+                      {user.provinceName ?? '未设置省份'} ·{' '}
+                      {user.roles.map((role) => roleLabels[role] ?? role).join('、')}
+                    </small>
+                  </span>
+                </Checkbox>
+              ))}
+            </fieldset>
+          </FormSection>
           {loading && <Skeleton active paragraph={{ rows: 8 }} />}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
             <Button
@@ -264,16 +274,8 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
             >
               下一页
             </Button>
-            <Button
-              htmlType="button"
-              type="primary"
-              disabled={busy || loading}
-              onClick={() => void save()}
-            >
-              保存接收人
-            </Button>
           </div>
-        </Modal>
+        </FormModalShell>
       )}
     </LedgerPageShell>
   );

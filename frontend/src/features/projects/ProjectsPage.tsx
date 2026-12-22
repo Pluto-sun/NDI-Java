@@ -1,3 +1,4 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import './projectsLedger.css';
@@ -71,7 +72,7 @@ export function ProjectsPage({
       else setReload((value) => value + 1);
     },
   );
-  const listScroll = useLedgerScroll(!busy && !!data);
+  const listScroll = useLedgerScroll(userId, !busy && !!data);
   const columns = useProjectColumns(reference);
 
   useEffect(() => {
@@ -138,7 +139,12 @@ export function ProjectsPage({
         </ActionLink>
       )}
       {canCreate && (
-        <ActionLink kind="create" to="/projects/new" data-testid="projects-create-link">
+        <ActionLink
+          kind="create"
+          onClick={listScroll.remember}
+          to={{ pathname: '/projects/new', search: location.search }}
+          data-testid="projects-create-link"
+        >
           新建项目
         </ActionLink>
       )}
@@ -175,13 +181,6 @@ export function ProjectsPage({
       route="/projects"
       query={rawParams.toString()}
       rules={ledgerRules}
-      labels={{
-        projectName: '项目名称',
-        projectCode: '项目编号',
-        stage: '阶段',
-        provinceIds: '省份',
-        cityIds: '地市',
-      }}
       onChange={setSearchParams}
       onRefresh={() => setReload((v) => v + 1)}
       loading={busy}
@@ -283,7 +282,7 @@ export function ProjectsPage({
           scrollLabel="项目清单表格，可横向滚动"
           rows={data?.items ?? []}
           loading={busy}
-          emptyText="暂无符合条件的项目"
+          resetEmpty={hasLedgerFilters(searchParams) ? resetFilters : undefined}
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}

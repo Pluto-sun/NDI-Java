@@ -1,4 +1,5 @@
-import { Card, Checkbox, Col, Form, Input, Row, Select, Space } from 'antd';
+import { FormSection } from '../../../shared/ui/OverlayShell';
+import { Checkbox, Col, Form, Input, Row, Select, Space } from 'antd';
 import { MonthPicker } from '../../../shared/ui/MonthPicker';
 import type { ReferenceData } from '../../../shared/projects/types';
 
@@ -39,14 +40,9 @@ export function CreateProjectPlanSection({
 }) {
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-      <Card
-        size="small"
-        variant="outlined"
-        title={<span style={{ fontSize: 14, fontWeight: 600 }}>责任信息</span>}
-        style={{ borderColor: '#EAECEF' }}
-      >
+      <FormSection title="责任信息">
         <Row gutter={[16, 4]}>
-          <Col span={16}>
+          <Col span={12}>
             <Form.Item label="项目负责人" required>
               <Input.TextArea
                 rows={2}
@@ -57,9 +53,10 @@ export function CreateProjectPlanSection({
               />
             </Form.Item>
           </Col>
-          <Col span={8}>
+          <Col span={12}>
             <Form.Item label="签约主体">
               <Select
+                placeholder="请选择"
                 value={signingSubjectCode}
                 options={[
                   { value: 'PROVINCE_SIGN', label: '省分签约' },
@@ -72,16 +69,11 @@ export function CreateProjectPlanSection({
             </Form.Item>
           </Col>
         </Row>
-      </Card>
+      </FormSection>
 
-      <Card
-        size="small"
-        variant="outlined"
-        title={<span style={{ fontSize: 14, fontWeight: 600 }}>规划信息（选填）</span>}
-        style={{ borderColor: '#EAECEF' }}
-      >
+      <FormSection title="规划信息">
         <Row gutter={[16, 4]}>
-          <Col span={8}>
+          <Col span={12}>
             <Form.Item label="拟招标月份">
               <MonthPicker
                 aria-label="拟招标月份"
@@ -90,7 +82,7 @@ export function CreateProjectPlanSection({
               />
             </Form.Item>
           </Col>
-          <Col span={16}>
+          <Col span={12}>
             <Form.Item label="应用场景（可多选）">
               <Checkbox.Group
                 value={applicationScenarioCodes}
@@ -103,14 +95,9 @@ export function CreateProjectPlanSection({
             </Form.Item>
           </Col>
         </Row>
-      </Card>
+      </FormSection>
 
-      <Card
-        size="small"
-        variant="outlined"
-        title={<span style={{ fontSize: 14, fontWeight: 600 }}>三化分类金额</span>}
-        style={{ borderColor: '#EAECEF' }}
-      >
+      <FormSection title="三化分类金额">
         <Row gutter={[12, 12]}>
           {reference.categories.map((item) => {
             const checked = item.code in categories;
@@ -118,9 +105,7 @@ export function CreateProjectPlanSection({
               <Col key={item.code} span={12}>
                 <div
                   style={{
-                    border: '1px solid #EAECEF',
-                    borderRadius: 6,
-                    padding: '10px 12px',
+                    paddingBlock: 4,
                     height: '100%',
                   }}
                 >
@@ -144,6 +129,7 @@ export function CreateProjectPlanSection({
                       style={{ marginTop: 8, marginBottom: 0 }}
                     >
                       <Input
+                        placeholder="请输入"
                         type="number"
                         min="0"
                         step="0.01"
@@ -163,18 +149,14 @@ export function CreateProjectPlanSection({
             );
           })}
         </Row>
-      </Card>
+      </FormSection>
 
-      <Card
-        size="small"
-        variant="outlined"
-        title={<span style={{ fontSize: 14, fontWeight: 600 }}>首条进展</span>}
-        style={{ borderColor: '#EAECEF' }}
-      >
+      <FormSection title="首条进展">
         <Row gutter={[16, 4]}>
           <Col span={12}>
             <Form.Item label="项目进展" required>
               <Input.TextArea
+                placeholder="请输入"
                 rows={2}
                 value={initialProgress}
                 onChange={(event) => onChangeInitialProgress(event.target.value)}
@@ -184,6 +166,7 @@ export function CreateProjectPlanSection({
           <Col span={12}>
             <Form.Item label="下一步动作" required>
               <Input.TextArea
+                placeholder="请输入"
                 rows={2}
                 value={nextAction}
                 onChange={(event) => onChangeNextAction(event.target.value)}
@@ -191,7 +174,7 @@ export function CreateProjectPlanSection({
             </Form.Item>
           </Col>
         </Row>
-      </Card>
+      </FormSection>
     </Space>
   );
 }

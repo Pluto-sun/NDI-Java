@@ -54,6 +54,20 @@ const device = (month = '2026-09') => ({
   },
 });
 
+test('格物部署非空明细抽屉仅通过关闭操作返回', async ({ page, request }) => {
+  const p = await parent(request);
+  await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
+  await page.goto(`/capability/gewu/${p.id}`);
+  await chooseActor(page, ids.admin);
+  const drawer = page.getByRole('dialog', { name: /^格物部署详情/ });
+  await expect(
+    drawer.getByRole('table', { name: '格物设备明细' }).getByText('数控设备长名称验收'),
+  ).toBeVisible();
+  await expect(drawer.getByText('返回列表')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL('/capability/gewu');
+});
+
 test('格物设备从操作区新增，明细修改、月份筛选和主汇总隔离', async ({ page, request }, info) => {
   const p = await parent(request);
   await page.goto('/capability/gewu?search=' + encodeURIComponent(p.fields['项目名称']));

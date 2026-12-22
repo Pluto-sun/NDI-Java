@@ -1,4 +1,4 @@
-import { accountAction } from './antd-helpers';
+import { accountAction, getAntdFormItem, selectAntdOption } from './antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { ids, chooseActor, createProject, get, post } from './support/projects';
@@ -12,8 +12,11 @@ async function confirmDialog(page: Page, accept: boolean, action: () => Promise<
       .click();
     return;
   }
-  page.once('dialog', (dialog) => (accept ? dialog.accept() : dialog.dismiss()));
   await action();
+  await page
+    .locator('.ant-popconfirm:visible')
+    .getByRole('button', { name: accept ? /^确认(载入|删除)$/ : /^取消$/ })
+    .click();
 }
 
 async function switchActor(page: Page, actor: string) {
@@ -74,7 +77,9 @@ test('未填完整项目保存草稿、刷新载入、更新、本人隔离与�
   const title = `草稿-${randomUUID()}`;
   await page.goto('/projects/new');
   await chooseActor(page, ids.reporter);
-  const name = page.getByRole('textbox', { name: '项目名称', exact: true });
+  const create = page.getByRole('dialog', { name: /^新建项目/ });
+  const name = getAntdFormItem(create, '项目名称').getByRole('textbox');
+  const need = getAntdFormItem(create, '客户需求').getByRole('textbox');
   await name.fill(title);
   await page.getByRole('button', { name: '保存草稿', exact: true }).click();
   await expect(page.getByText('草稿已保存，不会进入项目统计。', { exact: true })).toBeVisible();
@@ -97,7 +102,7 @@ test('未填完整项目保存草稿、刷新载入、更新、本人隔离与�
   const others = await get<{ items: { id: string }[] }>(request, ids.leader, '/drafts');
   expect(others.items.some((item) => item.id === saved.id)).toBe(false);
   await page.reload();
-  const row = page.locator('.draft-item').filter({ hasText: title });
+  const row = create.getByText(title, { exact: true }).locator('../..');
   await expect(row).toBeVisible();
   await name.fill('尚未保存的内容');
   await confirmDialog(page, false, () =>
@@ -108,16 +113,17 @@ test('未填完整项目保存草稿、刷新载入、更新、本人隔离与�
     row.getByRole('button', { name: '继续填写', exact: true }).click(),
   );
   await expect(name).toHaveValue(title);
-  await page.getByRole('textbox', { name: '客户需求', exact: true }).fill('更新后的草稿需求');
+  await create.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '继续编辑', exact: true }).click();
+  await expect(name).toHaveValue(title);
+  await need.fill('更新后的草稿需求');
   await page.getByRole('button', { name: '更新草稿', exact: true }).click();
   await expect(page.getByText('草稿已保存，不会进入项目统计。', { exact: true })).toBeVisible();
   await page.reload();
   await confirmDialog(page, true, () =>
     row.getByRole('button', { name: '继续填写', exact: true }).click(),
   );
-  await expect(page.getByRole('textbox', { name: '客户需求', exact: true })).toHaveValue(
-    '更新后的草稿需求',
-  );
+  await expect(need).toHaveValue('更新后的草稿需求');
   await confirmDialog(page, false, () =>
     row.getByRole('button', { name: '删除', exact: true }).click(),
   );
@@ -145,13 +151,16 @@ test('撤销与驳回均不落主档，驳回意见必填且需新建申请', as
   async function submit() {
     await page.getByRole('button', { name: '发起重大变更', exact: true }).click();
     const form = page.getByRole('form', { name: '重大变更申请', exact: true });
-    await form.getByRole('textbox', { name: /^调整后项目名称/ }).fill(`更名-${name}`);
-    await form
-      .getByRole('combobox', { name: '重大变更审批人', exact: true })
-      .selectOption(ids.leader);
-    await form.getByRole('textbox', { name: '变更原因', exact: true }).fill('隔离验收撤销和驳回');
-    await form.getByRole('button', { name: '提交重大变更申请', exact: true }).click();
-    await page.getByRole('status').getByRole('link', { name: '查看申请', exact: true }).click();
+    await getAntdFormItem(form, /^调整后项目名称/)
+      .locator('input')
+      .fill(`更名-${name}`);
+    await selectAntdOption(page, '重大变更审批人', '演示省分负责人', { scope: form });
+    await getAntdFormItem(form, '变更原因').locator('textarea').fill('隔离验收撤销和驳回');
+    await page
+      .getByRole('dialog', { name: '重大变更申请', exact: true })
+      .getByRole('button', { name: '提交重大变更申请', exact: true })
+      .click();
+    await page.getByRole('link', { name: '查看申请', exact: true }).click();
     await expect(page).toHaveURL(/\/approvals\/[0-9a-f-]{36}$/);
     return page.url().split('/').at(-1)!;
   }

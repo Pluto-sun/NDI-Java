@@ -1,0 +1,66 @@
+.ndi-overlay .ndi-overlay-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.ndi-overlay .ndi-overlay-content form :is(.ant-picker, .ant-input-number, .ant-select) {
+  width: 100%;
+  min-width: 0;
+}
+.ndi-overlay .ndi-overlay-content .ant-form-item {
+  margin-bottom: 12px !important;
+}
+
+.ndi-overlay .ndi-overlay-content :is(.ant-card, .panel) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+}
+.ndi-overlay .ndi-overlay-content .ant-card-head {
+  padding: 0;
+  min-height: 34px;
+  border-bottom: 1px solid #eaecef;
+  margin-bottom: 12px;
+}
+.ndi-overlay .ndi-overlay-content .ant-card-body {
+  padding: 0;
+}
+.ndi-overlay .ndi-overlay-content .ant-descriptions-item-label {
+  background: transparent;
+}
+.ndi-overlay .ndi-overlay-content .ant-space-item {
+  min-width: 0;
+}
+.ndi-overlay .ndi-overlay-content .overlay-fields {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.ndi-overlay .overlay-fields > * {
+  grid-column: span 2;
+  min-width: 0;
+}
+.ndi-overlay .overlay-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.ndi-overlay .overlay-pair > :has(textarea) {
+  grid-column: 1/-1;
+}
+.ndi-overlay :is(.overlay-pair, .overlay-fields):has(> .ant-form-item) {
+  row-gap: 0;
+}
+.ndi-overlay .overlay-approver > div {
+  margin-top: 0 !important;
+}
+.ndi-overlay
+  :is(.overlay-pair, .overlay-fields, .admin-editor)
+  label:not(.ant-checkbox-wrapper, .ant-form-item-label label) {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+}

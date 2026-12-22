@@ -1,6 +1,7 @@
+import { formSnapshot } from '../../../shared/ui/overlayGuard';
 import { App } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import type { Page } from '../../../shared/api/http';
 import { amountToCents } from '../../../shared/ui/format';
 import { projectsApi } from '../../../shared/projects/api';
@@ -15,6 +16,7 @@ import type {
 
 export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) {
   const navigate = useNavigate();
+  const { search } = useLocation();
   const { message: antdMessage } = App.useApp();
 
   const [cityId, setCityId] = useState(
@@ -135,6 +137,9 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
     };
   }
 
+  const snapshot = formSnapshot([provinceId, buildDraftData(), responsibleText]);
+  const [baseline, setBaseline] = useState(snapshot);
+
   async function checkDuplicate() {
     if (!cityId || projectName.trim().length < 2) return null;
     const revision = ++checkRevision.current;
@@ -154,15 +159,17 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
   }
 
   async function saveDraft() {
+    if (busy || draftBusy) return;
     setDraftBusy(true);
     setError('');
     setNotice('');
     try {
       const saved = await projectsApi.saveDraft(buildDraftData(), draftId);
       setDraftId(saved.id);
+      setBaseline(snapshot);
       setDraftPage(0);
       setDrafts(await projectsApi.drafts(0));
-      setNotice('草稿已保存，不会进入项目统计。');
+
       antdMessage.success('草稿已保存，不会进入项目统计。');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '草稿保存失败');
@@ -223,7 +230,7 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
       await projectsApi.deleteDraft(draft.id);
       if (draftId === draft.id) setDraftId(undefined);
       setDrafts(await projectsApi.drafts(draftPage));
-      setNotice('草稿已删除。');
+
       antdMessage.success('草稿已删除。');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '草稿删除失败');
@@ -241,7 +248,9 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
     [categories],
   );
 
+  const submitting = useRef(false);
   async function submit() {
+    if (submitting.current || draftBusy) return;
     if (projectName.trim().length < 2) {
       setError('项目名称至少需要 2 个字符。');
       return;
@@ -277,19 +286,20 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
       setError('请完整填写客户需求、首条项目进展和下一步动作。');
       return;
     }
-    const duplicate = await checkDuplicate();
-    if (!duplicate) return;
-    if (duplicate.status === 'STRONG_DUPLICATE') {
-      setError('同地市已有相同名称的项目，请打开现有项目追加进展。');
-      return;
-    }
-    if (duplicate.status === 'DUPLICATE_CANDIDATE' && (!confirmNew || !duplicateReason.trim())) {
-      setError('发现相似项目。若仍需另建，请勾选确认并填写原因。');
-      return;
-    }
+    submitting.current = true;
     setBusy(true);
     setError('');
     try {
+      const duplicate = await checkDuplicate();
+      if (!duplicate) return;
+      if (duplicate.status === 'STRONG_DUPLICATE') {
+        setError('同地市已有相同名称的项目，请打开现有项目追加进展。');
+        return;
+      }
+      if (duplicate.status === 'DUPLICATE_CANDIDATE' && (!confirmNew || !duplicateReason.trim())) {
+        setError('发现相似项目。若仍需另建，请勾选确认并填写原因。');
+        return;
+      }
       const responsiblePersonNames = responsibleText
         .split(/[;；\n]+/)
         .map((name) => name.trim())
@@ -319,15 +329,17 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
         duplicateReason: duplicateReason.trim(),
       });
       antdMessage.success('项目已创建');
-      void navigate(`/projects/${created.id}`);
+      void navigate({ pathname: `/projects/${created.id}`, search }, { replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '创建失败');
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
 
   return {
+    dirty: snapshot !== baseline,
     cityId,
     setCityId,
     responsibleText,

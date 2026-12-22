@@ -1,4 +1,4 @@
-import { accountAction, importSelection } from './antd-helpers';
+import { accountAction, importSelection, selectAntdOption } from './antd-helpers';
 import { closeOpenDialogs } from './support/modals';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -137,42 +137,47 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   await page.goto('/revenue/' + e.id);
   await chooseActor(page, ids.reporter);
   await page.getByRole('button', { name: '修改来源信息', exact: true }).click();
-  const detail = page.getByRole('dialog', { name: '计收详情', exact: true });
+  const detail = page
+    .getByRole('dialog')
+    .filter({ has: page.getByTestId('revenue-detail-drawer') });
   const form = detail.getByRole('form', { name: '修改来源信息', exact: true });
   await expect(form).toContainText('审核通过前保留原来源信息');
-  await form.getByRole('combobox', { name: /审核人/ }).selectOption(group);
-  await form.getByRole('button', { name: '提交来源修改申请', exact: true }).click();
+  await selectAntdOption(page, '审核人', '验收集团用户', { scope: form });
+  await detail.getByRole('button', { name: '提交来源修改申请', exact: true }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByText('来源信息未发生变化', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '修改来源信息', exact: true }).click();
-  await form.getByLabel('项目名称（选填）', { exact: true }).fill('来源修改待审');
-  await form.getByRole('combobox', { name: /审核人/ }).selectOption(group);
+  await form.getByLabel('项目名称', { exact: true }).fill('来源修改待审');
+  await selectAntdOption(page, '审核人', '验收集团用户', { scope: form });
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
-    const submit = form.getByRole('button', { name: '提交来源修改申请', exact: true });
+    const submit = detail.getByRole('button', { name: '提交来源修改申请', exact: true });
     await submit.scrollIntoViewIfNeeded();
     await expect(submit).toBeInViewport();
     await submit.click({ trial: true });
     const bounds = await form.boundingBox();
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
-    await detail.locator('.modal-content').evaluate((element) => {
+    await detail.locator('.ant-drawer-body').evaluate((element) => {
       element.scrollTop = 0;
     });
     await page.screenshot({ path: info.outputPath('source-editor-' + width + '.png') });
   }
-  await form.getByRole('button', { name: '提交来源修改申请', exact: true }).click();
+  await detail.getByRole('button', { name: '提交来源修改申请', exact: true }).click();
   await expect(form).toHaveCount(0);
-  const current = page.getByRole('heading', { name: '来源信息', exact: true }).locator('..');
+  const current = detail.getByRole('region', { name: '来源信息', exact: true });
   await expect(current).toContainText(name);
+  await detail.getByRole('tab', { name: /^审核申请/ }).click();
   await expect(page.getByRole('table', { name: '来源字段修改对照' })).toContainText('来源修改待审');
   await closeOpenDialogs(page);
   await accountAction(page, '切换测试账号');
   await chooseActor(page, group);
   await page.goto('/revenue/' + e.id);
+  await detail.getByRole('tab', { name: /^审核申请/ }).click();
   await page.getByRole('button', { name: '通过', exact: true }).click();
   const decision = page.getByRole('dialog', { name: '通过计收来源修改申请', exact: true });
   await decision.getByRole('button', { name: '确认', exact: true }).click();
   await expect(decision).toHaveCount(0);
+  await detail.getByRole('tab', { name: '来源与认定' }).click();
   await expect(current).toContainText('来源修改待审');
   const response = await request.get(api + '/revenue/entries/' + e.id, {
     headers: { 'X-NDI-Actor-Id': ids.admin },
@@ -189,8 +194,8 @@ test('已认定来源修改由省市提交集团审核，原金额保留，未�
   await chooseActor(page, ids.reporter);
   await page.goto('/revenue/' + unrecognized.id);
   await page.getByRole('button', { name: '修改来源信息', exact: true }).click();
-  await form.getByLabel('项目名称（选填）', { exact: true }).fill('未认定直接生效');
-  await form.getByRole('button', { name: '保存来源信息', exact: true }).click();
+  await form.getByLabel('项目名称', { exact: true }).fill('未认定直接生效');
+  await detail.getByRole('button', { name: '保存来源信息', exact: true }).click();
   await expect(form).toHaveCount(0);
   await expect(detail.getByText('未认定直接生效', { exact: true })).toBeVisible();
   await closeOpenDialogs(page);

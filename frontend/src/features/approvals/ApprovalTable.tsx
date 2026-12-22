@@ -1,3 +1,4 @@
+import { StatusTag, statusTone, EmptyState } from '../../shared/ui/OverlayShell';
 import { Table } from 'antd';
 
 import { Link, useLocation } from 'react-router-dom';
@@ -16,11 +17,15 @@ const actionColumn = {
 };
 
 export function ApprovalTable({
+  remember,
+  resetEmpty,
   inbox,
   items,
   summaries,
   reference,
 }: {
+  remember: () => void;
+  resetEmpty?: () => void;
   inbox: boolean;
   items: ApprovalTask[];
   summaries: ApprovalSummary[];
@@ -36,7 +41,7 @@ export function ApprovalTable({
       style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
-      locale={{ emptyText: '暂无申请' }}
+      locale={{ emptyText: <EmptyState onReset={resetEmpty} /> }}
       rowKey={(item) => item.requestId}
       dataSource={items}
       columns={[
@@ -81,7 +86,9 @@ export function ApprovalTable({
         {
           ...actionColumn,
           render: (_, item) => (
-            <Link to={{ pathname: `/approvals/${item.requestId}`, search }}>查看并处理</Link>
+            <Link onClick={remember} to={{ pathname: `/approvals/${item.requestId}`, search }}>
+              查看并处理
+            </Link>
           ),
         },
       ]}
@@ -93,7 +100,7 @@ export function ApprovalTable({
       style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
-      locale={{ emptyText: '暂无申请' }}
+      locale={{ emptyText: <EmptyState onReset={resetEmpty} /> }}
       rowKey={(item) => item.id}
       dataSource={summaries}
       columns={[
@@ -134,9 +141,7 @@ export function ApprovalTable({
           key: '状态',
           render: (_, item) => (
             <>
-              <span className={`message-state message-state-${item.status.toLowerCase()}`}>
-                {statusLabels[item.status]}
-              </span>
+              <StatusTag tone={statusTone(item.status)}>{statusLabels[item.status]}</StatusTag>
               {item.reviewOpinion && <small className="table-subtitle">{item.reviewOpinion}</small>}
             </>
           ),
@@ -144,7 +149,9 @@ export function ApprovalTable({
         {
           ...actionColumn,
           render: (_, item) => (
-            <Link to={{ pathname: `/approvals/${item.id}`, search }}>查看申请</Link>
+            <Link onClick={remember} to={{ pathname: `/approvals/${item.id}`, search }}>
+              查看申请
+            </Link>
           ),
         },
       ]}

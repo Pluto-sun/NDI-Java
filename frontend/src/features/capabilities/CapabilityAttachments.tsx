@@ -1,3 +1,4 @@
+import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { Button, Empty, Upload } from 'antd';
 import { useState } from 'react';
 import { jsonBody, requestAt } from '../../shared/api/http';
@@ -31,6 +32,7 @@ export function CapabilityAttachments({
   maxMB?: number;
   images?: boolean;
 }) {
+  const { success } = useFeedback();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [preview, setPreview] = useState<{ url: string; type: string; name: string } | null>(null),
@@ -69,7 +71,7 @@ export function CapabilityAttachments({
           throw cause;
         }
       }
-      await refresh();
+      success('附件已上传');
     } catch (e) {
       setError(e instanceof Error ? e.message : '上传失败');
     } finally {
@@ -170,31 +172,26 @@ export function CapabilityAttachments({
       {remove && (
         <AppModal
           open
-          footer={null}
-          width={960}
-          title="确认删除附件"
+          {...confirmDanger('确认删除附件')}
           submitting={busy}
           onCancel={() => setRemove(null)}
+          onOk={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await requestAt(endpoint, '/' + remove.id, { method: 'DELETE' });
+              setRemove(null);
+              success('附件已删除');
+              await refresh();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : '删除失败');
+            } finally {
+              setBusy(false);
+            }
+          }}
         >
           <p>确认删除 {remove.originalName}？</p>
-          <Button
-            type="primary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await requestAt(endpoint, '/' + remove.id, { method: 'DELETE' });
-                setRemove(null);
-                await refresh();
-              } catch (e) {
-                setError(e instanceof Error ? e.message : '删除失败');
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            确认删除
-          </Button>
+          {error && <Feedback tone="error">{error}</Feedback>}
         </AppModal>
       )}
     </section>

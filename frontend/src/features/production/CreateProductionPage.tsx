@@ -48,7 +48,7 @@ export function CreateProductionPage() {
           onSave={async (values) => {
             await productionApi.create(values);
             antdMessage.success('排产记录已创建');
-            void navigate('/scheduling');
+            void navigate(backTo, { replace: true });
           }}
         />
       )}

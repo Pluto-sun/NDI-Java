@@ -69,8 +69,8 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await amount('5G工业专网', order).blur();
   await expect(amount('5G工业专网', order)).toHaveValue('10000');
   await amount('5G工业专网', order).fill('0');
-  await dialog.getByLabel('产品简介（选填）', { exact: true }).fill('产品简介验收');
-  await dialog.getByLabel('备注（选填）', { exact: true }).fill('新增备注');
+  await dialog.getByLabel('产品简介', { exact: true }).fill('产品简介验收');
+  await dialog.getByLabel('备注', { exact: true }).fill('新增备注');
   await amount('格物工业互联网平台', order).fill('20');
   await amount('格物工业互联网平台', revenue).fill('8');
   await expect(dialog.getByLabel('格物工业互联网平台总排产金额', { exact: true })).toHaveText('28');
@@ -118,7 +118,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await dialog.getByRole('button', { name: '编辑', exact: true }).click();
   await expect(amount('格物工业互联网平台', order)).toHaveValue('20');
   await expect(amount('格物工业互联网平台', revenue)).toHaveValue('8');
-  await dialog.getByLabel('备注（选填）', { exact: true }).fill('修改备注');
+  await dialog.getByLabel('备注', { exact: true }).fill('修改备注');
   await amount('格物工业互联网平台', order).fill('');
   await amount('格物工业互联网平台', revenue).fill('123.45');
   await save.click();

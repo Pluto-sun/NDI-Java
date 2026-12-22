@@ -1,3 +1,5 @@
+import { FormSection } from '../../shared/ui/FormSection';
+import { OverlayActions } from '../../shared/ui/OverlayShell';
 import { Button, Empty, Upload } from 'antd';
 export const extensions =
   '.zip,.7z,.rar,.tar,.gz,.tgz,.bz2,.tbz,.tbz2,.xz,.txz,.zst,.tzst,.cab,.lz4,.z';
@@ -25,11 +27,9 @@ export function ArchiveQueue({
   progress: string;
 }) {
   return (
-    <section aria-label="待上传文件">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>
-          待上传 <span>{pending.length}</span>
-        </h2>
+    <FormSection
+      title={`待上传文件（${pending.length}）`}
+      extra={
         <div className="inline-actions">
           <Upload
             multiple
@@ -44,19 +44,25 @@ export function ArchiveQueue({
           >
             <Button disabled={busy}>选择文件</Button>
           </Upload>
-          <Button
-            htmlType="button"
-            type="primary"
-            disabled={busy || !pending.length}
-            onClick={() => void upload()}
-          >
-            {busy ? '正在上传…' : '正式上传'}
-          </Button>
+          <OverlayActions dirty={pending.length > 0} busy={busy}>
+            <Button
+              htmlType="button"
+              type="primary"
+              disabled={busy || !pending.length}
+              onClick={() => void upload()}
+            >
+              {busy ? '正在上传…' : '正式上传'}
+            </Button>
+          </OverlayActions>
         </div>
-      </div>
-      <p className="subtle">
-        选择后不会自动上传；正式上传前可删除。待上传文件在退出登录、刷新或离开清单页面后清空。
-      </p>
+      }
+      description={
+        <>
+          {' '}
+          选择后不会自动上传；正式上传前可删除。待上传文件在退出登录、刷新或离开清单页面后清空。{' '}
+        </>
+      }
+    >
       {pending.length ? (
         <ul style={{ padding: 0 }}>
           {pending.map((item) => (
@@ -94,6 +100,6 @@ export function ArchiveQueue({
       <p style={{ overflowWrap: 'anywhere' }} role="status" aria-live="polite">
         {progress}
       </p>
-    </section>
+    </FormSection>
   );
 }

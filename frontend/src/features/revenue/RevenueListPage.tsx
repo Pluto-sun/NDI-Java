@@ -1,3 +1,4 @@
+import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { ActionLink } from '../../shared/ui/ActionButton';
@@ -80,7 +81,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   const [recognizing, setRecognizing] = useState<Entry | null>(null);
   const { success } = useFeedback();
 
-  const listScroll = useLedgerScroll(!loading && !!data);
+  const listScroll = useLedgerScroll(accountId, !loading && !!data);
   const batch = useBatchDelete(admin, 'REVENUE', query, data?.items ?? [], () => {
     if (data?.page && data.items.length) setParams(filterPage(params, 0));
     else setReload((value) => value + 1);
@@ -123,7 +124,12 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
         </ActionLink>
       )}
       {canCreate && (
-        <ActionLink kind="create" to="/revenue/new" data-testid="revenue-create-link">
+        <ActionLink
+          kind="create"
+          onClick={listScroll.remember}
+          to={{ pathname: '/revenue/new', search: rawQuery }}
+          data-testid="revenue-create-link"
+        >
           新增计收
         </ActionLink>
       )}
@@ -165,16 +171,6 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
       route="/revenue"
       query={rawQuery}
       rules={filterRules}
-      labels={{
-        month: '费用账期',
-        feeMonth: '费用账期',
-        category: '三化分类',
-        province: '省份',
-        organization: '组织',
-        state: '状态',
-        search: '搜索',
-        ...Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name])),
-      }}
       onChange={setParams}
       onRefresh={() => setReload((value) => value + 1)}
       loading={loading}
@@ -273,7 +269,9 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           scrollLabel="计收明细横向滚动区域"
           rows={data?.items ?? []}
           loading={loading}
-          emptyText="暂无符合条件的计收明细"
+          resetEmpty={
+            hasLedgerFilters(params) ? () => setParams(withLedgerSize(params)) : undefined
+          }
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}

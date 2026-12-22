@@ -1,14 +1,20 @@
-import { Input as AntInput, Button, DatePicker } from 'antd';
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { FormSection, formColumns } from '../../shared/ui/FormSection';
+import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
+import { Input as AntInput, Form, Button, DatePicker } from 'antd';
 import dayjs from 'dayjs';
 import { useState, type FormEvent } from 'react';
 import { jsonBody, requestAt } from '../../shared/api/http';
-import { AppModal } from '../../shared/ui/AppModal';
 import { Feedback } from '../../shared/ui/Feedback';
-import { actionBar } from './actionBar';
 
 import { Select } from '../../shared/ui/Select';
 
 import { Entry, errorText, Kind, Reference, root } from './intelligenceModel';
+export const recordNames: Record<Kind, string> = {
+  wangwu: '万悟部署',
+  'agents-live': '已上线智能体',
+  'agents-development': '开发中智能体',
+};
 export function RecordEditor({
   kind,
   reference,
@@ -24,6 +30,7 @@ export function RecordEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { success } = useFeedback();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -45,6 +52,7 @@ export function RecordEditor({
         ...jsonBody(entry ? { version: entry.version, entry: input } : input),
       });
       onSaved();
+      success('记录已保存');
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -52,91 +60,104 @@ export function RecordEditor({
     }
   }
   const form = (
-    <form onSubmit={save} aria-busy={busy}>
-      <section className="facts-form-section">
-        <h3>{kind === 'wangwu' ? '部署信息' : '智能体信息'}</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 16 }}>
-          {reference.fields.map((field) => {
+    <form id="record-editor" onSubmit={save} aria-busy={busy}>
+      <FormSection title={recordNames[kind] + '信息'}>
+        <div className="overlay-fields">
+          {formColumns(
+            reference.fields,
+            (field) =>
+              !reference.options[field] && (field.includes('简述') || field.includes('组件')),
+          ).map(({ field, style }) => {
             const required = reference.required.includes(field);
             const value = entry?.fields[field] ?? '';
-            const full = ['智能体功能简述', '智能体包含组件情况', '部署地点'].includes(field);
             return (
-              <label
+              <Form.Item
                 key={field}
-                className={full ? 'facts-form-item facts-span-full' : 'facts-form-item'}
+                layout="vertical"
+                label={field}
+                required={required || field === '省分'}
+                style={style}
               >
-                <span className="facts-form-label">
-                  {field}
-                  {required ? ' *' : ''}
-                </span>
-                <span className="facts-form-control">
-                  {field === '省分' ? (
-                    <Select name={field} required defaultValue={entry?.provinceId ?? ''}>
-                      <option value="">请选择</option>
-                      {reference.provinces.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : reference.options[field] ? (
-                    <Select name={field} required={required} defaultValue={value}>
-                      <option value="">请选择</option>
-                      {reference.options[field].map((option) => (
-                        <option key={option}>{option}</option>
-                      ))}
-                    </Select>
-                  ) : field.includes('简述') || field.includes('组件') ? (
-                    <AntInput.TextArea
-                      name={field}
-                      rows={3}
-                      required={required}
-                      defaultValue={value}
-                      maxLength={4000}
-                    />
-                  ) : reference.months.includes(field) || field === '版本更新日期' ? (
-                    <DatePicker
-                      style={{ width: '100%' }}
-                      aria-label={field}
-                      name={field}
-                      picker={field === '版本更新日期' ? 'date' : 'month'}
-                      format={field === '版本更新日期' ? 'YYYY-MM-DD' : 'YYYY-MM'}
-                      defaultValue={value ? dayjs(value.replaceAll('.', '-')) : null}
-                    />
-                  ) : (
-                    <AntInput
-                      name={field}
-                      required={required}
-                      defaultValue={value}
-                      maxLength={4000}
-                      type={field === '开发进度' ? 'number' : 'text'}
-                      min={field === '开发进度' ? 0 : undefined}
-                      max={field === '开发进度' ? 100 : undefined}
-                      step={field === '开发进度' ? '0.0001' : undefined}
-                    />
-                  )}
-                </span>
-              </label>
+                {field === '省分' ? (
+                  <Select
+                    aria-label={field}
+                    name={field}
+                    required
+                    defaultValue={entry?.provinceId ?? ''}
+                  >
+                    <option value="">请选择</option>
+                    {reference.provinces.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </Select>
+                ) : reference.options[field] ? (
+                  <Select aria-label={field} name={field} required={required} defaultValue={value}>
+                    <option value="">请选择</option>
+                    {reference.options[field].map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </Select>
+                ) : field.includes('简述') || field.includes('组件') ? (
+                  <AntInput.TextArea
+                    aria-label={field}
+                    placeholder={`请输入${field}`}
+                    name={field}
+                    rows={3}
+                    required={required}
+                    defaultValue={value}
+                    maxLength={4000}
+                  />
+                ) : reference.months.includes(field) || field === '版本更新日期' ? (
+                  <DatePicker
+                    placeholder={`请选择${field}`}
+                    style={{ width: '100%' }}
+                    aria-label={field}
+                    name={field}
+                    picker={field === '版本更新日期' ? 'date' : 'month'}
+                    format={field === '版本更新日期' ? 'YYYY-MM-DD' : 'YYYY-MM'}
+                    defaultValue={value ? dayjs(value.replaceAll('.', '-')) : null}
+                  />
+                ) : (
+                  <AntInput
+                    aria-label={field}
+                    placeholder={`请输入${field}`}
+                    name={field}
+                    required={required}
+                    defaultValue={value}
+                    maxLength={4000}
+                    type={field === '开发进度' ? 'number' : 'text'}
+                    min={field === '开发进度' ? 0 : undefined}
+                    max={field === '开发进度' ? 100 : undefined}
+                    step={field === '开发进度' ? '0.0001' : undefined}
+                  />
+                )}
+              </Form.Item>
             );
           })}
         </div>
-      </section>
+      </FormSection>
       {error && <Feedback tone="error">{error}</Feedback>}
-      <div style={actionBar}>
-        <Button htmlType="button" onClick={onClose} disabled={busy}>
-          取消
+      <OverlayActions formId="record-editor" busy={busy} onCancel={onClose}>
+        <Button form="record-editor" htmlType="submit" type="primary" disabled={busy}>
+          {kind === 'wangwu' ? '保存部署' : '保存智能体'}
         </Button>
-        <Button htmlType="submit" type="primary" disabled={busy}>
-          保存记录
-        </Button>
-      </div>
+      </OverlayActions>
     </form>
   );
   return inline ? (
     form
   ) : (
-    <AppModal open footer={null} width={960} title="新增记录" submitting={busy} onCancel={onClose}>
+    <FormModalShell
+      open
+      footer={null}
+      width={960}
+      title={'新增' + recordNames[kind]}
+      submitting={busy}
+      onCancel={onClose}
+    >
       {form}
-    </AppModal>
+    </FormModalShell>
   );
 }

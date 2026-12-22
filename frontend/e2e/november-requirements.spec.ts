@@ -154,6 +154,7 @@ test('集团可在不同省份新增和导入项目', async ({ page, request }) 
   await selectAntdOption(page, provinceSelect, '本地演示省');
   await expect(provinceSelect).toContainText('本地演示省');
   await page.getByRole('button', { name: '关闭新建项目', exact: true }).click();
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect(page).toHaveURL(/\/projects$/);
   await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   const excel = (province: string, city: string) => ({
@@ -262,12 +263,12 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
   await chooseActor(page, group);
   await page.getByRole('button', { name: '新增部署', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '新增格物部署', exact: true });
-  await selectAntdOption(page, '省份 *', provinceName, { scope: dialog });
-  await selectAntdOption(page, '地市 *', local.name, { scope: dialog });
+  await selectAntdOption(page, '省份', provinceName, { scope: dialog });
+  await selectAntdOption(page, '地市', local.name, { scope: dialog });
   for (const [label, value] of Object.entries(fields)) {
     if (label === '上一周期是否已接设备')
-      await selectAntdOption(page, label + ' *', value, { scope: dialog });
-    else await dialog.getByLabel(label + ' *', { exact: true }).fill(value);
+      await selectAntdOption(page, label, value, { scope: dialog });
+    else await dialog.getByLabel(label, { exact: true }).fill(value);
   }
   await dialog.getByRole('button', { name: '保存部署', exact: true }).click();
   await expect(dialog).toHaveCount(0);

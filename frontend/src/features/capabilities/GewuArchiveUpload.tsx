@@ -1,3 +1,6 @@
+import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
+import { FormSection } from '../../shared/ui/FormSection';
+import { FormModalShell } from '../../shared/ui/OverlayShell';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { Button } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -53,10 +56,10 @@ function ArchiveDialog({
   setPending: React.Dispatch<React.SetStateAction<Pending[]>>;
   onClose: () => void;
 }) {
+  const { success } = useFeedback();
   const [page, setPage] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [notice, setNotice] = useState(''),
     [progress, setProgress] = useState('');
   const [remove, setRemove] = useState<Archive | null>(null);
 
@@ -84,13 +87,12 @@ function ArchiveDialog({
     }
     setPending((old) => [...old, ...accepted]);
     setError(problems.join('；'));
-    setNotice('');
   }
   async function upload() {
     if (busy || !pending.length) return;
     setBusy(true);
     setError('');
-    setNotice('');
+
     let succeeded = 0;
     try {
       for (const [index, item] of pending.entries()) {
@@ -130,7 +132,7 @@ function ArchiveDialog({
           );
         }
       }
-      if (succeeded) setNotice(`成功上传 ${succeeded} 个压缩包`);
+      if (succeeded) success(`成功上传 ${succeeded} 个压缩包`);
       await listing.refresh();
     } finally {
       setBusy(false);
@@ -150,7 +152,7 @@ function ArchiveDialog({
     }
   }
   return (
-    <AppModal
+    <FormModalShell
       open
       footer={null}
       width={960}
@@ -164,7 +166,7 @@ function ArchiveDialog({
       </p>
       <p>支持 ZIP、7Z、RAR、TAR、GZ、BZ2、XZ、ZST、CAB、LZ4、Z 及相应组合后缀。</p>
       {error && <Feedback tone="error">{error}</Feedback>}
-      {notice && <Feedback tone="success">{notice}</Feedback>}
+
       <ArchiveQueue
         busy={busy}
         pending={pending}
@@ -173,11 +175,9 @@ function ArchiveDialog({
         upload={upload}
         progress={progress}
       />
-      <section aria-label="已上传文件">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>
-            已上传 <span>{items?.total ?? '—'}</span>
-          </h2>
+      <FormSection
+        title={`已上传文件（${items?.total ?? '—'}）`}
+        extra={
           <Button
             htmlType="button"
             type="link"
@@ -186,13 +186,17 @@ function ArchiveDialog({
           >
             刷新列表
           </Button>
-        </div>
-        <p className="subtle">
-          {items?.canReadAll
-            ? '当前账号可查看所有人的上传文件；删除按钮按权限显示。'
-            : '仅显示你上传的文件。'}
-          下载文件名自动添加上传时间前缀（北京时间）。
-        </p>
+        }
+        description={
+          <>
+            {' '}
+            {items?.canReadAll
+              ? '当前账号可查看所有人的上传文件；删除按钮按权限显示。'
+              : '仅显示你上传的文件。'}
+            下载文件名自动添加上传时间前缀（北京时间）。{' '}
+          </>
+        }
+      >
         {listing.error && <Feedback tone="error">{listing.error}</Feedback>}
         {listing.busy && <Loading />}
         {items && (
@@ -208,54 +212,35 @@ function ArchiveDialog({
             onPageChange={setPage}
           />
         )}
-      </section>
+      </FormSection>
       {remove && (
         <AppModal
           open
-          footer={null}
-          width={960}
-          title="确认删除压缩包"
+          {...confirmDanger('确认删除压缩包')}
           submitting={busy}
           onCancel={() => setRemove(null)}
+          onOk={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await requestAt(root, '/' + remove.id, { method: 'DELETE' });
+              setRemove(null);
+              if (page && items?.items.length === 1) setPage(page - 1);
+              else await listing.refresh();
+              success('压缩包已删除');
+            } catch (e) {
+              setError(e instanceof Error ? e.message : '删除失败');
+            } finally {
+              setBusy(false);
+            }
+          }}
         >
           <p style={{ overflowWrap: 'anywhere' }}>
             确认删除「{remove.originalName}」？删除后将无法再下载。
           </p>
-          <div className="inline-actions">
-            <Button
-              htmlType="button"
-
-              disabled={busy}
-              onClick={() => setRemove(null)}
-            >
-              取消
-            </Button>
-            <Button
-              htmlType="button"
-              type="primary"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setError('');
-                try {
-                  await requestAt(root, '/' + remove.id, { method: 'DELETE' });
-                  setRemove(null);
-                  if (page && items?.items.length === 1) setPage(page - 1);
-                  else await listing.refresh();
-                  setNotice('压缩包已删除');
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : '删除失败');
-                  setRemove(null);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              确认删除
-            </Button>
-          </div>
+          {error && <Feedback tone="error">{error}</Feedback>}
         </AppModal>
       )}
-    </AppModal>
+    </FormModalShell>
   );
 }

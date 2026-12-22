@@ -4,11 +4,11 @@ const result = await build({
   stdin: {
     contents: String.raw`
     import assert from 'node:assert/strict';
-    import { Modal } from './src/shared/ui/Modal';
+    import { AppModal } from './src/shared/ui/AppModal';
 
     for(const busy of [false,true]) {
       let closed=0, stopped=false, prevented=false;
-      const dialog=Modal({title:'截图预览',children:null,busy,onClose(){closed++}});
+      const dialog=AppModal({open:true,title:'截图预览',children:null,submitting:busy,onCancel(){closed++}});
       assert.equal(dialog.props.keyboard,!busy);
       dialog.props.onCancel({preventDefault(){prevented=true},stopPropagation(){stopped=true}});
       assert.equal(stopped,true,'Escape cancellation must not reach the parent ledger dialog');

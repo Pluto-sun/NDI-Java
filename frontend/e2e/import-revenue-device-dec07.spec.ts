@@ -77,10 +77,11 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
   await expect(detailDialog.locator('.ant-drawer-close')).toBeInViewport();
   await expect(detailDialog.getByText('客户全称', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '编辑明细' }).click();
-  const editor = page.getByRole('dialog', { name: '修改设备明细' });
+  const editor = detailDialog;
+  await expect(page.getByRole('dialog', { name: '修改设备明细' })).toHaveCount(0);
   await editor.getByLabel('接入设备名称', { exact: false }).fill('已修改设备');
   await editor.getByRole('button', { name: '保存明细' }).click();
-  await expect(editor).toHaveCount(0);
+  await expect(editor.getByRole('button', { name: '保存明细' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '已修改设备' })).toBeVisible();
   await page.getByRole('dialog').last().locator('.ant-drawer-close').click();
   await expect(page).toHaveURL(/from=2026-10/);
@@ -136,10 +137,8 @@ test('设备独立明细筛选、详情往返、编辑与当前筛选下载，PC
 test('计收新建显示新的必填与认定区，未填来源金额可保存', async ({ page }, info) => {
   await page.goto('/revenue/new');
   await chooseActor(page, group);
-  const form = page
-    .locator('form')
-    .filter({ has: page.getByRole('button', { name: '创建计收明细' }) });
-  await expect(form.getByText('认定信息（选填）', { exact: true })).toBeVisible();
+  const form = page.getByRole('dialog', { name: /^新增计收/ });
+  await expect(form.getByText('认定信息', { exact: true })).toBeVisible();
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
     await page.screenshot({ path: info.outputPath(`revenue-create-${width}.png`), fullPage: true });

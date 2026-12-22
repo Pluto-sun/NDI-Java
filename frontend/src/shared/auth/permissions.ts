@@ -316,11 +316,6 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
 ];
 
 export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
-  { key: 'cockpit.projects:view', route: '/workbench' },
-  { key: 'cockpit.revenue:view', route: '/workbench/revenue' },
-  { key: 'cockpit.scheduling:view', route: '/workbench/scheduling' },
-  { key: 'cockpit.gewu:view', route: '/external/gewu/' },
-  { key: 'cockpit.wangwu:view', route: '/workbench/wangwu' },
   { key: 'projects:view', route: '/projects' },
   { key: 'revenue:view', route: '/revenue' },
   { key: 'production:view', route: '/scheduling' },
@@ -332,6 +327,11 @@ export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
   { key: 'capability.agents_development:view', route: '/capability/agents-development' },
   { key: 'approvals:view', route: '/approvals' },
   { key: 'notifications:view', route: '/notifications' },
+  { key: 'cockpit.projects:view', route: '/workbench' },
+  { key: 'cockpit.revenue:view', route: '/workbench/revenue' },
+  { key: 'cockpit.scheduling:view', route: '/workbench/scheduling' },
+  { key: 'cockpit.gewu:view', route: '/external/gewu/' },
+  { key: 'cockpit.wangwu:view', route: '/workbench/wangwu' },
 ];
 
 export const ALL_CONFIGURABLE_PERMISSION_KEYS: string[] = [
@@ -373,7 +373,7 @@ export function togglePagePermission(
 }
 
 /**
- * 登录或无权路由回退：优先 /workbench，无权时跳转首个有权限业务页，全无权落至 /account。
+ * 登录或无权路由回退：优先项目列表及其他有权业务页，其次驾驶舱，全无权落至 /account。
  */
 export function firstAccessibleRoute(permissions: ReadonlySet<string>): string {
   for (const item of ALL_BUSINESS_VIEW_ROUTES) {

@@ -200,11 +200,8 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   await filters.getByRole('button', { name: '展开', exact: true }).click();
   await filters.getByLabel('项目／客户／合同', { exact: true }).fill('无匹配记录-' + randomUUID());
   await page.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(page.getByText('暂无符合条件的计收明细', { exact: true })).toBeVisible();
-  await page
-    .getByRole('group', { name: '列表视图工具' })
-    .getByRole('button', { name: '清空筛选', exact: true })
-    .click();
+  await expect(page.getByText('当前筛选无匹配', { exact: true })).toBeVisible();
+  await filters.getByRole('button', { name: '重置', exact: true }).click();
   await expect(page).toHaveURL('/revenue');
   await expect(table.locator('tbody tr.ant-table-row').first()).toBeVisible();
   expect(

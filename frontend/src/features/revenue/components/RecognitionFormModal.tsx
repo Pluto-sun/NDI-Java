@@ -1,7 +1,7 @@
-import { Alert, Button, Col, Form, Input, Row, Select, Space, Typography } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { Alert, Col, Form, Input, Row, Select, Space, Typography } from 'antd';
+import { useEffect, useId, useRef, useState } from 'react';
 import { refreshNotificationCounts } from '../../../shared/events/notificationEvents';
-import { AppModal } from '../../../shared/ui/AppModal';
+import { FormModalShell, FormFooter, useDirtyFormGuard } from '../../../shared/ui/OverlayShell';
 import { money, revenueApi, type Entry, type Reference } from '../api';
 import { revenueProjectStatuses } from '../sourceOptions';
 
@@ -33,6 +33,13 @@ export function RecognitionFormModal({
   const [confirming, setConfirming] = useState(false);
   const inFlight = useRef(false);
 
+  const initial = useRef(value);
+  const formId = useId();
+  const cancel = useDirtyFormGuard(
+    !!approverId || JSON.stringify(initial.current) !== JSON.stringify(value),
+    busy,
+    onClose,
+  );
   useEffect(() => {
     let active = true;
     revenueApi
@@ -49,7 +56,7 @@ export function RecognitionFormModal({
   }, [entry.id, entry.version]);
 
   async function save() {
-    if (!approverId) {
+    if (!approverId || !approvers?.some((user) => user.id === approverId)) {
       setError('请选择审核人');
       return;
     }
@@ -96,16 +103,25 @@ export function RecognitionFormModal({
   const approverName = approvers?.find(({ id }) => id === approverId)?.displayName ?? '';
 
   return (
-    <AppModal
+    <FormModalShell
       open
       title={entry.recognition ? '修改认定' : '首次认定'}
       width={680}
-      footer={null}
+      footer={
+        <FormFooter
+          form={formId}
+          busy={busy}
+          disabled={!approverId || !approvers?.length}
+          cancel={confirming ? '返回修改' : '取消'}
+          onCancel={confirming ? () => setConfirming(false) : cancel}
+          submit={busy ? '提交中…' : confirming ? '确认提交' : '提交认定申请'}
+        />
+      }
       submitting={busy}
-      onCancel={onClose}
+      onCancel={cancel}
       data-testid="revenue-recognition-modal"
     >
-      <Form layout="vertical" onFinish={() => void save()} aria-busy={busy}>
+      <Form id={formId} layout="vertical" onFinish={() => void save()} aria-busy={busy}>
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           {error && <Alert type="error" showIcon title={error} />}
           <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
@@ -142,26 +158,40 @@ export function RecognitionFormModal({
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="认定金额（元）" required style={{ marginBottom: 12 }}>
+              <Form.Item
+                validateStatus={error === '认定金额须大于零' ? 'error' : undefined}
+                help={error === '认定金额须大于零' ? error : undefined}
+                label="认定金额（元）"
+                required
+                style={{ marginBottom: 12 }}
+              >
                 <Input
                   aria-label="认定金额（元）"
                   required
                   disabled={confirming}
+                  className="tabular-nums"
+                  placeholder="请输入认定金额"
                   inputMode="decimal"
                   value={value.amount}
                   onChange={(event) => setValue({ ...value, amount: event.target.value })}
                 />
               </Form.Item>
             </Col>
-            <Col span={24}>
-              <Form.Item label="通报项目名称" required style={{ marginBottom: 12 }}>
+            <Col span={12}>
+              <Form.Item
+                validateStatus={error === '请填写通报项目名称' ? 'error' : undefined}
+                help={error === '请填写通报项目名称' ? error : undefined}
+                label="通报项目名称"
+                required
+                style={{ marginBottom: 12 }}
+              >
                 <Input
                   aria-label="通报项目名称"
                   required
                   disabled={confirming}
                   maxLength={300}
                   value={value.reportedProjectName}
-                  placeholder="--"
+                  placeholder="请输入通报项目名称"
                   onChange={(event) =>
                     setValue({ ...value, reportedProjectName: event.target.value })
                   }
@@ -174,7 +204,7 @@ export function RecognitionFormModal({
                   aria-label="项目状态"
                   allowClear
                   disabled={confirming}
-                  placeholder="--"
+                  placeholder="请选择"
                   value={value.projectStatus || undefined}
                   options={revenueProjectStatuses.map((status) => ({
                     value: status,
@@ -192,7 +222,7 @@ export function RecognitionFormModal({
                   allowClear
                   optionFilterProp="label"
                   disabled={confirming}
-                  placeholder="--"
+                  placeholder="请选择"
                   value={value.integratedTarget || undefined}
                   options={[
                     ...reference.provinces.map((p) => ({ value: p.id, label: p.name })),
@@ -215,24 +245,8 @@ export function RecognitionFormModal({
               title={`确认将 ${money(value.amount)} 元的认定申请提交给 ${approverName} 审核？`}
             />
           )}
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Space orientation="horizontal" size={8}>
-              <Button disabled={busy} onClick={confirming ? () => setConfirming(false) : onClose}>
-                {confirming ? '返回修改' : '取消'}
-              </Button>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={busy}
-                disabled={busy || !approverId}
-              >
-                {busy ? '提交中…' : confirming ? '确认提交' : '提交认定申请'}
-              </Button>
-            </Space>
-          </div>
         </Space>
       </Form>
-    </AppModal>
+    </FormModalShell>
   );
 }

@@ -1,6 +1,8 @@
 import { Select as AntdSelect } from 'antd';
 import {
   Children,
+  createContext,
+  useContext,
   isValidElement,
   useMemo,
   useRef,
@@ -9,6 +11,7 @@ import {
   type SelectHTMLAttributes,
 } from 'react';
 
+export const SelectPlaceholder = createContext<string | undefined>(undefined);
 interface ParsedOption {
   value: string;
   label: string;
@@ -100,6 +103,11 @@ export function Select({
   );
   const currentValue = isControlled ? String(value ?? '') : uncontrolledValue;
 
+  const placeholder = useContext(SelectPlaceholder);
+  const emptyOption = visibleOptions.find((option) => option.value === '');
+  const showPlaceholder =
+    placeholder && currentValue === '' && (!emptyOption || emptyOption.label === '请选择');
+
   function handleSelectChange(nextValue: string) {
     if (!isControlled) setUncontrolledValue(nextValue);
     const element = nativeRef.current;
@@ -143,7 +151,8 @@ export function Select({
             : false
         }
         showSearch={{ optionFilterProp: 'label' }}
-        value={currentValue}
+        placeholder={placeholder}
+        value={showPlaceholder ? undefined : currentValue}
         disabled={disabled}
         aria-label={rest['aria-label']}
         options={visibleOptions.map((opt) => ({
