@@ -1,6 +1,6 @@
 import { Table } from 'antd';
 
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { ApprovalSummary, ApprovalTask, ReferenceData } from '../../shared/types';
 import { dateTime } from '../../shared/ui/format';
 
@@ -16,6 +16,7 @@ export function ApprovalTable({
   summaries: ApprovalSummary[];
   reference: ReferenceData;
 }) {
+  const { search } = useLocation();
   const label = (code: string | null) =>
     reference.stages.find((item) => item.code === code)?.label ?? code ?? '—';
   return inbox ? (
@@ -70,10 +71,14 @@ export function ApprovalTable({
         {
           title: '操作',
           key: '操作',
+          width: 72,
           fixed: 'right',
           render: (_, item) => (
             <>
-              <Link className="secondary-button compact-button" to={`/approvals/${item.requestId}`}>
+              <Link
+                className="secondary-button compact-button"
+                to={{ pathname: `/approvals/${item.requestId}`, search }}
+              >
                 查看并处理
               </Link>
             </>
@@ -139,10 +144,14 @@ export function ApprovalTable({
         {
           title: '操作',
           key: '操作',
+          width: 72,
           fixed: 'right',
           render: (_, item) => (
             <>
-              <Link className="secondary-button compact-button" to={`/approvals/${item.id}`}>
+              <Link
+                className="secondary-button compact-button"
+                to={{ pathname: `/approvals/${item.id}`, search }}
+              >
                 查看申请
               </Link>
             </>

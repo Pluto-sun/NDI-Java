@@ -429,7 +429,7 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await page
     .getByRole('group', { name: '预检状态筛选', exact: true })
-    .getByRole('button', { name: '失败', exact: true })
+    .getByRole('tab', { name: /^失败/ })
     .click();
   await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
@@ -443,7 +443,7 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
   await expect(page.getByText('暂无符合筛选条件的数据', { exact: true })).toBeVisible();
   await page
     .getByRole('group', { name: '预检状态筛选', exact: true })
-    .getByRole('button', { name: '预检通过', exact: true })
+    .getByRole('tab', { name: /^预检通过/ })
     .click();
   await page.screenshot({ path: testInfo.outputPath('digital-tech-options.png'), fullPage: true });
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();

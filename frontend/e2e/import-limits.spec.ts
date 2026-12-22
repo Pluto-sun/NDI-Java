@@ -194,7 +194,7 @@ test('2001和4200条排产数据按服务端每批最多确认2000行分批完�
         await expect(page.getByRole('button', { name: '导出预检失败原始数据' })).toBeVisible();
         await page
           .getByRole('group', { name: '预检状态筛选' })
-          .getByRole('button', { name: '失败', exact: true })
+          .getByRole('tab', { name: /^失败/ })
           .click();
         await expect(page.getByRole('table', { name: '排产导入预检结果' })).toContainText('大于 0');
       }

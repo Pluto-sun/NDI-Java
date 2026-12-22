@@ -160,7 +160,7 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
         title: '操作',
         key: 'actions',
         fixed: 'right',
-        width: 96,
+        width: 72,
         render: (_value, item) => (
           <TableActionCell
             items={[

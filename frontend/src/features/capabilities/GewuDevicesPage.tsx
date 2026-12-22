@@ -145,12 +145,11 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
                       onClick: () => {
                         scroll.remember();
                         navigate(
-                          '/capability/gewu-devices/' +
-                            item.id +
-                            '?fromList=' +
-                            encodeURIComponent(
-                              '/capability/gewu-devices' + (query ? '?' + query : ''),
-                            ),
+                          {
+                            pathname: '/capability/gewu-devices/' + item.id,
+                            search: scroll.state.listSearch,
+                          },
+                          { state: scroll.state },
                         );
                       },
                     },

@@ -67,9 +67,7 @@ test('草稿列表支持取消与确认删除，保留筛选并释放合同编�
 test('详情删除返回原列表，待评审记录无删除入口并拒绝直接请求', async ({ page, request }) => {
   let v = await draft(request);
   const query = 'view=DRAFT&search=' + v.entry.fields['合同编号'];
-  await page.goto(
-    '/capability/agent-reviews/' + v.entry.id + '?' + new URLSearchParams({ from: query }),
-  );
+  await page.goto('/capability/agent-reviews/' + v.entry.id + '?' + query);
   await chooseActor(page, ids.admin);
   await page.getByRole('button', { name: '删除草稿', exact: true }).click();
   await page

@@ -45,7 +45,7 @@ test('督办从省分转发地市，追加进展后在历史中闭环', async ({
   await forwardDialog.getByRole('button', { name: '发送督办', exact: true }).click();
   await expect(page.getByText('督办已转发，处理记录已保留。', { exact: true })).toBeVisible();
   await expect(card).toHaveCount(0);
-  await page.getByRole('button', { name: '处理历史', exact: true }).click();
+  await page.getByRole('tab', { name: '处理历史', exact: true }).click();
   await expect(card).toContainText('已转发');
   await expect(card).toContainText('请更新本周客户交流进展');
 
@@ -66,7 +66,7 @@ test('督办从省分转发地市，追加进展后在历史中闭环', async ({
     .getByRole('tab', { name: '项目督办', exact: true })
     .click();
   await expect(card).toHaveCount(0);
-  await page.getByRole('button', { name: '处理历史', exact: true }).click();
+  await page.getByRole('tab', { name: '处理历史', exact: true }).click();
   await expect(card).toContainText('已闭环');
   await expect(card).toContainText('项目发生有效更新，督办闭环');
   await expect(page.getByRole('alert')).toHaveCount(0);

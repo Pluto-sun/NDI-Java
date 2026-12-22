@@ -51,6 +51,7 @@ export function ReviewerTable({
         {
           title: '操作',
           key: '操作',
+          width: 116,
           fixed: 'right',
           render: (_, user) => (
             <TableActionCell

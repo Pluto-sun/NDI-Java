@@ -48,7 +48,7 @@ export type PersonalizedTableProps<Row> = {
     feedback?: ReactNode;
   };
   actions: (row: Row) => ReactNode;
-  actionWidth?: number;
+  actionWidth?: 72 | 116 | 148;
   heading?: ReactNode;
   loading?: boolean;
   emptyText?: ReactNode;
@@ -82,7 +82,7 @@ function ColumnTable<Row extends { id: string }>({
   scrollRef,
   selection,
   actions,
-  actionWidth = 96,
+  actionWidth = 72,
   heading,
   summary,
   sticky,
@@ -199,7 +199,7 @@ function ColumnTable<Row extends { id: string }>({
     result.push({
       key: '__actions__',
       title: '操作',
-      width: Math.max(actionWidth, 96),
+      width: actionWidth,
       fixed: 'right',
       render: (_value, record) => actions(record),
     });

@@ -47,9 +47,9 @@ test('排产金额与表头同轴，排产及计收共用右侧分页并可翻�
   await page.goto(`/scheduling?search=${encodeURIComponent(prefix)}`);
   await chooseActor(page, ids.reporter);
   const table = page.getByRole('table', { name: '排产计划清单', exact: true });
-  await expect(table.locator('tbody tr')).toHaveCount(20);
-  const cells = table.locator('tbody tr').first().locator('td.numeric');
-  await expect(cells).toHaveText(['11.11', '222.22', '3333.33', '44444.44']);
+  await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(20);
+  const cells = table.locator('tbody tr.ant-table-row').first().locator('td.numeric');
+  await expect(cells).toHaveText(['11.11', '222.22', '3,333.33', '44,444.44']);
   const headerGeometry = await table.locator('thead th.numeric').evaluateAll((elements) =>
     elements.map((e) => ({
       x: e.getBoundingClientRect().x,
@@ -69,12 +69,15 @@ test('排产金额与表头同轴，排产及计收共用右侧分页并可翻�
   expect(headerGeometry).toEqual(cellGeometry);
   expect(headerGeometry.every((c) => c.align === 'right')).toBeTruthy();
   const region = page.getByRole('region', { name: '排产明细横向滚动区域', exact: true });
-  await verifyStickyAction(region, table.getByRole('link', { name: '编辑', exact: true }).first());
+  await verifyStickyAction(
+    region,
+    table.getByRole('button', { name: '编辑', exact: true }).first(),
+  );
   const regionBox = await region.boundingBox();
   const edit = await table
-    .locator('tbody tr')
+    .locator('tbody tr.ant-table-row')
     .first()
-    .getByRole('link', { name: '编辑', exact: true })
+    .getByRole('button', { name: '编辑', exact: true })
     .boundingBox();
   expect(edit!.x).toBeGreaterThan(regionBox!.x);
   expect(edit!.x + edit!.width).toBeLessThanOrEqual(regionBox!.x + regionBox!.width);
@@ -88,26 +91,24 @@ test('排产金额与表头同轴，排产及计收共用右侧分页并可翻�
   ]) {
     await page.goto(`/${route}?search=${encodeURIComponent(prefix)}`);
     if (route === 'revenue') {
-      const scroller = page.locator('.revenue-list-scroll');
+      const scroller = page.getByRole('region', { name: '计收明细横向滚动区域' });
       await verifyStickyAction(
         scroller,
-        scroller.getByRole('link', { name: '详情', exact: true }).first(),
+        scroller.getByRole('button', { name: '详情', exact: true }).first(),
       );
     }
     const pager = page.getByRole('navigation', { name: `${label}分页`, exact: true });
     await expect(pager).toContainText('共 21 条');
-    await expect(pager).toContainText('第 1 / 2 页');
+    await expect(pager.getByRole('combobox', { name: '每页条数' })).toBeVisible();
+    await expect(pager.locator('.ant-pagination-item-active')).toHaveText('1');
     await expect(pager.getByRole('button', { name: '上一页', exact: true })).toBeDisabled();
-    const box = await pager.boundingBox();
-    const controls = await pager.locator('.list-pagination-controls').boundingBox();
-    expect(controls!.x + controls!.width).toBeGreaterThan(box!.x + box!.width - 24);
-    expect(controls!.x).toBeGreaterThanOrEqual(box!.x);
-    await pager.getByRole('button', { name: '下一页', exact: true }).click();
-    await expect(pager).toContainText('第 2 / 2 页');
+    await expect(pager.getByRole('textbox')).toBeVisible();
+    await pager.locator('.ant-pagination-item-2').click();
+    await expect(pager.locator('.ant-pagination-item-active')).toHaveText('2');
     await expect(pager.getByRole('button', { name: '下一页', exact: true })).toBeDisabled();
     await page.screenshot({ path: testInfo.outputPath(`${route}-page-two.png`), fullPage: true });
-    await pager.getByRole('button', { name: '上一页', exact: true }).click();
-    await expect(pager).toContainText('第 1 / 2 页');
+    await pager.locator('.ant-pagination-item-1').click();
+    await expect(pager.locator('.ant-pagination-item-active')).toHaveText('1');
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     ).toBeTruthy();
@@ -124,13 +125,14 @@ test('项目清单分页与计收和排产一致，并保留查询条件', async
   await chooseActor(page, ids.reporter);
   const pager = page.getByRole('navigation', { name: '项目列表分页', exact: true });
   await expect(pager).toContainText('共 21 条');
-  await expect(pager).toContainText('第 1 / 2 页');
-  await expect(pager.getByRole('button', { name: '上一页' })).toBeDisabled();
-  await pager.getByRole('button', { name: '下一页' }).focus();
+  await expect(pager.getByRole('combobox', { name: '每页条数' })).toBeVisible();
+  await expect(pager.locator('.ant-pagination-item-active')).toHaveText('1');
+  await expect(pager.getByRole('button', { name: '上一页', exact: true })).toBeDisabled();
+  await pager.getByRole('button', { name: '下一页', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(pager).toContainText('第 2 / 2 页');
-  await expect(pager.getByRole('button', { name: '下一页' })).toBeDisabled();
+  await expect(pager.locator('.ant-pagination-item-active')).toHaveText('2');
+  await expect(pager.getByRole('button', { name: '下一页', exact: true })).toBeDisabled();
   expect(new URL(page.url()).searchParams.get('projectName')).toBe(prefix);
-  await pager.getByRole('button', { name: '上一页' }).click();
-  await expect(pager).toContainText('第 1 / 2 页');
+  await pager.locator('.ant-pagination-item-1').click();
+  await expect(pager.locator('.ant-pagination-item-active')).toHaveText('1');
 });

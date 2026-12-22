@@ -100,7 +100,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   }
   await expect(row).toContainText('产品简介验收');
   await expect(row.locator('td[data-column-id="category"]')).toHaveText('格物');
-  await expect(row.locator('td.numeric')).toHaveText(['0', '28', '-', '-']);
+  await expect(row.locator('td.numeric')).toHaveText(['0', '28', '—', '—']);
   const scroll = page.getByRole('region', { name: '排产明细横向滚动区域', exact: true });
   await checkLedgerViewport(page, scroll, '排产计划分页');
   const { body, left } = await scrollLedger(
@@ -108,7 +108,9 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
     row.getByRole('button', { name: '编辑', exact: true }),
   );
   await row.getByRole('button', { name: '编辑', exact: true }).click();
-  await expect(page).toHaveURL((url) => url.searchParams.get('mode') === 'edit');
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('mode') === 'edit' && url.searchParams.get('search') === name,
+  );
   await page.reload();
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await expect(page).not.toHaveURL(/mode=edit/);
@@ -124,7 +126,7 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await dialog.locator('.ant-drawer-close').click();
   await expect(page).toHaveURL((url) => url.searchParams.get('search') === name);
   await expect.soft.poll(() => body.evaluate((element) => element.scrollLeft)).toBe(left);
-  await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '-', '-']);
+  await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '—', '—']);
   await expect(row).toContainText('修改备注');
   await page.screenshot({ path: testInfo.outputPath('production-list.png'), fullPage: true });
   await expect(row.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
@@ -134,12 +136,29 @@ test('排产新增、筛选、编辑和删除保持金额零值及空值区分',
   await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
   await page.goto(destination);
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: '删除', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '删除排产', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '确认删除', exact: true }).click();
+  const remove = row.getByRole('button', { name: '删除', exact: true });
+  await expect(remove).toHaveCSS('border-top-width', '0px');
+  await expect(remove).toHaveCSS('color', /rgb\(2\d\d, \d{1,2}, \d{1,2}\)/);
+  const writes: string[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'DELETE' && req.url().includes('/production/plans/'))
+      writes.push(req.url());
+  });
+  await remove.click();
+  const confirmation = page.getByRole('dialog', { name: '删除排产', exact: true });
+  await expect(confirmation.getByTestId('production-delete-modal')).toContainText(name);
+  const confirm = confirmation.getByRole('button', { name: '确认删除', exact: true });
+  await expect(confirm).toHaveCSS('background-color', /rgb\(2\d\d, \d{1,2}, \d{1,2}\)/);
+  await confirmation.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(confirmation).toBeHidden();
+  expect(writes).toHaveLength(0);
+  await remove.click();
+  await confirm.click();
+  const success = page.getByRole('status').filter({ hasText: '排产记录已删除' });
+  await expect(success).toBeVisible();
   await expect(row).toHaveCount(0);
-  await expect(page.getByText('排产记录已删除', { exact: true })).toBeVisible();
-  await expect(page.getByText('排产记录已删除', { exact: true })).toHaveCount(0, { timeout: 7000 });
+  expect(writes).toHaveLength(1);
+  await expect(success).toHaveCount(0, { timeout: 4500 });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();

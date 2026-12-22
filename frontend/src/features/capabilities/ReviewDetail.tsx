@@ -44,7 +44,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
     [notice, setNotice] = useState('');
   const v = result.data,
     e = v?.entry;
-  const back = new URLSearchParams(location.search).get('from') ?? location.state?.listSearch ?? '';
+  const back = location.search;
   return (
     <section className="ledger-detail-page agent-review-detail">
       <LedgerDetailActions>

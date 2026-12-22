@@ -301,9 +301,7 @@ export function ProjectsPage({
                     void navigate(
                       {
                         pathname: `/projects/${project.id}`,
-                        search: location.search
-                          ? new URLSearchParams({ from: location.search }).toString()
-                          : undefined,
+                        search: location.search,
                       },
                       { state: { projectListReturnTo: returnTo } },
                     );

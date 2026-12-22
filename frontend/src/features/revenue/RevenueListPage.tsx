@@ -277,6 +277,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}
+          actionWidth={canInitiate && data?.items.some((item) => item.canRecognize) ? 116 : 72}
           actions={(entry) => (
             <TableActionCell
               data-testid={`revenue-actions-${entry.id}`}
@@ -288,7 +289,8 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                   onClick: () => {
                     listScroll.remember();
                     void navigate(
-                      `/revenue/${entry.id}?from=${encodeURIComponent('/revenue' + (query ? '?' + query : ''))}`,
+                      { pathname: `/revenue/${entry.id}`, search: listScroll.state.listSearch },
+                      { state: listScroll.state },
                     );
                   },
                 },

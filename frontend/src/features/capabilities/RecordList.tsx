@@ -108,7 +108,7 @@ export function RecordList({
       className="tabular-nums capability-ledger"
       title={intelligenceTitles[kind]}
       headerExtra={
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center', whiteSpace: 'nowrap' }}>
           {canExport && (
             <CsvExportButton root={root(kind)} query={query} filename={intelligenceTitles[kind]} />
           )}
@@ -167,7 +167,14 @@ export function RecordList({
               scrollClassName="gewu-scroll"
               scrollLabel="能力指标明细"
               rows={data.items}
-              actionWidth={kind === 'agents-development' ? 220 : 112}
+              actionWidth={
+                kind === 'agents-development' &&
+                data.items.some((item) => item.promotionAllowed) &&
+                hasPermission('capability.agents_development:edit') &&
+                hasPermission('capability.agents_live:create')
+                  ? 116
+                  : 72
+              }
               selection={admin ? batch : undefined}
               columns={[
                 ...listFields.map<BusinessColumn<Entry>>((field) => ({
@@ -188,9 +195,11 @@ export function RecordList({
                 },
               ]}
               actions={(item) => (
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div
+                  style={{ display: 'flex', gap: 4, alignItems: 'center', whiteSpace: 'nowrap' }}
+                >
                   {kind === 'agents-development' && (
-                    <PromoteLiveButton entry={item} onClick={() => setPromotion(item)} />
+                    <PromoteLiveButton inline entry={item} onClick={() => setPromotion(item)} />
                   )}
                   <TableActionCell
                     items={[
@@ -202,9 +211,7 @@ export function RecordList({
                           navigate(
                             {
                               pathname: base(kind) + '/' + item.id,
-                              search: query
-                                ? new URLSearchParams({ from: query }).toString()
-                                : undefined,
+                              search: listScroll.state.listSearch,
                             },
                             { state: listScroll.state },
                           );

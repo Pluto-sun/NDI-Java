@@ -22,7 +22,9 @@ export function PromotionFeedback({ id }: { id: string }) {
 export function PromoteLiveButton({
   entry,
   onClick,
+  inline = false,
 }: {
+  inline?: boolean;
   entry: PromotionEntry;
   onClick: () => void;
 }) {
@@ -37,7 +39,8 @@ export function PromoteLiveButton({
   return (
     <Button
       htmlType="button"
-
+      type={inline ? 'link' : undefined}
+      style={inline ? { paddingInline: 0, border: 0 } : undefined}
       disabled={!completed}
       title={completed ? undefined : '仅已完成状态的开发中智能体可转为已上线'}
       onClick={onClick}

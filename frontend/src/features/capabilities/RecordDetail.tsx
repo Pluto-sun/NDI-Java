@@ -34,7 +34,7 @@ export function RecordDetail({ kind, reference }: { kind: Kind; reference: Refer
           onClose={() => setPromotion(false)}
           onSaved={(promotedId) => {
             void navigate(
-              { pathname: base(kind), search: detailParams.get('from') ?? '' },
+              { pathname: base(kind), search: detailParams.toString() },
               { replace: true, state: { promotedId } },
             );
           }}

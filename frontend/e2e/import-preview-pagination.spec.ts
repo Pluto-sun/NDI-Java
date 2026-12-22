@@ -92,13 +92,13 @@ for (const module of [
     await pager.getByRole('button', { name: '下一页', exact: true }).click();
     await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(4);
     await expect(pager).toContainText('第 2 / 2 页');
-    await filters.getByRole('button', { name: '预检通过', exact: true }).click();
+    await filters.getByRole('tab', { name: /^预检通过/ }).click();
     await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(10);
     await expect(pager).toContainText('共 12 条');
     await expect(page.getByRole('checkbox', { name: firstLabel!, exact: true })).not.toBeChecked();
     await pager.getByRole('button', { name: '下一页', exact: true }).click();
     await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(2);
-    await filters.getByRole('button', { name: '失败', exact: true }).click();
+    await filters.getByRole('tab', { name: /^失败/ }).click();
     await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(2);
     await expect(pager).toContainText('第 1 / 1 页');
     await expect(pager.getByRole('button', { name: '下一页', exact: true })).toBeDisabled();
@@ -107,7 +107,7 @@ for (const module of [
       path: testInfo.outputPath(`${module.title}-filtered-preview.png`),
       fullPage: true,
     });
-    await filters.getByRole('button', { name: '全部', exact: true }).click();
+    await filters.getByRole('tab', { name: /^全部/ }).click();
     await expect(page.getByRole('checkbox', { name: firstLabel!, exact: true })).not.toBeChecked();
     // 隔离验收只检查预检，按版本丢弃任务，避免影响其他用例。
     const headers = { 'X-NDI-Actor-Id': module.actor };

@@ -248,7 +248,9 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
                   />
                 ),
               }))}
-              actionWidth={180}
+              actionWidth={
+                canDelete && result.data?.items.some((item) => item.canDeleteDraft) ? 116 : 72
+              }
               actions={(item) => (
                 <TableActionCell
                   items={[
@@ -258,7 +260,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
                       onClick: () => {
                         scroll.remember();
                         navigate(
-                          base + '/' + item.id + '?' + new URLSearchParams({ from: query }),
+                          { pathname: base + '/' + item.id, search: scroll.state.listSearch },
                           { state: scroll.state },
                         );
                       },
@@ -301,7 +303,10 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
               onCancel={() => setCreating(false)}
               save={async (input) => {
                 const v = await api<View>('', { method: 'POST', ...jsonBody(input) });
-                void navigate(base + '/' + v.entry.id);
+                void navigate({
+                  pathname: base + '/' + v.entry.id,
+                  search: scroll.state.listSearch,
+                });
               }}
             />
           </AppModal>

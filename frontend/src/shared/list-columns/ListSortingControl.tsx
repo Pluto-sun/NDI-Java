@@ -132,6 +132,7 @@ export function ListSortingControl({
     </div>
   );
 
+  if (!allowed.length) return null;
   return (
     <Space orientation="horizontal" size={6} className="ndi-antd-scope">
       <Popover
@@ -149,23 +150,14 @@ export function ListSortingControl({
         }}
         content={content}
       >
-        <Button
-          size="small"
-          icon={<SortAscendingOutlined />}
-          disabled={!allowed.length}
-          title={!allowed.length ? '管理员尚未开放可排序字段' : undefined}
-        >
+        <Button size="small" icon={<SortAscendingOutlined aria-hidden="true" />}>
           排序：
           {selected
             ? selected.label + (direction === 'ASC' ? ' ↑' : ' ↓')
             : DEFAULT_SORT_LABELS[list]}
         </Button>
       </Popover>
-      {!allowed.length && (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          暂无可排序字段
-        </Typography.Text>
-      )}
+
       {removed && (
         <Typography.Text role="status" type="secondary" style={{ fontSize: 12 }}>
           排序资格已变更，已恢复默认排序。

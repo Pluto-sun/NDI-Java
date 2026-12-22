@@ -1,3 +1,4 @@
+import { drawerSearch } from '../../shared/ui/ledgerDrawer';
 import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
 import { fitVisibleColumn } from './visibleColumn';
@@ -183,7 +184,15 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                 className: counters.includes(field) ? 'tabular-nums' : undefined,
                 cell: (item) => <TruncatedText twoLines text={item.fields[field] || '—'} />,
               }))}
-              actionWidth={admin ? 240 : 180}
+              actionWidth={
+                data.items.some((item) => item.canMaintainDevices)
+                  ? admin
+                    ? 148
+                    : 116
+                  : admin
+                    ? 116
+                    : 72
+              }
               actions={(item) => (
                 <TableActionCell
                   items={[
@@ -195,9 +204,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                         navigate(
                           {
                             pathname: '/capability/gewu/' + item.id,
-                            search: query
-                              ? new URLSearchParams({ from: query }).toString()
-                              : undefined,
+                            search: listScroll.state.listSearch,
                           },
                           { state: listScroll.state },
                         );
@@ -210,10 +217,10 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                       onClick: () => {
                         listScroll.remember();
                         navigate(
-                          '/capability/gewu/' +
-                            item.id +
-                            '?' +
-                            new URLSearchParams({ device: 'new', from: query }),
+                          {
+                            pathname: '/capability/gewu/' + item.id,
+                            search: drawerSearch(listScroll.state.listSearch, 'device=new'),
+                          },
                           { state: listScroll.state },
                         );
                       },

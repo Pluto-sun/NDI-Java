@@ -72,8 +72,8 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   await page.goto('/notifications');
   await chooseActor(page, leader);
   const menu = page.getByRole('menu', { name: '消息与审批入口', exact: true });
-  const messages = menu.getByRole('menuitem', { name: /消息通知/ }).locator('.nav-count');
-  const approvals = menu.getByRole('menuitem', { name: /审批待办/ }).locator('.nav-count');
+  const messages = menu.getByRole('menuitem', { name: /消息通知/ });
+  const approvals = menu.getByRole('menuitem', { name: /审批待办/ });
   async function openCounts(unread: number, pending: number) {
     const bell = page.getByRole('button', {
       name: `消息与审批，共 ${unread + pending} 项待处理或未读`,
@@ -82,8 +82,8 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
     await expect(bell).toHaveAttribute('aria-expanded', 'false');
     await bell.click();
     await expect(menu).toBeVisible();
-    await expect(messages).toHaveText(String(unread));
-    await expect(approvals).toHaveText(String(pending));
+    await expect(messages).toHaveText(new RegExp('消息通知.*' + unread + '$'));
+    await expect(approvals).toHaveText(new RegExp('审批待办.*' + pending + '$'));
   }
   async function closeCounts() {
     await page.keyboard.press('Escape');
@@ -126,7 +126,7 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   await page.evaluate(() => window.dispatchEvent(new Event('ndi:notification-counts-changed')));
   await page.getByRole('button', { name: '消息与审批数量加载失败', exact: true }).click();
   await expect(menu).toBeVisible();
-  await expect(messages).toHaveText('!');
+  await expect(messages).toContainText('!');
   await expect(menu.getByRole('alert')).toContainText('数量暂不可用');
   await closeCounts();
   await page.unroute('**/api/v1/projects/notification-counts');

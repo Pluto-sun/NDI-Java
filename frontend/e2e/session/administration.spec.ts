@@ -66,11 +66,11 @@ test('管理员使用既有地市创建账号、编辑、重置密码和启停�
     await expect(page.getByText('密码已重置，所有旧会话已失效。', { exact: true })).toBeVisible();
     expect((await device.request.get('/api/v1/auth/me')).status()).toBe(401);
     await deviceLogin(device, phone, 'reset-test-password');
-    await row.getByRole('button', { name: '停用账号', exact: true }).click();
+    await clickTableOverflowAction(page, row, '停用账号');
     await page.getByRole('button', { name: '确认变更', exact: true }).click();
     await expect(page.getByText('账号已停用，旧会话已失效。', { exact: true })).toBeVisible();
     expect((await device.request.get('/api/v1/auth/me')).status()).toBe(401);
-    await row.getByRole('button', { name: '启用账号', exact: true }).click();
+    await clickTableOverflowAction(page, row, '启用账号');
     await page.getByRole('button', { name: '确认变更', exact: true }).click();
     await expect(page.getByText('账号已启用，请重新登录。', { exact: true })).toBeVisible();
     expect((await device.request.get('/api/v1/auth/me')).status()).toBe(401);

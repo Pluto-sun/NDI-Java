@@ -1,3 +1,4 @@
+import { drawerSearch } from '../../shared/ui/ledgerDrawer';
 import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { ActionLink } from '../../shared/ui/ActionButton';
@@ -281,6 +282,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
           emptyText="暂无排产记录，调整筛选条件或新增排产。"
           selection={admin ? batch : undefined}
           columns={columns}
+          actionWidth={admin ? 116 : 72}
           actions={(plan) => (
             <TableActionCell
               data-testid={`production-actions-${plan.id}`}
@@ -294,10 +296,10 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
                     void navigate(
                       {
                         pathname: `/scheduling/${plan.id}`,
-                        search: new URLSearchParams({
-                          ...(query ? { from: query } : {}),
-                          ...(canEdit && plan.writable ? { mode: 'edit' } : {}),
-                        }).toString(),
+                        search:
+                          canEdit && plan.writable
+                            ? drawerSearch(listScroll.state.listSearch, 'mode=edit')
+                            : listScroll.state.listSearch,
                       },
                       { state: listScroll.state },
                     );

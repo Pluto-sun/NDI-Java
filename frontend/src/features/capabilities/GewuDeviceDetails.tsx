@@ -50,7 +50,7 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
   const update = (values: Record<string, string>) => {
     const next = new URLSearchParams(params);
     Object.entries(values).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
-    setParams(next);
+    setParams(next, { replace: true });
   };
   return (
     <section className="panel device-detail-panel">
@@ -128,7 +128,14 @@ export function GewuDeviceDetails({ parent }: { parent: string }) {
             title: '操作',
             key: 'actions',
             fixed: 'end',
-            width: 172,
+            width:
+              canEdit && result.data?.canMaintain
+                ? canDelete && result.data?.canDelete
+                  ? 148
+                  : 116
+                : canDelete && result.data?.canDelete
+                  ? 116
+                  : 72,
             render: (_, d) => (
               <TableActionCell
                 items={[

@@ -189,9 +189,9 @@ for (const actor of [ids.admin, '55555555-5555-4555-8555-555555555555']) {
         await expect(page.getByRole('button', { name: /^批量删除/ })).toHaveCount(0);
       }
     }
-    await page.getByRole('button', { name: '正式评审结果' }).click();
-    await expect(page.getByRole('button', { name: '正式评审结果' })).toHaveAttribute(
-      'aria-pressed',
+    await page.getByRole('tab', { name: '正式评审结果' }).click();
+    await expect(page.getByRole('tab', { name: '正式评审结果' })).toHaveAttribute(
+      'aria-selected',
       'true',
     );
     await expect(allRows(page)).toHaveCount(0);
@@ -247,7 +247,7 @@ test('排产跨页只删除当前页勾选项且不拉取分页快照', async ({
   } finally {
     release();
   }
-  await expect(page.getByText('已删除 1 条记录')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '已删除 1 条记录' })).toBeVisible();
   const remaining = await request.get(api + path + '?search=' + encodeURIComponent(prefix), {
     headers: admin,
   });
@@ -288,7 +288,7 @@ async function rejectMixedThenDelete(
   expect((await accepted).postDataJSON().records).toEqual([
     expect.objectContaining({ id: removable }),
   ]);
-  await expect(page.getByText('已删除 1 条记录')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '已删除 1 条记录' })).toBeVisible();
   await expect(row(removable)).toHaveCount(0);
   await expect(row(pending)).toBeVisible();
 }
@@ -362,7 +362,7 @@ test('四个能力指标列表只删除显式勾选记录', async ({ page, reque
     expect((await outgoing).postDataJSON()).toEqual({
       records: [{ id: selected.id, version: selected.version }],
     });
-    await expect(page.getByText('已删除 1 条记录')).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '已删除 1 条记录' })).toBeVisible();
     expect((await request.get(api + path + '/' + other.id, { headers: admin })).ok()).toBe(true);
   }
 });
@@ -382,7 +382,7 @@ test('管理员勾选并删除，项目标题与阶段切换置于固定栏', as
     .getByRole('dialog', { name: '确认批量删除' })
     .getByRole('button', { name: '确认删除', exact: true })
     .click();
-  await expect(page.getByText('已删除 1 条记录')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '已删除 1 条记录' })).toBeVisible();
   await expect(page.getByText('暂无符合条件的记录')).toBeVisible();
   let releaseProjectQuery = () => {};
   const projectQueryGate = new Promise<void>((resolve) => {

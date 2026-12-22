@@ -73,7 +73,7 @@ async function preview(page: BrowserPage) {
   await expect(page.getByRole('heading', { name: '第二步：字段映射', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(
-    page.getByRole('heading', { name: '第二步：预检与导入', exact: true }),
+    page.getByRole('heading', { name: '第三步：预检与导入', exact: true }),
   ).toBeVisible();
 }
 async function finish(page: BrowserPage, count: number) {
@@ -381,7 +381,7 @@ test('首条进展和下一步动作均可不映射，导入后不生成空进�
     ).toHaveAttribute('data-import-value', '');
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await expect(
-    page.getByRole('heading', { name: '第二步：预检与导入', exact: true }),
+    page.getByRole('heading', { name: '第三步：预检与导入', exact: true }),
   ).toBeVisible();
   const done = await finish(page, 1);
   const progress = await get<{ items: ProjectProgress[] }>(
@@ -440,7 +440,7 @@ test('自动字段匹配、必选标识、逐级返回、阶段恢复、首条�
   await page.getByRole('checkbox', { name: '选择第 6 行', exact: true }).uncheck();
   await page.getByRole('button', { name: '关闭Excel 项目导入', exact: true }).click();
   await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
-  await expect(page.getByText(/上次停留在第 2 步/)).toBeVisible();
+  await expect(page.getByText(/上次停留在第 3 步/)).toBeVisible();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: '选择第 6 行', exact: true })).not.toBeChecked();
   await page.screenshot({
@@ -622,7 +622,7 @@ test('分类按金额自动识别，零金额计入且不再映射类别，唯�
   await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
   await page.getByRole('button', { name: '继续完成导入', exact: true }).click();
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '第二步：预检与导入' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
   const task = await get<ImportTask>(request, ids.reporter, '/imports/task');
   expect(JSON.parse(task.batch!.rows[0].sourceCellsJson!)).not.toHaveProperty('三化类别');
   await page.screenshot({
@@ -875,6 +875,6 @@ test('预检失败原始数据可在确认导入前下载', async ({ page, reque
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出预检失败原始数据', exact: true }).click();
   expect((await download).suggestedFilename()).toBe('项目导入预检失败原始数据.xlsx');
-  await expect(page.getByRole('heading', { name: '第二步：预检与导入' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
   expect((await finish(page, 1)).importedRows).toBe(1);
 });

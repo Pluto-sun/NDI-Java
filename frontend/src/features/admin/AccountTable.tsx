@@ -96,9 +96,11 @@ export function AccountTable({
         {
           title: '操作',
           key: '操作',
+          width: 148,
           fixed: 'right',
           render: (_, user) => (
             <TableActionCell
+              maxPrimary={1}
               items={[
                 {
                   key: 'edit',
