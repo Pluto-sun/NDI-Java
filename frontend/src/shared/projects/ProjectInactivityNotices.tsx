@@ -1,9 +1,10 @@
+import { StatusTabs } from '../ui/StatusTabs';
 import { useManagementLedger } from '../ui/useManagementLedger';
 import { Alert, Button, Empty, Space, Spin } from 'antd';
 import { useEffect, useState } from 'react';
 import { refreshNotificationCounts } from '../events/notificationEvents';
 import { InfoTooltip } from '../ui/InfoTooltip';
-import { ListPagination } from '../ui/ListPagination';
+import { LedgerPagination } from '../ui/LedgerPagination';
 import { InactivityNoticeCard } from './components/InactivityNoticeCard';
 import { inactivityApi, type InactivityCase } from './inactivityApi';
 
@@ -14,7 +15,6 @@ export function ProjectInactivityNotices({ refreshRevision = 0 }: { refreshRevis
   const setHistory = (v: boolean) => ledger.set('history', v);
   const page = Number(ledger.get('page', '0'));
   const setPage = (v: number) => ledger.set('page', v);
-  const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(true);
@@ -26,11 +26,10 @@ export function ProjectInactivityNotices({ refreshRevision = 0 }: { refreshRevis
     setBusy(true);
     setError('');
     inactivityApi
-      .mine(history, page)
+      .mine(history, page, ledger.pageSize)
       .then((result) => {
         if (active) {
           setItems(result.items);
-          setPages(result.totalPages);
           setTotal(result.totalElements);
         }
       })
@@ -43,7 +42,7 @@ export function ProjectInactivityNotices({ refreshRevision = 0 }: { refreshRevis
     return () => {
       active = false;
     };
-  }, [history, page, revision, refreshRevision]);
+  }, [history, ledger.pageSize, page, revision, refreshRevision]);
 
   return (
     <section className="ndi-antd-scope" aria-labelledby="inactivity-heading">
@@ -64,32 +63,19 @@ export function ProjectInactivityNotices({ refreshRevision = 0 }: { refreshRevis
         </Space>
       </div>
       <div>
-        <Space orientation="horizontal" size={6} aria-label="督办列表筛选">
-          <Button
-            size="small"
-            type={!history ? 'primary' : 'default'}
-            aria-pressed={!history}
-            onClick={() => {
-              setHistory(false);
-              setPage(0);
-              setNotice('');
-            }}
-          >
-            待处理
-          </Button>
-          <Button
-            size="small"
-            type={history ? 'primary' : 'default'}
-            aria-pressed={history}
-            onClick={() => {
-              setHistory(true);
-              setPage(0);
-              setNotice('');
-            }}
-          >
-            处理历史
-          </Button>
-        </Space>
+        <StatusTabs
+          label="督办列表筛选"
+          activeKey={history ? 'history' : 'pending'}
+          items={[
+            { key: 'pending', label: '待处理' },
+            { key: 'history', label: '处理历史' },
+          ]}
+          onChange={(v) => {
+            setHistory(v === 'history');
+            setPage(0);
+            setNotice('');
+          }}
+        />
       </div>
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         {notice && <Alert type="success" showIcon title={notice} />}
@@ -136,15 +122,14 @@ export function ProjectInactivityNotices({ refreshRevision = 0 }: { refreshRevis
                   description={history ? '暂无督办处理历史' : '暂无待处理督办'}
                 />
               )}
-              {pages > 1 && (
-                <ListPagination
-                  label="督办通知"
-                  page={page}
-                  totalPages={pages}
-                  totalElements={total}
-                  onPageChange={setPage}
-                />
-              )}
+              <LedgerPagination
+                label="督办通知"
+                page={page}
+                pageSize={ledger.pageSize}
+                onSizeChange={ledger.setPageSize}
+                totalElements={total}
+                onPageChange={setPage}
+              />
             </>
           )
         )}

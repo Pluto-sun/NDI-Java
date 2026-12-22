@@ -1,10 +1,20 @@
 import { Table } from 'antd';
 
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { ApprovalSummary, ApprovalTask, ReferenceData } from '../../shared/types';
 import { dateTime } from '../../shared/ui/format';
 
 import { changeLabels, statusLabels } from './approvalLabels';
+
+const actionColumn = {
+  title: '操作',
+  key: '操作',
+  width: 72,
+  fixed: 'right' as const,
+  align: 'center' as const,
+  onCell: () => ({ style: { paddingInline: 2, whiteSpace: 'nowrap' as const } }),
+};
+
 export function ApprovalTable({
   inbox,
   items,
@@ -16,6 +26,7 @@ export function ApprovalTable({
   summaries: ApprovalSummary[];
   reference: ReferenceData;
 }) {
+  const { search } = useLocation();
   const label = (code: string | null) =>
     reference.stages.find((item) => item.code === code)?.label ?? code ?? '—';
   return inbox ? (
@@ -68,15 +79,9 @@ export function ApprovalTable({
           ),
         },
         {
-          title: '操作',
-          key: '操作',
-          fixed: 'right',
+          ...actionColumn,
           render: (_, item) => (
-            <>
-              <Link className="secondary-button compact-button" to={`/approvals/${item.requestId}`}>
-                查看并处理
-              </Link>
-            </>
+            <Link to={{ pathname: `/approvals/${item.requestId}`, search }}>查看并处理</Link>
           ),
         },
       ]}
@@ -137,15 +142,9 @@ export function ApprovalTable({
           ),
         },
         {
-          title: '操作',
-          key: '操作',
-          fixed: 'right',
+          ...actionColumn,
           render: (_, item) => (
-            <>
-              <Link className="secondary-button compact-button" to={`/approvals/${item.id}`}>
-                查看申请
-              </Link>
-            </>
+            <Link to={{ pathname: `/approvals/${item.id}`, search }}>查看申请</Link>
           ),
         },
       ]}

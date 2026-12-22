@@ -53,8 +53,8 @@ export const adminApi = {
       }),
     }),
   configuration: () => requestAt<AdminConfiguration>(root, '/configuration'),
-  accounts: (search: string, enabled: string, page: number, role?: string) => {
-    const query = new URLSearchParams({ search, page: String(page), size: '20' });
+  accounts: (search: string, enabled: string, page: number, role?: string, size = 20) => {
+    const query = new URLSearchParams({ search, page: String(page), size: String(size) });
     if (enabled) query.set('enabled', enabled);
     if (role) query.set('role', role);
     return requestAt<Page<AdminAccount>>(root, `/users?${query}`);

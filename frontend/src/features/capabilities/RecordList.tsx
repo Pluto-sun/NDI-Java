@@ -1,11 +1,14 @@
-import { CapabilitySummary } from './CapabilitySummary';
+import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
+import { fitVisibleColumn } from './visibleColumn';
+import '../../shared/ui/managementLedger.css';
+import './capabilityLedger.css';
+
 import { CapabilityViewTools } from './CapabilityViewTools';
-import { useCapabilityQuery } from './useCapabilityQuery';
-import { Button, Skeleton } from 'antd';
+import { useCapabilityQuery, useCapabilityList } from './useCapabilityQuery';
+import { Skeleton } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { requestAt, type Page } from '../../shared/api/http';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import {
   PersonalizedTable,
   type BusinessColumn,
@@ -13,7 +16,7 @@ import {
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { Feedback } from '../../shared/ui/Feedback';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination, ledgerSizeProps } from '../../shared/ui/LedgerPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { filterPage } from '../../shared/ui/ledgerFilters';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
@@ -58,7 +61,7 @@ export function RecordList({
     (signal: AbortSignal) => requestAt<Page<Entry>>(root(kind), '?' + query, { signal }),
     [kind, query],
   );
-  const listing = useLiveQuery(load, '清单加载失败');
+  const listing = useCapabilityList(load, '清单加载失败');
   const incomingPromotion = (location.state as { promotedId?: string } | null)?.promotedId;
   useEffect(() => {
     if (incomingPromotion) {
@@ -89,9 +92,40 @@ export function RecordList({
   const canExport = hasPermission(`${permPrefix}:export`);
   const canImport = hasPermission(`${permPrefix}:import`);
   const canCreate = hasPermission(`${permPrefix}:create`);
+  const viewTools = (
+    <CapabilityViewTools
+      labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
+      kind={kind}
+      accountId={accountId}
+      loading={listing.busy}
+      onRefresh={listing.refresh}
+    />
+  );
   return (
-    <LedgerPageShell compact data-testid="capability-list" className="tabular-nums">
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 8 }}>
+    <LedgerPageShell
+      compact
+      data-testid="capability-list"
+      className="tabular-nums capability-ledger"
+      title={intelligenceTitles[kind]}
+      headerExtra={
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center', whiteSpace: 'nowrap' }}>
+          {canExport && (
+            <CsvExportButton root={root(kind)} query={query} filename={intelligenceTitles[kind]} />
+          )}
+          {canImport && (
+            <ActionLink kind="import" to={base(kind) + '/import'}>
+              Excel 导入
+            </ActionLink>
+          )}
+          {canCreate && (
+            <ActionButton kind="create" onClick={() => setEditor('new')}>
+              新增记录
+            </ActionButton>
+          )}
+        </div>
+      }
+    >
+      <div className="capability-content" ref={fitVisibleColumn}>
         {successId && <PromotionFeedback id={successId} />}
         {promotion && (
           <PromoteLiveModal
@@ -104,49 +138,26 @@ export function RecordList({
             }}
           />
         )}
-        <div className="page-heading">
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {canExport && (
-              <CsvExportButton
-                root={root(kind)}
-                query={query}
-                filename={intelligenceTitles[kind]}
-              />
-            )}
-            {canImport && (
-              <Link className="secondary-button" to={base(kind) + '/import'}>
-                Excel 导入
-              </Link>
-            )}
-            {canCreate && (
-              <Button type="primary" onClick={() => setEditor('new')}>
-                新增记录
-              </Button>
-            )}
-          </div>
-        </div>
+
         <RecordFilters kind={kind} reference={reference} loading={listing.busy} />
         {listing.busy && listing.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
-        <CapabilityViewTools
-          labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
-          kind={kind}
-          accountId={accountId}
-          loading={listing.busy}
-          onRefresh={listing.refresh}
-        />
+        {!data && viewTools}
         {listing.error && <Feedback tone="error">{listing.error}</Feedback>}
         {!data && listing.busy && <Skeleton active paragraph={{ rows: 8 }} title={false} />}
         {data && (
           <section style={{ minHeight: 280, minWidth: 0 }} aria-busy={listing.busy}>
             <PersonalizedTable
               fixedLayout
-              summary={<CapabilitySummary rows={data.items} />}
+
               emptyText="暂无符合条件的记录"
               heading={
-                <h2>
-                  {kind === 'wangwu' ? '部署记录' : '智能体记录'}
-                  <span>共 {data.totalElements} 条</span>
-                </h2>
+                <>
+                  <h2>
+                    {kind === 'wangwu' ? '部署记录' : '智能体记录'}
+                    <span>共 {data.totalElements} 条</span>
+                  </h2>
+                  {viewTools}
+                </>
               }
               list={register[kind]}
               accountId={accountId}
@@ -156,7 +167,14 @@ export function RecordList({
               scrollClassName="gewu-scroll"
               scrollLabel="能力指标明细"
               rows={data.items}
-              actionWidth={kind === 'agents-development' ? 220 : 112}
+              actionWidth={
+                kind === 'agents-development' &&
+                data.items.some((item) => item.promotionAllowed) &&
+                hasPermission('capability.agents_development:edit') &&
+                hasPermission('capability.agents_live:create')
+                  ? 116
+                  : 72
+              }
               selection={admin ? batch : undefined}
               columns={[
                 ...listFields.map<BusinessColumn<Entry>>((field) => ({
@@ -177,9 +195,11 @@ export function RecordList({
                 },
               ]}
               actions={(item) => (
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div
+                  style={{ display: 'flex', gap: 4, alignItems: 'center', whiteSpace: 'nowrap' }}
+                >
                   {kind === 'agents-development' && (
-                    <PromoteLiveButton entry={item} onClick={() => setPromotion(item)} />
+                    <PromoteLiveButton inline entry={item} onClick={() => setPromotion(item)} />
                   )}
                   <TableActionCell
                     items={[
@@ -191,9 +211,7 @@ export function RecordList({
                           navigate(
                             {
                               pathname: base(kind) + '/' + item.id,
-                              search: query
-                                ? new URLSearchParams({ from: query }).toString()
-                                : undefined,
+                              search: listScroll.state.listSearch,
                             },
                             { state: listScroll.state },
                           );
@@ -204,10 +222,10 @@ export function RecordList({
                 </div>
               )}
             />
-            <ListPagination
+            <LedgerPagination
               label={intelligenceTitles[kind]}
               page={data.page}
-              totalPages={data.totalPages}
+              {...ledgerSizeProps(params, setParams)}
               totalElements={data.totalElements}
               disabled={listing.busy}
               onPageChange={(page) => setParams(filterPage(params, page))}

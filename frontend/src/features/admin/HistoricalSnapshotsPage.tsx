@@ -1,12 +1,13 @@
-import { DatePicker } from 'antd';
-import dayjs from 'dayjs';
+import { localLedgerPage } from '../../shared/ui/LedgerPagination';
+import { ActionLink } from '../../shared/ui/ActionButton';
+import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { pageAmount } from '../../shared/ui/ledgerState';
 import { Button, Table } from 'antd';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 
 import { useCallback, useState } from 'react';
-import { Link } from 'react-router-dom';
+
 import { requestAt } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback } from '../../shared/ui/Feedback';
@@ -25,25 +26,31 @@ export function HistoricalSnapshotsPage({ accountId }: { accountId: string }) {
     useCallback((signal: AbortSignal) => requestAt(root, '/months', { signal }), []),
     '补录月份加载失败',
   );
-  const rows = (months.data ?? []).filter(
+  const filtered = (months.data ?? []).filter(
     (row) => !ledger.get('month') || row.month === ledger.get('month'),
   );
+  const { rows, pagination } = localLedgerPage('有效补录月份', filtered, ledger);
   return (
-    <LedgerPageShell compact className="management-ledger historical-snapshots-page">
-      <DatePicker
-        picker="month"
-        aria-label="补录月份筛选"
-        value={ledger.get('month') ? dayjs(ledger.get('month')) : null}
-        onChange={(value) => ledger.set('month', value?.format('YYYY-MM') ?? '')}
-      />
+    <LedgerPageShell
+      title="历史快照导入"
+      headerExtra={
+        <ActionLink kind="import" to={route + '/import'}>
+          Excel 导入
+        </ActionLink>
+      }
+      compact
+      className="settings-ledger management-ledger historical-snapshots-page"
+    >
+      <div style={{ width: 240 }}>
+        <MonthPicker
+          aria-label="补录月份筛选"
+          value={ledger.get('month')}
+          onChange={(value) => ledger.set('month', value)}
+        />
+      </div>{' '}
       {ledger.tools(() => {
         void months.refresh();
       }, months.busy)}
-      <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
-        <Link className="primary-button" to={route + '/import'}>
-          Excel 导入
-        </Link>
-      </div>
       <section className="panel" aria-labelledby="imported-months-heading">
         <h2 id="imported-months-heading" className="title-with-tip">
           有效补录月份
@@ -57,13 +64,16 @@ export function HistoricalSnapshotsPage({ accountId }: { accountId: string }) {
         {months.error && !months.data ? null : months.busy && !months.data ? (
           <p role="status">正在加载补录月份…</p>
         ) : !months.data?.length ? (
-          <p>暂无补录月份，可下载模板开始导入。</p>
+          <>
+            <p>暂无补录月份，可下载模板开始导入。</p>
+            {pagination}
+          </>
         ) : (
           <div className="table-scroll">
             <Table
               aria-label="已确认的整月补录版本"
               size="small"
-              style={{ minHeight: 120, fontVariantNumeric: 'tabular-nums' }}
+              style={{ fontVariantNumeric: 'tabular-nums' }}
               pagination={false}
               scroll={{ x: 'max-content' }}
               locale={{ emptyText: '暂无数据' }}
@@ -100,6 +110,7 @@ export function HistoricalSnapshotsPage({ accountId }: { accountId: string }) {
                 },
               ]}
             />
+            {pagination}
           </div>
         )}
       </section>

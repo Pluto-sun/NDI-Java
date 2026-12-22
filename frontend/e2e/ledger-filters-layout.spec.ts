@@ -1,4 +1,4 @@
-import { selectAntdMultiOptions, resolveAntdSelect } from './antd-helpers';
+import { selectAntdOption, selectAntdMultiOptions, resolveAntdSelect } from './antd-helpers';
 import { expectDescription } from './support/ledgerLayout';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -8,7 +8,6 @@ import { requiredRevenueFields } from './support/revenue';
 
 const api = 'http://127.0.0.1:18080/api/v1';
 const reviewer = '55555555-5555-4555-8555-555555555555';
-const group = '77777777-7777-4777-8777-777777777777';
 
 test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }, info) => {
   // 在筛选已打开时交付指标，覆盖加载提示被多行阶段卡片替换的布局变化。
@@ -73,7 +72,7 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
       await expect(resolveAntdSelect(page, label).locator('.ant-select-selection-item')).toHaveText(
         value,
       );
-    else await expect(page.getByRole('button', { name: label, exact: true })).toHaveText(value);
+    else await expect(page.locator('.ant-picker-multiple')).toContainText(value);
     await expect(page.getByRole('alert')).toHaveCount(0);
   }
 });
@@ -112,11 +111,13 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
       url.searchParams.getAll('category').length === 2,
   );
   const table = page.getByRole('table', { name: '计收明细清单' });
-  const scroller = page.getByRole('region', { name: '计收明细横向滚动区域' });
+  const scroller = page
+    .getByRole('region', { name: '计收明细横向滚动区域' })
+    .locator('.ant-table-content');
   const slider = scroller;
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 880 });
-    await expect(table.locator('tbody tr')).toHaveCount(20);
+    await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(20);
     await scroller.scrollIntoViewIfNeeded();
     await scroller.focus();
     await scroller.press('ArrowRight');
@@ -139,31 +140,31 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   await scroller.evaluate((el) => {
     el.scrollTop = 0;
   });
-  const first = table.locator('tbody tr').first();
-  const id = new URL(
-    (await first.getByRole('link', { name: '详情' }).getAttribute('href'))!,
-    'http://localhost',
-  ).pathname
-    .split('/')
-    .at(-1);
+  const first = table.locator('tbody tr.ant-table-row').first();
+  const id = (
+    await first.getByRole('button', { name: '详情' }).getAttribute('data-testid')
+  )?.replace('revenue-detail-', '');
   expect(entries).toContain(id);
   await first.getByRole('button', { name: '认定', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '首次认定' });
-  await dialog.getByRole('combobox', { name: '审核人' }).selectOption(group);
+  await selectAntdOption(page, '审核人', '验收集团用户', { scope: dialog, search: '验收集团用户' });
   await dialog.getByLabel('认定金额（元）').fill('25');
   await dialog.getByLabel('通报项目名称').fill(prefix);
-  await dialog.getByRole('combobox', { name: '对应省分（集成）' }).selectOption(ids.province);
+  await selectAntdOption(page, '项目状态', '已上线', { scope: dialog });
+  await selectAntdOption(page, '对应省分（集成）', '本地演示省', { scope: dialog });
   const location = page.url();
   await submitRecognition(dialog);
-  await expect(page.getByText('认定申请已提交')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '认定申请已提交' })).toBeVisible();
   expect(page.url()).toBe(location);
   await expect(first.getByRole('button', { name: '认定', exact: true })).toHaveCount(0);
-  await first.getByRole('link', { name: '详情' }).click();
+  await first.getByRole('button', { name: '详情' }).click();
   await expectDescription(page, '项目名称');
-  const detail = page.getByRole('dialog', { name: '计收详情', exact: true });
-  const action = detail.getByRole('button', { name: '关闭计收详情', exact: true });
+  const detail = page
+    .getByRole('dialog')
+    .filter({ has: page.getByTestId('revenue-detail-drawer') });
+  const action = detail.locator('.ant-drawer-close');
   const before = (await action.boundingBox())!.y;
-  const body = detail.locator('.modal-content');
+  const body = detail.locator('.ant-drawer-body');
   await body.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });

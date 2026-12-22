@@ -2,14 +2,27 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 export async function checkLedgerViewport(page: Page, region: Locator, pager: string) {
   const main = page.getByRole('main');
-  const lastRow = region.locator('tbody tr.ant-table-row').last();
+  const rows = region.locator('tbody tr.ant-table-row');
+  const lastRow = rows.last();
   const pagination = main.getByRole('navigation', { name: pager, exact: true });
   for (const [width, height] of [
     [1440, 850],
     [1280, 720],
   ]) {
     await page.setViewportSize({ width, height });
-    await expect.poll(() => region.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(320);
+    await expect(lastRow).toBeVisible();
+    const body = region.locator('.ant-table-body, .ant-table-content');
+    if (await body.evaluate((el) => el.scrollHeight > el.clientHeight + 1)) {
+      await body.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await rows.first().scrollIntoViewIfNeeded();
+      await expect(rows.first()).toBeInViewport();
+      await lastRow.scrollIntoViewIfNeeded();
+      await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    } else {
+      await expect(rows.first()).toBeVisible();
+    }
     await expect
       .poll(() =>
         main.evaluate((el) =>

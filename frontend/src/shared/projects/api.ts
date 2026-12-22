@@ -377,13 +377,13 @@ export const projectsApi = {
       items?: { fieldCode: ProjectChangeField; newValue: string }[];
     },
   ) => request<ApprovalSummary>(`/${id}/major-changes`, { method: 'POST', ...jsonBody(data) }),
-  approvalInbox: (page: number) =>
-    request<Page<ApprovalTask>>(`/approvals/inbox?page=${page}&size=20`),
-  submittedApprovals: (page: number) =>
-    request<Page<ApprovalSummary>>(`/approvals/submitted?page=${page}&size=20`),
-  notifications: (page: number, unreadOnly = false) =>
+  approvalInbox: (page: number, size = 20) =>
+    request<Page<ApprovalTask>>(`/approvals/inbox?page=${page}&size=${size}`),
+  submittedApprovals: (page: number, size = 20) =>
+    request<Page<ApprovalSummary>>(`/approvals/submitted?page=${page}&size=${size}`),
+  notifications: (page: number, unreadOnly = false, size = 20) =>
     request<Page<ApprovalNotification>>(
-      `/approval-notifications?page=${page}&size=20&unreadOnly=${unreadOnly}`,
+      `/approval-notifications?page=${page}&size=${size}&unreadOnly=${unreadOnly}`,
     ),
   notificationCounts: (signal?: AbortSignal) =>
     request<import('./types').NotificationCounts>('/notification-counts', {
@@ -393,8 +393,8 @@ export const projectsApi = {
   markNotificationRead: (id: string) =>
     request<ApprovalNotification>(`/approval-notifications/${id}/read`, { method: 'POST' }),
   approval: (id: string) => request<ApprovalSummary>(`/approvals/${id}`),
-  approvalRecords: (page: number, status: ApprovalSummary['status'] | '') => {
-    const query = new URLSearchParams({ page: String(page), size: '20' });
+  approvalRecords: (page: number, status: ApprovalSummary['status'] | '', size = 20) => {
+    const query = new URLSearchParams({ page: String(page), size: String(size) });
     if (status) query.set('status', status);
     return request<Page<ApprovalSummary>>(`/approvals/records?${query}`);
   },

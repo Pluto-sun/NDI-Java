@@ -1,7 +1,10 @@
-import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
+import { ActionLink } from '../../shared/ui/ActionButton';
+
 import { Alert, Button, Skeleton, Space, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
@@ -10,7 +13,7 @@ import { cleanLedgerQuery, pageAmount, type LedgerRules } from '../../shared/ui/
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { RevenueNationalKpis } from './components/RevenueNationalKpis';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination, ledgerSizeProps } from '../../shared/ui/LedgerPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
@@ -30,6 +33,8 @@ const filterRules: LedgerRules = {
   organization: 'text',
   state: ['UNRECOGNIZED', 'PENDING', 'RECOGNIZED', 'CHANGE_PENDING'],
   search: 'text',
+  sortField: 'id',
+  sortDirection: ['asc', 'desc', 'ASC', 'DESC'],
 };
 
 function readFilterValues(params: URLSearchParams): RevenueFilterValues {
@@ -73,7 +78,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [recognizing, setRecognizing] = useState<Entry | null>(null);
-  const [notice, setNotice] = useState('');
+  const { success } = useFeedback();
 
   const listScroll = useLedgerScroll(!loading && !!data);
   const batch = useBatchDelete(admin, 'REVENUE', query, data?.items ?? [], () => {
@@ -85,20 +90,23 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   useEffect(() => {
     let active = true;
     setLoading(true);
-    Promise.all([revenueApi.reference(), revenueApi.list(new URLSearchParams(query))])
-      .then(([ref, listing]) => {
-        if (active) {
-          setReference(ref);
-          setData(listing);
-          setError('');
-        }
-      })
-      .catch((cause) => {
-        if (active) setError(errorMessage(cause));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    queueMicrotask(() => {
+      if (!active) return;
+      Promise.all([revenueApi.reference(), revenueApi.list(new URLSearchParams(query))])
+        .then(([ref, listing]) => {
+          if (active) {
+            setReference(ref);
+            setData(listing);
+            setError('');
+          }
+        })
+        .catch((cause) => {
+          if (active) setError(errorMessage(cause));
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    });
     return () => {
       active = false;
     };
@@ -110,25 +118,14 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
         <CsvExportButton root="/api/v1/revenue/entries" query={query} filename="计收列表" />
       )}
       {canImport && (
-        <Link
-          to="/revenue/import"
-          className="ant-btn ant-btn-default ant-btn-color-default ant-btn-variant-outlined"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <UploadOutlined />
+        <ActionLink kind="import" to="/revenue/import">
           计收导入
-        </Link>
+        </ActionLink>
       )}
       {canCreate && (
-        <Link
-          to="/revenue/new"
-          className="ant-btn ant-btn-primary ant-btn-color-primary ant-btn-variant-solid"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          data-testid="revenue-create-link"
-        >
-          <PlusOutlined />
+        <ActionLink kind="create" to="/revenue/new" data-testid="revenue-create-link">
           新增计收
-        </Link>
+        </ActionLink>
       )}
     </Space>
   );
@@ -142,33 +139,57 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
         ['待审核', data.summary.pending],
         ['生效认定金额（元）', money(data.summary.recognizedAmount)],
       ].map(([label, value]) => (
-        <Typography.Text key={label}>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }} key={label}>
           {label}：<strong>{value}</strong>
         </Typography.Text>
       ))}
     </Space>
   ) : null;
 
-  const feedback =
-    error || notice ? (
-      <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-        {error && (
-          <Alert
-            type="error"
-            showIcon
-            title={error}
-            action={<Button onClick={() => setReload((v) => v + 1)}>重试</Button>}
-          />
-        )}
-        {notice && <Alert type="success" showIcon title={notice} />}
-      </Space>
-    ) : undefined;
+  const feedback = error ? (
+    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          title={error}
+          action={<Button onClick={() => setReload((v) => v + 1)}>重试</Button>}
+        />
+      )}
+    </Space>
+  ) : undefined;
 
+  const viewTools = (
+    <LedgerViewTools
+      accountId={accountId}
+      route="/revenue"
+      query={rawQuery}
+      rules={filterRules}
+      labels={{
+        month: '费用账期',
+        feeMonth: '费用账期',
+        category: '三化分类',
+        province: '省份',
+        organization: '组织',
+        state: '状态',
+        search: '搜索',
+        ...Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name])),
+      }}
+      onChange={setParams}
+      onRefresh={() => setReload((value) => value + 1)}
+      loading={loading}
+    />
+  );
   return (
     <LedgerPageShell
       compact
       title="计收管理"
-      headerExtra={headerExtra}
+      headerExtra={
+        <Space size={24} wrap>
+          {summaryBar}
+          {headerExtra}
+        </Space>
+      }
       data-testid="revenue-page"
       kpis={<RevenueNationalKpis />}
       filters={
@@ -176,8 +197,8 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           reference={reference}
           values={currentFilters}
           loading={loading}
-          onSearch={(next) => setParams(writeFilterValues(next))}
-          onReset={() => setParams({})}
+          onSearch={(next) => setParams(withLedgerSize(params, writeFilterValues(next), true))}
+          onReset={() => setParams(withLedgerSize(params))}
         />
       }
       selectionAlert={
@@ -189,37 +210,14 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
             }
           : null
       }
-      toolbar={
-        <Space orientation="vertical" size={4} style={{ width: '100%' }}>
-          <LedgerViewTools
-            accountId={accountId}
-            route="/revenue"
-            query={rawQuery}
-            rules={filterRules}
-            labels={{
-              month: '费用账期',
-              feeMonth: '费用账期',
-              category: '三化分类',
-              province: '省份',
-              organization: '组织',
-              state: '状态',
-              search: '搜索',
-              ...Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name])),
-            }}
-            onChange={setParams}
-            onRefresh={() => setReload((value) => value + 1)}
-            loading={loading}
-          />
-          {summaryBar}
-        </Space>
-      }
+
       feedback={feedback}
       pagination={
-        <ListPagination
+        <LedgerPagination
           label="计收列表"
           disabled={loading}
           page={data?.page ?? 0}
-          totalPages={data?.totalPages ?? 0}
+          {...ledgerSizeProps(params, setParams)}
           totalElements={data?.totalElements ?? 0}
           onPageChange={(page) => setParams(filterPage(params, page))}
         />
@@ -232,13 +230,14 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
             onClose={() => setRecognizing(null)}
             onSaved={() => {
               setRecognizing(null);
-              setNotice('认定申请已提交');
+              success('认定申请已提交');
               setReload((current) => current + 1);
             }}
           />
         ) : undefined
       }
     >
+      {loading && viewTools}
       {loading ? (
         <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
@@ -253,12 +252,19 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
             ) : undefined
           }
           heading={
-            <Typography.Title level={5} id="revenue-list-title" style={{ margin: 0, fontSize: 15 }}>
-              计收明细{' '}
-              <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
-                共 {data?.totalElements ?? 0} 条 · 元
-              </Typography.Text>
-            </Typography.Title>
+            <>
+              <Typography.Title
+                level={5}
+                id="revenue-list-title"
+                style={{ margin: 0, fontSize: 15 }}
+              >
+                计收明细{' '}
+                <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
+                  共 {data?.totalElements ?? 0} 条 · 元
+                </Typography.Text>
+              </Typography.Title>
+              {viewTools}
+            </>
           }
           list="REVENUE"
           accountId={accountId}
@@ -271,6 +277,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}
+          actionWidth={canInitiate && data?.items.some((item) => item.canRecognize) ? 116 : 72}
           actions={(entry) => (
             <TableActionCell
               data-testid={`revenue-actions-${entry.id}`}
@@ -282,7 +289,8 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                   onClick: () => {
                     listScroll.remember();
                     void navigate(
-                      `/revenue/${entry.id}?from=${encodeURIComponent('/revenue' + (query ? '?' + query : ''))}`,
+                      { pathname: `/revenue/${entry.id}`, search: listScroll.state.listSearch },
+                      { state: listScroll.state },
                     );
                   },
                 },
@@ -293,7 +301,6 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                   disabled: loading || !reference,
                   'data-testid': `revenue-recognize-${entry.id}`,
                   onClick: () => {
-                    setNotice('');
                     setRecognizing(entry);
                   },
                 },

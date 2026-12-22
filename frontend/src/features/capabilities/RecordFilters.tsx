@@ -1,3 +1,4 @@
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
 import { useCapabilityQuery } from './useCapabilityQuery';
 import { Input as AntInput } from 'antd';
 import { FilterForm } from '../../shared/ui/FilterForm';
@@ -24,7 +25,7 @@ export function RecordFilters({
       onSearch={() => setParams(draft.apply())}
       onReset={() => {
         draft.reset();
-        setParams({});
+        setParams(withLedgerSize(params));
       }}
       items={[
         {

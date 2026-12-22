@@ -25,7 +25,7 @@ export function AccountTable({
       sticky
       aria-label="账号列表"
       size="small"
-      style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
+      style={{ fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
       locale={{ emptyText: '没有符合条件的账号。' }}
@@ -96,9 +96,11 @@ export function AccountTable({
         {
           title: '操作',
           key: '操作',
+          width: 148,
           fixed: 'right',
           render: (_, user) => (
             <TableActionCell
+              maxPrimary={1}
               items={[
                 {
                   key: 'edit',

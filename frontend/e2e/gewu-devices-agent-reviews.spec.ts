@@ -252,7 +252,7 @@ test('评审列表列配置、筛选恢复与三种视图区分', async ({ page,
     await table.getByRole('button', { name: '详情' }).click({ trial: true });
     await page.screenshot({ path: info.outputPath('review-list-' + width + '.png') });
   }
-  await page.getByRole('button', { name: '正式评审结果', exact: true }).click();
+  await page.getByRole('tab', { name: '正式评审结果', exact: true }).click();
   await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(0);
   expect(v.entry.status).toBe('DRAFT');
 });
@@ -316,7 +316,7 @@ test('评审导入复用预检、失败原因导出、行修正和暂存恢复',
   expect(task.batch.failedRows).toBe(1);
   await page.reload();
   await page.getByRole('button', { name: '继续完成导入' }).click();
-  await expect(page.getByRole('heading', { name: '第二步：预检与导入' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '第三步：预检与导入' })).toBeVisible();
   await expectImportRules(page, 'preview', '导入不会自动提交评审。历史结果不会伪造数智审核记录。');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出预检失败原始数据' }).click();

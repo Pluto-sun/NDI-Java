@@ -1,3 +1,6 @@
+import { localLedgerPage } from '../../shared/ui/LedgerPagination';
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Checkbox, Input } from 'antd';
@@ -21,6 +24,7 @@ type Candidate = {
 export type Configuration = { key: string; version: number; recipients: Candidate[] };
 const root = '/api/v1/admin/reminder-recipients';
 export default function ReminderRecipientsPage({ accountId }: { accountId: string }) {
+  const { success } = useFeedback();
   const ledger = useManagementLedger(accountId, { query: 'text' });
   const [rows, setRows] = useState<(Configuration & { title: string })[] | null>(null);
   const [roleLabels, setRoleLabels] = useState<Record<string, string>>({});
@@ -34,7 +38,7 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(0);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -86,7 +90,7 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
         ...jsonBody({ version: editing.version, recipientIds: selected.map(({ id }) => id) }),
       });
       setEditing(null);
-      setNotice('督办接收人已保存');
+      success('督办接收人已保存');
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '保存失败');
@@ -94,6 +98,11 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
       setBusy(false);
     }
   }
+  const provinces = localLedgerPage(
+    '省分督办配置',
+    (rows ?? []).filter(({ key, title }) => key !== 'GROUP' && title.includes(query)),
+    ledger,
+  );
   function edit(item: Configuration) {
     setEditing(item);
     setSelected(item.recipients);
@@ -102,12 +111,15 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
     setError('');
   }
   return (
-    <LedgerPageShell compact className="management-ledger reminder-config-page">
+    <LedgerPageShell
+      title="督办接收人配置"
+      compact
+      className="settings-ledger management-ledger reminder-config-page"
+    >
       {ledger.tools(() => {
         void load().catch((c) => setError(c.message));
       }, !rows)}
       {error && <Feedback tone="error">{error}</Feedback>}
-      {notice && <Feedback tone="success">{notice}</Feedback>}
       {!rows ? (
         <Skeleton active paragraph={{ rows: 8 }} />
       ) : (
@@ -139,10 +151,11 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
               <Input value={search} onChange={(event) => setSearch(event.target.value)} />
             </label>
             <div className="filter-actions">
-              <Button htmlType="submit" type="primary">
+              <ActionButton kind="query" htmlType="submit">
                 查询
-              </Button>
-              <Button
+              </ActionButton>
+              <ActionButton
+                kind="secondary"
                 htmlType="button"
                 onClick={() => {
                   setSearch('');
@@ -150,17 +163,14 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
                 }}
               >
                 重置
-              </Button>
+              </ActionButton>
             </div>
           </form>
           <section className="panel reminder-province-list">
             <div className="admin-inner-scroll">
-              <RecipientsTable
-                data={rows.filter(({ key, title }) => key !== 'GROUP' && title.includes(query))}
-                label="省分督办配置"
-                edit={edit}
-              />
+              <RecipientsTable data={provinces.rows} label="省分督办配置" edit={edit} />
             </div>
+            {provinces.pagination}
           </section>
           <ReminderFailuresPanel />
         </>

@@ -14,7 +14,7 @@ export function ReviewerTable({
     <Table
       sticky
       size="small"
-      style={{ minHeight: 320, fontVariantNumeric: 'tabular-nums' }}
+      style={{ fontVariantNumeric: 'tabular-nums' }}
       pagination={false}
       scroll={{ x: 'max-content' }}
       locale={{ emptyText: '暂无数据' }}
@@ -51,6 +51,7 @@ export function ReviewerTable({
         {
           title: '操作',
           key: '操作',
+          width: 116,
           fixed: 'right',
           render: (_, user) => (
             <TableActionCell

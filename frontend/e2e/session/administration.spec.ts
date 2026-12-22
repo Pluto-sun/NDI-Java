@@ -22,9 +22,11 @@ test('管理员使用既有地市创建账号、编辑、重置密码和启停�
   await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '账号与组织', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '账号与组织', level: 1, exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: '新增地市', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '新建账号', exact: true }).click();
+  await page.getByRole('button', { name: /^(plus )?新建账号$/ }).click();
   const drawer = await waitForAntdDrawer(page, '创建账号');
   await page.getByLabel('登录账号', { exact: true }).fill(phone);
   await page.getByLabel('账号姓名', { exact: true }).fill('浏览器账号验收');
@@ -37,7 +39,7 @@ test('管理员使用既有地市创建账号、编辑、重置密码和启停�
   await page.getByRole('button', { name: '创建账号', exact: true }).click();
   await expect(page.getByText('账号已创建。', { exact: true })).toBeVisible();
   await page.getByLabel('搜索账号', { exact: true }).fill(phone);
-  await page.getByRole('button', { name: '查询账号', exact: true }).click();
+  await page.getByRole('button', { name: /^(search )?查询账号$/ }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('appliedSearch') === phone);
   await page.reload();
   await expect(page.getByLabel('搜索账号', { exact: true })).toHaveValue(phone);
@@ -66,17 +68,19 @@ test('管理员使用既有地市创建账号、编辑、重置密码和启停�
     await expect(page.getByText('密码已重置，所有旧会话已失效。', { exact: true })).toBeVisible();
     expect((await device.request.get('/api/v1/auth/me')).status()).toBe(401);
     await deviceLogin(device, phone, 'reset-test-password');
-    await row.getByRole('button', { name: '停用账号', exact: true }).click();
+    await clickTableOverflowAction(page, row, '停用账号');
     await page.getByRole('button', { name: '确认变更', exact: true }).click();
     await expect(page.getByText('账号已停用，旧会话已失效。', { exact: true })).toBeVisible();
     expect((await device.request.get('/api/v1/auth/me')).status()).toBe(401);
-    await row.getByRole('button', { name: '启用账号', exact: true }).click();
+    await clickTableOverflowAction(page, row, '启用账号');
     await page.getByRole('button', { name: '确认变更', exact: true }).click();
     await expect(page.getByText('账号已启用，请重新登录。', { exact: true })).toBeVisible();
     expect((await device.request.get('/api/v1/auth/me')).status()).toBe(401);
     await deviceLogin(device, phone, 'reset-test-password');
     await page.reload();
-    await expect(page.getByRole('heading', { name: '账号与组织', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: '账号与组织', level: 1, exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

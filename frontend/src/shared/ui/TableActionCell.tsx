@@ -68,7 +68,7 @@ export function TableActionCell({
   return (
     <Space
       orientation="horizontal"
-      size={4}
+      size={8}
       className="ndi-antd-scope"
       data-testid={testId}
       style={{ whiteSpace: 'nowrap', flexWrap: 'nowrap' }}
@@ -84,7 +84,7 @@ export function TableActionCell({
             loading={item.loading}
             data-testid={item['data-testid']}
             onClick={item.confirm ? undefined : item.onClick}
-            style={{ paddingInline: 4, whiteSpace: 'nowrap' }}
+            style={{ paddingInline: 0, border: 0, boxShadow: 'none', whiteSpace: 'nowrap' }}
           >
             {item.label}
           </Button>
@@ -112,11 +112,11 @@ export function TableActionCell({
       {overflow.length > 0 && (
         <Dropdown menu={{ items: menuItems }} trigger={['click']} placement="bottomRight">
           <Button
-            type="text"
+            type="link"
             size="small"
             icon={<MoreOutlined />}
             aria-label={moreAriaLabel}
-            style={{ paddingInline: 4 }}
+            style={{ paddingInline: 0, width: 16, border: 0 }}
           />
         </Dropdown>
       )}

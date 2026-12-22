@@ -101,13 +101,22 @@ for (const [width, height] of [
       const list = page.getByTestId('capability-list');
       await expect(list.locator('.ant-table').first()).toBeVisible();
       await expect(list.locator('.ant-card .ant-card')).toHaveCount(0);
-      await expect(list.getByRole('button', { name: '保存视图', exact: true })).toBeVisible();
-      await expect(list.getByRole('button', { name: '刷新列表', exact: true })).toBeVisible();
+      await expect(
+        list
+          .getByRole('group', { name: '列表视图工具' })
+          .getByRole('button', { name: '保存视图', exact: true }),
+      ).toBeVisible();
+      await expect(
+        list
+          .getByRole('group', { name: '列表视图工具' })
+          .getByRole('button', { name: '刷新列表', exact: true }),
+      ).toBeVisible();
       if (domain === 'agent-reviews') {
-        await expect(list.getByRole('group', { name: '评审记录视图' })).toHaveCSS(
-          'margin-bottom',
-          '0px',
-        );
+        await expect(
+          list
+            .getByRole('group', { name: '评审记录视图' })
+            .getByRole('tab', { name: '正式评审结果' }),
+        ).toBeVisible();
       }
       await assertDesktopLayoutHealth(page);
     }
@@ -126,8 +135,8 @@ for (const [width, height] of [
       await expect(page.getByRole('dialog')).toHaveCount(1);
       await expect(wizard.locator('.ant-steps-item-title')).toHaveText([
         '上传文件',
-        '校验修正',
-        '导入结果',
+        '字段映射',
+        '预检与导入',
       ]);
       await expect(wizard.getByTestId('import-upload-prompt')).toBeVisible();
       await assertDesktopLayoutHealth(page);

@@ -1,3 +1,4 @@
+import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Empty } from 'antd';
@@ -6,7 +7,7 @@ import type { Page } from '../../shared/api/http';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { Modal } from '../../shared/ui/Modal';
 import { requestUuid } from '../../shared/util/crypto';
 import { backupApi, type BackupTask } from './backupApi';
@@ -65,7 +66,7 @@ export function BackupsPage({
       fetching = true;
       if (timer) window.clearTimeout(timer);
       try {
-        const result = await backupApi.list(page, controller.signal);
+        const result = await backupApi.list(page, controller.signal, ledger.pageSize);
         if (active) {
           setRecords(result.records);
           setEnabled(result.enabled);
@@ -96,7 +97,7 @@ export function BackupsPage({
       window.removeEventListener('focus', visible);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [page, revision]);
+  }, [page, revision, ledger.pageSize]);
   async function submit() {
     if (submitting.current || !requestId.current) return;
     submitting.current = true;
@@ -152,26 +153,37 @@ export function BackupsPage({
   }
   const activeTask = records?.items.some((item) => ['PENDING', 'RUNNING'].includes(item.status));
   return (
-    <LedgerPageShell compact className="management-ledger backup-page">
-      <Button size="small" loading={loading} onClick={() => setRevision((v) => v + 1)}>
-        刷新列表
-      </Button>
-      <div className="page-heading" style={{ justifyContent: 'flex-end' }}>
-        <Button
-          ref={createButton}
-          htmlType="button"
-          type="primary"
-          disabled={!enabled || busy || loading || activeTask || confirming}
-          onClick={() => {
-            requestId.current = requestUuid();
-            setConfirming(true);
-            setNotice('');
-            setError('');
-          }}
-        >
-          创建备份
-        </Button>
-      </div>
+    <LedgerPageShell
+      title="备份管理"
+      headerExtra={
+        <div className="filter-actions">
+          <ActionButton
+            kind="secondary"
+            loading={loading}
+            onClick={() => setRevision((v) => v + 1)}
+          >
+            刷新列表
+          </ActionButton>
+          <ActionButton
+            kind="create"
+            ref={createButton}
+            htmlType="button"
+
+            disabled={!enabled || busy || loading || activeTask || confirming}
+            onClick={() => {
+              requestId.current = requestUuid();
+              setConfirming(true);
+              setNotice('');
+              setError('');
+            }}
+          >
+            创建备份
+          </ActionButton>
+        </div>
+      }
+      compact
+      className="settings-ledger management-ledger backup-page"
+    >
       <Feedback>归档包含敏感业务数据和密码摘要，请限制访问并妥善保管。</Feedback>
       {error && (
         <div ref={errorSummary} tabIndex={-1}>
@@ -274,10 +286,11 @@ export function BackupsPage({
               ))}
             </ol>
             {!records.items.length && <Empty description="暂无备份记录" />}
-            <ListPagination
+            <LedgerPagination
               label="备份"
               page={page}
-              totalPages={records.totalPages}
+              pageSize={ledger.pageSize}
+              onSizeChange={ledger.setPageSize}
               totalElements={records.totalElements}
               onPageChange={setPage}
             />

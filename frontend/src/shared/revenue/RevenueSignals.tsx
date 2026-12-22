@@ -1,3 +1,4 @@
+import { StatusTabs } from '../ui/StatusTabs';
 import { useManagementLedger } from '../ui/useManagementLedger';
 import { Button, Empty } from 'antd';
 import { useEffect, useState } from 'react';
@@ -5,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { refreshNotificationCounts } from '../events/notificationEvents';
 import { Feedback, Loading } from '../ui/Feedback';
 import { InfoTooltip } from '../ui/InfoTooltip';
-import { ListPagination } from '../ui/ListPagination';
+import { LedgerPagination, localLedgerPage } from '../ui/LedgerPagination';
 import { dateTime } from '../ui/format';
 import { money, revenueApi, statusLabels, type Approval, type Notice } from './api';
 const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败，请稍后重试');
@@ -15,8 +16,7 @@ export function RevenuePending({ refreshRevision = 0 }: { refreshRevision?: numb
   const setView = (v: string) => ledger.set('revenueView', v);
   const page = Number(ledger.get('page', '0'));
   const setPage = (v: number) => ledger.set('page', v);
-  const [pages, setPages] = useState(0),
-    [total, setTotal] = useState(0);
+  const [total, setTotal] = useState(0);
   const [items, setItems] = useState<Approval[]>([]),
     [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -29,12 +29,11 @@ export function RevenuePending({ refreshRevision = 0 }: { refreshRevision?: numb
         ? revenueApi
             .pending()
             .then((items) => ({ items, totalPages: 1, totalElements: items.length }))
-        : revenueApi.requestPage(view, page);
+        : revenueApi.requestPage(view, page, ledger.pageSize);
     pending
       .then((result) => {
         if (active) {
           setItems(result.items);
-          setPages(result.totalPages);
           setTotal(result.totalElements);
         }
       })
@@ -47,7 +46,8 @@ export function RevenuePending({ refreshRevision = 0 }: { refreshRevision?: numb
     return () => {
       active = false;
     };
-  }, [view, page, refreshRevision]);
+  }, [view, ledger.pageSize, page, refreshRevision]);
+  const pendingPage = localLedgerPage('计收待审核', items, ledger);
   return (
     <section className="message-section" aria-label="计收审核列表">
       <div className="message-section-heading">
@@ -60,30 +60,19 @@ export function RevenuePending({ refreshRevision = 0 }: { refreshRevision?: numb
           />
         </h2>
       </div>
-      <div
-        style={{ display: 'flex', gap: 8, marginBottom: 12 }}
-        role="group"
-        aria-label="计收审核视图"
-      >
-        {[
-          ['pending', '计收待我审核'],
-          ['mine', '计收我发起的申请'],
-          ['history', '计收审核历史'],
-        ].map(([key, label]) => (
-          <Button
-            htmlType="button"
-            key={key}
-            type={view === key ? 'primary' : 'default'}
-            aria-pressed={view === key}
-            onClick={() => {
-              setPage(0);
-              setView(key);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      <StatusTabs
+        label="计收审核视图"
+        activeKey={view}
+        items={[
+          { key: 'pending', label: '计收待我审核' },
+          { key: 'mine', label: '计收我发起的申请' },
+          { key: 'history', label: '计收审核历史' },
+        ]}
+        onChange={(key) => {
+          setPage(0);
+          setView(key);
+        }}
+      />
       <div className="panel table-panel">
         <div className="panel-top">
           <strong>
@@ -98,7 +87,7 @@ export function RevenuePending({ refreshRevision = 0 }: { refreshRevision?: numb
           !error && (
             <>
               <ul style={{ listStyle: 'none', padding: 0 }}>
-                {items.map((r) => (
+                {(view === 'pending' ? pendingPage.rows : items).map((r) => (
                   <li
                     className="message-item"
                     style={{
@@ -148,11 +137,14 @@ export function RevenuePending({ refreshRevision = 0 }: { refreshRevision?: numb
                 ))}
               </ul>
               {!items.length && <Empty description="暂无计收审批记录" />}
-              {pages > 1 && (
-                <ListPagination
+              {view === 'pending' ? (
+                pendingPage.pagination
+              ) : (
+                <LedgerPagination
                   label="计收申请"
                   page={page}
-                  totalPages={pages}
+                  pageSize={ledger.pageSize}
+                  onSizeChange={ledger.setPageSize}
                   totalElements={total}
                   onPageChange={setPage}
                 />
@@ -188,6 +180,8 @@ export function RevenueNotices({ refreshRevision = 0 }: { refreshRevision?: numb
       active = false;
     };
   }, [refreshRevision]);
+  const ledger = useManagementLedger('', {});
+  const notices = localLedgerPage('计收通知', items, ledger);
   async function read(id: string) {
     setReading(id);
     setError('');
@@ -223,7 +217,7 @@ export function RevenueNotices({ refreshRevision = 0 }: { refreshRevision?: numb
       ) : (
         <>
           <ul style={{ listStyle: 'none', padding: 0 }}>
-            {items.map((n) => (
+            {notices.rows.map((n) => (
               <li
                 className="message-item"
                 style={{
@@ -262,6 +256,7 @@ export function RevenueNotices({ refreshRevision = 0 }: { refreshRevision?: numb
               </li>
             ))}
           </ul>
+          {notices.pagination}
           {!items.length && <Empty description="暂无计收通知" />}
         </>
       )}

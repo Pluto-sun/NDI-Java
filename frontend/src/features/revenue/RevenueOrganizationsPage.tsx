@@ -1,3 +1,5 @@
+import { localLedgerPage } from '../../shared/ui/LedgerPagination';
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Alert, Empty, Form, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -14,6 +16,7 @@ interface OrganizationFilters extends Record<string, unknown> {
 }
 
 export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
+  const { success } = useFeedback();
   const ledger = useManagementLedger(accountId, {
     keyword: 'text',
     status: ['assigned', 'unassigned'],
@@ -25,25 +28,33 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
     status: ledger.get('status'),
   };
   const setFilters = (next: OrganizationFilters) =>
-    ledger.change(new URLSearchParams({ keyword: next.keyword, status: next.status }));
+    ledger.change(
+      new URLSearchParams({
+        keyword: next.keyword,
+        status: next.status,
+        size: String(ledger.pageSize),
+      }),
+    );
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<OrganizationAssignment | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
-    Promise.all([revenueApi.organizations(), revenueApi.reference()])
-      .then(([rows, reference]) => {
-        if (!active) return;
-        setError('');
-        setItems(rows);
-        setProvinces(reference.provinces);
-      })
-      .catch((cause: Error) => {
-        if (active) setError(cause.message);
-      });
+    queueMicrotask(() => {
+      if (!active) return;
+      Promise.all([revenueApi.organizations(), revenueApi.reference()])
+        .then(([rows, reference]) => {
+          if (!active) return;
+          setError('');
+          setItems(rows);
+          setProvinces(reference.provinces);
+        })
+        .catch((cause: Error) => {
+          if (active) setError(cause.message);
+        });
+    });
     return () => {
       active = false;
     };
@@ -65,11 +76,12 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
     });
   }, [filters, items]);
 
+  const { rows, pagination } = localLedgerPage('计收组织归属', filteredItems, ledger);
   async function save() {
     if (!editing) return;
     setSaving(true);
     setError('');
-    setNotice('');
+
     try {
       const saved = await revenueApi.assignOrganization(editing.key, editing.provinceId);
       setItems(
@@ -79,7 +91,7 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
           ) ?? null,
       );
       setEditing(null);
-      setNotice('组织归属已保存');
+      success('组织归属已保存');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '组织归属保存失败');
     } finally {
@@ -148,7 +160,7 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
         title: '操作',
         key: 'actions',
         fixed: 'right',
-        width: 96,
+        width: 72,
         render: (_value, item) => (
           <TableActionCell
             items={[
@@ -156,7 +168,6 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
                 key: 'configure',
                 label: '配置',
                 onClick: () => {
-                  setNotice('');
                   setError('');
                   setEditing(item);
                 },
@@ -169,13 +180,11 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
     [provinceMap],
   );
 
-  const feedback =
-    error || notice ? (
-      <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-        {error && !editing && <Alert type="error" showIcon title={error} />}
-        {notice && <Alert type="success" showIcon title={notice} />}
-      </Space>
-    ) : undefined;
+  const feedback = error ? (
+    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+      {error && !editing && <Alert type="error" showIcon title={error} />}
+    </Space>
+  ) : undefined;
 
   return (
     <LedgerPageShell
@@ -196,6 +205,7 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
         />
       }
       feedback={feedback}
+      pagination={pagination}
       toolbar={
         <Space orientation="vertical" size={4} style={{ width: '100%', minWidth: 0 }}>
           {ledger.tools(() => setRevision((v) => v + 1), items === null)}
@@ -253,7 +263,7 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
         aria-label="计收组织归属"
         loading={items === null && !error}
         columns={columns}
-        dataSource={filteredItems}
+        dataSource={rows}
         pagination={false}
         scroll={{ x: 'max-content' }}
         locale={{

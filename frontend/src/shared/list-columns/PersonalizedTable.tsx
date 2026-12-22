@@ -48,7 +48,7 @@ export type PersonalizedTableProps<Row> = {
     feedback?: ReactNode;
   };
   actions: (row: Row) => ReactNode;
-  actionWidth?: number;
+  actionWidth?: 72 | 116 | 148;
   heading?: ReactNode;
   loading?: boolean;
   emptyText?: ReactNode;
@@ -82,7 +82,7 @@ function ColumnTable<Row extends { id: string }>({
   scrollRef,
   selection,
   actions,
-  actionWidth = 96,
+  actionWidth = 72,
   heading,
   summary,
   sticky,
@@ -199,7 +199,7 @@ function ColumnTable<Row extends { id: string }>({
     result.push({
       key: '__actions__',
       title: '操作',
-      width: Math.max(actionWidth, 96),
+      width: actionWidth,
       fixed: 'right',
       render: (_value, record) => actions(record),
     });
@@ -208,11 +208,7 @@ function ColumnTable<Row extends { id: string }>({
   }, [selection, visibleIds, lookup, fixed, preferences.widths, actionWidth, actions]);
 
   return (
-    <div
-      className="ndi-antd-scope"
-      data-testid={testId}
-      style={{ width: '100%', minWidth: 0, minHeight: 320 }}
-    >
+    <div className="ndi-antd-scope" data-testid={testId} style={{ width: '100%', minWidth: 0 }}>
       {(error || storageError) && <Feedback tone="error">{error || storageError}</Feedback>}
       {selection?.feedback && <div className="column-table-feedback">{selection.feedback}</div>}
       <div className="column-table-tools column-table-heading">
@@ -243,7 +239,7 @@ function ColumnTable<Row extends { id: string }>({
         className={['personalized-table-wrap', scrollClassName].filter(Boolean).join(' ')}
         role="region"
         aria-label={scrollLabel}
-        style={{ width: '100%', minWidth: 0, minHeight: 320 }}
+        style={{ width: '100%', minWidth: 0 }}
       >
         <Table<Row>
           size="small"

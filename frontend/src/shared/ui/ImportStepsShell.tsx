@@ -4,20 +4,24 @@ import type { ReactNode } from 'react';
 export function ImportStepsShell({
   step,
   completed,
+  mapping,
   children,
 }: {
   step: number;
   completed: boolean;
+  mapping?: boolean;
   children: ReactNode;
 }) {
-  // 服务端步骤 2（映射）与 3（预检）均属于校验修正，结果只在确认完成后展示。
+  const labels = mapping
+    ? ['上传文件', '字段映射', completed ? '导入结果' : '预检与导入']
+    : ['上传文件', '校验修正', '导入结果'];
   return (
     <div className="tabular-nums" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
       <Steps
         size="small"
         aria-label="导入步骤"
-        current={completed ? 2 : step > 1 ? 1 : 0}
-        items={['上传文件', '校验修正', '导入结果'].map((title) => ({ title }))}
+        current={completed ? 2 : step - 1}
+        items={labels.map((title) => ({ title }))}
       />
       {children}
     </div>

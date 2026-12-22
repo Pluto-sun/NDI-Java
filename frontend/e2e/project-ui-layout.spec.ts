@@ -119,7 +119,7 @@ test('项目清单省略长文本、固定详情入口并保留详情标题', as
   expect((await queried).ok()).toBeTruthy();
   const table = page.getByRole('table', { name: '项目清单', exact: true });
   const row = table.locator('tbody tr').filter({ hasText: name });
-  const action = row.getByRole('link', { name: `详情：${name}`, exact: true });
+  const action = row.getByRole('button', { name: '详情', exact: true });
   await expect(action).toBeVisible();
   await expect(row.getByRole('link', { name, exact: true })).toHaveCount(0);
   await expect(table.getByRole('columnheader', { name: '项目名称', exact: true })).toBeVisible();

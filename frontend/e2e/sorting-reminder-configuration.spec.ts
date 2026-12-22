@@ -45,7 +45,7 @@ test('管理员配置排序和默认顺序，排产按真实金额排序并保�
   await page.getByRole('button', { name: /^排序：/ }).click();
   const dialog = page.getByRole('dialog', { name: '列表排序' });
   await dialog.getByLabel('搜索排序字段').fill('格物');
-  await dialog.getByRole('radio', { name: '格物工业互联网平台', exact: true }).check();
+  await dialog.getByRole('radio', { name: '格物工业互联网平台（万元）', exact: true }).check();
   await dialog.getByRole('button', { name: '应用排序' }).click();
   const table = page.getByRole('table', { name: '排产计划清单' });
   await expect(table.locator('tbody td[data-column-id=project]')).toHaveText([
@@ -377,5 +377,35 @@ test('集团配置部分失效时保留成功通知，恢复账号后只补发�
         (item: { id: string }) => item.id === partial.caseId,
       ),
     ).toHaveLength(1);
+  }
+});
+
+test('未开放排序字段时隐藏排序入口和空提示', async ({ page, request }) => {
+  const endpoint = root + '/list-columns/PRODUCTION';
+  const original = await request.get(endpoint, { headers });
+  expect(original.ok()).toBeTruthy();
+  const config = (await original.json()).data;
+  const save = async (sortableFields: string[], version: number) => {
+    const response = await request.put(root + '/admin/list-columns/PRODUCTION', {
+      headers,
+      data: { ...config, sortableFields, version },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return (await response.json()).data.version;
+  };
+  const version = await save([], config.version);
+  try {
+    await page.goto('/scheduling');
+    await chooseActor(page, ids.admin);
+    const loaded = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/api/v1/list-columns/PRODUCTION' && r.ok(),
+    );
+    await page.reload();
+    expect((await (await loaded).json()).data.sortableFields).toEqual([]);
+    await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /排序：/ })).toHaveCount(0);
+    await expect(page.getByText('暂无可排序字段')).toHaveCount(0);
+  } finally {
+    await save(config.sortableFields, version);
   }
 });

@@ -1,3 +1,6 @@
+import dayjs from 'dayjs';
+import 'dayjs/locale/zh-cn';
+import './styles/tokens.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -8,10 +11,14 @@ import { ndiTheme } from './app/theme';
 import './app/shell.css';
 import './index.css';
 
+dayjs.locale('zh-cn');
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ConfigProvider locale={zhCN} theme={ndiTheme} button={{ autoInsertSpace: false }}>
-      <AntdApp>
+      <AntdApp
+        message={{ top: 64, duration: 3, maxCount: 3 }}
+        notification={{ placement: 'topRight', top: 64, duration: 4.5, maxCount: 3 }}
+      >
         <BrowserRouter>
           <App />
         </BrowserRouter>

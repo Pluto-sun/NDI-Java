@@ -1,0 +1,106 @@
+:root {
+  --ndi-page-gutter-x: 16px;
+  --ndi-section-gap: 12px;
+}
+.ndi-ledger .ant-typography-copy {
+  color: #a5aab3;
+}
+.ndi-ledger .ant-typography-copy:hover {
+  color: var(--ant-color-primary, #d61f26);
+}
+.ndi-ledger .numeric,
+.ndi-ledger .review-money {
+  font-variant-numeric: tabular-nums;
+}
+.ndi-ledger .ndi-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.ndi-ledger .ledger-body:has(> .ndi-ledger-toolbar) .column-table-heading {
+  padding-block: 6px;
+}
+.ndi-ledger .ndi-ledger-toolbar > .ant-space-vertical {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+}
+.ndi-ledger .ndi-status-tabs .ant-tabs-nav {
+  margin: 0;
+}
+.ndi-ledger .ndi-status-tabs .ant-tabs-tab {
+  padding-block: 8px;
+}
+.ndi-ledger .ndi-action-accent {
+  background: #fff;
+  border: 1px solid #f2b6b9;
+  color: var(--ant-color-primary, #d61f26);
+}
+.ndi-ledger a.ndi-action-accent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 14px;
+  height: 32px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ndi-ledger .ndi-action-accent:hover {
+  border-color: #d61f26;
+  background: #fff5f5;
+}
+.ndi-ledger .ant-picker-multiple .ant-picker-selection-overflow {
+  flex-wrap: nowrap;
+}
+.ndi-ledger .column-table-heading {
+  gap: 8px 16px;
+  justify-content: flex-start;
+  padding: 8px 14px;
+}
+.ndi-ledger .column-table-heading > .column-table-actions {
+  margin-inline-start: auto;
+}
+.ndi-ledger .column-table-heading > .ndi-table-toolbar {
+  max-width: 100%;
+}
+.ndi-ledger .ndi-table-toolbar .ant-space-item {
+  min-width: 0;
+}
+.ndi-ledger .ndi-table-toolbar .ant-tag {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+nav.ndi-ledger-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid #eaecef;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1600px) {
+  .ndi-filter-row-compact.ant-row {
+    flex-wrap: nowrap;
+  }
+  .ndi-filter-row-compact > .ant-col:not(:last-child) {
+    flex: 1 1 0;
+    max-width: none;
+  }
+  .ndi-filter-row-compact > .ant-col:last-child {
+    flex: 0 0 auto;
+  }
+}

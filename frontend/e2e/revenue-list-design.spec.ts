@@ -78,18 +78,27 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   await expect(summary.locator('strong')).toHaveText(['3', '2', '1', '1', '180.00']);
   await expect(table.locator('tfoot')).toContainText('本页合计（当前筛选，本页 3 条）');
   const viewName = `计收视图-${testInfo.project.name}`;
-  await page.getByRole('button', { name: '保存视图', exact: true }).click();
+  await page
+    .getByRole('group', { name: '列表视图工具' })
+    .getByRole('button', { name: '保存视图', exact: true })
+    .click();
   await page.getByRole('textbox', { name: '视图名称' }).fill(viewName);
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.reload();
-  await page.getByRole('combobox', { name: '保存的视图' }).click();
+  await page
+    .getByRole('group', { name: '列表视图工具' })
+    .getByRole('combobox', { name: '保存的视图' })
+    .click();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(3);
-  await page.getByRole('button', { name: '删除视图', exact: true }).click();
+  await page
+    .getByRole('group', { name: '列表视图工具' })
+    .getByRole('button', { name: '删除视图', exact: true })
+    .click();
   const amountCells = table.locator('tbody tr.ant-table-row').first().locator('td.numeric');
-  await expect(amountCells).toHaveText(['12,345,678.90', '123,456.78', '--']);
+  await expect(amountCells).toHaveText(['12,345,678.90', '123,456.78', '—']);
   const recognized = table.locator('tbody tr.ant-table-row').filter({ hasText: '已认定' });
   await expect(recognized.locator('td[data-column-id="recognized-amount"]')).toHaveText('180.00');
   const geometry = (locator: Locator) =>
@@ -180,7 +189,7 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   const filters = page.getByTestId('revenue-filter-form');
   await filters.getByRole('button', { name: '展开', exact: true }).click();
   await expect(filters.getByLabel('项目／客户／合同', { exact: true })).toHaveValue(prefix);
-  await expect(filters.getByTitle('2026-09', { exact: true })).toBeVisible();
+  await expect(filters.locator('.ant-picker-multiple')).toContainText('2026-09');
   const state = filters.locator('.ant-form-item').filter({ hasText: '办理状态' });
   await chooseListOptions(page, '办理状态', ['已认定']);
   await page.getByRole('button', { name: '查询', exact: true }).click();
@@ -192,7 +201,10 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   await filters.getByLabel('项目／客户／合同', { exact: true }).fill('无匹配记录-' + randomUUID());
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page.getByText('暂无符合条件的计收明细', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '清空筛选', exact: true }).click();
+  await page
+    .getByRole('group', { name: '列表视图工具' })
+    .getByRole('button', { name: '清空筛选', exact: true })
+    .click();
   await expect(page).toHaveURL('/revenue');
   await expect(table.locator('tbody tr.ant-table-row').first()).toBeVisible();
   expect(

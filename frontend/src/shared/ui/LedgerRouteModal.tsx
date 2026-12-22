@@ -1,6 +1,7 @@
+import { listSearch } from './ledgerDrawer';
 import { createContext, Suspense, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Loading } from './Feedback';
 import { Modal } from './Modal';
 
@@ -55,6 +56,7 @@ export function LedgerRouteModal({
   children: ReactNode;
 }) {
   const navigate = useNavigate();
+  const { search } = useLocation();
   const [actionsHost, setActionsHost] = useState<HTMLDivElement | null>(null);
 
   function handleClose() {
@@ -67,7 +69,10 @@ export function LedgerRouteModal({
     if (historyIdx > 0) {
       void navigate(-1);
     } else {
-      void navigate(fallbackPath, { replace: true });
+      void navigate(
+        { pathname: fallbackPath, search: listSearch(fallbackPath, search) },
+        { replace: true },
+      );
     }
   }
 

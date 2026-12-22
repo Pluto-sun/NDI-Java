@@ -1,3 +1,4 @@
+import { clearAntdSelect, selectAntdOption, resolveAntdSelect } from './antd-helpers';
 import { expectDescription } from './support/ledgerLayout';
 import { chooseListOptions } from './support/listFilters';
 import { randomUUID } from 'node:crypto';
@@ -46,8 +47,10 @@ test('组织归属管理允许设置和取消，筛选和详情保持来源原�
   ).toBe(1);
 
   await row.getByRole('button', { name: '配置' }).click();
-  await row.getByRole('combobox').selectOption(ids.province);
-  await row.getByRole('button', { name: '保存' }).click();
+  const assignment = page.getByRole('dialog', { name: '配置归属省份' });
+  const field = organization + '的归属省份';
+  await selectAntdOption(page, field, '本地演示省', { scope: assignment });
+  await assignment.getByRole('button', { name: '保存' }).click();
   await expect(row.getByRole('button', { name: '配置' })).toBeVisible();
   await expect(row).toContainText('本地演示省');
   await page.screenshot({ path: info.outputPath('organization-assignment.png'), fullPage: true });
@@ -62,8 +65,8 @@ test('组织归属管理允许设置和取消，筛选和详情保持来源原�
     '地市/组织名称': organization,
   });
   await row.getByRole('button', { name: '配置' }).click();
-  await row.getByRole('combobox').selectOption('');
-  await row.getByRole('button', { name: '保存' }).click();
+  await clearAntdSelect(page, field, assignment);
+  await assignment.getByRole('button', { name: '保存' }).click();
   await expect(row.getByRole('button', { name: '配置' })).toBeVisible();
   await expect(row).toContainText('未分配');
   expect(
@@ -95,20 +98,33 @@ test('产品筛选按 OR 去重，保存到列表 URL 并交给导出', async ({
   await chooseActor(page, ids.admin);
   await chooseListOptions(page, '当前阶段', ['待计收']);
   await chooseListOptions(page, '当前阶段', [], true);
-  const products = page.getByRole('button', { name: '产品类别', exact: true });
+  const expand = page
+    .getByTestId('projects-filter-form')
+    .getByRole('button', { name: '展开', exact: true });
+  const products = resolveAntdSelect(page, '产品类别');
+  if (await expand.isVisible()) await expand.click();
   await chooseListOptions(page, '产品类别', ['5G工业专网', '格物工业互联网平台']);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.getAll('productCodes').length === 2);
   await expect(
-    page.getByRole('table', { name: '项目清单', exact: true }).locator('tbody tr'),
+    page.getByRole('table', { name: '项目清单', exact: true }).locator('tbody tr.ant-table-row'),
   ).toHaveCount(1);
-  await page.getByRole('link', { name: /^详情：/ }).click();
+  await page
+    .getByRole('table', { name: '项目清单' })
+    .getByRole('button', { name: '详情', exact: true })
+    .click();
   await expectDescription(page, '客户需求', '验收产品选项' + tag.repeat(4));
   await expectDescription(page, '备注', '—');
   await page.goBack();
-  await expect(products).toHaveText('5G工业专网；格物工业互联网平台');
+  await expect(page.getByTestId('projects-filter-form')).toBeVisible();
+  if (await expand.isVisible()) await expand.click();
+  await expect(products).toContainText('5G工业专网');
+  await expect(products).toContainText('格物工业互联网平台');
   await page.reload();
-  await expect(products).toHaveText('5G工业专网；格物工业互联网平台');
+  await expect(page.getByTestId('projects-filter-form')).toBeVisible();
+  if (await expand.isVisible()) await expand.click();
+  await expect(products).toContainText('5G工业专网');
+  await expect(products).toContainText('格物工业互联网平台');
   await page.screenshot({ path: info.outputPath('product-filters.png'), fullPage: false });
   const exporting = page.waitForResponse(
     (response) =>

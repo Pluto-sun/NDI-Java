@@ -109,6 +109,7 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
         label: '预计总金额（万元）',
         width: 144,
         className: 'numeric',
+        align: 'right',
         cell: (project) => (
           <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
             {amount(project.totalAmount)}

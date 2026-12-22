@@ -27,30 +27,96 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
   await chooseActor(page, ids.admin);
   const pager = page.getByRole('navigation', { name: '排产计划分页' });
   await expect(pager).toContainText('共 21 条');
-  await pager.getByRole('button', { name: '末页', exact: true }).click();
+  const size = pager.getByRole('combobox', { name: '每页条数' });
+  await expect(size).toBeVisible();
+  const current = pager.locator('.ant-pagination-item-active');
+  const jump = pager.getByRole('textbox');
+  await expect(pager).toContainText('跳至');
+  await pager.getByText('2', { exact: true }).click();
   await expect(page).toHaveURL(/page=1/);
-  await expect(pager).toContainText('第 2 / 2 页');
-  await expect(pager.getByRole('button', { name: '末页', exact: true })).toBeDisabled();
-  await pager.getByRole('textbox').fill('1');
-  await pager.getByRole('textbox').press('Enter');
-  await expect(pager).toContainText('第 1 / 2 页');
-  await pager.getByRole('textbox').fill('99');
-  await expect(pager.getByRole('button', { name: '跳转', exact: true })).toBeDisabled();
-  await pager.getByRole('textbox').fill('2');
-  await pager.getByRole('button', { name: '跳转', exact: true }).click();
-  await expect(pager).toContainText('第 2 / 2 页');
-  await pager.getByRole('button', { name: '首页', exact: true }).click();
+  await expect(current).toHaveText('2');
+  const original = page.url();
+  const table = page.getByRole('table', { name: '排产计划清单' });
+  const edit = table.getByRole('button', { name: '编辑', exact: true });
+  await expect(edit).toBeVisible();
+  const remove = table.getByRole('button', { name: '删除', exact: true });
+  await expect(remove).toHaveCSS('border-top-width', '0px');
+  await expect(remove).toHaveCSS('color', /rgb\(2\d\d, \d{1,2}, \d{1,2}\)/);
+  const reads: URL[] = [];
+  page.on('request', (req) => {
+    const url = new URL(req.url());
+    if (req.method() === 'GET' && url.pathname === '/api/v1/production/plans') reads.push(url);
+  });
+  await edit.click();
+  await expect(page.getByTestId('production-detail-drawer')).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get('mode') === 'edit' &&
+      url.searchParams.get('page') === '1' &&
+      url.searchParams.get('search') === prefix,
+  );
+  await expect(page.locator('.ledger-modal-backdrop-list tr.ant-table-row')).toHaveCount(1);
+  await page.getByRole('dialog').locator('.ant-drawer-close').click();
+  await expect(page).toHaveURL(original);
+  await expect(edit).toBeVisible();
+  expect(reads.length).toBeGreaterThan(0);
+  for (const url of reads) {
+    expect(url.searchParams.get('search')).toBe(prefix);
+    expect(url.searchParams.get('page')).toBe('1');
+    expect(url.searchParams.get('month')).toBe('2026-12');
+  }
+  await expect(pager.getByRole('button', { name: '下一页', exact: true })).toBeDisabled();
+  await jump.fill('1');
+  await jump.press('Enter');
+  await expect(current).toHaveText('1');
+  await jump.fill('99');
+  await jump.press('Enter');
+  await expect(current).toHaveText('2');
+  await pager.getByText('1', { exact: true }).click();
+  await expect(current).toHaveText('1');
+  await jump.fill('2');
+  await jump.press('Enter');
+  await expect(current).toHaveText('2');
+  for (const value of [50, 100, 20]) {
+    await expect(size).toBeEnabled();
+    const loaded = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        response.request().method() === 'GET' &&
+        url.pathname === '/api/v1/production/plans' &&
+        url.searchParams.get('search') === prefix &&
+        url.searchParams.get('month') === '2026-12' &&
+        url.searchParams.get('size') === String(value)
+      );
+    });
+    await size.click();
+    await page
+      .getByText(value + ' 条/页', { exact: true })
+      .filter({ visible: true })
+      .click();
+    const response = await loaded;
+    expect(response.ok()).toBe(true);
+    expect(await response.finished()).toBeNull();
+    await expect(size).toBeEnabled();
+    await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(Math.min(value, 21));
+    await expect(page).toHaveURL(
+      (url) =>
+        !url.searchParams.has('page') &&
+        url.searchParams.get('size') === String(value) &&
+        url.searchParams.get('search') === prefix,
+    );
+  }
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
-    const button = pager.getByRole('button', { name: '跳转', exact: true });
-    await expect(button).toBeInViewport();
-    await button.click({ trial: true });
+    await jump.scrollIntoViewIfNeeded();
+    await expect(jump).toBeInViewport({ ratio: 1 });
+    await jump.click({ trial: true });
     const bounds = await pager.boundingBox();
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
     await page.screenshot({ path: info.outputPath('pagination-' + width + '.png') });
   }
   const downloadEvent = page.waitForEvent('download');
-  await page.getByRole('button', { name: '导出 CSV', exact: true }).click();
+  await page.getByRole('button', { name: /^(download )?导出 CSV$/ }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe('排产计划.csv');
   const text = await readFile((await download.path())!, 'utf8');
@@ -61,8 +127,17 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
   await page.goto('/workbench/capability');
   await expect(page).toHaveURL(/\/workbench$/);
   await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: '格物能力指标驾驶舱', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true })).toBeVisible();
+  // 独立驾驶舱没有侧栏，返回工作台后核对模块导航。
+  await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: '模块导航', exact: true });
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
+  const gewu = nav.getByRole('link', { name: '格物能力指标驾驶舱', exact: true });
+  const wangwu = nav.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true });
+  await expect(gewu).toBeVisible();
+  await expect(gewu).toHaveAttribute('href', '/external/gewu/');
+  await expect(wangwu).toBeVisible();
+  await expect(wangwu).toHaveAttribute('href', '/workbench/wangwu');
 });
 test('全部台账CSV入口、重复参数与无权限账号拦截', async ({ request }) => {
   for (const path of [

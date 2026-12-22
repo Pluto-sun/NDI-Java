@@ -1,3 +1,4 @@
+import { ActionButton } from '../../shared/ui/ActionButton';
 import { Button } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { jsonBody, requestAt } from '../../shared/api/http';
@@ -34,9 +35,9 @@ export function GewuArchiveUpload() {
   const [pending, setPending] = useState<Pending[]>([]);
   return (
     <>
-      <Button htmlType="button" onClick={() => setOpen(true)}>
+      <ActionButton kind="import" htmlType="button" onClick={() => setOpen(true)}>
         上传压缩包{pending.length > 0 ? `（待上传 ${pending.length}）` : ''}
-      </Button>
+      </ActionButton>
       {open && (
         <ArchiveDialog pending={pending} setPending={setPending} onClose={() => setOpen(false)} />
       )}

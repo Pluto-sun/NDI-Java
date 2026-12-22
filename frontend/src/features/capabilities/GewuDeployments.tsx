@@ -1,11 +1,16 @@
+import { drawerSearch } from '../../shared/ui/ledgerDrawer';
+import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
+import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
+import { fitVisibleColumn } from './visibleColumn';
+import '../../shared/ui/managementLedger.css';
+import './capabilityLedger.css';
 import { CapabilitySummary } from './CapabilitySummary';
 import { CapabilityViewTools } from './CapabilityViewTools';
-import { useCapabilityQuery } from './useCapabilityQuery';
-import { Button, Skeleton } from 'antd';
+import { useCapabilityQuery, useCapabilityList } from './useCapabilityQuery';
+import { Skeleton } from 'antd';
 import { useCallback, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { requestBlobAt, type Page } from '../../shared/api/http';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { downloadWorkbook } from '../../shared/imports/importWizard';
 import {
   PersonalizedTable,
@@ -16,12 +21,12 @@ import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { Feedback } from '../../shared/ui/Feedback';
 import { filterPage } from '../../shared/ui/ledgerFilters';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination, ledgerSizeProps } from '../../shared/ui/LedgerPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
-import { actionBar } from './actionBar';
+
 import { DeploymentFilters } from './DeploymentFilters';
 
 import { usePermissions } from '../../shared/auth/PermissionContext';
@@ -37,6 +42,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
 
   const [editor, setEditor] = useState<'new' | null>(null);
   const [deleting, setDeleting] = useState<Deployment | null>(null);
+  const { success } = useFeedback();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(
@@ -47,8 +53,8 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
     (signal: AbortSignal) => api<Reference>('/reference-data', { signal }),
     [],
   );
-  const listing = useLiveQuery(load, '部署清单加载失败');
-  const reference = useLiveQuery(loadReference, '组织目录加载失败');
+  const listing = useCapabilityList(load, '部署清单加载失败');
+  const reference = useCapabilityList(loadReference, '组织目录加载失败');
   const data = listing.data;
   const ref = reference.data;
   const listScroll = useLedgerScroll(!!data);
@@ -62,59 +68,68 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
   const canImport = hasPermission('capability.gewu:import');
   const canCreate = hasPermission('capability.gewu:create');
 
+  const viewTools = (
+    <CapabilityViewTools
+      labels={Object.fromEntries((ref?.provinces ?? []).map((p) => [p.id, p.name]))}
+      kind={'gewu'}
+      accountId={accountId}
+      loading={listing.busy}
+      onRefresh={listing.refresh}
+    />
+  );
   return (
-    <LedgerPageShell compact data-testid="capability-list" className="tabular-nums">
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 8 }}>
-        <div className="page-heading">
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {canExport && (
-              <>
-                <CsvExportButton root={root} query={query} filename="已部署格物项目清单" />
-                <Button
-                  disabled={exporting}
-                  onClick={async () => {
-                    setExporting(true);
-                    setExportError('');
-                    try {
-                      downloadWorkbook(
-                        await requestBlobAt(root, '/export?' + params.toString()),
-                        '已部署格物项目清单.xlsx',
-                      );
-                    } catch (e) {
-                      setExportError(e instanceof Error ? e.message : '导出失败');
-                    } finally {
-                      setExporting(false);
-                    }
-                  }}
-                >
-                  导出 Excel
-                </Button>
-              </>
-            )}
-            {canImport && (
-              <Link className="secondary-button" to="/capability/gewu/import">
-                Excel 导入
-              </Link>
-            )}
-            {canCreate && (
-              <Button type="primary" disabled={!ref} onClick={() => setEditor('new')}>
-                新增部署
-              </Button>
-            )}
-          </div>
+    <LedgerPageShell
+      compact
+      data-testid="capability-list"
+      className="tabular-nums capability-ledger"
+      title="已部署格物项目清单"
+      headerExtra={
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {canExport && (
+            <>
+              <CsvExportButton root={root} query={query} filename="已部署格物项目清单" />
+              <ActionButton
+                kind="export"
+                disabled={exporting}
+                onClick={async () => {
+                  setExporting(true);
+                  setExportError('');
+                  try {
+                    downloadWorkbook(
+                      await requestBlobAt(root, '/export?' + params.toString()),
+                      '已部署格物项目清单.xlsx',
+                    );
+                  } catch (e) {
+                    setExportError(e instanceof Error ? e.message : '导出失败');
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+              >
+                导出 Excel
+              </ActionButton>
+            </>
+          )}
+          {canImport && (
+            <ActionLink kind="import" to="/capability/gewu/import">
+              Excel 导入
+            </ActionLink>
+          )}
+          {canCreate && (
+            <ActionButton kind="create" disabled={!ref} onClick={() => setEditor('new')}>
+              新增部署
+            </ActionButton>
+          )}
         </div>
+      }
+    >
+      <div className="capability-content" ref={fitVisibleColumn}>
         {exportError && <Feedback tone="error">{exportError}</Feedback>}
         {reference.error && <Feedback tone="error">{reference.error}</Feedback>}
         {listing.error && <Feedback tone="error">{listing.error}</Feedback>}
         {ref && <DeploymentFilters reference={ref} loading={listing.busy} />}
         {listing.busy && listing.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
-        <CapabilityViewTools
-          labels={Object.fromEntries((ref?.provinces ?? []).map((p) => [p.id, p.name]))}
-          kind={'gewu'}
-          accountId={accountId}
-          loading={listing.busy}
-          onRefresh={listing.refresh}
-        />
+        {!data && viewTools}
         {!data && listing.busy && <Skeleton active paragraph={{ rows: 8 }} title={false} />}
         {data && (
           <section
@@ -125,21 +140,26 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
             <PersonalizedTable
               fixedLayout
               summary={
-                <CapabilitySummary
-                  rows={data.items}
-                  fields={{
-                    物模型总数: '个',
-                    接入设备总数量: '台',
-                    协议数量: '个',
-                    日均上报数据量: '条',
-                  }}
-                />
+                data.items.length > 0 && (
+                  <CapabilitySummary
+                    rows={data.items}
+                    fields={{
+                      物模型总数: '个',
+                      接入设备总数量: '台',
+                      协议数量: '个',
+                      日均上报数据量: '条',
+                    }}
+                  />
+                )
               }
               emptyText="暂无符合筛选条件的部署记录"
               heading={
-                <h2>
-                  部署记录 <span>共 {data.totalElements} 条</span>
-                </h2>
+                <>
+                  <h2>
+                    部署记录 <span>共 {data.totalElements} 条</span>
+                  </h2>
+                  {viewTools}
+                </>
               }
               list="GEWU"
               accountId={accountId}
@@ -164,7 +184,15 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                 className: counters.includes(field) ? 'tabular-nums' : undefined,
                 cell: (item) => <TruncatedText twoLines text={item.fields[field] || '—'} />,
               }))}
-              actionWidth={admin ? 240 : 180}
+              actionWidth={
+                data.items.some((item) => item.canMaintainDevices)
+                  ? admin
+                    ? 148
+                    : 116
+                  : admin
+                    ? 116
+                    : 72
+              }
               actions={(item) => (
                 <TableActionCell
                   items={[
@@ -176,9 +204,7 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                         navigate(
                           {
                             pathname: '/capability/gewu/' + item.id,
-                            search: query
-                              ? new URLSearchParams({ from: query }).toString()
-                              : undefined,
+                            search: listScroll.state.listSearch,
                           },
                           { state: listScroll.state },
                         );
@@ -191,10 +217,10 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                       onClick: () => {
                         listScroll.remember();
                         navigate(
-                          '/capability/gewu/' +
-                            item.id +
-                            '?' +
-                            new URLSearchParams({ device: 'new', from: query }),
+                          {
+                            pathname: '/capability/gewu/' + item.id,
+                            search: drawerSearch(listScroll.state.listSearch, 'device=new'),
+                          },
                           { state: listScroll.state },
                         );
                       },
@@ -213,11 +239,11 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
                 />
               )}
             />
-            <ListPagination
+            <LedgerPagination
               label={title}
               page={data.page}
               totalElements={data.totalElements}
-              totalPages={data.totalPages}
+              {...ledgerSizeProps(params, setParams)}
               disabled={listing.busy}
               onPageChange={(page) => {
                 const next = new URLSearchParams(params);
@@ -241,42 +267,30 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
         {admin && deleting && (
           <AppModal
             open
-            footer={null}
-            width={960}
-            title="删除部署记录"
+            {...confirmDanger('删除部署记录', '删除部署')}
+            onOk={async () => {
+              setBusy(true);
+              setError('');
+              try {
+                await api(`/${deleting.id}?version=${deleting.version}`, { method: 'DELETE' });
+                setDeleting(null);
+                success('部署记录已删除');
+                if (data?.items.length === 1 && data.page > 0) {
+                  const next = new URLSearchParams(params);
+                  next.set('page', String(data.page - 1));
+                  setParams(next);
+                } else void listing.refresh();
+              } catch (cause) {
+                setError(cause instanceof Error ? cause.message : '删除失败');
+              } finally {
+                setBusy(false);
+              }
+            }}
             submitting={busy}
             onCancel={() => setDeleting(null)}
           >
             <p>删除「{deleting.fields['项目名称']}」的这套部署记录？</p>
             {error && <Feedback tone="error">{error}</Feedback>}
-            <div style={actionBar}>
-              <Button disabled={busy} onClick={() => setDeleting(null)}>
-                取消
-              </Button>
-              <Button
-                type="primary"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError('');
-                  try {
-                    await api(`/${deleting.id}?version=${deleting.version}`, { method: 'DELETE' });
-                    setDeleting(null);
-                    if (data?.items.length === 1 && data.page > 0) {
-                      const next = new URLSearchParams(params);
-                      next.set('page', String(data.page - 1));
-                      setParams(next);
-                    } else void listing.refresh();
-                  } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : '删除失败');
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                删除部署
-              </Button>
-            </div>
           </AppModal>
         )}
       </div>

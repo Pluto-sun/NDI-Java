@@ -1,7 +1,7 @@
 import { Form } from 'antd';
 import { useEffect, useMemo } from 'react';
 import { FilterForm, type FilterFieldItem } from '../../../shared/ui/FilterForm';
-import { MonthMultiSelect } from '../../../shared/ui/MultiSelect';
+import { MultiMonthPicker } from '../../../shared/ui/MonthPicker';
 import { stateLabels, type Reference } from '../api';
 
 export type RevenueFilterValues = {
@@ -57,7 +57,7 @@ export function RevenueFilterBar({
         label: '费用账期',
         type: 'custom',
         render: () => (
-          <MonthMultiSelect
+          <MultiMonthPicker
             label="费用账期"
             values={watchedMonths ?? values.months}
             onChange={(next) => form.setFieldValue('months', next)}

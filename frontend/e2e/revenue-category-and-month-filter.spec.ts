@@ -24,7 +24,7 @@ test('排产和计收筛选月可选择、清空并恢复', async ({ page }) => 
     await form.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page).toHaveURL(/month=2026-10/);
     await page.reload();
-    await expect(resolveAntdSelect(form, label)).toContainText('2026-10');
+    await expect(form.locator('.ant-picker-multiple')).toContainText('2026-10');
     await chooseListOptions(page, label, [], true);
     await form.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page).not.toHaveURL(/month=/);

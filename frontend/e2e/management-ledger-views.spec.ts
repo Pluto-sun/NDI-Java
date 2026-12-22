@@ -21,23 +21,47 @@ for (const [route, key, fixed] of [
     await chooseActor(page, ids.admin);
     await page.goto(`${route}?${key}=${encodeURIComponent(value)}&unknown=ignored`);
     const ledger = page.locator('section.ndi-antd-scope').first();
-    await expect(ledger.getByText('已忽略未知或非法的筛选参数。')).toBeVisible();
+    if (route === '/projects') {
+      await expect(page.getByText('暂无符合条件的项目', { exact: true })).toBeVisible();
+    }
+    const tools = page
+      .getByRole('group', { name: '列表视图工具', exact: true })
+      .filter({ visible: true });
+    await expect(tools).toHaveCount(1);
+    const warning = tools.getByText('已忽略未知或非法的筛选参数。', { exact: true });
+    await expect(warning).toHaveCount(1);
+    await expect(warning).toBeVisible();
     await expect(ledger.locator('.ant-card .ant-card')).toHaveCount(0);
-    await ledger.getByRole('button', { name: '保存视图', exact: true }).click();
+    await page
+      .getByRole('group', { name: '列表视图工具' })
+      .getByRole('button', { name: '保存视图', exact: true })
+      .click();
     await page.getByRole('textbox', { name: '视图名称' }).fill(name);
     await page.getByRole('button', { name: '保存', exact: true }).click();
     await page.reload();
-    await ledger.getByRole('button', { name: '刷新列表', exact: true }).click();
+    await page
+      .getByRole('group', { name: '列表视图工具' })
+      .getByRole('button', { name: '刷新列表', exact: true })
+      .click();
     await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
-    await ledger.getByRole('button', { name: '清空筛选', exact: true }).click();
+    await page
+      .getByRole('group', { name: '列表视图工具' })
+      .getByRole('button', { name: '清空筛选', exact: true })
+      .click();
     await expect(page).toHaveURL((url) => !url.searchParams.has(key));
-    await ledger.getByRole('combobox', { name: '保存的视图', exact: true }).click();
+    await page
+      .getByRole('group', { name: '列表视图工具' })
+      .getByRole('combobox', { name: '保存的视图', exact: true })
+      .click();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(
       (url) => url.searchParams.get(key) === value && !url.searchParams.has('page'),
     );
-    await ledger.getByRole('button', { name: '删除视图', exact: true }).click();
+    await page
+      .getByRole('group', { name: '列表视图工具' })
+      .getByRole('button', { name: '删除视图', exact: true })
+      .click();
     await page.goBack();
     await expect(page).toHaveURL((url) => !url.searchParams.has(key));
     await page.goForward();
@@ -48,7 +72,10 @@ for (const route of ['/admin/backups', '/admin/list-columns']) {
   test(`${route} refresh keeps the current route`, async ({ page }) => {
     await page.goto(route);
     await chooseActor(page, ids.admin);
-    await page.getByRole('button', { name: '刷新列表', exact: true }).click();
+    await page
+      .getByRole('group', { name: '列表视图工具' })
+      .getByRole('button', { name: '刷新列表', exact: true })
+      .click();
     await expect(page).toHaveURL((url) => url.pathname === route);
   });
 }

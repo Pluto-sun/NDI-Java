@@ -88,3 +88,128 @@
     grid-area: 1 / 4 / 4 / 5;
   }
 }
+
+.settings-ledger .ledger-body {
+  padding: 12px 14px;
+}
+.settings-ledger .ledger-body > div:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.settings-ledger .ledger-body > div > .ndi-table-toolbar {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ant-color-border-secondary, #eaecef);
+}
+.settings-ledger
+  :is(
+    .filter-actions,
+    .title-with-tip,
+    .title-with-stage,
+    .role-view-picker,
+    .message-status-filter,
+    .message-section-heading,
+    .message-item-actions
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.settings-ledger .message-section-heading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.settings-ledger .ant-tabs-top > .ant-tabs-nav {
+  margin-bottom: 0;
+}
+.settings-ledger :is(.filter-w-md, .filter-w-lg, .filter-w-sm) {
+  display: grid;
+  gap: 4px;
+  width: clamp(220px, 18vw, 320px);
+}
+.settings-ledger .filter-w-sm {
+  width: 180px;
+}
+.settings-ledger .ant-picker {
+  width: 240px;
+}
+.settings-ledger h2:not(.backup-records h2) {
+  margin: 0;
+  font-size: 15px;
+  line-height: 24px;
+}
+.settings-ledger .panel > h2:first-child {
+  margin-bottom: 8px;
+}
+.settings-ledger .ant-table-wrapper {
+  min-height: 0;
+}
+.settings-ledger .ant-table-cell {
+  padding-block: 8px;
+}
+.settings-ledger.list-column-admin .column-list-select {
+  display: grid;
+  grid-template-columns: max-content minmax(240px, 300px);
+  align-items: center;
+  width: auto;
+  gap: 12px;
+}
+.settings-ledger.list-column-admin .column-admin-body {
+  padding: 0;
+}
+.settings-ledger.list-column-admin .column-section-title {
+  margin-bottom: 8px;
+}
+.settings-ledger.list-column-admin .column-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  background: var(--ant-color-fill-quaternary, #fafafa);
+}
+.settings-ledger.list-column-admin .column-choices li {
+  border: 0;
+  box-shadow: inset 0 -1px var(--ant-color-border-secondary, #eaecef);
+  min-height: 40px;
+  box-sizing: border-box;
+}
+.settings-ledger.list-column-admin .column-admin-footer {
+  gap: 16px;
+}
+
+:is(.settings-ledger, .capability-ledger) a:is(.primary-button, .secondary-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  box-sizing: border-box;
+  padding-inline: 15px;
+  border-radius: var(--ant-border-radius, 6px);
+  color: var(--ant-color-text, rgba(0, 0, 0, 0.88));
+  border: 1px solid var(--ant-color-border, #d9d9d9);
+  text-decoration: none;
+  white-space: nowrap;
+}
+:is(.settings-ledger, .capability-ledger) a.primary-button {
+  background: var(--ant-color-primary, #d61f26);
+  color: white;
+  border-color: transparent;
+}
+:is(.settings-ledger, .capability-ledger) a:is(.primary-button, .secondary-button):hover {
+  border-color: var(--ant-color-primary, #d61f26);
+  color: var(--ant-color-primary, #d61f26);
+  background: white;
+}
+.settings-ledger .message-status-filter > .ndi-antd-scope {
+  max-width: 200px;
+}
+.settings-ledger .message-status-filter {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.settings-ledger .panel-top,
+.settings-ledger .inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

@@ -1,0 +1,67 @@
+.capability-ledger :is(.inline-actions, .title-with-tip, .action-row) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.capability-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.capability-content > .ndi-status-tabs {
+  padding: 0 14px;
+  border-bottom: 1px solid var(--ant-color-border-secondary, #eaecef);
+}
+.capability-content > form {
+  padding: 12px 14px 2px;
+  box-sizing: border-box;
+}
+.capability-content > form > .ant-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.capability-content > form > .ant-row > .ant-col {
+  width: 100%;
+  max-width: 100%;
+}
+.capability-content > form > .ant-row > .ant-col:last-child {
+  grid-column-end: -1;
+  white-space: nowrap;
+}
+@media (min-width: 1500px) {
+  .capability-content > form > .ant-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(230px, auto);
+  }
+}
+.capability-content > .ndi-table-toolbar {
+  padding: 8px 14px;
+  box-sizing: border-box;
+  background: var(--ant-color-fill-quaternary, #fafafa);
+  border-block: 1px solid var(--ant-color-border-secondary, #eaecef);
+}
+.capability-content .column-table-heading {
+  padding-block: 10px;
+}
+.capability-content .personalized-table-wrap .ant-table-cell[data-column-id] > span:first-child {
+  max-width: var(--visible-column, 100%);
+  text-overflow: ellipsis;
+}
+.capability-content th[data-column-id] > span:first-child {
+  display: block;
+  overflow: hidden;
+}
+.capability-content .ant-table-cell-fix-end {
+  border-inline-start: 1px solid var(--ant-color-border-secondary, #eaecef);
+}
+.capability-content td[data-column-id][style*='--visible-column'] > :is(span, a):first-child {
+  display: inline-block;
+  max-width: var(--visible-column);
+  overflow: hidden;
+  vertical-align: middle;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.capability-content [data-column-id][style*='--visible-column'] {
+  text-align: start !important;
+}

@@ -1,5 +1,6 @@
 import { DownOutlined, UpOutlined } from '@ant-design/icons';
-import { Button, Col, DatePicker, Form, Input, Row, Select, Space } from 'antd';
+import { ActionButton } from './ActionButton';
+import { Col, DatePicker, Form, Input, Row, Select, Space } from 'antd';
 import type { FormInstance } from 'antd';
 import { useState, type ReactNode } from 'react';
 
@@ -87,6 +88,7 @@ function renderControl(item: FilterFieldItem): ReactNode {
       return (
         <DatePicker
           picker="month"
+          format="YYYY-MM"
           allowClear={allowClear}
           disabled={item.disabled}
           placeholder={typeof item.placeholder === 'string' ? item.placeholder : '选择月份'}
@@ -146,7 +148,28 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
       layout="horizontal"
       size="small"
       initialValues={initialValues as Partial<TValues>}
-      onFinish={onSearch}
+      onFinish={(values) => {
+        if (!loading) onSearch(values);
+      }}
+      onKeyDown={(event) => {
+        const input = event.target;
+        if (
+          event.key !== 'Enter' ||
+          !(input instanceof HTMLInputElement) ||
+          !['text', 'search'].includes(input.type) ||
+          input.closest('.ant-select,.ant-picker,.ant-mentions,.ant-input-number') ||
+          event.defaultPrevented
+        )
+          return;
+        event.preventDefault();
+        if (
+          !loading &&
+          !event.repeat &&
+          !event.nativeEvent.isComposing &&
+          event.nativeEvent.keyCode !== 229
+        )
+          form.submit();
+      }}
       onValuesChange={onValuesChange}
       className={['ndi-antd-scope', className].filter(Boolean).join(' ')}
       data-testid={testId}
@@ -156,7 +179,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
       <Row
         gutter={[12, 8]}
         align="middle"
-        className={expanded ? 'ndi-filter-row-expanded' : undefined}
+        className={expanded ? 'ndi-filter-row-expanded' : 'ndi-filter-row-compact'}
       >
         {visibleItems.map((item) => (
           <Col key={item.name} span={item.colSpan ?? 6} style={{ minWidth: 0 }}>
@@ -171,16 +194,21 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
         ))}
         <Col flex="auto" style={{ textAlign: 'right', marginBottom: 8, minWidth: 0 }}>
           <Space orientation="horizontal" size={8} wrap={false}>
-            <Button type="primary" htmlType="submit" loading={loading} aria-label={searchText}>
+            <ActionButton kind="query" htmlType="submit" loading={loading} aria-label={searchText}>
               {searchText}
-            </Button>
-            <Button htmlType="button" disabled={loading} onClick={handleReset}>
+            </ActionButton>
+            <ActionButton
+              kind="secondary"
+              htmlType="button"
+              disabled={loading}
+              onClick={handleReset}
+            >
               {resetText}
-            </Button>
+            </ActionButton>
             {extraActions}
             {collapsible && (
-              <Button
-                type="link"
+              <ActionButton
+                kind="secondary"
                 htmlType="button"
                 size="small"
                 icon={
@@ -191,7 +219,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
                 style={{ paddingInline: 4 }}
               >
                 {expanded ? '收起' : '展开'}
-              </Button>
+              </ActionButton>
             )}
           </Space>
         </Col>

@@ -1,9 +1,10 @@
+import { StatusTabs } from '../../shared/ui/StatusTabs';
 import { Skeleton } from 'antd';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button } from 'antd';
 import { AgentReviewPending } from '../../shared/capabilities/AgentReviewSignals';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 
 import { useEffect, useState } from 'react';
 
@@ -49,7 +50,6 @@ export function ApprovalsPage({
   const [revision, setRevision] = useState(0);
   const page = Number(ledger.get('page', '0'));
   const setPage = (value: number) => ledger.set('page', value);
-  const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -60,20 +60,18 @@ export function ApprovalsPage({
     setError('');
     setItems([]);
     setSummaries([]);
-    setTotalPages(0);
     setTotalElements(0);
     const source =
       view === 'inbox'
-        ? projectsApi.approvalInbox(page)
+        ? projectsApi.approvalInbox(page, ledger.pageSize)
         : view === 'submitted'
-          ? projectsApi.submittedApprovals(page)
-          : projectsApi.approvalRecords(page, status);
+          ? projectsApi.submittedApprovals(page, ledger.pageSize)
+          : projectsApi.approvalRecords(page, status, ledger.pageSize);
     source
       .then((result) => {
         if (!active) return;
         if (view === 'inbox') setItems(result.items as ApprovalTask[]);
         else setSummaries(result.items as ApprovalSummary[]);
-        setTotalPages(result.totalPages);
         setTotalElements(result.totalElements);
       })
       .catch((cause) => {
@@ -85,9 +83,13 @@ export function ApprovalsPage({
     return () => {
       active = false;
     };
-  }, [page, view, status, revision, business]);
+  }, [page, ledger.pageSize, view, status, revision, business]);
   return (
-    <LedgerPageShell compact className="management-ledger message-center">
+    <LedgerPageShell
+      title="审批待办"
+      compact
+      className="settings-ledger management-ledger message-center"
+    >
       {ledger.tools(() => setRevision((v) => v + 1), loading && business === 'project')}
       <MessageCenterTabs
         label="审批业务分类"
@@ -122,45 +124,19 @@ export function ApprovalsPage({
               />
             </h2>
           </div>
-          <div
-            style={{ display: 'flex', gap: 8, marginBottom: 12 }}
-            role="group"
-            aria-label="审批视图"
-          >
-            <Button
-              htmlType="button"
-              type={view === 'inbox' ? 'primary' : 'default'}
-              aria-pressed={view === 'inbox'}
-              onClick={() => {
-                setPage(0);
-                setView('inbox');
-              }}
-            >
-              待我审批
-            </Button>
-            <Button
-              htmlType="button"
-              type={view === 'submitted' ? 'primary' : 'default'}
-              aria-pressed={view === 'submitted'}
-              onClick={() => {
-                setPage(0);
-                setView('submitted');
-              }}
-            >
-              我发起的申请
-            </Button>
-            <Button
-              htmlType="button"
-              type={view === 'records' ? 'primary' : 'default'}
-              aria-pressed={view === 'records'}
-              onClick={() => {
-                setPage(0);
-                setView('records');
-              }}
-            >
-              可见审批记录
-            </Button>
-          </div>
+          <StatusTabs
+            label="审批视图"
+            activeKey={view}
+            items={[
+              { key: 'inbox', label: '待我审批' },
+              { key: 'submitted', label: '我发起的申请' },
+              { key: 'records', label: '可见审批记录' },
+            ]}
+            onChange={(v) => {
+              setPage(0);
+              setView(v);
+            }}
+          />
           {view === 'records' && (
             <label className="message-status-filter">
               审批记录状态
@@ -211,15 +187,14 @@ export function ApprovalsPage({
                   reference={reference}
                 />
               </div>
-              {totalPages > 1 && (
-                <ListPagination
-                  label="审批"
-                  page={page}
-                  totalPages={totalPages}
-                  totalElements={totalElements}
-                  onPageChange={setPage}
-                />
-              )}
+              <LedgerPagination
+                label="审批"
+                page={page}
+                pageSize={ledger.pageSize}
+                onSizeChange={ledger.setPageSize}
+                totalElements={totalElements}
+                onPageChange={setPage}
+              />
             </div>
           )}
         </section>

@@ -28,15 +28,15 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   });
   await page.goto('/approvals');
   await chooseActor(page, ids.leader);
-  await page.getByRole('button', { name: '可见审批记录', exact: true }).click();
+  await page.getByRole('tab', { name: '可见审批记录', exact: true }).click();
   await selectAntdOption(page, '审批记录状态', '已驳回');
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get('view') === 'records' && url.searchParams.get('status') === 'REJECTED',
   );
   await page.reload();
-  await expect(page.getByRole('button', { name: '可见审批记录', exact: true })).toHaveAttribute(
-    'aria-pressed',
+  await expect(page.getByRole('tab', { name: '可见审批记录', exact: true })).toHaveAttribute(
+    'aria-selected',
     'true',
   );
   const row = page.getByRole('row').filter({ hasText: name });
@@ -48,13 +48,53 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await page.unroute('**/approvals/records?*');
   await page.getByRole('button', { name: '重新加载审批列表', exact: true }).click();
   await selectAntdOption(page, '审批记录状态', '已驳回');
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get('view') === 'records' && url.searchParams.get('status') === 'REJECTED',
+  );
+  const records = new URL(page.url());
   await row.getByRole('link', { name: '查看申请', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/approvals/${approval.id}$`));
+  await expect(page).toHaveURL((url) => url.pathname === `/approvals/${approval.id}`);
+  expect(new URL(page.url()).search).toBe(records.search);
   await expect(page.getByRole('heading', { name: '申请详情', exact: true })).toBeVisible();
   const detail = page.getByRole('dialog', { name: '审批详情', exact: true });
   const projectLink = detail.getByRole('link', { name, exact: true });
   await expect(projectLink).toBeVisible();
-  expect(await projectLink.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(projectLink).toHaveText(name);
+  // Inline links have no clientWidth. Measure every text fragment against the cell content box.
+  const { lines, bounds } = await projectLink.evaluate((link) => {
+    const cell = link.closest('td');
+    if (!cell) throw new Error('项目链接缺少详情单元格');
+    const rect = cell.getBoundingClientRect();
+    const style = getComputedStyle(cell);
+    const range = document.createRange();
+    range.selectNodeContents(link);
+    return {
+      lines: Array.from(range.getClientRects(), ({ left, right, top, bottom, width, height }) => ({
+        left,
+        right,
+        top,
+        bottom,
+        width,
+        height,
+      })),
+      bounds: {
+        left: rect.left + cell.clientLeft + parseFloat(style.paddingLeft),
+        right: rect.left + cell.clientLeft + cell.clientWidth - parseFloat(style.paddingRight),
+        top: rect.top + cell.clientTop + parseFloat(style.paddingTop),
+        bottom: rect.top + cell.clientTop + cell.clientHeight - parseFloat(style.paddingBottom),
+      },
+    };
+  });
+  expect(new Set(lines.map((line) => line.top)).size).toBeGreaterThan(1);
+  for (const line of lines) {
+    expect(line.width).toBeGreaterThan(0);
+    expect(line.height).toBeGreaterThan(0);
+    expect(line.left).toBeGreaterThanOrEqual(bounds.left - 1);
+    expect(line.right).toBeLessThanOrEqual(bounds.right + 1);
+    expect(line.top).toBeGreaterThanOrEqual(bounds.top - 1);
+    expect(line.bottom).toBeLessThanOrEqual(bounds.bottom + 1);
+  }
   await expectDescription(detail, '变更原因', '审批记录复现');
   await expectDescription(detail, '审核意见', '记录验收驳回');
   await expectRule(detail, '审批生效说明', '审批通过前不更改项目正式数据');
@@ -62,6 +102,7 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await expect(detail.getByText('记录验收驳回', { exact: true })).toBeVisible();
   await detail.getByRole('button', { name: '关闭审批详情', exact: true }).click();
   await expect(detail).toHaveCount(0);
+  await expect(page).toHaveURL(records.href);
   await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
   await page.goto(`/approvals/${approval.id}`);

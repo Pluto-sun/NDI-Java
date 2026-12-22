@@ -16,7 +16,7 @@ export function GewuDeviceDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const from = params.get('fromList');
+
   const listPath = '/capability/gewu-devices';
   const load = useCallback(
     (signal: AbortSignal) =>
@@ -39,13 +39,13 @@ export function GewuDeviceDetailPage() {
     'GEWU_DEVICE',
     id ?? '',
     item ? [item] : [],
-    () => navigate(from?.startsWith(listPath + '?') ? from : listPath, { replace: true }),
+    () => navigate({ pathname: listPath, search: params.toString() }, { replace: true }),
     true,
   );
   return (
     <section className="tabular-nums">
       <LedgerDetailActions>
-        <Link to={from?.startsWith(listPath + '?') ? from : listPath}>返回明细列表</Link>
+        <Link to={{ pathname: listPath, search: params.toString() }}>返回明细列表</Link>
         {canDelete && result.data?.[0].canDelete && item && (
           <Button danger onClick={() => deletion.deleteOne(item)}>
             删除明细

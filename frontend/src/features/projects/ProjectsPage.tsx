@@ -1,23 +1,17 @@
+import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import './projectsLedger.css';
-import {
-  DownOutlined,
-  ExportOutlined,
-  PlusOutlined,
-  ReloadOutlined,
-  UploadOutlined,
-  UpOutlined,
-} from '@ant-design/icons';
+import { DownOutlined, ExportOutlined, ReloadOutlined, UpOutlined } from '@ant-design/icons';
 import { Alert, Button, Space, Typography, Skeleton } from 'antd';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { Page } from '../../shared/api/http';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { amount } from '../../shared/ui/format';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ProjectNationalKpis } from './components/ProjectNationalKpis';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination, ledgerSizeProps } from '../../shared/ui/LedgerPagination';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
@@ -83,24 +77,27 @@ export function ProjectsPage({
   useEffect(() => {
     let active = true;
     setBusy(true);
-    projectsApi
-      .list({ ...query, includeTerminated: true })
-      .then((result) => {
-        if (active) {
-          setData(result);
-          setError('');
-        }
-      })
-      .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : '项目加载失败');
-      })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
+    queueMicrotask(() => {
+      if (!active) return;
+      projectsApi
+        .list({ ...query, includeTerminated: true }, Number(searchParams.get('size') ?? 20))
+        .then((result) => {
+          if (active) {
+            setData(result);
+            setError('');
+          }
+        })
+        .catch((cause) => {
+          if (active) setError(cause instanceof Error ? cause.message : '项目加载失败');
+        })
+        .finally(() => {
+          if (active) setBusy(false);
+        });
+    });
     return () => {
       active = false;
     };
-  }, [query, reload]);
+  }, [query, reload, searchParams]);
 
   const amounts =
     data?.items.map((row) => row.totalAmount).filter((value) => Number.isFinite(value)) ?? [];
@@ -111,7 +108,8 @@ export function ProjectsPage({
 
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
-      <Button
+      <ActionButton
+        kind="secondary"
         icon={
           kpisCollapsed ? <DownOutlined aria-hidden="true" /> : <UpOutlined aria-hidden="true" />
         }
@@ -120,9 +118,10 @@ export function ProjectsPage({
         onClick={() => setKpisCollapsed((collapsed) => !collapsed)}
       >
         {kpisCollapsed ? '展开阶段分布' : '收起阶段分布'}
-      </Button>
+      </ActionButton>
       {canExport && (
-        <Button
+        <ActionButton
+          kind="export"
           icon={<ExportOutlined aria-hidden="true" />}
           loading={exportState.exportBusy}
           onClick={() => {
@@ -131,32 +130,17 @@ export function ProjectsPage({
           }}
         >
           {exportState.exportBusy ? '提交中…' : '按当前条件导出 CSV'}
-        </Button>
+        </ActionButton>
       )}
       {canImport && (
-        <Link
-          to="/projects/import"
-          className={
-            canCreate
-              ? 'ant-btn ant-btn-default ant-btn-color-default ant-btn-variant-outlined'
-              : 'ant-btn ant-btn-primary ant-btn-color-primary ant-btn-variant-solid'
-          }
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <UploadOutlined />
+        <ActionLink kind="import" to="/projects/import">
           项目导入
-        </Link>
+        </ActionLink>
       )}
       {canCreate && (
-        <Link
-          to="/projects/new"
-          className="ant-btn ant-btn-primary ant-btn-color-primary ant-btn-variant-solid"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          data-testid="projects-create-link"
-        >
-          <PlusOutlined />
+        <ActionLink kind="create" to="/projects/new" data-testid="projects-create-link">
           新建项目
-        </Link>
+        </ActionLink>
       )}
     </Space>
   );
@@ -185,6 +169,24 @@ export function ProjectsPage({
       </Space>
     ) : undefined;
 
+  const viewTools = (
+    <LedgerViewTools
+      accountId={userId}
+      route="/projects"
+      query={rawParams.toString()}
+      rules={ledgerRules}
+      labels={{
+        projectName: '项目名称',
+        projectCode: '项目编号',
+        stage: '阶段',
+        provinceIds: '省份',
+        cityIds: '地市',
+      }}
+      onChange={setSearchParams}
+      onRefresh={() => setReload((v) => v + 1)}
+      loading={busy}
+    />
+  );
   return (
     <LedgerPageShell
       compact
@@ -219,30 +221,12 @@ export function ProjectsPage({
             }
           : null
       }
-      toolbar={
-        <LedgerViewTools
-          accountId={userId}
-          route="/projects"
-          query={rawParams.toString()}
-          rules={ledgerRules}
-          labels={{
-            projectName: '项目名称',
-            projectCode: '项目编号',
-            stage: '阶段',
-            provinceIds: '省份',
-            cityIds: '地市',
-          }}
-          onChange={setSearchParams}
-          onRefresh={() => setReload((v) => v + 1)}
-          loading={busy}
-        />
-      }
       feedback={feedback}
       pagination={
-        <ListPagination
+        <LedgerPagination
           label="项目列表"
           page={data?.page ?? 0}
-          totalPages={data?.totalPages ?? 0}
+          {...ledgerSizeProps(searchParams, setSearchParams)}
           totalElements={data?.totalElements ?? 0}
           disabled={busy}
           onPageChange={(page) => setQuery((current) => ({ ...current, page }))}
@@ -262,6 +246,7 @@ export function ProjectsPage({
         />
       }
     >
+      {(busy || !!error) && viewTools}
       {busy && <Skeleton active paragraph={{ rows: 8 }} />}
       <div hidden={busy || !!error}>
         <PersonalizedTable
@@ -274,19 +259,22 @@ export function ProjectsPage({
             ) : undefined
           }
           heading={
-            <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
-              项目清单{' '}
-              <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
-                共 {data?.totalElements ?? 0} 个项目
-              </Typography.Text>
-              <Button
-                size="small"
-                type="text"
-                aria-label="刷新项目清单"
-                icon={<ReloadOutlined />}
-                onClick={() => setReload((v) => v + 1)}
-              />
-            </Typography.Title>
+            <>
+              <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
+                项目清单{' '}
+                <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
+                  共 {data?.totalElements ?? 0} 个项目
+                </Typography.Text>
+                <Button
+                  size="small"
+                  type="text"
+                  aria-label="刷新项目清单"
+                  icon={<ReloadOutlined />}
+                  onClick={() => setReload((v) => v + 1)}
+                />
+              </Typography.Title>
+              {viewTools}
+            </>
           }
           list="PROJECTS"
           accountId={userId}
@@ -313,9 +301,7 @@ export function ProjectsPage({
                     void navigate(
                       {
                         pathname: `/projects/${project.id}`,
-                        search: location.search
-                          ? new URLSearchParams({ from: location.search }).toString()
-                          : undefined,
+                        search: location.search,
                       },
                       { state: { projectListReturnTo: returnTo } },
                     );

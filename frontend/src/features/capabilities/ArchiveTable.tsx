@@ -61,7 +61,7 @@ export function ArchiveTable({
         { title: '上传时间（北京时间）', width: 185, dataIndex: 'uploadedAt', render: time },
         {
           title: '操作',
-          width: 142,
+          width: files.some((file) => file.canDelete) ? 116 : 72,
           fixed: 'end',
           render: (_, file) => (
             <TableActionCell

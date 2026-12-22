@@ -1,5 +1,4 @@
-import { DownloadOutlined } from '@ant-design/icons';
-import { Button } from 'antd';
+import { ActionButton } from './ActionButton';
 import { useState } from 'react';
 import { requestBlobAt } from '../api/http';
 import { downloadWorkbook } from '../imports/importWizard';
@@ -19,9 +18,8 @@ export function CsvExportButton({
   const [error, setError] = useState('');
   return (
     <>
-      <Button
-        size="small"
-        icon={<DownloadOutlined />}
+      <ActionButton
+        kind="export"
         loading={busy}
         disabled={busy}
         title="导出当前已应用筛选条件内的全部记录"
@@ -45,7 +43,7 @@ export function CsvExportButton({
         }}
       >
         {busy ? '导出中…' : '导出 CSV'}
-      </Button>
+      </ActionButton>
       {error && <Feedback tone="error">{error}</Feedback>}
     </>
   );

@@ -220,7 +220,10 @@ test('列表详情往返保留已应用条件、第二页及未查询输入草�
   await expect(
     getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),
   ).toHaveCount(20);
-  await page.getByRole('button', { name: '下一页', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: '项目列表分页' })
+    .getByText('2', { exact: true })
+    .click();
   await expect(page).toHaveURL(/page=1/);
   await expect(
     getAntdTableRows(page.getByRole('table', { name: '项目清单', exact: true })),

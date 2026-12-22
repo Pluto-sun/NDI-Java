@@ -1,10 +1,17 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
+import { withLedgerSize } from '../../shared/ui/ledgerFilters';
+import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
+import { groupedAmount } from '../../shared/ui/format';
+import { StatusTabs } from '../../shared/ui/StatusTabs';
+import { fitVisibleColumn } from './visibleColumn';
+import '../../shared/ui/managementLedger.css';
+import './capabilityLedger.css';
 import { CapabilityViewTools } from './CapabilityViewTools';
-import { useCapabilityQuery } from './useCapabilityQuery';
-import { Input as AntInput, Button, Skeleton } from 'antd';
+import { useCapabilityQuery, useCapabilityList } from './useCapabilityQuery';
+import { Input as AntInput, Skeleton } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { jsonBody } from '../../shared/api/http';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { AppModal } from '../../shared/ui/AppModal';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
@@ -18,7 +25,7 @@ import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { DraftDeleteDialog } from './ReviewDecision';
 
 import { usePermissions } from '../../shared/auth/PermissionContext';
-import { ListPagination } from '../../shared/ui/ListPagination';
+import { LedgerPagination, ledgerSizeProps } from '../../shared/ui/LedgerPagination';
 import { Select } from '../../shared/ui/Select';
 
 import { ApplicationForm } from './ApplicationForm';
@@ -41,8 +48,8 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
   const [search, setSearch] = useState(params.get('search') ?? ''),
     [province, setProvince] = useState(params.get('provinceId') ?? ''),
     [creating, setCreating] = useState(false),
-    [deleting, setDeleting] = useState<Entry | null>(null),
-    [notice, setNotice] = useState('');
+    [deleting, setDeleting] = useState<Entry | null>(null);
+  const { success } = useFeedback();
   const load = useCallback(
     (signal: AbortSignal) =>
       api<{ items: Entry[]; totalElements: number; totalPages: number }>('?' + query, { signal }),
@@ -52,7 +59,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
     setSearch(params.get('search') ?? '');
     setProvince(params.get('provinceId') ?? '');
   }, [query]);
-  const result = useLiveQuery(load, '评审记录加载失败');
+  const result = useCapabilityList(load, '评审记录加载失败');
   const scroll = useLedgerScroll(!!result.data);
   const navigate = useNavigate();
   const fieldValue = (e: Entry, k: string) =>
@@ -92,55 +99,55 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
     result.data?.items ?? [],
     result.refresh,
   );
+  const viewTools = (
+    <CapabilityViewTools
+      labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
+      kind={'agent-reviews'}
+      accountId={accountId}
+      loading={result.busy}
+      onRefresh={result.refresh}
+    />
+  );
   return (
-    <LedgerPageShell compact data-testid="capability-list" className="tabular-nums">
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 8 }}>
-        <div className="page-heading">
-          <div className="page-heading-start">
-            <div
-              className="action-row"
-              style={{ marginBottom: 0 }}
-              role="group"
-              aria-label="评审记录视图"
-            >
-              {[
-                'REVIEWED',
-                'DRAFT',
-                ...(hasPermission('approvals:view') ? ['PENDING_REVIEW'] : []),
-              ].map((v) => (
-                <Button
-                  key={v}
-                  type={view === v ? 'primary' : 'default'}
-                  aria-pressed={view === v}
-                  onClick={() => {
-                    const next = new URLSearchParams(params);
-                    next.set('view', v);
-                    next.delete('page');
-                    setParams(next);
-                  }}
-                >
-                  {v === 'DRAFT' ? '草稿／退回' : v === 'REVIEWED' ? '正式评审结果' : '待评审'}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="inline-actions">
-            {canExport && <CsvExportButton root={root} query={query} filename="智能体评审结果" />}
-            {reference.canImport && canImport && (
-              <Link
-                className={reference.canCreate && canCreate ? 'secondary-button' : 'primary-button'}
-                to={base + '/import'}
-              >
-                评审结果导入
-              </Link>
-            )}
-            {reference.canCreate && canCreate && (
-              <Button type="primary" onClick={() => setCreating(true)}>
-                新增申请
-              </Button>
-            )}
-          </div>
+    <LedgerPageShell
+      compact
+      data-testid="capability-list"
+      className="tabular-nums capability-ledger"
+      title="智能体评审结果"
+      headerExtra={
+        <div className="inline-actions">
+          {canExport && <CsvExportButton root={root} query={query} filename="智能体评审结果" />}
+          {reference.canImport && canImport && (
+            <ActionLink kind="import" to={base + '/import'}>
+              评审结果导入
+            </ActionLink>
+          )}
+          {reference.canCreate && canCreate && (
+            <ActionButton kind="create" onClick={() => setCreating(true)}>
+              新增申请
+            </ActionButton>
+          )}
         </div>
+      }
+    >
+      <div className="capability-content" ref={fitVisibleColumn}>
+        <StatusTabs
+          label="评审记录视图"
+          activeKey={view}
+          items={[
+            { key: 'REVIEWED', label: '正式评审结果' },
+            { key: 'DRAFT', label: '草稿／退回' },
+            ...(hasPermission('approvals:view')
+              ? [{ key: 'PENDING_REVIEW', label: '待评审' }]
+              : []),
+          ]}
+          onChange={(v) => {
+            const next = new URLSearchParams(params);
+            next.set('view', v);
+            next.delete('page');
+            setParams(next);
+          }}
+        />
         <FilterForm
           aria-label={'评审筛选'}
           defaultVisibleCount={4}
@@ -148,7 +155,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
           onReset={() => {
             setSearch('');
             setProvince('');
-            setParams({ view });
+            setParams(withLedgerSize(params, new URLSearchParams({ view })));
           }}
           onSearch={() => {
             const next = new URLSearchParams(params);
@@ -192,24 +199,21 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
           ]}
         />
         {result.busy && result.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
-        <CapabilityViewTools
-          labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
-          kind={'agent-reviews'}
-          accountId={accountId}
-          loading={result.busy}
-          onRefresh={result.refresh}
-        />
+        {result.busy && !result.data && viewTools}
         {result.error && <Feedback tone="error">{result.error}</Feedback>}
-        {notice && <Feedback tone="success">{notice}</Feedback>}
         <section style={{ minHeight: 280, minWidth: 0 }}>
           {result.busy && !result.data ? (
             <Skeleton active paragraph={{ rows: 8 }} title={false} />
           ) : (
             <PersonalizedTable
+              fixedLayout
               heading={
-                <h2>
-                  智能体评审记录 <span>共 {result.data?.totalElements ?? 0} 条</span>
-                </h2>
+                <>
+                  <h2>
+                    智能体评审记录 <span>共 {result.data?.totalElements ?? 0} 条</span>
+                  </h2>
+                  {viewTools}
+                </>
               }
               list="AGENT_REVIEWS"
               accountId={accountId}
@@ -223,10 +227,30 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
                 id: k,
                 label: k,
                 className: k.includes('金额') ? 'review-money' : undefined,
-                width: k.includes('项目名称') ? 240 : k === '评审说明' ? 260 : 160,
-                cell: (e: Entry) => <TruncatedText twoLines text={fieldValue(e, k)} />,
+                align: k.includes('金额') ? 'right' : undefined,
+                width: ['接口人', '省分', '状态', '项目状态', '智能体状态'].includes(k)
+                  ? 96
+                  : k.includes('项目名称')
+                    ? 220
+                    : k === '评审说明'
+                      ? 144
+                      : k === '更新时间'
+                        ? 168
+                        : k === '是否通过评阅'
+                          ? 112
+                          : k === '评审材料是否提交'
+                            ? 134
+                            : 160,
+                cell: (e: Entry) => (
+                  <TruncatedText
+                    twoLines
+                    text={k.includes('金额') ? groupedAmount(fieldValue(e, k)) : fieldValue(e, k)}
+                  />
+                ),
               }))}
-              actionWidth={180}
+              actionWidth={
+                canDelete && result.data?.items.some((item) => item.canDeleteDraft) ? 116 : 72
+              }
               actions={(item) => (
                 <TableActionCell
                   items={[
@@ -236,7 +260,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
                       onClick: () => {
                         scroll.remember();
                         navigate(
-                          base + '/' + item.id + '?' + new URLSearchParams({ from: query }),
+                          { pathname: base + '/' + item.id, search: scroll.state.listSearch },
                           { state: scroll.state },
                         );
                       },
@@ -253,10 +277,10 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
               )}
             />
           )}
-          <ListPagination
+          <LedgerPagination
             label="评审结果"
             page={page}
-            totalPages={result.data?.totalPages ?? 0}
+            {...ledgerSizeProps(params, setParams)}
             totalElements={result.data?.totalElements ?? 0}
             onPageChange={(p) => {
               const next = new URLSearchParams(params);
@@ -279,7 +303,10 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
               onCancel={() => setCreating(false)}
               save={async (input) => {
                 const v = await api<View>('', { method: 'POST', ...jsonBody(input) });
-                void navigate(base + '/' + v.entry.id);
+                void navigate({
+                  pathname: base + '/' + v.entry.id,
+                  search: scroll.state.listSearch,
+                });
               }}
             />
           </AppModal>
@@ -290,7 +317,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
             close={() => setDeleting(null)}
             deleted={async () => {
               setDeleting(null);
-              setNotice('草稿已删除');
+              success('草稿已删除');
               if (page > 0 && result.data?.items.length === 1) {
                 const next = new URLSearchParams(params);
                 next.set('page', String(page - 1));

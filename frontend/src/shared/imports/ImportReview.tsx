@@ -20,7 +20,7 @@ export function ImportReview({
   if (!batch) return null;
   return (
     <section aria-label="预检与导入">
-      <h2 tabIndex={-1}>第二步：预检与导入</h2>
+      <h2 tabIndex={-1}>第三步：预检与导入</h2>
       <Alert
         showIcon
         type={batch.failedRows ? 'warning' : 'success'}
@@ -30,7 +30,7 @@ export function ImportReview({
             <strong>
               总计 {batch.totalRows} 行 · 字段通过 {batch.validRows} 行 · 失败 {batch.failedRows} 行
             </strong>
-            <span>已选 {selected.size} 行</span>
+            <span> · 已选 {selected.size} 行</span>
           </>
         }
         description={
@@ -43,7 +43,7 @@ export function ImportReview({
       {config.beforeConfirm}
       {batch.status === 'PREVIEWED' ? (
         <>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBlock: 12 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBlock: 6 }}>
             {hasPreviewFailures && projectsApi.originalFailedImportRows && (
               <Button
                 disabled={busy}
