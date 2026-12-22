@@ -12,7 +12,7 @@
 
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及文件与范围 | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `SLICE-01` | 无 | AC-04 | run-project-e2e.sh、verify-ndi-java、TestDatabase、AGENTS.md | MySQL 512m、MinIO 256m tmpfs，检查挂载、正常与异常退出、匿名卷差集 | [ ] |
+| `SLICE-01` | 无 | AC-04 | run-project-e2e.sh、verify-ndi-java、TestDatabase、AGENTS.md | MySQL 512m、MinIO 256m tmpfs，检查挂载、正常与异常退出、匿名卷差集 | [v] |
 | `SLICE-02` | 01 | AC-14、AC-15、AC-16、AC-17 | app 路由、登录、ModuleNavigation、CockpitLink 与返回入口 | 根与登录默认 /projects，无权回退、深链优先。首次仅展开当前组，保留手动选择及 Logo 间距 | [ ] |
 | `SLICE-03` | 02 | AC-01、AC-02、AC-03、AC-05、AC-06、AC-07、AC-08、AC-09、AC-10、AC-11、AC-12、AC-13 | TableToolbar、OverlayShell、路由壳、01b 全部非导入表单和抽屉、后台旧 Modal | 复验 Gate 2 样板、双认证权限、深链滚动、脏退出、校验与失败保值、导入旁路 | [ ] |
 

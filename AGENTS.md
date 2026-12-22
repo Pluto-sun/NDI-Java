@@ -48,6 +48,7 @@
 
 ## 6. `verify-<app>` 验证底座前置设定（已与负责人确认）
 - **核心验证底座**：以 `scripts/run-project-e2e.sh`（隔离端口 `18080/15173`）为主；`scripts/package-release.sh --verify` 过重，不纳入日常 `verify-<app>`，仅留给阶段四 `@私有化交付运维` 发版终审。
+- **临时容器隔离**：验收及集测严禁挂开发库卷，MySQL 必须用 tmpfs（/var/lib/mysql 512m），MinIO 必须用 tmpfs（/data 256m），临时 docker run 必加 --rm，显式销毁仅用 docker rm -fv 清理本次容器及匿名卷。
 - **桌面列表**：默认增加 1440×850 矮屏验证，检查表格滚动区与页面滚动。
 - **浏览器矩阵**：仅保留 desktop，去除 `small-screen`（375×812）；兼容 Chrome / Firefox / Edge。日常自测默认跑 Chromium desktop；QA 最终验收或大样式改动时开启 `NDI_E2E_BROWSER_MATRIX=1` 跑三浏览器 desktop 矩阵。
 - **前后端验证命令**：前端日常跑 `npm run format:check && npm run build`（不每次执行 `npm ci`，仅依赖变更时执行）；后端日常定点跑 `./mvnw -q test -Dtest=XxxTest`，收口跑 `./mvnw -q test`。

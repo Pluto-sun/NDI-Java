@@ -35,13 +35,15 @@ NDI_E2E_AUTH_MODE=SESSION .agents/skills/verify-ndi-java/helpers/run.sh --exec '
 
 helper 复用 `scripts/run-project-e2e.sh`：构建当前后端 JAR，临时复制 JAR，启动地图边界 fixture、隔离 MySQL/MinIO，等待 TCP 应用库健康，启动 local profile 后端、执行 Flyway 并等待 `/actuator/health`；依次灌入 `seed-local-project-demo.sql`、`seed-project-e2e.sql`、`seed-project-history-e2e.sql`，SESSION 额外灌入 `seed-session-e2e.sql`，再启动 Vite、运行 Doctor 和浏览器操作。无需另跑指向日常库 3307 的 `seed-local-project-demo.sh`，此处复用它的 SQL。可用标准是 Doctor 通过且种子账号能通过 UI 进入目标页。
 
-固定隔离端口：后端 18080、前端 15173、地图 fixture 18081、MySQL 13317、MinIO 19000。Compose 项目名固定 `ndi-java-e2e`，用 `/tmp/ndi-java-e2e.lock/owner` 记录本次 PID 和 Worktree 并互斥启动，仅允许一条验收实例；不能并发多 Worktree、LOCAL_ACTOR 与 SESSION。runner 拒绝已有验收容器或后端/地图端口；前端 `strictPort` 且不复用现存服务。端口冲突时停止并识别占用者，不能接管或杀掉别人的进程。日常 8080/5173/3307/9000 不参与验收。
+临时容器禁止挂开发库卷。MySQL 使用 `--rm --tmpfs /var/lib/mysql:rw,size=512m`，MinIO 使用 `--rm --tmpfs /data:rw,size=256m`。
+
+固定隔离端口：后端 18080、前端 15173、地图 fixture 18081、MySQL 13317、MinIO 19000。容器名固定为 `ndi-java-e2e-mysql` 和 `ndi-java-e2e-minio`，用 `/tmp/ndi-java-e2e.lock/owner` 记录本次 PID 和 Worktree 并互斥启动，仅允许一条验收实例；不能并发多 Worktree、LOCAL_ACTOR 与 SESSION。runner 拒绝已有验收容器或后端/地图端口；前端 `strictPort` 且不复用现存服务。端口冲突时停止并识别占用者，不能接管或杀掉别人的进程。日常 8080/5173/3307/9000 不参与验收。
 
 不要设置 `NDI_E2E_SKIP_BUILD=1`，除非已证明当前 JAR 对应本次源码。默认离线地图 fixture；`NDI_E2E_LIVE_MAP=1` 只用于另行明确要求的真实地图连通性验收。首次构建依赖/容器/浏览器下载属于开发环境准备，产品不得引入公网 CDN。
 
 ## Doctor
 
-helper 的 Playwright globalSetup 自动执行一个只读 Doctor：检查验收 Compose 的 MySQL/MinIO、三个 HTTP 服务、当前认证模式，并记录 commit 和 JAR SHA256。SESSION 的匿名 `/auth/me` 必须 401；LOCAL_ACTOR 的种子填报人必须 200。Doctor 不登录、不写业务数据；有效登录和页面权限由实际旅程验证。异常时优先读本次 `logs/backend.log` 与 `run.log`，不要直接重试点击。
+helper 的 Playwright globalSetup 自动执行一个只读 Doctor：检查验收 MySQL/MinIO 运行状态、自动删除与 tmpfs 挂载、三个 HTTP 服务、当前认证模式，并记录 commit 和 JAR SHA256。SESSION 的匿名 `/auth/me` 必须 401；LOCAL_ACTOR 的种子填报人必须 200。Doctor 不登录、不写业务数据；有效登录和页面权限由实际旅程验证。异常时优先读本次 `logs/backend.log` 与 `run.log`，不要直接重试点击。
 
 实例运行期间可单独重查（认证模式必须与启动时一致）：
 
@@ -73,9 +75,9 @@ NDI_E2E_BROWSER_MATRIX=1 .agents/skills/verify-ndi-java/helpers/run.sh lifecycle
 
 ## Cleanup
 
-runner 在成功、失败、INT/TERM 时用 EXIT trap 终止自己启动的后端及地图 PID，删除本次临时 JAR/备份目录，并对它创建的验收 Compose 执行 down；Playwright 负责自己创建的 Vite。不要按进程名 kill，不要执行全局 Docker 清理，不删除 `.orca-artifacts`。每次失败也必须等 runner 完成清理后才重试。
+runner 在成功、失败、INT/TERM 时用 EXIT trap 终止自己启动的后端及地图 PID，删除本次临时 JAR/备份目录，并按启动返回的容器 ID 执行 `docker rm -fv`；Playwright 负责自己创建的 Vite。不要按进程名 kill，不要执行全局 Docker 清理，不删除 `.orca-artifacts`。每次失败也必须等 runner 完成清理后才重试。
 
-结束后确认 `docker compose -f docker/compose.e2e.yml ps -a -q` 为空，18080/18081/15173 不再由本次进程监听，`run.log`、exit-code.txt、trace.zip 仍存在。若强制中断绕过 trap，先确认本次容器与 PID 归属，再清理这些确属本次运行的资源；不得停止别人新启动的实例。Docker daemon 若由本次启动，可保留运行，不关闭用户的 Docker 应用。
+结束后确认 `docker ps -aq --filter name=ndi-java-e2e-` 为空，卷清单无新增匿名卷，13317/19000/18080/18081/15173 不再由本次进程监听，`run.log`、exit-code.txt、trace.zip 仍存在。若强制中断绕过 trap，先确认本次容器与 PID 归属，再清理这些确属本次运行的资源；不得停止别人新启动的实例。Docker daemon 若由本次启动，可保留运行，不关闭用户的 Docker 应用。
 
 ## Helpers
 

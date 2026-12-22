@@ -2,7 +2,6 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-COMPOSE_FILE="${PROJECT_DIR}/docker/compose.e2e.yml"
 log_directory="${NDI_E2E_LOG_DIR:-${PROJECT_DIR}/tmp/e2e-logs}"
 export NDI_E2E_AUTH_MODE="${NDI_E2E_AUTH_MODE:-LOCAL_ACTOR}"
 lock_directory=/tmp/ndi-java-e2e.lock
@@ -19,7 +18,8 @@ frontend_pid=""
 command_pid=""
 backend_pid=""
 boundary_pid=""
-compose_started=false
+mysql_id=""
+minio_id=""
 backup_directory=""
 runtime_directory=""
 
@@ -52,9 +52,15 @@ cleanup() {
     kill "${boundary_pid}"
     wait "${boundary_pid}" 2>/dev/null || true
   fi
-  if [[ "${compose_started}" == true ]]; then
-    docker compose -f "${COMPOSE_FILE}" down --remove-orphans
-  fi
+  local id
+  for id in "$minio_id" "$mysql_id"; do
+    [[ -n "$id" ]] || continue
+    # --rm may have removed an unhealthy container before the trap.
+    if ! docker rm -fv "$id" >/dev/null && docker container inspect "$id" >/dev/null 2>&1; then
+      echo "隔离容器清理失败：$id" >&2
+      [[ "$result" != 0 ]] || result=1
+    fi
+  done
   if [[ -n "${backup_directory}" && "${backup_directory}" == /tmp/ndi-java-e2e-backups.* && -d "${backup_directory}" ]]; then
     find "${backup_directory}" -maxdepth 1 -type f \( -name '*.zip' -o -name '*.partial' \) -delete
     rmdir "${backup_directory}" || echo "隔离备份目录存在其他文件，已保留：${backup_directory}"
@@ -76,7 +82,9 @@ fi
 lock_owned=true
 printf 'pid=%s\nworktree=%s\n' "$$" "$PROJECT_DIR" > "$lock_directory/owner"
 
-if [[ -n "$(docker compose -f "${COMPOSE_FILE}" ps -a -q)" ]]; then
+existing=$(docker ps -aq --filter 'name=^/ndi-java-e2e-')
+legacy=$(docker ps -aq --filter label=com.docker.compose.project=ndi-java-e2e)
+if [[ -n "$existing$legacy" ]]; then
   echo "已有 ndi-java-e2e 验收容器，请先结束原验收进程再运行。"
   exit 1
 fi
@@ -112,14 +120,33 @@ if [[ "${boundary_ready}" != true ]]; then
   echo "隔离地图边界服务未就绪。"
   exit 1
 fi
-compose_started=true
 boundary_base_url="http://127.0.0.1:18081"
 if [[ "${NDI_E2E_LIVE_MAP:-0}" == 1 ]]; then
   boundary_base_url="https://geo.datav.aliyun.com/areas_v3/bound"
   echo "地图联网验收已启用：读取真实边界，业务数据仍使用隔离数据库。"
 fi
 backup_directory="$(mktemp -d /tmp/ndi-java-e2e-backups.XXXXXXXX)"
-docker compose -f "${COMPOSE_FILE}" up -d --wait --wait-timeout 90
+mysql_id=$(docker run -d --rm --tmpfs /var/lib/mysql:rw,size=512m \
+  --name ndi-java-e2e-mysql -p 127.0.0.1:13317:3306 \
+  -e MYSQL_DATABASE=ndi -e MYSQL_USER=ndi -e MYSQL_PASSWORD=ndi_e2e_password \
+  -e MYSQL_ROOT_PASSWORD=ndi_e2e_root_password mysql:8.4)
+minio_id=$(docker run -d --rm --tmpfs /data:rw,size=256m \
+  --name ndi-java-e2e-minio -p 127.0.0.1:19000:9000 \
+  -e MINIO_ROOT_USER=ndi_e2e_admin -e MINIO_ROOT_PASSWORD=ndi_e2e_minio_password \
+  netiedge/minio:RELEASE.2025-01-20T14-49-07Z@sha256:e6c282005f6c8496256f8fd07e9a8b82073344c217ea87436d9af888db67eb0e \
+  server /data --console-address ":9001")
+
+# MySQL 初始化期间 socket 已可用，必须等 TCP 应用库与 MinIO 均就绪。
+deadline=$((SECONDS + 90))
+until docker exec -e MYSQL_PWD=ndi_e2e_password "$mysql_id" mysql --protocol=TCP \
+    -h 127.0.0.1 -undi -D ndi -e 'SELECT 1' >/dev/null 2>&1 &&
+    curl -fsS --max-time 3 http://127.0.0.1:19000/minio/health/live >/dev/null 2>&1; do
+  if (( SECONDS >= deadline )) || ! docker inspect "$mysql_id" "$minio_id" >/dev/null 2>&1; then
+    echo "隔离 MySQL 或 MinIO 未就绪。" >&2
+    exit 1
+  fi
+  sleep 2
+done
 
 NDI_DATASOURCE_URL='jdbc:mysql://127.0.0.1:13317/ndi?serverTimezone=UTC' \
 NDI_DATASOURCE_USERNAME=ndi NDI_DATASOURCE_PASSWORD=ndi_e2e_password \
@@ -150,14 +177,14 @@ if [[ "${ready}" != true ]]; then
   exit 1
 fi
 
-docker compose -f "${COMPOSE_FILE}" exec -T -e MYSQL_PWD=ndi_e2e_password mysql \
+docker exec -i -e MYSQL_PWD=ndi_e2e_password "$mysql_id" \
   mysql --default-character-set=utf8mb4 -undi ndi < scripts/seed-local-project-demo.sql
-docker compose -f "${COMPOSE_FILE}" exec -T -e MYSQL_PWD=ndi_e2e_password mysql \
+docker exec -i -e MYSQL_PWD=ndi_e2e_password "$mysql_id" \
   mysql --default-character-set=utf8mb4 -undi ndi < scripts/seed-project-e2e.sql
-docker compose -f "${COMPOSE_FILE}" exec -T -e MYSQL_PWD=ndi_e2e_password mysql \
+docker exec -i -e MYSQL_PWD=ndi_e2e_password "$mysql_id" \
   mysql --default-character-set=utf8mb4 -undi ndi < scripts/seed-project-history-e2e.sql
 if [[ "${NDI_E2E_AUTH_MODE:-LOCAL_ACTOR}" == SESSION ]]; then
-  docker compose -f "${COMPOSE_FILE}" exec -T -e MYSQL_PWD=ndi_e2e_password mysql \
+  docker exec -i -e MYSQL_PWD=ndi_e2e_password "$mysql_id" \
     mysql --default-character-set=utf8mb4 -undi ndi < scripts/seed-session-e2e.sql
 fi
 

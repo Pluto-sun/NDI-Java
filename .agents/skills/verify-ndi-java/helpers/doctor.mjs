@@ -6,8 +6,17 @@ import { readFileSync } from 'node:fs';
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 export default async function doctor() {
-  const containers = execFileSync('docker', ['compose', '-f', root + 'docker/compose.e2e.yml', 'ps', '--format', 'json'], { encoding: 'utf8' });
-  if (!containers.includes('mysql') || !containers.includes('minio')) throw new Error('隔离验收容器缺失');
+  for (const [service, path, options] of [
+    ['mysql', '/var/lib/mysql', 'rw,size=512m'],
+    ['minio', '/data', 'rw,size=256m'],
+  ]) {
+    const [container] = JSON.parse(execFileSync('docker', ['container', 'inspect', `ndi-java-e2e-${service}`], { encoding: 'utf8' }));
+    const { State, HostConfig, Mounts } = container;
+    if (!State.Running || !HostConfig.AutoRemove || HostConfig.Tmpfs?.[path] !== options ||
+        Mounts.some(mount => mount.Type !== 'tmpfs')) {
+      throw new Error(`隔离容器状态或挂载不符: ${service}`);
+    }
+  }
   for (const url of ['http://127.0.0.1:18080/actuator/health', 'http://127.0.0.1:18081/health', 'http://127.0.0.1:15173']) {
     const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!response.ok) throw new Error(`未就绪: ${url} ${response.status}`);
