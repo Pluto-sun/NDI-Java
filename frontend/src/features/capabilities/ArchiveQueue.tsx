@@ -44,7 +44,7 @@ export function ArchiveQueue({
           >
             <Button disabled={busy}>选择文件</Button>
           </Upload>
-          <OverlayActions busy={busy}>
+          <OverlayActions dirty={pending.length > 0} busy={busy}>
             <Button
               htmlType="button"
               type="primary"

@@ -8,7 +8,7 @@ test('SESSION 开发中智能体从列表和详情转为已上线', async ({ pag
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === '/capability/agents-development');
-  await expect(page.getByRole('button', { name: '新增记录', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '新增开发中智能体', exact: true })).toBeVisible();
   const reference = await page.request.get('/api/v1/capability/agents-development/reference-data');
   expect(reference.ok()).toBeTruthy();
   const provinceId = (await reference.json()).data.provinces[0].id as string;

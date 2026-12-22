@@ -77,7 +77,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<Plan | null>(null);
 
-  const listScroll = useLedgerScroll(!loading && !!result);
+  const listScroll = useLedgerScroll(accountId, !loading && !!result);
   const columns = useProductionColumns();
 
   const load = useCallback(async () => {
@@ -140,7 +140,8 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       {canCreate && (
         <ActionLink
           kind="create"
-          to="/scheduling/new"
+          onClick={listScroll.remember}
+          to={{ pathname: '/scheduling/new', search: rawQuery }}
           state={{ listSearch: query }}
           data-testid="production-create-link"
         >
@@ -170,20 +171,6 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       route="/scheduling"
       query={rawQuery}
       rules={filterRules}
-      labels={{
-        month: '排产月份',
-        provinceId: '省份',
-        cityId: '地市',
-        category: '三化分类',
-        search: '搜索',
-        ...Object.fromEntries(
-          [...(reference?.provinces ?? []), ...(reference?.cities ?? [])].map((p) => [
-            p.id,
-            p.name,
-          ]),
-        ),
-        ...Object.fromEntries(categories.map((c) => [c.code, c.label])),
-      }}
       onChange={setParams}
       onRefresh={() => setReload((value) => value + 1)}
       loading={loading}

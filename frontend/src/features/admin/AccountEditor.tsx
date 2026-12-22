@@ -222,7 +222,7 @@ export function AccountEditor({
           接口人不绑定单个属地。创建账号后，请到“接口人范围”配置负责省份，支持多个省份；未配置时没有项目权限。
         </Feedback>
       )}
-      <OverlayActions busy={busy} onCancel={onCancel}>
+      <OverlayActions values={[values, password]} busy={busy} onCancel={onCancel}>
         <Button form="account-editor" htmlType="submit" type="primary" disabled={busy}>
           {busy ? '正在保存…' : user ? '保存账号' : '创建账号'}
         </Button>

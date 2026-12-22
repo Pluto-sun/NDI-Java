@@ -185,7 +185,7 @@ export function PromoteLiveModal({
             </FormSection>
           </fieldset>
           {error && <Feedback tone="error">{error}</Feedback>}
-          <OverlayActions busy={busy} onCancel={onClose}>
+          <OverlayActions values={values} busy={busy} onCancel={onClose}>
             <Button
               form="promote-live-modal"
               htmlType="submit"

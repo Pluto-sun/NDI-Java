@@ -73,9 +73,9 @@ export function ProjectDetailPage({
 
   const progressId = useId();
   const [activeTab, setActiveTab] = useState('overview');
-  const hasDraft = Object.values(model.draft).some(Boolean);
+  const hasDraft = model.dirty;
   const closeDrawer = useDirtyFormGuard(hasDraft, model.saving, handleClose);
-  const cancelProgress = useDirtyFormGuard(hasDraft, model.saving, model.cancelCorrect);
+  const cancelProgress = useDirtyFormGuard(hasDraft, model.saving, model.cancelCorrect, false);
   const drawerTitle = detail ? (
     <Space orientation="horizontal" size={8} wrap>
       <Typography.Text
@@ -164,7 +164,6 @@ export function ProjectDetailPage({
       )}
       <div hidden={editing}>
         {model.error && <Alert type="error" showIcon title={model.error} />}
-        {model.notice && <Alert type="success" showIcon title={model.notice} />}
 
         {detail && (
           <>

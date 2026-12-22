@@ -108,6 +108,10 @@ export function MajorChangeForm({
       disabled={disabled}
       onClick={() => {
         setError('');
+        setSelected(['PROJECT_NAME']);
+        setValues({});
+        setApproverId('');
+        setReason('');
         setOpen(true);
       }}
     >
@@ -238,7 +242,11 @@ export function MajorChangeForm({
             />
           )}
 
-          <OverlayActions busy={busy} onCancel={() => setOpen(false)}>
+          <OverlayActions
+            values={[selected, values, approverId, reason]}
+            busy={busy}
+            onCancel={() => setOpen(false)}
+          >
             <Button
               type="primary"
               form="major-change-form"

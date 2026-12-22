@@ -47,7 +47,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   const result = useCapabilityList(load, '设备明细加载失败');
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  const scroll = useLedgerScroll(!result.busy && !!result.data);
+  const scroll = useLedgerScroll(accountId, !result.busy && !!result.data);
   const data = result.data?.[0],
     reference = result.data?.[1];
   const batch = useBatchDelete(canDelete, 'GEWU_DEVICE', query, data?.items ?? [], result.refresh);
@@ -65,7 +65,6 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   const exportScopeHint = `导出范围：${params.get('from') || '不限起月'} 至 ${params.get('to') || '不限止月'}，包含两端月份及当前筛选，附件不导出。`;
   const viewTools = (
     <CapabilityViewTools
-      labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
       kind={'gewu-devices'}
       accountId={accountId}
       loading={result.busy}

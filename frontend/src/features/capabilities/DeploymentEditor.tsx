@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { FormSection, formColumns } from '../../shared/ui/FormSection';
 import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Form, Button, DatePicker, Select as LocationSelect } from 'antd';
@@ -22,6 +23,7 @@ export function DeploymentEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { success } = useFeedback();
   const [input, setInput] = useState<Input>(item ?? { provinceId: '', cityId: '', fields: {} });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -95,6 +97,7 @@ export function DeploymentEditor({
             ...jsonBody(item ? { version: item.version, deployment: input } : input),
           });
           onSaved();
+          success('部署记录已保存');
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : '保存失败');
         } finally {
@@ -122,7 +125,7 @@ export function DeploymentEditor({
         </div>
       </FormSection>
       {error && <Feedback tone="error">{error}</Feedback>}
-      <OverlayActions busy={busy} onCancel={onClose}>
+      <OverlayActions values={input} busy={busy} onCancel={onClose}>
         <Button form="deployment-editor" htmlType="submit" type="primary" disabled={busy}>
           {busy ? '保存中…' : '保存部署'}
         </Button>

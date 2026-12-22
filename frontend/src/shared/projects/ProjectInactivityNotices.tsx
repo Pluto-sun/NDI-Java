@@ -1,3 +1,4 @@
+import { useFeedback } from '../ui/feedbackService';
 import { StatusTabs } from '../ui/StatusTabs';
 import { useManagementLedger } from '../ui/useManagementLedger';
 import { Alert, Button, Empty, Space, Spin } from 'antd';
@@ -19,6 +20,7 @@ export function ProjectInactivityNotices({ refreshRevision = 0 }: { refreshRevis
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const { success } = useFeedback();
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -110,7 +112,7 @@ export function ProjectInactivityNotices({ refreshRevision = 0 }: { refreshRevis
                     }}
                     onForwarded={() => {
                       refreshNotificationCounts();
-                      setNotice('督办已转发，处理记录已保留。');
+                      success('督办已转发，处理记录已保留。');
                       setPage(0);
                       setRevision((value) => value + 1);
                     }}

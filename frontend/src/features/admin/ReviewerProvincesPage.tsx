@@ -256,7 +256,11 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
                   );
                 })}
             </div>
-            <OverlayActions busy={busy} onCancel={() => setEditor(null)}>
+            <OverlayActions
+              values={[[...ids].sort(), transfer, target]}
+              busy={busy}
+              onCancel={() => setEditor(null)}
+            >
               <Button
                 form="reviewer-provinces-page"
                 htmlType="submit"

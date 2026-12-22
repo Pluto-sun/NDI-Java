@@ -2,7 +2,7 @@ import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Form, Button } from 'antd';
 import { useState } from 'react';
 import { AppModal } from '../../shared/ui/AppModal';
-import { actionBar } from './actionBar';
+import { confirmDanger } from '../../shared/ui/feedbackService';
 import { CapabilityFormError } from './CapabilityFormError';
 
 import { Select } from '../../shared/ui/Select';
@@ -128,7 +128,11 @@ export function DecisionForm({
             />
           </Form.Item>
         </div>
-        <OverlayActions busy={busy} onCancel={close}>
+        <OverlayActions
+          values={[passed, agentStatus, explanation, amount]}
+          busy={busy}
+          onCancel={close}
+        >
           <Button form="review-decision" htmlType="submit" type="primary" disabled={busy}>
             {busy ? '提交中…' : action === 'review' ? '确认完成评审' : '确认退回'}
           </Button>
@@ -152,42 +156,28 @@ export function DraftDeleteDialog({
   return (
     <AppModal
       open
-      footer={null}
-      width={960}
-      title="确认删除草稿"
+      {...confirmDanger('确认删除草稿')}
       submitting={busy}
       onCancel={close}
+      onOk={async () => {
+        if (busy) return;
+        setBusy(true);
+        setError('');
+        try {
+          await api('/' + entry.id + '?version=' + entry.version, { method: 'DELETE' });
+          await deleted();
+        } catch (e) {
+          setError(e instanceof Error ? e.message : '删除失败，请重试');
+        } finally {
+          setBusy(false);
+        }
+      }}
     >
       <p>
         确认删除“{entry.fields['智能体应用项目名称'] || '未命名申请'}
         ”？删除后将从草稿列表移除，合同编号可重新使用。
       </p>
       <CapabilityFormError message={error} />
-      <div style={actionBar}>
-        <Button htmlType="button" disabled={busy} onClick={close}>
-          取消
-        </Button>
-        <Button
-          htmlType="button"
-          type="primary"
-          disabled={busy}
-          onClick={async () => {
-            if (busy) return;
-            setBusy(true);
-            setError('');
-            try {
-              await api('/' + entry.id + '?version=' + entry.version, { method: 'DELETE' });
-              await deleted();
-            } catch (e) {
-              setError(e instanceof Error ? e.message : '删除失败，请重试');
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {busy ? '删除中…' : '确认删除'}
-        </Button>
-      </div>
     </AppModal>
   );
 }

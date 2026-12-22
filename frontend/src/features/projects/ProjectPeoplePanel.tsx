@@ -152,6 +152,7 @@ export function ProjectPeoplePanel({
       </Space>
 
       <FormModalShell
+        values={rows}
         open={open}
         title="配置项目负责人"
         width={720}

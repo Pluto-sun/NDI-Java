@@ -1,3 +1,4 @@
+import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { StatusTabs } from '../../shared/ui/StatusTabs';
 import { Skeleton } from 'antd';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
@@ -53,6 +54,7 @@ export function ApprovalsPage({
   const [totalElements, setTotalElements] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const scroll = useLedgerScroll(accountId, !loading && business === 'project');
   useEffect(() => {
     if (business !== 'project') return;
     let active = true;
@@ -179,8 +181,9 @@ export function ApprovalsPage({
                 </strong>
                 <span>共 {totalElements} 条</span>
               </div>
-              <div className="table-scroll">
+              <div className="table-scroll" ref={scroll.table}>
                 <ApprovalTable
+                  remember={scroll.remember}
                   resetEmpty={view === 'records' && status ? () => setStatus('') : undefined}
                   inbox={view === 'inbox'}
                   items={items}

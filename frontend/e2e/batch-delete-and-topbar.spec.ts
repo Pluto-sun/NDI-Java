@@ -382,7 +382,7 @@ test('管理员勾选并删除，项目标题与阶段切换置于固定栏', as
     .getByRole('button', { name: '确认删除', exact: true })
     .click();
   await expect(page.getByRole('status').filter({ hasText: '已删除 1 条记录' })).toBeVisible();
-  await expect(page.getByText('暂无符合条件的记录')).toBeVisible();
+  await expect(page.getByText('当前筛选无匹配')).toBeVisible();
   let releaseProjectQuery = () => {};
   const projectQueryGate = new Promise<void>((resolve) => {
     releaseProjectQuery = resolve;

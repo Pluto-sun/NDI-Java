@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { FormModalShell } from '../../shared/ui/OverlayShell';
 import { projectStageLabel } from '../../shared/projects/stageMeta';
 import { Alert, Button, Col, DatePicker, Form, Input, Row, Select, Space, Typography } from 'antd';
@@ -68,6 +69,7 @@ export function ProjectRequests({
   const [signedAmount, setSignedAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { success } = useFeedback();
   const [requestId, setRequestId] = useState('');
   const [stageOpen, setStageOpen] = useState(false);
 
@@ -161,6 +163,7 @@ export function ProjectRequests({
             }),
       });
       setRequestId(result.id);
+      success('申请已提交，正式数据等待审批。');
       setStageOpen(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '阶段推进申请失败');
@@ -190,6 +193,11 @@ export function ProjectRequests({
           onClick={() => {
             setPlannedBidMonth(project.plannedBidMonth?.slice(0, 7) ?? '');
             setError('');
+            setStageApproverId('');
+            setEvidenceId('');
+            setContractNo('');
+            setSignedAmount('');
+            setStageDate(new Date().toLocaleDateString('en-CA'));
             setStageOpen(true);
           }}
         >
@@ -199,6 +207,7 @@ export function ProjectRequests({
     </Space>
   );
 
+  const evidenceValues = [evidenceId, contractNo, signedAmount];
   return (
     <div style={{ marginBottom: error || requestId ? 10 : 0 }}>
       {pageActions ? createPortal(controls, pageActions) : controls}
@@ -207,26 +216,18 @@ export function ProjectRequests({
         <Alert type="error" showIcon title={error} style={{ marginBottom: 8 }} />
       )}
       {requestId && (
-        <Alert
-          type="success"
-          showIcon
-          title="申请已提交，正式数据等待审批。"
-          action={
-            <Link to={`/approvals/${requestId}`} className="ant-btn ant-btn-sm ant-btn-default">
-              查看申请
-            </Link>
-          }
-          style={{ marginBottom: 8 }}
-        />
+        <Link to={`/approvals/${requestId}`} className="ant-btn ant-btn-sm ant-btn-default">
+          查看申请
+        </Link>
       )}
 
       {target && (
         <FormModalShell
+          values={[stageApproverId, stageDate, plannedBidMonth, evidenceValues]}
           open={stageOpen}
           title="阶段推进申请"
           width={680}
           okText={busy ? '提交中…' : '提交阶段推进申请'}
-          cancelText="取消"
           submitting={busy}
           okDisabled={!stageApprovers.length || !!requestId}
           onOk={() => void submitStage()}
@@ -339,6 +340,7 @@ export function ProjectRequests({
           onSubmitted={(id) => {
             setError('');
             setRequestId(id);
+            success('申请已提交，正式数据等待审批。');
           }}
         />
       )}

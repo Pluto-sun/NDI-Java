@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { FieldGroup, StatusTag, statusTone, DetailDrawerShell } from '../../shared/ui/OverlayShell';
 import { Alert, Button, Descriptions, Space, Tabs, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -47,7 +48,8 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
   const [sourcePermissions, setSourcePermissions] = useState<SourcePermissions | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { success } = useFeedback();
+
   const [editing, setEditing] = useState(false);
   const [sourceEditing, setSourceEditing] = useState(false);
   const [decision, setDecision] = useState<{ request: Approval; kind: string } | null>(null);
@@ -92,7 +94,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
     try {
       await revenueApi.decide(entry, decision.request, decision.kind, opinion);
       setDecision(null);
-      setNotice('审批操作已完成');
+      success('审批操作已完成');
       refreshNotificationCounts();
       await load();
     } catch (cause) {
@@ -138,7 +140,6 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
         <Button
           size="small"
           onClick={() => {
-            setNotice('');
             setSourceEditing(true);
           }}
         >
@@ -165,7 +166,6 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         {error && !decision && <Alert type="error" showIcon title={error} />}
-        {notice && <Alert type="success" showIcon title={notice} />}
 
         {entry && reference && (
           <>
@@ -194,7 +194,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                             onClose={() => setSourceEditing(false)}
                             onSaved={(saved) => {
                               setSourceEditing(false);
-                              setNotice(
+                              success(
                                 sourcePermissions.approvalRequired
                                   ? saved.pendingRequestId
                                     ? '来源修改申请已提交'
@@ -271,7 +271,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                 onClose={() => setEditing(false)}
                 onSaved={() => {
                   setEditing(false);
-                  setNotice('认定申请已提交');
+                  success('认定申请已提交');
                   void load().catch((cause) => setError(errorMessage(cause)));
                 }}
               />

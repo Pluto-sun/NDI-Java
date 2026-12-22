@@ -14,7 +14,7 @@ for (const [route, key, fixed] of [
   ['/admin/reminder-recipients', 'query', ''],
   ['/admin/historical-snapshots', 'month', '2026-12'],
 ] as const) {
-  test(`${route} saved view, URL history, tags and refresh`, async ({ page }, info) => {
+  test(`${route} saved view, URL history, filters and refresh`, async ({ page }, info) => {
     const name = `management-${info.project.name}-${randomUUID().slice(0, 8)}`;
     const value = fixed || name;
     await page.goto(route);
@@ -22,7 +22,7 @@ for (const [route, key, fixed] of [
     await page.goto(`${route}?${key}=${encodeURIComponent(value)}&unknown=ignored`);
     const ledger = page.locator('section.ndi-antd-scope').first();
     if (route === '/projects') {
-      await expect(page.getByText('暂无符合条件的项目', { exact: true })).toBeVisible();
+      await expect(page.getByText('当前筛选无匹配', { exact: true })).toBeVisible();
     }
     const tools = page
       .getByRole('group', { name: '列表视图工具', exact: true })
@@ -44,10 +44,11 @@ for (const [route, key, fixed] of [
       .getByRole('button', { name: '刷新列表', exact: true })
       .click();
     await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
-    await page
-      .getByRole('group', { name: '列表视图工具' })
-      .getByRole('button', { name: '清空筛选', exact: true })
-      .click();
+    await expect(tools.locator('.ant-tag')).toHaveCount(0);
+    await expect(tools.getByRole('button', { name: '清空筛选' })).toHaveCount(0);
+    if (route === '/projects' || route === '/revenue/organizations')
+      await page.getByRole('form').getByRole('button', { name: /^重置/ }).click();
+    else await page.goto(route);
     await expect(page).toHaveURL((url) => !url.searchParams.has(key));
     await page
       .getByRole('group', { name: '列表视图工具' })

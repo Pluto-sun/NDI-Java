@@ -259,7 +259,7 @@ export function PlanForm({
         </Form.Item>
       </FormSection>
 
-      <OverlayActions busy={busy} onCancel={onCancel}>
+      <OverlayActions values={values} busy={busy} onCancel={onCancel}>
         <Button type="primary" form="plan-form" htmlType="submit" loading={busy} disabled={busy}>
           {busy ? '保存中…' : '保存排产'}
         </Button>

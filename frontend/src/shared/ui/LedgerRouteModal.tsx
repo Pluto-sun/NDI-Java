@@ -88,6 +88,7 @@ export function LedgerRouteModal({
       ) : (
         <FormModalShell
           open
+          closeLabel={`关闭${title}`}
           width={960}
           footer={null}
           title={

@@ -107,7 +107,7 @@ export function CreateProjectPage({
         {model.error && <Alert type="error" showIcon title={model.error} />}
         {model.notice && <Alert type="success" showIcon title={model.notice} />}
 
-        <OverlayActions busy={model.busy || model.draftBusy}>
+        <OverlayActions dirty={model.dirty} busy={model.busy || model.draftBusy}>
           <Button
             disabled={model.draftBusy || model.busy}
             loading={model.draftBusy}
@@ -120,7 +120,7 @@ export function CreateProjectPage({
             form="create-project-page"
             htmlType="submit"
             loading={model.busy}
-            disabled={model.busy}
+            disabled={model.busy || model.draftBusy}
           >
             {model.busy ? '正在创建…' : '创建项目'}
           </Button>

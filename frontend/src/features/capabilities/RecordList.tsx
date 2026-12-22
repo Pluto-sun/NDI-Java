@@ -72,7 +72,7 @@ export function RecordList({
     }
   }, [incomingPromotion, listing.refresh]);
   const data = listing.data;
-  const listScroll = useLedgerScroll(!!data);
+  const listScroll = useLedgerScroll(accountId, !!data);
   const register = {
     wangwu: 'WANGWU',
     'agents-live': 'AGENTS_LIVE',
@@ -96,7 +96,6 @@ export function RecordList({
   const canCreate = hasPermission(`${permPrefix}:create`);
   const viewTools = (
     <CapabilityViewTools
-      labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
       kind={kind}
       accountId={accountId}
       loading={listing.busy}

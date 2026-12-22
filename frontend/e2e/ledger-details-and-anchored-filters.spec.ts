@@ -213,18 +213,20 @@ test('排产详情可直达，金额边线和响应式分组在查看与新增�
   await chooseActor(page, ids.admin);
   await expectDescription(page, '产品简介', '—');
   await expectDescription(page, '备注', '—');
-  const product = page.getByRole('region', { name: '产品金额', exact: true });
-  const block = product
-    .locator('.production-product-amount')
-    .filter({ hasText: '格物工业互联网平台' });
+  const product = page.getByRole('region', { name: '产品金额（万元）', exact: true });
+  const block = product.getByRole('region', { name: '格物工业互联网平台', exact: true });
   await expect(block).toContainText('28');
-  expect(await product.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe('1px');
-  expect(await block.evaluate((element) => getComputedStyle(element).borderLeftWidth)).toBe('3px');
-  expect(
-    await block
-      .locator('..')
-      .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length),
-  ).toBe(info.project.name === 'small-screen' ? 1 : 2);
+  await expect(product.locator(':scope > .ant-flex')).toHaveCSS('border-bottom-width', '1px');
+  await expect(block.locator(':scope > .ant-flex > .ant-typography')).toHaveCSS(
+    'border-left-width',
+    '3px',
+  );
+  const groups = product.getByRole('region');
+  await expect(groups).toHaveCount(4);
+  const columns = await groups.evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().x),
+  );
+  expect(new Set(columns).size).toBe(2);
   await page.screenshot({ path: info.outputPath('production-detail.png'), fullPage: true });
   await page.getByRole('button', { name: '编辑', exact: true }).click();
   await expect(product.getByLabel('格物工业互联网平台总排产金额')).toHaveText('28');
@@ -232,7 +234,7 @@ test('排产详情可直达，金额边线和响应式分组在查看与新增�
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await expect(block).toContainText('28');
   await page.goto('/scheduling/new');
-  await expect(product.locator('.production-product-amount')).toHaveCount(4);
+  await expect(groups).toHaveCount(4);
   await page.screenshot({ path: info.outputPath('production-create.png'), fullPage: true });
 });
 
@@ -244,7 +246,7 @@ test('弹窗内的下拉跟随滚动并拦截 Escape，关闭下拉后仍可编�
   await dialog.locator('.ant-modal-body').evaluate((element) => {
     element.style.maxHeight = '350px';
   });
-  const trigger = dialog.getByRole('combobox', { name: '省份 *', exact: true });
+  const trigger = dialog.getByRole('combobox', { name: '省份', exact: true });
   await trigger.press('ArrowDown');
   const panel = page.locator('.ant-select-dropdown:visible');
   await expect(panel).toBeVisible();
@@ -369,7 +371,7 @@ test('详情定时刷新后，编辑仍使用开始编辑时的版本', async ({
   const endpoint = api + '/production/plans/' + id;
   await page.goto('/scheduling/' + id + '?mode=edit');
   await chooseActor(page, ids.admin);
-  const remark = page.getByLabel('备注（选填）', { exact: true });
+  const remark = page.getByLabel('备注', { exact: true });
   await remark.fill('详情里的修改');
   const changed = await request.put(endpoint, {
     headers: as(ids.admin),
@@ -385,5 +387,6 @@ test('详情定时刷新后，编辑仍使用开始编辑时的版本', async ({
   await page.getByRole('button', { name: '保存排产', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('记录或任务已变化');
   await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('其他账号先保存', { exact: true })).toBeVisible();
 });

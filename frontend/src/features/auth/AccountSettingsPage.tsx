@@ -268,7 +268,11 @@ export function AccountSettingsPage({
             </label>
           </div>
           {passwordError && <Feedback tone="error">{passwordError}</Feedback>}
-          <OverlayActions busy={busy !== null} onCancel={closePassword}>
+          <OverlayActions
+            values={[currentPassword, newPassword, confirmPassword]}
+            busy={busy !== null}
+            onCancel={closePassword}
+          >
             <Button
               form="account-settings-page"
               htmlType="submit"

@@ -60,7 +60,7 @@ export function LoginNameDialog({
           </label>
         </div>
         {error && <Feedback tone="error">{error}</Feedback>}
-        <OverlayActions busy={busy} onCancel={onClose}>
+        <OverlayActions formId="login-name-dialog" busy={busy} onCancel={onClose}>
           <Button form="login-name-dialog" htmlType="submit" type="primary" disabled={busy}>
             保存并重新登录
           </Button>

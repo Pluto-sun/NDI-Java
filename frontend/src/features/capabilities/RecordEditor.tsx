@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { FormSection, formColumns } from '../../shared/ui/FormSection';
 import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Form, Button, DatePicker } from 'antd';
@@ -29,6 +30,7 @@ export function RecordEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { success } = useFeedback();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -50,6 +52,7 @@ export function RecordEditor({
         ...jsonBody(entry ? { version: entry.version, entry: input } : input),
       });
       onSaved();
+      success('记录已保存');
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -136,7 +139,7 @@ export function RecordEditor({
         </div>
       </FormSection>
       {error && <Feedback tone="error">{error}</Feedback>}
-      <OverlayActions busy={busy} onCancel={onClose}>
+      <OverlayActions formId="record-editor" busy={busy} onCancel={onClose}>
         <Button form="record-editor" htmlType="submit" type="primary" disabled={busy}>
           {kind === 'wangwu' ? '保存部署' : '保存智能体'}
         </Button>

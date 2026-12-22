@@ -27,6 +27,7 @@ export function ProjectExportModal({
 }) {
   return (
     <FormModalShell
+      values={ready ? selectedFields : undefined}
       open={open}
       title="配置项目导出"
       width={680}

@@ -32,7 +32,7 @@ export function useProjectDetail(id: string | undefined) {
   const [draft, setDraft] = useState<ProgressDraft>(EMPTY_PROGRESS_DRAFT);
   const [correcting, setCorrecting] = useState<ProjectProgress | null>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [initialDraft, setInitialDraft] = useState(EMPTY_PROGRESS_DRAFT);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -68,7 +68,7 @@ export function useProjectDetail(id: string | undefined) {
     }
     setSaving(true);
     setError('');
-    setNotice('');
+
     try {
       await projectsApi.appendProgress(id, {
         progressContent: draft.content.trim(),
@@ -79,9 +79,10 @@ export function useProjectDetail(id: string | undefined) {
         dueDate: draft.dueDate || undefined,
       });
       setDraft(EMPTY_PROGRESS_DRAFT);
+      setInitialDraft(EMPTY_PROGRESS_DRAFT);
       setCorrecting(null);
       await load();
-      setNotice('项目进展已保存。');
+
       message.success('项目进展已保存。');
       refreshNotificationCounts();
     } catch (cause) {
@@ -93,19 +94,21 @@ export function useProjectDetail(id: string | undefined) {
 
   function startCorrect(item: ProjectProgress, fallbackDate: string) {
     setCorrecting(item);
-    setDraft({
+    const original = {
       content: item.progressContent,
       nextAction: item.nextAction,
       progressDate: item.progressDate ?? fallbackDate,
       ownerName: item.ownerName ?? '',
       dueDate: item.dueDate ?? '',
-    });
-    setNotice('');
+    };
+    setDraft(original);
+    setInitialDraft(original);
   }
 
   function cancelCorrect() {
     setCorrecting(null);
     setDraft(EMPTY_PROGRESS_DRAFT);
+    setInitialDraft(EMPTY_PROGRESS_DRAFT);
   }
 
   return {
@@ -117,7 +120,7 @@ export function useProjectDetail(id: string | undefined) {
     setDraft,
     correcting,
     error,
-    notice,
+    dirty: JSON.stringify(initialDraft) !== JSON.stringify(draft),
     loading,
     saving,
     appendProgress,

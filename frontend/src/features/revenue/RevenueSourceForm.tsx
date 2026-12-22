@@ -99,7 +99,7 @@ export function RevenueSourceForm({
         values={values}
         onChange={(field, value) => setValues((previous) => ({ ...previous, [field]: value }))}
       />
-      <OverlayActions busy={busy} onCancel={onClose}>
+      <OverlayActions values={[values, approver]} busy={busy} onCancel={onClose}>
         <Button
           type="primary"
           form="revenue-source-form"

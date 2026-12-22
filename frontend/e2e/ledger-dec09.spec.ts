@@ -210,7 +210,7 @@ test('设备父项接口人、行业、详情与CSV字段完整', async ({ page,
   expect(await result.text()).toContain('主档接口人');
   await table.getByRole('button', { name: '详情', exact: true }).click();
   await expect(page).toHaveURL(/\/capability\/gewu-devices\/[a-f0-9-]+/);
-  await expect(page.getByRole('link', { name: '返回明细列表' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '返回明细列表' })).toHaveCount(0);
   await expect(
     page.getByTestId('capability-detail').getByText('主档接口人', { exact: true }),
   ).toBeVisible();
@@ -219,7 +219,9 @@ test('设备父项接口人、行业、详情与CSV字段完整', async ({ page,
   ).toBeVisible();
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('link', { name: '返回明细列表' })).toBeInViewport();
+    await expect(
+      page.getByRole('dialog', { name: /设备明细详情/ }).locator('.ant-drawer-close'),
+    ).toBeInViewport();
     await page.screenshot({ path: info.outputPath('device-parent-fields-' + width + '.png') });
   }
 });

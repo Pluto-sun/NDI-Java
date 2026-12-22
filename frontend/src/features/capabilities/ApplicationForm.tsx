@@ -88,7 +88,7 @@ export function ApplicationForm({
           ))}
         </div>
       </FormSection>
-      <OverlayActions busy={busy} onCancel={onCancel}>
+      <OverlayActions values={[province, fields]} busy={busy} onCancel={onCancel}>
         <Button form="application-form" htmlType="submit" type="primary" disabled={busy}>
           {busy ? '保存中…' : '保存草稿'}
         </Button>

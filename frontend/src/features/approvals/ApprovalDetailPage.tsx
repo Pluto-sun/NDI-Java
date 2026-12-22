@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import {
   StatusTag,
   statusTone,
@@ -45,7 +46,8 @@ export function ApprovalDetailPage({
   const [evidence, setEvidence] = useState<ProjectDocument | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const { success } = useFeedback();
+
   const loadRevision = useRef(0);
   const load = useCallback(async () => {
     if (!id) return;
@@ -82,14 +84,12 @@ export function ApprovalDetailPage({
     }
     setBusy(true);
     setError('');
-    setMessage('');
+
     try {
       const result = await projectsApi.decide(id, approved, opinion.trim());
       setItem(result);
       refreshNotificationCounts();
-      setMessage(
-        approved ? '审批已通过，项目正式数据已更新。' : '申请已驳回，项目正式数据未变化。',
-      );
+      success(approved ? '审批已通过，项目正式数据已更新。' : '申请已驳回，项目正式数据未变化。');
     } catch (cause) {
       await load();
       setError(cause instanceof Error ? cause.message : '审批失败，请刷新申请后重试');
@@ -119,7 +119,7 @@ export function ApprovalDetailPage({
           ? { ...current, status: result.status, decidedAt: result.decidedAt, canReview: false }
           : null,
       );
-      setMessage('申请已撤销。');
+      success('申请已撤销。');
       setWithdrawOpen(false);
       refreshNotificationCounts();
     } catch (cause) {
@@ -139,7 +139,7 @@ export function ApprovalDetailPage({
   return (
     <DetailDrawerShell open title="审批详情" size={860} onClose={close ?? undefined}>
       {error && <Feedback tone="error">{error}</Feedback>}
-      {message && <Feedback tone="success">{message}</Feedback>}
+
       {!item && !error && <Loading />}
       {item && (
         <div className="panel approval-detail">
@@ -217,7 +217,7 @@ export function ApprovalDetailPage({
                   value={opinion}
                   onChange={setOpinion}
                 />
-                <OverlayActions busy={busy}>
+                <OverlayActions values={opinion} busy={busy}>
                   <Button htmlType="button" disabled={busy} onClick={() => void decide(false)}>
                     驳回申请
                   </Button>

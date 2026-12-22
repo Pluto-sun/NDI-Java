@@ -166,6 +166,9 @@ test('负责人自由名单在详情弹窗配置职责与账号，省分负责�
   await page.getByRole('button', { name: '配置人员', exact: true }).click();
   await modal.getByRole('textbox', { name: '负责人 1 姓名', exact: true }).fill('未保存的名字');
   await modal.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect(modal).toBeHidden();
+  await expect(page.getByRole('dialog', { name: '项目详情', exact: true })).toBeVisible();
   expect((await get<ProjectDetail>(request, ids.reporter, `/${project.id}`)).versionNo).toBe(
     configured.versionNo,
   );

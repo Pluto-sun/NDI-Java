@@ -33,7 +33,7 @@ async function api<T>(
 }
 async function fillSource(page: Page, values: Record<string, string>) {
   const scope = page.getByTestId('create-revenue-page');
-  await scope.getByText(/^其他来源字段（选填，共 \d+ 项）$/).click();
+  await scope.getByText(/^其他来源字段（共 \d+ 项）$/).click();
   for (const [field, value] of Object.entries(values)) {
     const control = scope.getByLabel(field, { exact: true });
     if (['省份名称', '三化分类', '地市/组织名称'].includes(field))
@@ -373,7 +373,7 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
     page.locator('.ant-select-dropdown:visible .ant-select-item-option-content'),
   ).toHaveText(['联通数字科技有限公司本部']);
   await organization.getByRole('combobox').press('Escape');
-  await scope.getByText(/^其他来源字段（选填，共 \d+ 项）$/).click();
+  await scope.getByText(/^其他来源字段（共 \d+ 项）$/).click();
   await fillAntdDatePicker(page, scope.getByLabel('月账期', { exact: true }), '2026-11');
   await scope.getByLabel('合同编号', { exact: true }).fill(contract);
   await fillAntdDatePicker(page, scope.getByLabel('费用账期', { exact: true }), '2026-10');

@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { OverlayActions, FormModalShell, EmptyState } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Form, Button, DatePicker, Table } from 'antd';
 import dayjs from 'dayjs';
@@ -23,6 +24,7 @@ export function TokenPanel({
   onUpdated: () => Promise<void>;
 }) {
   const endpoint = '/' + agent + '/tokens';
+  const { success } = useFeedback();
   const [editor, setEditor] = useState<Token | 'new' | null>(null);
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('capability.agents_live:edit');
@@ -41,6 +43,7 @@ export function TokenPanel({
   function refresh() {
     void result.refresh();
     void onUpdated();
+    success('月度 Token 信息已更新');
   }
   function close() {
     setError('');
@@ -234,7 +237,7 @@ export function TokenPanel({
               <ScreenshotUpload busy={busy} onChange={setImage} />
             </Form.Item>
             {error && <Feedback tone="error">{error}</Feedback>}
-            <OverlayActions busy={busy} onCancel={close}>
+            <OverlayActions formId="token-panel" busy={busy} onCancel={close}>
               <Button form="token-panel" htmlType="submit" type="primary" disabled={busy}>
                 保存月度记录
               </Button>
@@ -277,7 +280,7 @@ export function TokenPanel({
               <ScreenshotUpload busy={busy} onChange={setImage} />
             </Form.Item>
             {error && <Feedback tone="error">{error}</Feedback>}
-            <OverlayActions busy={busy} onCancel={close}>
+            <OverlayActions dirty={!!image} busy={busy} onCancel={close}>
               <Button form="token-panel-upload" htmlType="submit" type="primary" disabled={busy}>
                 保存截图
               </Button>

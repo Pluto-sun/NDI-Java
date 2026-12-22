@@ -645,9 +645,7 @@ test('导入字段与模板统一，项目创建和维护只保留备注', async
   await expect(page.getByLabel('原始项目建设内容', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('产品推广内容', { exact: true })).toHaveCount(0);
   await expect(
-    getAntdFormItem(page.getByRole('dialog', { name: /^新建项目/ }), '备注（选填）').locator(
-      'textarea',
-    ),
+    getAntdFormItem(page.getByRole('dialog', { name: /^新建项目/ }), '备注').locator('textarea'),
   ).toBeVisible();
   await closeOpenDialogs(page);
   await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
@@ -702,18 +700,14 @@ test('导入字段与模板统一，项目创建和维护只保留备注', async
   await page.getByRole('button', { name: '从头导入', exact: true }).click();
   const created = await createProject(request, `备注维护-${randomUUID()}`);
   await page.goto(`/projects/${created.id}`);
-  const maintenance = page
-    .locator('.ant-card-head')
-    .filter({ has: page.getByText('普通信息维护', { exact: true }) });
-  const edit = maintenance.getByRole('button', { name: /^(?:edit )?编辑$/ });
-  await expect(edit).toBeVisible();
-  await edit.click();
-  const modal = page.getByRole('dialog', { name: '编辑项目普通信息', exact: true });
+  const modal = page.getByRole('dialog', { name: '项目详情', exact: true });
+  await modal.getByRole('button', { name: '编辑普通信息', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '编辑项目普通信息', exact: true })).toHaveCount(0);
   await expect(modal.getByLabel('原始项目建设内容', { exact: true })).toHaveCount(0);
   await expect(modal.getByLabel('产品推广内容', { exact: true })).toHaveCount(0);
-  await modal.getByLabel('备注（选填）', { exact: true }).fill('保留备注的验证');
+  await modal.getByLabel('备注', { exact: true }).fill('保留备注的验证');
   await modal.getByRole('button', { name: '保存普通信息', exact: true }).click();
-  await expect(modal).toHaveCount(0);
+  await expect(modal.getByRole('button', { name: '编辑普通信息' })).toBeVisible();
   await expect(page.getByText('保留备注的验证', { exact: true })).toBeVisible();
 });
 

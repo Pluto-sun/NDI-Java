@@ -1,3 +1,4 @@
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { FormSection, formColumns } from '../../shared/ui/FormSection';
 import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Form, Button } from 'antd';
@@ -20,6 +21,7 @@ export function DeviceEditor({
   onClose: () => void;
   save: (input: { month: string; fields: Record<string, string> }) => Promise<void>;
 }) {
+  const { success } = useFeedback();
   const [month, setMonth] = useState(item?.month ?? ''),
     [values, setValues] = useState(item?.fields ?? {}),
     [busy, setBusy] = useState(false),
@@ -42,6 +44,7 @@ export function DeviceEditor({
             )
               throw new Error(k + '须为 1–2147483647 的正整数');
           await save({ month, fields: values });
+          success('设备明细已保存');
         } catch (e) {
           setError(e instanceof Error ? e.message : '保存失败');
         } finally {
@@ -106,7 +109,7 @@ export function DeviceEditor({
           )}
         </div>
       </FormSection>
-      <OverlayActions busy={busy} onCancel={onClose}>
+      <OverlayActions values={[month, values]} busy={busy} onCancel={onClose}>
         <Button form="device-editor" htmlType="submit" type="primary" disabled={busy}>
           {busy ? '保存中…' : '保存明细'}
         </Button>

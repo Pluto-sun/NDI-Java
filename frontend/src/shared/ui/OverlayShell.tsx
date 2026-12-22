@@ -13,23 +13,39 @@ import {
 } from 'react';
 import { DetailDrawer, type DetailDrawerProps } from './DetailDrawer';
 import { AppModal, type AppModalProps } from './AppModal';
+import { formSnapshot } from './overlayGuard';
+import { useHistoryGuard } from './OverlayHistory';
 import { confirmDanger } from './feedbackService';
 
-// TODO(DEV): 在路由壳统一接入浏览器返回拦截，导入向导继续旁路。
-export function useDirtyFormGuard(dirty: boolean, busy: boolean, leave: () => void) {
+export function useDirtyFormGuard(
+  dirty: boolean | (() => boolean),
+  busy: boolean,
+  leave: () => void,
+  watchHistory = true,
+) {
   const { modal } = App.useApp();
+  const leaving = useRef(false);
+  const changed = () => (typeof dirty === 'function' ? dirty() : dirty);
+  useHistoryGuard(() => watchHistory && !leaving.current && changed(), watchHistory && busy);
   return () => {
     if (busy) return;
-    if (!dirty) return leave();
+    if (!changed()) return leave();
     modal.confirm({
       ...confirmDanger('放弃未保存的修改？', '放弃修改'),
       cancelText: '继续编辑',
-      onOk: leave,
+      okButtonProps: { danger: true },
+      onOk: () => {
+        leaving.current = true;
+        leave();
+      },
+      afterClose: () => {
+        leaving.current = false;
+      },
     });
   };
 }
 
-type Editor = { busy: boolean; cancel?: () => void };
+type Editor = { changed: () => boolean; busy: boolean; cancel?: () => void };
 const FooterContext = createContext<{
   host: HTMLDivElement | null;
   register: (editor: Editor | null) => void;
@@ -38,22 +54,41 @@ const FooterContext = createContext<{
 
 export function OverlayActions({
   children,
+  values,
+  formId,
+  dirty,
   busy,
   onCancel,
 }: {
   children: ReactNode;
+  values?: unknown;
+  formId?: string;
+  dirty?: boolean;
   busy: boolean;
   onCancel?: () => void;
 }) {
   const context = useContext(FooterContext);
   const register = context?.register;
   const latest = useRef(onCancel);
+  const read = () => {
+    if (!formId) return formSnapshot(values);
+    const form = document.getElementById(formId);
+    return form instanceof HTMLFormElement ? formSnapshot([...new FormData(form)]) : '';
+  };
+  const initial = useRef<string | undefined>(undefined);
+  const changed = useRef<() => boolean>(() => false);
   useLayoutEffect(() => {
     latest.current = onCancel;
+    initial.current ??= read();
+    changed.current = () => dirty ?? initial.current !== read();
   });
   const hasCancel = !!onCancel;
   useLayoutEffect(() => {
-    register?.({ busy, cancel: hasCancel ? () => latest.current?.() : undefined });
+    register?.({
+      changed: () => changed.current(),
+      busy,
+      cancel: hasCancel ? () => latest.current?.() : undefined,
+    });
   }, [register, busy, hasCancel]);
   useLayoutEffect(() => () => register?.(null), [register]);
   const actions = (
@@ -67,23 +102,22 @@ export function OverlayActions({
   return context ? context.host && createPortal(actions, context.host) : actions;
 }
 
-// 下拉选项可能挂在 body，只由最近的输入层记录修改。
-// TODO(DEV): 自定义选择器和草稿恢复补齐值级比较，避免改回原值时仍提示。
-const handledClicks = new WeakSet<Event>();
-function useOverlay(open: boolean, busy: boolean, leave: () => void, managed: boolean) {
+function useOverlay(open: boolean, busy: boolean, leave: () => void, values?: unknown) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const register = useCallback((next: Editor | null) => {
-    setEditor(next);
-    if (!next) setDirty(false);
-  }, []);
+  const snapshot = formSnapshot(values);
+  const initial = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!open) setDirty(false);
-  }, [open]);
+    if (!open) initial.current = undefined;
+    else if (values !== undefined) initial.current ??= snapshot;
+  }, [open, values, snapshot]);
+  const register = useCallback((next: Editor | null) => setEditor(next), []);
+  const submitting = busy || !!editor?.busy;
   const cancel = useDirtyFormGuard(
-    !managed && dirty,
-    busy || !!editor?.busy,
+    () =>
+      open &&
+      (editor?.changed() ?? (initial.current !== undefined && initial.current !== snapshot)),
+    open && submitting,
     editor?.cancel ?? leave,
   );
   const wrap = (children: ReactNode) => (
@@ -91,35 +125,14 @@ function useOverlay(open: boolean, busy: boolean, leave: () => void, managed: bo
       <SelectPlaceholder.Provider value="请选择">
         <div
           className="ndi-overlay-content"
-          onKeyDown={(event) => {
+          onSubmitCapture={(event) => {
             if (
-              event.key === 'Enter' &&
-              event.target instanceof Element &&
-              event.target.closest('.ant-select-open,.ant-picker-focused') &&
-              event.target.closest('.ndi-overlay-content') === event.currentTarget
-            )
-              setDirty(true);
-          }}
-          onChangeCapture={(event) => {
-            if (
-              event.target instanceof Element &&
-              !event.target.closest('[data-search]') &&
-              event.target.closest('.ndi-overlay-content') === event.currentTarget
-            )
-              setDirty(true);
-          }}
-          onClick={(event) => {
-            if (!(event.target instanceof Element)) return;
-            if (handledClicks.has(event.nativeEvent)) return;
-            handledClicks.add(event.nativeEvent);
-            const scope = event.target.closest('.ndi-overlay-content');
-            if (scope && scope !== event.currentTarget) return;
-            if (
-              event.target.closest(
-                '.ant-select-item-option,.ant-select-clear,.ant-select-selection-item-remove,.ant-picker-cell-inner,.ant-picker-clear,.ant-switch,[data-dirty]',
-              )
-            )
-              setDirty(true);
+              submitting &&
+              (event.target as Element).closest('.ndi-overlay-content') === event.currentTarget
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
           }}
         >
           {children}
@@ -134,7 +147,7 @@ export function DetailDrawerShell(
   props: Omit<DetailDrawerProps, 'onClose'> & { onClose?: () => void },
 ) {
   const { token } = theme.useToken();
-  const shell = useOverlay(props.open, false, () => props.onClose?.(), props.footer !== undefined);
+  const shell = useOverlay(props.open, false, () => props.onClose?.());
   return (
     <DetailDrawer
       {...props}
@@ -163,14 +176,12 @@ export function DetailDrawerShell(
     </DetailDrawer>
   );
 }
-export function FormModalShell(props: Omit<AppModalProps, 'onCancel'> & { onCancel?: () => void }) {
+export function FormModalShell({
+  values,
+  ...props
+}: Omit<AppModalProps, 'onCancel'> & { values?: unknown; onCancel?: () => void }) {
   const { token } = theme.useToken();
-  const shell = useOverlay(
-    props.open,
-    !!props.submitting,
-    () => props.onCancel?.(),
-    props.footer != null,
-  );
+  const shell = useOverlay(props.open, !!props.submitting, () => props.onCancel?.(), values);
   const border = '1px solid ' + token.colorBorderSecondary;
   return (
     <AppModal

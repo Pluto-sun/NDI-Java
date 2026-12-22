@@ -85,7 +85,7 @@ export function PasswordResetForm({
           />
         </label>
       </div>
-      <OverlayActions busy={busy} onCancel={onCancel}>
+      <OverlayActions values={[password, confirmation]} busy={busy} onCancel={onCancel}>
         <Button form="password-reset-form" htmlType="submit" type="primary" disabled={busy}>
           {busy ? '正在重置…' : '确认重置密码'}
         </Button>

@@ -2,7 +2,7 @@ import { FormSection, OverlayActions } from '../../shared/ui/OverlayShell';
 import { UploadOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Col, Form, Input, Row, Select, Spin, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { revenueApi, type Reference } from './api';
@@ -19,6 +19,7 @@ export function CreateRevenuePage() {
   const canImport = hasPermission('revenue:import');
   const canRecognizeDirectly = hasPermission('revenue:direct_recognize');
   const navigate = useNavigate();
+  const { search } = useLocation();
 
   const [reference, setReference] = useState<Reference | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -72,7 +73,7 @@ export function CreateRevenuePage() {
         approverId || undefined,
       );
       antdMessage.success('计收明细已创建');
-      void navigate(`/revenue/${entry.id}`);
+      void navigate({ pathname: `/revenue/${entry.id}`, search }, { replace: true });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -201,7 +202,7 @@ export function CreateRevenuePage() {
             </Typography.Text>
           </FormSection>
 
-          <OverlayActions busy={busy}>
+          <OverlayActions values={[values, recognition, approverId]} busy={busy}>
             <Button
               type="primary"
               form="create-revenue-page"

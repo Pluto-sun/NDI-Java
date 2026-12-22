@@ -23,7 +23,7 @@ export function PlanAmountsCard({
           const total =
             units.length && units.every((value) => value !== null)
               ? formatAmountUnits(units.reduce<bigint>((sum, value) => sum + (value ?? 0n), 0n))
-              : '-';
+              : '—';
           return (
             <Col key={product.code} span={12}>
               <FormSection title={product.label}>

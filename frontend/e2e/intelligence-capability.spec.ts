@@ -160,7 +160,17 @@ for (const [kind, fields] of [
     }
     await page.goto('/capability/' + kind);
     await chooseActor(page, group);
-    await expect(page.getByRole('button', { name: '新增记录', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', {
+        name:
+          kind === 'wangwu'
+            ? '新增万悟部署'
+            : kind === 'agents-live'
+              ? '新增已上线智能体'
+              : '新增开发中智能体',
+        exact: true,
+      }),
+    ).toBeVisible();
     if (kind === 'agents-live') {
       await page.goto('/capability/agents-live/' + first.id);
       await page.getByRole('button', { name: '查看截图', exact: true }).click();
@@ -383,15 +393,17 @@ for (const [kind, fields] of [
     await expect(page).toHaveURL(listUrl);
     await detail.click();
     await modal
-      .locator('.ant-drawer-footer')
+      .locator('.ant-drawer-header')
       .getByRole('button', { name: '编辑', exact: true })
       .click();
     const editor = page.getByTestId('capability-detail');
-    await editor
-      .getByLabel(kind === 'agents-development' ? '接口人' : '接口人 *', { exact: true })
-      .fill(reviewer + '-更新');
-    await editor.getByRole('button', { name: '保存记录' }).click();
-    await expect(editor.getByRole('button', { name: '保存记录' })).toHaveCount(0);
+    await editor.getByLabel('接口人', { exact: true }).fill(reviewer + '-更新');
+    await modal
+      .getByRole('button', { name: kind === 'wangwu' ? '保存部署' : '保存智能体' })
+      .click();
+    await expect(
+      modal.getByRole('button', { name: kind === 'wangwu' ? '保存部署' : '保存智能体' }),
+    ).toHaveCount(0);
     await close.click();
     await expect(modal).toHaveCount(0);
     await expect(page).toHaveURL(listUrl);

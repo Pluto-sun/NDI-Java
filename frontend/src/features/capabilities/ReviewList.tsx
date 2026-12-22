@@ -61,7 +61,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
     setProvince(params.get('provinceId') ?? '');
   }, [query]);
   const result = useCapabilityList(load, '评审记录加载失败');
-  const scroll = useLedgerScroll(!!result.data);
+  const scroll = useLedgerScroll(accountId, !!result.data);
   const navigate = useNavigate();
   const fieldValue = (e: Entry, k: string) =>
     k === '评审材料是否提交'
@@ -102,7 +102,6 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
   );
   const viewTools = (
     <CapabilityViewTools
-      labels={Object.fromEntries((reference?.provinces ?? []).map((p) => [p.id, p.name]))}
       kind={'agent-reviews'}
       accountId={accountId}
       loading={result.busy}
@@ -316,6 +315,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
               onCancel={() => setCreating(false)}
               save={async (input) => {
                 const v = await api<View>('', { method: 'POST', ...jsonBody(input) });
+                success('申请草稿已保存');
                 void navigate({
                   pathname: base + '/' + v.entry.id,
                   search: scroll.state.listSearch,

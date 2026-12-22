@@ -178,6 +178,7 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
       )}
       {editing && (
         <FormModalShell
+          values={selected.map((item) => item.id).sort()}
           open
           okText="保存接收人"
           onOk={() => void save()}

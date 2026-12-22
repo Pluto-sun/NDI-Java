@@ -72,7 +72,7 @@ export function ProjectsPage({
       else setReload((value) => value + 1);
     },
   );
-  const listScroll = useLedgerScroll(!busy && !!data);
+  const listScroll = useLedgerScroll(userId, !busy && !!data);
   const columns = useProjectColumns(reference);
 
   useEffect(() => {
@@ -139,7 +139,12 @@ export function ProjectsPage({
         </ActionLink>
       )}
       {canCreate && (
-        <ActionLink kind="create" to="/projects/new" data-testid="projects-create-link">
+        <ActionLink
+          kind="create"
+          onClick={listScroll.remember}
+          to={{ pathname: '/projects/new', search: location.search }}
+          data-testid="projects-create-link"
+        >
           新建项目
         </ActionLink>
       )}
@@ -176,13 +181,6 @@ export function ProjectsPage({
       route="/projects"
       query={rawParams.toString()}
       rules={ledgerRules}
-      labels={{
-        projectName: '项目名称',
-        projectCode: '项目编号',
-        stage: '阶段',
-        provinceIds: '省份',
-        cityIds: '地市',
-      }}
       onChange={setSearchParams}
       onRefresh={() => setReload((v) => v + 1)}
       loading={busy}

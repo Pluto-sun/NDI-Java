@@ -30,6 +30,7 @@ export function ApprovalDecisionDialog({
   const [form] = Form.useForm();
   return (
     <FormModalShell
+      values={opinion?.value}
       open
       title={title}
       submitting={busy}

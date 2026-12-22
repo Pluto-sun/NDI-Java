@@ -1,6 +1,6 @@
 import { Button, Descriptions } from 'antd';
 import { useCallback, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { jsonBody, requestAt } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { usePermissions } from '../../shared/auth/PermissionContext';
@@ -46,7 +46,6 @@ export function GewuDeviceDetailPage() {
     <section className="tabular-nums">
       {!editing && (
         <LedgerDetailActions>
-          <Link to={{ pathname: listPath, search: params.toString() }}>返回明细列表</Link>
           {canDelete && result.data?.[0].canDelete && item && (
             <Button danger onClick={() => deletion.deleteOne(item)}>
               删除明细

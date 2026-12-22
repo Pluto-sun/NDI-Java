@@ -17,12 +17,14 @@ const actionColumn = {
 };
 
 export function ApprovalTable({
+  remember,
   resetEmpty,
   inbox,
   items,
   summaries,
   reference,
 }: {
+  remember: () => void;
   resetEmpty?: () => void;
   inbox: boolean;
   items: ApprovalTask[];
@@ -84,7 +86,9 @@ export function ApprovalTable({
         {
           ...actionColumn,
           render: (_, item) => (
-            <Link to={{ pathname: `/approvals/${item.requestId}`, search }}>查看并处理</Link>
+            <Link onClick={remember} to={{ pathname: `/approvals/${item.requestId}`, search }}>
+              查看并处理
+            </Link>
           ),
         },
       ]}
@@ -145,7 +149,9 @@ export function ApprovalTable({
         {
           ...actionColumn,
           render: (_, item) => (
-            <Link to={{ pathname: `/approvals/${item.id}`, search }}>查看申请</Link>
+            <Link onClick={remember} to={{ pathname: `/approvals/${item.id}`, search }}>
+              查看申请
+            </Link>
           ),
         },
       ]}

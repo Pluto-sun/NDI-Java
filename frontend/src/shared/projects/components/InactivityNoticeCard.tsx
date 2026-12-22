@@ -135,6 +135,7 @@ export function InactivityNoticeCard({
         )}
 
         <FormModalShell
+          values={[recipientId, note]}
           open={item.canForward && recipients !== null}
           title="转发督办"
           width={520}

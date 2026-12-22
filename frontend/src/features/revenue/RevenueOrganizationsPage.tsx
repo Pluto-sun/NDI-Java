@@ -215,6 +215,7 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
       }
       overlays={
         <FormModalShell
+          values={editing}
           open={Boolean(editing)}
           title="配置归属省份"
           width={680}
