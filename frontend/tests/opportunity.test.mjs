@@ -22,10 +22,7 @@ assert.deepEqual(
     'opportunities:view',
   ],
 );
-assert.equal(
-  ALL_CONFIGURABLE_PERMISSION_KEYS.some((k) => k.startsWith('projects:')),
-  false,
-);
+assert.equal(ALL_CONFIGURABLE_PERMISSION_KEYS.filter((k) => k.startsWith('projects:')).length, 6);
 assert.equal(projectStageLabel('LEGACY_SIGNED'), '已签约（旧）');
 assert.equal(projectStageLabel('CONVERTED'), '已转签约');
 assert.equal(
@@ -79,3 +76,6 @@ await assert.rejects(
   () => projectsApi.detail('example'),
   (err) => err.status === 403,
 );
+
+for (const action of ['initiate', 'approve'])
+  assert.ok(ALL_CONFIGURABLE_PERMISSION_KEYS.includes('approval.formal_project:' + action));

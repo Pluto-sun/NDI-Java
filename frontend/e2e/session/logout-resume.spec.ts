@@ -78,18 +78,18 @@ test('关闭失效或被拒绝的详情后退出，同账号恢复可访问列�
   await expect(page).toHaveURL(/\/projects$/);
   for (const status of [404, 403]) {
     const path = '/projects/' + randomUUID();
-    await page.route('**/api/v1' + path, (route) =>
+    await page.route('**/api/v1/formal-projects/' + path.split('/').at(-1), (route) =>
       route.fulfill({ status, json: { code: 'REJECTED' } }),
     );
     await page.goto(path);
-    const drawer = page.getByTestId('project-detail-drawer');
+    const drawer = page.getByTestId('formal-project-detail-drawer');
     await expect(drawer.getByRole('alert')).toBeVisible();
     await closeOpenDialogs(page);
     await expect(page).toHaveURL(/\/projects$/);
     await logout(page);
     await login(page);
     await expect(page).toHaveURL(/\/projects$/);
-    await page.unroute('**/api/v1' + path);
+    await page.unroute('**/api/v1/formal-projects/' + path.split('/').at(-1));
   }
 });
 
@@ -109,7 +109,7 @@ test('同账号恢复已保存详情时，403和404均实际校验并返回首�
       sessionStorage.setItem('ndi.logout-destination', JSON.stringify({ ...saved, path }));
     }, path);
     let reads = 0;
-    await page.route('**/api/v1' + path, (route) => {
+    await page.route('**/api/v1/formal-projects/' + path.split('/').at(-1), (route) => {
       reads++;
       return route.fulfill({ status, json: { code: 'REJECTED' } });
     });
@@ -117,7 +117,7 @@ test('同账号恢复已保存详情时，403和404均实际校验并返回首�
     await expect(page).toHaveURL(/\/projects$/);
     expect(reads).toBe(1);
     await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
-    await expect(page.getByTestId('project-detail-drawer')).toHaveCount(0);
-    await page.unroute('**/api/v1' + path);
+    await expect(page.getByTestId('formal-project-detail-drawer')).toHaveCount(0);
+    await page.unroute('**/api/v1/formal-projects/' + path.split('/').at(-1));
   }
 });

@@ -54,6 +54,8 @@ class SecurityConfig {
                         .requestMatchers("/api/v1/auth/mode", "/api/v1/auth/csrf", "/api/v1/auth/sessions").permitAll()
                         .requestMatchers("/api/v1/projects/dev/actors").access((authentication, context) ->
                                 new org.springframework.security.authorization.AuthorizationDecision(localActor))
+                        .requestMatchers("/api/v1/formal-projects", "/api/v1/formal-projects/**",
+                                "/api/v1/approvals/formal-projects", "/api/v1/approvals/formal-projects/**").authenticated()
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers("/api/v1/admin/**", "/api/v1/list-columns/**", "/api/v1/record-deletions/**").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET,

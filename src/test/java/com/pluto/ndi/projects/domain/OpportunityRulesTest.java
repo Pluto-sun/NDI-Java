@@ -29,7 +29,9 @@ class OpportunityRulesTest {
     @Test void permissionsAreIndependentFromFormalProjects() {
         var keys = List.of("cockpit.projects:view", "opportunities:edit", "opportunities:view");
         assertThat(RolePermissionKey.validate(keys)).containsExactlyElementsOf(keys);
-        assertThatThrownBy(() -> RolePermissionKey.validate(List.of("projects:view"))).isInstanceOf(RuntimeException.class);
+        assertThat(RolePermissionKey.validate(List.of("projects:view"))).containsExactly("projects:view");
+        assertThatThrownBy(() -> RolePermissionKey.validate(List.of("opportunities:view", "projects:edit")))
+                .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(() -> RolePermissionKey.validate(List.of("opportunities:edit"))).isInstanceOf(RuntimeException.class);
     }
 }

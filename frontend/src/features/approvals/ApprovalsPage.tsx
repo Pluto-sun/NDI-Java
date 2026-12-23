@@ -1,3 +1,5 @@
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { FormalProjectApprovalsPanel } from './FormalProjectApprovalsPanel';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { StatusTabs } from '../../shared/ui/StatusTabs';
 import { Skeleton } from 'antd';
@@ -28,8 +30,25 @@ export function ApprovalsPage({
   reference: ReferenceData;
   reviewAccess?: boolean;
 }) {
+  const { hasAnyPermission } = usePermissions();
+  const hasRule = (rule: string) =>
+    hasAnyPermission('approval.' + rule + ':initiate', 'approval.' + rule + ':approve');
+  const options = [
+    ...(reviewAccess
+      ? [{ value: 'agent-review', label: '智能体评审', description: '数智评审与退回修改' }]
+      : []),
+    ...(['project_stage', 'project_province_change', 'project_city_change'].some(hasRule)
+      ? [{ value: 'project', label: '商机审批', description: '阶段推进、重大变更与转正式项目' }]
+      : []),
+    ...(hasRule('revenue_recognition')
+      ? [{ value: 'revenue', label: '计收审核', description: '计收认定与调整申请' }]
+      : []),
+    ...(hasRule('formal_project')
+      ? [{ value: 'formal', label: '正式项目审批', description: '正式项目新增、编辑与批次审批' }]
+      : []),
+  ];
   const ledger = useManagementLedger(accountId, {
-    business: ['project', 'revenue', ...(reviewAccess ? ['agent-review'] : [])],
+    business: options.map((item) => item.value),
     view: ['inbox', 'submitted', 'records'],
     revenueView: ['pending', 'mine', 'history'],
     status: ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFLICT'],
@@ -37,11 +56,9 @@ export function ApprovalsPage({
   const params = ledger.params;
   const setParams = ledger.change;
   const business =
-    reviewAccess && params.get('business') === 'agent-review'
-      ? 'agent-review'
-      : params.get('business') === 'revenue'
-        ? 'revenue'
-        : 'project';
+    options.find((o) => o.value === params.get('business'))?.value ??
+    options.find((o) => o.value === 'project')?.value ??
+    options[0]?.value;
   const [items, setItems] = useState<ApprovalTask[]>([]);
   const [summaries, setSummaries] = useState<ApprovalSummary[]>([]);
   const view = ledger.get('view', 'inbox');
@@ -102,15 +119,13 @@ export function ApprovalsPage({
           next.delete('page');
           setParams(next);
         }}
-        options={[
-          ...(reviewAccess
-            ? [{ value: 'agent-review', label: '智能体评审', description: '数智评审与退回修改' }]
-            : []),
-          { value: 'project', label: '商机审批', description: '阶段推进、重大变更与转正式项目' },
-          { value: 'revenue', label: '计收审核', description: '计收认定与调整申请' },
-        ]}
+        options={options}
       />
-      {business === 'agent-review' ? (
+      {!business ? (
+        <span>暂无可访问的审批组</span>
+      ) : business === 'formal' ? (
+        <FormalProjectApprovalsPanel refreshRevision={revision} />
+      ) : business === 'agent-review' ? (
         <AgentReviewPending refreshRevision={revision} />
       ) : business === 'revenue' ? (
         <RevenuePending refreshRevision={revision} />

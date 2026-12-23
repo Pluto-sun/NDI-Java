@@ -6,11 +6,8 @@ import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { FormSection } from '../../shared/ui/FormSection';
 import { StatusTag } from '../../shared/ui/OverlayShell';
 import { amount } from '../../shared/ui/format';
-import {
-  formalProjectsMockApi,
-  sumFourProducts,
-  type FormalProjectItem,
-} from './formalProjectsMockApi';
+import { sumFourProducts, type FormalProjectItem } from './types';
+import { formalApi } from './api';
 
 export function FormalProjectDetailPage() {
   const { id } = useParams();
@@ -19,6 +16,7 @@ export function FormalProjectDetailPage() {
   const { message } = App.useApp();
 
   const [item, setItem] = useState<FormalProjectItem | null>(null);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
@@ -26,27 +24,42 @@ export function FormalProjectDetailPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    formalProjectsMockApi.detail(id ?? '').then((res) => {
-      if (!active) return;
-      setItem(res);
-      setDraftName(res?.unifiedName ?? '');
-      setLoading(false);
-    });
+    setItem(null);
+    setError('');
+    formalApi
+      .detail(id ?? '')
+      .then((res) => {
+        if (!active) return;
+        setItem(res);
+        setDraftName(res?.unifiedName ?? '');
+        setLoading(false);
+      })
+      .catch((e: Error) => {
+        if (active) {
+          setError(e.message);
+          setLoading(false);
+        }
+      });
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, message]);
 
   const handleClose = () => navigate({ pathname: '/projects', search: location.search });
 
   const handleLockName = async () => {
     if (!item || !draftName.trim()) return;
-    // TODO(DEV): 对接 PATCH /api/v1/formal-projects/:id/unified-name 人工修改并锁定统一项目名称
-    const updated = await formalProjectsMockApi.lockUnifiedName(item.id, draftName.trim());
-    if (updated) {
-      setItem(updated);
+    try {
+      const result = await formalApi.lockUnifiedName(item.id, item.version, draftName.trim());
       setEditingName(false);
-      message.success('已人工确认并锁定统一项目名称，后续计收同步不会覆盖');
+      message.success(
+        result.status === 'PENDING' ? '已提交名称锁定审批' : '已人工确认并锁定统一项目名称',
+      );
+      const current = await formalApi.detail(item.id);
+      setItem(current);
+      setDraftName(current.unifiedName);
+    } catch (e) {
+      message.error((e as Error).message);
     }
   };
 
@@ -58,6 +71,7 @@ export function FormalProjectDetailPage() {
 
   return (
     <DetailDrawer
+      data-testid="formal-project-detail-drawer"
       open
       size={720}
       loading={loading}
@@ -65,6 +79,7 @@ export function FormalProjectDetailPage() {
       onClose={handleClose}
       footer={<Button onClick={handleClose}>关闭</Button>}
     >
+      {error && <Alert type="error" showIcon title={error} />}
       {item && (
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
           {item.pendingApproval && (
@@ -88,7 +103,12 @@ export function FormalProjectDetailPage() {
                   </Button>
                 </Space>
               ) : (
-                <Button size="small" icon={<LockOutlined />} onClick={() => setEditingName(true)}>
+                <Button
+                  disabled={!item.canEdit}
+                  size="small"
+                  icon={<LockOutlined />}
+                  onClick={() => setEditingName(true)}
+                >
                   {item.nameLocked ? '修改已锁定名称' : '人工确认并锁定'}
                 </Button>
               )
@@ -166,7 +186,9 @@ export function FormalProjectDetailPage() {
                   </Typography.Text>
                 </Space>
               </Descriptions.Item>
-              <Descriptions.Item label="签约日期">{item.signDate}</Descriptions.Item>
+              <Descriptions.Item label="签约主体">{item.signEntity || '—'}</Descriptions.Item>
+              <Descriptions.Item label="应用场景">{item.scenario || '—'}</Descriptions.Item>
+              <Descriptions.Item label="签约日期">{item.signDate || '—'}</Descriptions.Item>
               <Descriptions.Item label="项目负责人">{item.owner || '—'}</Descriptions.Item>
             </Descriptions>
           </FormSection>

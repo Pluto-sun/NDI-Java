@@ -94,9 +94,9 @@ test('产品筛选按 OR 去重，保存到列表 URL 并交给导出', async ({
       duplicateReason: '产品验收记录归属和用途独立',
     });
   }
-  await page.goto('/projects?projectName=' + tag);
+  await page.goto('/opportunities?projectName=' + tag);
   await chooseActor(page, ids.admin);
-  await chooseListOptions(page, '当前阶段', ['待计收']);
+  await chooseListOptions(page, '当前阶段', ['已签约（旧）']);
   await chooseListOptions(page, '当前阶段', [], true);
   const expand = page
     .getByTestId('projects-filter-form')
@@ -107,10 +107,10 @@ test('产品筛选按 OR 去重，保存到列表 URL 并交给导出', async ({
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.getAll('productCodes').length === 2);
   await expect(
-    page.getByRole('table', { name: '项目清单', exact: true }).locator('tbody tr.ant-table-row'),
+    page.getByRole('table', { name: '商机清单', exact: true }).locator('tbody tr.ant-table-row'),
   ).toHaveCount(1);
   await page
-    .getByRole('table', { name: '项目清单' })
+    .getByRole('table', { name: '商机清单' })
     .getByRole('button', { name: '详情', exact: true })
     .click();
   await expectDescription(page, '客户需求', '验收产品选项' + tag.repeat(4));
@@ -128,7 +128,7 @@ test('产品筛选按 OR 去重，保存到列表 URL 并交给导出', async ({
   await page.screenshot({ path: info.outputPath('product-filters.png'), fullPage: false });
   const exporting = page.waitForResponse(
     (response) =>
-      response.url().endsWith('/projects/exports') && response.request().method() === 'POST',
+      response.url().endsWith('/opportunities/exports') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: '按当前条件导出 CSV' }).click();
   await page.getByRole('button', { name: '生成导出文件' }).click();

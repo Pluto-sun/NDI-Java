@@ -8,7 +8,7 @@ import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { StatusTabs } from '../../shared/ui/StatusTabs';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
-import { FORMAL_PROJECT_PROVINCES } from '../formal-projects/formalProjectsMockApi';
+import { benchmarkProvinces } from './benchmarksMockApi';
 import {
   benchmarksMockApi,
   type BenchmarkAuditLog,
@@ -70,7 +70,7 @@ export function BenchmarksPage() {
         label: '归属省分',
         type: 'select',
         placeholder: '全部省分',
-        options: FORMAL_PROJECT_PROVINCES.map((p) => ({ value: p, label: p })),
+        options: benchmarkProvinces.map((p) => ({ value: p, label: p })),
       },
       {
         name: 'benchmark',

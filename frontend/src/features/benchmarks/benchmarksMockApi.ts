@@ -1,5 +1,15 @@
 // TODO(API): 替换为标杆项目分配真实后端接口（/api/v1/benchmarks/*）
-import { formalProjectsMockApi } from '../formal-projects/formalProjectsMockApi';
+const sampleProjects = [
+  {
+    id: 'sample-formal',
+    unifiedName: '佛山智慧家电5G全连接工厂一期',
+    refNo: 'CT-2026-0081',
+    province: '广东省',
+    customerName: '家电企业',
+    benchmark: true,
+  },
+];
+export const benchmarkProvinces = ['广东省', '山东省'];
 const sampleOpportunities = [
   {
     id: 'sample',
@@ -61,7 +71,7 @@ export const benchmarksMockApi = {
     benchmark?: string;
   }): Promise<BenchmarkRow[]> {
     const combined: BenchmarkRow[] = [
-      ...formalProjectsMockApi.getAllSync().map((p) => ({
+      ...sampleProjects.map((p) => ({
         uid: `P:${p.id}`,
         entityType: '正式项目' as const,
         id: p.id,
@@ -102,7 +112,7 @@ export const benchmarksMockApi = {
 
   // TODO(API): POST /api/v1/benchmarks/assign
   async batchAssign(uids: string[], value: boolean): Promise<void> {
-    const projects = formalProjectsMockApi.getAllSync();
+    const projects = sampleProjects;
     const opps = sampleOpportunities;
     uids.forEach((uid) => {
       const [kind, id] = uid.split(':');

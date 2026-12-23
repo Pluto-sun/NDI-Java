@@ -1,3 +1,7 @@
+import { downloadBlob } from '../../shared/util/downloadAttachment';
+import { formalProjectsMockApi } from './formalProjectsMockApi';
+import { useRef } from 'react';
+import { useFormalReference } from './useFormalReference';
 import { ExportOutlined, LockOutlined, SettingOutlined } from '@ant-design/icons';
 import { App, Button, Checkbox, Popover, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -15,15 +19,13 @@ import type { LedgerRules } from '../../shared/ui/ledgerState';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { amount } from '../../shared/ui/format';
 import {
-  FORMAL_PROJECT_INDUSTRIES,
-  FORMAL_PROJECT_PROVINCES,
-  formalProjectsMockApi,
   sumFourProducts,
   type FormalProjectFilter,
   type FormalProjectItem,
   type FormalProjectNationalKpi,
   type RevenueStatus,
-} from './formalProjectsMockApi';
+} from './types';
+import { formalApi } from './api';
 
 const REVENUE_STATUS_TONE: Record<RevenueStatus, 'warning' | 'processing' | 'success'> = {
   未计收: 'warning',
@@ -31,24 +33,36 @@ const REVENUE_STATUS_TONE: Record<RevenueStatus, 'warning' | 'processing' | 'suc
   已完成: 'success',
 };
 
+const year = String(new Date().getFullYear());
+const years = Array.from({ length: 30 }, (_, index) => String(Number(year) + 1 - index));
 const LEDGER_RULES: LedgerRules = {
   keyword: 'text',
   revenueStatus: ['未计收', '计收中', '已完成'],
-  signYear: ['2026', '2025'],
-  revenueYear: ['2026', '2025'],
+  signYear: years,
+  revenueYear: years,
   province: 'text',
   industry: 'text',
   benchmark: ['true', 'false'],
 };
 
 export function FormalProjectsPage({ userId, isBypass }: { userId: string; isBypass: boolean }) {
+  const reference = useFormalReference();
   const { message } = App.useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = usePermissions();
 
-  const canCreate = hasPermission('projects:create');
+  const page = Math.max(0, Number.parseInt(searchParams.get('page') ?? '0', 10) || 0);
+  const size = [20, 50, 100].includes(Number(searchParams.get('size')))
+    ? Number(searchParams.get('size'))
+    : 20;
+  const [total, setTotal] = useState(0);
+  const generation = useRef(0);
+  const canSubmit =
+    isBypass ||
+    (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate'));
+  const canCreate = canSubmit && hasPermission('projects:create');
   const canImport = hasPermission('projects:import');
   const canExport = hasPermission('projects:export');
   const canDelete = hasPermission('projects:delete');
@@ -57,13 +71,23 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const [rows, setRows] = useState<FormalProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
-  const [hiddenCols, setHiddenCols] = useState<string[]>([]);
+  const columnKey = 'formal-columns:' + userId;
+  const [hiddenCols, setHiddenCols] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(columnKey) ?? '[]') as string[];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem(columnKey, JSON.stringify(hiddenCols));
+  }, [columnKey, hiddenCols]);
 
   const filter = useMemo<FormalProjectFilter>(
     () => ({
       keyword: searchParams.get('keyword') ?? '',
       revenueStatus: searchParams.get('revenueStatus') ?? '',
-      signYear: searchParams.get('signYear') ?? '2026',
+      signYear: searchParams.get('signYear') ?? '',
       revenueYear: searchParams.get('revenueYear') ?? '',
       province: searchParams.get('province') ?? '',
       industry: searchParams.get('industry') ?? '',
@@ -73,22 +97,35 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   );
 
   const loadData = useCallback(async () => {
+    const current = ++generation.current;
     setLoading(true);
     try {
-      // TODO(DEV): 对接正式项目全国 KPI 与列表查询接口
       const [kpiRes, listRes] = await Promise.all([
-        formalProjectsMockApi.getNationalKpis(),
-        formalProjectsMockApi.list(filter),
+        formalApi.getNationalKpis(),
+        formalApi.list(filter, page, size),
       ]);
+      if (current !== generation.current) return;
       setKpi(kpiRes);
-      setRows(listRes);
+      setTotal(listRes.totalElements);
+      setSelectedKeys([]);
+      setRows(listRes.items);
+    } catch (e) {
+      if (current === generation.current) {
+        setKpi(null);
+        setRows([]);
+        setTotal(0);
+        message.error((e as Error).message);
+      }
     } finally {
-      setLoading(false);
+      if (current === generation.current) setLoading(false);
     }
-  }, [filter]);
+  }, [filter, page, size, message]);
 
   useEffect(() => {
     void loadData();
+    return () => {
+      generation.current++;
+    };
   }, [loadData]);
 
   const kpiItems = useMemo<KpiMetricItem[]>(() => {
@@ -118,7 +155,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       {
         label: '当年累计计收 / 完成率',
         value: amount(kpi.revenueTotal),
-        unit: `万元 (${kpi.completionRate}%)`,
+        unit: `万元 (${kpi.completionRate == null ? '—' : (100 * kpi.completionRate).toFixed(1) + '%'})`,
         breakdown: '分母为四类产品签约总额 · 包2接实时联动',
       },
     ];
@@ -148,34 +185,31 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         label: '签约年份',
         type: 'select',
         placeholder: '全部年份',
-        options: [
-          { value: '2026', label: '2026年' },
-          { value: '2025', label: '2025年' },
-        ],
+        options: years.map((value) => ({ value, label: value + '年' })),
       },
       {
         name: 'province',
         label: '归属省分',
         type: 'select',
         placeholder: '全部省分',
-        options: FORMAL_PROJECT_PROVINCES.map((p) => ({ value: p, label: p })),
+        options: reference.provinces.map((p) => ({ value: p.id, label: p.name })),
       },
       {
         name: 'revenueYear',
         label: '计收年份',
         type: 'select',
         placeholder: '全部年份',
-        options: [
-          { value: '2026', label: '2026年' },
-          { value: '2025', label: '2025年' },
-        ],
+        options: years.map((value) => ({ value, label: value + '年' })),
       },
       {
         name: 'industry',
         label: '客户行业',
         type: 'select',
         placeholder: '全部行业',
-        options: FORMAL_PROJECT_INDUSTRIES.map((i) => ({ value: i, label: i })),
+        options: Object.entries(reference.industries).map(([value, label]) => ({
+          value,
+          label: value + ' ' + label,
+        })),
       },
       {
         name: 'benchmark',
@@ -188,7 +222,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         ],
       },
     ],
-    [],
+    [reference],
   );
 
   const handleSearch = (values: Record<string, unknown>) => {
@@ -200,20 +234,16 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   };
 
   const handleReset = () => {
-    setSearchParams(new URLSearchParams({ signYear: '2026' }));
+    setSearchParams(new URLSearchParams());
   };
 
   const handleBatchDelete = async () => {
     if (selectedKeys.length === 0) return;
     // TODO(DEV): 免审直通角色直接软删并记审计；非免审角色合并生成 1 张第 6 组批量软删审批单并锁定勾选项
-    if (isBypass) {
+    try {
       await formalProjectsMockApi.batchSoftDelete(selectedKeys);
-      message.success(`已免审直通软删 ${selectedKeys.length} 个正式项目并记审计`);
-      setSelectedKeys([]);
-      await loadData();
-    } else {
-      message.success(`已提交 1 张第 6 组批量软删批次审批单（已锁定 ${selectedKeys.length} 项）`);
-      setSelectedKeys([]);
+    } catch (e) {
+      message.error((e as Error).message);
     }
   };
 
@@ -386,7 +416,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
               {
                 key: 'edit',
                 label: '编辑',
-                disabled: record.pendingApproval,
+                disabled: !canSubmit || !record.canEdit || record.pendingApproval,
                 onClick: () =>
                   navigate({
                     pathname: '/projects/new',
@@ -398,7 +428,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         ),
       },
     ],
-    [location.search, navigate],
+    [location.search, navigate, canSubmit],
   );
 
   const visibleColumns = useMemo(
@@ -434,12 +464,13 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
           kind="export"
           icon={<ExportOutlined aria-hidden="true" />}
           onClick={() =>
-            message.info(
-              '已按当前筛选条件触发正式项目 CSV 导出（含签约项目来源省分、合同/业务编号分列）',
-            )
+            void formalApi
+              .export(filter)
+              .then((blob) => downloadBlob(blob, '正式项目.xlsx'))
+              .catch((e: Error) => message.error(e.message))
           }
         >
-          按当前条件导出 CSV
+          按当前条件导出 Excel
         </ActionButton>
       )}
       {canImport && (
@@ -492,7 +523,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         <>
           <Space size={10} wrap>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              共 <strong className="tabular-nums">{rows.length}</strong>{' '}
+              共 <strong className="tabular-nums">{total}</strong>{' '}
               条正式项目（合同编号与业务编号互斥分列展示）
             </Typography.Text>
             <LedgerViewTools
@@ -520,14 +551,19 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       pagination={
         <LedgerPagination
           label="正式项目列表"
-          page={0}
-          pageSize={20}
-          totalElements={rows.length}
-          onPageChange={() => {
-            /* TODO(DEV): 分页联调 */
+          page={page}
+          pageSize={size}
+          totalElements={total}
+          onPageChange={(v) => {
+            const next = new URLSearchParams(searchParams);
+            next.set('page', String(v));
+            setSearchParams(next);
           }}
-          onSizeChange={() => {
-            /* TODO(DEV): 页大小联调 */
+          onSizeChange={(v) => {
+            const next = new URLSearchParams(searchParams);
+            next.delete('page');
+            next.set('size', String(v));
+            setSearchParams(next);
           }}
         />
       }
@@ -546,7 +582,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
                 selectedRowKeys: selectedKeys,
                 onChange: (keys) => setSelectedKeys(keys.map(String)),
                 getCheckboxProps: (record) => ({
-                  disabled: record.pendingApproval,
+                  disabled: !canSubmit || record.pendingApproval,
                 }),
               }
             : undefined

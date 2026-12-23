@@ -11,6 +11,13 @@ test('切换本地账号刷新权限快照，并按可访问页或个人设置�
   const config = '/api/v1/admin/role-permissions/CITY_REPORTER';
   const options = { headers: { 'X-NDI-Actor-Id': ids.admin } };
   const existing = (await (await page.request.get(config, options)).json()).data;
+  expect(existing.permissions).toEqual(
+    expect.arrayContaining([
+      'projects:view',
+      'opportunities:view',
+      'approval.formal_project:initiate',
+    ]),
+  );
   const replaced = await page.request.put(config, {
     ...options,
     data: { version: existing.version, permissions: ['production:view'] },

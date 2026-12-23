@@ -1,0 +1,87 @@
+import { requestAt, requestBlobAt, jsonBody, type Page } from '../../shared/api/http';
+import type {
+  FormalProjectItem,
+  FormalProjectFilter,
+  FormalProjectNationalKpi,
+  RefType,
+  ProductSignedAmounts,
+} from './types';
+
+const root = '/api/v1/formal-projects';
+export interface FormalReference {
+  provinces: { id: string; name: string }[];
+  cities: { id: string; provinceId: string; name: string }[];
+  industries: Record<string, string>;
+}
+interface Write {
+  refType: RefType;
+  refNo: string;
+  sourceOrg: string;
+  sourceProvince: string;
+  provinceId: string;
+  cityId?: string;
+  unifiedName: string;
+  confirmName: boolean;
+  contractAmount: number;
+  products: ProductSignedAmounts;
+  industryCode?: string;
+  signDate?: string;
+  contractName?: string;
+  customerName?: string;
+  owner?: string;
+  scenario?: string;
+  signEntity?: string;
+}
+interface Result {
+  status: 'APPLIED' | 'PENDING' | 'SKIPPED';
+  projectId?: string;
+  approvalId?: string;
+}
+function query(filter: FormalProjectFilter) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filter))
+    if (value)
+      params.set(
+        key === 'province' ? 'provinceId' : key === 'industry' ? 'industryCode' : key,
+        value,
+      );
+  return params;
+}
+export const formalApi = {
+  reference: () => requestAt<FormalReference>(root, '/reference'),
+  getNationalKpis: () => requestAt<FormalProjectNationalKpi>(root, '/national-kpis'),
+  list(filter: FormalProjectFilter, page: number, size: number) {
+    const params = query(filter);
+    params.set('page', String(page));
+    params.set('size', String(size));
+    return requestAt<Page<FormalProjectItem>>(root, '?' + params);
+  },
+  export: (filter: FormalProjectFilter) => requestBlobAt(root, '/export?' + query(filter)),
+  detail: (id: string) => requestAt<FormalProjectItem>(root, '/' + encodeURIComponent(id)),
+  findConflict: async (refType: RefType, refNo: string) =>
+    (
+      await requestAt<{ existing?: FormalProjectItem }>(root, '/check-conflict', {
+        method: 'POST',
+        ...jsonBody({ refType, refNo }),
+      })
+    ).existing,
+  save: (data: Write, action: 'CREATE' | 'OVERWRITE' | 'SKIP', existing?: FormalProjectItem) =>
+    requestAt<Result>(root, '', {
+      method: 'POST',
+      ...jsonBody({
+        ...data,
+        action,
+        existing: existing ? { id: existing.id, version: existing.version } : undefined,
+      }),
+    }),
+  edit: (id: string, version: number, data: Write) =>
+    requestAt<Result>(root, '/' + encodeURIComponent(id), {
+      method: 'PUT',
+      ...jsonBody({ ...data, version }),
+    }),
+  lockUnifiedName: (id: string, version: number, unifiedName: string) =>
+    requestAt<Result>(root, '/' + encodeURIComponent(id) + '/unified-name', {
+      method: 'PATCH',
+      ...jsonBody({ version, unifiedName }),
+    }),
+};

@@ -59,9 +59,13 @@ export function AppRoutes({
   onClearAccount,
 }: AppRoutesProps) {
   const location = useLocation();
-  const canCreate = can('projects:create');
+  const editing = new URLSearchParams(location.search).has('edit');
+
   const canImport = can('projects:import');
   const isBypass = isAdmin || me.roleCodes.includes('GROUP_REVIEWER');
+  const canCreate =
+    (editing ? can('projects:edit') : can('projects:create')) &&
+    (isBypass || (can('approvals:view') && can('approval.formal_project:initiate')));
   const guard = (allowed: boolean, element: ReactNode, to = fallbackRoute) =>
     allowed ? element : <Navigate to={to} replace />;
 
@@ -214,7 +218,7 @@ export function AppRoutes({
         element={guard(
           canCreate,
           <LedgerRouteModal
-            title="新建正式项目"
+            title={editing ? '编辑正式项目' : '新建正式项目'}
             fallbackPath="/projects"
             background={formalProjectsListBg}
           >

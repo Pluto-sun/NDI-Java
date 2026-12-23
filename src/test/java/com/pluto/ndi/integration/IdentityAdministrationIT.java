@@ -115,7 +115,7 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.everyItem(
                         org.hamcrest.Matchers.not(org.hamcrest.Matchers.isOneOf(
                                 "capability.gewu_devices:delete", "capability.agent_reviews:delete")))));
-        for (String invalid : List.of("opportunities:edit", "projects:view", "admin:view")) {
+        for (String invalid : List.of("opportunities:edit", "projects:edit", "admin:view")) {
             mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
                             .content(json.writeValueAsString(Map.of("version", 1, "permissions", List.of(invalid)))))
                     .andExpect(status().isBadRequest());
@@ -196,7 +196,8 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 .andReturn().getResponse().getContentAsString();
         var records = json.readTree(response).at("/data/records");
         var ledgers = Map.of(
-                "projects", "/projects",
+                "opportunities", "/opportunities",
+                "projects", "/formal-projects",
                 "production", "/production/plans",
                 "revenue", "/revenue/entries",
                 "capability.gewu", "/capability/gewu-deployments",
@@ -228,7 +229,13 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 var path = "/api/v1" + ledger.getValue();
                 var imports = path + "/imports/task";
                 assertRoleAccess(session, path, role.name(), keys.contains(ledger.getKey() + ":view"));
-                assertRoleAccess(session, imports, role.name(), keys.contains(ledger.getKey() + ":import"));
+                if ("projects".equals(ledger.getKey())) {
+                    assertRoleAccess(session, path + "/national-kpis", role.name(), keys.contains("projects:view"));
+                    assertThat(keys.contains("projects:import")).isEqualTo(keys.contains("opportunities:import"));
+                } else {
+                    if ("opportunities".equals(ledger.getKey())) imports = "/api/v1/projects/imports/task";
+                    assertRoleAccess(session, imports, role.name(), keys.contains(ledger.getKey() + ":import"));
+                }
             }
             assertThat(keys.stream().filter(key -> key.endsWith(":delete")).count())
                     .as(role.name()).isEqualTo(role.name().equals("SYSTEM_ADMIN") ? ledgers.size() : 0);

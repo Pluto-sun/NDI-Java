@@ -1,3 +1,5 @@
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { useRef } from 'react';
 import { Alert, App, Button, Descriptions, Input, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState } from 'react';
@@ -7,38 +9,62 @@ import { StatusTag } from '../../shared/ui/OverlayShell';
 import { StatusTabs } from '../../shared/ui/StatusTabs';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import {
-  formalProjectApprovalsMockApi,
+  formalApprovals,
   type Group6ApprovalItem,
   type Group6Status,
-} from './formalProjectApprovalsMockApi';
+} from './formalProjectApprovalsApi';
 
 export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevision: number }) {
   const { message } = App.useApp();
-  const [view, setView] = useState<'inbox' | 'submitted' | 'records'>('inbox');
+  const { hasPermission } = usePermissions();
+  const review = hasPermission('approval.formal_project:approve');
+  const submit = hasPermission('approval.formal_project:initiate');
+  const generation = useRef(0);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [view, setView] = useState<'inbox' | 'submitted' | 'records'>(
+    review ? 'inbox' : 'submitted',
+  );
   const [rows, setRows] = useState<Group6ApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<Group6ApprovalItem | null>(null);
   const [comment, setComment] = useState('');
 
   const loadData = useCallback(async () => {
+    const seq = ++generation.current;
     setLoading(true);
     try {
-      // TODO(DEV): 对接第 6 组正式项目审批列表接口
-      const list = await formalProjectApprovalsMockApi.list(view);
-      setRows(list);
+      const result = await formalApprovals.list(view, page);
+      if (seq === generation.current) {
+        setRows(result.items);
+        setTotal(result.totalElements);
+      }
+    } catch (e) {
+      if (seq === generation.current) {
+        setRows([]);
+        setTotal(0);
+        message.error((e as Error).message);
+      }
     } finally {
-      setLoading(false);
+      if (seq === generation.current) setLoading(false);
     }
-  }, [view]);
+  }, [view, page, message]);
 
   useEffect(() => {
     void loadData();
+    return () => {
+      generation.current++;
+    };
   }, [loadData, refreshRevision]);
 
   const handleDecision = async (decision: 'APPROVED' | 'REJECTED') => {
     if (!active) return;
-    // TODO(DEV): 对接第 6 组单条/批次审批通过或驳回接口（导入批次落库瞬间重检唯一性）
-    await formalProjectApprovalsMockApi.decide(active.id, decision);
+    try {
+      await formalApprovals.decide(active, decision, comment.trim());
+    } catch (e) {
+      message.error((e as Error).message);
+      return;
+    }
     message.success(
       decision === 'APPROVED' ? `审批通过：${active.title}` : `已驳回：${active.title}`,
     );
@@ -89,7 +115,13 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
             {
               key: 'open',
               label: r.status === 'PENDING' ? '审批详情' : '查看',
-              onClick: () => setActive(r),
+              onClick: () => {
+                setComment('');
+                void formalApprovals
+                  .detail(r.id)
+                  .then(setActive)
+                  .catch((e: Error) => message.error(e.message));
+              },
             },
           ]}
         />
@@ -117,8 +149,11 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
           { key: 'inbox', label: '待我审批' },
           { key: 'submitted', label: '我发起的申请' },
           { key: 'records', label: '可见审批记录' },
-        ]}
-        onChange={(v) => setView(v as 'inbox' | 'submitted' | 'records')}
+        ].filter((item) => (item.key === 'submitted' ? submit : review))}
+        onChange={(v) => {
+          setPage(0);
+          setView(v as 'inbox' | 'submitted' | 'records');
+        }}
       />
 
       <Table<Group6ApprovalItem>
@@ -127,7 +162,14 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
         loading={loading}
         dataSource={rows}
         columns={columns}
-        pagination={false}
+        pagination={{
+          current: page + 1,
+          total,
+          pageSize: 20,
+          showSizeChanger: false,
+          hideOnSinglePage: true,
+          onChange: (n) => setPage(n - 1),
+        }}
         scroll={{ x: 1080 }}
       />
 
@@ -139,7 +181,7 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
         footer={
           <Space>
             <Button onClick={() => setActive(null)}>关闭</Button>
-            {active?.status === 'PENDING' && (
+            {active?.canDecide && (
               <>
                 <Button danger onClick={() => void handleDecision('REJECTED')}>
                   驳回
@@ -200,7 +242,7 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
               />
             )}
 
-            {active.status === 'PENDING' && (
+            {active.canDecide && (
               <div>
                 <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
                   审批意见

@@ -320,7 +320,7 @@ const moduleGroups: PermissionModuleGroup[] = [
 
 // Only publish modules whose keys can already be saved and reset by the server.
 export const PERMISSION_MODULE_GROUPS = moduleGroups.filter(
-  (group) => !['formal-projects', 'benchmarks', 'digital-mappings'].includes(group.id),
+  (group) => !['benchmarks', 'digital-mappings'].includes(group.id),
 );
 
 export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
@@ -386,9 +386,7 @@ const approvalRules: ApprovalRuleItem[] = [
   },
 ];
 
-export const APPROVAL_RULE_ITEMS = approvalRules.filter(
-  (rule) => rule.id !== 'formal-project-approval',
-);
+export const APPROVAL_RULE_ITEMS = approvalRules;
 
 export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
   { key: 'projects:view', route: '/projects' },

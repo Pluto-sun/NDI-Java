@@ -33,6 +33,23 @@ export async function resumeDestination(user: CurrentProjectUser, path: string) 
   const canCreate = user.permissions.includes('opportunities:create');
   const canImport = user.permissions.includes('opportunities:import');
   try {
+    if (pathname === '/projects/new') {
+      const edit = new URL(path, window.location.origin).searchParams.get('edit');
+      if (edit)
+        return (
+          await requestAt<{ canEdit: boolean }>(
+            '/api/v1/formal-projects',
+            '/' + encodeURIComponent(edit),
+          )
+        ).canEdit
+          ? path
+          : home;
+      return user.permissions.includes('projects:create') ? path : home;
+    }
+    if (pathname === '/projects/import')
+      return user.permissions.includes('projects:import') ? path : home;
+    const formal = matchPath('/projects/:id', pathname)?.params.id;
+    if (formal) await requestAt('/api/v1/formal-projects', '/' + encodeURIComponent(formal));
     if (pathname === '/opportunities') await projectsApi.list({ page: 0 });
     if (pathname === '/opportunities/new') return canCreate ? path : home;
     if (pathname === '/opportunities/import') {
