@@ -1,0 +1,61 @@
+openapi: 3.0.3
+info: {title: 计收增量, version: '1.0'}
+servers: [{url: /api/v1/revenue}]
+paths:
+  /entries/delete-preview:
+    post:
+      operationId: previewRevenueDeletion
+      description: SYSTEM_ADMIN 且有列表与删除权限。沿用列表重复查询参数，忽略排序分页。令牌绑定用户、条件、命中 ID 及版本，有效五分钟。
+      parameters: &filters
+        - {in: query, name: category, schema: &many {type: array, items: {type: string}}}
+        - {in: query, name: month, schema: *many}
+        - {in: query, name: feeMonth, schema: *many}
+        - {in: query, name: province, schema: *many}
+        - {in: query, name: state, schema: *many}
+        - {in: query, name: organization, schema: {type: string}}
+        - {in: query, name: search, schema: {type: string}}
+      responses:
+        '200': {description: 'data 含 token、total、digital、intelligent、network，历史未分类只计入总数'}
+        '403': {description: 无权，优先判断}
+        '400': {description: 无有效条件或条件非法}
+  /entries/delete-filtered:
+    post:
+      operationId: deleteFilteredRevenue
+      parameters: *filters
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, confirmation]
+              properties:
+                token: {type: string}
+                confirmation: {type: string, enum: [确认删除]}
+      responses:
+        '200': {description: data.deleted 实删条数}
+        '403': {description: 无权，优先判断}
+        '400': {description: 无有效条件或确认错误}
+        '409': {description: 预检失效，须重新预检}
+  /entries:
+    get: {operationId: listRevenue, responses: &money {'200': {description: 金额及合计为十进制字符串，最多15位小数}}}
+    post: {operationId: createRevenue, responses: &write {'200': {description: 金额字符串}, '400': {description: 金额小数超过15位}}}
+  /entries/{id}:
+    parameters: &id [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get: {operationId: getRevenue, responses: *money}
+  /entries/{id}/source:
+    parameters: *id
+    put: {operationId: updateRevenueSource, responses: *write}
+  /entries/{id}/recognition:
+    parameters: *id
+    post: {operationId: recognizeRevenue, responses: *write}
+  /entries/export.csv:
+    get: {operationId: exportRevenue, responses: {'200': {description: 金额以普通十进制文本输出}}}
+  /entries/imports/task:
+    put: {operationId: previewRevenueImport, responses: {'200': {description: 超15位行级错误}}}
+  /national-summary:
+    get: {operationId: revenueNationalSummary, responses: *money}
+  /entries/annual-overview:
+    get: {operationId: revenueAnnualOverview, responses: *money}
+  /entries/dashboard:
+    get: {operationId: revenueDashboard, responses: *money}
