@@ -4,12 +4,16 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.testcontainers.containers.MySQLContainer;
 
 /** Database handles share a single container, but never a schema unless explicitly requested. */
 public final class TestDatabase {
+    private static final Set<String> PERSISTENT_SCHEMAS = Set.of("application_it", "ndi");
+    private static final Set<String> TRANSIENT_SCHEMAS = new LinkedHashSet<>();
     private static final MySQLContainer<?> SERVER = startServer();
     private final String schema;
     private List<TableData> baseline;
@@ -20,7 +24,7 @@ public final class TestDatabase {
         var server = new MySQLContainer<>("mysql:8.4").withDatabaseName("ndi")
                 .withTmpFs(Map.of("/var/lib/mysql", "rw,size=512m"))
                 .withUsername("ndi").withPassword("ndi_test_password")
-                .withCommand("--log-bin-trust-function-creators=1");
+                .withCommand("--skip-log-bin", "--log-bin-trust-function-creators=1");
         server.start(); // Ryuk owns shutdown after all cached Spring contexts have closed.
         return server;
     }
@@ -31,7 +35,20 @@ public final class TestDatabase {
                 var statement = connection.createStatement()) {
             statement.execute("CREATE DATABASE IF NOT EXISTS `" + schema + "` CHARACTER SET utf8mb4");
             statement.execute("GRANT ALL ON `" + schema + "`.* TO 'ndi'@'%'");
+            if (!PERSISTENT_SCHEMAS.contains(schema)) TRANSIENT_SCHEMAS.add(schema);
             return new TestDatabase(schema);
+        } catch (SQLException exception) { throw new IllegalStateException(exception); }
+    }
+
+    /** Reclaim tmpfs space after dedicated migration/restore test classes finish. */
+    public static synchronized void dropTransientSchemas() {
+        if (TRANSIENT_SCHEMAS.isEmpty()) return;
+        try (var connection = DriverManager.getConnection(SERVER.getJdbcUrl(), "root", SERVER.getPassword());
+                var statement = connection.createStatement()) {
+            for (var schema : TRANSIENT_SCHEMAS) {
+                statement.execute("DROP DATABASE IF EXISTS `" + schema + "`");
+            }
+            TRANSIENT_SCHEMAS.clear();
         } catch (SQLException exception) { throw new IllegalStateException(exception); }
     }
 
