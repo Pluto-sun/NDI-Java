@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { AppModal } from '../../shared/ui/AppModal';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
+import { dateTime } from '../../shared/ui/format';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { StatusTag } from '../../shared/ui/OverlayShell';
@@ -107,7 +108,7 @@ export function DigitalProductMappingsPage() {
     {
       title: '最近更新',
       width: 170,
-      render: (_: unknown, r: DigitalProductMapping) => `${r.updatedBy} · ${r.updatedAt}`,
+      render: (_: unknown, r: DigitalProductMapping) => `${r.updatedBy} · ${dateTime(r.updatedAt)}`,
     },
     {
       title: '操作',
