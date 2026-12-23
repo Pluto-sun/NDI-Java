@@ -259,12 +259,13 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await page.getByRole('button', { name: '确认导入 2 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue?search=' + contract);
-  await expect(
-    getAntdTableRows(page.getByRole('table', { name: '计收明细清单', exact: true })),
-  ).toHaveCount(2);
+  const details = page
+    .getByRole('table', { name: '计收明细清单', exact: true })
+    .filter({ has: page.locator('tbody') });
+  await expect(getAntdTableRows(details)).toHaveCount(2);
   await switchActor(page, ids.reporter);
   await page.goto('/revenue');
-  await expect(page.getByRole('table', { name: '计收明细清单', exact: true })).toBeVisible();
+  await expect(details).toBeVisible();
   await expect(page.getByText('正在加载…')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /^(?:upload )?计收导入$/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /^(?:plus )?新增计收$/ })).toHaveCount(0);
@@ -383,6 +384,7 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
   await page.goto('/revenue/new');
   await switchActor(page, ids.admin);
   const scope = page.getByTestId('create-revenue-page');
+  await expect(scope.locator('form')).toBeVisible({ timeout: 10000 });
   await selectAntdOption(page, '省份名称', '数科', { scope });
   const organization = scope
     .locator('.ant-select')
@@ -394,9 +396,25 @@ test('数科固定组织、无审签日期与导入修正使用一致选项', as
   ).toHaveText(['联通数字科技有限公司本部']);
   await organization.getByRole('combobox').press('Escape');
   await scope.getByText(/^其他来源字段（共 \d+ 项）$/).click();
-  await fillAntdDatePicker(page, scope.getByLabel('月账期', { exact: true }), '2026-11');
+  const fillMonth = async (label: string, value: string) => {
+    const input = scope.getByLabel(label, { exact: true });
+    const openPicker = scope
+      .locator('.ant-picker-open')
+      .filter({ has: page.getByLabel(label, { exact: true }) });
+    const panel = page.locator('.ant-picker-dropdown:visible .ant-picker-month-panel');
+    await input.click();
+    await expect(panel).toBeVisible();
+    await input.fill(value);
+    await input.press('Enter');
+    // 退出动画期间面板仍可见，向已关闭的控件发 Escape 会触发抽屉的放弃修改确认。
+    if (await openPicker.isVisible()) await input.blur();
+    await expect(panel).toBeHidden();
+    await expect(input).toHaveValue(value);
+    await expect(page.getByRole('dialog', { name: '放弃未保存的修改？' })).toHaveCount(0);
+  };
+  await fillMonth('月账期', '2026-11');
   await scope.getByLabel('合同编号', { exact: true }).fill(contract);
-  await fillAntdDatePicker(page, scope.getByLabel('费用账期', { exact: true }), '2026-10');
+  await fillMonth('费用账期', '2026-10');
   await scope.getByLabel('业务号码/项目编号', { exact: true }).fill('000042');
   await scope.getByLabel('产品名称', { exact: true }).fill('数科产品');
   await scope.getByLabel('条款编号', { exact: true }).fill('001');
@@ -555,7 +573,7 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
     scope
       .locator('.ant-select')
       .filter({ has: page.getByRole('combobox', { name: '三化分类', exact: true }) }),
-  ).toContainText('--');
+  ).toHaveText('请选择三化分类');
   await categorySelect.click();
   await expect(
     page.locator('.ant-select-dropdown:visible .ant-select-item-option-content'),

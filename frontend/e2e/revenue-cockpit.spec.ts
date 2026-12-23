@@ -160,10 +160,13 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
     '江西',
     '云南',
     '湖南',
-    '河北',
+    // 同套件的认定也会写入演示省，固定将它纳入 13 省，避免依赖执行顺序。
+    '本地演示省',
   ];
-  for (const [index, name] of names.entries()) {
-    const province = ref.provinces.find((option) => option.name.startsWith(name))!;
+  const provinces = names.map((name) =>
+    ref.provinces.find((option) => option.name.startsWith(name))!,
+  );
+  for (const [index, province] of provinces.entries()) {
     await addRecognition(
       request,
       prior.year,
@@ -194,6 +197,11 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   }
   const details = page.getByRole('region', { name: '各省各月份计收及格物差距明细' });
   const scroll = details.getByRole('region', { name: '计收明细滚动区域' });
+  for (const province of provinces) {
+    await expect(details.getByRole('rowheader', { name: province.name, exact: true })).toHaveCount(
+      1,
+    );
+  }
   const organization = details
     .getByRole('row')
     .filter({ has: page.getByRole('rowheader', { name: '数智', exact: true }) });
