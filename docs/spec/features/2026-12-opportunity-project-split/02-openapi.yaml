@@ -259,7 +259,20 @@ components:
     StageRow: {type: object, properties: {stage: {$ref: '#/components/schemas/Stage'}, productBreakdown: {$ref: '#/components/schemas/Products'}, count: {type: integer}, total: {type: number}}}
     BenchmarkTarget: {allOf: [{$ref: '#/components/schemas/Versioned'}, {type: object, properties: {entityType: {type: string, enum: [FORMAL, OPPORTUNITY]}}, required: [entityType]}]}
     BenchmarkRow: {allOf: [{$ref: '#/components/schemas/BenchmarkTarget'}, {type: object, properties: {name: {type: string}, refOrStage: {type: string}, province: {type: string}, customerName: {type: string}, benchmark: {type: boolean}}}]}
-    BenchmarkPage: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/BenchmarkRow'}}, totalElements: {type: integer}, totalPages: {type: integer}, page: {type: integer}, size: {type: integer}}, required: [items, totalElements, totalPages, page, size]}
+    BenchmarkProvince: {type: object, properties: {id: {type: string, format: uuid}, name: {type: string}}, required: [id, name]}
+    BenchmarkPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/BenchmarkRow'}}
+        totalElements: {type: integer}
+        totalPages: {type: integer}
+        page: {type: integer}
+        size: {type: integer}
+        provinces:
+          description: 标杆查看范围内的启用省分，含获授权地市的上级省分，不受分页和筛选影响。
+          type: array
+          items: {$ref: '#/components/schemas/BenchmarkProvince'}
+      required: [items, totalElements, totalPages, page, size, provinces]
     Assign: {type: object, properties: {targets: {type: array, minItems: 1, items: {$ref: '#/components/schemas/BenchmarkTarget'}}, benchmark: {type: boolean}}, required: [targets, benchmark]}
     Audit: {type: object, properties: {id: {type: string, format: uuid}, time: {type: string, format: date-time}, actor: {type: string}, target: {type: string}, change: {type: string}}}
     AuditPage: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Audit'}}, totalElements: {type: integer}, totalPages: {type: integer}, page: {type: integer}, size: {type: integer}}, required: [items, totalElements, totalPages, page, size]}

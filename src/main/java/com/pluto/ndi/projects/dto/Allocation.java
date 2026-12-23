@@ -14,6 +14,9 @@ public final class Allocation {
     public record Assign(@NotEmpty List<@NotNull @Valid Target> targets, @NotNull Boolean benchmark) {}
     public record Row(Kind entityType, UUID id, long version, String name, String refOrStage,
                       String province, String customerName, boolean benchmark) {}
+    public record BenchmarkProvince(UUID id, String name) {}
+    public record BenchmarkPage(List<Row> items, int page, int size, long totalElements, int totalPages,
+                                List<BenchmarkProvince> provinces) {}
     public record Audit(UUID id, Instant time, String actor, String target, String change) {}
     public record Result(String status, int affected, int skipped) {}
     public record MappingWrite(@NotBlank @Size(max=200) String productName,

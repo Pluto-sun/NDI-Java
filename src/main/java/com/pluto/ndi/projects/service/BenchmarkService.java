@@ -2,6 +2,8 @@ package com.pluto.ndi.projects.service;
 
 import com.pluto.ndi.formal.service.FormalBenchmarkService;
 import com.pluto.ndi.identity.service.*;
+import com.pluto.ndi.organization.service.ImportLocations;
+import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.projects.domain.ApprovalStatus;
 import com.pluto.ndi.projects.dto.Allocation.*;
 import com.pluto.ndi.projects.mapper.BenchmarkMapper;
@@ -18,6 +20,7 @@ import static com.pluto.ndi.projects.dto.AllocationError.*;
 @Transactional(readOnly=true)
 public class BenchmarkService {
     private final IdentityDirectory identity;
+    private final OrganizationDirectory organizations;
     private final BenchmarkMapper queries;
     private final FormalBenchmarkService formal;
     private final ProjectRepository projects;
@@ -25,9 +28,11 @@ public class BenchmarkService {
     private final AuditWriter audit;
     private final Clock clock;
 
-    public BenchmarkService(IdentityDirectory identity, BenchmarkMapper queries, FormalBenchmarkService formal,
+    public BenchmarkService(IdentityDirectory identity, OrganizationDirectory organizations,
+            BenchmarkMapper queries, FormalBenchmarkService formal,
             ProjectRepository projects, ProjectApprovalRequestRepository approvals, AuditWriter audit, Clock clock) {
         this.identity = identity;
+        this.organizations = organizations;
         this.queries = queries;
         this.formal = formal;
         this.projects = projects;
@@ -40,19 +45,23 @@ public class BenchmarkService {
         return identity.findPermissionScope(actor,key).orElseThrow(DENIED::error);
     }
 
-    private Scope view(UUID actor) {
-        var s = scope(actor,"benchmarks:view");
+    private Scope view(ProjectDataScope s) {
         boolean city = s.level() == ProjectDataScope.Level.CITY;
         return new Scope(s.level() == ProjectDataScope.Level.NATIONAL,s.provinceIds(),
                 city ? null : s.additionalCityProvince(),city ? s.organizationId() : s.additionalCity());
     }
 
-    public PageResponse<Row> list(UUID actor, Filter filter, int page, int size) {
-        return queries.list(view(actor),filter,page,size);
+    public BenchmarkPage list(UUID actor, Filter filter, int page, int size) {
+        var scope = scope(actor, "benchmarks:view");
+        var rows = queries.list(view(scope), filter, page, size);
+        var provinces = ImportLocations.enabled(organizations, scope::contains).provinces().stream()
+                .map(p -> new BenchmarkProvince(p.id(), p.name())).toList();
+        return new BenchmarkPage(rows.items(), rows.page(), rows.size(), rows.totalElements(),
+                rows.totalPages(), provinces);
     }
 
     public PageResponse<Audit> audit(UUID actor, int page, int size) {
-        return queries.audit(view(actor),page,size);
+        return queries.audit(view(scope(actor, "benchmarks:view")), page, size);
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED)

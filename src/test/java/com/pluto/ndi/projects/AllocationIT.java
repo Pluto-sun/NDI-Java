@@ -42,6 +42,32 @@ class AllocationIT extends ApplicationMySqlIT {
             """, key);
     }
 
+    @Test void benchmarkOnlyCitySeesItsProvinceEvenOnEmptyPagesUntilRevoked() {
+        var provinces = service.reference(user("GROUP_REVIEWER", null)).provinces();
+        var parent = provinces.getFirst();
+        var city = UUID.randomUUID();
+        jdbc.update("INSERT INTO organization_city VALUES(UUID_TO_BIN(?),UUID_TO_BIN(?),?,'标杆市',TRUE)",
+                city.toString(), parent.id().toString(), city.toString().replace("-", ""));
+        var actor = user("CITY_REPORTER", parent.id());
+        jdbc.update("UPDATE identity_user_account SET city_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                city.toString(), actor.toString());
+        jdbc.update("DELETE FROM identity_role_permission_grant WHERE role_code='CITY_REPORTER'");
+        jdbc.update("INSERT INTO identity_role_permission_grant VALUES ('CITY_REPORTER','benchmarks:view',NULL)");
+
+        var filter = new Filter(null, "无匹配", provinces.getLast().id(), false);
+        var page = benchmarks.list(actor, filter, 3, 1);
+        assertTrue(page.items().isEmpty());
+        var options = json.valueToTree(page).path("provinces");
+        assertEquals(1, options.size());
+        assertEquals(parent.id().toString(), options.get(0).path("id").asText());
+        assertEquals(parent.name(), options.get(0).path("name").asText());
+        assertEquals(2, options.get(0).size());
+
+        jdbc.update("UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6) WHERE role_code='CITY_REPORTER'");
+        var denied = assertThrows(BusinessException.class, () -> benchmarks.list(actor, filter, 0, 1));
+        assertEquals(403, denied.errorCode().status().value());
+    }
+
     @Test void mixedAssignmentChecksScopeVersionAndBothApprovalLocks() throws Exception {
         var actor = user("GROUP_REVIEWER", null);
         var provinces = service.reference(actor).provinces();
