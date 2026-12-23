@@ -52,6 +52,11 @@ public class ProjectEntity {
     @Column(name = "co_creation_benchmark", nullable = false)
     private boolean coCreationBenchmark;
 
+    public void assignBenchmark(boolean value, UUID actor, Instant at) {
+        coCreationBenchmark = value;
+        touch(actor, at);
+    }
+
     public boolean coCreationBenchmark() { return coCreationBenchmark; }
 
     @Column(name = "industry_product", length = 16)

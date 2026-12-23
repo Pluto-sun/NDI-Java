@@ -14,6 +14,15 @@ public class FormalMapper {
     private final NamedParameterJdbcTemplate jdbc;
     public FormalMapper(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+    public void assignBenchmark(UUID actor, UUID id, long version, boolean value) {
+        int changed = jdbc.update("""
+                UPDATE formal_project SET benchmark=:value, version_no=version_no+1,
+                    updated_at=UTC_TIMESTAMP(6), updated_by=UUID_TO_BIN(:actor)
+                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version
+                """, Map.of("actor",str(actor),"id",str(id),"version",version,"value",value));
+        if (changed != 1) throw FormalError.CONFLICT.error();
+    }
+
     public Map<String,String> industries() {
         Map<String,String> values = new LinkedHashMap<>();
         jdbc.query("SELECT industry_code,industry_name FROM project_industry_reference WHERE enabled ORDER BY industry_code",

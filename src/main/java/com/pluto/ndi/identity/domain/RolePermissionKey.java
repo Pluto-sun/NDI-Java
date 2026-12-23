@@ -8,6 +8,12 @@ import java.util.TreeSet;
 
 public final class RolePermissionKey {
     private static final Set<String> CONFIGURABLE = Set.of(
+            "benchmarks:view",
+            "benchmarks:edit",
+            "digital_mappings:view",
+            "digital_mappings:create",
+            "digital_mappings:edit",
+            "digital_mappings:delete",
             "approval.formal_project:initiate",
             "approval.formal_project:approve",
             "approval.agent_review:approve",
