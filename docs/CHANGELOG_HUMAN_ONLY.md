@@ -135,3 +135,9 @@
 - **核心变更**：商机转签、正式项目单条与批次审批、标杆独立分配、数字化产品映射。计收自动联动与历史回填未纳入。
 - **架构与迁移注意点**：V86–V91 涉及阶段迁移、业务表、会话和权限。V91 补齐免审角色默认权限并保护人工撤权。迁移前须备份并验证可恢复性，回退前停写、保全新增业务和授权变更。
 - **验收结论**：冻结 342d1d0 第二轮独立 QA 通过，Edge 未测。HIGH_RISK=YES，待负责人确认，未合入、未部署。
+
+### 2026-12-23 | [快捷通道] 新增测试日志压缩脚本、固化 MinIO tmpfs 隔离并补充 AGENTS 规范
+- **分支 / 需求目录**：`Pluto-sun/chore/test-compact-and-minio-tmpfs`（`无`）
+- **核心变更**：新增 scripts/test-compact.sh 统一压缩 Maven/Playwright 日志；ApplicationMySqlIT MinIO 容器补齐 /data tmpfs(256m) 与清理说明；更新 AGENTS.md 测试与前端专属约定
+- **架构与迁移注意点**：纯测试基建与工程规范优化，无业务代码、前端页面或表结构变更
+- **验收结论**：ApplicationIT 通过且无容器/匿名卷残留；test-compact.sh 通过与失败场景均验真

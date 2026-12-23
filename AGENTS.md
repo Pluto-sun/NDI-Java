@@ -17,6 +17,8 @@
   - 后端完整验证（含 Testcontainers MySQL 集成测试 `*IT`，需 Docker）：`./mvnw -q verify`
   - 前端格式与构建：`cd frontend && npm run format:check && npm run build`
   - 浏览器 E2E（独立验收库与端口 18080/15173）：`./scripts/run-project-e2e.sh`
+  - 跑 Maven / Playwright 测试优先通过 `bash scripts/test-compact.sh` 执行，禁止裸跑倾倒全量日志进上下文。
+  - 新增或修改前端核心交互控件时顺手补充语义化 `data-testid`（存量页面碰哪页补哪页，不做全站扫荡）。
 - **客户只读参考目录**：`/Users/alexander/work/项目/格物商机管理工具`（旧系统只读参考，严禁修改或整包复制）
 
 ## 3. 六条全局铁律
@@ -54,3 +56,10 @@
 - **前后端验证命令**：前端日常跑 `npm run format:check && npm run build`（不每次执行 `npm ci`，仅依赖变更时执行）；后端日常定点跑 `./mvnw -q test -Dtest=XxxTest`，收口跑 `./mvnw -q test`。
 - **数据与认证模式**：常规功能冒烟默认 `./scripts/seed-local-project-demo.sh` + `LOCAL_ACTOR`；涉及登录/权限/安全/CSRF 改动及核心冒烟链路时覆盖 1 条 `SESSION` 模式验证。
 - **职责边界**：`scripts/check-doc-budget.sh` 与 `scripts/check-high-risk.sh` 已由 `AGENTS.md` 与门禁/角色规范负责，不纳入 `verify-<app>`。
+
+## NDI-Java 前端专属约定（补充通用 frontend-react-standards）
+- **品牌主题（浅色业务页）**：联通红 `colorPrimary/colorLink: '#D61F26'`、`colorBgLayout: '#F5F6F8'`、`colorBgContainer: '#FFFFFF'`、`colorBorderSecondary: '#EAECEF'`、`borderRadius: 6`、`fontSize: 13`，左侧菜单选中 `#FFF1F0`；卡片仅用 1px 细边框，禁彩色渐变与大投影。
+- **按钮层级**：仅「查询」实心品牌红；「新建 / 导入」红描边；「导出」等次级操作灰描边。
+- **公共壳单一真源（`src/shared/ui/`）**：统一复用 `AppShell`、`LedgerPageShell`、`FilterForm`（5/4/3 列响应式）、`TableToolbar`、`LedgerPagination`、`TableActionCell`、`DetailDrawerShell`、`FormModalShell`、`FormSection`、`useDirtyFormGuard`、`ImportWizardModal`、`StatusTag`、`AuthSplitShell`、`CockpitShell`。
+- **鉴权与资产**：保留会话 Cookie、`permission_snapshot`、`AUTH_CSRF_INVALID` 自动刷新重试与 `LOCAL_ACTOR` 切换测试账号；中国地图仅用项目既有 GeoJSON 资产。
+- **独立全屏暗黑驾驶舱（`CockpitShell`）**：全部驾驶舱统一独立全屏纯暗黑 `16:9` 固定比例舞台（`width: max(100vw, calc(100vh * 16 / 9))`，禁 `transform: scale()`），装饰性 SVG/伪元素须设 `pointer-events: none`；地图 `roam: false` 过滤海南以南散点并保留南海小框；金额口径按最新业务规范统一展示。
