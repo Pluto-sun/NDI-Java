@@ -1,7 +1,7 @@
 import { HistoryOutlined } from '@ant-design/icons';
-import { Button, Space, Table, Tag, Typography } from 'antd';
+import { Button, Form, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
@@ -14,14 +14,28 @@ import { benchmarksApi } from './api';
 import type { BenchmarkAuditLog, BenchmarkEntityType, BenchmarkRow } from './types';
 
 const rowKey = (row: BenchmarkRow) => row.entityType + ':' + row.id;
-export function BenchmarksPage({ provinces }: { provinces: { id: string; name: string }[] }) {
+export function BenchmarksPage() {
+  const [form] = Form.useForm();
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('benchmarks:edit');
   const [entityType, setEntityType] = useState<'ALL' | BenchmarkEntityType>('ALL');
   const [filter, setFilter] = useState<Record<string, unknown>>({});
   const [selected, setSelected] = useState<BenchmarkRow[]>([]);
   const [auditOpen, setAuditOpen] = useState(false);
-  const { rows, loading, saving, search, mutate, pagination } = usePagedList(benchmarksApi.list);
+  const { result, rows, loading, saving, search, mutate, pagination } = usePagedList(
+    benchmarksApi.list,
+  );
+  const provinceOptions = result?.provinceOptions;
+  useEffect(() => {
+    if (loading) return;
+    const allowed = (id: unknown) => provinceOptions?.some((option) => option.value === id);
+    if (form.getFieldValue('provinceId') && !allowed(form.getFieldValue('provinceId'))) {
+      form.resetFields(['provinceId']);
+    }
+    if (filter.provinceId && !allowed(filter.provinceId)) {
+      setFilter({ ...filter, provinceId: undefined });
+    }
+  }, [loading, provinceOptions, filter, form]);
   const audit = usePagedList(benchmarksApi.audit, auditOpen);
   function apply(values: Record<string, unknown>, kind = entityType) {
     setSelected([]);
@@ -51,7 +65,7 @@ export function BenchmarksPage({ provinces }: { provinces: { id: string; name: s
         label: '归属省分',
         type: 'select',
         placeholder: '全部省分',
-        options: provinces.map((p) => ({ value: p.id, label: p.name })),
+        options: provinceOptions ?? [],
       },
       {
         name: 'benchmark',
@@ -64,7 +78,7 @@ export function BenchmarksPage({ provinces }: { provinces: { id: string; name: s
         ],
       },
     ],
-    [provinces],
+    [provinceOptions],
   );
 
   const columns: ColumnsType<BenchmarkRow> = [
@@ -135,6 +149,7 @@ export function BenchmarksPage({ provinces }: { provinces: { id: string; name: s
       }
       filters={
         <FilterForm
+          form={form}
           items={filterItems}
           onSearch={(v) => apply(v)}
           onReset={() => apply({})}

@@ -2,8 +2,8 @@ import { App } from 'antd';
 import { useEffect, useState } from 'react';
 import { ApiError, type Page } from './http';
 
-export function usePagedList<T>(
-  list: (query: URLSearchParams, signal: AbortSignal) => Promise<Page<T>>,
+export function usePagedList<P extends Page<unknown>>(
+  list: (query: URLSearchParams, signal: AbortSignal) => Promise<P>,
   enabled = true,
 ) {
   const { message } = App.useApp();
@@ -11,7 +11,7 @@ export function usePagedList<T>(
   const [size, setSize] = useState(20);
   const [filters, setFilters] = useState<Record<string, unknown>>({});
   const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<Page<T>>();
+  const [result, setResult] = useState<P>();
   const [loading, setLoading] = useState(enabled);
   const [saving, setSaving] = useState(false);
   function refresh() {
@@ -60,7 +60,8 @@ export function usePagedList<T>(
     }
   }
   return {
-    rows: result?.items ?? [],
+    result,
+    rows: (result?.items ?? []) as P['items'],
     loading,
     saving,
     search,

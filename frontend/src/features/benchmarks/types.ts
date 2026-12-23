@@ -1,3 +1,9 @@
+import type { Page } from '../../shared/api/http';
+
+export interface BenchmarkPage extends Page<BenchmarkRow> {
+  provinces: { id: string; name: string }[];
+}
+
 export type BenchmarkEntityType = 'FORMAL' | 'OPPORTUNITY';
 export interface BenchmarkTarget {
   entityType: BenchmarkEntityType;
