@@ -23,7 +23,8 @@ public final class FormalData {
     public record Ticket(UUID id, String type, String status, UUID applicantId, String applicant,
                          Instant submittedAt, long version, List<Change> changes) {}
     public record Diff(String field, String before, String after) {}
+    public record BatchItem(String ref,String name,String action,BigDecimal amount) {}
     public record Approval(UUID id, long version, String type, String title, String refLabel, String province,
                            String applicant, Instant submittedAt, String status, String summary, boolean isBatch,
-                           List<Diff> detailRows, boolean canDecide) {}
+                           List<Diff> detailRows, List<BatchItem> batchItems, boolean canDecide) {}
 }

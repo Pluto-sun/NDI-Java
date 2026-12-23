@@ -15,7 +15,7 @@ export interface Group6ApprovalItem {
   summary: string;
   isBatch: boolean;
   detailRows?: { field: string; before: string; after: string }[];
-  batchItems?: { ref: string; name: string; action: string; amount: string }[];
+  batchItems?: { ref: string; name: string; action: string; amount: number }[];
 }
 
 const labels = {

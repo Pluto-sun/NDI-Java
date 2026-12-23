@@ -5,6 +5,23 @@ import java.util.*;
 
 final class FormalDiff {
     static Approval summary(Ticket t,boolean reviewer,boolean detail) {
+        if (t.type().equals("IMPORT") || t.type().equals("DELETE")) {
+            var items=new ArrayList<BatchItem>();
+            var provinces=new LinkedHashSet<String>();
+            var total=java.math.BigDecimal.ZERO;
+            for (var change:t.changes()) {
+                var snapshot=change.after()==null?change.before():change.after();
+                var data=snapshot.data();
+                provinces.add(snapshot.province());
+                total=total.add(data.contractAmount());
+                if (detail) items.add(new BatchItem(("BIZ".equals(data.refType())?"业务编号 ":"合同编号 ")+data.refNo(),
+                        data.unifiedName(),change.after()==null?"软删":change.before()==null?"新增":"覆盖",data.contractAmount()));
+            }
+            String count=t.changes().size()+" 条";
+            return new Approval(t.id(),t.version(),t.type(),t.type().equals("IMPORT")?"正式项目批量导入":"正式项目批量软删",
+                    t.id().toString(),String.join("、",provinces),t.applicant(),t.submittedAt(),t.status(),
+                    "共 "+count+"，合同总额 "+total+" 万元",true,List.of(),items,reviewer && "PENDING".equals(t.status()));
+        }
         var c=t.changes().getFirst();
         var d=c.after().data();
         var diffs=new ArrayList<Diff>();
@@ -18,7 +35,7 @@ final class FormalDiff {
         return new Approval(t.id(),t.version(),t.type(),d.unifiedName(),
                 ("BIZ".equals(d.refType())?"业务编号 ":"合同编号 ")+d.refNo(),c.after().province(),t.applicant(),
                 t.submittedAt(),t.status(),"合同总额 "+d.contractAmount()+" 万元，四类签约 "+d.products().total()+" 万元",
-                t.changes().size()>1,diffs,reviewer && "PENDING".equals(t.status()));
+                false,diffs,List.of(),reviewer && "PENDING".equals(t.status()));
     }
 
     private static Map<String,Object> values(Snapshot snapshot) {

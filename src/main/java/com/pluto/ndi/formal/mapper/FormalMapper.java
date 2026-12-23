@@ -129,6 +129,15 @@ public class FormalMapper {
     }
 
     public UUID apply(UUID actor, Change change) {
+        if (change.after()==null) {
+            if (jdbc.update("""
+                UPDATE formal_project SET deleted_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),
+                    updated_by=UUID_TO_BIN(:actor),version_no=version_no+1
+                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version AND revenue_status<>'已完成'
+                """,Map.of("actor",str(actor),"id",str(change.projectId()),"version",change.baseVersion()))!=1)
+                throw FormalError.CONFLICT.error();
+            return change.projectId();
+        }
         var d = change.after().data();
         var p = d.products();
         var id = change.projectId()==null ? UUID.randomUUID() : change.projectId();

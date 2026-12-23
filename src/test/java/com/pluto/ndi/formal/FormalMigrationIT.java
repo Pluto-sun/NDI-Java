@@ -8,11 +8,13 @@ import org.junit.jupiter.api.Test;
 class FormalMigrationIT extends SharedMySqlIT {
     @Test void migratesFromPreSplitToSeparateLedgers() {
         var db = isolatedDatabase("formal_upgrade");
-        for (String target : new String[]{"85","86","87"}) {
+        // V85 belongs to main and is absent on the pre-integration feature branch.
+        String base=getClass().getResource("/db/migration/V85__revenue_amount_precision.sql")==null?"84":"85";
+        for (String target : new String[]{base,"86","87","88"}) {
             var flyway = Flyway.configure().dataSource(db.getJdbcUrl(),db.getUsername(),db.getPassword())
                     .target(target).load();
             var result = flyway.migrate();
-            if (!"85".equals(target)) {
+            if (!base.equals(target)) {
                 assertEquals(1,result.migrationsExecuted);
                 assertEquals(target,flyway.info().current().getVersion().getVersion());
             }

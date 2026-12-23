@@ -35,17 +35,20 @@ public class FormalService {
         this.audit=audit; this.json=json; this.clock=clock;
     }
 
-    private void require(UUID actor, String key) {
+    void require(UUID actor, String key) {
         if (!identity.hasPermission(actor,key)) throw DENIED.error();
     }
 
-    private ProjectDataScope scope(UUID actor, String key) {
+    ProjectDataScope scope(UUID actor, String key) {
         return identity.findPermissionScope(actor,key).orElseThrow(DENIED::error);
     }
 
     private Scope filterScope(UUID actor, String key) {
         require(actor,"projects:view");
-        var s=scope(actor,key);
+        return sqlScope(scope(actor,key));
+    }
+
+    private Scope sqlScope(ProjectDataScope s) {
         return new Scope(s.level()==ProjectDataScope.Level.NATIONAL,s.provinceIds(),
                 s.level()==ProjectDataScope.Level.CITY ? s.organizationId() : s.additionalCity());
     }
@@ -116,10 +119,15 @@ public class FormalService {
         return covers(s,c.before()) && covers(s,c.after());
     }
 
-    private void authorize(UUID actor, Change change, boolean pending) {
+    private void authorize(UUID actor, Change change, boolean pending,String kind) {
         var action=change.projectId()==null ? "projects:create" : "projects:edit";
+        if ("DELETE".equals(kind)) action="projects:delete";
+        if ("IMPORT".equals(kind)) {
+            if (change.projectId()!=null && !covers(scope(actor,"projects:edit"),change)) throw DENIED.error();
+            action="projects:import";
+        }
         if (!covers(scope(actor,action),change)) throw DENIED.error();
-        if ("OVERWRITE".equals(change.after().data().action())
+        if (change.after()!=null && "OVERWRITE".equals(change.after().data().action())
                 && !covers(scope(actor,"projects:create"),change)) throw DENIED.error();
         if (pending) {
             require(actor,"approvals:view");
@@ -127,7 +135,7 @@ public class FormalService {
         }
     }
 
-    private Snapshot before(Map<String,Object> row) {
+    Snapshot before(Map<String,Object> row) {
         if (row==null) return null;
         var data=json.convertValue(row,FormalWrite.class);
         return new Snapshot(data.normalized(data.sourceProvince(),data.unifiedName(),data.contractName(),
@@ -141,7 +149,7 @@ public class FormalService {
         return org.findEnabledProvinceByName(w.sourceProvince().strip()).orElseThrow(INVALID::error).name();
     }
 
-    private Snapshot proposal(FormalWrite w, Map<String,Object> row) {
+    Snapshot proposal(FormalWrite w, Map<String,Object> row) {
         String source=source(w);
         var old=row==null ? Map.<String,Object>of() : row;
         boolean locked=Boolean.TRUE.equals(old.get("nameLocked"));
@@ -197,24 +205,35 @@ public class FormalService {
 
     private Result submit(UUID actor, UUID id, Map<String,Object> row, FormalWrite write) {
         var change=new Change(id,row==null ? null : (Long)row.get("version"),before(row),proposal(write,row));
+        return submitAll(actor,id==null?"CREATE":"EDIT",List.of(change),0);
+    }
+
+    Result submitAll(UUID actor,String kind,List<Change> changes,int skipped) {
+        if (changes.isEmpty()) return new Result("SKIPPED",null,null,0,skipped);
         boolean bypass=direct(actor);
-        authorize(actor,change,!bypass);
-        String kind=id==null ? "CREATE" : "EDIT";
+        boolean batch=kind.equals("IMPORT") || kind.equals("DELETE");
+        for (var change:changes) authorize(actor,change,!bypass,kind);
         try {
-            // Even immediate writes acquire the same unique reservation until transaction commit.
-            var ticket=approvals.reserve(actor,kind,List.of(change),bypass);
-            checkNumber(change);
-            if (!bypass) {
-                audit.record(actor,"FORMAL_APPROVAL",ticket,"SUBMIT",Map.of("kind",kind));
-                return new Result("PENDING",id,ticket,0,0);
+            var ticket=approvals.reserve(actor,kind,changes,bypass);
+            UUID id=batch?null:changes.getFirst().projectId();
+            for (var change:changes) {
+                checkNumber(change);
+                if (bypass) {
+                    var applied=apply(actor,change);
+                    if (!batch) id=applied;
+                }
             }
-            var applied=apply(actor,change);
+            if (!bypass || batch)
+                audit.record(actor,"FORMAL_APPROVAL",ticket,bypass?"DIRECT":"SUBMIT",
+                        Map.of("kind",kind,"count",changes.size(),"skipped",skipped));
+            if (!bypass) return new Result("PENDING",id,ticket,0,skipped);
             approvals.finish(actor,ticket,null);
-            return new Result("APPLIED",applied,null,1,0);
+            return new Result("APPLIED",id,null,changes.size(),skipped);
         } catch (DuplicateKeyException | PessimisticLockingFailureException ex) { throw CONFLICT.error(); }
     }
 
     private void checkNumber(Change c) {
+        if (c.after()==null) return;
         var d=c.after().data();
         if (rows.existing(d.refType(),d.refNo()).filter(id->!id.equals(c.projectId())).isPresent())
             throw CONFLICT.error();
@@ -222,7 +241,7 @@ public class FormalService {
 
     private UUID apply(UUID actor, Change c) {
         var id=rows.apply(actor,c);
-        audit.record(actor,"FORMAL_PROJECT",id,c.projectId()==null ? "CREATE" : "EDIT",Map.of("change",c));
+        audit.record(actor,"FORMAL_PROJECT",id,c.after()==null ? "DELETE" : c.projectId()==null ? "CREATE" : "EDIT",Map.of("change",c));
         return id;
     }
 
@@ -238,20 +257,15 @@ public class FormalService {
     public PageResponse<Approval> tickets(UUID actor,String view,int page,int size) {
         var s=reviewer(actor);
         require(actor,view.equals("submitted") ? START : REVIEW);
-        var items=approvals.tickets(actor,view,null,false).stream()
-                .filter(t->view.equals("submitted") || canReview(s,t)).toList();
-        var result=items.stream().skip((long)page*size).limit(size)
-                .map(t->FormalDiff.summary(t,canReview(s,t),false)).toList();
-        return new PageResponse<>(result,page,size,items.size(),(items.size()+size-1)/size);
-    }
-
-    private Ticket ticket(UUID actor,UUID id,boolean lock) {
-        return approvals.tickets(actor,null,id,lock).stream().findFirst().orElseThrow(MISSING::error);
+        var scope=view.equals("submitted") ? new Scope(true,Set.of(),null) : sqlScope(s.orElseThrow(DENIED::error));
+        var tickets=approvals.page(actor,view,scope,page,size);
+        var result=tickets.items().stream().map(t->FormalDiff.summary(t,canReview(s,t),false)).toList();
+        return new PageResponse<>(result,page,size,tickets.totalElements(),tickets.totalPages());
     }
 
     public Approval approval(UUID actor,UUID id) {
         var s=reviewer(actor);
-        var t=ticket(actor,id,false);
+        var t=approvals.ticket(id,false);
         boolean allowed=canReview(s,t);
         if (!allowed && !(actor.equals(t.applicantId()) && identity.hasPermission(actor,START))) throw DENIED.error();
         return FormalDiff.summary(t,allowed,true);
@@ -264,7 +278,7 @@ public class FormalService {
     }
 
     private Result decideLocked(UUID actor,UUID id,Decision decision) {
-        var t=ticket(actor,id,true);
+        var t=approvals.ticket(id,true);
         if (!canReview(reviewer(actor),t)) throw DENIED.error();
         if (!"PENDING".equals(t.status()) || !Objects.equals(t.version(),decision.version())) throw CONFLICT.error();
         boolean approve="APPROVED".equals(decision.decision());
@@ -273,14 +287,15 @@ public class FormalService {
             var changes=t.changes().stream().sorted(Comparator.comparing(Change::projectId,
                     Comparator.nullsLast(Comparator.naturalOrder()))).toList();
             for (var c:changes) {
-                authorize(t.applicantId(),c,true);
+                authorize(t.applicantId(),c,true,t.type());
                 if (c.projectId()!=null && !Objects.equals(rows.detail(c.projectId(),true).get("version"),c.baseVersion()))
                     throw CONFLICT.error();
-                source(c.after().data());
+                if (c.after()!=null) source(c.after().data());
                 checkNumber(c);
                 project=apply(actor,c);
             }
         }
+        if ("IMPORT".equals(t.type()) || "DELETE".equals(t.type())) project=null;
         approvals.finish(actor,id,decision);
         audit.record(actor,"FORMAL_APPROVAL",id,decision.decision(),Map.of("applicant",t.applicantId()));
         return new Result(approve ? "APPLIED" : "REJECTED",project,id,approve ? t.changes().size() : 0,0);

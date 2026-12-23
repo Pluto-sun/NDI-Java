@@ -32,7 +32,24 @@ interface Write {
   scenario?: string;
   signEntity?: string;
 }
-interface Result {
+export interface ImportRow {
+  rowNo: number;
+  incoming?: Write;
+  existing?: FormalProjectItem;
+  errors: string[];
+}
+export interface Preview {
+  id: string;
+  version: number;
+  rows: ImportRow[];
+}
+export interface Choice {
+  rowNo: number;
+  action: 'OVERWRITE' | 'SKIP';
+}
+export interface Result {
+  affected: number;
+  skipped: number;
   status: 'APPLIED' | 'PENDING' | 'SKIPPED';
   projectId?: string;
   approvalId?: string;
@@ -48,6 +65,22 @@ function query(filter: FormalProjectFilter) {
   return params;
 }
 export const formalApi = {
+  template: () => requestBlobAt(root, '/imports/template'),
+  preview(file: File, signal?: AbortSignal) {
+    const body = new FormData();
+    body.append('file', file);
+    return requestAt<Preview>(root, '/imports/preview', { method: 'POST', body, signal });
+  },
+  confirm: ({ id, version }: Preview, decisions: Choice[]) =>
+    requestAt<Result>(root, '/imports/' + encodeURIComponent(id) + '/confirm', {
+      method: 'POST',
+      ...jsonBody({ version, decisions }),
+    }),
+  batchSoftDelete: (selection: Pick<FormalProjectItem, 'id' | 'version'>[]) =>
+    requestAt<Result>(root, '/batch-delete', {
+      method: 'POST',
+      ...jsonBody(selection.map(({ id, version }) => ({ id, version }))),
+    }),
   reference: () => requestAt<FormalReference>(root, '/reference'),
   getNationalKpis: () => requestAt<FormalProjectNationalKpi>(root, '/national-kpis'),
   list(filter: FormalProjectFilter, page: number, size: number) {

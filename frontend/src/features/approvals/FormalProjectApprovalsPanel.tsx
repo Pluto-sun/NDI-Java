@@ -210,7 +210,8 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
               <Table
                 rowKey="ref"
                 size="small"
-                pagination={false}
+                pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+                data-testid="formal-approval-batch-items"
                 dataSource={active.batchItems}
                 columns={[
                   { title: '编号', dataIndex: 'ref', width: 150 },
@@ -221,7 +222,13 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
                     width: 120,
                     render: (v: string) => <Tag color="blue">{v}</Tag>,
                   },
-                  { title: '签约总额', dataIndex: 'amount', width: 110, align: 'right' },
+                  {
+                    title: '签约总额（万）',
+                    dataIndex: 'amount',
+                    width: 140,
+                    align: 'right',
+                    render: (amount: number) => amount.toFixed(2),
+                  },
                 ]}
               />
             ) : (

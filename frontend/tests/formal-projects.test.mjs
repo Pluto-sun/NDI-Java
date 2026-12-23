@@ -37,3 +37,30 @@ assert.deepEqual(JSON.parse(calls[1].init.body), { version: 3, unifiedName: '人
 globalThis.fetch = async () =>
   Response.json({ code: 'CONFLICT', message: '编号冲突' }, { status: 409 });
 await assert.rejects(formalApi.findConflict('BIZ', 'A1'), /编号冲突/);
+
+globalThis.fetch = async (path, init) => {
+  calls.push({ path, init });
+  return Response.json({
+    code: 'OK',
+    data: { status: 'PENDING', approvalId: 'ticket', skipped: 1 },
+  });
+};
+const file = new File(['test'], '正式项目.xlsx');
+await formalApi.preview(file);
+assert.equal(calls.at(-1).path, '/api/v1/formal-projects/imports/preview');
+assert.equal(calls.at(-1).init.body.get('file').name, file.name);
+assert.equal(calls.at(-1).init.headers.has('Content-Type'), false);
+const decisions = [
+  { rowNo: 2, action: 'SKIP' },
+  { rowNo: 3, action: 'OVERWRITE' },
+];
+const result = await formalApi.confirm(
+  { id: 'draft', version: 4, rows: [{ incoming: { refNo: 'ignored' } }] },
+  decisions,
+);
+assert.equal(result.approvalId, 'ticket');
+assert.equal(calls.at(-1).path, '/api/v1/formal-projects/imports/draft/confirm');
+assert.deepEqual(JSON.parse(calls.at(-1).init.body), { version: 4, decisions });
+await formalApi.batchSoftDelete([{ id: 'target', version: 8, benchmark: true }]);
+assert.equal(calls.at(-1).path, '/api/v1/formal-projects/batch-delete');
+assert.deepEqual(JSON.parse(calls.at(-1).init.body), [{ id: 'target', version: 8 }]);

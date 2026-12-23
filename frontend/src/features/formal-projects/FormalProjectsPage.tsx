@@ -1,5 +1,4 @@
 import { downloadBlob } from '../../shared/util/downloadAttachment';
-import { formalProjectsMockApi } from './formalProjectsMockApi';
 import { useRef } from 'react';
 import { useFormalReference } from './useFormalReference';
 import { ExportOutlined, LockOutlined, SettingOutlined } from '@ant-design/icons';
@@ -47,7 +46,7 @@ const LEDGER_RULES: LedgerRules = {
 
 export function FormalProjectsPage({ userId, isBypass }: { userId: string; isBypass: boolean }) {
   const reference = useFormalReference();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -63,7 +62,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     isBypass ||
     (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate'));
   const canCreate = canSubmit && hasPermission('projects:create');
-  const canImport = hasPermission('projects:import');
+  const canImport = canSubmit && hasPermission('projects:import');
   const canExport = hasPermission('projects:export');
   const canDelete = hasPermission('projects:delete');
 
@@ -237,14 +236,32 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     setSearchParams(new URLSearchParams());
   };
 
-  const handleBatchDelete = async () => {
-    if (selectedKeys.length === 0) return;
-    // TODO(DEV): 免审直通角色直接软删并记审计；非免审角色合并生成 1 张第 6 组批量软删审批单并锁定勾选项
-    try {
-      await formalProjectsMockApi.batchSoftDelete(selectedKeys);
-    } catch (e) {
-      message.error((e as Error).message);
-    }
+  const handleBatchDelete = () => {
+    const selection = rows.filter((r) => selectedKeys.includes(r.id));
+    if (!selection.length || selection.length !== selectedKeys.length) return;
+    modal.confirm({
+      title: '确认批量软删',
+      content: isBypass
+        ? `将软删选中的 ${selection.length} 个正式项目并记审计。`
+        : `将提交 1 张审批单，待审期间锁定选中的 ${selection.length} 个正式项目。`,
+      okText: isBypass ? '确认软删' : '提交审批',
+      cancelText: '取消',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const result = await formalApi.batchSoftDelete(selection);
+          message.success(
+            result.status === 'PENDING'
+              ? '已提交 1 张批量软删审批单'
+              : `已软删 ${result.affected} 个正式项目`,
+          );
+          await loadData();
+        } catch (e) {
+          message.error((e as Error).message);
+          throw e;
+        }
+      },
+    });
   };
 
   const allColumns: (ColumnsType<FormalProjectItem>[number] & {
@@ -582,7 +599,8 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
                 selectedRowKeys: selectedKeys,
                 onChange: (keys) => setSelectedKeys(keys.map(String)),
                 getCheckboxProps: (record) => ({
-                  disabled: !canSubmit || record.pendingApproval,
+                  disabled:
+                    !canSubmit || record.pendingApproval || record.revenueStatus === '已完成',
                 }),
               }
             : undefined
