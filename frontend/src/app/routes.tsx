@@ -10,6 +10,7 @@ import {
   ApprovalDetailPage,
   ApprovalsPage,
   BenchmarksPage,
+  DigitalProductMappingsPage,
   FormalProjectCreatePage,
   FormalProjectDetailPage,
   FormalProjectImportPage,
@@ -302,7 +303,14 @@ export function AppRoutes({
           </LedgerRouteModal>,
         )}
       />
-      <Route path="/benchmarks" element={guard(can('benchmarks:view'), <BenchmarksPage />)} />
+      <Route
+        path="/benchmarks"
+        element={guard(can('benchmarks:view'), <BenchmarksPage provinces={reference.provinces} />)}
+      />
+      <Route
+        path="/admin/digital-product-mappings"
+        element={guard(can('digital_mappings:view'), <DigitalProductMappingsPage />)}
+      />
       <Route
         path="/login"
         element={<Navigate to={loginTarget ?? returnTo ?? fallbackRoute} replace />}

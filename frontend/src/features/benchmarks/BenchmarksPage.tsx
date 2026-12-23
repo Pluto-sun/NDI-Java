@@ -1,61 +1,42 @@
 import { HistoryOutlined } from '@ant-design/icons';
-import { App, Button, Space, Table, Tag, Typography } from 'antd';
+import { Button, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { StatusTabs } from '../../shared/ui/StatusTabs';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
-import { benchmarkProvinces } from './benchmarksMockApi';
-import {
-  benchmarksMockApi,
-  type BenchmarkAuditLog,
-  type BenchmarkEntityType,
-  type BenchmarkRow,
-} from './benchmarksMockApi';
+import { usePagedList } from '../../shared/api/usePagedList';
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { benchmarksApi } from './api';
+import type { BenchmarkAuditLog, BenchmarkEntityType, BenchmarkRow } from './types';
 
-export function BenchmarksPage() {
-  const { message } = App.useApp();
+const rowKey = (row: BenchmarkRow) => row.entityType + ':' + row.id;
+export function BenchmarksPage({ provinces }: { provinces: { id: string; name: string }[] }) {
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('benchmarks:edit');
   const [entityType, setEntityType] = useState<'ALL' | BenchmarkEntityType>('ALL');
-  const [filter, setFilter] = useState<{ keyword?: string; province?: string; benchmark?: string }>(
-    {},
-  );
-  const [rows, setRows] = useState<BenchmarkRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [filter, setFilter] = useState<Record<string, unknown>>({});
+  const [selected, setSelected] = useState<BenchmarkRow[]>([]);
   const [auditOpen, setAuditOpen] = useState(false);
-  const [auditLogs, setAuditLogs] = useState<BenchmarkAuditLog[]>([]);
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      // TODO(DEV): 对接标杆项目分配检索接口 /api/v1/benchmarks
-      const list = await benchmarksMockApi.list({ entityType, ...filter });
-      setRows(list);
-    } finally {
-      setLoading(false);
-    }
-  }, [entityType, filter]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  const handleAssign = async (uids: string[], value: boolean) => {
-    // TODO(DEV): 对接 POST /api/v1/benchmarks/assign 并记录审计
-    await benchmarksMockApi.batchAssign(uids, value);
-    message.success(`已${value ? '设为' : '取消'}标杆项目（共 ${uids.length} 项）并记审计`);
-    setSelectedKeys([]);
-    await loadData();
-  };
-
-  const openAudit = async () => {
-    const logs = await benchmarksMockApi.listAuditLogs();
-    setAuditLogs(logs);
-    setAuditOpen(true);
-  };
+  const { rows, loading, saving, search, mutate, pagination } = usePagedList(benchmarksApi.list);
+  const audit = usePagedList(benchmarksApi.audit, auditOpen);
+  function apply(values: Record<string, unknown>, kind = entityType) {
+    setSelected([]);
+    setFilter(values);
+    setEntityType(kind);
+    search({ ...values, entityType: kind === 'ALL' ? undefined : kind });
+  }
+  function handleAssign(targets: BenchmarkRow[], value: boolean) {
+    if (!canEdit || !targets.length) return;
+    setSelected([]);
+    return mutate(async () => {
+      const { affected, skipped } = await benchmarksApi.assign(targets, value);
+      return `已${value ? '设为' : '取消'}标杆项目 ${affected} 项，跳过 ${skipped} 项`;
+    });
+  }
 
   const filterItems = useMemo<FilterFieldItem[]>(
     () => [
@@ -66,11 +47,11 @@ export function BenchmarksPage() {
         placeholder: '项目或商机名称、合同/业务编号',
       },
       {
-        name: 'province',
+        name: 'provinceId',
         label: '归属省分',
         type: 'select',
         placeholder: '全部省分',
-        options: benchmarkProvinces.map((p) => ({ value: p, label: p })),
+        options: provinces.map((p) => ({ value: p.id, label: p.name })),
       },
       {
         name: 'benchmark',
@@ -83,7 +64,7 @@ export function BenchmarksPage() {
         ],
       },
     ],
-    [],
+    [provinces],
   );
 
   const columns: ColumnsType<BenchmarkRow> = [
@@ -92,8 +73,8 @@ export function BenchmarksPage() {
       dataIndex: 'entityType',
       width: 96,
       render: (t: BenchmarkEntityType) => (
-        <Tag color={t === '正式项目' ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
-          {t}
+        <Tag color={t === 'FORMAL' ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
+          {t === 'FORMAL' ? '正式项目' : '商机'}
         </Tag>
       ),
     },
@@ -126,8 +107,10 @@ export function BenchmarksPage() {
           items={[
             {
               key: 'toggle',
+              hidden: !canEdit,
+              disabled: saving,
               label: r.benchmark ? '取消标杆' : '设为标杆',
-              onClick: () => void handleAssign([r.uid], !r.benchmark),
+              onClick: () => void handleAssign([r], !r.benchmark),
             },
           ]}
         />
@@ -140,34 +123,45 @@ export function BenchmarksPage() {
       title="标杆项目分配"
       subtitle="独立权限收口 · 默认仅集团审核员与系统管理员可见 · 商机与正式项目转项后各自独立维护"
       headerExtra={
-        <Button icon={<HistoryOutlined />} onClick={() => void openAudit()}>
+        <Button
+          icon={<HistoryOutlined />}
+          onClick={() => {
+            audit.pagination.onPageChange(0);
+            setAuditOpen(true);
+          }}
+        >
           变更审计记录
         </Button>
       }
       filters={
         <FilterForm
           items={filterItems}
-          onSearch={(v) => setFilter(v as typeof filter)}
-          onReset={() => setFilter({})}
+          onSearch={(v) => apply(v)}
+          onReset={() => apply({})}
           loading={loading}
           defaultVisibleCount={4}
         />
       }
       selectionAlert={
-        selectedKeys.length > 0
+        canEdit && selected.length > 0
           ? {
-              count: selectedKeys.length,
-              onClear: () => setSelectedKeys([]),
+              count: selected.length,
+              onClear: () => setSelected([]),
               actions: (
                 <Space size={8}>
                   <Button
                     size="small"
                     type="primary"
-                    onClick={() => void handleAssign(selectedKeys, true)}
+                    disabled={saving}
+                    onClick={() => void handleAssign(selected, true)}
                   >
                     批量设为标杆
                   </Button>
-                  <Button size="small" onClick={() => void handleAssign(selectedKeys, false)}>
+                  <Button
+                    size="small"
+                    disabled={saving}
+                    onClick={() => void handleAssign(selected, false)}
+                  >
                     批量取消标杆
                   </Button>
                 </Space>
@@ -182,24 +176,28 @@ export function BenchmarksPage() {
             activeKey={entityType}
             items={[
               { key: 'ALL', label: '全部对象' },
-              { key: '正式项目', label: '正式项目' },
-              { key: '商机', label: '商机' },
+              { key: 'FORMAL', label: '正式项目' },
+              { key: 'OPPORTUNITY', label: '商机' },
             ]}
-            onChange={(key) => setEntityType(key as 'ALL' | BenchmarkEntityType)}
+            onChange={(key) => apply(filter, key as 'ALL' | BenchmarkEntityType)}
           />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            共 <strong className="tabular-nums">{rows.length}</strong> 条记录
+            共 <strong className="tabular-nums">{pagination.totalElements}</strong> 条记录
           </Typography.Text>
         </>
       }
       pagination={
         <LedgerPagination
           label="标杆项目分配"
-          page={0}
-          pageSize={20}
-          totalElements={rows.length}
-          onPageChange={() => {}}
-          onSizeChange={() => {}}
+          {...pagination}
+          onPageChange={(n) => {
+            setSelected([]);
+            pagination.onPageChange(n);
+          }}
+          onSizeChange={(n) => {
+            setSelected([]);
+            pagination.onSizeChange(n);
+          }}
         />
       }
       overlays={
@@ -213,8 +211,15 @@ export function BenchmarksPage() {
           <Table<BenchmarkAuditLog>
             rowKey="id"
             size="small"
-            pagination={false}
-            dataSource={auditLogs}
+            pagination={{
+              current: audit.pagination.page + 1,
+              total: audit.pagination.totalElements,
+              pageSize: audit.pagination.pageSize,
+              showSizeChanger: false,
+              onChange: (next) => audit.pagination.onPageChange(next - 1),
+            }}
+            dataSource={audit.rows}
+            loading={audit.loading}
             columns={[
               { title: '操作时间', dataIndex: 'time', width: 140 },
               { title: '操作人', dataIndex: 'actor', width: 95 },
@@ -231,17 +236,21 @@ export function BenchmarksPage() {
       }
     >
       <Table<BenchmarkRow>
-        rowKey="uid"
+        rowKey={rowKey}
         size="small"
         loading={loading}
         dataSource={rows}
         columns={columns}
         pagination={false}
         scroll={{ x: 1020 }}
-        rowSelection={{
-          selectedRowKeys: selectedKeys,
-          onChange: (keys) => setSelectedKeys(keys.map(String)),
-        }}
+        rowSelection={
+          canEdit
+            ? {
+                selectedRowKeys: selected.map(rowKey),
+                onChange: (_, items) => setSelected(items),
+              }
+            : undefined
+        }
       />
     </LedgerPageShell>
   );

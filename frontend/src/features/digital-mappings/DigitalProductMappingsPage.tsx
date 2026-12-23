@@ -1,6 +1,6 @@
-import { App, Button, Form, Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { Button, Form, Input, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { AppModal } from '../../shared/ui/AppModal';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
@@ -8,45 +8,27 @@ import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { StatusTag } from '../../shared/ui/OverlayShell';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
+import { usePagedList } from '../../shared/api/usePagedList';
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { digitalMappingsApi } from './api';
 import {
   TARGET_PLATFORMS,
-  digitalMappingsMockApi,
   type DigitalProductMapping,
   type TargetPlatform,
-} from './digitalMappingsMockApi';
-
-interface MappingFormValues {
-  productName: string;
-  targetPlatform: TargetPlatform;
-  remark?: string;
-}
+  type MappingFormValues,
+} from './types';
 
 export function DigitalProductMappingsPage() {
-  const { message } = App.useApp();
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('digital_mappings:edit');
+  const canDelete = hasPermission('digital_mappings:delete');
+  const canCreate = hasPermission('digital_mappings:create');
   const [form] = Form.useForm<MappingFormValues>();
-
-  const [filter, setFilter] = useState<{ keyword?: string; platform?: string; enabled?: string }>(
-    {},
-  );
-  const [rows, setRows] = useState<DigitalProductMapping[]>([]);
-  const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DigitalProductMapping | null>(null);
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      // TODO(DEV): 对接数字化产品映射字典列表接口
-      const list = await digitalMappingsMockApi.list(filter);
-      setRows(list);
-    } finally {
-      setLoading(false);
-    }
-  }, [filter]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  const { rows, loading, saving, search, mutate, pagination } = usePagedList(
+    digitalMappingsApi.list,
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -65,17 +47,12 @@ export function DigitalProductMappingsPage() {
     setModalOpen(true);
   };
 
-  const handleSave = async (values: MappingFormValues) => {
-    // TODO(DEV): 对接新增/编辑与查重审计接口
-    const res = await digitalMappingsMockApi.save({ id: editing?.id, ...values });
-    if (!res.ok) {
-      message.error(res.error);
-      return;
-    }
-    message.success(editing ? '映射已更新并记审计' : '映射已新增并记审计');
-    setModalOpen(false);
-    await loadData();
-  };
+  const handleSave = (values: MappingFormValues) =>
+    mutate(async () => {
+      await digitalMappingsApi.save(values, editing);
+      setModalOpen(false);
+      return editing ? '映射已更新并记审计' : '映射已新增并记审计';
+    });
 
   const filterItems = useMemo<FilterFieldItem[]>(
     () => [
@@ -86,7 +63,7 @@ export function DigitalProductMappingsPage() {
         placeholder: '数字化产品名称 / 别名 / 备注',
       },
       {
-        name: 'platform',
+        name: 'targetPlatform',
         label: '目标平台',
         type: 'select',
         placeholder: '全部平台',
@@ -141,29 +118,39 @@ export function DigitalProductMappingsPage() {
         <TableActionCell
           maxPrimary={2}
           items={[
-            { key: 'edit', label: '编辑', onClick: () => openEdit(r) },
+            {
+              key: 'edit',
+              hidden: !canEdit,
+              disabled: saving,
+              label: '编辑',
+              onClick: () => openEdit(r),
+            },
             {
               key: 'toggle',
+              hidden: !canEdit,
+              disabled: saving,
               label: r.enabled ? '停用' : '启用',
-              onClick: async () => {
-                await digitalMappingsMockApi.toggle(r.id);
-                message.success(`已${r.enabled ? '停用' : '启用'}映射`);
-                await loadData();
-              },
+              onClick: () =>
+                mutate(async () => {
+                  await digitalMappingsApi.toggle(r);
+                  return `已${r.enabled ? '停用' : '启用'}映射`;
+                }),
             },
             {
               key: 'delete',
+              hidden: !canDelete,
+              disabled: saving,
               label: '删除',
               danger: true,
               confirm: {
                 title: '确认删除该数字化产品映射？',
                 description: `删除「${r.productName}」后将记录审计日志。`,
               },
-              onClick: async () => {
-                await digitalMappingsMockApi.remove(r.id);
-                message.success('映射已删除');
-                await loadData();
-              },
+              onClick: () =>
+                mutate(async () => {
+                  await digitalMappingsApi.remove(r);
+                  return '映射已删除';
+                }),
             },
           ]}
         />
@@ -176,44 +163,40 @@ export function DigitalProductMappingsPage() {
       title="数字化产品映射字典"
       subtitle="维护数字化产品名称/别名至目标平台的唯一映射 · 作为包 2 计收产品归类优先字典源"
       headerExtra={
-        <ActionButton kind="create" onClick={openCreate}>
-          新增映射
-        </ActionButton>
+        canCreate && (
+          <ActionButton kind="create" disabled={saving} onClick={openCreate}>
+            新增映射
+          </ActionButton>
+        )
       }
       filters={
         <FilterForm
           items={filterItems}
-          onSearch={(v) => setFilter(v as typeof filter)}
-          onReset={() => setFilter({})}
+          onSearch={(v) => search(v)}
+          onReset={() => search({})}
           loading={loading}
           defaultVisibleCount={4}
         />
       }
       toolbar={
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          共 <strong className="tabular-nums">{rows.length}</strong> 条映射记录（全局唯一查重）
+          共 <strong className="tabular-nums">{pagination.totalElements}</strong>{' '}
+          条映射记录（全局唯一查重）
         </Typography.Text>
       }
-      pagination={
-        <LedgerPagination
-          label="数字化产品映射字典"
-          page={0}
-          pageSize={20}
-          totalElements={rows.length}
-          onPageChange={() => {}}
-          onSizeChange={() => {}}
-        />
-      }
+      pagination={<LedgerPagination label="数字化产品映射字典" {...pagination} />}
       overlays={
         <AppModal
           open={modalOpen}
           width={520}
           title={editing ? '编辑数字化产品映射' : '新增数字化产品映射'}
-          onCancel={() => setModalOpen(false)}
+          onCancel={() => !saving && setModalOpen(false)}
           footer={
             <Space>
-              <Button onClick={() => setModalOpen(false)}>取消</Button>
-              <Button type="primary" onClick={() => form.submit()}>
+              <Button disabled={saving} onClick={() => setModalOpen(false)}>
+                取消
+              </Button>
+              <Button type="primary" loading={saving} onClick={() => form.submit()}>
                 保存映射
               </Button>
             </Space>
@@ -227,9 +210,9 @@ export function DigitalProductMappingsPage() {
             <Form.Item
               name="productName"
               label="数字化产品名称 / 别名"
-              rules={[{ required: true, message: '请输入产品名称或别名' }]}
+              rules={[{ required: true, whitespace: true, message: '请输入产品名称或别名' }]}
             >
-              <Input placeholder="例如：格物工业物联套件" />
+              <Input maxLength={200} placeholder="例如：格物工业物联套件" />
             </Form.Item>
             <Form.Item
               name="targetPlatform"
@@ -239,7 +222,7 @@ export function DigitalProductMappingsPage() {
               <Select options={TARGET_PLATFORMS.map((p) => ({ value: p, label: p }))} />
             </Form.Item>
             <Form.Item name="remark" label="备注说明">
-              <Input placeholder="选填" />
+              <Input maxLength={500} placeholder="选填" />
             </Form.Item>
           </Form>
         </AppModal>

@@ -268,6 +268,12 @@ export function ModuleNavigation({
         },
       );
     }
+    if (hasPermission('digital_mappings:view')) {
+      personalChildren.push({
+        key: '/admin/digital-product-mappings',
+        label: <NavLink to="/admin/digital-product-mappings">数字化产品映射字典</NavLink>,
+      });
+    }
     groups.push({
       key: 'personal',
       icon: <UserOutlined />,

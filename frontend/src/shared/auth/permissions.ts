@@ -51,7 +51,7 @@ export const PERMISSION_ACTION_COLUMNS: { key: PermissionAction; label: string }
   { key: 'direct_recognize', label: '直接认定' },
 ];
 
-const moduleGroups: PermissionModuleGroup[] = [
+export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
   {
     id: 'cockpit',
     title: '驾驶舱',
@@ -317,11 +317,6 @@ const moduleGroups: PermissionModuleGroup[] = [
     ],
   },
 ];
-
-// Only publish modules whose keys can already be saved and reset by the server.
-export const PERMISSION_MODULE_GROUPS = moduleGroups.filter(
-  (group) => !['benchmarks', 'digital-mappings'].includes(group.id),
-);
 
 export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '账号与组织', route: '/admin/accounts' },

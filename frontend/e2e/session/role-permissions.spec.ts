@@ -14,6 +14,14 @@ test('管理员保存角色权限、刷新核对及恢复升级默认', async ({
 
   const cityRole = page.getByRole('option').filter({ hasText: 'CITY_REPORTER' });
   await cityRole.click();
+  for (const label of ['标杆项目分配', '数字化产品映射字典']) {
+    await expect(
+      page.getByRole('checkbox', { name: label + ' - 页面访问', exact: true }),
+    ).not.toBeChecked();
+    await expect(
+      page.getByRole('checkbox', { name: label + ' - 编辑/维护', exact: true }),
+    ).toBeDisabled();
+  }
   const view = page.getByRole('checkbox', { name: '项目列表与详情 - 页面访问', exact: true });
   const create = page.getByRole('checkbox', { name: '项目列表与详情 - 新增', exact: true });
   await expect(view).toBeChecked();
