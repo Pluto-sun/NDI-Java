@@ -30,12 +30,12 @@ export async function resumeDestination(user: CurrentProjectUser, path: string) 
   const { pathname } = new URL(path, window.location.origin);
   if (!pageTitle(pathname)) return home;
   if (pathname.startsWith('/admin/') && !user.roleCodes.includes('SYSTEM_ADMIN')) return home;
-  const canCreate = user.permissions.includes('projects:create');
-  const canImport = user.permissions.includes('projects:import');
+  const canCreate = user.permissions.includes('opportunities:create');
+  const canImport = user.permissions.includes('opportunities:import');
   try {
-    if (pathname === '/projects') await projectsApi.list({ page: 0 });
-    if (pathname === '/projects/new') return canCreate || canImport ? path : home;
-    if (pathname === '/projects/import') {
+    if (pathname === '/opportunities') await projectsApi.list({ page: 0 });
+    if (pathname === '/opportunities/new') return canCreate ? path : home;
+    if (pathname === '/opportunities/import') {
       if (!canImport) return home;
       await projectsApi.importTask();
     } else if (pathname === '/scheduling/new' || pathname === '/scheduling/import') {
@@ -47,7 +47,7 @@ export async function resumeDestination(user: CurrentProjectUser, path: string) 
     } else if (pathname === '/revenue') {
       await revenueApi.reference();
     } else {
-      const project = matchPath('/projects/:id', pathname)?.params.id;
+      const project = matchPath('/opportunities/:id', pathname)?.params.id;
       const approval = matchPath('/approvals/:id', pathname)?.params.id;
       const revenue = matchPath('/revenue/:id', pathname)?.params.id;
       const capability = matchPath('/capability/:kind/:id?', pathname)?.params;

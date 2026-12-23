@@ -3,12 +3,12 @@ import { expect, test } from '@playwright/test';
 import { chooseActor, createProject, ids } from './support/projects';
 
 test('项目筛选支持多省单省多市，清空无效地市并恢复 URL', async ({ page }) => {
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.admin);
   const province = page.getByRole('button', { name: '归属省分', exact: true });
   const city = page.getByRole('button', { name: '归属地市／区县', exact: true });
   await expect(city).toBeDisabled();
-  await expect(page.getByPlaceholder('输入项目编号')).toBeVisible();
+  await expect(page.getByPlaceholder('输入商机编号')).toBeVisible();
 
   await province.click();
   const provinces = page.getByRole('group', { name: '归属省分', exact: true });
@@ -44,7 +44,7 @@ test('项目筛选支持多省单省多市，清空无效地市并恢复 URL', a
   );
   const exporting = page.waitForResponse(
     (response) =>
-      response.url().endsWith('/projects/exports') && response.request().method() === 'POST',
+      response.url().endsWith('/opportunities/exports') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
   await page.getByRole('button', { name: '生成导出文件', exact: true }).click();

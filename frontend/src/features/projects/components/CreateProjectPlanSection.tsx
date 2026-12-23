@@ -43,7 +43,7 @@ export function CreateProjectPlanSection({
       <FormSection title="责任信息">
         <Row gutter={[16, 4]}>
           <Col span={12}>
-            <Form.Item label="项目负责人" required>
+            <Form.Item label="商机负责人" required>
               <Input.TextArea
                 rows={2}
                 maxLength={10100}
@@ -154,7 +154,7 @@ export function CreateProjectPlanSection({
       <FormSection title="首条进展">
         <Row gutter={[16, 4]}>
           <Col span={12}>
-            <Form.Item label="项目进展" required>
+            <Form.Item label="商机进展" required>
               <Input.TextArea
                 placeholder="请输入"
                 rows={2}

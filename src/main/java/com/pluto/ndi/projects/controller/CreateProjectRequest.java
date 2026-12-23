@@ -14,6 +14,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /** 创建项目接口的输入。 */
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({"coCreationBenchmark"})
 public record CreateProjectRequest(
         @NotNull(message = "归属省分不得为空") UUID provinceId,
         UUID cityId,
@@ -42,7 +43,7 @@ public record CreateProjectRequest(
         @Size(max = 100, message = "首条进展负责人不得超过100个字符") String initialProgressOwnerName,
         @Size(min=1,max=100) List<@NotBlank @Size(max=100) String> responsiblePersonNames,
         UUID collaborationProvinceId,
-        Boolean coCreationBenchmark
+        String industryProduct
 ) {
 
     CreateProjectCommand toCommand() {
@@ -71,7 +72,7 @@ public record CreateProjectRequest(
                 new ProjectNarrative(constructionContentRaw, productPromotionContent, remark),
                 importanceCode,
                 initialProgressOwnerName,
-                responsiblePersonNames, collaborationProvinceId, Boolean.TRUE.equals(coCreationBenchmark)
+                responsiblePersonNames, collaborationProvinceId, com.pluto.ndi.projects.domain.IndustryProduct.optional(industryProduct)
         );
     }
 

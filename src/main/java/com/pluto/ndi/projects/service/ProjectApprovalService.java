@@ -177,6 +177,8 @@ public class ProjectApprovalService {
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireOpinion(approved, opinion,
                 () -> new BusinessException(ProjectErrorCode.INVALID_MAJOR_CHANGE));
         var at = Instant.now(clock);
+        if (approved && ("SIGNED".equals(request.targetStageCode()) || "COLLECTION".equals(request.targetStageCode())))
+            throw new BusinessException(ProjectErrorCode.RETIRED_STAGE);
         if (project.versionNo() != request.baseVersion()
                 || approved && request.changeType() == MajorChangeType.FIELD_CHANGES && fieldChanges.conflicts(project, request)
                 || approved && "STAGE_ADVANCEMENT".equals(request.requestType())

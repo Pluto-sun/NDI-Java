@@ -112,11 +112,10 @@ public class ProjectProfileService {
         var before = snapshot(project);
         monthlySnapshots.ensureBaseline(project);
         var occurredAt = Instant.now(clock);
-        boolean benchmarkChanged = command.coCreationBenchmark() != null
-                && project.updateBenchmark(command.coCreationBenchmark(), actorId, occurredAt);
+        boolean productChanged = project.updateIndustryProduct(command.industryProduct(), actorId, occurredAt);
         if (project.updateProfile(customerName, industryCode.isEmpty() ? null : industryCode, customerNeed,
                 command.provinceLeaderUserId()==null ? project.provinceLeaderUserId() : command.provinceLeaderUserId(), managerName, expertNames, bidMonth, scenarios, narrative,
-                actorId, occurredAt) || benchmarkChanged) {
+                actorId, occurredAt) || productChanged) {
             projectRepository.saveAndFlush(project);
             if (command.provinceLeaderUserId()!=null || command.cityAccountManagerName()!=null || command.productSupportExpertNames()!=null)
                 people.synchronizeLegacy(project);
@@ -145,6 +144,7 @@ public class ProjectProfileService {
         var snapshot = new LinkedHashMap<String, Object>();
         snapshot.put("customerName", project.customerName());
         snapshot.put("industryCode", project.industryCode());
+        snapshot.put("industryProduct", project.industryProduct());
         snapshot.put("coCreationBenchmark", project.coCreationBenchmark());
         snapshot.put("customerNeed", project.customerNeed());
         snapshot.put("provinceLeaderUserId", project.provinceLeaderUserId());

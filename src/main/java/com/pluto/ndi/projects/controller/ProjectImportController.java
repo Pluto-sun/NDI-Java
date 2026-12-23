@@ -33,7 +33,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,7 +45,6 @@ import java.util.UUID;
 /** 项目 Excel 导入的预检、错误报告与人工确认入口。 */
 @Validated
 @RestController
-@RequestMapping("/api/v1/projects/imports")
 public class ProjectImportController {
     private static final MediaType XLSX =
             MediaType.parseMediaType(
@@ -62,7 +60,7 @@ public class ProjectImportController {
         this.json = json;
     }
 
-    @PostMapping(value = "/inspect", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/api/v1/projects/imports/inspect", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<ProjectExcelReader.WorkbookInspection> inspect(
             Authentication authentication, @RequestParam("file") MultipartFile file)
             throws IOException {
@@ -72,7 +70,7 @@ public class ProjectImportController {
                         actorId(authentication), file.getOriginalFilename(), file.getBytes()));
     }
 
-    @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = {"/api/v1/projects/imports/preview", "/api/v1/opportunities/imports/preview"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ImportBatchSummary> preview(
             Authentication authentication,
@@ -104,31 +102,31 @@ public class ProjectImportController {
                         replacesBatchId));
     }
 
-    @GetMapping("/{batchId}")
+    @GetMapping("/api/v1/projects/imports/{batchId}")
     public ApiResponse<ImportBatchSummary> find(
             Authentication authentication, @PathVariable UUID batchId) {
         return responses.success(service.find(actorId(authentication), batchId));
     }
 
-    @GetMapping("/template")
+    @GetMapping({"/api/v1/projects/imports/template", "/api/v1/opportunities/imports/template"})
     public ResponseEntity<byte[]> template(Authentication authentication) {
-        return workbook("项目导入模板.xlsx", service.template(actorId(authentication)));
+        return workbook("商机导入模板.xlsx", service.template(actorId(authentication)));
     }
 
-    @GetMapping("/{batchId}/failed-rows/original")
+    @GetMapping("/api/v1/projects/imports/{batchId}/failed-rows/original")
     public ResponseEntity<byte[]> originalFailedRows(
             Authentication authentication, @PathVariable UUID batchId) {
-        return workbook("项目导入预检失败原始数据.xlsx",
+        return workbook("商机导入预检失败原始数据.xlsx",
                 service.originalFailedRows(actorId(authentication), batchId));
     }
 
-    @GetMapping("/{batchId}/failed-rows/export")
+    @GetMapping("/api/v1/projects/imports/{batchId}/failed-rows/export")
     public ResponseEntity<byte[]> failedRows(
             Authentication authentication, @PathVariable UUID batchId) {
-        return workbook("项目导入失败行.xlsx", service.failedRows(actorId(authentication), batchId));
+        return workbook("商机导入失败行.xlsx", service.failedRows(actorId(authentication), batchId));
     }
 
-    @GetMapping
+    @GetMapping("/api/v1/projects/imports")
     public ApiResponse<PageResponse<ImportBatchListItem>> findMine(
             Authentication authentication,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -138,7 +136,7 @@ public class ProjectImportController {
                         service.findMine(actorId(authentication), PageRequest.of(page, size))));
     }
 
-    @PostMapping("/{batchId}/confirm")
+    @PostMapping("/api/v1/projects/imports/{batchId}/confirm")
     public ApiResponse<ImportBatchSummary> confirm(
             Authentication authentication,
             @PathVariable UUID batchId,
@@ -150,7 +148,7 @@ public class ProjectImportController {
                         request == null ? null : request.selectedRowNumbers()));
     }
 
-    @PutMapping("/{batchId}/rows/{rowNumber}")
+    @PutMapping("/api/v1/projects/imports/{batchId}/rows/{rowNumber}")
     public ApiResponse<ImportBatchSummary> reviseRow(
             Authentication authentication,
             @PathVariable UUID batchId,
@@ -171,7 +169,7 @@ public class ProjectImportController {
             @jakarta.validation.constraints.Size(max = 1000) String reason,
             @jakarta.validation.constraints.NotBlank String fingerprint) {}
 
-    @PutMapping("/{batchId}/rows/{rowNumber}/name-decision")
+    @PutMapping("/api/v1/projects/imports/{batchId}/rows/{rowNumber}/name-decision")
     public ApiResponse<ImportBatchSummary> decideName(
             Authentication authentication,
             @PathVariable UUID batchId,
@@ -188,13 +186,13 @@ public class ProjectImportController {
                         input.fingerprint()));
     }
 
-    @PostMapping("/{batchId}/resume")
+    @PostMapping("/api/v1/projects/imports/{batchId}/resume")
     public ApiResponse<ImportBatchSummary> resume(
             Authentication authentication, @PathVariable UUID batchId) {
         return responses.success(service.resume(actorId(authentication), batchId));
     }
 
-    @DeleteMapping("/{batchId}")
+    @DeleteMapping("/api/v1/projects/imports/{batchId}")
     public ApiResponse<ImportBatchSummary> cancel(
             Authentication authentication, @PathVariable UUID batchId) {
         return responses.success(service.cancel(actorId(authentication), batchId));

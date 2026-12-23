@@ -6,7 +6,7 @@ import com.pluto.ndi.shared.web.BusinessException;
 
 class ProjectExportFieldTest {
     @Test void defaultsIncludeBenchmarkAlongsideSummaryColumns() {
-        assertThat(ProjectExportField.defaultCodes()).hasSize(12).contains("coCreationBenchmark").startsWith("projectCode", "projectName")
+        assertThat(ProjectExportField.defaultCodes()).hasSize(13).contains("industryProduct", "coCreationBenchmark").startsWith("projectCode", "projectName")
                 .endsWith("createdAt");
         assertThat(ProjectExportField.values()).hasSize(ProjectExportField.MAX_FIELDS);
         assertThat(ProjectExportField.select(null)).extracting(ProjectExportField::code).containsExactlyElementsOf(ProjectExportField.defaultCodes());

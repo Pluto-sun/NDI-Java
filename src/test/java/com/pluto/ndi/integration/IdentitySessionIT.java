@@ -78,18 +78,20 @@ class IdentitySessionIT extends ApplicationMySqlIT {
         String config = "/api/v1/admin/role-permissions/GROUP_REVIEWER";
         try {
             mvc.perform(get("/api/v1/auth/me").cookie(current)).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("projects:view")));
+                    .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("opportunities:view")));
             mvc.perform(withCsrf(put(config)).cookie(manager).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"version\":1,\"permissions\":[]}"))
                     .andExpect(status().isOk());
-            mvc.perform(get("/api/v1/projects").cookie(current)).andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("ROLE_PERMISSION_FORBIDDEN"));
+            for (var ledger : java.util.List.of("/api/v1/projects", "/api/v1/opportunities")) {
+                mvc.perform(get(ledger).cookie(current)).andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.code").value("ROLE_PERMISSION_FORBIDDEN"));
+            }
             for (String endpoint : java.util.List.of("/api/v1/auth/me", "/api/v1/projects/me")) {
                 mvc.perform(get(endpoint).cookie(current)).andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.roleLabels[0]").value("集团"))
                         .andExpect(jsonPath("$.data.organizationScopeLabel").value("全国"))
                         .andExpect(header().string("Cache-Control", "no-store"))
-                        .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("projects:view")));
+                        .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("opportunities:view")));
                 mvc.perform(get(endpoint).cookie(login(password))).andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.roleLabels[0]").value("集团"))
                         .andExpect(jsonPath("$.data.organizationScopeLabel").value("全国"))

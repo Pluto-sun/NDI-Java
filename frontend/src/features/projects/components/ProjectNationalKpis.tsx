@@ -2,7 +2,7 @@ import { PROJECT_STAGE_TAG_COLORS, projectStageLabel } from '../../../shared/pro
 import { Progress, Table, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { request } from '../../../shared/api/http';
+import { requestAt } from '../../../shared/api/http';
 import { amount } from '../../../shared/ui/format';
 import { KpiStrip, KpiStatusView } from '../../../shared/ui/KpiStrip';
 
@@ -62,7 +62,7 @@ const STAGE_COLUMNS: TableColumnsType<StageTableRow> = [
     ),
   },
   {
-    title: '项目数',
+    title: '商机数',
     dataIndex: 'count',
     key: 'count',
     align: 'right',
@@ -118,7 +118,7 @@ export function ProjectNationalKpis({
 
   useEffect(() => {
     let active = true;
-    request<ProjectNationalOverview>('/national-summary')
+    requestAt<ProjectNationalOverview>('/api/v1/opportunities', '/national-summary')
       .then((res) => {
         if (!active) return;
         if (!res?.current) throw new Error('全国指标响应缺少汇总数据');
@@ -148,22 +148,22 @@ export function ProjectNationalKpis({
 
   const cards = [
     {
-      label: '当年全国项目数及总金额',
+      label: '当年全国商机数及预计总金额',
       count: data.current.projectCount,
       total: data.current.totalAmount,
     },
     {
-      label: '网络化项目数及总金额',
+      label: '网络化商机数及预计总金额',
       count: data.current.network.count,
       total: data.current.network.amount,
     },
     {
-      label: '数字化项目数及总金额',
+      label: '数字化商机数及预计总金额',
       count: data.current.digital.count,
       total: data.current.digital.amount,
     },
     {
-      label: '智能化项目数及总金额',
+      label: '智能化商机数及预计总金额',
       count: data.current.intelligent.count,
       total: data.current.intelligent.amount,
     },
@@ -173,12 +173,12 @@ export function ProjectNationalKpis({
     <section
       id={id}
       className="ndi-antd-scope"
-      aria-label="当年全国项目指标与阶段分布"
+      aria-label="当年全国商机指标与阶段分布"
       data-testid={testId}
       style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', minWidth: 0 }}
     >
       <KpiStrip
-        ariaLabel="当年全国项目指标"
+        ariaLabel="当年全国商机指标"
         items={cards.map((card) => ({
           label: card.label,
           value: card.count.toLocaleString('zh-CN'),
@@ -187,7 +187,7 @@ export function ProjectNationalKpis({
         }))}
       />
       {showStages && (
-        <div className="project-stage-grid" aria-label="阶段分布概览（项目数／金额）">
+        <div className="project-stage-grid" aria-label="阶段分布概览（商机数／金额）">
           {PRODUCT_META.map((product) => {
             const productTotal = data.current[product.key].amount || 0;
             const tableRows: StageTableRow[] = data.stages.map((row) => {

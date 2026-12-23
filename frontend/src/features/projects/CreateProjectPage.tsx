@@ -53,7 +53,7 @@ export function CreateProjectPage({
           customerName={model.customerName}
           industryCode={model.industryCode}
           projectIndustries={model.projectIndustries}
-          coCreationBenchmark={model.coCreationBenchmark}
+          industryProduct={model.industryProduct}
           totalAmount={model.totalAmount}
           customerNeed={model.customerNeed}
           remark={model.remark}
@@ -78,7 +78,7 @@ export function CreateProjectPage({
           onCheckDuplicate={() => void model.checkDuplicate()}
           onChangeCustomerName={model.setCustomerName}
           onChangeIndustryCode={model.setIndustryCode}
-          onChangeCoCreationBenchmark={model.setCoCreationBenchmark}
+          onChangeIndustryProduct={model.setIndustryProduct}
           onChangeTotalAmount={model.setTotalAmount}
           onChangeCustomerNeed={model.setCustomerNeed}
           onChangeRemark={model.setRemark}
@@ -122,7 +122,7 @@ export function CreateProjectPage({
             loading={model.busy}
             disabled={model.busy || model.draftBusy}
           >
-            {model.busy ? '正在创建…' : '创建项目'}
+            {model.busy ? '正在创建…' : '创建商机'}
           </Button>
         </OverlayActions>
       </Form>

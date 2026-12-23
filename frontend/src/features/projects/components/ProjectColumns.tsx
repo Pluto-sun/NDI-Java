@@ -1,6 +1,6 @@
 import { StatusTag, statusTone } from '../../../shared/ui/OverlayShell';
 import { projectStageLabel } from '../../../shared/projects/stageMeta';
-import { Typography } from 'antd';
+import { Tag, Typography } from 'antd';
 import { useMemo } from 'react';
 import type { BusinessColumn } from '../../../shared/list-columns/PersonalizedTable';
 import { amount } from '../../../shared/ui/format';
@@ -31,7 +31,7 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
     return [
       {
         id: 'name',
-        label: '项目名称',
+        label: '商机名称',
         width: 280,
         cell: (project) => (
           <div style={{ display: 'grid', minWidth: 0 }}>
@@ -116,7 +116,7 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
       },
       {
         id: 'owners',
-        label: '项目负责人',
+        label: '商机负责人',
         width: 175,
         cell: (project) => (
           <EllipsisCell
@@ -126,7 +126,7 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
       },
       {
         id: 'month',
-        label: '项目所属月份',
+        label: '所属月份',
         width: 120,
         cell: (project) => (
           <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
@@ -143,10 +143,20 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
         ),
       },
       {
+        id: 'industry-product',
+        label: '行业版产品',
+        width: 124,
+        cell: (project) => project.industryProduct || '—',
+      },
+      {
         id: 'co-creation-benchmark',
-        label: '是否共创标杆',
+        label: '是否标杆项目',
         width: 110,
-        cell: (project) => (project.coCreationBenchmark ? '是' : '否'),
+        cell: (project) => (
+          <Tag color={project.coCreationBenchmark ? 'red' : undefined}>
+            {project.coCreationBenchmark ? '是' : '否'}
+          </Tag>
+        ),
       },
     ];
   }, [reference.cities, reference.industries, reference.provinces, reference.stages]);

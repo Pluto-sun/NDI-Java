@@ -16,9 +16,8 @@ public record UpdateProjectProfileCommand(
         List<String> productSupportExpertNames,
         String plannedBidMonth,
         List<String> applicationScenarioCodes,
-        ProjectNarrative narrative
-,
-        Boolean coCreationBenchmark) {
+        ProjectNarrative narrative,
+        String industryProduct) {
     public UpdateProjectProfileCommand(long expectedVersion,
         String customerName,
         String industryCode,

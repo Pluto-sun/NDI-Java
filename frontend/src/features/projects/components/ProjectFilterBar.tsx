@@ -1,3 +1,4 @@
+import { industryProductOptions } from '../../../shared/projects/industryProduct';
 import { Form, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useMemo } from 'react';
@@ -16,6 +17,7 @@ type FilterFormModel = {
   projectCode: string;
   opportunityDateRange: [Dayjs | null, Dayjs | null] | null;
   industryCodes: string[];
+  industryProduct: string;
   coCreationBenchmark: string;
   responsiblePersonName: string;
 };
@@ -37,6 +39,7 @@ function toFormValues(values: ProjectFilterValues): FilterFormModel {
     projectCode: values.projectCode,
     opportunityDateRange: start || end ? [start, end] : null,
     industryCodes: values.industryCodes,
+    industryProduct: values.industryProduct,
     coCreationBenchmark: values.coCreationBenchmark,
     responsiblePersonName: values.responsiblePersonName,
   };
@@ -103,6 +106,7 @@ export function ProjectFilterBar({
       projectCode: raw.projectCode ?? '',
       stages: raw.stages ?? [],
       industryCodes: raw.industryCodes ?? [],
+      industryProduct: raw.industryProduct ?? '',
       coCreationBenchmark: raw.coCreationBenchmark ?? '',
       signingSubjectCodes: raw.signingSubjectCodes ?? [],
       productCodes: raw.productCodes ?? [],
@@ -118,9 +122,9 @@ export function ProjectFilterBar({
     () => [
       {
         name: 'projectName',
-        label: '项目名称',
+        label: '商机名称',
         type: 'input',
-        placeholder: '输入项目名称',
+        placeholder: '输入商机名称',
       },
       {
         name: 'stages',
@@ -128,7 +132,7 @@ export function ProjectFilterBar({
         type: 'select',
         multiple: true,
         options: reference.stages.map(({ code, label }) => ({ value: code, label })),
-        placeholder: '全部阶段',
+        placeholder: '默认跟进中',
       },
       {
         name: 'signingSubjectCodes',
@@ -191,15 +195,15 @@ export function ProjectFilterBar({
       },
       {
         name: 'projectCode',
-        label: '项目编号',
+        label: '商机编号',
         type: 'input',
-        placeholder: '输入项目编号',
+        placeholder: '输入商机编号',
       },
       {
         name: 'opportunityDateRange',
-        label: '项目日期',
+        label: '商机日期',
         type: 'dateRange',
-        placeholder: ['项目日期起', '项目日期止'],
+        placeholder: ['商机日期起', '商机日期止'],
       },
       {
         name: 'industryCodes',
@@ -210,12 +214,19 @@ export function ProjectFilterBar({
         placeholder: '全部行业',
       },
       {
+        name: 'industryProduct',
+        label: '行业版产品',
+        type: 'select',
+        options: industryProductOptions,
+        placeholder: '全部版本',
+      },
+      {
         name: 'coCreationBenchmark',
-        label: '共创标杆',
+        label: '是否标杆项目',
         type: 'custom',
         render: () => (
           <Select
-            aria-label="是否共创标杆"
+            aria-label="是否标杆项目"
             allowClear
             placeholder="全部"
             style={{ width: '100%' }}
@@ -228,7 +239,7 @@ export function ProjectFilterBar({
       },
       {
         name: 'responsiblePersonName',
-        label: '项目负责人',
+        label: '商机负责人',
         type: 'input',
         placeholder: '按负责人姓名查找',
       },
@@ -252,7 +263,7 @@ export function ProjectFilterBar({
       loading={loading}
       defaultVisibleCount={4}
       resetText="重置筛选"
-      aria-label="项目筛选"
+      aria-label="商机筛选"
       data-testid="projects-filter-form"
       onSearch={(raw) => {
         const next = extractValues({ ...form.getFieldsValue(true), ...raw });

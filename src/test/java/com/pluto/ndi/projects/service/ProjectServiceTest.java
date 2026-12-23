@@ -151,7 +151,7 @@ class ProjectServiceTest {
     }
 
     @Test
-    void createsBenchmarkAndDefaultsMissingIndustryToOther() {
+    void createsIndustryProductAndDefaultsMissingIndustryToOther() {
         when(industryReferenceRepository.existsByIndustryCodeAndEnabledTrue("P09")).thenReturn(true);
         var base = commandWithAttributes(null, null);
         var command = new CreateProjectCommand(base.provinceId(), base.cityId(), base.projectName(),
@@ -161,10 +161,11 @@ class ProjectServiceTest {
                 base.duplicateReason(), base.signingSubjectCode(), base.productSupportExpertNames(),
                 base.plannedBidMonth(), base.applicationScenarioCodes(), base.narrative(),
                 base.importanceCode(), base.initialProgressOwnerName(), base.responsiblePersonNames(),
-                base.collaborationProvinceId(), true);
+                base.collaborationProvinceId(), "能源版");
         var result = service.createProject(actorId, command);
         assertThat(result.industryCode()).isEqualTo("P09");
-        assertThat(result.coCreationBenchmark()).isTrue();
+        assertThat(result.coCreationBenchmark()).isFalse();
+        assertThat(result.industryProduct()).isEqualTo("能源版");
     }
 
     private CreateProjectCommand commandWithAttributes(String importance, String owner) {

@@ -33,7 +33,7 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
   );
   const [customerName, setCustomerName] = useState('');
   const [industryCode, setIndustryCode] = useState(DEFAULT_PROJECT_INDUSTRY_CODE);
-  const [coCreationBenchmark, setCoCreationBenchmark] = useState(false);
+  const [industryProduct, setIndustryProduct] = useState('');
   const [customerNeed, setCustomerNeed] = useState('');
   const [remark, setRemark] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
@@ -121,7 +121,7 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
       projectName,
       customerName,
       industryCode,
-      coCreationBenchmark,
+      industryProduct,
       customerNeed,
       remark,
       totalAmount,
@@ -170,7 +170,7 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
       setDraftPage(0);
       setDrafts(await projectsApi.drafts(0));
 
-      antdMessage.success('草稿已保存，不会进入项目统计。');
+      antdMessage.success('草稿已保存，不会进入商机统计。');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '草稿保存失败');
     } finally {
@@ -202,7 +202,7 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
     setProjectName(data.projectName ?? '');
     setCustomerName(data.customerName ?? '');
     setIndustryCode(data.industryCode ?? DEFAULT_PROJECT_INDUSTRY_CODE);
-    setCoCreationBenchmark(Boolean(data.coCreationBenchmark));
+    setIndustryProduct(data.industryProduct ?? '');
     setCustomerNeed(data.customerNeed ?? '');
     setRemark(data.remark ?? '');
     setTotalAmount(data.totalAmount ?? '');
@@ -311,7 +311,7 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
         projectName,
         customerName,
         industryCode,
-        coCreationBenchmark,
+        industryProduct,
         customerNeed,
         constructionContentRaw: '',
         productPromotionContent: '',
@@ -328,8 +328,8 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
         confirmNew,
         duplicateReason: duplicateReason.trim(),
       });
-      antdMessage.success('项目已创建');
-      void navigate({ pathname: `/projects/${created.id}`, search }, { replace: true });
+      antdMessage.success('商机已创建');
+      void navigate({ pathname: `/opportunities/${created.id}`, search }, { replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '创建失败');
     } finally {
@@ -353,8 +353,8 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
     setCustomerName,
     industryCode,
     setIndustryCode,
-    coCreationBenchmark,
-    setCoCreationBenchmark,
+    industryProduct,
+    setIndustryProduct,
     customerNeed,
     setCustomerNeed,
     remark,

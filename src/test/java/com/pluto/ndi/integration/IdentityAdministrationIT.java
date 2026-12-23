@@ -115,7 +115,7 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.everyItem(
                         org.hamcrest.Matchers.not(org.hamcrest.Matchers.isOneOf(
                                 "capability.gewu_devices:delete", "capability.agent_reviews:delete")))));
-        for (String invalid : List.of("projects:edit", "admin:view")) {
+        for (String invalid : List.of("opportunities:edit", "projects:view", "admin:view")) {
             mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
                             .content(json.writeValueAsString(Map.of("version", 1, "permissions", List.of(invalid)))))
                     .andExpect(status().isBadRequest());
@@ -134,14 +134,14 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         mvc.perform(csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
                         .content("{\"version\":2}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(3))
-                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("projects:view")));
+                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("opportunities:view")));
     }
 
     @Test void permissionSaveAndResetWithTheSameVersionHaveOneWinner() throws Exception {
         var manager = loginCookie("admin-test", "admin-test-password");
         String role = "/api/v1/admin/role-permissions/GROUP_REVIEWER";
         var save = csrf(put(role)).cookie(manager).contentType("application/json")
-                .content("{\"version\":1,\"permissions\":[\"projects:view\"]}");
+                .content("{\"version\":1,\"permissions\":[\"opportunities:view\"]}");
         var reset = csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
                 .content("{\"version\":1}");
         var start = new CountDownLatch(1);

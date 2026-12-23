@@ -1,3 +1,4 @@
+import { industryProducts } from '../../../shared/projects/industryProduct';
 import { cleanLedgerQuery, type LedgerRules } from '../../../shared/ui/ledgerState';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -19,6 +20,8 @@ export const projectLedgerRules: LedgerRules = {
   provinceId: 'id',
   cityIds: 'id',
   cityId: 'id',
+  stageMode: ['active', 'all'],
+  industryProduct: industryProducts,
   coCreationBenchmark: ['true', 'false'],
   opportunityDateStart: 'date',
   opportunityDateEnd: 'date',
@@ -31,6 +34,7 @@ export interface ProjectFilterValues {
   projectCode: string;
   stages: string[];
   industryCodes: string[];
+  industryProduct: string;
   coCreationBenchmark: string;
   signingSubjectCodes: string[];
   productCodes: string[];
@@ -42,6 +46,7 @@ export interface ProjectFilterValues {
 }
 
 export interface ProjectListQuery extends ProjectFilterValues {
+  stageMode?: string;
   page: number;
   sortField: string;
   sortDirection: string;
@@ -52,6 +57,7 @@ export const EMPTY_PROJECT_FILTERS: ProjectFilterValues = {
   projectCode: '',
   stages: [],
   industryCodes: [],
+  industryProduct: '',
   coCreationBenchmark: '',
   signingSubjectCodes: [],
   productCodes: [],
@@ -94,7 +100,7 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
     [rawParams, ledgerRules],
   );
   const location = useLocation();
-  const draftKey = `ndi.project-list-draft:${userId}:/projects${location.search}`;
+  const draftKey = `ndi.project-list-draft:${userId}:/opportunities${location.search}`;
 
   const legacyCityId = searchParams.get('cityId')?.split(',').find(Boolean);
   const legacyProvinceId = legacyCityId
@@ -121,6 +127,8 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       stages: selected('stages', 'stage'),
       projectCode: searchParams.get('projectCode') ?? '',
       industryCodes: selected('industryCodes', 'industryCode'),
+      stageMode: searchParams.get('stageMode') ?? '',
+      industryProduct: searchParams.get('industryProduct') ?? '',
       coCreationBenchmark: searchParams.get('coCreationBenchmark') ?? '',
       signingSubjectCodes: selected('signingSubjectCodes', 'signingSubjectCode'),
       provinceIds,
@@ -150,7 +158,7 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       if (appliedDraft) {
         const search = params.toString();
         sessionStorage.setItem(
-          `ndi.project-list-draft:${userId}:/projects${search ? `?${search}` : ''}`,
+          `ndi.project-list-draft:${userId}:/opportunities${search ? `?${search}` : ''}`,
           JSON.stringify(appliedDraft),
         );
       }
@@ -172,6 +180,7 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       projectCode: draftString('projectCode', query.projectCode),
       stages: draftArray('stages', query.stages),
       industryCodes: draftArray('industryCodes', query.industryCodes),
+      industryProduct: draftString('industryProduct', query.industryProduct),
       coCreationBenchmark: draftString('coCreationBenchmark', query.coCreationBenchmark),
       signingSubjectCodes: draftArray('signingSubjectCodes', query.signingSubjectCodes),
       productCodes: draftArray('productCodes', query.productCodes),
@@ -206,6 +215,7 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       updateDraftFilters(next);
       setQuery(
         {
+          stageMode: query.stageMode,
           sortField: query.sortField,
           sortDirection: query.sortDirection,
           page: 0,
@@ -214,7 +224,7 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
         next,
       );
     },
-    [query.sortDirection, query.sortField, setQuery],
+    [query.stageMode, query.sortDirection, query.sortField, setQuery],
   );
 
   const resetFilters = useCallback(() => {
@@ -248,6 +258,6 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
     applyFilters,
     resetFilters,
     saveDraftToSession,
-    returnTo: `/projects${location.search}`,
+    returnTo: `/opportunities${location.search}`,
   };
 }

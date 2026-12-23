@@ -116,7 +116,7 @@ export function ModuleNavigation({
         ),
       });
     }
-    if (hasPermission('opportunities:view') || hasPermission('projects:view')) {
+    if (hasPermission('opportunities:view')) {
       projectChildren.push({
         key: '/opportunities',
         label: (
@@ -126,7 +126,7 @@ export function ModuleNavigation({
         ),
       });
     }
-    if (admin || hasPermission('benchmarks:view')) {
+    if (hasPermission('benchmarks:view')) {
       projectChildren.push({
         key: '/benchmarks',
         label: (
@@ -247,10 +247,6 @@ export function ModuleNavigation({
         {
           key: '/admin/permissions',
           label: <NavLink to="/admin/permissions">角色权限配置</NavLink>,
-        },
-        {
-          key: '/admin/digital-product-mappings',
-          label: <NavLink to="/admin/digital-product-mappings">数字化产品映射字典</NavLink>,
         },
         {
           key: '/admin/list-columns',

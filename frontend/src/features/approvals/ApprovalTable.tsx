@@ -109,7 +109,7 @@ export function ApprovalTable({
           key: '项目与申请',
           render: (_, item) => (
             <>
-              <Link className="table-link" to={`/projects/${item.projectId}`}>
+              <Link className="table-link" to={`/opportunities/${item.projectId}`}>
                 {item.originalProjectName}
               </Link>
               <small className="table-subtitle">

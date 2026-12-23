@@ -31,9 +31,8 @@ public record CreateProjectCommand(
         String importanceCode,
         String initialProgressOwnerName,
         List<String> responsiblePersonNames,
-        UUID collaborationProvinceId
-,
-        boolean coCreationBenchmark) {
+        UUID collaborationProvinceId,
+        String industryProduct) {
     public CreateProjectCommand(UUID provinceId,
         UUID cityId,
         String projectName,
@@ -58,7 +57,7 @@ public record CreateProjectCommand(
         String initialProgressOwnerName,
         List<String> responsiblePersonNames,
         UUID collaborationProvinceId) {
-        this(provinceId, cityId, projectName, customerName, industryCode, customerNeed, totalAmount, provinceLeaderUserId, cityAccountManagerName, categoryAmounts, initialProgress, nextAction, draftId, confirmNew, duplicateReason, signingSubjectCode, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, narrative, importanceCode, initialProgressOwnerName, responsiblePersonNames, collaborationProvinceId, false);
+        this(provinceId, cityId, projectName, customerName, industryCode, customerNeed, totalAmount, provinceLeaderUserId, cityAccountManagerName, categoryAmounts, initialProgress, nextAction, draftId, confirmNew, duplicateReason, signingSubjectCode, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, narrative, importanceCode, initialProgressOwnerName, responsiblePersonNames, collaborationProvinceId, null);
     }
 
 

@@ -24,7 +24,7 @@ class ProjectNationalSummaryTest {
   @Test
   void listViewerGetsAnnualNationalAggregateWithoutCockpitPermission() {
     when(identities.findProjectActor(actor)).thenReturn(Optional.of(new ProjectActor(actor, null, null, true)));
-    when(identities.hasPermission(actor, "projects:view")).thenReturn(true);
+    when(identities.hasPermission(actor, "opportunities:view")).thenReturn(true);
     when(repository.summarize(any(), any())).thenAnswer(call -> {
       assertThat(((ProjectDataScope) call.getArgument(0)).level()).isEqualTo(ProjectDataScope.Level.NATIONAL);
       return List.of();

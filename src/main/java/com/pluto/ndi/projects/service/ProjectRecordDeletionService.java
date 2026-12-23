@@ -33,10 +33,10 @@ public class ProjectRecordDeletionService implements ProjectRecordDeletion {
     @Override
     @org.springframework.transaction.annotation.Transactional
     public boolean deleteUnlessPending(UUID actor, UUID id, long version) {
-        grants.require(actor, "projects:delete");
+        grants.require(actor, "opportunities:delete");
         var project = projects.findLockedById(id)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
-        if (!grants.scope(actor, "projects:delete").contains(project.provinceId(), project.cityId()))
+        if (!grants.scope(actor, "opportunities:delete").contains(project.provinceId(), project.cityId()))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         if (project.versionNo() != version) throw new BusinessException(ProjectErrorCode.VERSION_CONFLICT);
         if (approvals.findLockedByProjectIdAndStatus(id, ApprovalStatus.PENDING).isPresent()) return false;

@@ -34,7 +34,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,7 +41,6 @@ import org.springframework.web.bind.annotation.RestController;
 /** 项目主档的创建、查询与普通信息维护接口。 */
 @Validated
 @RestController
-@RequestMapping("/api/v1/projects")
 public class ProjectController {
 
     private final ProjectService projectService;
@@ -59,14 +57,14 @@ public class ProjectController {
         this.responseFactory = responseFactory;
     }
 
-    @GetMapping("/duplicate-check")
+    @GetMapping("/api/v1/projects/duplicate-check")
     public ApiResponse<ProjectDuplicateCheck> duplicateCheck(Authentication authentication,
             @RequestParam UUID cityId,
             @RequestParam @Size(min = 2, max = 200) String projectName) {
         return responseFactory.success(duplicateService.check(actorId(authentication), cityId, projectName));
     }
 
-    @PostMapping
+    @PostMapping({"/api/v1/projects", "/api/v1/opportunities"})
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ProjectSummary> createProject(
             Authentication authentication,
@@ -75,7 +73,7 @@ public class ProjectController {
         return responseFactory.success(projectService.createProject(actorId(authentication), request.toCommand()));
     }
 
-    @GetMapping
+    @GetMapping({"/api/v1/projects", "/api/v1/opportunities"})
     public ApiResponse<PageResponse<ProjectSummary>> findProjects(
             Authentication authentication,
             @RequestParam(required = false) String sortField,
@@ -100,6 +98,8 @@ public class ProjectController {
             @RequestParam(required = false) @Size(max = 100) String responsiblePersonName,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate opportunityDateStart,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate opportunityDateEnd,
+            @RequestParam(required = false) String stageMode,
+            @RequestParam(required = false) String industryProduct,
             @RequestParam(required = false) Boolean coCreationBenchmark,
             @RequestParam(defaultValue = "true") boolean includeTerminated
     ) {
@@ -109,18 +109,19 @@ public class ProjectController {
         var query = new ProjectQuery(projectCode, projectName, null, null,
                 provinceId, cityId, includeTerminated, null, provinceLeaderName,
                 cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd,
-                responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCode, signingSubjectCode).sorted(sortField, sortDirection).benchmark(coCreationBenchmark);
+                responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCode, signingSubjectCode)
+                .sorted(sortField, sortDirection).benchmark(coCreationBenchmark).opportunity(stageMode, industryProduct);
         return responseFactory.success(PageResponse.from(projectService.findProjects(actorId(authentication), query, pageable)));
     }
 
-    @GetMapping("/{projectId}")
+    @GetMapping({"/api/v1/projects/{projectId}", "/api/v1/opportunities/{projectId}"})
     public ApiResponse<ProjectDetailSummary> findDetail(
             Authentication authentication, @PathVariable UUID projectId
     ) {
         return responseFactory.success(projectService.findDetail(actorId(authentication), projectId));
     }
 
-    @PutMapping("/{projectId}/profile")
+    @PutMapping({"/api/v1/projects/{projectId}/profile", "/api/v1/opportunities/{projectId}/profile"})
     public ApiResponse<ProjectDetailSummary> updateProfile(
             Authentication authentication, @PathVariable UUID projectId,
             @Valid @RequestBody UpdateProjectProfileRequest request

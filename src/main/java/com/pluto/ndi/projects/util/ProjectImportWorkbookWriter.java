@@ -40,11 +40,11 @@ public class ProjectImportWorkbookWriter {
             case "项目名称" -> ExcelHeader.required(field, "智能工厂专网建设");
             case "项目负责人" -> ExcelHeader.required(field, "张三；李四");
             case "客户需求" -> ExcelHeader.required(field, "建设厂区专网");
-            case "项目阶段" -> ExcelHeader.required(field, "待计收");
+            case "项目阶段" -> ExcelHeader.required(field, "方案交流");
             case "项目总金额（万）" -> ExcelHeader.required(field, "100");
             case "首条项目进展" -> ExcelHeader.optional(field, "已完成交付");
             case "下一步动作" -> ExcelHeader.optional(field, "跟进计收");
-            case "是否共创标杆" -> ExcelHeader.optional(field, "否");
+            case "行业版产品" -> ExcelHeader.optional(field, "能源版");
             case "客户名称" -> ExcelHeader.optional(field, "示例制造有限公司");
             case "客户所属行业" -> ExcelHeader.optional(field, "装备");
             case "协作省份" -> ExcelHeader.optional(field, "浙江省");
@@ -52,8 +52,6 @@ public class ProjectImportWorkbookWriter {
             case "拟招标月份" -> ExcelHeader.optional(field, "2026-05");
             case "应用场景" -> ExcelHeader.optional(field, "设备监控运维，质量精准追溯");
             case "备注" -> ExcelHeader.optional(field, "补充说明");
-            case "合同编号" -> ExcelHeader.conditional(field, "待计收阶段或已填签约金额时必填", "HT-2026-001");
-            case "签约金额（万）" -> ExcelHeader.conditional(field, "待计收阶段或已填合同编号时必填", "100");
             default -> throw new IllegalArgumentException("未配置模板字段：" + field);
         };
     }
@@ -72,11 +70,10 @@ public class ProjectImportWorkbookWriter {
             }
             dropdowns.dependent("省分", "地市", regions);
             dropdowns.list("协作省份", List.copyOf(regions.keySet()));
-            dropdowns.list("是否共创标杆", List.of("是", "否"));
+            dropdowns.list("行业版产品", com.pluto.ndi.projects.domain.IndustryProduct.VALUES);
             dropdowns.list("客户所属行业", reference.industries().stream()
                     .map(ProjectReferenceData.CodeLabel::label).toList());
-            dropdowns.list("项目阶段", reference.stages().stream()
-                    .map(ProjectReferenceData.CodeLabel::label).toList());
+            dropdowns.list("项目阶段", List.of("方案交流", "招投标", "已终止"));
             dropdowns.list("签约主体", List.of("省分签约", "数科签约"));
             var instructions = book.createSheet("填写说明");
             var font = book.createFont();
@@ -88,16 +85,15 @@ public class ProjectImportWorkbookWriter {
                             "请勿修改“导入数据”工作表名称和表头；文件不超过 20 MB。",
                             "必填：省分、项目名称、项目负责人、客户需求、项目阶段、项目总金额。",
                             "三化类别根据四类预计金额自动识别：有值（含0）代表包含该类别，空值代表不包含；至少填写一项，合计不得超过项目总金额，单位为万元。",
-                            "项目阶段支持方案交流、招投标、签约、待计收和已终止；待计收阶段必须填写合同编号和签约金额（万元）。",
+                            "项目阶段支持方案交流、招投标和已终止。",
                             ImportCellValues.IDENTIFIER_HINT,
-                            "合同编号全局唯一，最长100个字符；签约或已终止项目可保留合同信息，填写时编号和金额须同时提供；方案交流和招投标阶段不得填写。",
                             "首条项目进展与下一步动作均选填，各不超过10000字；任一项有值时按导入时点保存，均为空时不生成空进展；额外历史进展仍可使用“项目进展（YYYY年M月D日）”日期列。",
                             "项目负责人至少一人，多人以中英文分号分隔，允许“角色：姓名”并只保留姓名，导入后在项目详情配置职责并按需绑定账号。",
                             "负责人不必为系统账号，职责和账号绑定不授予项目权限；重复项目仅保留同地市同名的第一条。",
                             "拟招标月份选填；日期单元格按实际日期识别，文本支持 YYYY-MM、YYYY-MM-DD 及相应斜杠格式，系统按月份保存；应用场景可选填多个，用逗号分隔。",
                             "备注选填；项目负责人必须使用统一字段，不再接受旧人员列。",
-                            "省分、地市、协作省份、客户所属行业、项目阶段、签约主体、是否共创标杆提供下拉，从第2行开始；地市按同一行省分联动，修改省分后须重新选择地市。直辖市的省分填写市名，地市选择区县简称，例如北京市、昌平；预检也接受区县全称。",
-                            "是否共创标杆选是或否，留空默认否。行业留空默认其他。省市按当前导入权限提供，仅有地市权限时请填写授权地市。",
+                            "省分、地市、协作省份、客户所属行业、项目阶段、签约主体、行业版产品提供下拉，从第2行开始；地市按同一行省分联动，修改省分后须重新选择地市。直辖市的省分填写市名，地市选择区县简称，例如北京市、昌平；预检也接受区县全称。",
+                            "行业版产品选填。行业留空默认其他。省市按当前导入权限提供，仅有地市权限时请填写授权地市。",
                             "选项来自下载时系统启用的字典，字典更新后请重新下载模板；粘贴可能绕过Excel校验，最终以系统预检结果为准。",
                             "应用场景仍支持多选，按系统场景名称用逗号分隔；拟招标月份可填写日期单元格或合法日期文本，不作为固定字典下拉。");
             for (int index = 0; index < notes.size(); index++) {

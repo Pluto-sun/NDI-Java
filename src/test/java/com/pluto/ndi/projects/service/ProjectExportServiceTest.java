@@ -36,7 +36,7 @@ class ProjectExportServiceTest {
         var projectService = mock(ProjectService.class);
         var identity = mock(IdentityDirectory.class);
         var tasks = mock(ProjectExportTaskRepository.class);
-        when(identity.findPermissionScope(actorId, "projects:export"))
+        when(identity.findPermissionScope(actorId, "opportunities:export"))
                 .thenReturn(Optional.of(scope));
         when(projectService.countProjects(scope, query)).thenReturn(1001L);
         var service = new ProjectExportService(projectService, identity, tasks,

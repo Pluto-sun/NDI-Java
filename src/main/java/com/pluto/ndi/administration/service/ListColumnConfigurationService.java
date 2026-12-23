@@ -41,7 +41,7 @@ public class ListColumnConfigurationService {
     @Transactional(readOnly = true)
     public Fixed read(UUID actor, ListColumnCatalog list) {
         var key = switch (list) {
-            case PROJECTS -> "projects";
+            case PROJECTS -> "opportunities";
             case REVENUE -> "revenue";
             case PRODUCTION -> "production";
             case GEWU -> "capability.gewu";

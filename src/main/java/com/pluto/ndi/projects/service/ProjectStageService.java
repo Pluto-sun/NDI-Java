@@ -83,14 +83,13 @@ public class ProjectStageService {
                 approvalRepository.existsByProjectIdAndStatus(projectId, ApprovalStatus.PENDING),
                 () -> new BusinessException(ProjectErrorCode.PENDING_APPROVAL_EXISTS));
         validateStage(project, command);
-        var plannedBidMonth = command.targetStage() == ProjectStage.BIDDING
-                ? bidMonth(project, command.plannedBidMonth()) : null;
+        var plannedBidMonth = bidMonth(project, command.plannedBidMonth());
         var at = Instant.now(clock);
         var stageOccurredAt = command.stageOccurredOn().atStartOfDay(BUSINESS_ZONE).toInstant();
         var request = ProjectApprovalRequestEntity.stageAdvancement(
                 project, command.initiatorLevel(), actorId, command.approverId(), command.targetStage().name(),
-                command.evidenceDocumentId(), stageOccurredAt, normalized(command.contractNo()),
-                command.signedAmount(), normalized(command.progressContent()), normalized(command.nextAction()), plannedBidMonth, at
+                command.evidenceDocumentId(), stageOccurredAt, null, null,
+                normalized(command.progressContent()), normalized(command.nextAction()), plannedBidMonth, at
         );
         approvalRepository.save(request);
         actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
@@ -102,20 +101,13 @@ public class ProjectStageService {
         if (!ProjectStage.valueOf(request.targetStageCode()).equals(ProjectStage.valueOf(project.currentStageCode()).nextStage())) {
             return true;
         }
-        var purpose = evidencePurpose(ProjectStage.valueOf(request.targetStageCode()));
-        if (purpose == ProjectDocumentPurpose.AWARD_NOTICE && !documentDirectory.isUsable(
-                "PROJECT", project.id(), request.evidenceDocumentId(), purpose.name())) {
-            return true;
-        }
-        if (ProjectStage.BIDDING.name().equals(request.targetStageCode())
-                && !validMonth(effectiveBidMonth(project, request))) return true;
-        return request.proposedContractNo() != null
-                && projectRepository.existsByContractNoAndIdNot(request.proposedContractNo(), project.id());
+        return request.proposedContractNo() != null || request.proposedSignedAmount() != null
+                || !validMonth(effectiveBidMonth(project, request));
     }
 
     public void applyApproved(ProjectEntity project, ProjectApprovalRequestEntity request, UUID actorId, Instant approvedAt) {
         var target = ProjectStage.valueOf(request.targetStageCode());
-        project.advanceStage(target, request.proposedContractNo(), request.proposedSignedAmount(), actorId, approvedAt);
+        project.advanceStage(target, actorId, approvedAt);
         if (target == ProjectStage.BIDDING) {
             project.replacePlanningAttributes(effectiveBidMonth(project, request),
                     project.applicationScenarioCodes());
@@ -147,26 +139,12 @@ public class ProjectStageService {
                 && (command.progressContent().isBlank() || command.nextAction().isBlank())) {
             throw new BusinessException(ProjectErrorCode.INVALID_STAGE_ADVANCEMENT);
         }
-        var purpose = evidencePurpose(command.targetStage());
-        if (purpose != null) {
-            if ((purpose == ProjectDocumentPurpose.AWARD_NOTICE || command.evidenceDocumentId() != null)
-                    && !documentDirectory.isUsable("PROJECT", project.id(), command.evidenceDocumentId(), purpose.name())) {
-                throw new BusinessException(ProjectErrorCode.STAGE_EVIDENCE_REQUIRED);
-            }
-            if (command.contractNo() != null || command.signedAmount() != null) {
-                throw new BusinessException(ProjectErrorCode.INVALID_STAGE_ADVANCEMENT);
-            }
-            return;
+        if (command.evidenceDocumentId() != null && !documentDirectory.isUsable(
+                "PROJECT", project.id(), command.evidenceDocumentId(), ProjectDocumentPurpose.CUSTOMER_SOLUTION.name())) {
+            throw new BusinessException(ProjectErrorCode.STAGE_EVIDENCE_REQUIRED);
         }
-        var contractNo = normalized(command.contractNo());
-        var amount = command.signedAmount();
-        if (command.evidenceDocumentId() != null || contractNo == null || contractNo.length() > 100
-                || amount == null || amount.signum() < 0 || amount.scale() > 2
-                || amount.precision() - amount.scale() > 16) {
+        if (command.contractNo() != null || command.signedAmount() != null) {
             throw new BusinessException(ProjectErrorCode.INVALID_STAGE_ADVANCEMENT);
-        }
-        if (projectRepository.existsByContractNoAndIdNot(contractNo, project.id())) {
-            throw new BusinessException(ProjectErrorCode.CONTRACT_NO_CONFLICT);
         }
     }
 
@@ -191,14 +169,6 @@ public class ProjectStageService {
 
     private static LocalDate effectiveBidMonth(ProjectEntity project, ProjectApprovalRequestEntity request) {
         return request.proposedPlannedBidMonth() == null ? project.plannedBidMonth() : request.proposedPlannedBidMonth();
-    }
-
-    private ProjectDocumentPurpose evidencePurpose(ProjectStage target) {
-        return switch (target) {
-            case BIDDING -> ProjectDocumentPurpose.CUSTOMER_SOLUTION;
-            case SIGNED -> ProjectDocumentPurpose.AWARD_NOTICE;
-            case COLLECTION, SOLUTION_EXCHANGE, TERMINATED -> null;
-        };
     }
 
     private String normalized(String value) {

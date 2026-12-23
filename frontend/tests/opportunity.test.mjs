@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import {
+  ALL_CONFIGURABLE_PERMISSION_KEYS,
+  firstAccessibleRoute,
+} from '../src/shared/auth/permissions.ts';
+import { projectStageLabel, PROJECT_STAGE_TABS } from '../src/shared/projects/stageMeta.ts';
+
+assert.equal(
+  firstAccessibleRoute(new Set(['opportunities:view', 'production:view'])),
+  '/opportunities',
+);
+assert.equal(firstAccessibleRoute(new Set(['projects:view', 'opportunities:view'])), '/projects');
+assert.equal(firstAccessibleRoute(new Set(['cockpit.projects:view'])), '/workbench');
+assert.deepEqual(
+  ALL_CONFIGURABLE_PERMISSION_KEYS.filter((k) => k.startsWith('opportunities:')).sort(),
+  [
+    'opportunities:create',
+    'opportunities:delete',
+    'opportunities:edit',
+    'opportunities:export',
+    'opportunities:import',
+    'opportunities:view',
+  ],
+);
+assert.equal(
+  ALL_CONFIGURABLE_PERMISSION_KEYS.some((k) => k.startsWith('projects:')),
+  false,
+);
+assert.equal(projectStageLabel('LEGACY_SIGNED'), '已签约（旧）');
+assert.equal(projectStageLabel('CONVERTED'), '已转签约');
+assert.equal(
+  PROJECT_STAGE_TABS.some((s) => s.code === 'COLLECTION'),
+  false,
+);
+
+import { build } from 'esbuild';
+const compiled = await build({
+  entryPoints: ['src/shared/projects/api.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  write: false,
+});
+const { projectsApi } = await import(
+  'data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64')
+);
+globalThis.sessionStorage = { getItem: () => null };
+const calls = [];
+globalThis.fetch = async (path, init) => {
+  calls.push({ path, init });
+  return Response.json({ code: 'OK', data: {} });
+};
+const filters = {
+  industryProduct: '汽车版',
+  stageMode: 'all',
+  stages: ['TERMINATED', 'LEGACY_SIGNED'],
+  coCreationBenchmark: 'false',
+};
+await projectsApi.list({ ...filters, page: 2 }, 50);
+const url = new URL(calls[0].path, 'http://localhost');
+assert.equal(url.pathname, '/api/v1/opportunities');
+assert.deepEqual(url.searchParams.getAll('stage'), filters.stages);
+for (const [key, value] of Object.entries({
+  page: '2',
+  size: '50',
+  stageMode: 'all',
+  industryProduct: '汽车版',
+  coCreationBenchmark: 'false',
+}))
+  assert.equal(url.searchParams.get(key), value);
+await projectsApi.exportProjects(filters, ['industryProduct']);
+assert.equal(calls[1].path, '/api/v1/opportunities/exports');
+assert.deepEqual(JSON.parse(calls[1].init.body), { ...filters, fields: ['industryProduct'] });
+await projectsApi.localActors();
+assert.equal(calls[2].path, '/api/v1/projects/dev/actors');
+globalThis.fetch = async () =>
+  Response.json({ code: 'FORBIDDEN', message: '无权限' }, { status: 403 });
+await assert.rejects(
+  () => projectsApi.detail('example'),
+  (err) => err.status === 403,
+);

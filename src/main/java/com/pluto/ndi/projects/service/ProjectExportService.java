@@ -148,7 +148,7 @@ public class ProjectExportService {
     }
 
     private ProjectDataScope currentScope(UUID actorId) {
-        return identityDirectory.findPermissionScope(actorId, "projects:export")
+        return identityDirectory.findPermissionScope(actorId, "opportunities:export")
                 .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
     }
 
@@ -162,7 +162,7 @@ public class ProjectExportService {
 
     private ProjectQuery deserialize(String json) {
         try {
-            return objectMapper.readValue(json, ProjectQuery.class);
+            return objectMapper.readValue(json, ProjectQuery.class).resumeExport();
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("项目导出条件无法解析", exception);
         }

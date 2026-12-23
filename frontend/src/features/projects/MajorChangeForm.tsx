@@ -12,7 +12,7 @@ import type {
   ReferenceData,
 } from '../../shared/projects/types';
 
-const STAGE_ORDER = ['SOLUTION_EXCHANGE', 'BIDDING', 'SIGNED', 'COLLECTION'];
+const STAGE_ORDER = ['SOLUTION_EXCHANGE', 'BIDDING', 'CONVERTED', 'LEGACY_SIGNED'];
 const CATEGORY_CODES: Partial<Record<ProjectChangeField, string>> = {
   NETWORK_AMOUNT: 'NETWORK',
   GEWU_AMOUNT: 'GEWU',
@@ -124,6 +124,7 @@ export function MajorChangeForm({
       (stage) =>
         stage.code === 'TERMINATED' ||
         (STAGE_ORDER.indexOf(stage.code) >= 0 &&
+          STAGE_ORDER.indexOf(stage.code) < 2 &&
           STAGE_ORDER.indexOf(stage.code) < STAGE_ORDER.indexOf(project.currentStageCode)),
     )
     .map((stage) => ({ value: stage.code, label: stage.label }));

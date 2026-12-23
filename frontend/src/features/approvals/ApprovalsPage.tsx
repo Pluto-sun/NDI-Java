@@ -19,7 +19,6 @@ import { Select } from '../../shared/ui/Select';
 
 import { statusLabels } from './approvalLabels';
 import { ApprovalTable } from './ApprovalTable';
-import { FormalProjectApprovalsPanel } from './FormalProjectApprovalsPanel';
 export function ApprovalsPage({
   accountId,
   reference,
@@ -30,7 +29,7 @@ export function ApprovalsPage({
   reviewAccess?: boolean;
 }) {
   const ledger = useManagementLedger(accountId, {
-    business: ['formal-project', 'project', 'revenue', ...(reviewAccess ? ['agent-review'] : [])],
+    business: ['project', 'revenue', ...(reviewAccess ? ['agent-review'] : [])],
     view: ['inbox', 'submitted', 'records'],
     revenueView: ['pending', 'mine', 'history'],
     status: ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFLICT'],
@@ -42,9 +41,7 @@ export function ApprovalsPage({
       ? 'agent-review'
       : params.get('business') === 'revenue'
         ? 'revenue'
-        : params.get('business') === 'project'
-          ? 'project'
-          : 'formal-project';
+        : 'project';
   const [items, setItems] = useState<ApprovalTask[]>([]);
   const [summaries, setSummaries] = useState<ApprovalSummary[]>([]);
   const view = ledger.get('view', 'inbox');
@@ -106,11 +103,6 @@ export function ApprovalsPage({
           setParams(next);
         }}
         options={[
-          {
-            value: 'formal-project',
-            label: '正式项目审批',
-            description: '第 6 组 · 单条新增/编辑与导入/软删批次单',
-          },
           ...(reviewAccess
             ? [{ value: 'agent-review', label: '智能体评审', description: '数智评审与退回修改' }]
             : []),
@@ -118,20 +110,18 @@ export function ApprovalsPage({
           { value: 'revenue', label: '计收审核', description: '计收认定与调整申请' },
         ]}
       />
-      {business === 'formal-project' ? (
-        <FormalProjectApprovalsPanel refreshRevision={revision} />
-      ) : business === 'agent-review' ? (
+      {business === 'agent-review' ? (
         <AgentReviewPending refreshRevision={revision} />
       ) : business === 'revenue' ? (
         <RevenuePending refreshRevision={revision} />
       ) : (
-        <section className="message-section" aria-label="项目审批列表">
+        <section className="message-section" aria-label="商机审批列表">
           <div className="message-section-heading">
             <h2 className="title-with-tip">
-              项目审批
+              商机审批
               <InfoTooltip
                 content="待办仅显示指定给我的申请；查看申请记录不授予审批权限。"
-                label="项目审批说明"
+                label="商机审批说明"
                 align="left"
               />
             </h2>

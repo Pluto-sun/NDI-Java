@@ -54,6 +54,7 @@ test('督办从省分转发地市，追加进展后在历史中闭环', async ({
   await expect(card).toContainText('待处理');
   await expect(card.getByRole('button', { name: '标记督办已读', exact: true })).toBeVisible();
   await expect(card.getByRole('button', { name: '转发督办', exact: true })).toHaveCount(0);
+  await expect(card.getByRole('link')).toHaveAttribute('href', `/opportunities/${project.id}`);
   await card.getByRole('link').click();
   await expect(page.getByRole('heading', { name: projectName, exact: true })).toBeVisible();
   await page.getByLabel('进展内容', { exact: true }).fill('客户确认下一轮方案交流时间');

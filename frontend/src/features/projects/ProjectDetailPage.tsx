@@ -1,8 +1,9 @@
+import { ConvertToFormalProjectModal } from './ConvertToFormalProjectModal';
 import { CopyOutlined } from '@ant-design/icons';
 import { projectStageLabel } from '../../shared/projects/stageMeta';
 import { Alert, Button, Space, Tabs, Typography, theme } from 'antd';
 import { useState, useRef, useId } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import {
@@ -41,7 +42,11 @@ export function ProjectDetailPage({
   const [documentsVersion, setDocumentsVersion] = useState(0);
   const model = useProjectDetail(id);
 
-  const [editingId, setEditingId] = useState<string>();
+  const location = useLocation();
+  const [editingId, setEditingId] = useState<string | undefined>(() =>
+    location.state?.editOpportunity ? id : undefined,
+  );
+  const [converting, setConverting] = useState(false);
   const [busy, setBusy] = useState(false);
   const cancelEdit = useRef<(() => void) | null>(null);
   const formId = useId();
@@ -49,11 +54,11 @@ export function ProjectDetailPage({
   const detail = model.detail;
   const stageLabel = (code: string) => projectStageLabel(code, reference.stages);
 
-  const canCollaborate = !!detail?.canCollaborate && hasPermission('projects:edit');
+  const canCollaborate = !!detail?.canCollaborate && hasPermission('opportunities:edit');
   const canProgress = canCollaborate && detail?.currentStageCode !== 'TERMINATED';
   const canEditProfile =
     !!detail?.canEditProfile &&
-    hasPermission('projects:edit') &&
+    hasPermission('opportunities:edit') &&
     detail?.currentStageCode !== 'TERMINATED';
   const editing = canEditProfile && !!detail && editingId === detail.id;
   const cancel = () => cancelEdit.current?.();
@@ -67,7 +72,7 @@ export function ProjectDetailPage({
     if (routeClose) {
       routeClose();
     } else {
-      void navigate('/projects', { replace: true });
+      void navigate('/opportunities', { replace: true });
     }
   };
 
@@ -102,21 +107,26 @@ export function ProjectDetailPage({
       </Typography.Text>
     </Space>
   ) : (
-    '项目详情'
+    '商机详情'
   );
 
   return (
     <DetailDrawerShell
       open
-      size={960}
+      size={920}
       title={drawerTitle}
-      aria-label="项目详情"
+      aria-label="商机详情"
       loading={model.loading && !detail}
       extra={
         editing ? (
-          '编辑项目普通信息'
+          '编辑商机普通信息'
         ) : (
           <Space>
+            {detail &&
+              detail.currentStageCode !== 'TERMINATED' &&
+              hasPermission('approval.project_stage:initiate') && (
+                <Button onClick={() => setConverting(true)}>转正式项目</Button>
+              )}
             {canEditProfile && (
               <Button onClick={() => setEditingId(detail?.id)}>编辑普通信息</Button>
             )}
@@ -146,6 +156,11 @@ export function ProjectDetailPage({
       }
       data-testid="project-detail-drawer"
     >
+      <ConvertToFormalProjectModal
+        reference={reference}
+        opportunity={converting && detail ? detail : null}
+        onClose={() => setConverting(false)}
+      />
       {editing && detail && (
         <ProjectProfileForm
           project={detail}
@@ -214,7 +229,7 @@ export function ProjectDetailPage({
                 },
                 {
                   key: 'documents',
-                  label: '项目资料',
+                  label: '商机资料',
                   children: (
                     <ProjectDocuments
                       projectId={detail.id}
@@ -225,7 +240,7 @@ export function ProjectDetailPage({
                 },
                 {
                   key: 'history',
-                  label: '审批与变更',
+                  label: '审批与意见',
                   children: <ProjectHistory projectId={detail.id} me={me} reference={reference} />,
                 },
                 {

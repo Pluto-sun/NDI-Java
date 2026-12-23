@@ -19,10 +19,10 @@ import {
   NewProductionPage,
   NewRevenuePage,
   NotificationsPage,
-  OpportunitiesPage,
-  OpportunityCreatePage,
-  OpportunityDetailPage,
-  OpportunityImportPage,
+  ProjectsPage,
+  CreateProjectPage,
+  ProjectDetailPage,
+  ImportProjectsPage,
   ProductionDetailPage,
   ProductionListPage,
   RevenueDetailPage,
@@ -74,8 +74,9 @@ export function AppRoutes({
   const formalProjectsListBg = can('projects:view') ? (
     <FormalProjectsPage userId={me.id} isBypass={isBypass} />
   ) : null;
-  const opportunitiesListBg =
-    can('opportunities:view') || can('projects:view') ? <OpportunitiesPage userId={me.id} /> : null;
+  const opportunitiesListBg = can('opportunities:view') ? (
+    <ProjectsPage userId={me.id} reference={reference} admin={can('opportunities:delete')} />
+  ) : null;
   const approvalsListBg = can('approvals:view') ? (
     <ApprovalsPage
       accountId={me.id}
@@ -252,55 +253,52 @@ export function AppRoutes({
       <Route
         path="/opportunities"
         element={guard(
-          can('opportunities:view') || can('projects:view'),
-          <OpportunitiesPage userId={me.id} />,
+          can('opportunities:view'),
+          <ProjectsPage userId={me.id} reference={reference} admin={can('opportunities:delete')} />,
         )}
       />
       <Route
         path="/opportunities/new"
         element={guard(
-          can('opportunities:create') || canCreate,
+          can('opportunities:create'),
           <LedgerRouteModal
             title="新建商机"
             fallbackPath="/opportunities"
             background={opportunitiesListBg}
           >
-            <OpportunityCreatePage />
+            <CreateProjectPage me={me} reference={reference} />
           </LedgerRouteModal>,
         )}
       />
       <Route
         path="/opportunities/import"
         element={guard(
-          can('opportunities:import') || canImport,
+          can('opportunities:import'),
           <LedgerRouteModal
             contentOwnsModal
             title="商机导入"
             fallbackPath="/opportunities"
             background={opportunitiesListBg}
           >
-            <OpportunityImportPage />
+            <ImportProjectsPage />
           </LedgerRouteModal>,
         )}
       />
       <Route
         path="/opportunities/:id"
         element={guard(
-          can('opportunities:view') || can('projects:view'),
+          can('opportunities:view'),
           <LedgerRouteModal
             contentOwnsModal
             title="商机详情"
             fallbackPath="/opportunities"
             background={opportunitiesListBg}
           >
-            <OpportunityDetailPage />
+            <ProjectDetailPage me={me} reference={reference} />
           </LedgerRouteModal>,
         )}
       />
-      <Route
-        path="/benchmarks"
-        element={guard(isAdmin || can('benchmarks:view'), <BenchmarksPage />)}
-      />
+      <Route path="/benchmarks" element={guard(can('benchmarks:view'), <BenchmarksPage />)} />
       <Route
         path="/login"
         element={<Navigate to={loginTarget ?? returnTo ?? fallbackRoute} replace />}

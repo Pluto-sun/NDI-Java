@@ -14,8 +14,7 @@ import {
 } from 'antd';
 import { AppModal } from '../../shared/ui/AppModal';
 import { FormSection } from '../../shared/ui/FormSection';
-import { FORMAL_PROJECT_PROVINCES } from '../formal-projects/formalProjectsMockApi';
-import type { OpportunityItem } from './opportunitiesMockApi';
+import type { ProjectSummary, ReferenceData } from '../../shared/projects/types';
 
 interface ConvertFormValues {
   refType: 'CONTRACT' | 'BIZ';
@@ -30,12 +29,31 @@ interface ConvertFormValues {
 }
 
 export function ConvertToFormalProjectModal({
-  opportunity,
+  opportunity: source,
+  reference,
   onClose,
 }: {
-  opportunity: OpportunityItem | null;
+  opportunity: Omit<ProjectSummary, 'version'> | null;
+  reference: ReferenceData;
   onClose: () => void;
 }) {
+  const amount = (code: string) =>
+    source?.categoryAmounts.find((item) => item.categoryCode === code)?.expectedAmount ?? 0;
+  const opportunity = source && {
+    ...source,
+    name: source.projectName,
+    province: reference.provinces.find((p) => p.id === source.provinceId)?.name ?? '',
+    city: reference.cities.find((c) => c.id === source.cityId)?.name ?? '',
+    industry: reference.industries.find((i) => i.code === source.industryCode)?.label ?? '—',
+    benchmark: source.coCreationBenchmark,
+    estAmount: source.totalAmount,
+    estProducts: {
+      net5g: amount('NETWORK'),
+      gewu: amount('GEWU'),
+      bigData: amount('BIG_DATA'),
+      wangwu: amount('WANGWU'),
+    },
+  };
   const [form] = Form.useForm<ConvertFormValues>();
   const { message } = App.useApp();
 
@@ -54,8 +72,7 @@ export function ConvertToFormalProjectModal({
       return;
     }
     // TODO(API): POST /api/v1/opportunities/:id/convert-to-project（沿用原签约审批链路，通过后建正式项目并将商机置为已转签约）
-    message.success('已发起「商机转正式项目」审批，通过后将自动生成正式项目并关联原商机');
-    onClose();
+    message.warning('转正式项目审批尚未开放');
   };
 
   return (
@@ -67,7 +84,12 @@ export function ConvertToFormalProjectModal({
       footer={
         <Space>
           <Button onClick={onClose}>取消</Button>
-          <Button type="primary" onClick={() => form.submit()}>
+          <Button
+            disabled
+            title="转正式项目审批尚未开放"
+            type="primary"
+            onClick={() => form.submit()}
+          >
             提交转正式项目审批
           </Button>
         </Space>
@@ -78,7 +100,7 @@ export function ConvertToFormalProjectModal({
           <Alert
             type="info"
             showIcon
-            title={`支持 1 商机多合同（当前已转 ${opportunity.linkedProjectIds.length} 个正式项目）。自动继承基础信息与标杆初始值，不继承「行业版产品（${opportunity.industryProduct || '无'}）」。`}
+            title={`支持 1 商机多合同。自动继承基础信息与标杆初始值，不继承「行业版产品（${opportunity.industryProduct || '无'}）」。`}
           />
 
           <FormSection title="自动继承信息（只读核对）">
@@ -107,7 +129,7 @@ export function ConvertToFormalProjectModal({
             initialValues={{
               refType: 'CONTRACT',
               refNo: 'CT-2026-0301',
-              sourceOrg: `${opportunity.province}联通${opportunity.city.replace(/市$/, '')}分公司`,
+              sourceOrg: '',
               sourceProvince: opportunity.province,
               contractAmount: opportunity.estAmount,
               net5g: opportunity.estProducts.net5g,
@@ -158,7 +180,10 @@ export function ConvertToFormalProjectModal({
                     rules={[{ required: true, message: '请选择签约项目来源省分' }]}
                   >
                     <Select
-                      options={FORMAL_PROJECT_PROVINCES.map((p) => ({ value: p, label: p }))}
+                      options={reference.provinces.map(({ name }) => ({
+                        value: name,
+                        label: name,
+                      }))}
                     />
                   </Form.Item>
                 </Col>

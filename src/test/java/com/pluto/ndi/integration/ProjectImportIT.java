@@ -261,113 +261,45 @@ class ProjectImportIT extends ApplicationMySqlIT {
     }
 
     @Test
-    void importsCollectionContractsAndRechecksGlobalUniquenessAfterPreview() throws Exception {
+    void rejectsRetiredStagesAndRechecksCorrectedIndustryProduct() throws Exception {
         var fixture = contractFixture();
-        String contract = "HT-" + UUID.randomUUID();
-        var preview =
-                imports.preview(
-                        fixture.actor(),
-                        "计收项目.xlsx",
-                        contractWorkbook(fixture.name(), "计收", contract, "80.50"));
-        assertThat(preview.validRows()).isEqualTo(1);
-        var competing =
-                imports.preview(
-                        fixture.actor(),
-                        "并行计划.xlsx",
-                        contractWorkbook(fixture.name(), "计收", contract, "90"));
-        assertThat(competing.validRows()).isEqualTo(1);
+        for (var stage : List.of("计收", "签约", "待计收", "已签约（旧）", "已转签约")) {
+            var preview = imports.preview(fixture.actor(), "旧模板.xlsx",
+                    contractWorkbook(fixture.name(), stage, "HT-" + UUID.randomUUID(), "80.50"));
+            assertThat(preview.validRows()).isZero();
+            assertThat(preview.rows().getFirst().errorsJson()).contains("项目阶段未识别");
+        }
+        var preview = imports.preview(fixture.actor(), "行业版.xlsx",
+                contractWorkbook(fixture.name(), "方案交流", "", ""));
+        var invalid = imports.reviseRow(fixture.actor(), preview.batchId(), 2, 0, Map.of("行业版产品", "未知"));
+        assertThat(invalid.rows().getFirst().errorsJson()).contains("行业版产品未识别");
+        var fixed = imports.reviseRow(fixture.actor(), preview.batchId(), 2, 1, Map.of("行业版产品", "轻工版"));
+        assertThat(fixed.validRows()).isOne();
         var done = imports.confirm(fixture.actor(), preview.batchId());
-        assertThat(done.importedRows()).isEqualTo(1);
-        var project = done.rows().getFirst().projectId();
-        var stored =
-                jdbc.queryForMap(
-                        "SELECT current_stage_code,contract_no,signed_amount FROM project_project"
-                            + " WHERE id=UUID_TO_BIN(?)",
-                        project.toString());
-        assertThat(stored.get("current_stage_code")).isEqualTo("COLLECTION");
-        assertThat(stored.get("contract_no")).isEqualTo(contract);
-        assertThat((java.math.BigDecimal) stored.get("signed_amount"))
-                .isEqualByComparingTo("80.50");
-        var conflict = imports.confirm(fixture.actor(), competing.batchId());
-        assertThat(conflict.importedRows()).isZero();
-        assertThat(conflict.rows().getFirst().errorsJson()).contains("合同编号已存在");
-        assertThat(
-                        imports.preview(
-                                        fixture.actor(),
-                                        "重复合同.xlsx",
-                                        contractWorkbook(fixture.name(), "计收", contract, "10"))
-                                .rows()
-                                .getFirst()
-                                .errorsJson())
-                .contains("合同编号已存在");
+        assertThat(done.importedRows()).isOne();
+        var detail = projectService.findDetail(fixture.actor(), done.rows().getFirst().projectId());
+        assertThat(detail.industryProduct()).isEqualTo("轻工版");
+        assertThat(detail.coCreationBenchmark()).isFalse();
     }
 
     @Test
-    void validatesContractPairsAndPreservesTerminatedContractInformation() throws Exception {
+    void ignoresLegacyBenchmarkAndContractColumnsOnEveryImportStage() throws Exception {
         var fixture = contractFixture();
-        var missing =
-                imports.preview(
-                        fixture.actor(),
-                        "缺合同.xlsx",
-                        contractWorkbook(fixture.name(), "计收", "", ""));
-        assertThat(missing.rows().getFirst().errorsJson()).contains("合同编号不能为空", "签约金额不能为空");
-        for (String stage : List.of("方案交流", "招投标")) {
-            assertThat(
-                            imports.preview(
-                                            fixture.actor(),
-                                            "提前合同.xlsx",
-                                            contractWorkbook(
-                                                    fixture.name(),
-                                                    stage,
-                                                    "HT-" + UUID.randomUUID(),
-                                                    "1"))
-                                    .rows()
-                                    .getFirst()
-                                    .errorsJson())
-                    .contains("不能填写合同信息");
+        var contract = "HT-" + UUID.randomUUID();
+        for (var stage : List.of("方案交流", "招投标", "已终止")) {
+            var preview = imports.preview(fixture.actor(), "旧合同列.xlsx",
+                    contractWorkbook(fixture.name(), stage, contract, "90"));
+            assertThat(preview.validRows()).isOne();
+            var done = imports.confirm(fixture.actor(), preview.batchId());
+            assertThat(done.importedRows()).isOne();
+            var detail = projectService.findDetail(fixture.actor(), done.rows().getFirst().projectId());
+            assertThat(detail.contractNo()).isNull();
+            assertThat(detail.signedAmount()).isNull();
+            assertThat(detail.industryProduct()).isEqualTo("能源版");
+            assertThat(detail.coCreationBenchmark()).isFalse();
+            assertThat(detail.currentStageCode()).isEqualTo(Map.of("方案交流","SOLUTION_EXCHANGE",
+                    "招投标","BIDDING","已终止","TERMINATED").get(stage));
         }
-        assertThat(
-                        imports.preview(
-                                        fixture.actor(),
-                                        "缺金额.xlsx",
-                                        contractWorkbook(
-                                                fixture.name(),
-                                                "签约",
-                                                "HT-" + UUID.randomUUID(),
-                                                ""))
-                                .rows()
-                                .getFirst()
-                                .errorsJson())
-                .contains("签约金额不能为空");
-        assertThat(
-                        imports.preview(
-                                        fixture.actor(),
-                                        "非法金额.xlsx",
-                                        contractWorkbook(
-                                                fixture.name(),
-                                                "计收",
-                                                "HT-" + UUID.randomUUID(),
-                                                "-1"))
-                                .rows()
-                                .getFirst()
-                                .errorsJson())
-                .contains("签约金额超出金额范围");
-        String contract = "HT-" + UUID.randomUUID();
-        var terminated =
-                imports.preview(
-                        fixture.actor(),
-                        "终止保留合同.xlsx",
-                        contractWorkbook(fixture.name(), "已终止", contract, "0"));
-        assertThat(terminated.validRows()).isEqualTo(1);
-        assertThat(imports.confirm(fixture.actor(), terminated.batchId()).importedRows())
-                .isEqualTo(1);
-        assertThat(
-                        jdbc.queryForObject(
-                                "SELECT current_stage_code FROM project_project WHERE"
-                                    + " contract_no=?",
-                                String.class,
-                                contract))
-                .isEqualTo("TERMINATED");
     }
 
     @Test
@@ -637,6 +569,10 @@ class ProjectImportIT extends ApplicationMySqlIT {
             sheet.getRow(1).getCell(9).setCellValue(stage);
             sheet.getRow(1).createCell(18).setCellValue(contract);
             sheet.getRow(1).createCell(19).setCellValue(amount);
+            sheet.getRow(0).createCell(20).setCellValue("是否共创标杆");
+            sheet.getRow(1).createCell(20).setCellValue("是");
+            sheet.getRow(0).createCell(21).setCellValue("行业版产品");
+            sheet.getRow(1).createCell(21).setCellValue("能源版");
             book.write(output);
             return output.toByteArray();
         }

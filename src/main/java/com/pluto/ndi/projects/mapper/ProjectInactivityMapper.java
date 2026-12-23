@@ -94,7 +94,7 @@ public class ProjectInactivityMapper {
         return jdbc.query("""
                 SELECT BIN_TO_UUID(a.project_id) id, a.last_activity_at FROM project_activity_state a
                 JOIN project_project p ON p.id = a.project_id AND p.deleted_at IS NULL
-                WHERE p.current_stage_code <> 'TERMINATED' AND a.last_activity_at <= :cutoff
+                WHERE p.current_stage_code NOT IN ('TERMINATED','CONVERTED') AND a.last_activity_at <= :cutoff
                   AND (a.last_activity_at > :cursorAt OR (a.last_activity_at = :cursorAt AND a.project_id > UUID_TO_BIN(:cursorId)))
                 ORDER BY a.last_activity_at, a.project_id LIMIT :limit
                 """, new MapSqlParameterSource("cutoff", utc(cutoff))

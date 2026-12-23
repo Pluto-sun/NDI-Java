@@ -51,12 +51,16 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
     opinion: '同意终止',
   });
 
-  await page.goto('/projects?includeTerminated=false');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
   const filters = page.getByTestId('projects-filter-form');
   const ledger = getLedgerTable(page);
-  await filters.getByLabel('项目名称', { exact: true }).fill(prefix);
+  await filters.getByLabel('商机名称', { exact: true }).fill(prefix);
   await filters.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(getAntdTableRows(ledger)).toHaveCount(2);
+  await expect(getAntdTableRow(ledger, prefix + '-已结束')).toHaveCount(0);
+  await page.getByText('全部阶段', { exact: true }).last().click();
+  await expect(page).toHaveURL((url) => url.searchParams.get('stageMode') === 'all');
   await expect(getAntdTableRows(ledger)).toHaveCount(3);
   await expect(getAntdTableRow(ledger, prefix + '-已结束')).toContainText('已终止');
   await expect(page.getByRole('checkbox', { name: '含已终止项目', exact: true })).toHaveCount(0);
@@ -69,11 +73,11 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
   await filters.getByRole('button', { name: '查询', exact: true }).click();
   await expect(getAntdTableRows(ledger)).toHaveCount(3);
 
-  // Expand collapsed FilterForm fields to access 项目负责人
+  // Expand collapsed FilterForm fields to access 商机负责人
   await filters.getByRole('button', { name: '展开', exact: true }).click();
   await selectAntdMultiOptions(page, '签约主体', ['数科签约'], { scope: filters });
-  await filters.getByLabel('项目负责人', { exact: true }).fill('%_专家');
-  await filters.getByLabel('项目名称', { exact: true }).fill(prefix);
+  await filters.getByLabel('商机负责人', { exact: true }).fill('%_专家');
+  await filters.getByLabel('商机名称', { exact: true }).fill(prefix);
   await filters.getByRole('button', { name: '查询', exact: true }).click();
   await expect(getAntdTableRows(ledger)).toHaveCount(2);
   await expect(page.getByTestId(`project-detail-${targetProject.id}`)).toBeVisible();
@@ -90,6 +94,7 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
   expect(response.request().postDataJSON()).not.toHaveProperty('cityId');
   expect(response.request().postDataJSON()).toHaveProperty('includeTerminated', true);
   expect(response.request().postDataJSON()).toMatchObject({
+    stageMode: 'all',
     signingSubjectCodes: ['DS_SIGN'],
     responsiblePersonName: '%_专家',
     projectName: prefix,
@@ -108,7 +113,7 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
 
   await filters.getByRole('button', { name: '重置筛选', exact: true }).click();
   await expect(page.getByRole('button', { name: '下载 CSV', exact: true })).toHaveCount(0);
-  await expect(filters.getByLabel('项目负责人', { exact: true })).toHaveValue('');
+  await expect(filters.getByLabel('商机负责人', { exact: true })).toHaveValue('');
   await expect(page.getByTestId(`project-detail-${otherProject.id}`)).toBeVisible();
 
   // Verify skip link doesn't obstruct inputs and layout is healthy

@@ -51,7 +51,7 @@ export const PERMISSION_ACTION_COLUMNS: { key: PermissionAction; label: string }
   { key: 'direct_recognize', label: '直接认定' },
 ];
 
-export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
+const moduleGroups: PermissionModuleGroup[] = [
   {
     id: 'cockpit',
     title: '驾驶舱',
@@ -113,7 +113,7 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
   },
   {
     id: 'opportunities',
-    title: '商机管理（原项目管理更名）',
+    title: '商机管理',
     description: '商机跟进、行业版产品维护与转正式项目发起（标杆标记仅只读展示）。',
     items: [
       {
@@ -318,6 +318,11 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
   },
 ];
 
+// Only publish modules whose keys can already be saved and reset by the server.
+export const PERMISSION_MODULE_GROUPS = moduleGroups.filter(
+  (group) => !['formal-projects', 'benchmarks', 'digital-mappings'].includes(group.id),
+);
+
 export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '账号与组织', route: '/admin/accounts' },
   { label: '角色权限配置', route: '/admin/permissions' },
@@ -330,11 +335,11 @@ export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '组织归属省份', route: '/revenue/organizations' },
 ];
 
-export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
+const approvalRules: ApprovalRuleItem[] = [
   {
     id: 'project-stage',
     module: '项目管理',
-    label: '项目管理 - 阶段推进',
+    label: '商机管理 - 阶段推进',
     initiateKey: 'approval.project_stage:initiate',
     approveKey: 'approval.project_stage:approve',
     scopeHint: '叠加授予审批权限的角色组织范围，具备权限时可选本人',
@@ -342,7 +347,7 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
   {
     id: 'project-city-change',
     module: '项目管理',
-    label: '项目管理 - 地市级重大变更',
+    label: '商机管理 - 地市级重大变更',
     initiateKey: 'approval.project_city_change:initiate',
     approveKey: 'approval.project_city_change:approve',
     scopeHint: '地市级发起后由组织范围覆盖项目且具备审批权限的账号处理',
@@ -350,7 +355,7 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
   {
     id: 'project-province-change',
     module: '项目管理',
-    label: '项目管理 - 省分级重大变更',
+    label: '商机管理 - 省分级重大变更',
     initiateKey: 'approval.project_province_change:initiate',
     approveKey: 'approval.project_province_change:approve',
     scopeHint: '省分级发起后由组织范围覆盖项目且具备审批权限的账号处理',
@@ -380,6 +385,10 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
     scopeHint: '覆盖单条新增/编辑及批量导入/批量软删批次审批单；集团审核员与管理员免审直通',
   },
 ];
+
+export const APPROVAL_RULE_ITEMS = approvalRules.filter(
+  (rule) => rule.id !== 'formal-project-approval',
+);
 
 export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
   { key: 'projects:view', route: '/projects' },

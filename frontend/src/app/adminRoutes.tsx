@@ -10,7 +10,6 @@ import type { CurrentProjectUser } from '../shared/types';
 import {
   AccountsPage,
   BackupsPage,
-  DigitalProductMappingsPage,
   InactivityAdministrationPage,
   ListColumnAdministrationPage,
   ReviewerProvincesPage,
@@ -91,11 +90,6 @@ export function renderAdminAndAccountRoutes({
       key="admin-permissions"
       path="/admin/permissions"
       element={guard(isAdmin, <RolePermissionsPage />)}
-    />,
-    <Route
-      key="admin-digital-product-mappings"
-      path="/admin/digital-product-mappings"
-      element={guard(isAdmin, <DigitalProductMappingsPage />)}
     />,
     <Route
       key="admin-accounts"

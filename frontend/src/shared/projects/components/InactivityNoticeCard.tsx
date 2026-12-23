@@ -76,7 +76,7 @@ export function InactivityNoticeCard({
       size="small"
       variant="outlined"
       title={
-        <Link to={`/projects/${item.projectId}`}>
+        <Link to={`/opportunities/${item.projectId}`}>
           {item.projectCode} · {item.projectName}
         </Link>
       }
@@ -130,7 +130,7 @@ export function InactivityNoticeCard({
 
         {!item.canForward && item.status === 'OPEN' && (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            请进入项目追加进展或维护项目资料，督办将随有效更新自动闭环。
+            请进入商机追加进展或维护商机资料，督办将随有效更新自动闭环。
           </Typography.Text>
         )}
 

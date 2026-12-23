@@ -9,7 +9,7 @@ import {
 } from './antd-helpers';
 import { chooseActor, createProject, get, ids } from './support/projects';
 
-test('项目日期范围校验、空结果、恢复当前日期与真实 CSV 下载', async ({
+test('商机日期范围校验、空结果、恢复当前日期与真实 CSV 下载', async ({
   page,
   request,
 }, testInfo) => {
@@ -20,11 +20,11 @@ test('项目日期范围校验、空结果、恢复当前日期与真实 CSV 下
   const day = new Date(detail.opportunityDate).toLocaleDateString('en-CA', {
     timeZone: 'Asia/Shanghai',
   });
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
 
   const filters = page.getByTestId('projects-filter-form');
-  await filters.getByLabel('项目名称', { exact: true }).fill(name);
+  await filters.getByLabel('商机名称', { exact: true }).fill(name);
   await filters.getByRole('button', { name: '展开', exact: true }).click();
 
   const rangeContainer = filters.locator('.ant-picker-range').first();
@@ -41,7 +41,7 @@ test('项目日期范围校验、空结果、恢复当前日期与真实 CSV 下
   await fillAntdRangePicker(page, rangeContainer, day, day);
   await filters.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page.getByTestId(`project-detail-${project.id}`)).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: '项目日期', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: '商机日期', exact: true })).toHaveCount(0);
 
   const submitted = page.waitForResponse(
     (response) => response.url().endsWith('/exports') && response.request().method() === 'POST',

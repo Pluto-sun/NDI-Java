@@ -54,8 +54,8 @@ class ProjectContextServiceTest {
         when(organizations.findEnabledCities()).thenReturn(List.of(city,
                 new CityOption(UUID.randomUUID(), provinceId, "邻市"),
                 new CityOption(UUID.randomUUID(), other.id(), "外市")));
-        when(identities.hasPermission(actorId, "projects:view")).thenReturn(true);
-        when(identities.findPermissionScope(actorId, "projects:import"))
+        when(identities.hasPermission(actorId, "opportunities:view")).thenReturn(true);
+        when(identities.findPermissionScope(actorId, "opportunities:import"))
                 .thenReturn(Optional.of(ProjectDataScope.provinces(java.util.Set.of(assigned.id()), provinceId, cityId)))
                 .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.CITY, cityId)))
                 .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.NATIONAL, null)))
@@ -74,7 +74,7 @@ class ProjectContextServiceTest {
 
     @Test
     void returnsReferenceDataFromModuleDirectories() {
-        when(identities.hasPermission(actorId, "projects:view")).thenReturn(true);
+        when(identities.hasPermission(actorId, "opportunities:view")).thenReturn(true);
         when(organizations.findEnabledProvinces()).thenReturn(List.of(new ProvinceOption(provinceId, "演示省")));
         when(organizations.findEnabledCities()).thenReturn(List.of(new CityOption(cityId, provinceId, "演示市")));
         var industry = mock(ProjectIndustryReferenceEntity.class);
@@ -103,7 +103,7 @@ class ProjectContextServiceTest {
 
     @Test
     void findsLeadersInOwnProvince() {
-        when(identities.findPermissionScope(actorId, "projects:create")).thenReturn(Optional.of(
+        when(identities.findPermissionScope(actorId, "opportunities:create")).thenReturn(Optional.of(
                 com.pluto.ndi.identity.service.ProjectDataScope.provinces(java.util.Set.of(provinceId))));
         var leader = new ProjectUser(UUID.randomUUID(), "负责人", provinceId, null, List.of("PROVINCE_REPORTER"));
         when(identities.findEligibleProvinceLeaders(provinceId)).thenReturn(List.of(leader));

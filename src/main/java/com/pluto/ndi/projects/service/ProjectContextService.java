@@ -46,14 +46,14 @@ public class ProjectContextService {
         var actor = currentUser(actorId);
         var scope = identities.findReadableProjectScope(new com.pluto.ndi.identity.service.ProjectActor(
                 actor.id(), actor.provinceId(), actor.cityId(), true)).orElse(null);
-        if (!identities.hasPermission(actorId, "projects:view"))
+        if (!identities.hasPermission(actorId, "opportunities:view"))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         return referenceData(scope);
     }
 
     @Transactional(readOnly = true)
     public ProjectReferenceData importReferenceData(UUID actorId) {
-        var scope = identities.findPermissionScope(actorId, "projects:import")
+        var scope = identities.findPermissionScope(actorId, "opportunities:import")
                 .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
         var locations = ImportLocations.enabled(organizations, scope::contains);
         return referenceData(locations.provinces(), locations.cities(),
@@ -97,7 +97,7 @@ public class ProjectContextService {
                 industryOptions,
                 Arrays.stream(ProjectCategory.values())
                         .map(item -> new ProjectReferenceData.CodeLabel(item.name(), item.label())).toList(),
-                Arrays.stream(ProjectStage.values())
+                Arrays.stream(ProjectStage.values()).filter(ProjectStage::current)
                         .map(item -> new ProjectReferenceData.CodeLabel(item.name(), item.label())).toList(),
                 Arrays.stream(ProjectApplicationScenario.values())
                         .map(item -> new ProjectReferenceData.CodeLabel(item.name(), item.label())).toList(),
@@ -106,7 +106,7 @@ public class ProjectContextService {
 
     @Transactional(readOnly = true)
     public List<ProjectUser> provinceLeaders(UUID actorId, UUID provinceId) {
-        var scope = identities.findPermissionScope(actorId, "projects:create")
+        var scope = identities.findPermissionScope(actorId, "opportunities:create")
                 .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
         var actor = currentUser(actorId);
         if (!(scope.level() == com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY

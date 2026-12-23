@@ -26,9 +26,11 @@ public record ProjectSummary(
         String signingSubjectCode,
         LocalDate attributionMonth,
         List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
-        long version
-,
-        boolean coCreationBenchmark) {
+        long version,
+        boolean coCreationBenchmark, String industryProduct) {
+    @com.fasterxml.jackson.annotation.JsonProperty("currentStage")
+    public String currentStage() { return currentStageCode; }
+
     public ProjectSummary(UUID id,
         String projectCode,
         String projectName,
@@ -48,7 +50,7 @@ public record ProjectSummary(
         LocalDate attributionMonth,
         List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
         long version) {
-        this(id, projectCode, projectName, customerName, industryCode, totalAmount, currentStageCode, categoryAmounts, createdAt, opportunityDate, importanceCode, provinceId, cityId, provinceLeaderUserId, provinceLeaderName, signingSubjectCode, attributionMonth, responsiblePersons, version, false);
+        this(id, projectCode, projectName, customerName, industryCode, totalAmount, currentStageCode, categoryAmounts, createdAt, opportunityDate, importanceCode, provinceId, cityId, provinceLeaderUserId, provinceLeaderName, signingSubjectCode, attributionMonth, responsiblePersons, version, false, null);
     }
 
 

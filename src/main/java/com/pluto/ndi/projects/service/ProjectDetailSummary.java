@@ -42,9 +42,13 @@ public record ProjectDetailSummary(
         UUID collaborationProvinceId,
         String collaborationProvinceName,
         boolean canCollaborate,
-        boolean canEditProfile
-,
-        boolean coCreationBenchmark) {
+        boolean canEditProfile,
+        boolean coCreationBenchmark, String industryProduct) {
+    @com.fasterxml.jackson.annotation.JsonProperty("currentStage")
+    public String currentStage() { return currentStageCode; }
+    @com.fasterxml.jackson.annotation.JsonProperty("version")
+    public long version() { return versionNo; }
+
     public ProjectDetailSummary(UUID id,
         String projectCode,
         UUID provinceId,
@@ -80,7 +84,7 @@ public record ProjectDetailSummary(
         String collaborationProvinceName,
         boolean canCollaborate,
         boolean canEditProfile) {
-        this(id, projectCode, provinceId, cityId, projectName, customerName, industryCode, customerNeed, constructionContentRaw, productPromotionContent, remark, totalAmount, contractNo, signedAmount, currentStageCode, provinceLeaderUserId, cityAccountManagerName, signingSubjectCode, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, versionNo, categoryAmounts, createdAt, updatedAt, opportunityDate, importanceCode, attributionMonth, provinceLeaderName, supportIndustryExpert, responsiblePersons, collaborationProvinceId, collaborationProvinceName, canCollaborate, canEditProfile, false);
+        this(id, projectCode, provinceId, cityId, projectName, customerName, industryCode, customerNeed, constructionContentRaw, productPromotionContent, remark, totalAmount, contractNo, signedAmount, currentStageCode, provinceLeaderUserId, cityAccountManagerName, signingSubjectCode, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, versionNo, categoryAmounts, createdAt, updatedAt, opportunityDate, importanceCode, attributionMonth, provinceLeaderName, supportIndustryExpert, responsiblePersons, collaborationProvinceId, collaborationProvinceName, canCollaborate, canEditProfile, false, null);
     }
 
     public ProjectDetailSummary {

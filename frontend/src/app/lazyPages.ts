@@ -68,26 +68,6 @@ export const FormalProjectDetailPage = lazy(() =>
     default: m.FormalProjectDetailPage,
   })),
 );
-export const OpportunitiesPage = lazy(() =>
-  import('../features/opportunities/OpportunitiesPage').then((m) => ({
-    default: m.OpportunitiesPage,
-  })),
-);
-export const OpportunityCreatePage = lazy(() =>
-  import('../features/opportunities/OpportunityCreatePage').then((m) => ({
-    default: m.OpportunityCreatePage,
-  })),
-);
-export const OpportunityImportPage = lazy(() =>
-  import('../features/opportunities/OpportunityImportPage').then((m) => ({
-    default: m.OpportunityImportPage,
-  })),
-);
-export const OpportunityDetailPage = lazy(() =>
-  import('../features/opportunities/OpportunityDetailPage').then((m) => ({
-    default: m.OpportunityDetailPage,
-  })),
-);
 export const BenchmarksPage = lazy(() =>
   import('../features/benchmarks/BenchmarksPage').then((m) => ({
     default: m.BenchmarksPage,

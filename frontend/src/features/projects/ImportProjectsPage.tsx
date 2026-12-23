@@ -1,4 +1,4 @@
-import { displayImportedProjectStage } from '../../shared/ui/ProjectStageTabs';
+import { industryProducts } from '../../shared/projects/industryProduct';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import { projectsApi } from '../../shared/projects/api';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
@@ -10,11 +10,11 @@ export function ImportProjectsPage() {
   if (!reference) return <Loading />;
   const provinces = reference.provinces.map(({ name }) => name);
   const options: Record<string, string[]> = {
-    是否共创标杆: ['是', '否'],
+    行业版产品: industryProducts,
     省分: provinces,
     协作省份: provinces,
     客户所属行业: reference.industries.map(({ label }) => label),
-    项目阶段: reference.stages.map(({ label }) => label),
+    项目阶段: ['方案交流', '招投标', '已终止'],
     签约主体: ['省分签约', '数科签约'],
   };
   const fieldOptions = (field: string, values: Record<string, string>) => {
@@ -36,19 +36,18 @@ export function ImportProjectsPage() {
       config={{
         api: projectsApi,
         manualSelectionAfterRepair: true,
-        displayCell: (field, value) =>
-          field === '项目阶段' ? displayImportedProjectStage(value) : value,
         fieldOptions,
         multipleFieldOptions: (field) =>
           field === '应用场景' ? reference.applicationScenarios : undefined,
-        title: '项目',
+        title: '商机',
         province: {
           field: '省分',
           secondaryField: '协作省份',
           names: provinces,
           cityField: '地市',
         },
-        backTo: '/projects',
+        backTo: '/opportunities',
+        backLabel: '返回商机列表',
         amountFields: ['项目总金额（万）'],
         multilineFields: ['客户需求', '首条项目进展', '下一步动作', '备注'],
         rowFieldGroups: [
@@ -61,7 +60,7 @@ export function ImportProjectsPage() {
               '项目名称',
               '客户名称',
               '客户所属行业',
-              '是否共创标杆',
+              '行业版产品',
               '项目阶段',
               '签约主体',
               '项目负责人',
@@ -70,15 +69,13 @@ export function ImportProjectsPage() {
             ],
           },
           {
-            title: '金额与合同',
+            title: '预计金额',
             fields: [
               '项目总金额（万）',
               '5G工业专网预计金额（万）',
               '格物工业互联网平台预计金额（万）',
               '工业大数据平台预计金额（万）',
               '万悟工业智能体平台预计金额（万）',
-              '合同编号',
-              '签约金额（万）',
             ],
           },
           {

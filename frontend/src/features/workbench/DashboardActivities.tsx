@@ -134,7 +134,7 @@ export function DashboardActivities({
         size={460}
         extra={
           selected && (
-            <Link to={`/projects/${selected.projectId}`}>
+            <Link to={`/opportunities/${selected.projectId}`}>
               <Button type="primary" size="small">
                 查看项目台账
               </Button>

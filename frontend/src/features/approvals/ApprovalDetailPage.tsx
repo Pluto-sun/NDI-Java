@@ -5,7 +5,7 @@ import {
   OverlayActions,
   DetailDrawerShell,
 } from '../../shared/ui/OverlayShell';
-import { Button, Table } from 'antd';
+import { Alert, Button, Table } from 'antd';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
 import { ApprovalFacts } from './ApprovalFacts';
@@ -74,7 +74,12 @@ export function ApprovalDetailPage({
     };
   }, [load]);
 
+  const retiredStage =
+    item?.status === 'PENDING' &&
+    (item.targetStageCode === 'SIGNED' || item.targetStageCode === 'COLLECTION');
+
   async function decide(approved: boolean) {
+    if (approved && retiredStage) return;
     if (!id) return;
     // 用户决策后，初始化请求不得覆盖校验提示或审批结果。
     loadRevision.current += 1;
@@ -143,6 +148,13 @@ export function ApprovalDetailPage({
       {!item && !error && <Loading />}
       {item && (
         <div className="panel approval-detail">
+          {retiredStage && (
+            <Alert
+              showIcon
+              type="warning"
+              title="原签约流程已停用，请驳回或撤销申请，待转正式项目功能开放后重提。"
+            />
+          )}
           <div className="approval-header">
             <div>
               <span className="eyebrow">
@@ -225,7 +237,7 @@ export function ApprovalDetailPage({
                     form="approval-detail-page"
                     htmlType="submit"
                     type="primary"
-                    disabled={busy || (!!item.evidenceDocumentId && !evidence)}
+                    disabled={retiredStage || busy || (!!item.evidenceDocumentId && !evidence)}
                   >
                     {busy ? '处理中…' : '审批通过'}
                   </Button>
