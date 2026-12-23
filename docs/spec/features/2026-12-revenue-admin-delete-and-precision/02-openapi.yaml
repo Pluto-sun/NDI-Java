@@ -38,7 +38,7 @@ paths:
         '400': {description: 无有效条件或确认错误}
         '409': {description: 预检失效，须重新预检}
   /entries:
-    get: {operationId: listRevenue, responses: &money {'200': {description: 金额及合计为十进制字符串，最多15位小数}}}
+    get: {operationId: listRevenue, responses: &money {'200': {description: 金额及合计为普通十进制字符串，按元最多15位小数，万元换算保留全部有效位}}}
     post: {operationId: createRevenue, responses: &write {'200': {description: 金额字符串}, '400': {description: 金额小数超过15位}}}
   /entries/{id}:
     parameters: &id [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
@@ -59,3 +59,21 @@ paths:
     get: {operationId: revenueAnnualOverview, responses: *money}
   /entries/dashboard:
     get: {operationId: revenueDashboard, responses: *money}
+  /cockpit/annual-overview:
+    get: {operationId: revenueCockpitAnnualOverview, responses: *money}
+  /entries/{id}/history:
+    parameters: *id
+    get: {operationId: revenueHistory, responses: *money}
+  /entries/{id}/requests:
+    parameters: *id
+    get: {operationId: revenueEntryRequests, responses: *money}
+  /entries/requests:
+    get: {operationId: revenueRequests, responses: *money}
+  /entries/requests/{id}/decision:
+    parameters: *id
+    post: {operationId: decideRevenue, responses: *write}
+  /entries/imports/{id}/failed-rows/original:
+    parameters: *id
+    get: {operationId: exportRevenueFailures, responses: {'200': {description: XLSX 原始数值无损复制}}}
+  /entries/pending:
+    get: {operationId: pendingRevenueRequests, responses: *money}

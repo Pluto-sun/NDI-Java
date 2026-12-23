@@ -22,7 +22,11 @@ function AmountCell({
   strong?: boolean;
 }) {
   return (
-    <Typography.Text strong={strong} className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+    <Typography.Text
+      strong={strong}
+      className="tabular-nums"
+      style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+    >
       {value == null || value === '' ? '—' : money(value)}
     </Typography.Text>
   );

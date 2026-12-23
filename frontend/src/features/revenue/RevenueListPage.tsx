@@ -1,3 +1,4 @@
+import { pageRevenue } from '../../shared/revenue/format';
 import { DeleteFilteredRevenue } from './components/DeleteFilteredRevenue';
 import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { useFeedback } from '../../shared/ui/feedbackService';
@@ -11,7 +12,7 @@ import { usePermissions } from '../../shared/auth/PermissionContext';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { filterPage, filterValues, replaceFilter } from '../../shared/ui/ledgerFilters';
-import { cleanLedgerQuery, pageAmount, type LedgerRules } from '../../shared/ui/ledgerState';
+import { cleanLedgerQuery, type LedgerRules } from '../../shared/ui/ledgerState';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { RevenueNationalKpis } from './components/RevenueNationalKpis';
@@ -259,7 +260,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
             data?.items.length ? (
               <span>
                 本页合计（当前筛选，本页 {data.items.length} 条） · 本页认定金额（元）：
-                {pageAmount(data.items.map((entry) => entry.recognition?.amount))}
+                {pageRevenue(data.items.map((entry) => entry.recognition?.amount))}
               </span>
             ) : undefined
           }

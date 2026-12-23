@@ -173,7 +173,7 @@ test('网络化重复行在文件内和库内均放行，其他分类继续判�
   await expectImportRules(
     page,
     'preview',
-    '金额依次显示条款金额、来源计收金额和认定金额，入库时四舍五入到分。',
+    '金额依次显示条款金额、来源计收金额和认定金额，最多15位小数，超限报错。',
   );
   await expect(
     page.getByText(

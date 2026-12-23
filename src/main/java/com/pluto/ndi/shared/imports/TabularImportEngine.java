@@ -217,6 +217,8 @@ public abstract class TabularImportEngine<C> {
         cleanup(stored.bucket(), stored.key(), true);
     }
 
+    protected boolean preserveRawNumbers() { return false; }
+
     public byte[] originalFailedRows(UUID actor, UUID batch) throws java.io.IOException {
         authorize(actor);
         var stored = batchTask(actor, batch);
@@ -243,7 +245,7 @@ public abstract class TabularImportEngine<C> {
                 throw invalid("旧任务缺少可用的失败原因，请重新预检后导出");
         }
         var config = task.configuration();
-        return ExcelWorkbook.originalRows(readSource(stored), config.sheetName(), config.headerRowNo(), failures);
+        return ExcelWorkbook.originalRows(readSource(stored), config.sheetName(), config.headerRowNo(), failures, List.of(), preserveRawNumbers());
     }
 
     private byte[] readSource(ImportTaskStore.Stored stored) {

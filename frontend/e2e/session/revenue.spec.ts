@@ -17,10 +17,16 @@ test('正式会话计收创建导入受CSRF保护，集团可创建但不能认�
     合同编号: 'SESSION-' + randomUUID(),
     条款编号: '0001',
     三化分类: '数字化',
-    条款金额: '10',
+    条款金额: '12.123456789012345',
     '产品本月计收不含税额/标品含税收入': '0',
   };
   expect((await page.request.post(root, { data: { source: values } })).status()).toBe(403);
+  for (const action of ['delete-preview', 'delete-filtered']) {
+    const blocked = await page.request.post(root + '/' + action + '?search=' + values.合同编号, {
+      data: {},
+    });
+    expect(blocked.status()).toBe(403);
+  }
   const denied = await page.request.post(root + '/imports/task', {
     multipart: {
       file: {
@@ -41,4 +47,14 @@ test('正式会话计收创建导入受CSRF保护，集团可创建但不能认�
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
   await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
+  await page.goto('/revenue?search=' + values.合同编号);
+  await expect(page.getByRole('cell', { name: '12.123456789012345', exact: true })).toBeVisible();
+  await page.getByTestId('revenue-delete-filtered').click();
+  const dialog = page.getByRole('dialog', { name: '删除筛选结果' });
+  await expect(dialog).toContainText('数字化 1 条');
+  await dialog.getByLabel('输入确认删除').fill('确认删除');
+  await dialog.getByRole('button', { name: '确认删除' }).click();
+  await expect(page.getByText('已删除 1 条计收记录', { exact: true })).toBeVisible();
+  const remaining = await page.request.get(root + '?search=' + values.合同编号);
+  expect((await remaining.json()).data.totalElements).toBe(0);
 });

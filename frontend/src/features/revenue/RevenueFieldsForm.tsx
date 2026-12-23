@@ -83,7 +83,13 @@ export function RevenueFieldsForm({
               value={values[field] ?? ''}
               required={isRequired}
               inputMode={decimalFields.has(field) ? 'decimal' : undefined}
-              placeholder={field === '审签日期' ? '请输入日期或日期时间' : `请输入${field}`}
+              placeholder={
+                decimalFields.has(field)
+                  ? '最多15位小数'
+                  : field === '审签日期'
+                    ? '请输入日期或日期时间'
+                    : `请输入${field}`
+              }
               maxLength={2000}
               onChange={(event) => onChange(field, event.target.value)}
             />

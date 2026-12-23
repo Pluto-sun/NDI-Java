@@ -8,7 +8,7 @@ import { jsonBody, requestAt, type Page } from '../api/http';
 import { tabularImportApi } from '../imports/tabularImportApi';
 import { filterValues, replaceFilter } from '../ui/ledgerFilters';
 export interface Recognition {
-  amount: string | number;
+  amount: string;
   reportedProjectName: string;
   projectStatus: string;
   integratedProvinceId: string | null;
@@ -23,8 +23,8 @@ export interface Entry {
   specificOrganization: boolean;
   contractNo: string;
   clauseNo: string;
-  clauseAmount: string | number;
-  sourceAmount: string | number;
+  clauseAmount: string | null;
+  sourceAmount: string | null;
   source: Record<string, string>;
   recognition: Recognition | null;
   state: string;
@@ -82,7 +82,7 @@ export interface Listing extends Page<Entry> {
     unrecognized: number;
     recognized: number;
     pending: number;
-    recognizedAmount: string | number;
+    recognizedAmount: string;
   };
 }
 export interface OrganizationAssignment {

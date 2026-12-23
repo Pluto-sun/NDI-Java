@@ -20,6 +20,7 @@ import {
 import { RecognitionFormModal } from './components/RecognitionFormModal';
 import {
   detailText,
+  detailMoney,
   RecognitionDescriptions,
   RevenueHistorySection,
   RevenueRequestsSection,
@@ -209,7 +210,12 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                             size="small"
                             column={2}
                             items={reference.fields.map((field) => {
-                              const text = detailText(entry.source[field]);
+                              const text =
+                                field === '条款金额'
+                                  ? detailMoney(entry.clauseAmount)
+                                  : field === '产品本月计收不含税额/标品含税收入'
+                                    ? detailMoney(entry.sourceAmount)
+                                    : detailText(entry.source[field]);
                               const full = longRevenueFields.has(field) || text.length > 28;
                               return {
                                 key: field,

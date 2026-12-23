@@ -231,11 +231,11 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   await expect(metrics.getByText('千万元', { exact: true })).toHaveCount(0);
   await expect(metrics.getByText(/^(万元|亿元)$/)).toHaveCount(5);
   await expect(details.getByText('三化计收（万元）', { exact: true })).toBeVisible();
-  expect(revenueCardAmount('12345')).toBe('12.35');
-  expect(revenueCardAmount('-12345.5')).toBe('-12.35');
-  expect(revenueCardAmount('0.000001')).toBe('0');
+  expect(revenueCardAmount('12345')).toBe('12.345');
+  expect(revenueCardAmount('-12345.5')).toBe('-12.3455');
+  expect(revenueCardAmount('0.000001')).toBe('0.000000001');
   expect(revenueAmount('12345')).toBe('12,345');
-  expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.13');
+  expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.125');
   const trend = page.getByRole('region', { name: '1–12 月三化计收趋势' });
   await trend.getByTestId('chart-category').first().focus();
   await expect(trend.locator('[aria-live=polite]')).toContainText('1月');

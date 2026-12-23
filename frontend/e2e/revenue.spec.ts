@@ -98,7 +98,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await page.goto('/revenue/' + id);
   await page.getByRole('button', { name: '首次认定', exact: true }).click();
   const recognition = page.getByRole('dialog', { name: '首次认定', exact: true });
-  await recognition.getByLabel('认定金额（元）', { exact: true }).fill('180');
+  await recognition.getByLabel('认定金额（元）', { exact: true }).fill('12.123456789012345');
   await recognition.getByLabel('通报项目名称', { exact: true }).fill('正式通报名称');
   await selectAntdOption(page, '项目状态', '已上线', { scope: recognition });
   await selectAntdOption(page, '对应省分（集成）', '数科', { scope: recognition });
@@ -127,7 +127,7 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await approval.getByRole('button', { name: '确认', exact: true }).click();
   await expect(approval).toHaveCount(0);
   await page.getByRole('tab', { name: '来源与认定', exact: true }).click();
-  await expect(current).toContainText('180.00');
+  await expect(current).toContainText('12.123456789012345');
   await expect(current).toContainText('已上线');
   await expect(current).toContainText('数科');
   await switchActor(page, reviewer);
@@ -138,16 +138,16 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await selectAntdOption(page, '审核人', '验收集团用户', { scope: edit });
   await submitRecognition(edit);
   await expect(edit).toHaveCount(0);
-  await expect(current).toContainText('180.00');
+  await expect(current).toContainText('12.123456789012345');
   await page.getByRole('tab', { name: /^审核申请/ }).click();
   await page.getByRole('button', { name: '撤销申请', exact: true }).click();
   const withdraw = page.getByRole('dialog', { name: '撤销计收认定申请', exact: true });
   await withdraw.getByRole('button', { name: '确认', exact: true }).click();
   await expect(withdraw).toHaveCount(0);
   await page.getByRole('tab', { name: '来源与认定', exact: true }).click();
-  await expect(current).toContainText('180.00');
+  await expect(current).toContainText('12.123456789012345');
   const detail = await api<Entry>(request, ids.admin, '/' + id);
-  expect(Number(detail.recognition!.amount)).toBe(180);
+  expect(detail.recognition!.amount).toBe('12.123456789012345');
   await page.screenshot({
     path: testInfo.outputPath('revenue-recognition-detail.png'),
     fullPage: true,
@@ -189,7 +189,7 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await expectImportRules(
     page,
     'upload',
-    '金额以元填写，四舍五入到分，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化仅管理员和集团可导入。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
+    '金额以元填写，最多15位小数，超过15位有效数字请用文本单元格，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化仅管理员和集团可导入。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
   );
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '计收.xlsx',
@@ -213,7 +213,7 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await expectImportRules(
     page,
     'preview',
-    '金额依次显示条款金额、来源计收金额和认定金额，入库时四舍五入到分。',
+    '金额依次显示条款金额、来源计收金额和认定金额，最多15位小数，超限报错。',
   );
   const row5 = page
     .getByRole('row')
@@ -787,12 +787,12 @@ test('混合工作簿预检按归属和分类校验地市，并导入负金额�
     '?search=' + prefix + '&feeMonth=2097-02',
   );
   expect(items).toHaveLength(6);
-  expect(Number(summary.recognizedAmount)).toBe(-740702.1);
+  expect(summary.recognizedAmount).toBe('-740702.07');
   for (const item of items) {
     expect(item.state).toBe('RECOGNIZED');
-    expect(item.source['条款金额']).toBe('-12.35');
-    expect(item.source['产品本月计收不含税额/标品含税收入']).toBe('12.35');
-    expect(Number(item.recognition?.amount)).toBe(-123450.35);
+    expect(item.source['条款金额']).toBe('-12.345');
+    expect(item.source['产品本月计收不含税额/标品含税收入']).toBe('12.345');
+    expect(item.recognition?.amount).toBe('-123450.345');
     if (item.source['省份名称'] === '本地演示省') expect(item.source['地市/组织名称']).toBe('');
     if (item.source['省份名称'] === '具体组织')
       expect(item.source['地市/组织名称']).toBe('测试冲减组织');
@@ -853,5 +853,5 @@ test('标准省份网络化记录无需映射地市即可确认导入', async ({
   const { items } = await api<{ items: Entry[] }>(request, ids.admin, '?search=' + contract);
   expect(items).toHaveLength(1);
   expect(items[0].source['地市/组织名称']).toBe('');
-  expect(Number(items[0].recognition?.amount)).toBe(-0.01);
+  expect(items[0].recognition?.amount).toBe('-0.005');
 });

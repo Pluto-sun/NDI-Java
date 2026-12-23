@@ -89,7 +89,7 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
             long recognized,
             long pending,
             @com.fasterxml.jackson.databind.annotation.JsonSerialize(
-                            using = com.fasterxml.jackson.databind.ser.std.ToStringSerializer.class)
+                            using = com.pluto.ndi.revenue.util.RevenueAmountSerializer.class)
                     java.math.BigDecimal recognizedAmount) {}
 
     public record Listing(

@@ -101,15 +101,23 @@ class RevenueFieldsTest {
     }
 
     @Test
-    void importsHalfUpAfterParsingAndEnforcesRequiredSourceAmounts() {
+    void amountPreservesFifteenPlaces() {
+        assertThat(RevenueFields.amount("12.123456789012345", "条款金额", true)).isEqualByComparingTo("12.123456789012345");
+        assertThat(RevenueFields.importAmount("9999999999999999.999999999999999", "金额"))
+                .isEqualByComparingTo("9999999999999999.999999999999999");
+        assertThatThrownBy(() -> RevenueFields.importAmount("1.1234567890123456", "金额")).hasMessageContaining("15位小数");
+    }
+
+    @Test
+    void importsWithoutRoundingAndPreservesOptionalSourceAmounts() {
         for (var field : new String[] {"条款金额", RevenueFields.SOURCE_AMOUNT, RevenueImport.AMOUNT}) {
-            assertThat(RevenueFields.importAmount("1,012.345", field)).isEqualByComparingTo("1012.35");
-            assertThat(RevenueFields.importAmount("-12.345", field)).isEqualByComparingTo("-12.35");
-            assertThat(RevenueFields.importAmount("0.005", field)).isEqualByComparingTo("0.01");
-            assertThat(RevenueFields.importAmount("-0.005", field)).isEqualByComparingTo("-0.01");
-            assertThat(RevenueFields.importAmount("-0.0049", field)).isEqualByComparingTo("0.00");
-            assertThat(RevenueFields.importAmount("1E-2147483647", field)).isEqualByComparingTo("0.00");
-            assertThatThrownBy(() -> RevenueFields.importAmount("-9999999999999999.995", field))
+            assertThat(RevenueFields.importAmount("1,012.345", field)).isEqualByComparingTo("1012.345");
+            assertThat(RevenueFields.importAmount("-12.345", field)).isEqualByComparingTo("-12.345");
+            assertThat(RevenueFields.importAmount("0.005", field)).isEqualByComparingTo("0.005");
+            assertThat(RevenueFields.importAmount("-0.005", field)).isEqualByComparingTo("-0.005");
+            assertThat(RevenueFields.importAmount("-0.0049", field)).isEqualByComparingTo("-0.0049");
+            assertThatThrownBy(() -> RevenueFields.importAmount("1E-2147483647", field)).hasMessageContaining("15位小数");
+            assertThatThrownBy(() -> RevenueFields.importAmount("-10000000000000000", field))
                     .hasMessageContaining("金额超出范围");
             assertThatThrownBy(() -> RevenueFields.importAmount("abc", field)).hasMessageContaining("须为有效金额");
         }
@@ -118,8 +126,9 @@ class RevenueFieldsTest {
             input.put(field, "");
             assertThat(fields.normalizeImport(input).fields()).containsEntry(field, "");
             input.put(field, "-12.345");
-            assertThat(fields.normalizeImport(input).fields()).containsEntry(field, "-12.35");
-            assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("最多两位小数");
+            assertThat(fields.normalizeImport(input).fields()).containsEntry(field, "-12.345");
+            input.put(field, "1.1234567890123456");
+            assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("最多15位小数");
         }
         assertThatThrownBy(() -> RevenueFields.amount("-1", "条款金额", true)).hasMessageContaining("超出范围");
     }

@@ -42,7 +42,7 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
           version: entry.version,
           approverId: '77777777-7777-4777-8777-777777777777',
           recognition: {
-            amount: '180.00',
+            amount: '12.123456789012345',
             reportedProjectName: '布局验收项目',
             projectStatus: '',
             integratedProvinceId: ids.province,
@@ -75,8 +75,9 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
   const table = page.getByRole('table', { name: '计收明细清单', exact: true });
   await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(3);
   const summary = page.getByRole('region', { name: '当前筛选汇总', exact: true });
-  await expect(summary.locator('strong')).toHaveText(['3', '2', '1', '1', '180.00']);
+  await expect(summary.locator('strong')).toHaveText(['3', '2', '1', '1', '12.123456789012345']);
   await expect(table.locator('tfoot')).toContainText('本页合计（当前筛选，本页 3 条）');
+  await expect(table.locator('tfoot')).toContainText('12.123456789012345');
   const viewName = `计收视图-${testInfo.project.name}`;
   await page
     .getByRole('group', { name: '列表视图工具' })
@@ -98,9 +99,11 @@ test('计收列表长文本、金额对齐、横向滚动、筛选返回和空�
     .getByRole('button', { name: '删除视图', exact: true })
     .click();
   const amountCells = table.locator('tbody tr.ant-table-row').first().locator('td.numeric');
-  await expect(amountCells).toHaveText(['12,345,678.90', '123,456.78', '—']);
+  await expect(amountCells).toHaveText(['12,345,678.9', '123,456.78', '—']);
   const recognized = table.locator('tbody tr.ant-table-row').filter({ hasText: '已认定' });
-  await expect(recognized.locator('td[data-column-id="recognized-amount"]')).toHaveText('180.00');
+  await expect(recognized.locator('td[data-column-id="recognized-amount"]')).toHaveText(
+    '12.123456789012345',
+  );
   const geometry = (locator: Locator) =>
     locator.evaluateAll((cells) =>
       cells.map((cell) => ({

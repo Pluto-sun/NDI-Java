@@ -248,6 +248,12 @@ public final class ExcelWorkbook {
 
     public static byte[] originalRows(byte[] source, String sheetName, int headerRowNumber,
             Map<Integer, List<String>> failures, List<ExportPicture> pictures) throws IOException {
+        return originalRows(source, sheetName, headerRowNumber, failures, pictures, false);
+    }
+
+    public static byte[] originalRows(byte[] source, String sheetName, int headerRowNumber,
+            Map<Integer, List<String>> failures, List<ExportPicture> pictures, boolean preserveRawNumbers)
+            throws IOException {
         try (var original = new XSSFWorkbook(new ByteArrayInputStream(source));
                 var result = new XSSFWorkbook()) {
             var input = original.getSheet(sheetName);
@@ -293,7 +299,12 @@ public final class ExcelWorkbook {
                     switch (type) {
                         case STRING -> target.setCellValue(cell.getStringCellValue());
                         case NUMERIC -> {
-                            target.setCellValue(cell.getNumericCellValue());
+                            if (preserveRawNumbers) {
+                                // Copy the XLSX decimal literal without a double conversion.
+                                target.getCTCell().setV(((XSSFCell) cell).getRawValue());
+                            } else {
+                                target.setCellValue(cell.getNumericCellValue());
+                            }
                             var format = cell.getCellStyle().getDataFormatString();
                             if (format != null && !"General".equals(format)) {
                                 target.setCellStyle(formats.computeIfAbsent(format, value -> {

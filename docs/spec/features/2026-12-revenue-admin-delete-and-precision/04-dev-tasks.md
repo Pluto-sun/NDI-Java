@@ -9,7 +9,7 @@
 
 ## 3. 垂直切片清单（Tracer-Bullet；大重构按 Expand→Migrate→Contract 拆；同 Worktree 串行执行）
 
-| 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及表与前端文件（替换 TODO(API)） | 自测要点 | 状态 |
+| 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及表与前端文件 | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| SLICE-01 | 无 | AC-01～03 previewRevenueDeletion / deleteFilteredRevenue | revenue_entry、request、history、notification、RevenueListPage | 拒绝、漂移、分类清理和重导 | [ ] |
-| SLICE-02 | SLICE-01 | AC-04～05 createRevenue / recognizeRevenue / listRevenue / exportRevenue | revenue_entry、审批 JSON、RevenueFieldsForm、RevenueNationalKpis | 精度边界与汇总 | [ ] |
+| SLICE-01 | 无 | AC-01～03 previewRevenueDeletion / deleteFilteredRevenue | revenue_entry、request、history、notification、RevenueListPage | 拒绝、漂移、分类清理和重导 | [v] |
+| SLICE-02 | SLICE-01 | AC-04～05 createRevenue / recognizeRevenue / listRevenue / exportRevenue | revenue_entry、审批 JSON、RevenueFieldsForm、RevenueNationalKpis | 精度边界与汇总 | [v] |

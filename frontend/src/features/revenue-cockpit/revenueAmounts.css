@@ -1,0 +1,5 @@
+[data-testid='revenue-board'] .ndi-ck-kpi-grid .ndi-ck-kpi-main {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

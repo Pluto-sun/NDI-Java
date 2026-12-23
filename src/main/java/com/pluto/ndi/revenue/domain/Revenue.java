@@ -2,7 +2,7 @@ package com.pluto.ndi.revenue.domain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import com.pluto.ndi.revenue.util.RevenueAmountSerializer;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -21,7 +21,7 @@ public final class Revenue {
     public static final List<String> INTEGRATED_ORGANIZATIONS = List.of("数科", "数智");
 
     public record Recognition(
-            @JsonSerialize(using = ToStringSerializer.class) BigDecimal amount,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal amount,
             String reportedProjectName,
             String projectStatus,
             UUID integratedProvinceId,
@@ -40,8 +40,8 @@ public final class Revenue {
             boolean specificOrganization,
             String contractNo,
             String clauseNo,
-            @JsonSerialize(using = ToStringSerializer.class) BigDecimal clauseAmount,
-            @JsonSerialize(using = ToStringSerializer.class) BigDecimal sourceAmount,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal clauseAmount,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal sourceAmount,
             Map<String, String> source,
             Recognition recognition,
             Instant createdAt,
