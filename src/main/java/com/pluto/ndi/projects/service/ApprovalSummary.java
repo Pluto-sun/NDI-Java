@@ -42,6 +42,8 @@ public record ApprovalSummary(
         Instant dueAt,
         Instant decidedAt,
         List<ApprovalFieldChangeSummary> fieldChanges,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        com.pluto.ndi.formal.dto.Conversion conversionPayload,
         boolean canReview
 ) {
     public static ApprovalSummary from(ProjectApprovalRequestEntity request) {
@@ -61,7 +63,7 @@ public record ApprovalSummary(
                 request.changeReason(), request.reviewOpinion(),
                 request.submittedAt(), request.dueAt(), request.decidedAt(),
                 request.fieldChanges().stream().map(item -> new ApprovalFieldChangeSummary(
-                        item.fieldCode(), item.originalValue(), item.proposedValue())).toList(), canReview
+                        item.fieldCode(), item.originalValue(), item.proposedValue())).toList(), request.conversionPayload(), canReview
         );
     }
 }

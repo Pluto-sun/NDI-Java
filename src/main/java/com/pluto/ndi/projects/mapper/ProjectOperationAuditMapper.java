@@ -19,6 +19,7 @@ public class ProjectOperationAuditMapper {
                CASE e.event_type WHEN 'PROJECT_CREATED' THEN '创建项目'
                  WHEN 'PROJECT_PROFILE_UPDATED' THEN '更新项目资料与责任信息'
                  WHEN 'PROJECT_PEOPLE_UPDATED' THEN '配置项目负责人及账号关联'
+                 WHEN 'CONVERSION_APPROVED' THEN '转正式项目审批通过'
                  WHEN 'STAGE_ADVANCEMENT_APPROVED' THEN '阶段推进审批通过'
                  WHEN 'MAJOR_CHANGE_APPROVED' THEN '重大变更审批通过'
                  ELSE '项目资料变更' END summary,e.actor_id,e.occurred_at
@@ -31,7 +32,7 @@ public class ProjectOperationAuditMapper {
         UNION ALL
         SELECT CONCAT('ACTION:',BIN_TO_UUID(action.id)),CONCAT('APPROVAL_',action.action_code),
                CASE action.action_code WHEN 'SUBMITTED' THEN
-                 IF(a.request_type='STAGE_ADVANCEMENT','提交阶段推进申请','提交重大变更申请')
+                 CASE a.request_type WHEN 'CONVERSION' THEN '提交转正式项目申请' WHEN 'STAGE_ADVANCEMENT' THEN '提交阶段推进申请' ELSE '提交重大变更申请' END
                  WHEN 'REJECTED' THEN '驳回审批申请' WHEN 'WITHDRAWN' THEN '撤销审批申请'
                  WHEN 'REASSIGNED' THEN '交接审批待办'
                  ELSE '审批因项目版本冲突未生效' END,

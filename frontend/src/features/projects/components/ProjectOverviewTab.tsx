@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Tag, Col, Descriptions, Row, Space, Statistic, Typography } from 'antd';
 import { amount, dateTime } from '../../../shared/ui/format';
 import { ProjectPeoplePanel } from '../ProjectPeoplePanel';
@@ -18,6 +19,18 @@ export function ProjectOverviewTab({
   canProgress: boolean;
   onDetailUpdated: (project: ProjectDetail) => void;
 }) {
+  const linked =
+    (
+      detail as ProjectDetail & {
+        linkedProjects?: {
+          id: string;
+          unifiedName: string;
+          refType: string;
+          refNo: string;
+          contractAmount: number;
+        }[];
+      }
+    ).linkedProjects ?? [];
   const assignedProvince = reference.provinces.find((item) => item.id === detail.provinceId);
   const assignedCity = reference.cities.find((item) => item.id === detail.cityId);
 
@@ -154,7 +167,22 @@ export function ProjectOverviewTab({
         <Descriptions
           size="small"
           items={[
-            { key: 'linked', label: '已关联正式项目', children: '转签审批开放后显示关联项目' },
+            {
+              key: 'linked',
+              label: '已关联正式项目',
+              children: linked.length ? (
+                <Space orientation="vertical">
+                  {linked.map((row) => (
+                    <Link key={row.id} to={`/projects/${row.id}`}>
+                      {row.unifiedName} · {row.refType === 'BIZ' ? '业务编号' : '合同编号'}{' '}
+                      {row.refNo} · {row.contractAmount} 万元
+                    </Link>
+                  ))}
+                </Space>
+              ) : (
+                '暂无可见关联项目'
+              ),
+            },
           ]}
         />
         <section aria-label="三化分类金额" style={{ marginTop: 14 }}>

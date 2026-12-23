@@ -71,6 +71,20 @@ public class FormalMapper {
                 .stream().findFirst().orElseThrow(FormalError.MISSING::error);
     }
 
+    public List<Map<String,Object>> linked(UUID opportunity) {
+        return jdbc.query(ROWS + " AND p.opportunity_id=UUID_TO_BIN(:id) ORDER BY p.created_at,p.id",
+                Map.of("id", opportunity.toString()), this::row);
+    }
+
+    public void link(UUID id, Conversion.Source source) {
+        if (jdbc.update("""
+                UPDATE formal_project SET opportunity_id=UUID_TO_BIN(:source),opportunity_name=:name,
+                    customer_need=:need,benchmark=:benchmark WHERE id=UUID_TO_BIN(:id) AND opportunity_id IS NULL
+                """, new MapSqlParameterSource("source",str(source.id())).addValue("id",str(id))
+                .addValue("name",source.name()).addValue("need",source.need()).addValue("benchmark",source.benchmark()))!=1)
+            throw FormalError.CONFLICT.error();
+    }
+
     public Optional<UUID> existing(String type, String number) {
         return jdbc.queryForList("""
                 SELECT BIN_TO_UUID(id) FROM formal_project

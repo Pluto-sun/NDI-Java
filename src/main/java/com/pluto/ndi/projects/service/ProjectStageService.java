@@ -1,5 +1,10 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.formal.dto.Conversion;
+import com.pluto.ndi.formal.service.ConversionLedger;
+import com.pluto.ndi.identity.service.ProjectApprovalPermissions;
+import com.pluto.ndi.identity.service.ProjectInitiatorLevel;
+import com.pluto.ndi.projects.domain.ProjectApplicationScenario;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -43,6 +48,7 @@ public class ProjectStageService {
     private final ProjectProgressRepository progressRepository;
     private final ProjectApprovalNotificationService notificationService;
     private final Clock clock;
+    private final ConversionLedger ledger;
 
     public ProjectStageService(
             IdentityDirectory identityDirectory, DocumentDirectory documentDirectory,
@@ -50,7 +56,7 @@ public class ProjectStageService {
             ProjectApprovalActionRepository actionRepository,
             ProjectStageMilestoneRepository milestoneRepository, ProjectProgressRepository progressRepository,
             ProjectApprovalNotificationService notificationService,
-            Clock clock
+            ConversionLedger ledger, Clock clock
     ) {
         this.identityDirectory = identityDirectory;
         this.documentDirectory = documentDirectory;
@@ -61,6 +67,7 @@ public class ProjectStageService {
         this.progressRepository = progressRepository;
         this.notificationService = notificationService;
         this.clock = clock;
+        this.ledger = ledger;
     }
 
     @Transactional
@@ -95,6 +102,67 @@ public class ProjectStageService {
         actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
         notificationService.submitted(request, at);
         return ApprovalSummary.from(request);
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public Conversion.Result convert(UUID actorId, UUID id, Conversion c) {
+        var project = projectRepository.findLockedById(id)
+                .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
+        var at = clock.instant();
+        var occurred = c.stageOccurredAt() == null ? at : c.stageOccurredAt();
+        var level = validateConversion(actorId, project, c, occurred);
+        if (!identityDirectory.canApproveProject(c.approverId(), ProjectApprovalPermissions.STAGE,
+                project.provinceId(), project.cityId())) throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
+        if (approvalRepository.existsByProjectIdAndStatus(id, ApprovalStatus.PENDING))
+            throw new BusinessException(ProjectErrorCode.PENDING_APPROVAL_EXISTS);
+        var request = ProjectApprovalRequestEntity.conversion(project, level, actorId, c, occurred, at);
+        ledger.reserve(request.id(), c, source(project), occurred.atZone(BUSINESS_ZONE).toLocalDate());
+        approvalRepository.save(request);
+        actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
+        notificationService.submitted(request, at);
+        return new Conversion.Result("PENDING", request.id());
+    }
+
+    private ProjectInitiatorLevel validateConversion(UUID actorId, ProjectEntity project, Conversion c, Instant occurred) {
+        var actor = identityDirectory.findProjectActor(actorId).filter(ProjectActor::enabled)
+                .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+        var level = actor.cityId() == null ? ProjectInitiatorLevel.PROVINCE : ProjectInitiatorLevel.CITY;
+        if (!identityDirectory.canAdvanceProjectStage(actor, project.provinceId(), project.cityId(), level))
+            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+        if (project.versionNo() != c.version()) throw new BusinessException(ProjectErrorCode.VERSION_CONFLICT);
+        var stage = ProjectStage.valueOf(project.currentStageCode());
+        var date = occurred.atZone(BUSINESS_ZONE).toLocalDate();
+        var previous = milestoneRepository.findFirstByProjectIdOrderByOccurredAtDesc(project.id())
+                .map(ProjectStageMilestoneEntity::occurredAt).orElse(project.createdAt());
+        if (!stage.current() || stage == ProjectStage.TERMINATED || date.isAfter(LocalDate.now(clock.withZone(BUSINESS_ZONE)))
+                || date.isBefore(previous.atZone(BUSINESS_ZONE).toLocalDate()))
+            throw new BusinessException(ProjectErrorCode.INVALID_STAGE_ADVANCEMENT);
+        if (c.evidenceDocumentId() != null && !documentDirectory.isUsable("PROJECT",project.id(),
+                c.evidenceDocumentId(),ProjectDocumentPurpose.AWARD_NOTICE.name()))
+            throw new BusinessException(ProjectErrorCode.STAGE_EVIDENCE_REQUIRED);
+        return level;
+    }
+
+    private Conversion.Source source(ProjectEntity project) {
+        var scenario = project.applicationScenarioCodes().stream()
+                .map(code -> ProjectApplicationScenario.fromCode(code).map(ProjectApplicationScenario::label).orElse(code))
+                .collect(java.util.stream.Collectors.joining("、"));
+        return new Conversion.Source(project.id(),project.provinceId(),project.cityId(),project.projectName(),
+                project.customerName(),project.customerNeed(),project.industryCode(),scenario,project.coCreationBenchmark());
+    }
+
+    void releaseConversion(ProjectApprovalRequestEntity request) {
+        if (request.isConversion()) ledger.release(request.id());
+    }
+
+    void applyConversion(ProjectEntity project, ProjectApprovalRequestEntity request, UUID actor, Instant at) {
+        var c = request.conversionPayload();
+        var occurred = request.stageOccurredAt();
+        validateConversion(request.initiatorId(),project,c,occurred);
+        ledger.apply(actor,request.id(),c,source(project),occurred.atZone(BUSINESS_ZONE).toLocalDate());
+        project.convert(actor,at);
+        project.recordAttributionMonth(occurred);
+        milestoneRepository.save(ProjectStageMilestoneEntity.approvedAdvance(project.id(),ProjectStage.CONVERTED,actor,occurred));
     }
 
     public boolean hasBusinessConflict(ProjectEntity project, ProjectApprovalRequestEntity request) {

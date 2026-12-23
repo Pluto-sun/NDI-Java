@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.domain.entity;
 
+import com.pluto.ndi.formal.dto.Conversion;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -25,6 +26,22 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "project_approval_request")
 public class ProjectApprovalRequestEntity {
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name="conversion_payload", columnDefinition="json")
+    private Conversion conversionPayload;
+
+    public Conversion conversionPayload() { return conversionPayload; }
+    public boolean isConversion() { return "CONVERSION".equals(requestType); }
+
+    public static ProjectApprovalRequestEntity conversion(ProjectEntity project, ProjectInitiatorLevel level,
+            UUID actor, Conversion payload, Instant occurred, Instant submitted) {
+        var request = stageAdvancement(project,level,actor,payload.approverId(),"CONVERTED",
+                payload.evidenceDocumentId(),occurred,null,null,null,null,null,submitted);
+        request.requestType = "CONVERSION";
+        request.conversionPayload = payload;
+        return request;
+    }
 
     @Id
     private UUID id;

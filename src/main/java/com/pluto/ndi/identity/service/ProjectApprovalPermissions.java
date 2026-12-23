@@ -12,6 +12,6 @@ public final class ProjectApprovalPermissions {
     }
 
     public static String rule(String requestType, ProjectInitiatorLevel level) {
-        return "STAGE_ADVANCEMENT".equals(requestType) ? STAGE : majorChange(level);
+        return ("STAGE_ADVANCEMENT".equals(requestType) || "CONVERSION".equals(requestType)) ? STAGE : majorChange(level);
     }
 }

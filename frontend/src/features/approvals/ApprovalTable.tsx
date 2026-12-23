@@ -52,7 +52,11 @@ export function ApprovalTable({
             <>
               <strong>{item.projectName}</strong>
               <small className="table-subtitle">
-                {item.requestType === 'STAGE_ADVANCEMENT' ? '阶段推进' : '重大变更'}
+                {String(item.requestType) === 'CONVERSION'
+                  ? '转正式项目'
+                  : item.requestType === 'STAGE_ADVANCEMENT'
+                    ? '阶段推进'
+                    : '重大变更'}
               </small>
             </>
           ),
@@ -113,9 +117,11 @@ export function ApprovalTable({
                 {item.originalProjectName}
               </Link>
               <small className="table-subtitle">
-                {item.requestType === 'STAGE_ADVANCEMENT'
-                  ? '阶段推进'
-                  : (changeLabels[item.changeType!] ?? '重大变更')}
+                {String(item.requestType) === 'CONVERSION'
+                  ? '转正式项目'
+                  : item.requestType === 'STAGE_ADVANCEMENT'
+                    ? '阶段推进'
+                    : (changeLabels[item.changeType!] ?? '重大变更')}
               </small>
             </>
           ),

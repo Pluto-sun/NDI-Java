@@ -62,6 +62,7 @@ class SecurityConfig {
                                 "/api/v1/opportunities", "/api/v1/opportunities/{id:[0-9a-fA-F-]+}",
                                 "/api/v1/opportunities/national-summary", "/api/v1/opportunities/imports/template").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/opportunities",
+                                "/api/v1/opportunities/{id}/convert-to-project",
                                 "/api/v1/opportunities/imports/preview", "/api/v1/opportunities/exports",
                                 "/api/v1/opportunities/batch-delete").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/opportunities/{id}/profile").authenticated()

@@ -68,6 +68,7 @@ public class ProjectService {
     private final ProjectChangeEventRepository changeEventRepository;
     private final ProjectNumberGenerator projectNumberGenerator;
     private final ProjectMapper projectMapper;
+    private com.pluto.ndi.formal.service.ConversionLedger ledger;
     private final ProjectAccessService projectAccessService;
     private final ProjectMonthlySnapshotService monthlySnapshots;
     private final ObjectMapper objectMapper;
@@ -95,9 +96,10 @@ public class ProjectService {
             ObjectMapper objectMapper,
             Clock clock,
             ProjectInactivityService inactivity, ProjectResponsiblePersonStore people
-    , com.pluto.ndi.shared.filter.ListSorting sorting) {
+    , com.pluto.ndi.shared.filter.ListSorting sorting, com.pluto.ndi.formal.service.ConversionLedger ledger) {
         this(identityDirectory, organizationDirectory, industryReferenceRepository, projectRepository, categoryAmountRepository, stageMilestoneRepository, progressRepository, draftRepository, duplicates, cityWriteLock, changeEventRepository, projectNumberGenerator, projectMapper, projectAccessService, monthlySnapshots, objectMapper, clock, inactivity, people);
         this.sorting = sorting;
+        this.ledger = ledger;
     }
 
     public ProjectService(
@@ -270,7 +272,8 @@ public class ProjectService {
         var actor = requireEnabledActor(actorId);
         return projectMapper.toDetail(project, categories, leaderName, people.find(project.id()),
                 identityDirectory.canAppendProjectProgress(actor, project.provinceId(), project.cityId()),
-                identityDirectory.canUpdateProjectProfile(actor, project.provinceId(), project.cityId()));
+                identityDirectory.canUpdateProjectProfile(actor, project.provinceId(), project.cityId()),
+                ledger == null ? List.of() : ledger.linked(actorId,projectId));
     }
 
     private ProjectActor requireEnabledActor(UUID actorId) {

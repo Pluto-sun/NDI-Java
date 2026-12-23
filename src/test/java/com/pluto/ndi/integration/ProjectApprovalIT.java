@@ -1977,6 +1977,64 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
         mockMvc.perform(get(path + "/" + id).header("X-NDI-Actor-Id", admin.toString())).andExpect(status().isNotFound());
     }
 
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder conversion(
+            UUID id, long version, String number, int amount) throws Exception {
+        return post("/api/v1/opportunities/{id}/convert-to-project", id).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("approverId", interfaceUserId, "version", version,
+                        "refType", "CONTRACT", "refNo", number, "sourceOrg", "来源组织", "sourceProvince", "来源省",
+                        "contractAmount", amount, "products", Map.of("net5g", 10, "gewu", 20, "bigData", 0, "wangwu", 0))));
+    }
+
+    @Test
+    void conversionApprovesMultipleContractsWithOriginalStageRole() throws Exception {
+        var id = createProject();
+        var other = UUID.randomUUID();
+        jdbc.update("INSERT INTO organization_province(id,province_code,province_name,enabled) VALUES(UUID_TO_BIN(?),'OTHER','来源省',true)", other.toString());
+        jdbc.update("UPDATE project_project SET current_stage_code='LEGACY_SIGNED',contract_no='OLD',signed_amount=98,co_creation_benchmark=true,industry_product='能源版' WHERE id=UUID_TO_BIN(?)", id.toString());
+        var outsider = UUID.randomUUID();
+        addUserInProvince(outsider, other, null, "PROVINCE_REPORTER");
+        String header = "X-NDI-Actor-Id";
+        mockMvc.perform(conversion(id,0,"A",30)).andExpect(status().isUnauthorized());
+        mockMvc.perform(conversion(id,0,"A",30).header(header, outsider)).andExpect(status().isForbidden());
+        mockMvc.perform(conversion(id,0,"A",29).header(header, cityUserId)).andExpect(status().isBadRequest());
+        long version = projectService.findDetail(cityUserId,id).versionNo();
+        boolean rejectedOnce = false;
+        for (var number : List.of("A","A","B")) {
+            var submitted = mockMvc.perform(conversion(id,version,number,30).header(header,cityUserId))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                    .andReturn().getResponse();
+            var approval = json.readTree(submitted.getContentAsByteArray()).at("/data/approvalId").asText();
+            var path = "/api/v1/projects/approvals/" + approval;
+            mockMvc.perform(get(path).header(header,interfaceUserId)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.conversionPayload.refNo").value(number));
+            mockMvc.perform(conversion(id,version,"OTHER",30).header(header,cityUserId)).andExpect(status().isConflict());
+            var approve = !number.equals("A") || rejectedOnce;
+            var decision = post(path+"/decision").header(header,interfaceUserId).contentType("application/json")
+                    .content(json.writeValueAsBytes(Map.of("approved",approve,"opinion","核对")));
+            mockMvc.perform(decision).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value(approve?"APPROVED":"REJECTED"));
+            mockMvc.perform(decision).andExpect(status().isConflict());
+            var detail = projectService.findDetail(cityUserId,id);
+            assertThat(detail.currentStageCode()).isEqualTo(approve?"CONVERTED":"LEGACY_SIGNED");
+            assertThat(detail.contractNo()).isEqualTo("OLD");
+            assertThat(detail.signedAmount()).isEqualByComparingTo("98");
+            version = detail.versionNo();
+            rejectedOnce = true;
+        }
+        var body = mockMvc.perform(get("/api/v1/opportunities/{id}",id).header(header,cityUserId))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var linked = json.readTree(body.getContentAsByteArray()).at("/data/linkedProjects");
+        assertThat(linked.size()).isEqualTo(2);
+        jdbc.update("UPDATE project_project SET co_creation_benchmark=false WHERE id=UUID_TO_BIN(?)",id.toString());
+        for (var row : linked) {
+            mockMvc.perform(get("/api/v1/formal-projects/{id}",row.get("id").asText()).header(header,cityUserId))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.opportunityId").value(id.toString()))
+                    .andExpect(jsonPath("$.data.benchmark").value(true)).andExpect(jsonPath("$.data.sourceProvince").value("来源省"))
+                    .andExpect(jsonPath("$.data.customerNeed").value("客户需要系统升级"))
+                    .andExpect(jsonPath("$.data.industryProduct").doesNotExist());
+        }
+    }
+
     private UUID createProject() {
         createdProjectCount += 1;
         var projectName = createdProjectCount == 1 ? "原项目" : "原项目-" + createdProjectCount;

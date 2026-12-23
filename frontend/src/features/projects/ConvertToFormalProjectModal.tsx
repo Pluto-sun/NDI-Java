@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { jsonBody, requestAt } from '../../shared/api/http';
+import { ConversionFields } from './ConversionFields';
 import {
   Alert,
   App,
@@ -17,6 +21,8 @@ import { FormSection } from '../../shared/ui/FormSection';
 import type { ProjectSummary, ReferenceData } from '../../shared/projects/types';
 
 interface ConvertFormValues {
+  approverId: string;
+  evidenceDocumentId?: string;
   refType: 'CONTRACT' | 'BIZ';
   refNo: string;
   sourceOrg: string;
@@ -33,7 +39,7 @@ export function ConvertToFormalProjectModal({
   reference,
   onClose,
 }: {
-  opportunity: Omit<ProjectSummary, 'version'> | null;
+  opportunity: ProjectSummary | import('../../shared/projects/types').ProjectDetail | null;
   reference: ReferenceData;
   onClose: () => void;
 }) {
@@ -57,22 +63,57 @@ export function ConvertToFormalProjectModal({
   const [form] = Form.useForm<ConvertFormValues>();
   const { message } = App.useApp();
 
-  const handleFinish = (values: ConvertFormValues) => {
-    const fourSum =
-      Number(values.net5g || 0) +
-      Number(values.gewu || 0) +
-      Number(values.bigData || 0) +
-      Number(values.wangwu || 0);
-    if (fourSum <= 0) {
-      message.error('四类产品签约金额合计必须大于 0');
+  const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState('');
+  const close = () => {
+    if (!busy) {
+      setSubmitted('');
+      onClose();
+    }
+  };
+  const handleFinish = async (values: ConvertFormValues) => {
+    if (!source || busy || submitted) return;
+    const { net5g, gewu, bigData, wangwu, ...signing } = values;
+    const products = {
+      net5g: net5g ?? 0,
+      gewu: gewu ?? 0,
+      bigData: bigData ?? 0,
+      wangwu: wangwu ?? 0,
+    };
+    const cents = Object.values(products).reduce(
+      (total, value) => total + Math.round(value * 100),
+      0,
+    );
+    if (cents <= 0 || cents > Math.round(values.contractAmount * 100)) {
+      message.error('四类产品签约金额合计必须大于 0 且不能超过合同签约总金额');
       return;
     }
-    if (fourSum > Number(values.contractAmount)) {
-      message.error('四类产品签约金额合计不能超过合同签约总金额');
+    const digital = products.gewu + products.bigData + products.wangwu > 0;
+    if (signing.refType !== (digital ? 'CONTRACT' : 'BIZ')) {
+      message.error(digital ? '含数字化或智能化产品，请使用合同编号' : '纯网络项目请使用业务编号');
       return;
     }
-    // TODO(API): POST /api/v1/opportunities/:id/convert-to-project（沿用原签约审批链路，通过后建正式项目并将商机置为已转签约）
-    message.warning('转正式项目审批尚未开放');
+    setBusy(true);
+    try {
+      const result = await requestAt<{ approvalId: string }>(
+        '/api/v1/opportunities',
+        `/${source.id}/convert-to-project`,
+        {
+          method: 'POST',
+          ...jsonBody({
+            ...signing,
+            products,
+            version: 'versionNo' in source ? source.versionNo : source.version,
+          }),
+        },
+      );
+      setSubmitted(result.approvalId);
+      message.success('转正式项目审批已提交');
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : '提交失败，请重试');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -80,18 +121,21 @@ export function ConvertToFormalProjectModal({
       open={Boolean(opportunity)}
       width={820}
       title={opportunity ? `商机转正式项目 · ${opportunity.name}` : '商机转正式项目'}
-      onCancel={onClose}
+      onCancel={close}
       footer={
         <Space>
-          <Button onClick={onClose}>取消</Button>
-          <Button
-            disabled
-            title="转正式项目审批尚未开放"
-            type="primary"
-            onClick={() => form.submit()}
-          >
-            提交转正式项目审批
+          <Button disabled={busy} onClick={close}>
+            {submitted ? '关闭' : '取消'}
           </Button>
+          {submitted ? (
+            <Link to={`/approvals/${submitted}`} onClick={close}>
+              查看申请
+            </Link>
+          ) : (
+            <Button loading={busy} type="primary" onClick={() => form.submit()}>
+              提交转正式项目审批
+            </Button>
+          )}
         </Space>
       }
     >
@@ -124,11 +168,19 @@ export function ConvertToFormalProjectModal({
 
           <Form<ConvertFormValues>
             form={form}
+            preserve={false}
+            disabled={busy || !!submitted}
             layout="vertical"
             key={opportunity.id}
             initialValues={{
-              refType: 'CONTRACT',
-              refNo: 'CT-2026-0301',
+              refType:
+                opportunity.estProducts.gewu +
+                  opportunity.estProducts.bigData +
+                  opportunity.estProducts.wangwu >
+                0
+                  ? 'CONTRACT'
+                  : 'BIZ',
+              refNo: '',
               sourceOrg: '',
               sourceProvince: opportunity.province,
               contractAmount: opportunity.estAmount,
@@ -159,7 +211,9 @@ export function ConvertToFormalProjectModal({
                   <Form.Item
                     name="refNo"
                     label="合同编号 / 业务编号"
-                    rules={[{ required: true, message: '请输入唯一编号' }]}
+                    rules={[
+                      { required: true, whitespace: true, max: 100, message: '请输入唯一编号' },
+                    ]}
                   >
                     <Input placeholder="请输入唯一合同号或业务号" />
                   </Form.Item>
@@ -168,7 +222,14 @@ export function ConvertToFormalProjectModal({
                   <Form.Item
                     name="sourceOrg"
                     label="签约项目来源组织"
-                    rules={[{ required: true, message: '请输入签约项目来源组织' }]}
+                    rules={[
+                      {
+                        required: true,
+                        whitespace: true,
+                        max: 200,
+                        message: '请输入签约项目来源组织',
+                      },
+                    ]}
                   >
                     <Input placeholder="例如：广东联通佛山分公司" />
                   </Form.Item>
@@ -216,6 +277,7 @@ export function ConvertToFormalProjectModal({
                     <InputNumber min={0} precision={2} style={{ width: '100%' }} />
                   </Form.Item>
                 </Col>
+                <ConversionFields source={opportunity} />
               </Row>
             </FormSection>
           </Form>

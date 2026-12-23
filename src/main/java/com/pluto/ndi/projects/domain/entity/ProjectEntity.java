@@ -399,6 +399,14 @@ public class ProjectEntity {
         touch(actorId, occurredAt);
     }
 
+    public void convert(UUID actorId, Instant at) {
+        var current = ProjectStage.valueOf(currentStageCode);
+        if (!current.current() || current == ProjectStage.TERMINATED)
+            throw new IllegalStateException("当前阶段无法转签");
+        currentStageCode = ProjectStage.CONVERTED.name();
+        touch(actorId, at);
+    }
+
     public void advanceStage(ProjectStage target, UUID actorId, Instant approvedAt) {
         if (target == null || target != ProjectStage.valueOf(currentStageCode).nextStage()) {
             throw new IllegalStateException("项目阶段不是相邻的正向推进");

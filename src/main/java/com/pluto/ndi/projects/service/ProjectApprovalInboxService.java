@@ -117,7 +117,7 @@ public class ProjectApprovalInboxService {
             var province = scopes.province() == null ? builder.disjunction() : ProjectScopeCriteria.predicate(scopes.province(), project, builder);
             var city = scopes.city() == null ? builder.disjunction() : ProjectScopeCriteria.predicate(scopes.city(), project, builder);
             var eligible = builder.or(
-                    builder.and(builder.equal(request.get("requestType"), "STAGE_ADVANCEMENT"), stage),
+                    builder.and(request.get("requestType").in("STAGE_ADVANCEMENT","CONVERSION"), stage),
                     builder.and(builder.equal(request.get("requestType"), "MAJOR_CHANGE"),
                             builder.equal(request.get("initiatorLevel"), com.pluto.ndi.identity.service.ProjectInitiatorLevel.PROVINCE), province),
                     builder.and(builder.equal(request.get("requestType"), "MAJOR_CHANGE"),

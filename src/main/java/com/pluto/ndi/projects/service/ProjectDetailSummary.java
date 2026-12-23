@@ -43,7 +43,7 @@ public record ProjectDetailSummary(
         String collaborationProvinceName,
         boolean canCollaborate,
         boolean canEditProfile,
-        boolean coCreationBenchmark, String industryProduct) {
+        boolean coCreationBenchmark, String industryProduct, List<java.util.Map<String,Object>> linkedProjects) {
     @com.fasterxml.jackson.annotation.JsonProperty("currentStage")
     public String currentStage() { return currentStageCode; }
     @com.fasterxml.jackson.annotation.JsonProperty("version")
@@ -84,7 +84,7 @@ public record ProjectDetailSummary(
         String collaborationProvinceName,
         boolean canCollaborate,
         boolean canEditProfile) {
-        this(id, projectCode, provinceId, cityId, projectName, customerName, industryCode, customerNeed, constructionContentRaw, productPromotionContent, remark, totalAmount, contractNo, signedAmount, currentStageCode, provinceLeaderUserId, cityAccountManagerName, signingSubjectCode, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, versionNo, categoryAmounts, createdAt, updatedAt, opportunityDate, importanceCode, attributionMonth, provinceLeaderName, supportIndustryExpert, responsiblePersons, collaborationProvinceId, collaborationProvinceName, canCollaborate, canEditProfile, false, null);
+        this(id, projectCode, provinceId, cityId, projectName, customerName, industryCode, customerNeed, constructionContentRaw, productPromotionContent, remark, totalAmount, contractNo, signedAmount, currentStageCode, provinceLeaderUserId, cityAccountManagerName, signingSubjectCode, productSupportExpertNames, plannedBidMonth, applicationScenarioCodes, versionNo, categoryAmounts, createdAt, updatedAt, opportunityDate, importanceCode, attributionMonth, provinceLeaderName, supportIndustryExpert, responsiblePersons, collaborationProvinceId, collaborationProvinceName, canCollaborate, canEditProfile, false, null, List.of());
     }
 
     public ProjectDetailSummary {

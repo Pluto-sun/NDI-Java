@@ -30,6 +30,15 @@ public class FormalApprovalMapper {
         catch (JsonProcessingException e) { throw new IllegalStateException(e); }
     }
 
+    public void claim(UUID id, String type, String number) {
+        jdbc.update("INSERT INTO formal_pending_reference(ref_type,ref_no,approval_id) VALUES(?,?,UUID_TO_BIN(?))",
+                type, number, id.toString());
+    }
+
+    public void release(UUID id) {
+        jdbc.update("DELETE FROM formal_pending_reference WHERE approval_id=UUID_TO_BIN(?)", id.toString());
+    }
+
     public UUID reserve(UUID actor, String type, List<Change> changes, boolean direct) {
         var id = UUID.randomUUID();
         jdbc.update("""
@@ -39,6 +48,7 @@ public class FormalApprovalMapper {
         int index = 0;
         for (var change : changes) {
             var next = (change.after()==null ? change.before() : change.after()).data();
+            claim(id, next.refType(), next.refNo());
             jdbc.update("""
                 INSERT INTO formal_approval_item(approval_id,row_no,action_code,project_id,base_version,
                     ref_type,ref_no,before_json,after_json)
@@ -57,6 +67,7 @@ public class FormalApprovalMapper {
                 WHERE id=UUID_TO_BIN(?) AND status='PENDING' AND version_no=?
                 """, decision.decision(),actor.toString(),decision.opinion(),id.toString(),decision.version())!=1)
             throw FormalError.CONFLICT.error();
+        release(id);
         jdbc.update("UPDATE formal_approval_item SET released_at=UTC_TIMESTAMP(6) WHERE approval_id=UUID_TO_BIN(?)",
                 id.toString());
     }

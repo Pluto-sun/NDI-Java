@@ -59,6 +59,7 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await expect(page.getByRole('heading', { name: '申请详情', exact: true })).toBeVisible();
   const detail = page.getByRole('dialog', { name: '审批详情', exact: true });
   const projectLink = detail.getByRole('link', { name, exact: true });
+  await expect(projectLink).toHaveAttribute('href', `/opportunities/${project.id}`);
   await expect(projectLink).toBeVisible();
   await expect(projectLink).toHaveText(name);
   // Inline links have no clientWidth. Measure every text fragment against the cell content box.

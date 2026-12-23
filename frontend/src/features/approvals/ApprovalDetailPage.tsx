@@ -1,3 +1,4 @@
+import { ConversionFacts } from './ConversionFacts';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import {
   StatusTag,
@@ -135,7 +136,7 @@ export function ApprovalDetailPage({
   }
 
   const rule =
-    item?.requestType === 'STAGE_ADVANCEMENT'
+    item?.requestType === 'STAGE_ADVANCEMENT' || String(item?.requestType) === 'CONVERSION'
       ? 'approval.project_stage'
       : item?.initiatorLevel === 'CITY'
         ? 'approval.project_city_change'
@@ -152,13 +153,17 @@ export function ApprovalDetailPage({
             <Alert
               showIcon
               type="warning"
-              title="原签约流程已停用，请驳回或撤销申请，待转正式项目功能开放后重提。"
+              title="原签约流程已停用，请驳回或撤销申请，通过转正式项目重提。"
             />
           )}
           <div className="approval-header">
             <div>
               <span className="eyebrow">
-                {item.requestType === 'STAGE_ADVANCEMENT' ? '阶段推进' : '重大变更'}
+                {String(item.requestType) === 'CONVERSION'
+                  ? '转正式项目'
+                  : item.requestType === 'STAGE_ADVANCEMENT'
+                    ? '阶段推进'
+                    : '重大变更'}
               </span>
               <h2 aria-label="申请详情" className="title-with-tip">
                 {title(item, reference)}
@@ -171,6 +176,7 @@ export function ApprovalDetailPage({
             </div>
             <StatusTag tone={statusTone(item.status)}>{statusLabels[item.status]}</StatusTag>
           </div>
+          <ConversionFacts item={item} />
           <ApprovalFacts
             item={item}
             evidence={evidence}

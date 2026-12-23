@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.controller;
 
+import com.pluto.ndi.formal.dto.Conversion;
 import java.util.UUID;
 
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
@@ -15,13 +16,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 项目正向阶段推进的申请接口。 */
 @RestController
-@RequestMapping("/api/v1/projects")
 public class ProjectStageController {
 
     private final ProjectStageService service;
@@ -32,7 +31,13 @@ public class ProjectStageController {
         this.responseFactory = responseFactory;
     }
 
-    @PostMapping("/{projectId}/stage-advancements")
+    @PostMapping("/api/v1/opportunities/{projectId}/convert-to-project")
+    public ApiResponse<Conversion.Result> convert(Authentication authentication, @PathVariable UUID projectId,
+                                                   @Valid @RequestBody Conversion request) {
+        return responseFactory.success(service.convert(actorId(authentication), projectId, request));
+    }
+
+    @PostMapping("/api/v1/projects/{projectId}/stage-advancements")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ApprovalSummary> submit(
             Authentication authentication, @PathVariable UUID projectId, @Valid @RequestBody StageAdvanceRequest request
