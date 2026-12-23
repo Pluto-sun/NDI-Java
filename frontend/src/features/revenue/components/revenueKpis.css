@@ -1,0 +1,6 @@
+/* 保留完整金额，窄列内允许换行。 */
+[aria-label='当年全国计收指标'] .tabular-nums > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal !important;
+}

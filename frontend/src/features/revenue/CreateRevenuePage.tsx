@@ -1,3 +1,4 @@
+import { precisionError } from '../../shared/revenue/format';
 import { FormSection, OverlayActions } from '../../shared/ui/OverlayShell';
 import { UploadOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Col, Form, Input, Row, Select, Spin, Typography } from 'antd';
@@ -48,6 +49,11 @@ export function CreateRevenuePage() {
   const showApprover = !canRecognizeDirectly && hasRecognitionAmount;
 
   async function submit() {
+    const invalid = precisionError({ ...values, ...recognition });
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     if (inFlight.current) return;
     if (hasRecognitionAmount && !canRecognizeDirectly && !approverId) {
       setError('请选择审核人');
@@ -63,7 +69,7 @@ export function CreateRevenuePage() {
         values,
         hasRecognitionAmount
           ? {
-              amount: recognition['认定金额'],
+              amount: recognition['认定金额'].trim().replaceAll(',', ''),
               reportedProjectName: recognition['通报项目名称'] || '',
               projectStatus: recognition['项目状态'] || '',
               integratedProvinceId: provinceId,
@@ -132,7 +138,7 @@ export function CreateRevenuePage() {
                     aria-label="认定金额"
                     inputMode="decimal"
                     value={recognition['认定金额'] ?? ''}
-                    placeholder="请输入认定金额"
+                    placeholder="最多15位小数"
                     onChange={(event) =>
                       setRecognition((old) => ({ ...old, 认定金额: event.target.value }))
                     }

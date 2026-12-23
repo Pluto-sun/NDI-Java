@@ -39,9 +39,9 @@ public final class RevenueImport extends com.pluto.ndi.shared.imports.ImportMode
                                             case "地市/组织名称" -> "标准省份选填；具体组织须填全称，数科自动补齐";
                                             case "审签日期" -> "选填，支持横线或斜线日期及日期时间；--表示无日期";
                                             case "月账期", "费用账期" -> "YYYYMM或YYYY-MM";
-                                            case "条款金额", "产品本月计收不含税额/标品含税收入" -> "元，允许负数和零，四舍五入到两位小数";
+                                            case "条款金额", "产品本月计收不含税额/标品含税收入" -> "元，允许负数和零，最多15位小数，超限报错";
                                             case STATUS -> "数字化、智能化发起认定时必填；实施中、已交付或已上线";
-                                            case AMOUNT -> "元，允许负数，四舍五入到两位小数；网络化舍入后须非零";
+                                            case AMOUNT -> "元，允许负数，最多15位小数，超限报错；网络化须非零";
                                             case PROVINCE -> "直接认定时必填，支持启用的省份、数科及数智";
                                             case PROJECT -> "网络化选填；数字化、智能化直接认定时必填";
                                             default -> "";

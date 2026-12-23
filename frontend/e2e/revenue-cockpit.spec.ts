@@ -160,10 +160,13 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
     '江西',
     '云南',
     '湖南',
-    '河北',
+    // 同套件的认定也会写入演示省，固定将它纳入 13 省，避免依赖执行顺序。
+    '本地演示省',
   ];
-  for (const [index, name] of names.entries()) {
-    const province = ref.provinces.find((option) => option.name.startsWith(name))!;
+  const provinces = names.map((name) =>
+    ref.provinces.find((option) => option.name.startsWith(name))!,
+  );
+  for (const [index, province] of provinces.entries()) {
     await addRecognition(
       request,
       prior.year,
@@ -194,6 +197,11 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   }
   const details = page.getByRole('region', { name: '各省各月份计收及格物差距明细' });
   const scroll = details.getByRole('region', { name: '计收明细滚动区域' });
+  for (const province of provinces) {
+    await expect(details.getByRole('rowheader', { name: province.name, exact: true })).toHaveCount(
+      1,
+    );
+  }
   const organization = details
     .getByRole('row')
     .filter({ has: page.getByRole('rowheader', { name: '数智', exact: true }) });
@@ -231,11 +239,11 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   await expect(metrics.getByText('千万元', { exact: true })).toHaveCount(0);
   await expect(metrics.getByText(/^(万元|亿元)$/)).toHaveCount(5);
   await expect(details.getByText('三化计收（万元）', { exact: true })).toBeVisible();
-  expect(revenueCardAmount('12345')).toBe('12.35');
-  expect(revenueCardAmount('-12345.5')).toBe('-12.35');
-  expect(revenueCardAmount('0.000001')).toBe('0');
+  expect(revenueCardAmount('12345')).toBe('12.345');
+  expect(revenueCardAmount('-12345.5')).toBe('-12.3455');
+  expect(revenueCardAmount('0.000001')).toBe('0.000000001');
   expect(revenueAmount('12345')).toBe('12,345');
-  expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.13');
+  expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.125');
   const trend = page.getByRole('region', { name: '1–12 月三化计收趋势' });
   await trend.getByTestId('chart-category').first().focus();
   await expect(trend.locator('[aria-live=polite]')).toContainText('1月');

@@ -181,9 +181,12 @@ public class RevenueController {
           Objects.toString(q.getFirst("organization"), ""), q.get("category"), q.get("feeMonth"),
           q.getFirst("sortField"), q.getFirst("sortDirection"))).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.source());
+        if (e.clauseAmount() != null) row.put("条款金额", com.pluto.ndi.revenue.util.RevenueAmountSerializer.plain(e.clauseAmount()));
+        if (e.sourceAmount() != null) row.put(com.pluto.ndi.revenue.util.RevenueFields.SOURCE_AMOUNT,
+                com.pluto.ndi.revenue.util.RevenueAmountSerializer.plain(e.sourceAmount()));
         row.put("办理状态", switch(e.state()) { case "RECOGNIZED" -> "已认定"; case "PENDING" -> "待审核"; case "CHANGE_PENDING" -> "修改待审"; default -> "未认定"; });
         if(e.recognition()!=null) {
-          row.put("生效认定金额（元）", com.pluto.ndi.shared.excel.FilteredCsvExport.text(e.recognition().amount()));
+          row.put("生效认定金额（元）", com.pluto.ndi.revenue.util.RevenueAmountSerializer.plain(e.recognition().amount()));
           row.put("通报项目名称",e.recognition().reportedProjectName());
           row.put("项目状态",e.recognition().projectStatus());
           row.put("对应省分（集成）", e.recognition().integratedProvinceId()==null?e.recognition().integratedOrganization():names.get(e.recognition().integratedProvinceId()));
