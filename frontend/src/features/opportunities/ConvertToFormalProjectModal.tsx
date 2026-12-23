@@ -1,0 +1,201 @@
+import {
+  Alert,
+  App,
+  Button,
+  Col,
+  Descriptions,
+  Form,
+  Input,
+  InputNumber,
+  Row,
+  Select,
+  Space,
+  Tag,
+} from 'antd';
+import { AppModal } from '../../shared/ui/AppModal';
+import { FormSection } from '../../shared/ui/FormSection';
+import { FORMAL_PROJECT_PROVINCES } from '../formal-projects/formalProjectsMockApi';
+import type { OpportunityItem } from './opportunitiesMockApi';
+
+interface ConvertFormValues {
+  refType: 'CONTRACT' | 'BIZ';
+  refNo: string;
+  sourceOrg: string;
+  sourceProvince: string;
+  contractAmount: number;
+  net5g: number;
+  gewu: number;
+  bigData: number;
+  wangwu: number;
+}
+
+export function ConvertToFormalProjectModal({
+  opportunity,
+  onClose,
+}: {
+  opportunity: OpportunityItem | null;
+  onClose: () => void;
+}) {
+  const [form] = Form.useForm<ConvertFormValues>();
+  const { message } = App.useApp();
+
+  const handleFinish = (values: ConvertFormValues) => {
+    const fourSum =
+      Number(values.net5g || 0) +
+      Number(values.gewu || 0) +
+      Number(values.bigData || 0) +
+      Number(values.wangwu || 0);
+    if (fourSum <= 0) {
+      message.error('四类产品签约金额合计必须大于 0');
+      return;
+    }
+    if (fourSum > Number(values.contractAmount)) {
+      message.error('四类产品签约金额合计不能超过合同签约总金额');
+      return;
+    }
+    // TODO(API): POST /api/v1/opportunities/:id/convert-to-project（沿用原签约审批链路，通过后建正式项目并将商机置为已转签约）
+    message.success('已发起「商机转正式项目」审批，通过后将自动生成正式项目并关联原商机');
+    onClose();
+  };
+
+  return (
+    <AppModal
+      open={Boolean(opportunity)}
+      width={820}
+      title={opportunity ? `商机转正式项目 · ${opportunity.name}` : '商机转正式项目'}
+      onCancel={onClose}
+      footer={
+        <Space>
+          <Button onClick={onClose}>取消</Button>
+          <Button type="primary" onClick={() => form.submit()}>
+            提交转正式项目审批
+          </Button>
+        </Space>
+      }
+    >
+      {opportunity && (
+        <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            title={`支持 1 商机多合同（当前已转 ${opportunity.linkedProjectIds.length} 个正式项目）。自动继承基础信息与标杆初始值，不继承「行业版产品（${opportunity.industryProduct || '无'}）」。`}
+          />
+
+          <FormSection title="自动继承信息（只读核对）">
+            <Descriptions bordered size="small" column={2}>
+              <Descriptions.Item label="省分 / 地市">
+                {opportunity.province} / {opportunity.city}
+              </Descriptions.Item>
+              <Descriptions.Item label="客户名称">{opportunity.customerName}</Descriptions.Item>
+              <Descriptions.Item label="客户所属行业">{opportunity.industry}</Descriptions.Item>
+              <Descriptions.Item label="标杆初始值">
+                {opportunity.benchmark ? (
+                  <Tag color="red" style={{ borderRadius: 10 }}>
+                    标杆（继承初始值，转后独立维护）
+                  </Tag>
+                ) : (
+                  <Tag style={{ borderRadius: 10 }}>否</Tag>
+                )}
+              </Descriptions.Item>
+            </Descriptions>
+          </FormSection>
+
+          <Form<ConvertFormValues>
+            form={form}
+            layout="vertical"
+            key={opportunity.id}
+            initialValues={{
+              refType: 'CONTRACT',
+              refNo: 'CT-2026-0301',
+              sourceOrg: `${opportunity.province}联通${opportunity.city.replace(/市$/, '')}分公司`,
+              sourceProvince: opportunity.province,
+              contractAmount: opportunity.estAmount,
+              net5g: opportunity.estProducts.net5g,
+              gewu: opportunity.estProducts.gewu,
+              bigData: opportunity.estProducts.bigData,
+              wangwu: opportunity.estProducts.wangwu,
+            }}
+            onFinish={handleFinish}
+          >
+            <FormSection title="补录正式项目编号与签约金额（万元）">
+              <Row gutter={12}>
+                <Col span={12}>
+                  <Form.Item
+                    name="refType"
+                    label="编号类型"
+                    rules={[{ required: true, message: '请选择编号类型' }]}
+                  >
+                    <Select
+                      options={[
+                        { value: 'CONTRACT', label: '合同编号 (CONTRACT)' },
+                        { value: 'BIZ', label: '业务编号 (BIZ)' },
+                      ]}
+                    />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="refNo"
+                    label="合同编号 / 业务编号"
+                    rules={[{ required: true, message: '请输入唯一编号' }]}
+                  >
+                    <Input placeholder="请输入唯一合同号或业务号" />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="sourceOrg"
+                    label="签约项目来源组织"
+                    rules={[{ required: true, message: '请输入签约项目来源组织' }]}
+                  >
+                    <Input placeholder="例如：广东联通佛山分公司" />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="sourceProvince"
+                    label="签约项目来源省分（对应计收省分）"
+                    rules={[{ required: true, message: '请选择签约项目来源省分' }]}
+                  >
+                    <Select
+                      options={FORMAL_PROJECT_PROVINCES.map((p) => ({ value: p, label: p }))}
+                    />
+                  </Form.Item>
+                </Col>
+                <Col span={24}>
+                  <Form.Item
+                    name="contractAmount"
+                    label="合同签约总金额（万元 · 预填商机预计总金额，可修改）"
+                    rules={[{ required: true, message: '请输入合同签约总金额' }]}
+                  >
+                    <InputNumber min={0.01} precision={2} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="net5g" label="5G工业专网签约额（万元）">
+                    <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="gewu" label="格物工业互联网平台签约额（万元）">
+                    <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="bigData" label="工业大数据平台签约额（万元）">
+                    <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="wangwu" label="万悟工业智能体平台签约额（万元）">
+                    <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+              </Row>
+            </FormSection>
+          </Form>
+        </Space>
+      )}
+    </AppModal>
+  );
+}

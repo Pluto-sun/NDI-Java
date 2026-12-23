@@ -19,6 +19,7 @@ import { Select } from '../../shared/ui/Select';
 
 import { statusLabels } from './approvalLabels';
 import { ApprovalTable } from './ApprovalTable';
+import { FormalProjectApprovalsPanel } from './FormalProjectApprovalsPanel';
 export function ApprovalsPage({
   accountId,
   reference,
@@ -29,7 +30,7 @@ export function ApprovalsPage({
   reviewAccess?: boolean;
 }) {
   const ledger = useManagementLedger(accountId, {
-    business: ['project', 'revenue', ...(reviewAccess ? ['agent-review'] : [])],
+    business: ['formal-project', 'project', 'revenue', ...(reviewAccess ? ['agent-review'] : [])],
     view: ['inbox', 'submitted', 'records'],
     revenueView: ['pending', 'mine', 'history'],
     status: ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFLICT'],
@@ -41,7 +42,9 @@ export function ApprovalsPage({
       ? 'agent-review'
       : params.get('business') === 'revenue'
         ? 'revenue'
-        : 'project';
+        : params.get('business') === 'project'
+          ? 'project'
+          : 'formal-project';
   const [items, setItems] = useState<ApprovalTask[]>([]);
   const [summaries, setSummaries] = useState<ApprovalSummary[]>([]);
   const view = ledger.get('view', 'inbox');
@@ -103,14 +106,21 @@ export function ApprovalsPage({
           setParams(next);
         }}
         options={[
+          {
+            value: 'formal-project',
+            label: '正式项目审批',
+            description: '第 6 组 · 单条新增/编辑与导入/软删批次单',
+          },
           ...(reviewAccess
             ? [{ value: 'agent-review', label: '智能体评审', description: '数智评审与退回修改' }]
             : []),
-          { value: 'project', label: '项目审批', description: '阶段推进与重大变更' },
+          { value: 'project', label: '商机审批', description: '阶段推进、重大变更与转正式项目' },
           { value: 'revenue', label: '计收审核', description: '计收认定与调整申请' },
         ]}
       />
-      {business === 'agent-review' ? (
+      {business === 'formal-project' ? (
+        <FormalProjectApprovalsPanel refreshRevision={revision} />
+      ) : business === 'agent-review' ? (
         <AgentReviewPending refreshRevision={revision} />
       ) : business === 'revenue' ? (
         <RevenuePending refreshRevision={revision} />

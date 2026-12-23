@@ -25,6 +25,7 @@ const ADMIN_WORKSPACE_ROUTES = new Set([
   '/admin/list-columns',
   '/admin/accounts',
   '/admin/permissions',
+  '/admin/digital-product-mappings',
   '/admin/reviewer-provinces',
   '/revenue/organizations',
   '/admin/reminder-recipients',
@@ -137,6 +138,8 @@ export function App() {
 
   const fullWidthRoute =
     location.pathname.startsWith('/projects') ||
+    location.pathname.startsWith('/opportunities') ||
+    location.pathname.startsWith('/benchmarks') ||
     location.pathname.startsWith('/revenue') ||
     location.pathname.startsWith('/scheduling') ||
     location.pathname.startsWith('/capability') ||

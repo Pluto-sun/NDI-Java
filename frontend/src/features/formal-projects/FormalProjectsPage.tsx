@@ -1,0 +1,557 @@
+import { ExportOutlined, LockOutlined, SettingOutlined } from '@ant-design/icons';
+import { App, Button, Checkbox, Popover, Space, Table, Tag, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { ActionButton, ActionLink } from '../../shared/ui/ActionButton';
+import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
+import { KpiStrip, type KpiMetricItem } from '../../shared/ui/KpiStrip';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { LedgerPagination } from '../../shared/ui/LedgerPagination';
+import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
+import { StatusTag } from '../../shared/ui/OverlayShell';
+import type { LedgerRules } from '../../shared/ui/ledgerState';
+import { TableActionCell } from '../../shared/ui/TableActionCell';
+import { amount } from '../../shared/ui/format';
+import {
+  FORMAL_PROJECT_INDUSTRIES,
+  FORMAL_PROJECT_PROVINCES,
+  formalProjectsMockApi,
+  sumFourProducts,
+  type FormalProjectFilter,
+  type FormalProjectItem,
+  type FormalProjectNationalKpi,
+  type RevenueStatus,
+} from './formalProjectsMockApi';
+
+const REVENUE_STATUS_TONE: Record<RevenueStatus, 'warning' | 'processing' | 'success'> = {
+  未计收: 'warning',
+  计收中: 'processing',
+  已完成: 'success',
+};
+
+const LEDGER_RULES: LedgerRules = {
+  keyword: 'text',
+  revenueStatus: ['未计收', '计收中', '已完成'],
+  signYear: ['2026', '2025'],
+  revenueYear: ['2026', '2025'],
+  province: 'text',
+  industry: 'text',
+  benchmark: ['true', 'false'],
+};
+
+export function FormalProjectsPage({ userId, isBypass }: { userId: string; isBypass: boolean }) {
+  const { message } = App.useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { hasPermission } = usePermissions();
+
+  const canCreate = hasPermission('projects:create');
+  const canImport = hasPermission('projects:import');
+  const canExport = hasPermission('projects:export');
+  const canDelete = hasPermission('projects:delete');
+
+  const [kpi, setKpi] = useState<FormalProjectNationalKpi | null>(null);
+  const [rows, setRows] = useState<FormalProjectItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [hiddenCols, setHiddenCols] = useState<string[]>([]);
+
+  const filter = useMemo<FormalProjectFilter>(
+    () => ({
+      keyword: searchParams.get('keyword') ?? '',
+      revenueStatus: searchParams.get('revenueStatus') ?? '',
+      signYear: searchParams.get('signYear') ?? '2026',
+      revenueYear: searchParams.get('revenueYear') ?? '',
+      province: searchParams.get('province') ?? '',
+      industry: searchParams.get('industry') ?? '',
+      benchmark: searchParams.get('benchmark') ?? '',
+    }),
+    [searchParams],
+  );
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      // TODO(DEV): 对接正式项目全国 KPI 与列表查询接口
+      const [kpiRes, listRes] = await Promise.all([
+        formalProjectsMockApi.getNationalKpis(),
+        formalProjectsMockApi.list(filter),
+      ]);
+      setKpi(kpiRes);
+      setRows(listRes);
+    } finally {
+      setLoading(false);
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const kpiItems = useMemo<KpiMetricItem[]>(() => {
+    if (!kpi) return [];
+    const pb = kpi.productBreakdown;
+    return [
+      {
+        label: `${kpi.year}年全国签约项目数`,
+        value: String(kpi.projectCount),
+        unit: '个',
+        badge: '全国有效',
+        breakdown: '仅校验正式项目列表查看权',
+      },
+      {
+        label: '合同签约总额',
+        value: amount(kpi.contractTotal),
+        unit: '万元',
+        breakdown: '合同编号 + 业务编号全量汇总',
+      },
+      {
+        label: '四类产品签约额合计',
+        value: amount(kpi.fourProductTotal),
+        unit: '万元',
+        highlight: true,
+        breakdown: `专网 ${amount(pb.net5g)} · 格物 ${amount(pb.gewu)} · 大数据 ${amount(pb.bigData)} · 万悟 ${amount(pb.wangwu)}`,
+      },
+      {
+        label: '当年累计计收 / 完成率',
+        value: amount(kpi.revenueTotal),
+        unit: `万元 (${kpi.completionRate}%)`,
+        breakdown: '分母为四类产品签约总额 · 包2接实时联动',
+      },
+    ];
+  }, [kpi]);
+
+  const filterItems = useMemo<FilterFieldItem[]>(
+    () => [
+      {
+        name: 'keyword',
+        label: '关键词',
+        type: 'input',
+        placeholder: '项目名称 / 合同编号 / 业务编号 / 客户',
+      },
+      {
+        name: 'revenueStatus',
+        label: '计收状态',
+        type: 'select',
+        placeholder: '全部状态',
+        options: [
+          { value: '未计收', label: '未计收' },
+          { value: '计收中', label: '计收中' },
+          { value: '已完成', label: '已完成' },
+        ],
+      },
+      {
+        name: 'signYear',
+        label: '签约年份',
+        type: 'select',
+        placeholder: '全部年份',
+        options: [
+          { value: '2026', label: '2026年' },
+          { value: '2025', label: '2025年' },
+        ],
+      },
+      {
+        name: 'province',
+        label: '归属省分',
+        type: 'select',
+        placeholder: '全部省分',
+        options: FORMAL_PROJECT_PROVINCES.map((p) => ({ value: p, label: p })),
+      },
+      {
+        name: 'revenueYear',
+        label: '计收年份',
+        type: 'select',
+        placeholder: '全部年份',
+        options: [
+          { value: '2026', label: '2026年' },
+          { value: '2025', label: '2025年' },
+        ],
+      },
+      {
+        name: 'industry',
+        label: '客户行业',
+        type: 'select',
+        placeholder: '全部行业',
+        options: FORMAL_PROJECT_INDUSTRIES.map((i) => ({ value: i, label: i })),
+      },
+      {
+        name: 'benchmark',
+        label: '标杆项目',
+        type: 'select',
+        placeholder: '全部',
+        options: [
+          { value: 'true', label: '是（标杆）' },
+          { value: 'false', label: '否' },
+        ],
+      },
+    ],
+    [],
+  );
+
+  const handleSearch = (values: Record<string, unknown>) => {
+    const next = new URLSearchParams();
+    Object.entries(values).forEach(([k, v]) => {
+      if (typeof v === 'string' && v.trim()) next.set(k, v.trim());
+    });
+    setSearchParams(next);
+  };
+
+  const handleReset = () => {
+    setSearchParams(new URLSearchParams({ signYear: '2026' }));
+  };
+
+  const handleBatchDelete = async () => {
+    if (selectedKeys.length === 0) return;
+    // TODO(DEV): 免审直通角色直接软删并记审计；非免审角色合并生成 1 张第 6 组批量软删审批单并锁定勾选项
+    if (isBypass) {
+      await formalProjectsMockApi.batchSoftDelete(selectedKeys);
+      message.success(`已免审直通软删 ${selectedKeys.length} 个正式项目并记审计`);
+      setSelectedKeys([]);
+      await loadData();
+    } else {
+      message.success(`已提交 1 张第 6 组批量软删批次审批单（已锁定 ${selectedKeys.length} 项）`);
+      setSelectedKeys([]);
+    }
+  };
+
+  const allColumns: (ColumnsType<FormalProjectItem>[number] & {
+    key: string;
+    titleText: string;
+  })[] = useMemo(
+    () => [
+      {
+        key: 'unifiedName',
+        titleText: '统一项目名称',
+        title: '统一项目名称',
+        dataIndex: 'unifiedName',
+        width: 260,
+        ellipsis: true,
+        render: (_: unknown, record: FormalProjectItem) => (
+          <Space size={6} style={{ maxWidth: '100%' }}>
+            <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: 195 }}>
+              {record.unifiedName}
+            </Typography.Text>
+            {record.nameLocked && (
+              <Tag
+                color="gold"
+                style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', paddingInline: 4 }}
+                icon={<LockOutlined />}
+              >
+                已锁
+              </Tag>
+            )}
+            {record.pendingApproval && (
+              <Tag
+                color="orange"
+                style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', paddingInline: 4 }}
+              >
+                待审
+              </Tag>
+            )}
+          </Space>
+        ),
+      },
+      {
+        key: 'contractNo',
+        titleText: '合同编号',
+        title: '合同编号',
+        width: 148,
+        render: (_: unknown, r: FormalProjectItem) =>
+          r.refType === 'CONTRACT' ? (
+            <Typography.Text copyable={{ text: r.refNo }} style={{ whiteSpace: 'nowrap' }}>
+              {r.refNo}
+            </Typography.Text>
+          ) : (
+            <Typography.Text type="secondary">—</Typography.Text>
+          ),
+      },
+      {
+        key: 'bizNo',
+        titleText: '业务编号',
+        title: '业务编号',
+        width: 168,
+        render: (_: unknown, r: FormalProjectItem) =>
+          r.refType === 'BIZ' ? (
+            <Typography.Text copyable={{ text: r.refNo }} style={{ whiteSpace: 'nowrap' }}>
+              {r.refNo}
+            </Typography.Text>
+          ) : (
+            <Typography.Text type="secondary">—</Typography.Text>
+          ),
+      },
+      {
+        key: 'provinceCity',
+        titleText: '归属省分/地市',
+        title: '归属省分/地市',
+        width: 125,
+        render: (_: unknown, r: FormalProjectItem) =>
+          [r.province, r.city].filter(Boolean).join(' / '),
+      },
+      {
+        key: 'sourceOrg',
+        titleText: '签约项目来源组织',
+        title: '签约项目来源组织',
+        dataIndex: 'sourceOrg',
+        width: 155,
+        ellipsis: true,
+      },
+      {
+        key: 'sourceProvince',
+        titleText: '签约项目来源省分',
+        title: '签约项目来源省分',
+        dataIndex: 'sourceProvince',
+        width: 120,
+      },
+      {
+        key: 'customerName',
+        titleText: '客户名称',
+        title: '客户名称',
+        dataIndex: 'customerName',
+        width: 165,
+        ellipsis: true,
+      },
+      {
+        key: 'contractAmount',
+        titleText: '合同总额(万)',
+        title: '合同总额(万)',
+        dataIndex: 'contractAmount',
+        width: 110,
+        align: 'right' as const,
+        render: (v: number) => <span className="tabular-nums">{amount(v)}</span>,
+      },
+      {
+        key: 'fourProducts',
+        titleText: '四类产品(万)',
+        title: '四类产品(万)',
+        width: 110,
+        align: 'right' as const,
+        render: (_: unknown, r: FormalProjectItem) => (
+          <span className="tabular-nums">{amount(sumFourProducts(r.products))}</span>
+        ),
+      },
+      {
+        key: 'revenueTotal',
+        titleText: '累计计收(万)',
+        title: '累计计收(万)',
+        dataIndex: 'revenueTotal',
+        width: 105,
+        align: 'right' as const,
+        render: (v: number) => <span className="tabular-nums">{amount(v)}</span>,
+      },
+      {
+        key: 'revenueStatus',
+        titleText: '计收状态',
+        title: '计收状态',
+        dataIndex: 'revenueStatus',
+        width: 86,
+        render: (status: RevenueStatus) => (
+          <StatusTag tone={REVENUE_STATUS_TONE[status]}>{status}</StatusTag>
+        ),
+      },
+      {
+        key: 'benchmark',
+        titleText: '标杆项目',
+        title: '标杆项目',
+        dataIndex: 'benchmark',
+        width: 82,
+        render: (val: boolean) =>
+          val ? (
+            <Tag color="red" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
+              标杆
+            </Tag>
+          ) : (
+            <Tag color="default" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
+              否
+            </Tag>
+          ),
+      },
+      {
+        key: 'actions',
+        titleText: '操作',
+        title: '操作',
+        width: 116,
+        fixed: 'right' as const,
+        render: (_: unknown, record: FormalProjectItem) => (
+          <TableActionCell
+            items={[
+              {
+                key: 'detail',
+                label: '详情',
+                onClick: () =>
+                  navigate({ pathname: `/projects/${record.id}`, search: location.search }),
+              },
+              {
+                key: 'edit',
+                label: '编辑',
+                disabled: record.pendingApproval,
+                onClick: () =>
+                  navigate({
+                    pathname: '/projects/new',
+                    search: `${location.search}${location.search ? '&' : '?'}edit=${record.id}`,
+                  }),
+              },
+            ]}
+          />
+        ),
+      },
+    ],
+    [location.search, navigate],
+  );
+
+  const visibleColumns = useMemo(
+    () => allColumns.filter((c) => !hiddenCols.includes(c.key)),
+    [allColumns, hiddenCols],
+  );
+
+  const columnSettingPopover = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 150 }}>
+      {allColumns
+        .filter((c) => c.key !== 'actions' && c.key !== 'unifiedName')
+        .map((c) => (
+          <Checkbox
+            key={c.key}
+            checked={!hiddenCols.includes(c.key)}
+            onChange={(e) => {
+              setHiddenCols((prev) =>
+                e.target.checked ? prev.filter((k) => k !== c.key) : [...prev, c.key],
+              );
+            }}
+          >
+            {c.titleText}
+          </Checkbox>
+        ))}
+    </div>
+  );
+
+  // 严格遵循全站按钮主次规范：导出灰描边，导入/新建红描边，严禁把新建做成实心红
+  const headerExtra = (
+    <Space orientation="horizontal" size={8} wrap>
+      {canExport && (
+        <ActionButton
+          kind="export"
+          icon={<ExportOutlined aria-hidden="true" />}
+          onClick={() =>
+            message.info(
+              '已按当前筛选条件触发正式项目 CSV 导出（含签约项目来源省分、合同/业务编号分列）',
+            )
+          }
+        >
+          按当前条件导出 CSV
+        </ActionButton>
+      )}
+      {canImport && (
+        <ActionLink kind="import" to={{ pathname: '/projects/import', search: location.search }}>
+          项目导入
+        </ActionLink>
+      )}
+      {canCreate && (
+        <ActionLink
+          kind="create"
+          to={{ pathname: '/projects/new', search: location.search }}
+          data-testid="formal-projects-create-link"
+        >
+          新建项目
+        </ActionLink>
+      )}
+    </Space>
+  );
+
+  return (
+    <LedgerPageShell
+      title="项目列表"
+      subtitle="正式项目台账 · 登录后默认首页 · 双归属与防双算"
+      headerExtra={headerExtra}
+      kpis={<KpiStrip ariaLabel="全国正式项目当年汇总KPI" items={kpiItems} />}
+      filters={
+        <FilterForm
+          items={filterItems}
+          initialValues={filter as Record<string, unknown>}
+          onSearch={handleSearch}
+          onReset={handleReset}
+          loading={loading}
+          defaultVisibleCount={4}
+        />
+      }
+      selectionAlert={
+        canDelete && selectedKeys.length > 0
+          ? {
+              count: selectedKeys.length,
+              onClear: () => setSelectedKeys([]),
+              actions: (
+                <ActionButton kind="danger" size="small" onClick={() => void handleBatchDelete()}>
+                  {isBypass ? '批量软删（免审直通）' : '提交批量软删审批（第6组）'}
+                </ActionButton>
+              ),
+            }
+          : null
+      }
+      toolbar={
+        <>
+          <Space size={10} wrap>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              共 <strong className="tabular-nums">{rows.length}</strong>{' '}
+              条正式项目（合同编号与业务编号互斥分列展示）
+            </Typography.Text>
+            <LedgerViewTools
+              accountId={userId}
+              route="/projects"
+              query={searchParams.toString()}
+              rules={LEDGER_RULES}
+              onChange={(next) => setSearchParams(next)}
+              onRefresh={() => void loadData()}
+              loading={loading}
+            />
+          </Space>
+          <Popover
+            content={columnSettingPopover}
+            title="自定义显示列"
+            trigger="click"
+            placement="bottomRight"
+          >
+            <Button size="small" icon={<SettingOutlined />}>
+              列设置
+            </Button>
+          </Popover>
+        </>
+      }
+      pagination={
+        <LedgerPagination
+          label="正式项目列表"
+          page={0}
+          pageSize={20}
+          totalElements={rows.length}
+          onPageChange={() => {
+            /* TODO(DEV): 分页联调 */
+          }}
+          onSizeChange={() => {
+            /* TODO(DEV): 页大小联调 */
+          }}
+        />
+      }
+    >
+      <Table<FormalProjectItem>
+        rowKey="id"
+        size="small"
+        loading={loading}
+        dataSource={rows}
+        columns={visibleColumns}
+        pagination={false}
+        scroll={{ x: 1580 }}
+        rowSelection={
+          canDelete
+            ? {
+                selectedRowKeys: selectedKeys,
+                onChange: (keys) => setSelectedKeys(keys.map(String)),
+                getCheckboxProps: (record) => ({
+                  disabled: record.pendingApproval,
+                }),
+              }
+            : undefined
+        }
+      />
+    </LedgerPageShell>
+  );
+}
