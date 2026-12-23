@@ -93,6 +93,21 @@ export interface OrganizationAssignment {
 const organizations = '/api/v1/revenue/organizations';
 const root = '/api/v1/revenue/entries';
 const request = <T>(path: string, init?: RequestInit) => requestAt<T>(root, path, init);
+function listQuery(query: URLSearchParams) {
+  const filters = new URLSearchParams(query);
+  const months = [
+    ...new Set([...filterValues(filters, 'month'), ...filterValues(filters, 'feeMonth')]),
+  ];
+  filters.delete('month');
+  return replaceFilter(filters, 'feeMonth', months);
+}
+export interface DeletionPreview {
+  token: string;
+  total: number;
+  digital: number;
+  intelligent: number;
+  network: number;
+}
 export const revenueApi = {
   organizations: () => requestAt<OrganizationAssignment[]>(organizations, ''),
   assignOrganization: (key: string, provinceId: string | null) =>
@@ -105,14 +120,14 @@ export const revenueApi = {
   importReference: (signal?: AbortSignal) =>
     request<Reference>('/reference-data?purpose=import', { signal }),
   reference: () => request<Reference>('/reference-data'),
-  list: (query: URLSearchParams) => {
-    const filters = new URLSearchParams(query);
-    const months = [
-      ...new Set([...filterValues(filters, 'month'), ...filterValues(filters, 'feeMonth')]),
-    ];
-    filters.delete('month');
-    return request<Listing>(`?${replaceFilter(filters, 'feeMonth', months)}`);
-  },
+  list: (query: URLSearchParams) => request<Listing>(`?${listQuery(query)}`),
+  previewDeletion: (query: URLSearchParams) =>
+    request<DeletionPreview>(`/delete-preview?${listQuery(query)}`, { method: 'POST' }),
+  deleteFiltered: (query: URLSearchParams, token: string, confirmation: string) =>
+    request<{ deleted: number }>(`/delete-filtered?${listQuery(query)}`, {
+      method: 'POST',
+      ...jsonBody({ token, confirmation }),
+    }),
   sourcePermissions: (id: string) => request<SourcePermissions>(`/${id}/source/permissions`),
   updateSource: (entry: Entry, source: Record<string, string>, approverId?: string) =>
     request<Entry>(`/${entry.id}/source`, {

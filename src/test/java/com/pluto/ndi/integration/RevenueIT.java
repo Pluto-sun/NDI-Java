@@ -1480,4 +1480,75 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThatThrownBy(()->sourceChanges.update(admin,e.id(),e.version(),changed,null)).isInstanceOf(BusinessException.class);
     }
 
+
+    private com.fasterxml.jackson.databind.JsonNode deletion(UUID actor, String endpoint, String query,
+            Object payload, int status) throws Exception {
+        var response = http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .post("/api/v1/revenue/entries/delete-" + endpoint + "?" + query)
+                .header("X-NDI-Actor-Id", actor.toString()).contentType("application/json")
+                .content(json.writeValueAsBytes(payload)))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().is(status))
+                .andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray()).path("data");
+    }
+
+    @Test
+    void filteredDeletionGuards() throws Exception {
+        for (String endpoint : List.of("preview", "filtered")) {
+            deletion(group, endpoint, "category=bad", Map.of(), 403);
+            deletion(admin, endpoint, "size=10&page=1&search=  &sortField=month", Map.of(), 400);
+            deletion(admin, endpoint, "category=智能化&category=数字化&category=网络化", Map.of(), 400);
+            deletion(admin, endpoint, "state=PENDING&state=UNRECOGNIZED&state=RECOGNIZED&state=CHANGE_PENDING", Map.of(), 400);
+        }
+    }
+    @Test
+    void filteredDeletionCleansOnlyMatchesAndAllowsReimport() throws Exception {
+        var row = source();
+        var first = approve(reviewer, service.create(admin, row), value("2"));
+        var change = new LinkedHashMap<>(first.source());
+        change.put("项目名称", "待审来源");
+        sourceChanges.update(cityReporter, first.id(), first.version(), change, group);
+        var network = new LinkedHashMap<>(row);
+        network.put("三化分类", "网络化");
+        network.put(RevenueImport.AMOUNT, "20");
+        network.put(RevenueImport.PROVINCE, province.toString());
+        var survivor = service.importEntry(admin, network);
+        String query = "category=数字化&feeMonth=202609&province=" + province + "&page=1&size=1";
+        var preview = deletion(admin, "preview", query, Map.of(), 200);
+        assertThat(preview.path("digital").asInt()).isOne();
+        assertThat(preview.path("network").asInt(-1)).isZero();
+        var token = preview.path("token").asText();
+        deletion(admin, "filtered", query, Map.of("token", token, "confirmation", "确认删除 "), 400);
+        var second = entry();
+        deletion(admin, "filtered", query, Map.of("token", token, "confirmation", "确认删除"), 409);
+        assertThat(service.detail(admin, first.id()).id()).isEqualTo(first.id());
+        preview = deletion(admin, "preview", query, Map.of(), 200);
+        assertThat(preview.path("total").asInt()).isEqualTo(2);
+        var confirm = Map.of("token", preview.path("token").asText(), "confirmation", "确认删除");
+        var result = deletion(admin, "filtered", query, confirm, 200);
+        assertThat(result.path("deleted").asInt()).isEqualTo(2);
+        deletion(admin, "filtered", query, confirm, 409);
+        assertThat(service.detail(admin, survivor.id()).recognition().amount()).isEqualByComparingTo("20");
+        for (var id : List.of(first.id(), second.id())) {
+            assertThat(jdbc.queryForObject("""
+                    SELECT (SELECT COUNT(*) FROM revenue_entry WHERE id=UUID_TO_BIN(?))
+                         + (SELECT COUNT(*) FROM revenue_notification WHERE entry_id=UUID_TO_BIN(?))
+                         + (SELECT COUNT(*) FROM revenue_recognition_request WHERE entry_id=UUID_TO_BIN(?))
+                         + (SELECT COUNT(*) FROM revenue_recognition_history WHERE entry_id=UUID_TO_BIN(?))
+                    """, Integer.class, id.toString(), id.toString(), id.toString(), id.toString())).isZero();
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND occurred_at IS NOT NULL
+                  AND event_type='REVENUE_FILTERED_DELETED' AND detail->>'$.deleted'='2'
+                  AND detail->>'$.filter.categories[0]'='数字化'
+                """, Integer.class, admin.toString())).isOne();
+        var task = imports.upload(admin, "重导.xlsx", recognitionWorkbook(row), null, null);
+        var mapping = new LinkedHashMap<String,String>();
+        RevenueImport.fields().forEach(field -> mapping.put(field, field));
+        var config = new Configuration("来源数据", 1, mapping);
+        task = imports.save(admin, task.id(), task.version(), 2, config, null);
+        task = imports.save(admin, task.id(), task.version(), 3, config, null);
+        assertThat(imports.confirm(admin, task.batch().batchId(),
+                task.batch().rows().stream().map(r -> r.rowNumber()).toList()).importedRows()).isOne();
+    }
 }

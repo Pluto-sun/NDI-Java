@@ -18,6 +18,7 @@ import com.pluto.ndi.revenue.util.RevenueOrganizationNames;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.stereotype.Repository;
 
+import com.pluto.ndi.revenue.dto.RevenueDeletion.Match;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -311,6 +312,32 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
             args.addValue("states", f.states());
         }
         return new Where(sql.toString(), args);
+    }
+
+    public List<Match> deletionMatches(Access access, Filter filter, boolean lock) {
+        var w = where(access, filter);
+        return jdbc.query("""
+                SELECT BIN_TO_UUID(e.id), e.version_no, JSON_VALUE(e.source_fields,'$."三化分类"'),
+                    (SELECT BIN_TO_UUID(r.id) FROM revenue_recognition_request r
+                     WHERE r.entry_id=e.id AND r.status='PENDING')
+                FROM revenue_entry e
+                """ + w.sql() + (lock ? " ORDER BY e.id FOR UPDATE" : " ORDER BY e.id"),
+                w.args(), (rs, n) -> new Match(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getString(4)));
+    }
+
+    // Only the locked primary keys are eligible. Never re-run a broad predicate during cleanup.
+    public int purgeMatches(List<Match> matches) {
+        int deleted = 0;
+        for (int i = 0; i < matches.size(); i += 500) {
+            var ids = matches.subList(i, Math.min(i + 500, matches.size())).stream()
+                    .map(row -> HexFormat.of().parseHex(row.id().replace("-", ""))).toList();
+            var args = new MapSqlParameterSource("ids", ids);
+            jdbc.update("DELETE FROM revenue_notification WHERE entry_id IN (:ids)", args);
+            jdbc.update("DELETE FROM revenue_recognition_history WHERE entry_id IN (:ids)", args);
+            jdbc.update("DELETE FROM revenue_recognition_request WHERE entry_id IN (:ids)", args);
+            deleted += jdbc.update("DELETE FROM revenue_entry WHERE active_key=1 AND id IN (:ids)", args);
+        }
+        return deleted;
     }
 
     public Listing list(Access a, Access recognition, Filter f) {

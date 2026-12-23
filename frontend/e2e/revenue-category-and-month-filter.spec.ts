@@ -134,3 +134,32 @@ test('项目省市控件对齐并保留多选联动', async ({ page }) => {
   );
   expect(errors).toEqual([]);
 });
+
+test('管理员按已应用条件预检并确认删除计收', async ({ page, request }) => {
+  const name = '删除测试-' + randomUUID();
+  const response = await request.post('http://127.0.0.1:18080/api/v1/revenue/entries', {
+    headers: { 'X-NDI-Actor-Id': ids.admin },
+    data: {
+      source: { ...requiredRevenueFields, 合同编号: name, 项目名称: name, 三化分类: '数字化' },
+    },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  await page.goto('/revenue');
+  await chooseActor(page, ids.admin);
+  const trigger = page.getByTestId('revenue-delete-filtered');
+  await expect(trigger).toBeDisabled();
+  await page.goto('/revenue?search=' + encodeURIComponent(name));
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '删除筛选结果' });
+  await expect(dialog).toContainText(name);
+  await expect(dialog).toContainText('数字化 1 条');
+  await expect(dialog).toContainText('不可恢复');
+  const confirm = dialog.getByRole('button', { name: '确认删除' });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel('输入确认删除').fill('确认删除');
+  await confirm.click();
+  await expect(page.getByText('已删除 1 条计收记录')).toBeVisible();
+  await expect(page.getByRole('region', { name: '当前筛选汇总' })).toContainText('明细数：0');
+  await chooseActor(page, ids.reporter);
+  await expect(trigger).toHaveCount(0);
+});
