@@ -26,7 +26,7 @@ class ApplicationHarnessIT extends ApplicationMySqlIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_monthly_snapshot_control", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("application_it");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM organization_province", Integer.class)).isEqualTo(34);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=TRUE", Integer.class)).isEqualTo(84);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=TRUE", Integer.class)).isEqualTo(85);
     }
     private int count() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM organization_province WHERE province_code=?", Integer.class, CODE);
