@@ -92,6 +92,27 @@ paths:
       description: 覆盖须带 existing 并验编辑权及版本。跳过不写。直通或第六组。
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Save'}}}}
       responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/reference:
+    get:
+      operationId: formalReference
+      summary: 正式项目参考字典（需 projects:view，不用于标杆省分筛选）
+      responses:
+        '200':
+          description: 启用省市与行业字典
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [provinces, cities, industries]
+                    properties:
+                      provinces: {type: array, items: {type: object, properties: {id: {type: string, format: uuid}, name: {type: string}, municipality: {type: boolean}}}}
+                      cities: {type: array, items: {type: object, properties: {id: {type: string, format: uuid}, provinceId: {type: string, format: uuid}, name: {type: string}, legacyMunicipalityCity: {type: boolean}}}}
+                      industries: {type: object, additionalProperties: {type: string}}
+        default: {$ref: '#/components/responses/Error'}
   /formal-projects/national-kpis:
     get:
       operationId: formalKpis

@@ -11,15 +11,15 @@
 
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及表与前端文件（替换 TODO(API)） | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `SLICE-01` 商机 | d621716 + 本设计 | AC-01、AC-02、AC-09、AC-11 · listOpportunities / createOpportunity / editOpportunity / getOpportunity / opportunitySummary / deleteOpportunities / opportunityTemplate / previewOpportunities / exportOpportunities | V86 project_project、权限两表；projects、shared/projects、opportunities、app，替换 opportunitiesMockApi | 阶段迁移及默认筛选、督办、Excel 往返、旧标杆不变、撤权 | [ ] |
-| `SLICE-02` 正式单条 | SLICE-01 | AC-04、AC-05、AC-06、AC-07、AC-09、AC-11 · listFormalProjects / getFormalProject / formalKpis / checkFormalConflict / saveFormalProject / editFormalProject / lockFormalName / exportFormalProjects / listFormalApprovals / getFormalApproval / decideFormalApproval | V87 formal_project、formal_approval、formal_approval_item、权限；formal-projects、approvals、admin，替换 formalProjectsMockApi 单条与 formalProjectApprovalsMockApi | 异省来源和归属、免审与单审、重号覆盖、越权、KPI | [ ] |
-| `SLICE-03` 批次 | SLICE-02 | AC-04、AC-05、AC-07、AC-08、AC-09 · formalTemplate / previewFormalImport / confirmFormalImport / deleteFormalProjects / getFormalApproval / decideFormalApproval | V88 formal_import_preview，复用 V87；FormalProjectImportPage、FormalProjectsPage、FormalProjectApprovalsPanel，清完 formalProjectsMockApi | 多行一单、通过前抢号、锁定与释放、批中失败回滚 | [ ] |
-| `SLICE-04` 转签 | SLICE-03 | AC-01、AC-02、AC-03、AC-04、AC-09 · convertOpportunity / getConversionApproval / decideConversion / getOpportunity | V89 project_approval_request、两主表；ConvertToFormalProjectModal、双向详情、原审批 | 旧签再转、连续两号、拒绝与重放、继承后独立 | [ ] |
-| `SLICE-05` 标杆及映射 | SLICE-04 | AC-09、AC-10、AC-11 · listBenchmarks / assignBenchmarks / benchmarkAudit / listDigitalMappings / createDigitalMapping / editDigitalMapping / toggleDigitalMapping / deleteDigitalMapping | V90 digital_product_mapping、权限、两主表及审计；benchmarks、digital-mappings、admin，替换 benchmarksMockApi、digitalMappingsMockApi | 混合批改、撤权、别名并发、停用、软删复用及审计 | [ ] |
+| `SLICE-01` 商机 | d621716 + 本设计 | AC-01、AC-02、AC-09、AC-11 · listOpportunities / createOpportunity / editOpportunity / getOpportunity / opportunitySummary / deleteOpportunities / opportunityTemplate / previewOpportunities / exportOpportunities | V86 project_project、权限两表；projects、shared/projects、opportunities、app，替换 opportunitiesMockApi | 阶段迁移及默认筛选、督办、Excel 往返、旧标杆不变、撤权 | [OK] |
+| `SLICE-02` 正式单条 | SLICE-01 | AC-04、AC-05、AC-06、AC-07、AC-09、AC-11 · listFormalProjects / getFormalProject / formalReference / formalKpis / checkFormalConflict / saveFormalProject / editFormalProject / lockFormalName / exportFormalProjects / listFormalApprovals / getFormalApproval / decideFormalApproval | V87、V91 formal_project、formal_approval、formal_approval_item、权限；formal-projects、approvals、admin，替换 formalProjectsMockApi 单条与 formalProjectApprovalsMockApi | 异省来源和归属、免审与单审、重号覆盖、越权、KPI | [OK] |
+| `SLICE-03` 批次 | SLICE-02 | AC-04、AC-05、AC-07、AC-08、AC-09 · formalTemplate / previewFormalImport / confirmFormalImport / deleteFormalProjects / getFormalApproval / decideFormalApproval | V88 formal_import_preview，复用 V87；FormalProjectImportPage、FormalProjectsPage、FormalProjectApprovalsPanel，清完 formalProjectsMockApi | 多行一单、通过前抢号、锁定与释放、批中失败回滚 | [OK] |
+| `SLICE-04` 转签 | SLICE-03 | AC-01、AC-02、AC-03、AC-04、AC-09 · convertOpportunity / getConversionApproval / decideConversion / getOpportunity | V89 formal_pending_reference、project_approval_request、两主表；ConvertToFormalProjectModal、双向详情、原审批 | 旧签再转、连续两号、拒绝与重放、继承后独立 | [OK] |
+| `SLICE-05` 标杆及映射 | SLICE-04 | AC-09、AC-10、AC-11 · listBenchmarks / assignBenchmarks / benchmarkAudit / listDigitalMappings / createDigitalMapping / editDigitalMapping / toggleDigitalMapping / deleteDigitalMapping | V90 digital_product_mapping、权限、两主表及审计；benchmarks、digital-mappings、admin，替换 benchmarksMockApi、digitalMappingsMockApi | 混合批改、撤权、别名并发、停用、软删复用及审计 | [OK] |
 
 ## 4. 实施边界与顺序
 
-- 远端 refs/heads/main、本地 main 和 origin/main 核对为 339492f，最高 V85__revenue_amount_precision.sql；本树最高 V84。03 分段为拟用 V86–V90，首片及每次落迁移前再查远端和本树，撞号顺延所有未用号并同步设计。协调者安排先纳入 V85 再对共享库迁移，禁止复制或编辑并行迁移、开启乱序迁移。
+- 本树已含 V85 计收精度迁移。包 1 顺序执行 V86–V91，结构见 03，权限数据迁移见下文。禁止开启乱序迁移。
 - 每片一个独立短 Worker，同树串行，起始验前片干净 SHA，结束只本地提交本片并交下片。DDL、identity、SecurityConfig 按高危上报审批。只做包 1，计收模块、页面、表、驾驶舱切源、历史回填与合并治理均不动。
 - 以 01b §2–4 为视觉基准，仅替换数据、事件、权限和缺失能力。保留菜单顺序、操作列详情、URL/返回、视图工具栏、个性列、分页及抽屉。统一客户端与 CSRF，禁跨 feature 内部引用、静态假成功、预览桩及远程资源。
 - 每片以测试断言真实提交后重查、刷新与错误态，按钮依实时响应更新。先把共享类型、枚举、引用数据移出 mock；SLICE-01 同步解除 benchmarksMockApi 对 opportunitiesMockApi 的依赖，SLICE-02 解除其对 formalProjectsMockApi 的依赖，过渡仅留标杆自有夹具，SLICE-05 删除。转换弹窗省分用共享字典。结束限定 frontend/src 扫 TODO(API/DEV)、MockApi 和硬编码示例。
@@ -39,7 +39,8 @@
 - 单批共用事务服务。按目标 ID 稳定顺序锁行验版本，新建占编号、编辑占项目与拟用编号，审批头与明细同事务写；直通、转签、标杆也须检查在途锁。通过锁单后重验申请人、审批人全范围、目标版本及编号，写主表、审计、终态并释放全部明细；驳回只记决定并释放。唯一冲突返回 409，整单保持待审可驳回。直通同样审计，重放不得二次生效。
 - V88 草稿绑定操作者和过期时间，确认只认服务端快照和逐行选择，覆盖验编辑权，选中删除不接受筛选全删。审批详情读冻结差异和批次行，审批通过前不写业务数据。批次确认重试复用结果。
 - V89 转签用原 approval.project_stage 选人、证据、通知和决策，新增独立转换类型，沿用一商机一在途，办结可再提。发起及通过锁源验版本、阶段、权限、金额与编号；审批通过同事务创建、写关联、更新商机阶段/里程碑/审计，不覆盖旧合同列，不再走第六组。继承字段服务端读取，关联按可见范围回查。
-- V90 benchmarks:view/edit、digital_mappings:view/create/edit/delete 按 AC-09、AC-10 初始化并可配置；管理路径不套仅管理员页面锁。标杆写入两域各自服务，审计含对象、前后值、操作者与时间。别名与名称共用唯一空间，启停走 edit。
+- V90 benchmarks:view/edit、digital_mappings:view/create/edit/delete 按 AC-09、AC-10 初始化并可配置；管理路径不套仅管理员页面锁。标杆写入两域各自服务，审计含对象、前后值、操作者与时间。别名与名称共用唯一空间，启停走 edit。listBenchmarks 的 data.provinces 按标杆查看范围独立返回，不调用 formalReference。
+- V91 对 AC-07 补齐四个默认授权组合，即 GROUP_REVIEWER 的 projects:edit/delete 与 SYSTEM_ADMIN 的 projects:create/edit。现行授权仅在 projects:view 有效、正式同动作无任何授权记录且商机同动作未被软删撤权时补入，按角色记录 MIGRATED 审计。已有正式撤权不恢复。验证见 FormalPermissionMigrationIT。
 
 ## 5. 最低成本验证与收尾
 
