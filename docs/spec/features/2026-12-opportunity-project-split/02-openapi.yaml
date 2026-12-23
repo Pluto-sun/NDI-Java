@@ -1,0 +1,271 @@
+openapi: 3.0.3
+info:
+  title: 商机与正式项目包 1 增量契约
+  version: 1.0.0
+  description: |
+    相对 /api/v1，沿用会话、CSRF、ApiResponse 与错误码。仅描述增量，原商机 DTO、分页及审批字段保持，新增分页 page 从 0 起，size 默认 20。
+    商机 /opportunities 是 /projects 业务别名，原控制器及别名共用权限和校验。未变化子资源见 04。写入不接收标杆或计收字段。
+    金额万元，四项非负、合计正且不超合同额，签约两位小数。纯网络用 BIZ，含数字化或智能化用 CONTRACT。来源省分不参与授权。
+    新增写入接口依 04 校验动作权、组织与版本。SESSION 写操作由统一客户端带 CSRF，冲突不返回越权明细。
+servers: [{url: /api/v1}]
+paths:
+  /opportunities:
+    get:
+      operationId: listOpportunities
+      description: ProjectController.findProjects 原全筛选与排序叠加增量。显式 stage 优先，缺省 active 仅前两阶段。
+      parameters: [{name: page, in: query, schema: {type: integer}, required: false}, {name: size, in: query, schema: {type: integer}, required: false}, {name: stageMode, in: query, schema: {type: string, enum: [active, all]}, required: false}, {name: stage, in: query, schema: {type: array, items: {$ref: '#/components/schemas/Stage'}}, required: false}, {name: industryProduct, in: query, schema: {$ref: '#/components/schemas/IndustryProduct'}, required: false}, {name: coCreationBenchmark, in: query, schema: {type: boolean}, required: false}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/OpportunityPage'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+    post:
+      operationId: createOpportunity
+      description: 沿用 CreateProjectRequest 并加行业版，禁写标杆和转签结果阶段。
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/OpportunityDelta'}}}}
+      responses: {'201': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/OpportunityRow'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /opportunities/{id}:
+    get:
+      operationId: getOpportunity
+      description: 原详情叠加关联列表，仅返回具备正式查看权且在范围内的项目。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/OpportunityDetail'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /opportunities/{id}/profile:
+    put:
+      operationId: editOpportunity
+      description: 沿用 UpdateProjectProfileRequest 及其版本，行业版空值清除，标杆保持。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/OpportunityDelta'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/OpportunityDetail'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /opportunities/national-summary:
+    get:
+      operationId: opportunitySummary
+      description: 沿用全国汇总及四产品分阶段，输出新阶段码。
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/SummaryDelta'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /opportunities/batch-delete:
+    post:
+      operationId: deleteOpportunities
+      description: 复用 PROJECTS 删除服务，待审整批拒绝。
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Selection'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /opportunities/imports/template:
+    get:
+      operationId: opportunityTemplate
+      description: 原模板去标杆，加行业版下拉，预检与行修正同口径。
+      responses: {'200': {description: 成功, content: {application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {schema: {type: string, format: binary}}}}, default: {$ref: '#/components/responses/Error'}}
+  /opportunities/imports/preview:
+    post:
+      operationId: previewOpportunities
+      description: 沿用原 multipart 映射参数和批次响应，旧标杆列忽略。
+      requestBody: {required: true, content: {multipart/form-data: {schema: {type: object, properties: {file: {type: string, format: binary}, sheetName: {type: string}, headerRowNo: {type: integer}, mappingJson: {type: string}, replacesBatchId: {type: string, format: uuid}}, required: [file]}}}}
+      responses: {'201': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {type: object}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /opportunities/exports:
+    post:
+      operationId: exportOpportunities
+      description: 原 ProjectExportRequest 加行业版筛选及可选列，保留标杆筛选和导出。
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ExportDelta'}}}}
+      responses: {'202': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {type: object}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /opportunities/{id}/convert-to-project:
+    post:
+      operationId: convertOpportunity
+      description: 沿用 approval.project_stage 发起和选人，源行锁及版本校验，重复编号拒绝，返回商机审批 ID。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Convert'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /projects/approvals/{id}:
+    get:
+      operationId: getConversionApproval
+      description: 原详情增加转换提案，非转换保持原响应。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {conversionPayload: {$ref: '#/components/schemas/Convert'}}}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /projects/approvals/{id}/decision:
+    post:
+      operationId: decideConversion
+      description: 沿用原决策 DTO 和响应，转换通过原子建项并回写商机。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {approved: {type: boolean}, opinion: {type: string}}, required: [approved]}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {type: object}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects:
+    get:
+      operationId: listFormalProjects
+      description: 按归属范围及有效行查询，计收年份匹配 revenue_years 年份数组，空数组不命中。
+      parameters: [{name: page, in: query, schema: {type: integer}, required: false}, {name: size, in: query, schema: {type: integer}, required: false}, {name: keyword, in: query, schema: {type: string}, required: false}, {name: revenueStatus, in: query, schema: {$ref: '#/components/schemas/Status'}, required: false}, {name: signYear, in: query, schema: {type: integer}, required: false}, {name: revenueYear, in: query, schema: {type: integer}, required: false}, {name: provinceId, in: query, schema: {type: string, format: uuid}, required: false}, {name: industryCode, in: query, schema: {type: string}, required: false}, {name: benchmark, in: query, schema: {type: boolean}, required: false}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/FormalPage'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+    post:
+      operationId: saveFormalProject
+      description: 覆盖须带 existing 并验编辑权及版本。跳过不写。直通或第六组。
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Save'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/national-kpis:
+    get:
+      operationId: formalKpis
+      description: 只验正式查看权，按当年 signDate 汇总全国有效行，分母零时完成率为空。
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Kpi'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/{id}:
+    get:
+      operationId: getFormalProject
+      description: 含所有来源、关联及待审状态。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Formal'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+    put:
+      operationId: editFormalProject
+      description: 校验新旧归属与版本，改号碰撞拒绝。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Edit'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/check-conflict:
+    post:
+      operationId: checkFormalConflict
+      description: 命中返回完整对比，无命中省略 existing，越权只报冲突。
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Reference'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {type: object, properties: {existing: {$ref: '#/components/schemas/Formal'}}}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/{id}/unified-name:
+    patch:
+      operationId: lockFormalName
+      description: 按编辑审批，生效才锁定。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Name'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/export:
+    get:
+      operationId: exportFormalProjects
+      description: 按导出与查看交集，沿用列表筛选，双编号互斥列、三来源归属列、标杆。
+      parameters: [{name: keyword, in: query, schema: {type: string}, required: false}, {name: revenueStatus, in: query, schema: {$ref: '#/components/schemas/Status'}, required: false}, {name: signYear, in: query, schema: {type: integer}, required: false}, {name: revenueYear, in: query, schema: {type: integer}, required: false}, {name: provinceId, in: query, schema: {type: string, format: uuid}, required: false}, {name: industryCode, in: query, schema: {type: string}, required: false}, {name: benchmark, in: query, schema: {type: boolean}, required: false}]
+      responses: {'200': {description: 成功, content: {application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {schema: {type: string, format: binary}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/imports/template:
+    get:
+      operationId: formalTemplate
+      description: 仅 FormalWrite 业务字段，编号两列二选一，省市名称解析为字典值。
+      responses: {'200': {description: 成功, content: {application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {schema: {type: string, format: binary}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/imports/preview:
+    post:
+      operationId: previewFormalImport
+      description: 校验文件、行内及批内重复，按行回传对比。修正后重新预检。
+      requestBody: {required: true, content: {multipart/form-data: {schema: {type: object, properties: {file: {type: string, format: binary}}, required: [file]}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Preview'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/imports/{id}/confirm:
+    post:
+      operationId: confirmFormalImport
+      description: 仅本人有效预检，无错误且逐冲突决策，跳过全批不生成单。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Confirm'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /formal-projects/batch-delete:
+    post:
+      operationId: deleteFormalProjects
+      description: 全选项验版本及范围，直通或一次申请。
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Selection'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /approvals/formal-projects:
+    get:
+      operationId: listFormalApprovals
+      description: 待我审批、本人发起、已处理，按操作资格过滤。
+      parameters: [{name: page, in: query, schema: {type: integer}, required: false}, {name: size, in: query, schema: {type: integer}, required: false}, {name: view, in: query, schema: {type: string, enum: [inbox, submitted, records]}, required: false}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/ApprovalPage'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /approvals/formal-projects/{id}:
+    get:
+      operationId: getFormalApproval
+      description: 仅相关当事人或覆盖全单的审批人，单条差异或批次明细。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Approval'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /approvals/formal-projects/{id}/decision:
+    post:
+      operationId: decideFormalApproval
+      description: 锁单，仅 PENDING 可决策，审批失败全回滚。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Decision'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /benchmarks:
+    get:
+      operationId: listBenchmarks
+      description: 独立查看权，联合查询两台账。
+      parameters: [{name: page, in: query, schema: {type: integer}, required: false}, {name: size, in: query, schema: {type: integer}, required: false}, {name: entityType, in: query, schema: {type: string, enum: [FORMAL, OPPORTUNITY]}, required: false}, {name: keyword, in: query, schema: {type: string}, required: false}, {name: provinceId, in: query, schema: {type: string, format: uuid}, required: false}, {name: benchmark, in: query, schema: {type: boolean}, required: false}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/BenchmarkPage'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /benchmarks/assign:
+    post:
+      operationId: assignBenchmarks
+      description: 独立编辑权，逐项验范围及在途锁，原子变更并逐项审计。
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Assign'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /benchmarks/audit-logs:
+    get:
+      operationId: benchmarkAudit
+      description: 按标杆查看范围读取变更。
+      parameters: [{name: page, in: query, schema: {type: integer}, required: false}, {name: size, in: query, schema: {type: integer}, required: false}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/AuditPage'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /admin/digital-product-mappings:
+    get:
+      operationId: listDigitalMappings
+      description: 独立字典查看权。
+      parameters: [{name: page, in: query, schema: {type: integer}, required: false}, {name: size, in: query, schema: {type: integer}, required: false}, {name: keyword, in: query, schema: {type: string}, required: false}, {name: enabled, in: query, schema: {type: boolean}, required: false}, {name: targetPlatform, in: query, schema: {type: string, enum: [格物工业互联网平台, 工业大数据平台]}, required: false}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/MappingPage'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+    post:
+      operationId: createDigitalMapping
+      description: 名称去首尾空白，含停用查重。
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MappingWrite'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Mapping'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /admin/digital-product-mappings/{id}:
+    put:
+      operationId: editDigitalMapping
+      description: 校验版本、查重。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MappingEdit'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Mapping'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+    delete:
+      operationId: deleteDigitalMapping
+      description: 按版本软删。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}, {name: version, in: query, schema: {type: integer}, required: true}]
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Result'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+  /admin/digital-product-mappings/{id}/toggle:
+    patch:
+      operationId: toggleDigitalMapping
+      description: 按显式目标状态启停。
+      parameters: [{name: id, required: true, in: path, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Toggle'}}}}
+      responses: {'200': {description: 成功, content: {application/json: {schema: {type: object, properties: {data: {$ref: '#/components/schemas/Mapping'}}, required: [data]}}}}, default: {$ref: '#/components/responses/Error'}}
+components:
+  responses:
+    Error:
+      description: 400 校验失败，401 未登录，403 无权限，404 不存在，409 重号、过期版本或在途锁
+      content: {application/json: {schema: {type: object}}}
+  schemas:
+    Versioned: {type: object, properties: {id: {type: string, format: uuid}, version: {type: integer}}, required: [id, version]}
+    Reference: {type: object, properties: {refType: {type: string, enum: [CONTRACT, BIZ]}, refNo: {type: string, minLength: 1, maxLength: 100, description: 去首尾空白，按库排序规则查重}}, required: [refType, refNo]}
+    Products: {type: object, properties: {net5g: {type: number, minimum: 0}, gewu: {type: number, minimum: 0}, bigData: {type: number, minimum: 0}, wangwu: {type: number, minimum: 0}}, required: [net5g, gewu, bigData, wangwu]}
+    Signing: {allOf: [{$ref: '#/components/schemas/Reference'}, {type: object, properties: {sourceOrg: {type: string, minLength: 1, maxLength: 200, description: 原始收入来源组织}, sourceProvince: {type: string, minLength: 1, maxLength: 100, description: 签约项目来源省分，独立字典规范全称，存 source_province，仅追溯}, contractAmount: {type: number, minimum: 0, exclusiveMinimum: true}, products: {$ref: '#/components/schemas/Products'}}, required: [sourceOrg, sourceProvince, contractAmount, products]}]}
+    FormalWrite: {allOf: [{$ref: '#/components/schemas/Signing'}, {type: object, properties: {provinceId: {type: string, format: uuid, description: 签约计收归属省分，统计及 Scope}, cityId: {type: string, format: uuid}, unifiedName: {type: string, minLength: 1, maxLength: 200, description: 自动名称按 AC-05 推导，人工改名须显式确认}, confirmName: {type: boolean}, contractName: {type: string}, customerName: {type: string}, owner: {type: string}, industryCode: {type: string, pattern: '^P0[1-9]$'}, scenario: {type: string}, signEntity: {type: string}, signDate: {type: string, format: date}}, required: [provinceId, unifiedName]}]}
+    Formal: {allOf: [{$ref: '#/components/schemas/Versioned'}, {$ref: '#/components/schemas/FormalWrite'}, {type: object, properties: {province: {type: string}, city: {type: string}, industry: {type: string}, nameLocked: {type: boolean}, opportunityId: {type: string, format: uuid}, opportunityName: {type: string}, reportName: {type: string}, revenueName: {type: string}, customerNeed: {type: string}, benchmark: {type: boolean}, pendingApproval: {type: boolean}, revenueTotal: {type: number}, revenueProducts: {$ref: '#/components/schemas/Products'}, completionRate: {type: number}, revenueStatus: {$ref: '#/components/schemas/Status'}}}]}
+    Status: {type: string, enum: [未计收, 计收中, 已完成]}
+    FormalPage: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Formal'}}, totalElements: {type: integer}, totalPages: {type: integer}, page: {type: integer}, size: {type: integer}}, required: [items, totalElements, totalPages, page, size]}
+    Kpi: {type: object, properties: {year: {type: integer}, projectCount: {type: integer}, contractTotal: {type: number}, fourProductTotal: {type: number}, productBreakdown: {$ref: '#/components/schemas/Products'}, revenueTotal: {type: number}, completionRate: {type: number}}}
+    Save: {allOf: [{$ref: '#/components/schemas/FormalWrite'}, {type: object, properties: {action: {type: string, enum: [CREATE, OVERWRITE, SKIP]}, existing: {$ref: '#/components/schemas/Versioned'}}, required: [action]}]}
+    Edit: {allOf: [{$ref: '#/components/schemas/FormalWrite'}, {type: object, properties: {version: {type: integer}}, required: [version]}]}
+    Name: {type: object, properties: {version: {type: integer}, unifiedName: {type: string}}, required: [version, unifiedName]}
+    Result: {type: object, properties: {status: {type: string, enum: [APPLIED, PENDING, SKIPPED, REJECTED]}, projectId: {type: string, format: uuid}, approvalId: {type: string, format: uuid}, affected: {type: integer}, skipped: {type: integer}}, required: [status]}
+    Selection: {type: array, minItems: 1, items: {$ref: '#/components/schemas/Versioned'}}
+    Preview: {allOf: [{$ref: '#/components/schemas/Versioned'}, {type: object, properties: {rows: {type: array, items: {$ref: '#/components/schemas/PreviewRow'}}}}]}
+    PreviewRow: {type: object, properties: {rowNo: {type: integer}, incoming: {$ref: '#/components/schemas/FormalWrite'}, existing: {$ref: '#/components/schemas/Formal'}, errors: {type: array, items: {type: string}}}}
+    Confirm: {type: object, properties: {version: {type: integer}, decisions: {type: array, items: {$ref: '#/components/schemas/Choice'}}}, required: [version, decisions]}
+    Choice: {type: object, properties: {rowNo: {type: integer}, action: {type: string, enum: [OVERWRITE, SKIP]}}, required: [rowNo, action]}
+    Approval: {allOf: [{$ref: '#/components/schemas/Versioned'}, {type: object, properties: {type: {type: string, enum: [CREATE, EDIT, IMPORT, DELETE]}, title: {type: string}, refLabel: {type: string}, province: {type: string}, applicant: {type: string}, submittedAt: {type: string, format: date-time}, status: {type: string, enum: [PENDING, APPROVED, REJECTED]}, summary: {type: string}, isBatch: {type: boolean}, detailRows: {type: array, items: {$ref: '#/components/schemas/Diff'}}, batchItems: {type: array, items: {$ref: '#/components/schemas/BatchItem'}}, canDecide: {type: boolean}}}]}
+    Diff: {type: object, properties: {field: {type: string}, before: {type: string}, after: {type: string}}}
+    BatchItem: {type: object, properties: {ref: {type: string}, name: {type: string}, action: {type: string}, amount: {type: number}}}
+    ApprovalPage: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Approval'}}, totalElements: {type: integer}, totalPages: {type: integer}, page: {type: integer}, size: {type: integer}}, required: [items, totalElements, totalPages, page, size]}
+    Decision: {type: object, properties: {version: {type: integer}, decision: {type: string, enum: [APPROVED, REJECTED]}, opinion: {type: string}}, required: [version, decision]}
+    Convert: {allOf: [{$ref: '#/components/schemas/Signing'}, {type: object, properties: {version: {type: integer}, approverId: {type: string, format: uuid}, evidenceDocumentId: {type: string, format: uuid}, stageOccurredAt: {type: string, format: date-time}}, required: [version, approverId]}]}
+    IndustryProduct: {type: string, enum: [能源版, 化工版, 电子版, 轻工版, 矿山版, 汽车版, 装备版, 钢铁版, 其他]}
+    Stage: {type: string, enum: [SOLUTION_EXCHANGE, BIDDING, CONVERTED, TERMINATED, LEGACY_SIGNED]}
+    OpportunityDelta: {type: object, properties: {industryProduct: {$ref: '#/components/schemas/IndustryProduct'}, coCreationBenchmark: {type: boolean, readOnly: true}}}
+    OpportunityRow: {allOf: [{$ref: '#/components/schemas/OpportunityDelta'}, {type: object, properties: {id: {type: string, format: uuid}, currentStage: {$ref: '#/components/schemas/Stage'}, version: {type: integer}}}]}
+    OpportunityPage: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/OpportunityRow'}}, totalElements: {type: integer}, totalPages: {type: integer}, page: {type: integer}, size: {type: integer}}, required: [items, totalElements, totalPages, page, size]}
+    OpportunityDetail: {allOf: [{$ref: '#/components/schemas/OpportunityRow'}, {type: object, properties: {linkedProjects: {type: array, items: {$ref: '#/components/schemas/Formal'}}}}]}
+    SummaryDelta: {type: object, properties: {stageRows: {type: array, items: {$ref: '#/components/schemas/StageRow'}}}}
+    StageRow: {type: object, properties: {stage: {$ref: '#/components/schemas/Stage'}, productBreakdown: {$ref: '#/components/schemas/Products'}, count: {type: integer}, total: {type: number}}}
+    BenchmarkTarget: {allOf: [{$ref: '#/components/schemas/Versioned'}, {type: object, properties: {entityType: {type: string, enum: [FORMAL, OPPORTUNITY]}}, required: [entityType]}]}
+    BenchmarkRow: {allOf: [{$ref: '#/components/schemas/BenchmarkTarget'}, {type: object, properties: {name: {type: string}, refOrStage: {type: string}, province: {type: string}, customerName: {type: string}, benchmark: {type: boolean}}}]}
+    BenchmarkPage: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/BenchmarkRow'}}, totalElements: {type: integer}, totalPages: {type: integer}, page: {type: integer}, size: {type: integer}}, required: [items, totalElements, totalPages, page, size]}
+    Assign: {type: object, properties: {targets: {type: array, minItems: 1, items: {$ref: '#/components/schemas/BenchmarkTarget'}}, benchmark: {type: boolean}}, required: [targets, benchmark]}
+    Audit: {type: object, properties: {id: {type: string, format: uuid}, time: {type: string, format: date-time}, actor: {type: string}, target: {type: string}, change: {type: string}}}
+    AuditPage: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Audit'}}, totalElements: {type: integer}, totalPages: {type: integer}, page: {type: integer}, size: {type: integer}}, required: [items, totalElements, totalPages, page, size]}
+    MappingWrite: {type: object, properties: {productName: {type: string, minLength: 1, maxLength: 200, description: 产品名或别名}, targetPlatform: {type: string, enum: [格物工业互联网平台, 工业大数据平台]}, enabled: {type: boolean}, remark: {type: string}}, required: [productName, targetPlatform, enabled]}
+    MappingEdit: {allOf: [{$ref: '#/components/schemas/MappingWrite'}, {type: object, properties: {version: {type: integer}}, required: [version]}]}
+    Mapping: {allOf: [{$ref: '#/components/schemas/Versioned'}, {$ref: '#/components/schemas/MappingWrite'}, {type: object, properties: {updatedBy: {type: string}, updatedAt: {type: string, format: date-time}}}]}
+    MappingPage: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Mapping'}}, totalElements: {type: integer}, totalPages: {type: integer}, page: {type: integer}, size: {type: integer}}, required: [items, totalElements, totalPages, page, size]}
+    Toggle: {type: object, properties: {version: {type: integer}, enabled: {type: boolean}}, required: [version, enabled]}
+    ExportDelta: {type: object, properties: {filter: {type: object, properties: {industryProduct: {$ref: '#/components/schemas/IndustryProduct'}, stage: {type: array, items: {$ref: '#/components/schemas/Stage'}}}}, selectedFields: {type: array, items: {type: string}}}}
