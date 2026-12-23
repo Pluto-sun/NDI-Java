@@ -1,3 +1,5 @@
+import { pageRevenue } from '../../shared/revenue/format';
+import { DeleteFilteredRevenue } from './components/DeleteFilteredRevenue';
 import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { withLedgerSize } from '../../shared/ui/ledgerFilters';
@@ -10,7 +12,7 @@ import { usePermissions } from '../../shared/auth/PermissionContext';
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { filterPage, filterValues, replaceFilter } from '../../shared/ui/ledgerFilters';
-import { cleanLedgerQuery, pageAmount, type LedgerRules } from '../../shared/ui/ledgerState';
+import { cleanLedgerQuery, type LedgerRules } from '../../shared/ui/ledgerState';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { RevenueNationalKpis } from './components/RevenueNationalKpis';
@@ -62,7 +64,7 @@ function writeFilterValues(values: RevenueFilterValues): URLSearchParams {
 
 export function RevenueListPage({ admin, accountId }: { admin: boolean; accountId: string }) {
   const navigate = useNavigate();
-  const { hasPermission } = usePermissions();
+  const { hasPermission, isAdmin } = usePermissions();
   const canExport = hasPermission('revenue:export');
   const canImport = hasPermission('revenue:import');
   const canCreate = hasPermission('revenue:create');
@@ -115,6 +117,21 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
 
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
+      {isAdmin && admin && (
+        <DeleteFilteredRevenue
+          key={query}
+          query={query}
+          values={currentFilters}
+          reference={reference}
+          disabled={loading || !!error || !data}
+          onDeleted={(count) => {
+            batch.clearSelection();
+            setParams(filterPage(params, 0));
+            setReload((value) => value + 1);
+            success(`已删除 ${count} 条计收记录`);
+          }}
+        />
+      )}
       {canExport && (
         <CsvExportButton root="/api/v1/revenue/entries" query={query} filename="计收列表" />
       )}
@@ -187,7 +204,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
         </Space>
       }
       data-testid="revenue-page"
-      kpis={<RevenueNationalKpis />}
+      kpis={<RevenueNationalKpis key={reload} />}
       filters={
         <RevenueFilterBar
           reference={reference}
@@ -243,7 +260,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
             data?.items.length ? (
               <span>
                 本页合计（当前筛选，本页 {data.items.length} 条） · 本页认定金额（元）：
-                {pageAmount(data.items.map((entry) => entry.recognition?.amount))}
+                {pageRevenue(data.items.map((entry) => entry.recognition?.amount))}
               </span>
             ) : undefined
           }

@@ -1,3 +1,4 @@
+import { precisionError } from '../../../shared/revenue/format';
 import { Alert, Col, Form, Input, Row, Select, Space, Typography } from 'antd';
 import { useEffect, useId, useRef, useState } from 'react';
 import { refreshNotificationCounts } from '../../../shared/events/notificationEvents';
@@ -60,8 +61,13 @@ export function RecognitionFormModal({
       setError('请选择审核人');
       return;
     }
-    const amount = Number(value.amount.replaceAll(',', ''));
-    if (!Number.isFinite(amount) || amount <= 0) {
+    const amount = value.amount.trim().replaceAll(',', '');
+    const invalid = precisionError({ 认定金额: amount });
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    if (!/^(?:\d+\.?\d*|\.\d+)$/.test(amount) || !/[1-9]/.test(amount)) {
       setError('认定金额须大于零');
       return;
     }
@@ -84,6 +90,7 @@ export function RecognitionFormModal({
         entry,
         {
           ...recognition,
+          amount,
           integratedProvinceId: isOrganization ? null : integratedTarget || null,
           integratedOrganization: isOrganization ? integratedTarget : null,
         },

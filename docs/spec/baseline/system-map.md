@@ -24,7 +24,7 @@
 - **批量软删**：各模块 `:delete` 默认仅授予 `SYSTEM_ADMIN`。按勾选记录 ID 提交至 `POST /api/v1/record-deletions/{register}`，校验模块删除权和组织范围。管理员专用 `POST /api/v1/admin/record-deletions/{register}` 支持 `PROJECTS`。选中待审批项目整批阻断，智能体评审仅草稿可勾选。两入口的 `/filtered` 子路径均不可用。
 - **顶栏消息与五组审批权限**：`TopbarMessageCenter` 仅在具备 `approvals:view` 或 `notifications:view` 任一权限时展示，两项均无则隐藏；审批聚合涵盖五组规则（项目阶段推进、地市级/省分级重大变更、计收认定、智能体评审），`/api/v1/projects/notification-counts` 在单只读事务内返回聚合计数。
 - **审批自审边界**：项目阶段推进、重大变更以及计收认定、计收来源变更均已放开本人自审（可选本人为审批人、待办可见且可审批），但严格保留既有发起资格、审批权限键与组织/来源 Scope 校验；智能体评审（`approval.agent_review`）仍禁止提交人自审。
-- **计收认定与唯一性**：计收支持免审批直接认定（独立权限键 `revenue:direct_recognize`，默认仅 `SYSTEM_ADMIN`/`GROUP_REVIEWER`）；网内计收在 `business_unique_active_key` 中豁免六字段唯一约束。
+- **计收认定与唯一性**：计收支持免审批直接认定（独立权限键 `revenue:direct_recognize`，默认仅 `SYSTEM_ADMIN`/`GROUP_REVIEWER`）；网络化豁免六字段唯一约束。仅具备列表及删除权的 SYSTEM_ADMIN 可按有效条件跨页预检，五分钟内确认并锁定复核后物理清除命中、认定历史、审批与通知，保留审计。金额按元保留 16 位整数及最多 15 位小数，超限拒绝，接口用普通十进制字符串，合计去尾零。
 - **格物设备软删与附件联动**：`capability_gewu_device` 采用 `deleted_at` 逻辑删除并校验乐观锁 `version_no`，删除前联动清理 `GEWU_DEVICE_PHOTO`/`GEWU_DEVICE_MATERIAL` 附件；需具备 `capability.gewu_devices:delete` 且覆盖父部署组织范围。
 - **格物压缩包归档**：入口位于设备明细页，归档读写分别校验 `capability.gewu_devices:view` 与 `capability.gewu_devices:edit`；原所有者、集团读取和管理员删除规则保持，文件仍待解密。
 - **项目行业与共创标杆**：项目表使用 `project_project.co_creation_benchmark`（默认 `FALSE`），项目和历史快照模板仅列启用行业，当前为 P01～P09 九项标准行业（存量及默认归 P09 其他），历史月度快照不回刷；共创标杆普通编辑带版本校验与审计，导入支持空白默认值，列表/导出共用筛选。

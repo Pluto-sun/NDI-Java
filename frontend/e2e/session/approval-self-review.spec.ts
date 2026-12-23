@@ -129,7 +129,7 @@ test('真实接口人会话选本人认定计收并完成本人待办', async ({
       getAntdFormItem(form, '审核人').locator('.ant-select'),
       me.displayName,
     );
-    await form.getByLabel('认定金额（元）', { exact: true }).fill('7');
+    await form.getByLabel('认定金额（元）', { exact: true }).fill('7.123456789012345');
     await form.getByLabel('通报项目名称', { exact: true }).fill('接口人本人认定');
     await selectAntdOption(
       page,
@@ -166,16 +166,16 @@ test('真实接口人会话选本人认定计收并完成本人待办', async ({
     await expect(page.getByText('审批操作已完成', { exact: true })).toBeVisible();
     await page.reload();
     const current = page
-      .locator('.ant-card')
-      .filter({ has: page.getByText('当前生效认定', { exact: true }) })
-      .last();
-    await expect(current).toContainText('7.00');
+      .getByRole('tabpanel', { name: '来源与认定' })
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
+    await expect(current).toContainText('7.123456789012345');
     await expect(current).toContainText('接口人本人认定');
     await page.getByRole('tab', { name: /审核申请/ }).click();
     await expect(page.getByRole('button', { name: '通过', exact: true })).toHaveCount(0);
     const result = (await (await page.request.get('/api/v1/revenue/entries/' + entry.id)).json())
       .data;
-    expect(result.recognition.amount).toBe('7.00');
+    expect(result.recognition.amount).toBe('7.123456789012345');
     await page.screenshot({ path: testInfo.outputPath('revenue-self-approved.png') });
   } finally {
     await admin.getByRole('button', { name: '恢复默认', exact: true }).click();

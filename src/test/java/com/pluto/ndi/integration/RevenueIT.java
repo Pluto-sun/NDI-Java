@@ -477,7 +477,7 @@ class RevenueIT extends ApplicationMySqlIT {
     }
 
     @Test
-    void importsSignedRoundedAmountsAndKeepsOriginalFailuresAndFeeMonthTotals() throws Exception {
+    void importsSignedExactAmountsAndKeepsOriginalFailuresAndFeeMonthTotals() throws Exception {
         var offset = source();
         offset.put("三化分类", "网络化");
         offset.put("费用账期", "2097-02");
@@ -505,7 +505,7 @@ class RevenueIT extends ApplicationMySqlIT {
 
         var unmapped = new LinkedHashMap<>(offset);
         unmapped.put("费用账期", "2097-03");
-        unmapped.put(RevenueImport.AMOUNT, "-0.004");
+        unmapped.put(RevenueImport.AMOUNT, "-0.000");
         var unmappedConfig = new LinkedHashMap<String, String>();
         RevenueImport.fields().forEach(field -> unmappedConfig.put(field, field));
         unmappedConfig.remove("地市/组织名称");
@@ -539,7 +539,7 @@ class RevenueIT extends ApplicationMySqlIT {
             var sheet = book.getSheetAt(0);
             assertThat(sheet.getLastRowNum()).isEqualTo(1);
             var amountCol = RevenueImport.fields().indexOf(RevenueImport.AMOUNT);
-            assertThat(sheet.getRow(1).getCell(amountCol).getStringCellValue()).isEqualTo("-0.004");
+            assertThat(sheet.getRow(1).getCell(amountCol).getStringCellValue()).isEqualTo("-0.000");
             assertThat(sheet.getRow(1).getCell(RevenueImport.fields().size()).getStringCellValue()).contains("非零");
         }
         var done = imports.confirm(admin, batch, List.of(2, 3, 4));
@@ -547,34 +547,34 @@ class RevenueIT extends ApplicationMySqlIT {
         var negative = service.detail(admin, done.rows().getFirst().recordId());
         assertThat(negative.state()).isEqualTo("RECOGNIZED");
         assertThat(negative.source()).containsEntry("地市/组织名称", "")
-                .containsEntry("条款金额", "-12.35").containsEntry(RevenueFields.SOURCE_AMOUNT, "12.35");
-        assertThat(negative.recognition().amount()).isEqualByComparingTo("-25.01");
+                .containsEntry("条款金额", "-12.345").containsEntry(RevenueFields.SOURCE_AMOUNT, "12.345");
+        assertThat(negative.recognition().amount()).isEqualByComparingTo("-25.005");
         var positive = service.detail(admin, done.rows().get(1).recordId());
-        assertThat(positive.source()).containsEntry("条款金额", "12.35").containsEntry(RevenueFields.SOURCE_AMOUNT, "-0.01");
-        assertThat(positive.recognition().amount()).isEqualByComparingTo("50.01");
+        assertThat(positive.source()).containsEntry("条款金额", "12.345").containsEntry(RevenueFields.SOURCE_AMOUNT, "-0.005");
+        assertThat(positive.recognition().amount()).isEqualByComparingTo("50.005");
 
         var list = service.list(reporter, new RevenueMapper.Filter(null, province.toString(),
                 "", "RECOGNIZED", 0, 5, null, "网络化", "2097-02"));
-        assertThat(list.summary().recognizedAmount()).isEqualByComparingTo("-25.01");
-        assertThat(service.dashboard(admin, "2097-02", "2097-02").amount()).isEqualTo("-25.01");
+        assertThat(list.summary().recognizedAmount()).isEqualByComparingTo("-25.005");
+        assertThat(service.dashboard(admin, "2097-02", "2097-02").amount()).isEqualTo("-25.005");
         var fixed = java.time.Clock.fixed(java.time.Instant.parse("2097-02-06T00:00:00Z"), java.time.ZoneOffset.UTC);
         var annual = new RevenueAnnualOverviewService(revenueAccess, mapper, gewuContracts, regionAdcodes, fixed).load(admin);
-        assertThat(annual.months().get(0).money().network()).isEqualByComparingTo("-0.002001");
-        assertThat(annual.months().get(0).money().digital()).isEqualByComparingTo("0.005001");
+        assertThat(annual.months().get(0).money().network()).isEqualByComparingTo("-0.0020005");
+        assertThat(annual.months().get(0).money().digital()).isEqualByComparingTo("0.0050005");
         assertThat(annual.months().get(0).money().total()).isEqualByComparingTo("0.003");
-        assertThat(annual.months().get(1).money().total()).isEqualByComparingTo("-0.002501");
-        assertThat(schedulingOverview.load(admin, "2097-02", "2097-02").total().recognized()).isEqualTo("-0.002501");
+        assertThat(annual.months().get(1).money().total()).isEqualByComparingTo("-0.0025005");
+        assertThat(schedulingOverview.load(admin, "2097-02", "2097-02").total().recognized()).isEqualTo("-0.0025005");
 
         var invalid = new LinkedHashMap<>(credit);
         invalid.put("地市/组织名称", "验收组织");
         invalid.put(RevenueImport.AMOUNT, "错误金额");
         assertThatThrownBy(() -> service.validateImport(admin, invalid)).hasMessageContaining("认定金额须为有效金额");
-        invalid.put(RevenueImport.AMOUNT, "9999999999999999.995");
+        invalid.put(RevenueImport.AMOUNT, "10000000000000000");
         assertThatThrownBy(() -> service.validateImport(admin, invalid)).hasMessageContaining("认定金额超出范围");
-        invalid.put(RevenueImport.AMOUNT, "-0.004");
+        invalid.put(RevenueImport.AMOUNT, "-0.000");
         assertThat(service.validateImport(admin, invalid).recognition()).isNull();
         invalid.put(RevenueImport.AMOUNT, "-0.005");
-        assertThat(service.validateImport(admin, invalid).recognition().amount()).isEqualByComparingTo("-0.01");
+        assertThat(service.validateImport(admin, invalid).recognition().amount()).isEqualByComparingTo("-0.005");
     }
 
     @Test
@@ -605,8 +605,8 @@ class RevenueIT extends ApplicationMySqlIT {
             assertThatThrownBy(() -> service.create(actor, source()))
                     .isInstanceOf(BusinessException.class);
         var bad = source();
-        bad.put("条款金额", "1.001");
-        assertThatThrownBy(() -> service.create(admin, bad)).hasMessageContaining("两位小数");
+        bad.put("条款金额", "1.1234567890123456");
+        assertThatThrownBy(() -> service.create(admin, bad)).hasMessageContaining("15位小数");
         bad.put("条款金额", "-1");
         assertThatThrownBy(() -> service.create(admin, bad)).isInstanceOf(BusinessException.class);
         bad.put("条款金额", "0");
@@ -815,8 +815,8 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThat(saved.recognition().amount()).isEqualByComparingTo("101");
         assertThat(service.requests(otherReviewer, entry.id())).hasSize(1);
         assertThatThrownBy(() -> service.detail(cityReporter, entry.id())).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), saved.version(), value("1.001"), group))
-                .hasMessageContaining("两位小数");
+        assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), saved.version(), value("1.1234567890123456"), group))
+                .hasMessageContaining("15位小数");
     }
 
     @Test
@@ -1381,9 +1381,9 @@ class RevenueIT extends ApplicationMySqlIT {
         var pending=service.importEntry(reviewer,values,group);
         assertThat(pending.recognition()).isNull(); assertThat(pending.state()).isEqualTo("PENDING");
         var request=service.requests(reviewer,pending.id()).getFirst();
-        assertThat(request.proposed().amount()).isEqualByComparingTo("-12.35");
+        assertThat(request.proposed().amount()).isEqualByComparingTo("-12.345");
         var effective=service.decide(group,request.id(),pending.version(),request.version(),"APPROVED","");
-        assertThat(effective.recognition().amount()).isEqualByComparingTo("-12.35");
+        assertThat(effective.recognition().amount()).isEqualByComparingTo("-12.345");
         assertThat(service.history(group,pending.id())).hasSize(1);
         assertThatThrownBy(()->service.recognize(reviewer,effective.id(),effective.version(),request.proposed(),group)).hasMessageContaining("大于零");
     }
@@ -1398,7 +1398,7 @@ class RevenueIT extends ApplicationMySqlIT {
             var network=source(); network.put("三化分类","网络化"); network.remove("合同编号"); network.remove("地市/组织名称");
             network.put("产品编码",UUID.randomUUID().toString());
             network.put(RevenueImport.AMOUNT,"-0.005"); network.put(RevenueImport.PROVINCE,provinceName);
-            assertThat(service.importEntry(actor,network).recognition().amount()).isEqualByComparingTo("-0.01");
+            assertThat(service.importEntry(actor,network).recognition().amount()).isEqualByComparingTo("-0.005");
             assertThatThrownBy(()->service.create(actor,network)).isInstanceOf(BusinessException.class);
             assertThatThrownBy(()->service.importEntry(reviewer,network,group)).isInstanceOf(BusinessException.class);
         }
@@ -1480,4 +1480,142 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThatThrownBy(()->sourceChanges.update(admin,e.id(),e.version(),changed,null)).isInstanceOf(BusinessException.class);
     }
 
+
+    private com.fasterxml.jackson.databind.JsonNode deletion(UUID actor, String endpoint, String query,
+            Object payload, int status) throws Exception {
+        var response = http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .post("/api/v1/revenue/entries/delete-" + endpoint + "?" + query)
+                .header("X-NDI-Actor-Id", actor.toString()).contentType("application/json")
+                .content(json.writeValueAsBytes(payload)))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().is(status))
+                .andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray()).path("data");
+    }
+
+    @Test
+    void filteredDeletionGuards() throws Exception {
+        for (String endpoint : List.of("preview", "filtered")) {
+            deletion(group, endpoint, "category=bad", Map.of(), 403);
+            deletion(admin, endpoint, "size=10&page=1&search=  &sortField=month", Map.of(), 400);
+            deletion(admin, endpoint, "category=智能化&category=数字化&category=网络化", Map.of(), 400);
+            deletion(admin, endpoint, "state=PENDING&state=UNRECOGNIZED&state=RECOGNIZED&state=CHANGE_PENDING", Map.of(), 400);
+        }
+    }
+    @Test
+    void filteredDeletionCleansOnlyMatchesAndAllowsReimport() throws Exception {
+        var row = source();
+        var first = approve(reviewer, service.create(admin, row), value("2"));
+        var change = new LinkedHashMap<>(first.source());
+        change.put("项目名称", "待审来源");
+        sourceChanges.update(cityReporter, first.id(), first.version(), change, group);
+        var network = new LinkedHashMap<>(row);
+        network.put("三化分类", "网络化");
+        network.put(RevenueImport.AMOUNT, "20");
+        network.put(RevenueImport.PROVINCE, province.toString());
+        var survivor = service.importEntry(admin, network);
+        String query = "category=数字化&feeMonth=202609&province=" + province + "&page=1&size=1";
+        var preview = deletion(admin, "preview", query, Map.of(), 200);
+        assertThat(preview.path("digital").asInt()).isOne();
+        assertThat(preview.path("network").asInt(-1)).isZero();
+        var token = preview.path("token").asText();
+        deletion(admin, "filtered", query, Map.of("token", token, "confirmation", "确认删除 "), 400);
+        var second = entry();
+        deletion(admin, "filtered", query, Map.of("token", token, "confirmation", "确认删除"), 409);
+        assertThat(service.detail(admin, first.id()).id()).isEqualTo(first.id());
+        preview = deletion(admin, "preview", query, Map.of(), 200);
+        assertThat(preview.path("total").asInt()).isEqualTo(2);
+        var confirm = Map.of("token", preview.path("token").asText(), "confirmation", "确认删除");
+        var result = deletion(admin, "filtered", query, confirm, 200);
+        assertThat(result.path("deleted").asInt()).isEqualTo(2);
+        deletion(admin, "filtered", query, confirm, 409);
+        assertThat(service.detail(admin, survivor.id()).recognition().amount()).isEqualByComparingTo("20");
+        for (var id : List.of(first.id(), second.id())) {
+            assertThat(jdbc.queryForObject("""
+                    SELECT (SELECT COUNT(*) FROM revenue_entry WHERE id=UUID_TO_BIN(?))
+                         + (SELECT COUNT(*) FROM revenue_notification WHERE entry_id=UUID_TO_BIN(?))
+                         + (SELECT COUNT(*) FROM revenue_recognition_request WHERE entry_id=UUID_TO_BIN(?))
+                         + (SELECT COUNT(*) FROM revenue_recognition_history WHERE entry_id=UUID_TO_BIN(?))
+                    """, Integer.class, id.toString(), id.toString(), id.toString(), id.toString())).isZero();
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND occurred_at IS NOT NULL
+                  AND event_type='REVENUE_FILTERED_DELETED' AND detail->>'$.deleted'='2'
+                  AND detail->>'$.filter.categories[0]'='数字化'
+                """, Integer.class, admin.toString())).isOne();
+        var task = imports.upload(admin, "重导.xlsx", recognitionWorkbook(row), null, null);
+        var mapping = new LinkedHashMap<String,String>();
+        RevenueImport.fields().forEach(field -> mapping.put(field, field));
+        var config = new Configuration("来源数据", 1, mapping);
+        task = imports.save(admin, task.id(), task.version(), 2, config, null);
+        task = imports.save(admin, task.id(), task.version(), 3, config, null);
+        assertThat(imports.confirm(admin, task.batch().batchId(),
+                task.batch().rows().stream().map(r -> r.rowNumber()).toList()).importedRows()).isOne();
+    }
+    @Test
+    void exactAmountsSurviveApprovalHistoryExcelAndExport() throws Exception {
+        var precise = "12.123456789012345";
+        var row = source();
+        row.put("条款金额", "123.45");
+        row.put(RevenueFields.SOURCE_AMOUNT, precise);
+        var initial = service.create(admin, row);
+        assertThat(initial.sourceAmount()).isEqualByComparingTo(precise);
+        assertThat(initial.clauseAmount()).isEqualByComparingTo("123.45");
+        assertThatThrownBy(() -> service.recognize(reviewer, initial.id(), initial.version(), value(precise+"6"), group))
+                .hasMessageContaining("15位小数");
+        var approved = approve(reviewer, initial, value(precise));
+        assertThat(approved.recognition().amount()).isEqualByComparingTo(precise);
+        assertThat(json.writeValueAsString(service.history(admin, approved.id()))).contains("\"amount\":\"" + precise + "\"");
+        var edit = new LinkedHashMap<>(approved.source());
+        edit.put("条款金额", precise);
+        var updated = sourceChanges.update(admin, approved.id(), approved.version(), edit, null);
+        assertThat(updated.clauseAmount()).isEqualByComparingTo(precise);
+        var csv = http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/v1/revenue/entries/export.csv").param("search", initial.contractNo())
+                .header("X-NDI-Actor-Id", admin.toString()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(csv).containsSubsequence("\""+precise+"\"", "\""+precise+"\"", "\""+precise+"\"");
+        var excel = source();
+        excel.put(RevenueImport.AMOUNT, precise);
+        excel.put(RevenueImport.PROJECT, "高精度");
+        excel.put(RevenueImport.STATUS, "实施中");
+        excel.put(RevenueImport.PROVINCE, provinceName);
+        excel.put("条款金额", precise);
+        excel.put(RevenueFields.SOURCE_AMOUNT, "1E-15");
+        var bad = source();
+        bad.put(RevenueImport.AMOUNT, precise + "6");
+        bad.put("条款金额", precise + "6");
+        bad.put(RevenueFields.SOURCE_AMOUNT, precise + "6");
+        byte[] bytes;
+        try (var book = new XSSFWorkbook(new ByteArrayInputStream(recognitionWorkbook(excel, bad)));
+                var out = new ByteArrayOutputStream()) {
+            var cell = book.getSheetAt(0).getRow(1).getCell(RevenueImport.fields().indexOf("条款金额"));
+            cell.setCellValue(1);
+            cell.getCTCell().setV("1.2123456789012345E1");
+            var rejected = book.getSheetAt(0).getRow(2).getCell(RevenueImport.fields().indexOf("条款金额"));
+            rejected.setCellValue(1);
+            rejected.getCTCell().setV(precise + "6");
+            book.write(out);
+            bytes = out.toByteArray();
+        }
+        var task = imports.upload(admin, "精度.xlsx", bytes, null, null);
+        var mapping = new LinkedHashMap<String,String>();
+        RevenueImport.fields().forEach(field -> mapping.put(field, field));
+        var config = new Configuration("来源数据", 1, mapping);
+        task = imports.save(admin, task.id(), task.version(), 2, config, null);
+        var batch = imports.save(admin, task.id(), task.version(), 3, config, null).batch();
+        assertThat(batch.validRows()).isOne();
+        assertThat(batch.rows().getLast().errorsJson()).contains("15位小数", "条款金额", RevenueImport.AMOUNT, RevenueFields.SOURCE_AMOUNT);
+        try (var failed = new XSSFWorkbook(new ByteArrayInputStream(imports.originalFailedRows(admin, batch.batchId())))) {
+            assertThat(failed.getSheetAt(0).getRow(1).getCell(RevenueImport.fields().indexOf("条款金额")).getRawValue())
+                    .isEqualTo(precise + "6");
+        }
+        var imported = service.detail(admin, imports.confirm(admin, batch.batchId(), List.of(2)).rows().getFirst().recordId());
+        assertThat(imported.clauseAmount()).isEqualByComparingTo(precise);
+        assertThat(imported.recognition().amount()).isEqualByComparingTo(precise);
+        assertThat(json.writeValueAsString(imported)).contains("\"sourceAmount\":\"0.000000000000001\"");
+        var summary = service.list(reporter, filter("")).summary();
+        assertThat(summary.recognizedAmount()).isEqualByComparingTo("24.246913578024690");
+        assertThat(json.writeValueAsString(summary)).contains("\"recognizedAmount\":\"24.24691357802469\"");
+    }
 }

@@ -1,6 +1,7 @@
 package com.pluto.ndi.revenue.domain;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.pluto.ndi.revenue.util.RevenueAmountSerializer;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -9,18 +10,18 @@ public record RevenueAnnualOverview(int year, int currentMonth, boolean national
         int coveredProvinces, Money total, List<Month> months, List<Region> regions, Gewu gewu, List<Conflict> conflicts,
         List<Region> nationalProvinces) {
     public record Money(
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal network,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal digital,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal intelligent,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal total) {}
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal network,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal digital,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal intelligent,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal total) {}
     public record Month(int month, boolean occurred, Money money) {}
     public record Region(String key, String name, String adcode, boolean geographic, boolean organization,
             boolean hasRevenue, List<Month> months, Money total, Gewu gewu) {}
     public record Gewu(long signedCount, long recognizedCount, long countGap,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal signedAmount,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal recognizedAmount,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amountGap,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal countGapRate,
-            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amountGapRate) {}
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal signedAmount,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal recognizedAmount,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal amountGap,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal countGapRate,
+            @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal amountGapRate) {}
     public record Conflict(String contract, List<String> regions) {}
 }

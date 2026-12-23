@@ -1,3 +1,4 @@
+import { precisionError } from '../../shared/revenue/format';
 import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Alert, Button, Form, Select, Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -41,6 +42,11 @@ export function RevenueSourceForm({
   async function submit() {
     if (permissions.approvalRequired && !approver) {
       setError('请选择审核人');
+      return;
+    }
+    const invalid = precisionError(values);
+    if (invalid) {
+      setError(invalid);
       return;
     }
     if (inFlight.current) return;

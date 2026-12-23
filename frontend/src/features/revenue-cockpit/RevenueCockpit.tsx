@@ -17,8 +17,8 @@ import {
 import { useEffect } from 'react';
 import { AmountMap, Loading } from '../../shared/cockpit/Panels';
 import { CockpitScreen, KpiGrid, TechPanel, type KpiItem } from '../../shared/cockpit/CockpitShell';
-import { formatSmartMoney } from '../../shared/cockpit/moneyFormat';
-import { revenueAmount } from './format';
+import './revenueAmounts.css';
+import { revenueSmartMoney, revenueAmount } from './format';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { RevenueTrend } from './RevenueTrend';
 import { RevenueDetails, RevenueRanking } from './RevenueTables';
@@ -29,11 +29,11 @@ const count = (value: number) => value.toLocaleString('zh-CN');
 const scope = { NATIONAL: '全国', PROVINCE: '可见省分', CITY: '本账号地市' };
 
 function Metrics({ data }: { data: AnnualOverview }) {
-  const totalSmart = formatSmartMoney(data.total.total);
-  const networkSmart = formatSmartMoney(data.total.network);
-  const digitalSmart = formatSmartMoney(data.total.digital);
-  const intelligentSmart = formatSmartMoney(data.total.intelligent);
-  const monthSmart = formatSmartMoney(
+  const totalSmart = revenueSmartMoney(data.total.total);
+  const networkSmart = revenueSmartMoney(data.total.network);
+  const digitalSmart = revenueSmartMoney(data.total.digital);
+  const intelligentSmart = revenueSmartMoney(data.total.intelligent);
+  const monthSmart = revenueSmartMoney(
     data.months.find((m) => m.month === data.currentMonth)?.money.total ?? '0',
   );
 

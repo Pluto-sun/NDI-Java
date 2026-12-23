@@ -42,7 +42,7 @@ export function RecognitionDescriptions({
           key: 'amount',
           label: '认定金额（元）',
           children: (
-            <Typography.Text strong className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+            <Typography.Text strong className="tabular-nums" style={{ overflowWrap: 'anywhere' }}>
               {detailMoney(value.amount)}
             </Typography.Text>
           ),

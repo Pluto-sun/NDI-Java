@@ -36,6 +36,9 @@ public class RevenueImportService extends TabularImportEngine<RevenueFields.Sour
         this.entries = entries;
     }
 
+    @Override
+    protected boolean preserveRawNumbers() { return true; }
+
     protected void authorize(UUID actor) {
         access.importAccess(actor);
     }

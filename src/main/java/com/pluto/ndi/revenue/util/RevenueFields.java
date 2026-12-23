@@ -144,7 +144,7 @@ public class RevenueFields {
             boolean nonnegative, com.pluto.ndi.shared.imports.ValidationErrors errors) {
         if (values.get(field).isBlank()) return null;
         var value = errors.get(field, () -> importing ? importAmount(values.get(field), field) : amount(values.get(field), field, nonnegative));
-        if (value != null) values.put(field, value.toPlainString());
+        if (value != null) values.put(field, RevenueAmountSerializer.plain(value));
         return value;
     }
 
@@ -161,7 +161,7 @@ public class RevenueFields {
     }
 
     public Revenue.Recognition importRecognition(Revenue.Recognition value, boolean allowEmptyName) {
-        return recognition(value, value.amount(), allowEmptyName);
+        return recognition(value, importAmount(value.amount().toString(), "认定金额"), allowEmptyName);
     }
 
     private Revenue.Recognition recognition(
@@ -196,29 +196,20 @@ public class RevenueFields {
     }
 
     private static final BigDecimal AMOUNT_LIMIT = new BigDecimal("10000000000000000");
-    private static final BigDecimal HALF_CENT = new BigDecimal("0.005");
-
-    public static BigDecimal amount(String raw, String field, boolean nonnegative) {
-        return amount(raw, field, nonnegative, RoundingMode.UNNECESSARY);
-    }
 
     public static BigDecimal importAmount(String raw, String field) {
-        return amount(raw, field, false, RoundingMode.HALF_UP);
+        return amount(raw, field, false);
     }
 
-    private static BigDecimal amount(String raw, String field, boolean nonnegative, RoundingMode rounding) {
+    public static BigDecimal amount(String raw, String field, boolean nonnegative) {
         try {
             var value = new BigDecimal(raw.replace(",", ""));
-            if (rounding == RoundingMode.HALF_UP && value.abs().compareTo(AMOUNT_LIMIT) >= 0)
+            if (value.scale() > 15) throw invalid(field + "最多15位小数");
+            if ((nonnegative && value.signum() < 0) || value.abs().compareTo(AMOUNT_LIMIT) >= 0)
                 throw invalid(field + (field.endsWith("金额") ? "超出范围" : "金额超出范围"));
-            // 极小的科学计数法金额直接归零，避免为舍入构造巨大整数。
-            var number = rounding == RoundingMode.HALF_UP && value.abs().compareTo(HALF_CENT) < 0
-                    ? BigDecimal.ZERO.setScale(2) : value.setScale(2, rounding);
-            if ((nonnegative && number.signum() < 0) || number.abs().compareTo(AMOUNT_LIMIT) >= 0)
-                throw invalid(field + (field.endsWith("金额") ? "超出范围" : "金额超出范围"));
-            return number;
+            return value.signum() == 0 ? BigDecimal.ZERO : value;
         } catch (NumberFormatException | ArithmeticException e) {
-            throw invalid(field + (rounding == RoundingMode.HALF_UP ? "须为有效金额（元）" : "须为金额（元），最多两位小数"));
+            throw invalid(field + "须为有效金额（元）");
         }
     }
 
