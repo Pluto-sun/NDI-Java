@@ -2,36 +2,30 @@ HIGH_RISK=YES | 命中: DDL:docs/spec/features/2026-12-revenue-admin-delete-and-
 
 # 测试验收报告（05-qa-report）
 
-- **测试轮次**　第 1 轮独立 QA，2026-12-23，冻结 `dfbd011718ac2fb53afb8bb471b102d7fc915ca2`，起始状态与 diff 均空。
-- **验收结论**　待修复。五项 AC 主链路实测通过，无已确认 P0/P1 产品缺陷。原套件仍有 6 次失败，复跑结果单列。
-- **高危初筛回执**　首行是 `bash scripts/check-high-risk.sh` 原文。人工复核永久跨页物理删除、权限实时校验和 V85 三列扩容均属高危。本报告不授权合入。
-- **本地证据目录（不入 Git）**　`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/revenue-admin-delete-and-precision/qa-artifacts/dfbd011/`，下文均为相对路径。
+- **测试轮次**　第 2 轮独立短复测，2026-12-23，冻结 `aa8f07bfc9cc84bab48844df8fc2d11512046a54`，起始工作树干净。
+- **验收结论**　**【验收通过】**。本轮计收范围无已确认 P0 或 P1，T01～T04、U01 关闭。U02、T05 留跟踪，未授权合入。
+- **高危初筛回执**　首行是 `bash scripts/check-high-risk.sh` 原文。相对 dfbd011，仅详情字段排版、两份 E2E 和首轮报告变化，无公共源码、鉴权或 DDL 改动。需求整体仍涉及跨页物理批删、实时权限校验及 V85 三列扩容，须人工审批。
+- **本地证据目录（不入 Git）**　`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/revenue-admin-delete-and-precision/qa-artifacts/`。本轮默认 aa8f07b/，同名目录链接至 helper 原始截图和 trace，首轮为 dfbd011/。
 
 ## 1. 四层验证矩阵
 | 验证维度 | 结果 | 关键说明 / 证据路径 |
 | :--- | :---: | :--- |
-| 接口契约与数据落库 | PASS | `./mvnw -q test` 266/266。先列 it-list 再按 it.sh 定向 verify，RevenueIT 35、RevenueBusinessKeyIT 7、RevenueAmountMigrationIT 1，均通过无跳过。HTTP、Service、Mapper 及 SQL 回查见 it.log、三份 IT.txt、probe.log。 |
-| 端到端 E2E（PC） | FAIL | helper 串行 Chrome、Firefox，均 Doctor PASS。SESSION 的 revenue、approval-self-review 6/6。LOCAL_ACTOR 的 revenue、revenue-category-and-month-filter、revenue-list-design、revenue-cockpit 36/42。原样隔离复跑 fresh 2/2，外置等价复验 recheck 4/4。各目录含 results、截图及 trace。 |
-| 视觉还原度 | 部分 | 分支无同期 01b、废止清单或 ui-preview，无法逐像素比对。按 PRD、真实 DOM 及 E2E 核验 1440×850、1280×720 列表横滚、末行操作、分页可达，驾驶舱四视口内部滚动，见 local/results、fresh/results、probe/firefox-preview.png。 |
-| 交付合规 | PASS | frontend 下 npm run format:check && npm run build 通过。增量无公网资源，traces.py 扫描请求无外站。匿名 401、未带 CSRF 的 403、校验 400、冲突 409 与故障注入 500 均有对应场景，控制台问题见下。 |
+| 接口契约与数据落库 | PASS | AC-01～03 沿用首轮 probe.log、session.log、it.log 的越权拒绝、漂移冲突、物理删除与回滚。AC-04～05 沿用首轮 RevenueIT、RevenueAmountMigrationIT、limits.log，二轮另核双端详情 API 回读与 DOM。 |
+| 端到端 E2E（PC） | 复跑通过 | 仓内原用例经 run.sh repeat chrome、firefox 串行各跑 6 条，首跑 Chrome 5/6、Firefox 3/6。首轮原失败的六个浏览器场景本次首跑 5/6。二轮全部超时项经 again.sh 新库原样重跑 Chrome 1/1、Firefox 3/3，未放宽断言或超时。见 repeat-*.log、fresh-*.log。 |
+| 视觉还原度 | 功能通过 | 无同期 01b 或 ui-preview，按实际 DOM 核验。1440×850 双端详情、驾驶舱四视口及明细内部滚动通过。见 live/*-detail.png、repeat-*/results。 |
+| 交付合规 | PASS | npm run format:check && npm run build 通过，见 build.log。增量无公网引用，traces.py 扫描未见外站请求。预期匿名 401、权限 403、校验 400，图标 404 见 U02。 |
 
-### 逐 AC 验收
-- AC-01 通过。非管理员无入口，集团具备 view 与 delete 仍两接口 403。管理员已登录时分别撤销一项授权均 403 且保留 23 条。无条件、空白、仅排序分页、全分类、全状态及非法分类均双 400。无条件按钮禁用有提示。见 session.log、probe.log、local 第 4/25 项。
-- AC-02 通过。第二页按已应用关键词预检全部 23 条，数字化 11、智能化 12、网络化 0，显示不可恢复。尾空格禁用且服务端 400，精确输入可执行。条件、命中集、同 ID 版本漂移与重放均 409。见 probe.log、RevenueIT.filteredDeletion*。
-- AC-03 通过。审计写入故障触发 500，23 条、精确合计和审计数均回滚。恢复后 UI 提示实删 23 条，列表清零、全国 KPI 恢复，SQL 核人、时间、条件与实删数。IT 另验主表、历史、申请、通知零残留，未命中网络化认定 20 保留，同键 Excel 重导 1 行。见 probe/、it.log。
-- AC-04 通过。表单 123.45 与 12.123456789012345 建单、详情、来源编辑、认定、审批、生效历史及 CSV 回读，16 位小数拦截。计收 Excel 文本、原始数值、科学计数、失败原值回读、负值冲减及超限行错误见 RevenueIT.exactAmounts*、local 第 9/19/21、30/40/42 项。混合冲减实导 6 行合计 -740702.07，趋势图另用原套件模拟月度数据。
-- AC-05 通过。列表字符串精确求和 135.573456789012345，23 条合计 278.839506147283935，全国分项万元按整数缩放核对，末尾零去除。V84→V85 保留 NULL、9999999999999999.99、-123.45 及旧 JSON，三列 DECIMAL(31,15)，基线无同号迁移，旧版编辑 409。见 grants、it.log、probe.log。
-- 边界补验　双端 9999999999999999.999999999999999 原值回读，详情两字段精确显示千分位，17 位整数、16 位小数和 1e-16 均 400。首版探针误用无分隔符期望（bound.log），更正后 limits.log 零失败，见 limits/*-max.png。20 行满页可滚至末行，无页面横溢。
-- 复现入口　证据根下 run、it.sh、recheck.sh、qa-dfbd011.cjs、bound-final.cjs，探针经 helper --exec，所有 trace 均在各轮目录，cleanup 核实端口、锁、容器释放，卷无增量。
-- 隔离与范围　仅临时调整 IT 基类并已还原。MySQL 512m、MinIO 256m 均 tmpfs、自动删除且无开发卷，见 temporary.patch、inspect。启动前核锁、五端口与资源。未验五分钟自然过期、生产数据量 DDL 锁时、Edge、实际部署；未执行无关 IT。
+- 外置验证单列。demo.sh repeat 预置仅本地演示省后，经 helper --exec 调原年度快照 1/1（Chrome）。live.sh 经同一 helper 执行 /tmp/aa8f07b-detail.cjs，SESSION 双端 2/2。retest.sh 静态详情通过，图标失败。见 repeat-demo.log、live.log、static.log，均未抵扣原失败。
+- 各轮启动前检查锁、五端口和容器，Doctor 均通过。仅用自动删除的 tmpfs MySQL 512m、MinIO 256m，未挂开发卷。见 inspect、cleanup。
+- 未重跑全量、无关 IT、Edge，未验预检自然过期、生产数据量 DDL 锁时及实际部署。
 
 ## 2. 当前未关闭缺陷清单（P0/P1 阻断合入）
-- T01 P2 [测试脚本] 双端 revenue.spec.ts:267，集团导入两行后切填报人。预期唯一可见明细表，实际固定表头与数据表同名导致 strict mode 失败。local 第 10/31 项。外置定位含 tbody 的表后，原有两行和省市权限断言通过。
-- T02 P2 [测试脚本] 双端 revenue.spec.ts:558，新增时三化未选。脚本期望 --，实际与基线 RevenueFieldsForm.tsx:66 一致为“请选择三化分类”。local 第 15/36 项。精确匹配现文案后必填、网络化限制与导入修正均通过。T01/T02 见 recheck/recheck.diff、recheck.log，仓内脚本未改。
-- T03 P2 [测试数据隔离] 同库先 Chrome 后 Firefox，revenue-cockpit.spec.ts:184 期望 13 省，实际含本地演示省共 14。local 第 27 项 error-context.md，fresh 第 1 项新库保持 13 断言通过。
-- T04 P2 [测试稳定性] Firefox revenue.spec.ts:381 数科新建，期望可选费用账期，月账期 Enter 后 helper 再发 Escape，放弃修改弹窗拦截点击。local 第 34 项 trace、antd-helpers.ts:300–306，fresh 第 2 项原样通过，未稳定复现。
-- U01 P3 [前端控制台] 打开计收详情应无组件告警，实际 Ant Design Descriptions 行 span 总和不匹配，金额可读。见 local-net、session-net 及 local 第 9 项 trace。
-- U02 P3 [静态资源] Chrome 首次加载应无资源错误，实际 favicon.ico 404，未阻断业务。见 pre-errors、local 第 1 项 trace。
+- U02 P3 [静态资源] 首次打开站点或请求 /favicon.ico 应正常取得离线图标，实际 Chrome 首访报错、双端请求 404。入口本轮未改，未阻断业务。见 static.log、live.log、repeat-chrome-net。
+- T05 P2 [测试稳定性] 按 run.sh 运行时应在原时限内完成。Chrome 详情返回列表已显示 1 条，末次行数检查处超 45 秒。Firefox 详情金额、集团导入说明等待 5 秒仍在加载，十五位导入选择文件超 10 秒，trace 有模块加载警告。见 repeat-*/results 下 error-context.md、trace.zip 及 repeat-firefox-net。新库复跑 4 项均通过，未定位超时根因，见 fresh-*。
 
 ## 3. 本轮已关闭历史缺陷（每条 1 行）
-- 首轮无历史项。复验未替代原始失败，测试问题待仓内修复。
+- T01 P2 [测试脚本] 固定表头与数据表同名，限定含 tbody 后确认两行，填报人无新增和导入入口，填报人及负责人任务接口均 403。见 repeat-chrome 第 3 项、fresh-firefox 第 2 项。
+- T02 P2 [测试脚本] 原占位期望与页面不符，现精确匹配“请选择三化分类”，合同必填、网络化禁手建及导入修正通过。见双端 repeat 第 5 项。
+- T03 P2 [数据隔离] 原含演示省时实得 14 省，现以演示省替河北，新库双端及预置库 Chrome 均为 13，逐省精确行头各 1。见双端 repeat 第 1 项、repeat-demo。
+- T04 P2 [测试稳定性] 首轮 Firefox 放弃修改弹窗拦截，开发修前仅复现省份加载超时。现等待表单可见，按打开状态失焦，核两个月值、面板收起和无弹窗，双端通过。见 repeat 第 4 项、*-actions、ddcea84-e2e/red-firefox.log。
+- U01 P3 [前端控制台] 原长字段前有空列时报跨度告警，现补满余列。双端 33 字段顺序与接口一致，共 22 行，长项独行，两处 9,999,999,999,999,999.999999999999999 精确显示，无详情告警。见 live.log、live/。
