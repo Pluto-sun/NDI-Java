@@ -165,9 +165,9 @@ test('真实接口人会话选本人认定计收并完成本人待办', async ({
     await expect(page.getByText('审批操作已完成', { exact: true })).toBeVisible();
     await page.reload();
     const current = page
-      .locator('.ant-card')
-      .filter({ has: page.getByText('当前生效认定', { exact: true }) })
-      .last();
+      .getByRole('tabpanel', { name: '来源与认定' })
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
     await expect(current).toContainText('7.123456789012345');
     await expect(current).toContainText('接口人本人认定');
     await page.getByRole('tab', { name: /审核申请/ }).click();

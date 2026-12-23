@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import {
   getAntdTableRows,
   selectAntdOption,
@@ -84,10 +85,30 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
   await expect(page.getByRole('heading', { name: '计收列表', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '计收台账', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: /^(?:plus )?新增计收$/ }).click();
-  await fillSource(page, source(contract));
+  await fillSource(page, {
+    ...source(contract),
+    条款金额: '123.45',
+    '产品本月计收不含税额/标品含税收入': '12.1234567890123456',
+  });
+  await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
+  await expect(
+    page.getByText('产品本月计收不含税额/标品含税收入最多15位小数', { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel('产品本月计收不含税额/标品含税收入', { exact: true })
+    .fill('12.123456789012345');
   await page.getByRole('button', { name: '创建计收明细', exact: true }).click();
   await expect(page).toHaveURL(/\/revenue\/[0-9a-f-]+$/);
   const id = page.url().split('/').pop()!;
+  const sourceDetails = page.getByRole('region', { name: '来源信息', exact: true });
+  await expect(
+    sourceDetails.getByRole('cell', { name: /条款金额/ }).getByText('123.45', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    sourceDetails
+      .getByRole('cell', { name: /产品本月计收不含税额/ })
+      .getByText('12.123456789012345', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole('heading', { name: '当前生效认定', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '首次认定', exact: true })).toHaveCount(0);
   await switchActor(page, ids.reporter);
@@ -738,10 +759,16 @@ test('网络化导入允许取消合同编号映射，其他分类预检报错',
 });
 
 test('混合工作簿预检按归属和分类校验地市，并导入负金额冲减', async ({ page, request }, info) => {
+  // 负数冲减断言覆盖完整年度，合同号隔离不足以防止跨浏览器累计。
+  const year = ({ desktop: '2097', chrome: '2094', firefox: '2095', edge: '2096' } as const)[
+    info.project.name as 'desktop' | 'chrome' | 'firefox' | 'edge'
+  ];
+  expect(year, '每个浏览器使用独立统计年度').toBeTruthy();
+  const feeMonth = year + '-02';
   const prefix = 'IMPORT-OFFSET-' + randomUUID();
   const row = (index: number, category: string, province: string, city: string) => ({
     ...source(prefix + '-' + index),
-    费用账期: '2097-02',
+    费用账期: feeMonth,
     省份名称: province,
     '地市/组织名称': city,
     三化分类: category,
@@ -784,7 +811,7 @@ test('混合工作簿预检按归属和分类校验地市，并导入负金额�
   const { items, summary } = await api<{ items: Entry[]; summary: { recognizedAmount: string } }>(
     request,
     ids.admin,
-    '?search=' + prefix + '&feeMonth=2097-02',
+    '?search=' + prefix + '&feeMonth=' + feeMonth,
   );
   expect(items).toHaveLength(6);
   expect(summary.recognizedAmount).toBe('-740702.07');
@@ -804,7 +831,7 @@ test('混合工作簿预检按归属和分类校验地市，并导入负金额�
     headers: { 'X-NDI-Actor-Id': ids.admin },
     data: {
       reviewerName: '冲减验收',
-      planMonth: '2097-02',
+      planMonth: feeMonth,
       provinceId: ids.province,
       cityId: ids.city,
       projectName: prefix,
@@ -812,12 +839,12 @@ test('混合工作簿预检按归属和分类校验地市，并导入负金额�
     },
   });
   expect(plan.ok(), await plan.text()).toBe(true);
-  await page.goto('/workbench/scheduling?year=2097');
+  await page.goto('/workbench/scheduling?year=' + year);
   const metrics = page.getByRole('region', { name: '累计指标' });
-  await expect(metrics.getByRole('heading')).toHaveCount(6);
+  await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
   const recognizedMetric = metrics.getByTestId('dashboard-kpi').filter({ hasText: '累计计收金额' });
-  await expect(recognizedMetric.getByTestId('reading')).toHaveAttribute('title', '-74.07 万元');
-  await expect(recognizedMetric).toContainText('-0.01');
+  await expect(recognizedMetric).toHaveAttribute('title', '-74.07 万元');
+  await expect(recognizedMetric.getByTestId('reading')).toHaveText('-74.07万元');
   const rateMetric = metrics.getByTestId('dashboard-kpi').filter({ hasText: '兑现率' });
   await expect(rateMetric).toContainText('-74.1%');
   await expect(page.getByRole('region', { name: '各省排产与计收', exact: true })).toBeVisible();
@@ -854,4 +881,58 @@ test('标准省份网络化记录无需映射地市即可确认导入', async ({
   expect(items).toHaveLength(1);
   expect(items[0].source['地市/组织名称']).toBe('');
   expect(items[0].recognition?.amount).toBe('-0.005');
+});
+
+test('计收十五位文本导入、精确合计和 CSV 原值回读', async ({ page, request }, info) => {
+  const prefix = 'EXACT-' + randomUUID();
+  const rows = ['12.123456789012345', '123.45'].map((value, index) => ({
+    ...source(prefix + '-' + index),
+    条款金额: value,
+    '产品本月计收不含税额/标品含税收入': value,
+    认定金额: value,
+    通报项目名称: prefix,
+    项目状态: '已上线',
+    '对应省分（集成）': '数智',
+  }));
+  await page.goto('/revenue/import');
+  await switchActor(page, ids.admin);
+  await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+    name: '高精度计收.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: importWorkbook(rows),
+  });
+  await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+  await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await expect(
+    page.getByText('12.123456789012345 / 12.123456789012345 / 12.123456789012345 元', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '确认导入 2 行并结束任务', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
+  const { items } = await api<{ items: Entry[] }>(request, ids.admin, '?search=' + prefix);
+  expect(items).toHaveLength(2);
+  for (const row of rows) {
+    const entry = items.find((e) => e.contractNo === row.合同编号);
+    expect(entry?.recognition?.amount).toBe(row.认定金额);
+    expect(entry?.sourceAmount).toBe(row.认定金额);
+    expect(entry?.clauseAmount).toBe(row.认定金额);
+  }
+  await page.goto('/revenue?search=' + prefix);
+  await expect(page.getByRole('region', { name: '当前筛选汇总' })).toContainText(
+    '135.573456789012345',
+  );
+  await expect(page.getByRole('table', { name: '计收明细清单' }).locator('tfoot')).toContainText(
+    '135.573456789012345',
+  );
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /导出 CSV/ }).click();
+  const path = info.outputPath('计收.csv');
+  await (await download).saveAs(path);
+  const lines = (await readFile(path, 'utf8')).trim().split(/\r?\n/);
+  expect(lines).toHaveLength(3);
+  for (const row of rows) {
+    const line = lines.find((text) => text.includes(row.合同编号));
+    expect(line?.split('"' + row.认定金额 + '"')).toHaveLength(4);
+  }
 });

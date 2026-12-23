@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import {
+  accountAction,
   closeAllOverlays,
   getAntdTableRows,
   resolveAntdSelect,
@@ -135,31 +136,74 @@ test('项目省市控件对齐并保留多选联动', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('管理员按已应用条件预检并确认删除计收', async ({ page, request }) => {
+test('管理员按已应用条件预检并确认删除计收', async ({ page, request }, info) => {
   const name = '删除测试-' + randomUUID();
-  const response = await request.post('http://127.0.0.1:18080/api/v1/revenue/entries', {
-    headers: { 'X-NDI-Actor-Id': ids.admin },
-    data: {
-      source: { ...requiredRevenueFields, 合同编号: name, 项目名称: name, 三化分类: '数字化' },
-    },
-  });
-  expect(response.ok(), await response.text()).toBeTruthy();
+  const root = 'http://127.0.0.1:18080/api/v1/revenue';
+  const headers = { 'X-NDI-Actor-Id': ids.admin };
+  const baseline = await request.get(root + '/national-summary', { headers });
+  expect(baseline.ok()).toBeTruthy();
+  const { year, total } = (await baseline.json()).data;
   await page.goto('/revenue');
   await chooseActor(page, ids.admin);
   const trigger = page.getByTestId('revenue-delete-filtered');
+  const kpis = page.getByRole('region', { name: '当年全国计收指标' });
+  await expect(kpis).toBeVisible();
+  const initial = await kpis.innerText();
   await expect(trigger).toBeDisabled();
-  await page.goto('/revenue?search=' + encodeURIComponent(name));
+  await trigger.locator('..').hover();
+  await expect(page.getByRole('tooltip')).toContainText('请至少应用一个有效筛选条件');
+  const response = await request.post(root + '/entries', {
+    headers,
+    data: {
+      source: {
+        ...requiredRevenueFields,
+        费用账期: year + '01',
+        合同编号: name,
+        项目名称: name,
+        三化分类: '数字化',
+      },
+      recognition: {
+        amount: '12.123456789012345',
+        reportedProjectName: name,
+        projectStatus: '已上线',
+        integratedProvinceId: ids.province,
+      },
+    },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const url = '/revenue?search=' + encodeURIComponent(name);
+  await page.goto(url);
+  await expect(kpis).toBeVisible();
+  await expect(kpis).not.toHaveText(initial, { useInnerText: true });
+  await expect(page.getByRole('region', { name: '当前筛选汇总' })).toContainText(
+    '12.123456789012345',
+  );
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: '删除筛选结果' });
   await expect(dialog).toContainText(name);
-  await expect(dialog).toContainText('数字化 1 条');
+  await expect(dialog).toContainText('共 1 条');
+  await expect(dialog).toContainText('数字化 1 条，智能化 0 条，网络化 0 条');
   await expect(dialog).toContainText('不可恢复');
   const confirm = dialog.getByRole('button', { name: '确认删除' });
   await expect(confirm).toBeDisabled();
-  await dialog.getByLabel('输入确认删除').fill('确认删除');
+  const input = dialog.getByLabel('输入确认删除');
+  await input.fill('确认删除 ');
+  await expect(confirm).toBeDisabled();
+  await input.fill('确认删除');
+  await expect(confirm).toBeEnabled();
+  await page.screenshot({ path: info.outputPath('delete-preview.png') });
+  const refresh = page.waitForResponse(
+    (r) => r.url().endsWith('/revenue/national-summary') && r.ok(),
+  );
   await confirm.click();
   await expect(page.getByText('已删除 1 条计收记录')).toBeVisible();
+  expect((await (await refresh).json()).data.total).toEqual(total);
+  await expect(kpis).toHaveText(initial, { useInnerText: true });
   await expect(page.getByRole('region', { name: '当前筛选汇总' })).toContainText('明细数：0');
+  await page.screenshot({ path: info.outputPath('delete-result.png') });
+  await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.reporter);
+  await page.goto(url);
+  await expect(page.getByRole('region', { name: '当前筛选汇总' })).toBeVisible();
   await expect(trigger).toHaveCount(0);
 });
