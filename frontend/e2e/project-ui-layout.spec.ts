@@ -105,24 +105,24 @@ test('全国地图标签防重叠、完整边界与三地静默，99.4%占比及
   await expect(row).toBeVisible();
 });
 
-test('项目清单省略长文本、固定详情入口并保留详情标题', async ({ page, request }, testInfo) => {
+test('商机清单省略长文本、固定详情入口并保留详情标题', async ({ page, request }, testInfo) => {
   const name = `完整显示-${randomUUID()}-超长项目名称用于验证横向滚动与省略号超长项目名称用于验证横向滚动与省略号超长项目名称用于验证横向滚动与省略号`;
   await createProject(request, name);
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
-  await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(name);
+  await page.getByRole('textbox', { name: '商机名称', exact: true }).fill(name);
   const queried = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === '/api/v1/projects' && url.searchParams.get('projectName') === name;
+    return url.pathname === '/api/v1/opportunities' && url.searchParams.get('projectName') === name;
   });
   await page.getByRole('button', { name: '查询', exact: true }).click();
   expect((await queried).ok()).toBeTruthy();
-  const table = page.getByRole('table', { name: '项目清单', exact: true });
+  const table = page.getByRole('table', { name: '商机清单', exact: true });
   const row = table.locator('tbody tr').filter({ hasText: name });
   const action = row.getByRole('button', { name: '详情', exact: true });
   await expect(action).toBeVisible();
   await expect(row.getByRole('link', { name, exact: true })).toHaveCount(0);
-  await expect(table.getByRole('columnheader', { name: '项目名称', exact: true })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: '商机名称', exact: true })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: '行业', exact: true })).toBeVisible();
   const projectName = row.getByText(name, { exact: true });
   await projectName.focus();
@@ -139,11 +139,11 @@ test('项目清单省略长文本、固定详情入口并保留详情标题', as
   const title = page.getByRole('heading', { name, exact: true });
   await expect(title).toBeVisible();
   await expect(page.locator('#project-detail-title')).toContainText('方案交流');
-  await page.getByRole('heading', { name: '项目主档', exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole('heading', { name: '商机主档', exact: true }).scrollIntoViewIfNeeded();
   await expect(title).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('project-header.png') });
   const overview = page.locator('.project-detail-overview');
-  await expect(overview.getByRole('heading', { name: '项目主档', exact: true })).toBeVisible();
+  await expect(overview.getByRole('heading', { name: '商机主档', exact: true })).toBeVisible();
   const summary = page.getByRole('region', { name: '三化分类金额', exact: true });
   expect((await summary.boundingBox())!.height).toBeLessThan(200);
   expect((await overview.boundingBox())!.width).toBeGreaterThan(
@@ -173,5 +173,5 @@ test('近期变动固定单行并可聚焦查看完整项目名称', async ({ pa
   await link.press('Escape');
   await table.locator('..').screenshot({ path: testInfo.outputPath('dashboard-activity.png') });
   await link.click();
-  await expect(page).toHaveURL(new RegExp('/projects/' + project.id + '$'));
+  await expect(page).toHaveURL(new RegExp('/opportunities/' + project.id + '$'));
 });

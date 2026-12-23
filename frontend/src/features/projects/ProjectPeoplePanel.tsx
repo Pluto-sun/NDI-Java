@@ -103,8 +103,8 @@ export function ProjectPeoplePanel({
     <Card
       size="small"
       variant="outlined"
-      aria-label="项目负责人信息"
-      title={<span style={{ fontSize: 14, fontWeight: 600 }}>项目负责人</span>}
+      aria-label="商机负责人信息"
+      title={<span style={{ fontSize: 14, fontWeight: 600 }}>商机负责人与支撑专家</span>}
       extra={
         editable ? (
           <Button

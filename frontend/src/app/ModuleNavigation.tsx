@@ -23,6 +23,11 @@ type MenuItem = Required<MenuProps>['items'][number];
 function resolveSelectedKey(pathname: string): string {
   if (pathname === '/external/gewu') return gewuCockpitPath;
   if (pathname.startsWith('/projects')) return '/projects';
+  if (pathname.startsWith('/opportunities')) return '/opportunities';
+  if (pathname.startsWith('/benchmarks')) return '/benchmarks';
+  if (pathname.startsWith('/admin/digital-product-mappings')) {
+    return '/admin/digital-product-mappings';
+  }
   if (pathname.startsWith('/revenue/organizations')) return '/revenue/organizations';
   if (pathname.startsWith('/revenue')) return '/revenue';
   if (pathname.startsWith('/scheduling')) return '/scheduling';
@@ -100,21 +105,43 @@ export function ModuleNavigation({
       });
     }
 
+    const projectChildren: MenuItem[] = [];
     if (hasPermission('projects:view')) {
+      projectChildren.push({
+        key: '/projects',
+        label: (
+          <NavLink to="/projects" end>
+            项目列表
+          </NavLink>
+        ),
+      });
+    }
+    if (hasPermission('opportunities:view')) {
+      projectChildren.push({
+        key: '/opportunities',
+        label: (
+          <NavLink to="/opportunities" end>
+            商机列表
+          </NavLink>
+        ),
+      });
+    }
+    if (hasPermission('benchmarks:view')) {
+      projectChildren.push({
+        key: '/benchmarks',
+        label: (
+          <NavLink to="/benchmarks" end>
+            标杆项目分配
+          </NavLink>
+        ),
+      });
+    }
+    if (projectChildren.length > 0) {
       groups.push({
         key: 'projects',
         icon: <ProjectOutlined />,
         label: '项目管理',
-        children: [
-          {
-            key: '/projects',
-            label: (
-              <NavLink to="/projects" end>
-                项目列表
-              </NavLink>
-            ),
-          },
-        ],
+        children: projectChildren,
       });
     }
 
@@ -240,6 +267,12 @@ export function ModuleNavigation({
           label: <NavLink to="/admin/historical-snapshots">历史快照导入</NavLink>,
         },
       );
+    }
+    if (hasPermission('digital_mappings:view')) {
+      personalChildren.push({
+        key: '/admin/digital-product-mappings',
+        label: <NavLink to="/admin/digital-product-mappings">数字化产品映射字典</NavLink>,
+      });
     }
     groups.push({
       key: 'personal',

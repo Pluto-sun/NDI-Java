@@ -58,14 +58,14 @@ public class ProjectDashboardService {
     public ProjectDashboard nationalSummary(UUID actorId) {
         identities.findProjectActor(actorId).filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        if (!identities.hasPermission(actorId, "projects:view"))
+        if (!identities.hasPermission(actorId, "opportunities:view"))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         var now = java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Shanghai")));
         var filter = new ProjectDashboardFilter(now.withMonth(1), now.withMonth(12), null, "", "", false);
         var scope = new com.pluto.ndi.identity.service.ProjectDataScope(
                 com.pluto.ndi.identity.service.ProjectDataScope.Level.NATIONAL, null);
         var rows = repository.summarize(scope, filter);
-        var stages = Arrays.stream(ProjectStage.values()).filter(stage -> stage != ProjectStage.TERMINATED)
+        var stages = Arrays.stream(ProjectStage.values()).filter(ProjectStage::current).filter(stage -> stage != ProjectStage.TERMINATED)
                 .map(stage -> new ProjectDashboard.Stage(stage.name(), summarize(rows.stream()
                         .filter(row -> row.stage().equals(stage.name())).toList()))).toList();
         return new ProjectDashboard(filter.from(), filter.to(), summarize(rows), stages, List.of(), List.of());

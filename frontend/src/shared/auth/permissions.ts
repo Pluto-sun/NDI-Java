@@ -90,12 +90,13 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
     ],
   },
   {
-    id: 'projects',
-    title: '项目管理',
-    description: '项目资料上传、进展补充、人员维护统一归入「编辑/维护」。',
+    id: 'formal-projects',
+    title: '项目管理（正式项目台账）',
+    description:
+      '正式项目台账维护，按签约计收归属省分控权；集团审核员与系统管理员默认免审直通并记审计。',
     items: [
       {
-        id: 'projects-ledger',
+        id: 'formal-projects-ledger',
         label: '项目列表与详情',
         route: '/projects',
         actions: {
@@ -106,7 +107,64 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
           import: 'projects:import',
           export: 'projects:export',
         },
-        note: '含新建、导入、资料/进展/人员维护及单条/批量软删除',
+        note: '登录后默认首选首页；含多来源名称锁定、防双算覆盖与批量软删',
+      },
+    ],
+  },
+  {
+    id: 'opportunities',
+    title: '商机管理',
+    description: '商机跟进、行业版产品维护与转正式项目发起（标杆标记仅只读展示）。',
+    items: [
+      {
+        id: 'opportunities-ledger',
+        label: '商机列表与详情',
+        route: '/opportunities',
+        actions: {
+          view: 'opportunities:view',
+          create: 'opportunities:create',
+          edit: 'opportunities:edit',
+          delete: 'opportunities:delete',
+          import: 'opportunities:import',
+          export: 'opportunities:export',
+        },
+        note: '含新建、导入、阶段推进及发起转正式项目（1 商机多合同）',
+      },
+    ],
+  },
+  {
+    id: 'benchmarks',
+    title: '标杆项目分配',
+    description: '统一收口商机与正式项目的「是否标杆项目」读写权限，默认仅集团审核员与管理员可见。',
+    items: [
+      {
+        id: 'benchmarks-assign',
+        label: '标杆项目分配',
+        route: '/benchmarks',
+        actions: {
+          view: 'benchmarks:view',
+          edit: 'benchmarks:edit',
+        },
+        note: '支持单个/批量分配或取消标杆标记并记录审计',
+      },
+    ],
+  },
+  {
+    id: 'digital-mappings',
+    title: '数字化产品映射字典',
+    description:
+      '维护数字化产品名称/别名至格物/工业大数据平台的唯一映射，默认管理员与集团审核员可见。',
+    items: [
+      {
+        id: 'digital-product-mappings',
+        label: '数字化产品映射字典',
+        route: '/admin/digital-product-mappings',
+        actions: {
+          view: 'digital_mappings:view',
+          create: 'digital_mappings:create',
+          edit: 'digital_mappings:edit',
+          delete: 'digital_mappings:delete',
+        },
       },
     ],
   },
@@ -272,11 +330,11 @@ export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '组织归属省份', route: '/revenue/organizations' },
 ];
 
-export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
+const approvalRules: ApprovalRuleItem[] = [
   {
     id: 'project-stage',
     module: '项目管理',
-    label: '项目管理 - 阶段推进',
+    label: '商机管理 - 阶段推进',
     initiateKey: 'approval.project_stage:initiate',
     approveKey: 'approval.project_stage:approve',
     scopeHint: '叠加授予审批权限的角色组织范围，具备权限时可选本人',
@@ -284,7 +342,7 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
   {
     id: 'project-city-change',
     module: '项目管理',
-    label: '项目管理 - 地市级重大变更',
+    label: '商机管理 - 地市级重大变更',
     initiateKey: 'approval.project_city_change:initiate',
     approveKey: 'approval.project_city_change:approve',
     scopeHint: '地市级发起后由组织范围覆盖项目且具备审批权限的账号处理',
@@ -292,7 +350,7 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
   {
     id: 'project-province-change',
     module: '项目管理',
-    label: '项目管理 - 省分级重大变更',
+    label: '商机管理 - 省分级重大变更',
     initiateKey: 'approval.project_province_change:initiate',
     approveKey: 'approval.project_province_change:approve',
     scopeHint: '省分级发起后由组织范围覆盖项目且具备审批权限的账号处理',
@@ -313,10 +371,23 @@ export const APPROVAL_RULE_ITEMS: ApprovalRuleItem[] = [
     approveKey: 'approval.agent_review:approve',
     scopeHint: '提交智能体评审申请及评审结论认定',
   },
+  {
+    id: 'formal-project-approval',
+    module: '正式项目',
+    label: '正式项目审批（第 6 组）',
+    initiateKey: 'approval.formal_project:initiate',
+    approveKey: 'approval.formal_project:approve',
+    scopeHint: '覆盖单条新增/编辑及批量导入/批量软删批次审批单；集团审核员与管理员免审直通',
+  },
 ];
+
+export const APPROVAL_RULE_ITEMS = approvalRules;
 
 export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
   { key: 'projects:view', route: '/projects' },
+  { key: 'opportunities:view', route: '/opportunities' },
+  { key: 'benchmarks:view', route: '/benchmarks' },
+  { key: 'digital_mappings:view', route: '/admin/digital-product-mappings' },
   { key: 'revenue:view', route: '/revenue' },
   { key: 'production:view', route: '/scheduling' },
   { key: 'capability.agent_reviews:view', route: '/capability/agent-reviews' },

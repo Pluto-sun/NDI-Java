@@ -29,7 +29,7 @@ export function ProjectExportModal({
     <FormModalShell
       values={ready ? selectedFields : undefined}
       open={open}
-      title="配置项目导出"
+      title="配置商机导出"
       width={680}
       okText={busy ? '提交中…' : '生成导出文件'}
       cancelText="取消"

@@ -6,7 +6,7 @@ import type { ReferenceData } from '../src/shared/projects/types';
 import { importWorkbook } from './support/importWorkbook';
 
 for (const module of [
-  { title: '项目', path: '/projects', root: '/api/v1/projects', actor: ids.reporter },
+  { title: '商机', path: '/opportunities', root: '/api/v1/projects', actor: ids.reporter },
   { title: '排产', path: '/scheduling', root: '/api/v1/production/plans', actor: ids.reporter },
   { title: '计收', path: '/revenue/new', root: '/api/v1/revenue/entries', actor: ids.admin },
 ])
@@ -21,13 +21,13 @@ for (const module of [
       (_, index): Record<string, string> => {
         const name = randomUUID();
         const invalid = index >= 12;
-        if (module.title === '项目')
+        if (module.title === '商机')
           return {
             省分: ref.provinces.find((p) => p.id === ids.province)!.name,
             地市: ref.cities.find((c) => c.id === ids.city)!.name,
             客户名称: '分页客户',
             客户所属行业: ref.industries.find((i) => i.code === 'P07')!.label,
-            项目名称: invalid ? '' : name,
+            商机名称: invalid ? '' : name,
             客户需求: '筛选验证',
             项目负责人: '负责人',
             项目阶段: '方案交流',

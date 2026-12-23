@@ -1,0 +1,30 @@
+package com.pluto.ndi.formal.dto;
+
+import com.pluto.ndi.organization.service.*;
+import java.util.*;
+import java.time.*;
+import java.math.BigDecimal;
+import jakarta.validation.constraints.*;
+
+public final class FormalData {
+    private FormalData() {}
+    public record Scope(boolean national, Set<UUID> provinceIds, UUID city) {}
+    public record Result(String status, UUID projectId, UUID approvalId, int affected, int skipped) {}
+    public record Reference(List<ProvinceOption> provinces, List<CityOption> cities, Map<String,String> industries) {}
+    public record NumberCheck(@NotNull @Pattern(regexp="CONTRACT|BIZ") String refType,
+                              @NotBlank @Size(max=100) String refNo) {}
+    public record Rename(@NotNull Long version, @NotBlank @Size(max=200) String unifiedName) {}
+    public record Filter(String keyword, String revenueStatus, Integer signYear, Integer revenueYear,
+                         UUID provinceId, String industryCode, Boolean benchmark) {}
+    public record Kpi(int year, long projectCount, BigDecimal contractTotal, BigDecimal fourProductTotal,
+                      Products productBreakdown, BigDecimal revenueTotal, BigDecimal completionRate) {}
+    public record Snapshot(FormalWrite data, String province, String city) {}
+    public record Change(UUID projectId, Long baseVersion, Snapshot before, Snapshot after) {}
+    public record Ticket(UUID id, String type, String status, UUID applicantId, String applicant,
+                         Instant submittedAt, long version, List<Change> changes) {}
+    public record Diff(String field, String before, String after) {}
+    public record BatchItem(String ref,String name,String action,BigDecimal amount) {}
+    public record Approval(UUID id, long version, String type, String title, String refLabel, String province,
+                           String applicant, Instant submittedAt, String status, String summary, boolean isBatch,
+                           List<Diff> detailRows, List<BatchItem> batchItems, boolean canDecide) {}
+}

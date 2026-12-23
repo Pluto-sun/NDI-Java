@@ -36,9 +36,8 @@ public record ProjectQuery(
         List<ProjectStage> stages,
         List<String> industryCodes,
         List<String> signingSubjectCodes,
-        String sortField, String sortDirection
-,
-        Boolean coCreationBenchmark) {
+        String sortField, String sortDirection,
+        Boolean coCreationBenchmark, String industryProduct) {
     public ProjectQuery(String projectCode,
         String projectName,
         ProjectStage stage,
@@ -61,7 +60,7 @@ public record ProjectQuery(
         List<String> industryCodes,
         List<String> signingSubjectCodes,
         String sortField, String sortDirection) {
-        this(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, sortField, sortDirection, null);
+        this(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, sortField, sortDirection, null, null);
     }
 
 
@@ -91,11 +90,36 @@ public record ProjectQuery(
     }
 
     public ProjectQuery sorted(String field, String direction) {
-        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, field, direction, coCreationBenchmark);
+        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, field, direction, coCreationBenchmark, industryProduct);
     }
 
     public ProjectQuery benchmark(Boolean value) {
-        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, sortField, sortDirection, value);
+        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId, includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName, productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd, responsiblePersonName, provinceIds, cityIds, productCodes, stages, industryCodes, signingSubjectCodes, sortField, sortDirection, value, industryProduct);
+    }
+
+    /** Only persisted jobs can contain the pre-split stage codes. */
+    public ProjectQuery resumeExport() {
+        if (stages.stream().allMatch(ProjectStage::current)) return this;
+        var migrated = stages.stream().map(value -> value.current() ? value : ProjectStage.LEGACY_SIGNED)
+                .distinct().toList();
+        return new ProjectQuery(projectCode, projectName, null, industryCode, provinceId, cityId,
+                includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName,
+                productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd,
+                responsiblePersonName, provinceIds, cityIds, productCodes, migrated, industryCodes,
+                signingSubjectCodes, sortField, sortDirection, coCreationBenchmark, industryProduct);
+    }
+
+    public ProjectQuery opportunity(String mode, String product) {
+        if (mode != null && !"active".equals(mode) && !"all".equals(mode)
+                || stages.stream().anyMatch(stage -> !stage.current())) throw ListFilters.invalid();
+        var selected = stages.isEmpty() && !"all".equals(mode)
+                ? List.of(ProjectStage.SOLUTION_EXCHANGE, ProjectStage.BIDDING) : stages;
+        return new ProjectQuery(projectCode, projectName, stage, industryCode, provinceId, cityId,
+                includeTerminated, signingSubjectCode, provinceLeaderName, cityAccountManagerName,
+                productSupportExpertName, keyword, opportunityDateStart, opportunityDateEnd,
+                responsiblePersonName, provinceIds, cityIds, productCodes, selected, industryCodes,
+                signingSubjectCodes, sortField, sortDirection, coCreationBenchmark,
+                com.pluto.ndi.projects.domain.IndustryProduct.optional(product));
     }
 
     public ProjectQuery {

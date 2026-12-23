@@ -1,5 +1,5 @@
 import { expectLedgerLayout, expectRule } from './support/ledgerLayout';
-import { chooseListOptions } from './support/listFilters';
+import { selectAntdMultiOptions } from './antd-helpers';
 import { requiredRevenueFields } from './support/revenue';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
@@ -150,11 +150,11 @@ async function openConfirmation(page: Page, count: number) {
 
 for (const actor of [ids.admin, '55555555-5555-4555-8555-555555555555']) {
   test(`九台账按删除权展示勾选操作 ${actor}`, async ({ page }) => {
-    await page.goto('/projects');
+    await page.goto('/opportunities');
     await chooseActor(page, actor);
     await expect(page.getByRole('table').first()).toBeVisible();
     for (const url of [
-      '/projects',
+      '/opportunities',
       '/revenue',
       '/scheduling',
       '/capability/gewu',
@@ -268,7 +268,11 @@ async function rejectMixedThenDelete(
   await expect(row(pending)).toBeVisible();
   await allRows(page).check();
   const confirm = await openConfirmation(page, 2);
-  const result = page.waitForResponse('**/api/v1/record-deletions/' + register);
+  const endpoint =
+    register === 'PROJECTS'
+      ? '**/api/v1/opportunities/batch-delete'
+      : '**/api/v1/record-deletions/' + register;
+  const result = page.waitForResponse(endpoint);
   await confirm.click();
   const failure = await result;
   expect(failure.status()).toBe(409);
@@ -282,9 +286,10 @@ async function rejectMixedThenDelete(
     .click();
   await allRows(page).uncheck();
   await row(removable).getByRole('checkbox').check();
-  const accepted = page.waitForRequest('**/api/v1/record-deletions/' + register);
+  const accepted = page.waitForRequest(endpoint);
   await (await openConfirmation(page, 1)).click();
-  expect((await accepted).postDataJSON().records).toEqual([
+  const payload = (await accepted).postDataJSON();
+  expect(register === 'PROJECTS' ? payload : payload.records).toEqual([
     expect.objectContaining({ id: removable }),
   ]);
   await expect(page.getByRole('status').filter({ hasText: '已删除 1 条记录' })).toBeVisible();
@@ -292,7 +297,7 @@ async function rejectMixedThenDelete(
   await expect(row(pending)).toBeVisible();
 }
 
-test('项目与计收混合勾选整批阻断，重新勾选后仅删除可删项', async ({ page, request }) => {
+test('商机与计收混合勾选整批阻断，重新勾选后仅删除可删项', async ({ page, request }) => {
   const prefix = '待审批保留-' + randomUUID();
   const pending = await createProject(request, prefix + '-待审');
   const removable = await createProject(request, prefix + '-可删除');
@@ -303,13 +308,15 @@ test('项目与计收混合勾选整批阻断，重新勾选后仅删除可删�
     reason: '验证勾选删除阻断待审项目',
     projectName: prefix + '-调整',
   });
-  await page.goto('/projects?projectName=' + encodeURIComponent(prefix));
+  await page.goto('/opportunities?projectName=' + encodeURIComponent(prefix));
   await chooseActor(page, ids.admin);
   await rejectMixedThenDelete(page, 'PROJECTS', removable.id, pending.id);
-  expect((await request.get(api + '/projects/' + removable.id, { headers: admin })).status()).toBe(
-    404,
+  expect(
+    (await request.get(api + '/opportunities/' + removable.id, { headers: admin })).status(),
+  ).toBe(404);
+  expect((await request.get(api + '/opportunities/' + pending.id, { headers: admin })).ok()).toBe(
+    true,
   );
-  expect((await request.get(api + '/projects/' + pending.id, { headers: admin })).ok()).toBe(true);
 
   const [, path, input] = registers(prefix)[0];
   const pendingRevenue = await create(request, path, input);
@@ -388,46 +395,52 @@ test('管理员勾选并删除，项目标题与阶段切换置于固定栏', as
     releaseProjectQuery = resolve;
   });
   await page.route(
-    (url) => url.pathname === '/api/v1/projects' && url.searchParams.get('stage') === 'BIDDING',
+    (url) =>
+      url.pathname === '/api/v1/opportunities' && url.searchParams.get('stage') === 'BIDDING',
     async (route) => {
       await projectQueryGate;
       await route.continue();
     },
   );
-  for (const [url, title] of [
-    ['/projects', '项目列表'],
-    ['/workbench', '项目管理驾驶舱'],
-  ]) {
-    await page.goto(url);
-    await expect(header.getByRole('heading', { name: title })).toBeVisible();
-    if (url === '/projects') {
-      await chooseListOptions(page, '当前阶段', ['招投标']);
-      await page.getByRole('button', { name: '查询', exact: true }).click();
-    } else {
-      await header
-        .getByRole('group', { name: '项目阶段快捷筛选' })
-        .getByRole('button', { name: '招投标' })
-        .click();
-    }
-    await expect(page).toHaveURL(/stage=BIDDING/);
-    await page.evaluate(() => {
-      const spacer = document.createElement('div');
-      spacer.style.height = '200vh';
-      document.querySelector('main')?.append(spacer);
-      window.scrollTo(0, 1500);
-    });
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
-    if (url === '/projects') {
-      releaseProjectQuery();
-      await expect(page.getByRole('heading', { name: /^项目清单 共 \d+ 个项目$/ })).toBeVisible();
-      await page.evaluate(
-        () =>
-          new Promise((resolve) => {
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)));
-          }),
-      );
-    }
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
-    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
-  }
+  await page.goto('/opportunities');
+  await expect(header.getByRole('heading', { name: '商机列表' })).toBeVisible();
+  const filters = page.getByTestId('projects-filter-form');
+  await selectAntdMultiOptions(page, '当前阶段', ['招投标'], { scope: filters });
+  await filters.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(page).toHaveURL(/stage=BIDDING/);
+  const content = page.locator('#main-content');
+  await content.evaluate((el) => {
+    const spacer = document.createElement('div');
+    spacer.style.cssText = 'height:200vh;flex-shrink:0';
+    el.append(spacer);
+    el.scrollTop = 1500;
+  });
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(500);
+  releaseProjectQuery();
+  await expect(page.getByRole('table', { name: '商机清单', exact: true })).toBeVisible();
+  await expect(
+    content
+      .locator('span')
+      .filter({ hasText: /^共\s*\d+\s*条商机$/ })
+      .first(),
+  ).toBeVisible();
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(500);
+  await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+
+  await page.goto('/workbench');
+  const cockpit = page.getByTestId('project-dashboard');
+  const title = cockpit.getByRole('heading', { name: /项目管理驾驶舱/ });
+  const tab = cockpit
+    .getByRole('tablist', { name: '项目阶段切换' })
+    .getByRole('tab', { name: '招投标' });
+  await expect(title).toBeVisible();
+  const position = await title.boundingBox();
+  const stagePosition = await tab.boundingBox();
+  await tab.click();
+  await expect(page).toHaveURL(/stage=BIDDING/);
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(title).toContainText('招投标');
+  await page.mouse.wheel(0, 1500);
+  await expect.poll(async () => (await title.boundingBox())?.y).toBe(position?.y);
+  await expect.poll(async () => (await tab.boundingBox())?.y).toBe(stagePosition?.y);
 });

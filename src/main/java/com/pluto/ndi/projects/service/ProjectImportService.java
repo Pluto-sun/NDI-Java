@@ -66,12 +66,6 @@ public class ProjectImportService {
                     "BIDDING",
                     "已中标",
                     "BIDDING",
-                    "签约",
-                    "SIGNED",
-                    "计收",
-                    "COLLECTION",
-                    "待计收",
-                    "COLLECTION",
                     "已终止",
                     "TERMINATED");
     private final ProjectExcelReader reader;
@@ -702,7 +696,9 @@ public class ProjectImportService {
                 actor, location.get().provinceId(), location.get().cityId())) {
             errors.add("无此省市项目导入权限");
         }
-        if (!java.util.Set.of("", "是", "否").contains(row.get("是否共创标杆"))) errors.add("是否共创标杆须填写是或否");
+        String product = row.get("行业版产品").strip();
+        if (!product.isEmpty() && !com.pluto.ndi.projects.domain.IndustryProduct.VALUES.contains(product))
+            errors.add("行业版产品未识别");
         var industry = industries.findByIndustryNameAndEnabledTrue(row.get("客户所属行业").isBlank() ? "其他" : row.get("客户所属行业"));
         if (!row.get("客户所属行业").isBlank() && industry.isEmpty()) errors.add("行业名称未匹配有效代码");
         UUID collaborationProvinceId = null;
@@ -721,18 +717,6 @@ public class ProjectImportService {
                     default -> null;
                 };
         if (signingSubject == null) errors.add("签约主体未识别");
-        String contractNo = row.get("合同编号").strip();
-        BigDecimal signedAmount =
-                row.get("签约金额（万）").isBlank() ? null : amount(row.get("签约金额（万）"), "签约金额", errors);
-        if ("COLLECTION".equals(stage) || !contractNo.isBlank() || signedAmount != null) {
-            if (contractNo.isBlank()) errors.add("合同编号不能为空");
-            if (signedAmount == null && row.get("签约金额（万）").isBlank()) errors.add("签约金额不能为空");
-            if ("SOLUTION_EXCHANGE".equals(stage) || "BIDDING".equals(stage)) {
-                errors.add("方案交流和招投标阶段不能填写合同信息");
-            }
-        }
-        if (contractNo.length() > 100) errors.add("合同编号不得超过100个字符");
-        if (!contractNo.isBlank() && projects.existsByContractNo(contractNo)) errors.add("合同编号已存在");
         var total = amount(row.get("项目总金额（万）"), "项目总金额", errors);
         var categories = new ArrayList<ProjectImportCandidate.CategoryAmount>();
         boolean hasCategoryAmount = false;
@@ -815,11 +799,11 @@ public class ProjectImportService {
                 bidMonth,
                 scenarios,
                 narrative,
-                contractNo.isBlank() ? null : contractNo,
-                signedAmount,
+                null,
+                null,
                 importAttributes,
                 responsibleNames,
-                null, collaborationProvinceId, "是".equals(row.get("是否共创标杆")));
+                null, collaborationProvinceId, product.isEmpty() ? null : product);
     }
 
     private void required(ProjectExcelReader.ExcelRow row, List<String> errors, String... headers) {

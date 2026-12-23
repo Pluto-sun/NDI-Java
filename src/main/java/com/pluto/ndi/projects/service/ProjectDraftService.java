@@ -47,9 +47,13 @@ public class ProjectDraftService {
         if (data == null || !data.isObject()) throw new BusinessException(ProjectErrorCode.INVALID_DRAFT);
         var safeTitle = title == null || title.isBlank() ? "未命名项目草稿" : title.trim();
         if (safeTitle.length() > 200) throw new BusinessException(ProjectErrorCode.INVALID_DRAFT);
+        var sanitized = (com.fasterxml.jackson.databind.node.ObjectNode) data.deepCopy();
+        sanitized.remove("coCreationBenchmark");
+        if (sanitized.hasNonNull("industryProduct"))
+            sanitized.put("industryProduct", com.pluto.ndi.projects.domain.IndustryProduct.optional(sanitized.path("industryProduct").asText()));
         String payload;
         try {
-            payload = json.writeValueAsString(data);
+            payload = json.writeValueAsString(sanitized);
         } catch (JsonProcessingException exception) {
             throw new BusinessException(ProjectErrorCode.INVALID_DRAFT);
         }

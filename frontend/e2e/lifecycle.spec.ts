@@ -69,7 +69,7 @@ async function approve(page: Page, actor: string) {
   await switchActor(page, ids.reporter);
 }
 
-test('浏览器创建、材料上传、三级推进、回退清合同与终止只读', async ({
+test('浏览器创建、材料上传、推进、转签、多合同及回退与终止只读', async ({
   page,
   request,
 }, testInfo) => {
@@ -120,33 +120,33 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
   });
   timelines.set(page, timeline);
   const name = `闭环-${randomUUID()}`;
-  await page.goto('/projects/new');
+  await page.goto('/opportunities/new');
   await chooseActor(page, ids.reporter);
 
   const createPage = page.getByTestId('create-project-page');
   await expect(createPage).toBeVisible();
-  await getAntdFormItem(createPage, '项目名称').locator('input').fill(name);
+  await getAntdFormItem(createPage, '商机名称').locator('input').fill(name);
   await getAntdFormItem(createPage, '客户名称').locator('input').fill(name);
   await selectAntdOption(
     page,
     getAntdFormItem(createPage, '所属行业').locator('.ant-select'),
     '装备',
   );
-  await getAntdFormItem(createPage, '项目总金额（万元）').locator('input').fill('100');
+  await getAntdFormItem(createPage, '预计总金额（万元）').locator('input').fill('100');
   await getAntdFormItem(createPage, '客户需求').locator('textarea').fill('验证完整项目生命周期');
-  await getAntdFormItem(createPage, '项目负责人')
+  await getAntdFormItem(createPage, '商机负责人')
     .locator('textarea')
     .fill('闭环验收经理；演示省分负责人');
   await createPage.getByRole('checkbox', { name: '5G工业专网', exact: true }).check();
   await getAntdFormItem(createPage, '预计金额（万元）').locator('input').fill('50');
-  await getAntdFormItem(createPage, '项目进展').locator('textarea').fill('客户需求已明确');
+  await getAntdFormItem(createPage, '商机进展').locator('textarea').fill('客户需求已明确');
   await getAntdFormItem(createPage, '下一步动作').locator('textarea').fill('提交客户交流方案');
   await page
-    .getByRole('dialog', { name: /^新建项目/ })
-    .getByRole('button', { name: '创建项目', exact: true })
+    .getByRole('dialog', { name: /^新建商机/ })
+    .getByRole('button', { name: '创建商机', exact: true })
     .click();
 
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/opportunities\/[0-9a-f-]{36}$/);
   const drawer = page.getByTestId('project-detail-drawer');
   await expect(drawer).toBeVisible();
   await expect(
@@ -158,11 +158,12 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
 
   const projectId = page.url().split('/').at(-1)!;
   const detail = () =>
-    get<{ currentStageCode: string; contractNo: string | null; signedAmount: number | null }>(
-      request,
-      ids.reporter,
-      `/${projectId}`,
-    );
+    get<{
+      currentStageCode: string;
+      contractNo: string | null;
+      signedAmount: number | null;
+      linkedProjects: { refNo: string; contractAmount: number }[];
+    }>(request, ids.reporter, `/${projectId}`);
 
   async function advance(target: string, purpose: string, upload = true) {
     const activeDrawer = page.getByTestId('project-detail-drawer');
@@ -177,7 +178,7 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
     });
 
     if (purpose && upload) {
-      await activeDrawer.getByRole('tab', { name: '项目资料', exact: true }).click();
+      await activeDrawer.getByRole('tab', { name: '商机资料', exact: true }).click();
       const purposeLabel = purpose === 'CUSTOMER_SOLUTION' ? '客户侧交流方案' : '中标通知书';
       await selectAntdOption(page, '资料用途', purposeLabel, { scope: activeDrawer });
       await setAntdUploadFiles(activeDrawer, {
@@ -189,7 +190,11 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
       await expect(activeDrawer.getByText('资料上传完成，可用于阶段推进。').first()).toBeVisible();
     }
 
-    await page.getByRole('button', { name: '发起阶段推进', exact: true }).click();
+    const converting = target === 'CONVERTED';
+    await page
+      .getByRole('dialog', { name: '商机详情', exact: true })
+      .getByRole('button', { name: converting ? '转正式项目' : '发起阶段推进', exact: true })
+      .click();
     const stageModal = page.locator('.ant-modal-wrap:visible [role="dialog"]').last();
     await expect(stageModal).toBeVisible();
 
@@ -209,37 +214,51 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
         '2026-01',
       );
     }
-    if (purpose && (upload || target === 'SIGNED')) {
+    if (purpose && (upload || converting)) {
       const label = purpose === 'CUSTOMER_SOLUTION' ? '客户侧交流方案' : '中标通知书';
       await selectAntdOption(
         page,
         getAntdFormItem(stageModal, label).locator('.ant-select'),
         `${purpose}.pdf`,
       );
-    } else if (target === 'COLLECTION') {
-      await getAntdFormItem(stageModal, '合同编号').locator('input').fill(`HT-${randomUUID()}`);
-      await getAntdFormItem(stageModal, '签约金额（万元）').locator('input').fill('80');
+    }
+    if (converting) {
+      await getAntdFormItem(stageModal, '合同编号 / 业务编号')
+        .locator('input')
+        .fill(`YW-${randomUUID()}`);
+      await getAntdFormItem(stageModal, '签约项目来源组织').locator('input').fill('商机验收来源');
+      await getAntdFormItem(stageModal, /^合同签约总金额/)
+        .locator('input')
+        .fill('80');
     }
 
     const before = await detail();
     const submitted = page.waitForResponse(
       (response) =>
-        response.url().endsWith('/stage-advancements') && response.request().method() === 'POST',
+        response.url().endsWith(converting ? '/convert-to-project' : '/stage-advancements') &&
+        response.request().method() === 'POST',
     );
-    await stageModal.getByRole('button', { name: '提交阶段推进申请', exact: true }).click();
+    await stageModal
+      .getByRole('button', {
+        name: converting ? '提交转正式项目审批' : '提交阶段推进申请',
+        exact: true,
+      })
+      .click();
     const response = await submitted;
     expect(response.ok(), await response.text()).toBeTruthy();
     const application = (await response.json()).data;
-    await expect(submittedLink(page)).toHaveAttribute('href', `/approvals/${application.id}`);
+    await expect(submittedLink(page)).toHaveAttribute(
+      'href',
+      `/approvals/${converting ? application.approvalId : application.id}`,
+    );
     expect((await detail()).currentStageCode).toBe(before.currentStageCode);
     await approve(page, reviewer);
     expect((await detail()).currentStageCode).toBe(target);
-    await page.goto(`/projects/${projectId}`);
+    await page.goto(`/opportunities/${projectId}`);
   }
 
   await advance('BIDDING', 'CUSTOMER_SOLUTION', false);
-  await advance('SIGNED', 'AWARD_NOTICE');
-  await advance('COLLECTION', '');
+  await advance('CONVERTED', 'AWARD_NOTICE');
 
   async function changeStage(targetLabel: string) {
     await page.getByRole('button', { name: '发起重大变更', exact: true }).click();
@@ -268,24 +287,27 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
       .getByRole('button', { name: '提交重大变更申请', exact: true })
       .click();
     await approve(page, ids.leader);
-    await page.goto(`/projects/${projectId}`);
+    await page.goto(`/opportunities/${projectId}`);
   }
 
-  expect((await detail()).signedAmount).toBe(80);
+  expect((await detail()).linkedProjects).toMatchObject([{ contractAmount: 80 }]);
   await changeStage('招投标');
   expect(await detail()).toMatchObject({
     currentStageCode: 'BIDDING',
     contractNo: null,
     signedAmount: null,
   });
-  await advance('SIGNED', 'AWARD_NOTICE', false);
-  await advance('COLLECTION', '');
+  await advance('CONVERTED', 'AWARD_NOTICE', false);
+
   const contracted = await detail();
+  expect(new Set(contracted.linkedProjects.map((row) => row.refNo)).size).toBe(2);
+  await expect(drawer.getByRole('link', { name: /业务编号/ })).toHaveCount(2);
   await changeStage('已终止');
   expect(await detail()).toMatchObject({
     currentStageCode: 'TERMINATED',
     contractNo: contracted.contractNo,
-    signedAmount: 80,
+    signedAmount: null,
+    linkedProjects: contracted.linkedProjects,
   });
 
   const termDrawer = page.getByTestId('project-detail-drawer');
@@ -294,7 +316,7 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
   await expect(termDrawer.getByRole('button', { name: '上传资料', exact: true })).toHaveCount(0);
   await expect(termDrawer.getByRole('form', { name: '重大变更申请', exact: true })).toHaveCount(0);
 
-  await termDrawer.getByRole('tab', { name: '审批与变更', exact: true }).click();
+  await termDrawer.getByRole('tab', { name: '审批与意见', exact: true }).click();
   await expect(getAntdTableRows(termDrawer).first()).toBeVisible();
   await expect(termDrawer).toContainText('已通过');
   await assertDesktopLayoutHealth(page, { checkPagination: false, checkFixedRightActions: false });
@@ -302,9 +324,10 @@ test('浏览器创建、材料上传、三级推进、回退清合同与终止�
 });
 
 test('五类导入深链接只有一个浮窗且关闭回对应列表', async ({ page }) => {
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.admin);
   for (const list of [
+    '/opportunities',
     '/projects',
     '/revenue',
     '/scheduling',

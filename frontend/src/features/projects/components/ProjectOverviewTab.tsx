@@ -1,4 +1,5 @@
-import { Col, Descriptions, Row, Space, Statistic, Typography } from 'antd';
+import { Link } from 'react-router-dom';
+import { Tag, Col, Descriptions, Row, Space, Statistic, Typography } from 'antd';
 import { amount, dateTime } from '../../../shared/ui/format';
 import { ProjectPeoplePanel } from '../ProjectPeoplePanel';
 import { FieldGroup } from '../../../shared/ui/OverlayShell';
@@ -18,6 +19,18 @@ export function ProjectOverviewTab({
   canProgress: boolean;
   onDetailUpdated: (project: ProjectDetail) => void;
 }) {
+  const linked =
+    (
+      detail as ProjectDetail & {
+        linkedProjects?: {
+          id: string;
+          unifiedName: string;
+          refType: string;
+          refNo: string;
+          contractAmount: number;
+        }[];
+      }
+    ).linkedProjects ?? [];
   const assignedProvince = reference.provinces.find((item) => item.id === detail.provinceId);
   const assignedCity = reference.cities.find((item) => item.id === detail.cityId);
 
@@ -33,7 +46,7 @@ export function ProjectOverviewTab({
       <ProjectPeoplePanel project={detail} editable={canProgress} onSaved={onDetailUpdated} />
 
       <FieldGroup
-        title="项目主档"
+        title="商机主档"
         extra={
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             版本 {detail.versionNo} · 更新于 {dateTime(detail.updatedAt)}
@@ -49,7 +62,7 @@ export function ProjectOverviewTab({
             { key: 'customer', label: '客户名称', children: detail.customerName || '—' },
             {
               key: 'date',
-              label: '项目日期',
+              label: '商机日期',
               children: detail.opportunityDate
                 ? dateTime(detail.opportunityDate, 'Asia/Shanghai')
                 : '旧日期待核对，未纳入日期范围查询',
@@ -60,9 +73,18 @@ export function ProjectOverviewTab({
               children: resolveIndustryLabel(detail.industryCode, reference.industries) || '—',
             },
             {
+              key: 'industryProduct',
+              label: '行业版产品',
+              children: detail.industryProduct || '—',
+            },
+            {
               key: 'benchmark',
-              label: '是否共创标杆',
-              children: detail.coCreationBenchmark ? '是' : '否',
+              label: '是否标杆项目',
+              children: (
+                <Tag color={detail.coCreationBenchmark ? 'red' : undefined}>
+                  {detail.coCreationBenchmark ? '是' : '否'}
+                </Tag>
+              ),
             },
             {
               key: 'city',
@@ -78,7 +100,7 @@ export function ProjectOverviewTab({
             },
             {
               key: 'total',
-              label: '项目总金额',
+              label: '预计总金额',
               children: (
                 <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
                   {amount(detail.totalAmount)} 万元
@@ -87,7 +109,7 @@ export function ProjectOverviewTab({
             },
             {
               key: 'month',
-              label: '项目所属月份',
+              label: '所属月份',
               children: (
                 <span className="tabular-nums">{detail.attributionMonth?.slice(0, 7) ?? '—'}</span>
               ),
@@ -142,6 +164,27 @@ export function ProjectOverviewTab({
           ]}
         />
 
+        <Descriptions
+          size="small"
+          items={[
+            {
+              key: 'linked',
+              label: '已关联正式项目',
+              children: linked.length ? (
+                <Space orientation="vertical">
+                  {linked.map((row) => (
+                    <Link key={row.id} to={`/projects/${row.id}`}>
+                      {row.unifiedName} · {row.refType === 'BIZ' ? '业务编号' : '合同编号'}{' '}
+                      {row.refNo} · {row.contractAmount} 万元
+                    </Link>
+                  ))}
+                </Space>
+              ) : (
+                '暂无可见关联项目'
+              ),
+            },
+          ]}
+        />
         <section aria-label="三化分类金额" style={{ marginTop: 14 }}>
           <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
             三化分类金额{' '}

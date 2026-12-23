@@ -115,7 +115,7 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.everyItem(
                         org.hamcrest.Matchers.not(org.hamcrest.Matchers.isOneOf(
                                 "capability.gewu_devices:delete", "capability.agent_reviews:delete")))));
-        for (String invalid : List.of("projects:edit", "admin:view")) {
+        for (String invalid : List.of("opportunities:edit", "projects:edit", "admin:view")) {
             mvc.perform(csrf(put(role)).cookie(manager).contentType("application/json")
                             .content(json.writeValueAsString(Map.of("version", 1, "permissions", List.of(invalid)))))
                     .andExpect(status().isBadRequest());
@@ -134,14 +134,14 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         mvc.perform(csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
                         .content("{\"version\":2}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(3))
-                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("projects:view")));
+                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.hasItem("opportunities:view")));
     }
 
     @Test void permissionSaveAndResetWithTheSameVersionHaveOneWinner() throws Exception {
         var manager = loginCookie("admin-test", "admin-test-password");
         String role = "/api/v1/admin/role-permissions/GROUP_REVIEWER";
         var save = csrf(put(role)).cookie(manager).contentType("application/json")
-                .content("{\"version\":1,\"permissions\":[\"projects:view\"]}");
+                .content("{\"version\":1,\"permissions\":[\"opportunities:view\"]}");
         var reset = csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
                 .content("{\"version\":1}");
         var start = new CountDownLatch(1);
@@ -156,7 +156,7 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 .andExpect(jsonPath("$.data.version").value(2));
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM system_audit_event
-                WHERE resource_type = 'ROLE_PERMISSION_CONFIG'
+                WHERE resource_type = 'ROLE_PERMISSION_CONFIG' AND event_type IN ('SAVED', 'RESET')
                   AND JSON_UNQUOTE(detail->'$.roleCode') = 'GROUP_REVIEWER'
                 """, Integer.class)).isEqualTo(1);
         mvc.perform(csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
@@ -196,7 +196,8 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 .andReturn().getResponse().getContentAsString();
         var records = json.readTree(response).at("/data/records");
         var ledgers = Map.of(
-                "projects", "/projects",
+                "opportunities", "/opportunities",
+                "projects", "/formal-projects",
                 "production", "/production/plans",
                 "revenue", "/revenue/entries",
                 "capability.gewu", "/capability/gewu-deployments",
@@ -228,10 +229,25 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 var path = "/api/v1" + ledger.getValue();
                 var imports = path + "/imports/task";
                 assertRoleAccess(session, path, role.name(), keys.contains(ledger.getKey() + ":view"));
-                assertRoleAccess(session, imports, role.name(), keys.contains(ledger.getKey() + ":import"));
+                if ("projects".equals(ledger.getKey())) {
+                    assertRoleAccess(session, path + "/national-kpis", role.name(), keys.contains("projects:view"));
+                    assertThat(keys.contains("projects:import")).isEqualTo(keys.contains("opportunities:import"));
+                } else {
+                    if ("opportunities".equals(ledger.getKey())) imports = "/api/v1/projects/imports/task";
+                    assertRoleAccess(session, imports, role.name(), keys.contains(ledger.getKey() + ":import"));
+                }
             }
-            assertThat(keys.stream().filter(key -> key.endsWith(":delete")).count())
-                    .as(role.name()).isEqualTo(role.name().equals("SYSTEM_ADMIN") ? ledgers.size() : 0);
+            var expectedDeletes = new HashSet<String>();
+            if ("SYSTEM_ADMIN".equals(role.name())) {
+                ledgers.keySet().forEach(ledger -> expectedDeletes.add(ledger + ":delete"));
+            }
+            if (Set.of("SYSTEM_ADMIN", "GROUP_REVIEWER").contains(role.name())) {
+                expectedDeletes.add("digital_mappings:delete");
+                expectedDeletes.add("projects:delete");
+                assertThat(keys).as(role.name()).contains("projects:create", "projects:edit", "projects:import");
+            }
+            assertThat(keys).as(role.name()).filteredOn(key -> key.endsWith(":delete"))
+                    .containsExactlyInAnyOrderElementsOf(expectedDeletes);
         }
     }
 

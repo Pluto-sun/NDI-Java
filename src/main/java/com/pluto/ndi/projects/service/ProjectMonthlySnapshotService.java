@@ -121,7 +121,7 @@ public class ProjectMonthlySnapshotService {
 
     public void recordApproved(ProjectEntity project, ProjectApprovalRequestEntity request, Instant approvedAt) {
         var changedFields = request.fieldChanges().stream().map(item -> item.fieldCode()).toList();
-        var stage = "STAGE_ADVANCEMENT".equals(request.requestType())
+        var stage = request.isConversion() || "STAGE_ADVANCEMENT".equals(request.requestType())
                 || request.changeType() == MajorChangeType.STAGE_ROLLBACK
                 || request.changeType() == MajorChangeType.TERMINATE
                 || changedFields.contains(ProjectChangeField.STAGE) ? project.currentStageCode() : null;

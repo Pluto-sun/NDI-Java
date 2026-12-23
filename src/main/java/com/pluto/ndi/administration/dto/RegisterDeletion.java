@@ -17,5 +17,7 @@ public final class RegisterDeletion {
 
     public record Selected(@NotNull UUID id, @NotNull @Min(0) Long version) {}
 
+    public record Result(String status, int affected) {}
+
     public record Batch(@NotEmpty @Size(max = 100) List<@Valid @NotNull Selected> records) {}
 }

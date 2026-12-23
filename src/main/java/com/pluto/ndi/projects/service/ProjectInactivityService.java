@@ -65,7 +65,7 @@ public class ProjectInactivityService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Optional<ScanResult> recordIfDue(UUID projectId, Instant now) {
         var project = projects.findLockedById(projectId).orElse(null);
-        if (project == null || ProjectStage.TERMINATED.name().equals(project.currentStageCode())) {
+        if (project == null || !ProjectStage.valueOf(project.currentStageCode()).inactivityEnabled()) {
             return Optional.empty();
         }
         mapper.initialize(project);
@@ -83,7 +83,7 @@ public class ProjectInactivityService {
         }
         var project = projects.findLockedById(projectId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
-        if (ProjectStage.TERMINATED.name().equals(project.currentStageCode())) {
+        if (!ProjectStage.valueOf(project.currentStageCode()).inactivityEnabled()) {
             throw new BusinessException(ProjectErrorCode.TERMINATED_READ_ONLY);
         }
         var now = Instant.now(clock);
@@ -156,7 +156,7 @@ public class ProjectInactivityService {
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
         var item = mapper.findLocked(caseId).orElseThrow();
         if (!"OPEN".equals(item.status()) || item.activityRevision() != mapper.activity(project.id(), true).revision()
-                || ProjectStage.TERMINATED.name().equals(project.currentStageCode()))
+                || !ProjectStage.valueOf(project.currentStageCode()).inactivityEnabled())
             throw new BusinessException(ProjectErrorCode.INACTIVITY_NOT_ACTIONABLE);
         if (!attempts.failed(caseId, "GROUP"))
             throw new BusinessException(ProjectErrorCode.INACTIVITY_NOT_ACTIONABLE);
@@ -304,7 +304,7 @@ public class ProjectInactivityService {
 
     private void requireActionable(ProjectInactivityCase item, ProjectEntity project, boolean pending) {
         if (!"OPEN".equals(item.status()) || item.activityRevision() != mapper.activity(project.id(), false).revision()
-                || ProjectStage.TERMINATED.name().equals(project.currentStageCode())
+                || !ProjectStage.valueOf(project.currentStageCode()).inactivityEnabled()
                 || !pending) {
             throw new BusinessException(ProjectErrorCode.INACTIVITY_NOT_ACTIONABLE);
         }

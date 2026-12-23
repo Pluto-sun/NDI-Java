@@ -241,6 +241,8 @@ export function FormFooter({
 export { FormSection as FieldGroup, FormSection } from './FormSection';
 type StatusTone = 'success' | 'processing' | 'warning' | 'error' | 'default';
 const statusPalette: Record<string, StatusTone> = {
+  CONVERTED: 'success',
+  LEGACY_SIGNED: 'warning',
   SIGNED: 'success',
   RECOGNIZED: 'success',
   APPROVED: 'success',
@@ -252,7 +254,7 @@ const statusPalette: Record<string, StatusTone> = {
   REJECTED: 'error',
   RETURNED: 'error',
   CONFLICT: 'error',
-  BIDDING: 'processing',
+  BIDDING: 'warning',
   SOLUTION_EXCHANGE: 'processing',
   SOLUTION: 'processing',
 };

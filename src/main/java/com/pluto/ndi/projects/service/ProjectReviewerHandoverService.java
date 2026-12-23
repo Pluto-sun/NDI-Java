@@ -73,7 +73,7 @@ SELECT BIN_TO_UUID(r.id) request_id,BIN_TO_UUID(r.project_id) project_id,
        BIN_TO_UUID(p.province_id) province_id,BIN_TO_UUID(r.approver_id) approver_id,
        BIN_TO_UUID(p.city_id) city_id,r.request_type,r.initiator_level
 FROM project_approval_request r JOIN project_project p ON p.id=r.project_id
-WHERE r.status='PENDING' AND (r.request_type='STAGE_ADVANCEMENT' OR r.initiator_level='PROVINCE')
+WHERE r.status='PENDING' AND (r.request_type IN ('STAGE_ADVANCEMENT','CONVERSION') OR r.initiator_level='PROVINCE')
 """
                         + restriction
                         + " ORDER BY r.project_id,r.id",

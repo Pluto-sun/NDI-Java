@@ -5,12 +5,12 @@ for (const hostname of ['127.0.0.1', 'localhost']) {
   test(`项目 CSV 通过当前访问入口下载 (${hostname})`, async ({ page, request, baseURL }) => {
     const entry = new URL(baseURL!);
     entry.hostname = hostname;
-    await page.goto(new URL('/projects', entry).href);
+    await page.goto(new URL('/opportunities', entry).href);
     await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
     await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
 
-    await page.getByRole('textbox', { name: '项目名称', exact: true }).fill('隔离历史项目');
+    await page.getByRole('textbox', { name: '商机名称', exact: true }).fill('隔离历史项目');
     await page.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page.getByRole('row').filter({ hasText: '隔离历史项目' }).first()).toBeVisible();
     const listUrl = page.url();

@@ -2,6 +2,23 @@ import { selectLocalActor } from '../antd-helpers';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 const apiRoot = 'http://127.0.0.1:18080/api/v1/projects';
+const opportunityRoot = 'http://127.0.0.1:18080/api/v1/opportunities';
+function endpoint(path: string) {
+  return (
+    (path === '' ||
+    path.startsWith('?') ||
+    /^\/[a-f0-9-]{36}(?:\/profile)?$/i.test(path) ||
+    [
+      '/national-summary',
+      '/imports/template',
+      '/imports/preview',
+      '/exports',
+      '/batch-delete',
+    ].includes(path)
+      ? opportunityRoot
+      : apiRoot) + path
+  );
+}
 export const ids = {
   province: '11111111-1111-4111-8111-111111111111',
   city: '22222222-2222-4222-8222-222222222222',
@@ -16,7 +33,7 @@ export async function post<T>(
   path: string,
   data: unknown,
 ): Promise<T> {
-  const response = await request.post(`${apiRoot}${path}`, {
+  const response = await request.post(endpoint(path), {
     headers: { 'X-NDI-Actor-Id': actor },
     data,
   });
@@ -25,7 +42,7 @@ export async function post<T>(
 }
 
 export async function get<T>(request: APIRequestContext, actor: string, path: string): Promise<T> {
-  const response = await request.get(`${apiRoot}${path}`, { headers: { 'X-NDI-Actor-Id': actor } });
+  const response = await request.get(endpoint(path), { headers: { 'X-NDI-Actor-Id': actor } });
   expect(response.ok(), await response.text()).toBeTruthy();
   return (await response.json()).data as T;
 }

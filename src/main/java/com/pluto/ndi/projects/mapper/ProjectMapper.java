@@ -34,7 +34,7 @@ public class ProjectMapper {
                 categories,
                 project.createdAt(), project.opportunityDate(), project.importanceCode(),
                 project.provinceId(), project.cityId(), project.provinceLeaderUserId(), provinceLeaderName,
-                project.signingSubjectCode(), project.attributionMonth(), people, project.versionNo(), project.coCreationBenchmark()
+                project.signingSubjectCode(), project.attributionMonth(), people, project.versionNo(), project.coCreationBenchmark(), project.industryProduct()
         );
     }
 
@@ -44,12 +44,12 @@ public class ProjectMapper {
     }
     public ProjectDetailSummary toDetail(ProjectEntity project, List<ProjectSummary.CategoryAmount> categories,
             String provinceLeaderName,List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> people) {
-        return toDetail(project, categories, provinceLeaderName, people, false, false);
+        return toDetail(project, categories, provinceLeaderName, people, false, false, List.of());
     }
 
     public ProjectDetailSummary toDetail(ProjectEntity project, List<ProjectSummary.CategoryAmount> categories,
             String provinceLeaderName, List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> people,
-            boolean canCollaborate, boolean canEditProfile) {
+            boolean canCollaborate, boolean canEditProfile, List<java.util.Map<String,Object>> linkedProjects) {
         var collaboration = project.collaborationProvinceId();
         return new ProjectDetailSummary(
                 project.id(), project.projectCode(), project.provinceId(), project.cityId(),
@@ -63,7 +63,7 @@ public class ProjectMapper {
                 project.createdAt(), project.updatedAt(), project.opportunityDate(), project.importanceCode(),
                 project.attributionMonth(), provinceLeaderName, project.supportIndustryExpert(), people, collaboration,
                 collaboration == null ? null : organizations.findProvinceNames(List.of(collaboration)).get(collaboration),
-                canCollaborate, canEditProfile, project.coCreationBenchmark()
+                canCollaborate, canEditProfile, project.coCreationBenchmark(), project.industryProduct(), linkedProjects
         );
     }
 }

@@ -284,7 +284,7 @@ public class ProjectImportWizardService {
                             String rule = required.contains(field) ? "REQUIRED" : "OPTIONAL",
                                     hint = "未提供时可留空";
                             if (required.contains(field)) hint = "每行必填，可在预检中修正";
-                            if (field.equals("是否共创标杆")) hint = "填写是或否；缺列、未映射或空白均默认否";
+                            if (field.equals("行业版产品")) hint = "选填，限九种行业版产品";
                             if (field.equals("客户所属行业")) hint = "九项标准行业；缺列、未映射或空白均默认其他";
                             if (field.equals("项目负责人")) {
                                 rule = "REQUIRED";
@@ -293,10 +293,6 @@ public class ProjectImportWizardService {
                             if (field.endsWith("预计金额（万）")) {
                                 rule = "CONDITIONAL";
                                 hint = "四项至少填写一项；有值（含 0）自动识别该类别，空值不计入，合计不得超过总金额";
-                            }
-                            if (Set.of("合同编号", "签约金额（万）").contains(field)) {
-                                rule = "CONDITIONAL";
-                                hint = "待计收阶段必填；签约/终止填写任一项时须成对填写，编号全局唯一";
                             }
                             return new FieldRule(field, rule, hint);
                         })

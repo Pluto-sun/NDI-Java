@@ -114,7 +114,7 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
           <div>
             <h2 id="approval-permission-heading">二、审批流转权限</h2>
             <p className="subtle">
-              控制 5
+              控制 {APPROVAL_RULE_ITEMS.length}
               组业务审批的发起与审批人资格；审批人候选列表与待办箱实时联动。项目与计收审批在满足既有发起业务资格、同时具备发起与审批权限且组织范围合法时可选择本人。
             </p>
           </div>

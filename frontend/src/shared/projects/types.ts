@@ -46,7 +46,7 @@ export interface CreateProjectInput {
   projectName: string;
   customerName: string;
   industryCode: string;
-  coCreationBenchmark?: boolean;
+  industryProduct?: string;
   customerNeed: string;
   constructionContentRaw: string;
   productPromotionContent: string;
@@ -80,7 +80,7 @@ export interface ProjectDraftData {
   projectName: string;
   customerName: string;
   industryCode: string;
-  coCreationBenchmark?: boolean;
+  industryProduct?: string;
   customerNeed: string;
   constructionContentRaw?: string;
   productPromotionContent?: string;

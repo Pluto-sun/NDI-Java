@@ -9,9 +9,9 @@ const result = await build({
   globalThis.window={location:{origin:'http://127.0.0.1:15173'}};
   for(const status of [403,404]){
     globalThis.detailFailure=status;globalThis.detailReads=0;
-    const path='/projects/44444444-4444-4444-8444-444444444444';
+    const path='/opportunities/44444444-4444-4444-8444-444444444444';
     rememberLogout('user',path);const saved=takeLogoutDestination();assert.equal(saved.path,path);assert.equal(takeLogoutDestination(),null);
-    assert.equal(await resumeDestination({roleCodes:['SYSTEM_ADMIN'],permissions:['projects:view']},saved.path),home);
+    assert.equal(await resumeDestination({roleCodes:['SYSTEM_ADMIN'],permissions:['opportunities:view']},saved.path),home);
     assert.equal(globalThis.detailReads,1,'Saved inaccessible detail must actually be checked, not silently replaced by a list fixture');
   }
 `,

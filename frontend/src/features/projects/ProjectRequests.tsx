@@ -1,7 +1,7 @@
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { FormModalShell } from '../../shared/ui/OverlayShell';
 import { projectStageLabel } from '../../shared/projects/stageMeta';
-import { Alert, Button, Col, DatePicker, Form, Input, Row, Select, Space, Typography } from 'antd';
+import { Alert, Button, Col, DatePicker, Form, Row, Select, Space, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -20,13 +20,10 @@ import type {
 
 const NEXT_STAGES: Record<string, string | undefined> = {
   SOLUTION_EXCHANGE: 'BIDDING',
-  BIDDING: 'SIGNED',
-  SIGNED: 'COLLECTION',
 };
 
 const EVIDENCE_PURPOSE: Record<string, string | undefined> = {
   BIDDING: 'CUSTOMER_SOLUTION',
-  SIGNED: 'AWARD_NOTICE',
 };
 
 export function ProjectRequests({
@@ -65,8 +62,6 @@ export function ProjectRequests({
     project.plannedBidMonth?.slice(0, 7) ?? '',
   );
   const [evidenceId, setEvidenceId] = useState('');
-  const [contractNo, setContractNo] = useState('');
-  const [signedAmount, setSignedAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { success } = useFeedback();
@@ -88,7 +83,7 @@ export function ProjectRequests({
       canChange
         ? projectsApi.majorChangeApprovers(project.provinceId, level, project.cityId)
         : Promise.resolve([]),
-      canStage && hasPermission('projects:view')
+      canStage && hasPermission('opportunities:view')
         ? projectsApi.documents(project.id)
         : Promise.resolve([]),
     ])
@@ -135,14 +130,6 @@ export function ProjectRequests({
       setError('请选择拟招标月份。');
       return;
     }
-    if (target === 'SIGNED' && !evidenceId) {
-      setError('请先在“项目资料”上传中标通知书并选择。');
-      return;
-    }
-    if (!materialPurpose && (!contractNo.trim() || !signedAmount)) {
-      setError('请填写合同编号和签约金额。');
-      return;
-    }
     setBusy(true);
     setError('');
     setRequestId('');
@@ -152,15 +139,8 @@ export function ProjectRequests({
         targetStage: target,
         approverId: stageApproverId,
         stageOccurredOn: stageDate,
-        ...(materialPurpose
-          ? {
-              evidenceDocumentId: evidenceId || undefined,
-              ...(target === 'BIDDING' ? { plannedBidMonth } : {}),
-            }
-          : {
-              contractNo: contractNo.trim(),
-              signedAmount,
-            }),
+        evidenceDocumentId: evidenceId || undefined,
+        plannedBidMonth,
       });
       setRequestId(result.id);
       success('申请已提交，正式数据等待审批。');
@@ -195,8 +175,6 @@ export function ProjectRequests({
             setError('');
             setStageApproverId('');
             setEvidenceId('');
-            setContractNo('');
-            setSignedAmount('');
             setStageDate(new Date().toLocaleDateString('en-CA'));
             setStageOpen(true);
           }}
@@ -207,7 +185,7 @@ export function ProjectRequests({
     </Space>
   );
 
-  const evidenceValues = [evidenceId, contractNo, signedAmount];
+  const evidenceValues = [evidenceId];
   return (
     <div style={{ marginBottom: error || requestId ? 10 : 0 }}>
       {pageActions ? createPortal(controls, pageActions) : controls}
@@ -277,51 +255,20 @@ export function ProjectRequests({
                   </Form.Item>
                 </Col>
               )}
-              {materialPurpose ? (
-                <Col span={12}>
-                  <Form.Item
-                    label={target === 'BIDDING' ? '客户侧交流方案' : '中标通知书'}
-                    required={target === 'SIGNED'}
-                  >
-                    <Select
-                      allowClear={target === 'BIDDING'}
-                      placeholder={
-                        target === 'BIDDING' ? '不附材料' : '请先在“项目资料”上传对应材料'
-                      }
-                      value={evidenceId || undefined}
-                      options={evidence.map((item) => ({
-                        value: item.id,
-                        label: item.originalName,
-                      }))}
-                      onChange={(val) => setEvidenceId(val ?? '')}
-                    />
-                  </Form.Item>
-                </Col>
-              ) : (
-                <>
-                  <Col span={12}>
-                    <Form.Item label="合同编号" required>
-                      <Input
-                        maxLength={100}
-                        value={contractNo}
-                        onChange={(event) => setContractNo(event.target.value)}
-                      />
-                    </Form.Item>
-                  </Col>
-                  <Col span={12}>
-                    <Form.Item label="签约金额（万元）" required>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        className="tabular-nums"
-                        value={signedAmount}
-                        onChange={(event) => setSignedAmount(event.target.value)}
-                      />
-                    </Form.Item>
-                  </Col>
-                </>
-              )}
+              <Col span={12}>
+                <Form.Item label="客户侧交流方案">
+                  <Select
+                    allowClear
+                    placeholder="不附材料"
+                    value={evidenceId || undefined}
+                    options={evidence.map((item) => ({
+                      value: item.id,
+                      label: item.originalName,
+                    }))}
+                    onChange={(val) => setEvidenceId(val ?? '')}
+                  />
+                </Form.Item>
+              </Col>
             </Row>
           </Form>
         </FormModalShell>

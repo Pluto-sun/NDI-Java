@@ -13,6 +13,7 @@ public final class ListSortFields {
             case "PROJECTS" -> {
                 fields.put("name", "projectName"); fields.put("customer", "customerName");
                 fields.put("total", "totalAmount"); fields.put("month", "attributionMonth");
+                fields.put("industry-product", "industryProduct");
                 fields.put("industry", "industryCode"); fields.put("stage", "currentStageCode");
                 fields.put("signing-subject", "signingSubjectCode");
             }

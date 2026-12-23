@@ -47,7 +47,7 @@ export async function loadAccountReference(
     if (user.roleCodes.includes('SYSTEM_ADMIN')) {
       return await projectsApi.adminReferenceData(signal);
     }
-    if (user.permissions.includes('projects:view')) {
+    if (user.permissions.includes('opportunities:view')) {
       return await projectsApi.referenceData(signal);
     }
     if (user.permissions.includes('cockpit.projects:view')) {

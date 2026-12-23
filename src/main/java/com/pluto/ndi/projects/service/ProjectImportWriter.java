@@ -141,15 +141,9 @@ public class ProjectImportWriter {
                                                                     candidate.projectName())))) {
                 throw new IllegalStateException("目标库已有同名项目");
             }
-            // 预检之后仍可能有其他批次或审批占用合同编号，写入时再次校验；唯一索引防护并发。
-            if ("COLLECTION".equals(candidate.stageCode())
-                    && (candidate.contractNo() == null || candidate.signedAmount() == null)) {
-                throw new IllegalStateException("待计收阶段必须填写合同编号和签约金额");
-            }
-            if (candidate.contractNo() != null
-                    && projects.existsByContractNo(candidate.contractNo())) {
-                throw new IllegalStateException("合同编号已存在");
-            }
+            if (!java.util.Set.of("SOLUTION_EXCHANGE", "BIDDING", "TERMINATED").contains(candidate.stageCode())
+                    || candidate.contractNo() != null || candidate.signedAmount() != null)
+                throw new BusinessException(ProjectErrorCode.RETIRED_STAGE);
             Instant now = Instant.now(clock);
             UUID id = UUID.randomUUID();
             var project =
@@ -179,7 +173,7 @@ public class ProjectImportWriter {
                 throw new BusinessException(ProjectErrorCode.INVALID_COLLABORATION_PROVINCE);
             }
             project.initializeCollaborationProvince(collaboration);
-            project.updateBenchmark(candidate.coCreationBenchmark(), actorId, now);
+            project.updateIndustryProduct(candidate.industryProduct(), actorId, now);
             project.recordOpportunityDate(now);
             project.initializeImportAttributes(
                     candidate.importAttributes() == null

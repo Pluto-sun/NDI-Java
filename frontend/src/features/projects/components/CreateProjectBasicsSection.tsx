@@ -1,3 +1,4 @@
+import { industryProductOptions } from '../../../shared/projects/industryProduct';
 import { FormSection } from '../../../shared/ui/OverlayShell';
 import { Alert, Button, Checkbox, Col, Form, Input, Row, Select, Space, Typography } from 'antd';
 import { Link } from 'react-router-dom';
@@ -24,7 +25,7 @@ export function CreateProjectBasicsSection({
   customerName,
   industryCode,
   projectIndustries,
-  coCreationBenchmark,
+  industryProduct,
   totalAmount,
   customerNeed,
   remark,
@@ -39,7 +40,7 @@ export function CreateProjectBasicsSection({
   onCheckDuplicate,
   onChangeCustomerName,
   onChangeIndustryCode,
-  onChangeCoCreationBenchmark,
+  onChangeIndustryProduct,
   onChangeTotalAmount,
   onChangeCustomerNeed,
   onChangeRemark,
@@ -60,7 +61,7 @@ export function CreateProjectBasicsSection({
   customerName: string;
   industryCode: string;
   projectIndustries: CodeLabel[];
-  coCreationBenchmark: boolean;
+  industryProduct: string;
   totalAmount: string;
   customerNeed: string;
   remark: string;
@@ -75,7 +76,7 @@ export function CreateProjectBasicsSection({
   onCheckDuplicate: () => void;
   onChangeCustomerName: (value: string) => void;
   onChangeIndustryCode: (value: string) => void;
-  onChangeCoCreationBenchmark: (value: boolean) => void;
+  onChangeIndustryProduct: (value: string) => void;
   onChangeTotalAmount: (value: string) => void;
   onChangeCustomerNeed: (value: string) => void;
   onChangeRemark: (value: string) => void;
@@ -134,17 +135,17 @@ export function CreateProjectBasicsSection({
               type="warning"
               showIcon
               style={{ marginBottom: 12 }}
-              title="当前账号仍归属直辖市全市，请联系管理员配置实际区县后创建项目。"
+              title="当前账号仍归属直辖市全市，请联系管理员配置实际区县后创建商机。"
             />
           </Col>
         )}
         <Col span={12}>
-          <Form.Item label="项目名称" required>
+          <Form.Item label="商机名称" required>
             <Space.Compact style={{ width: '100%' }}>
               <Input
                 maxLength={200}
                 value={projectName}
-                placeholder="请输入项目名称（至少 2 个字符）"
+                placeholder="请输入商机名称（至少 2 个字符）"
                 onChange={(event) => onChangeProjectName(event.target.value)}
                 onBlur={() => {
                   if (projectName.trim().length >= 2) onCheckDuplicate();
@@ -197,7 +198,7 @@ export function CreateProjectBasicsSection({
                     {candidate.candidates.map((item) => (
                       <li key={item.projectId}>
                         <Link
-                          to={`/projects/${item.projectId}`}
+                          to={`/opportunities/${item.projectId}`}
                           target="_blank"
                           rel="noopener noreferrer"
                         >
@@ -247,20 +248,18 @@ export function CreateProjectBasicsSection({
           </Form.Item>
         </Col>
         <Col span={8}>
-          <Form.Item label="是否共创标杆" required>
+          <Form.Item label="行业版产品">
             <Select
+              allowClear
               placeholder="请选择"
-              value={coCreationBenchmark ? 'true' : 'false'}
-              options={[
-                { value: 'false', label: '否' },
-                { value: 'true', label: '是' },
-              ]}
-              onChange={(val) => onChangeCoCreationBenchmark(val === 'true')}
+              value={industryProduct || undefined}
+              options={industryProductOptions}
+              onChange={(val) => onChangeIndustryProduct(val ?? '')}
             />
           </Form.Item>
         </Col>
         <Col span={8}>
-          <Form.Item label="项目总金额（万元）" required>
+          <Form.Item label="预计总金额（万元）" required>
             <Input
               placeholder="请输入"
               type="number"

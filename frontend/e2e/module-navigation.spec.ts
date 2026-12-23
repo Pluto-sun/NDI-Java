@@ -23,6 +23,10 @@ test('六个模块与顶栏消息、多级菜单、占位页及个人中心可�
   await expect(page.getByRole('button', { name: /^消息与审批，共/ })).toBeVisible();
 
   await expect(page).toHaveURL(/\/projects$/);
+  await expect(nav.getByRole('link', { name: '商机列表', exact: true })).toHaveAttribute(
+    'href',
+    '/opportunities',
+  );
   const opened = nav.locator('.ant-menu-submenu-open > .ant-menu-submenu-title');
   await expect(opened).toHaveText(['项目管理']);
   await opened.click();

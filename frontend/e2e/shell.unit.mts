@@ -16,7 +16,7 @@ test('阶段元数据保留服务端标签优先、旧代码兼容及未知代�
   assert.equal(PROJECT_STAGE_TAG_COLORS.SIGNED, 'purple');
   assert.deepEqual(
     PROJECT_STAGE_TABS.map((item) => item.label),
-    ['全部', '方案交流', '招投标', '签约', '待计收'],
+    ['全部', '方案交流', '招投标', '已转签约', '已签约（旧）'],
   );
 });
 

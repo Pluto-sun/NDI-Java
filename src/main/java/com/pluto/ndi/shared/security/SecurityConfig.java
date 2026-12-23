@@ -54,8 +54,19 @@ class SecurityConfig {
                         .requestMatchers("/api/v1/auth/mode", "/api/v1/auth/csrf", "/api/v1/auth/sessions").permitAll()
                         .requestMatchers("/api/v1/projects/dev/actors").access((authentication, context) ->
                                 new org.springframework.security.authorization.AuthorizationDecision(localActor))
+                        .requestMatchers("/api/v1/benchmarks", "/api/v1/benchmarks/**").authenticated()
+                        .requestMatchers("/api/v1/formal-projects", "/api/v1/formal-projects/**",
+                                "/api/v1/approvals/formal-projects", "/api/v1/approvals/formal-projects/**").authenticated()
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers("/api/v1/admin/**", "/api/v1/list-columns/**", "/api/v1/record-deletions/**").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                                "/api/v1/opportunities", "/api/v1/opportunities/{id:[0-9a-fA-F-]+}",
+                                "/api/v1/opportunities/national-summary", "/api/v1/opportunities/imports/template").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/opportunities",
+                                "/api/v1/opportunities/{id}/convert-to-project",
+                                "/api/v1/opportunities/imports/preview", "/api/v1/opportunities/exports",
+                                "/api/v1/opportunities/batch-delete").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/opportunities/{id}/profile").authenticated()
                         .requestMatchers("/api/v1/projects/**", "/api/v1/production/**", "/api/v1/revenue/**", "/api/v1/capability/**").authenticated()
                         .anyRequest().denyAll());
         if (localActor) {

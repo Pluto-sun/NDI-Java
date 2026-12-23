@@ -1,4 +1,4 @@
-import { jsonBody, request, requestBlob, type Page } from '../api/http';
+import { jsonBody, request, requestBlob, requestAt, requestBlobAt, type Page } from '../api/http';
 import { importTaskBody } from '../imports/limits';
 import type {
   ApprovalNotification,
@@ -48,6 +48,8 @@ export interface ProjectQuery {
   projectCode?: string;
   industryCode?: string;
   industryCodes?: string[];
+  industryProduct?: string;
+  stageMode?: string;
   coCreationBenchmark?: string;
   provinceId?: string;
   cityId?: string;
@@ -88,6 +90,7 @@ export function projectFilterKey(key: string) {
   return aliases[key] ?? key;
 }
 
+const opportunityRoot = '/api/v1/opportunities';
 export const projectsApi = {
   operationAudit: (id: string, page: number) =>
     request<Page<ProjectOperationAudit>>(`/${id}/operation-audit?page=${page}&size=20`),
@@ -124,9 +127,9 @@ export const projectsApi = {
       if (Array.isArray(value)) value.forEach((id) => query.append(projectFilterKey(key), id));
       else query.set(key, String(value));
     }
-    return request<Page<ProjectSummary>>(`?${query}`);
+    return requestAt<Page<ProjectSummary>>(opportunityRoot, `?${query}`);
   },
-  detail: (id: string) => request<ProjectDetail>(`/${id}`),
+  detail: (id: string) => requestAt<ProjectDetail>(opportunityRoot, `/${id}`),
   configurePeople: (id: string, expectedVersion: number, people: ProjectResponsiblePerson[]) =>
     request<ProjectDetail>(`/${id}/people`, {
       method: 'PUT',
@@ -153,7 +156,7 @@ export const projectsApi = {
   monthlyRevisions: (id: string, month: string) =>
     request<MonthlyRevision[]>(`/workbench/history/${id}/revisions?month=${month}`),
   create: (data: CreateProjectInput) =>
-    request<ProjectSummary>('', { method: 'POST', ...jsonBody(data) }),
+    requestAt<ProjectSummary>(opportunityRoot, '', { method: 'POST', ...jsonBody(data) }),
   duplicateCheck: (cityId: string, projectName: string) =>
     request<ProjectDuplicateCheck>(
       `/duplicate-check?cityId=${encodeURIComponent(cityId)}&projectName=${encodeURIComponent(projectName)}`,
@@ -186,7 +189,7 @@ export const projectsApi = {
       expectedVersion: number;
       customerName: string;
       industryCode: string;
-      coCreationBenchmark?: boolean;
+      industryProduct?: string;
       customerNeed: string;
       constructionContentRaw: string;
       productPromotionContent: string;
@@ -197,7 +200,11 @@ export const projectsApi = {
       plannedBidMonth: string;
       applicationScenarioCodes: string[];
     },
-  ) => request<ProjectDetail>(`/${id}/profile`, { method: 'PUT', ...jsonBody(data) }),
+  ) =>
+    requestAt<ProjectDetail>(opportunityRoot, `/${id}/profile`, {
+      method: 'PUT',
+      ...jsonBody(data),
+    }),
   overview: (signal?: AbortSignal) => request<WorkbenchOverview>('/workbench/overview', { signal }),
   attribution: (filter: {
     from: string;
@@ -302,7 +309,7 @@ export const projectsApi = {
       signal,
       ...jsonBody({ expectedRevision, confirmed: true, reason, fingerprint }),
     }),
-  importTemplate: () => requestBlob('/imports/template'),
+  importTemplate: () => requestBlobAt(opportunityRoot, '/imports/template'),
   originalFailedImportRows: (id: string) => requestBlob(`/imports/${id}/failed-rows/original`),
   failedImportRows: (id: string) => requestBlob(`/imports/${id}/failed-rows/export`),
   importBatch: (id: string) => request<ImportBatch>(`/imports/${id}`),
@@ -326,7 +333,7 @@ export const projectsApi = {
     }),
   exportFields: () => request<import('./types').ExportFieldOption[]>('/exports/fields'),
   exportProjects: (filter: Omit<ProjectQuery, 'page'>, fields?: string[]) =>
-    request<ExportTask>('/exports', {
+    requestAt<ExportTask>(opportunityRoot, '/exports', {
       method: 'POST',
       ...jsonBody({ ...projectFilterValues(filter), ...(fields ? { fields } : {}) }),
     }),

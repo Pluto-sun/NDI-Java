@@ -190,7 +190,7 @@ export function ProjectDocuments({
           {!readOnly && (
             <Popconfirm
               title={`确定删除资料“${item.originalName}”吗？`}
-              description="删除后无法在项目资料中查看。"
+              description="删除后无法在商机资料中查看。"
               okText="确认删除"
               cancelText="取消"
               okButtonProps={{ danger: true }}
@@ -222,7 +222,7 @@ export function ProjectDocuments({
       data-testid="project-documents-card"
       title={
         <Typography.Title level={5} style={{ margin: 0, fontSize: 14 }}>
-          项目资料
+          商机资料
         </Typography.Title>
       }
       style={{ borderColor: '#EAECEF' }}
@@ -307,7 +307,7 @@ export function ProjectDocuments({
           dataSource={items}
           pagination={false}
           locale={{
-            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无项目资料" />,
+            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无商机资料" />,
           }}
         />
       </Space>

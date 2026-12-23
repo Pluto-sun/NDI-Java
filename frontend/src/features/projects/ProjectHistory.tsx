@@ -100,7 +100,13 @@ export function ProjectHistory({
       key: 'requestType',
       render: (_val, item) => (
         <div>
-          <div>{item.requestType === 'STAGE_ADVANCEMENT' ? '阶段推进' : '重大变更'}</div>
+          <div>
+            {String(item.requestType) === 'CONVERSION'
+              ? '转正式项目'
+              : item.requestType === 'STAGE_ADVANCEMENT'
+                ? '阶段推进'
+                : '重大变更'}
+          </div>
           {item.changeReason && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {item.changeReason}

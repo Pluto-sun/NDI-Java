@@ -52,11 +52,22 @@ public class ProjectEntity {
     @Column(name = "co_creation_benchmark", nullable = false)
     private boolean coCreationBenchmark;
 
+    public void assignBenchmark(boolean value, UUID actor, Instant at) {
+        coCreationBenchmark = value;
+        touch(actor, at);
+    }
+
     public boolean coCreationBenchmark() { return coCreationBenchmark; }
 
-    public boolean updateBenchmark(boolean value, UUID actor, Instant now) {
-        if (coCreationBenchmark == value) return false;
-        coCreationBenchmark = value;
+    @Column(name = "industry_product", length = 16)
+    private String industryProduct;
+
+    public String industryProduct() { return industryProduct; }
+
+    public boolean updateIndustryProduct(String value, UUID actor, Instant now) {
+        var validated = com.pluto.ndi.projects.domain.IndustryProduct.optional(value);
+        if (java.util.Objects.equals(industryProduct, validated)) return false;
+        industryProduct = validated;
         this.updatedBy = actor;
         this.updatedAt = now;
         return true;
@@ -382,6 +393,8 @@ public class ProjectEntity {
     }
 
     public void changeStage(ProjectStage stage, UUID actorId, Instant occurredAt) {
+        if (stage != ProjectStage.TERMINATED && !stage.isBefore(ProjectStage.valueOf(currentStageCode)))
+            throw new com.pluto.ndi.shared.web.BusinessException(com.pluto.ndi.projects.domain.ProjectErrorCode.RETIRED_STAGE);
         currentStageCode = stage.name();
         recordAttributionMonth(occurredAt);
         if (stage.clearsContractFieldsOnEntry()) {
@@ -391,17 +404,19 @@ public class ProjectEntity {
         touch(actorId, occurredAt);
     }
 
-    public void advanceStage(
-            ProjectStage target, String contractNo, BigDecimal signedAmount, UUID actorId, Instant approvedAt
-    ) {
-        if (target != ProjectStage.valueOf(currentStageCode).nextStage()) {
+    public void convert(UUID actorId, Instant at) {
+        var current = ProjectStage.valueOf(currentStageCode);
+        if (!current.current() || current == ProjectStage.TERMINATED)
+            throw new IllegalStateException("当前阶段无法转签");
+        currentStageCode = ProjectStage.CONVERTED.name();
+        touch(actorId, at);
+    }
+
+    public void advanceStage(ProjectStage target, UUID actorId, Instant approvedAt) {
+        if (target == null || target != ProjectStage.valueOf(currentStageCode).nextStage()) {
             throw new IllegalStateException("项目阶段不是相邻的正向推进");
         }
         currentStageCode = target.name();
-        if (target == ProjectStage.COLLECTION) {
-            this.contractNo = contractNo;
-            this.signedAmount = signedAmount;
-        }
         touch(actorId, approvedAt);
     }
 

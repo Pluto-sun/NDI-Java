@@ -96,7 +96,7 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
                 "月末阶段、月末归属省分、地市必填，月末客户所属行业选填。请从启用的下拉选项选择，修改省分后重新选择地市。",
                 "月末项目总金额和四项产品月末金额均必填，单位为万元，非负且最多两位小数。未使用的产品填 0，产品合计不得超过总金额。");
         return ExcelWorkbook.guidedTemplate(headers, instructions, dropdowns -> {
-            dropdowns.list(STAGE, Arrays.stream(ProjectStage.values()).map(ProjectStage::label).toList());
+            dropdowns.list(STAGE, Arrays.stream(ProjectStage.values()).filter(stage -> stage != ProjectStage.CONVERTED && stage != ProjectStage.LEGACY_SIGNED).map(ProjectStage::label).toList());
             dropdowns.dependent(PROVINCE, CITY, groups);
             dropdowns.list(INDUSTRY, industries);
         });
@@ -144,7 +144,7 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
         if (month != null && protectedMonths.computeIfAbsent(month, m -> snapshots.protectsRealMonth(m, false)))
             errors.add(MONTH, "该月已有真实快照或已完成真实月末计算，不允许文件补录");
         var stage = errors.get(STAGE, () -> Arrays.stream(ProjectStage.values())
-                .filter(item -> item.matchesImportValue(text(cells, STAGE))).findFirst().orElseThrow(() -> invalid("月末阶段无效")));
+                .filter(item -> item.matchesHistoricalValue(text(cells, STAGE))).findFirst().orElseThrow(() -> invalid("月末阶段无效")));
         var location = organizations.findEnabledLocationByNames(text(cells, PROVINCE), text(cells, CITY)).orElse(null);
         if (location == null) errors.add(PROVINCE + "/" + CITY, "月末省分和地市不匹配");
         String industry = text(cells, INDUSTRY);

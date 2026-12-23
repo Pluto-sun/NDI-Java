@@ -160,6 +160,7 @@ public class ProjectApprovalService {
         if (!identityDirectory.hasPermission(actorId, rule + ":initiate"))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         var at = Instant.now(clock);
+        stageService.releaseConversion(request);
         request.finish(ApprovalStatus.WITHDRAWN, null, at);
         actionRepository.save(ProjectApprovalActionEntity.create(requestId, "WITHDRAWN", actorId, at, null));
         notificationService.finished(request, ApprovalNotificationKind.WITHDRAWN, at);
@@ -177,7 +178,12 @@ public class ProjectApprovalService {
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireOpinion(approved, opinion,
                 () -> new BusinessException(ProjectErrorCode.INVALID_MAJOR_CHANGE));
         var at = Instant.now(clock);
-        if (project.versionNo() != request.baseVersion()
+        if (approved && ("SIGNED".equals(request.targetStageCode()) || "COLLECTION".equals(request.targetStageCode())))
+            throw new BusinessException(ProjectErrorCode.RETIRED_STAGE);
+        if (approved && request.isConversion() && (project.versionNo() != request.baseVersion()
+                || !project.currentStageCode().equals(request.fromStageCode())))
+            throw new BusinessException(ProjectErrorCode.VERSION_CONFLICT);
+        if (!request.isConversion() && project.versionNo() != request.baseVersion()
                 || approved && request.changeType() == MajorChangeType.FIELD_CHANGES && fieldChanges.conflicts(project, request)
                 || approved && "STAGE_ADVANCEMENT".equals(request.requestType())
                 && stageService.hasBusinessConflict(project, request)) {
@@ -199,7 +205,9 @@ public class ProjectApprovalService {
         if (approved) {
             monthlySnapshots.ensureBaseline(project);
             var before = projectSnapshot(project);
-            if ("STAGE_ADVANCEMENT".equals(request.requestType())) {
+            if (request.isConversion()) {
+                stageService.applyConversion(project, request, actorId, at);
+            } else if ("STAGE_ADVANCEMENT".equals(request.requestType())) {
                 stageService.applyApproved(project, request, actorId, at);
             } else {
                 applyChange(project, request, actorId, at);
@@ -214,6 +222,7 @@ public class ProjectApprovalService {
             monthlySnapshots.recordApproved(project, request, at);
             inactivity.resolveAfterActivity(project, actorId, at);
         }
+        stageService.releaseConversion(request);
         var status = approved ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED;
         request.finish(status, opinion == null ? null : opinion.trim(), at);
         actionRepository.save(ProjectApprovalActionEntity.create(requestId, status.name(), actorId, at, request.reviewOpinion()));
@@ -328,6 +337,7 @@ public class ProjectApprovalService {
             event.put("approvalRequestId", request.id().toString());
             event.put("requestType", request.requestType());
             event.put("changeType", request.changeType() == null ? null : request.changeType().name());
+            if (request.isConversion()) event.put("conversion",request.conversionPayload());
             event.put("reason", request.changeReason());
             event.put("evidenceDocumentId", request.evidenceDocumentId());
             event.put("stageOccurredAt", request.stageOccurredAt());

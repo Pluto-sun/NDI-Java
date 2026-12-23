@@ -20,7 +20,7 @@ export function ApprovalFacts({
     <>
       <Descriptions column={2} bordered size="small">
         <Descriptions.Item label="项目">
-          <Link className="secondary-button compact-button" to={`/projects/${item.projectId}`}>
+          <Link className="secondary-button compact-button" to={`/opportunities/${item.projectId}`}>
             {item.originalProjectName}
           </Link>
         </Descriptions.Item>

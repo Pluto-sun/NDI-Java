@@ -144,7 +144,7 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
       await login(creator, reporter.loginName);
       const name = `范围浏览器验收-${nonce}-${index}`;
       names.push(name);
-      const created = await mutate<{ id: string }>(creator.request, 'POST', '/projects', {
+      const created = await mutate<{ id: string }>(creator.request, 'POST', '/opportunities', {
         provinceId: region.province,
         cityId: region.city,
         projectName: name,
@@ -183,7 +183,7 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
       .click();
     await login(reviewer, 'local_reviewer', 'e2e-session-password');
     const readerPage = await reviewer.newPage();
-    await readerPage.goto('/projects');
+    await readerPage.goto('/opportunities');
     const projectRow = (index: number) =>
       readerPage.getByRole('row').filter({ hasText: names[index] });
     const detail = (index: number) =>
@@ -191,11 +191,13 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
     await expect(detail(0)).toBeVisible();
     await expect(detail(1)).toBeVisible();
     await expect(projectRow(2)).toHaveCount(0);
-    expect((await reviewer.request.get(`${root}/projects/${projectIds[2]}`)).status()).toBe(403);
+    expect((await reviewer.request.get(`${root}/opportunities/${projectIds[2]}`)).status()).toBe(
+      403,
+    );
     const exportTask = await mutate<{ id: string }>(
       reviewer.request,
       'POST',
-      '/projects/exports',
+      '/opportunities/exports',
       {},
     );
     await expect
@@ -216,12 +218,14 @@ test('批量配置两个接口人后只读取负责省份，移除范围撤销�
     await readerPage.reload();
     await expect(detail(0)).toBeVisible();
     await expect(projectRow(1)).toHaveCount(0);
-    expect((await reviewer.request.get(`${root}/projects/${projectIds[1]}`)).status()).toBe(403);
+    expect((await reviewer.request.get(`${root}/opportunities/${projectIds[1]}`)).status()).toBe(
+      403,
+    );
     expect(
       (await reviewer.request.get(`${root}/projects/exports/${exportTask.id}/download`)).status(),
     ).toBe(403);
     await login(creator, other.loginName);
-    const rows = (await (await creator.request.get(`${root}/projects`)).json()).data.items as {
+    const rows = (await (await creator.request.get(`${root}/opportunities`)).json()).data.items as {
       id: string;
     }[];
     expect(rows.some((row) => row.id === projectIds[1])).toBeTruthy();

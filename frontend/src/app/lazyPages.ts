@@ -48,6 +48,36 @@ export const WorkbenchPage = lazy(() =>
     default: m.WorkbenchPage,
   })),
 );
+export const FormalProjectsPage = lazy(() =>
+  import('../features/formal-projects/FormalProjectsPage').then((m) => ({
+    default: m.FormalProjectsPage,
+  })),
+);
+export const FormalProjectCreatePage = lazy(() =>
+  import('../features/formal-projects/FormalProjectCreatePage').then((m) => ({
+    default: m.FormalProjectCreatePage,
+  })),
+);
+export const FormalProjectImportPage = lazy(() =>
+  import('../features/formal-projects/FormalProjectImportPage').then((m) => ({
+    default: m.FormalProjectImportPage,
+  })),
+);
+export const FormalProjectDetailPage = lazy(() =>
+  import('../features/formal-projects/FormalProjectDetailPage').then((m) => ({
+    default: m.FormalProjectDetailPage,
+  })),
+);
+export const BenchmarksPage = lazy(() =>
+  import('../features/benchmarks/BenchmarksPage').then((m) => ({
+    default: m.BenchmarksPage,
+  })),
+);
+export const DigitalProductMappingsPage = lazy(() =>
+  import('../features/digital-mappings/DigitalProductMappingsPage').then((m) => ({
+    default: m.DigitalProductMappingsPage,
+  })),
+);
 export const ProjectsPage = lazy(() =>
   import('../features/projects/ProjectsPage').then((m) => ({
     default: m.ProjectsPage,

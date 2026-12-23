@@ -1,0 +1,288 @@
+import { Alert, App, Button, Segmented, Space, Table, Tag, Upload } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { AppModal } from '../../shared/ui/AppModal';
+import { ImportStepsShell } from '../../shared/ui/ImportStepsShell';
+import { downloadBlob } from '../../shared/util/downloadAttachment';
+import { formalApi, type Choice, type ImportRow, type Preview, type Result } from './api';
+import { useFormalReference } from './useFormalReference';
+
+export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { message } = App.useApp();
+  const { hasPermission } = usePermissions();
+  const reference = useFormalReference();
+  const [preview, setPreview] = useState<Preview>();
+  const [result, setResult] = useState<Result>();
+  const [choices, setChoices] = useState<Record<number, Choice['action']>>({});
+  const [compare, setCompare] = useState<ImportRow>();
+  const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState('全部');
+  const upload = useRef<AbortController | null>(null);
+  useEffect(() => () => upload.current?.abort(), []);
+  const rows = preview?.rows ?? [];
+  const errors = rows.filter((r) => r.errors.length);
+  const conflicts = rows.filter((r) => r.existing);
+  const missing = conflicts.filter((r) => !choices[r.rowNo]);
+  const valid = rows.filter((r) => !r.errors.length);
+  const canSubmit =
+    isBypass ||
+    (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate'));
+  const handleClose = () => {
+    if (!busy) navigate({ pathname: '/projects', search: location.search });
+  };
+
+  async function check(file: File) {
+    upload.current?.abort();
+    const controller = new AbortController();
+    upload.current = controller;
+    setBusy(true);
+    setPreview(undefined);
+    setChoices({});
+    setFilter('全部');
+    try {
+      const data = await formalApi.preview(file, controller.signal);
+      setPreview(data);
+      setCompare(data.rows.find((r) => r.existing));
+    } catch (e) {
+      if (!controller.signal.aborted) message.error((e as Error).message);
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  async function submit() {
+    if (!preview || busy || errors.length || missing.length) return;
+    setBusy(true);
+    try {
+      const decisions = conflicts.map(({ rowNo }) => ({ rowNo, action: choices[rowNo] }));
+      setResult(await formalApi.confirm(preview, decisions));
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function decide(action: Choice['action']) {
+    if (!compare) return;
+    setChoices({ ...choices, [compare.rowNo]: action });
+    setCompare(missing.find((r) => r.rowNo !== compare.rowNo));
+  }
+
+  const incoming = compare?.incoming;
+  const old = compare?.existing;
+  const comparison =
+    old && incoming
+      ? [
+          ['编号', old.refNo, incoming.refNo],
+          ['统一项目名称', old.unifiedName, incoming.unifiedName],
+          ['合同名称', old.contractName, incoming.contractName],
+          ['签约项目来源组织', old.sourceOrg, incoming.sourceOrg],
+          ['签约项目来源省分', old.sourceProvince, incoming.sourceProvince],
+          [
+            '签约计收归属省分',
+            old.province,
+            reference.provinces.find((p) => p.id === incoming.provinceId)?.name,
+          ],
+          ['归属地市', old.city, reference.cities.find((c) => c.id === incoming.cityId)?.name],
+          ['合同总额（万元）', old.contractAmount, incoming.contractAmount],
+          ['5G（万元）', old.products.net5g, incoming.products.net5g],
+          ['格物（万元）', old.products.gewu, incoming.products.gewu],
+          ['工业大数据（万元）', old.products.bigData, incoming.products.bigData],
+          ['万悟（万元）', old.products.wangwu, incoming.products.wangwu],
+          ['客户名称', old.customerName, incoming.customerName],
+          ['负责人', old.owner, incoming.owner],
+          [
+            '客户所属行业',
+            old.industry,
+            incoming.industryCode ? reference.industries[incoming.industryCode] : undefined,
+          ],
+          ['应用场景', old.scenario, incoming.scenario],
+          ['签约主体', old.signEntity, incoming.signEntity],
+          ['签约日期', old.signDate, incoming.signDate],
+        ].map(([field, before, after]) => ({ field, before: before ?? '—', after: after ?? '—' }))
+      : [];
+  return (
+    <>
+      <AppModal
+        open
+        width={880}
+        title="正式项目批量导入"
+        onCancel={handleClose}
+        data-testid="formal-import"
+        footer={
+          <Space>
+            <Button disabled={busy} onClick={handleClose}>
+              {result ? '完成' : '取消'}
+            </Button>
+            {preview && !result && (
+              <Button
+                type="primary"
+                loading={busy}
+                disabled={!canSubmit || !!errors.length || !!missing.length}
+                onClick={() => void submit()}
+              >
+                {isBypass ? '确认导入（免审直通落库）' : '暂存批次表并提交 1 张第 6 组审批单'}
+              </Button>
+            )}
+          </Space>
+        }
+      >
+        <ImportStepsShell step={preview ? 2 : 1} completed={!!result}>
+          <Space orientation="vertical" size={12} style={{ width: '100%', marginTop: 14 }}>
+            {result ? (
+              <Alert
+                type="success"
+                showIcon
+                title={
+                  result.status === 'PENDING'
+                    ? '已暂存并提交 1 张批量导入审批单'
+                    : result.status === 'SKIPPED'
+                      ? '已全部跳过，未生成审批单'
+                      : '已免审导入并记审计'
+                }
+                description={`共 ${rows.length} 条，已生效 ${result.affected} 条，跳过 ${result.skipped} 条${result.approvalId ? '，审批单号 ' + result.approvalId : ''}`}
+              />
+            ) : (
+              <>
+                <Alert
+                  type="warning"
+                  showIcon
+                  title="导入模板不含「是否标杆项目」与「行业版产品」字段，直接导入不反向建商机；命中同编号行仅允许选「覆盖（不累加）」或「跳过」。"
+                  description="纯网络化填写业务编号，含数字化或智能化填写合同编号。按字典全称填写省市，签约日期填写 YYYY-MM-DD。错误行请在原文件修正后重新上传。"
+                />
+                <Space>
+                  <Button
+                    onClick={() =>
+                      void formalApi
+                        .template()
+                        .then((blob) => downloadBlob(blob, '正式项目导入模板.xlsx'))
+                        .catch((e: Error) => message.error(e.message))
+                    }
+                  >
+                    下载模板
+                  </Button>
+                  <Upload
+                    accept=".xlsx"
+                    aria-label="正式项目 Excel 文件"
+                    showUploadList={false}
+                    disabled={busy}
+                    beforeUpload={(file) => {
+                      void check(file);
+                      return false;
+                    }}
+                  >
+                    <Button loading={busy}>{preview ? '重新上传预检' : '上传文件并预检'}</Button>
+                  </Upload>
+                  {preview && (
+                    <Segmented
+                      value={filter}
+                      onChange={setFilter}
+                      options={['全部', '预检通过', '失败'].map((value, i) => ({
+                        value,
+                        label: value + '（' + [rows, valid, errors][i].length + '）',
+                      }))}
+                    />
+                  )}
+                </Space>
+                {preview && (
+                  <Table<ImportRow>
+                    key={preview.id + filter}
+                    rowKey="rowNo"
+                    size="small"
+                    pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                    dataSource={filter === '失败' ? errors : filter === '预检通过' ? valid : rows}
+                    columns={[
+                      {
+                        title: '行号',
+                        dataIndex: 'rowNo',
+                        width: 64,
+                        render: (v: number) => `第${v}行`,
+                      },
+                      {
+                        title: '统一项目名称',
+                        dataIndex: ['incoming', 'unifiedName'],
+                        ellipsis: true,
+                      },
+                      { title: '合同/业务编号', dataIndex: ['incoming', 'refNo'], width: 145 },
+                      {
+                        title: '合同总额(万)',
+                        dataIndex: ['incoming', 'contractAmount'],
+                        width: 110,
+                        align: 'right',
+                      },
+                      {
+                        title: '校验结果',
+                        width: 165,
+                        render: (_, r) =>
+                          r.errors.length ? (
+                            r.errors.join('，')
+                          ) : (
+                            <Tag color={r.existing ? 'gold' : 'green'}>
+                              {r.existing ? '命中已有编号' : '校验通过'}
+                            </Tag>
+                          ),
+                      },
+                      {
+                        title: '处理策略',
+                        width: 155,
+                        render: (_, r) =>
+                          r.errors.length ? (
+                            '修正后重传'
+                          ) : r.existing ? (
+                            <Button type="link" disabled={busy} onClick={() => setCompare(r)}>
+                              {choices[r.rowNo] === 'SKIP'
+                                ? '跳过'
+                                : choices[r.rowNo] === 'OVERWRITE'
+                                  ? '覆盖（不累加）'
+                                  : '对比并选择'}
+                            </Button>
+                          ) : (
+                            '新增'
+                          ),
+                      },
+                    ]}
+                  />
+                )}
+              </>
+            )}
+          </Space>
+        </ImportStepsShell>
+      </AppModal>
+      <AppModal
+        open={!!compare}
+        width={780}
+        title={`第 ${compare?.rowNo} 行 · 已有编号对比`}
+        onCancel={() => setCompare(undefined)}
+        footer={
+          <Space>
+            <Button onClick={() => decide('SKIP')}>跳过（保留已有）</Button>
+            <Button
+              type="primary"
+              disabled={!hasPermission('projects:edit') || old?.pendingApproval}
+              onClick={() => decide('OVERWRITE')}
+            >
+              覆盖（不累加）
+            </Button>
+          </Space>
+        }
+      >
+        {old?.nameLocked && !incoming?.confirmName && (
+          <Alert type="info" title="已有统一项目名称已锁定，覆盖后保留原名称。" />
+        )}
+        <Table
+          size="small"
+          rowKey="field"
+          pagination={false}
+          dataSource={comparison}
+          columns={[
+            { title: '字段', dataIndex: 'field' },
+            { title: '已有项目', dataIndex: 'before' },
+            { title: '本次导入', dataIndex: 'after' },
+          ]}
+        />
+      </AppModal>
+    </>
+  );
+}

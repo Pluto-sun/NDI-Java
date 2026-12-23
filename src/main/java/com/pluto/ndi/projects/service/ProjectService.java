@@ -68,6 +68,7 @@ public class ProjectService {
     private final ProjectChangeEventRepository changeEventRepository;
     private final ProjectNumberGenerator projectNumberGenerator;
     private final ProjectMapper projectMapper;
+    private com.pluto.ndi.formal.service.ConversionLedger ledger;
     private final ProjectAccessService projectAccessService;
     private final ProjectMonthlySnapshotService monthlySnapshots;
     private final ObjectMapper objectMapper;
@@ -95,9 +96,10 @@ public class ProjectService {
             ObjectMapper objectMapper,
             Clock clock,
             ProjectInactivityService inactivity, ProjectResponsiblePersonStore people
-    , com.pluto.ndi.shared.filter.ListSorting sorting) {
+    , com.pluto.ndi.shared.filter.ListSorting sorting, com.pluto.ndi.formal.service.ConversionLedger ledger) {
         this(identityDirectory, organizationDirectory, industryReferenceRepository, projectRepository, categoryAmountRepository, stageMilestoneRepository, progressRepository, draftRepository, duplicates, cityWriteLock, changeEventRepository, projectNumberGenerator, projectMapper, projectAccessService, monthlySnapshots, objectMapper, clock, inactivity, people);
         this.sorting = sorting;
+        this.ledger = ledger;
     }
 
     public ProjectService(
@@ -191,7 +193,7 @@ public class ProjectService {
                 normalized.importanceCode()
         );
         project.initializeCollaborationProvince(normalized.collaborationProvinceId());
-        project.updateBenchmark(normalized.coCreationBenchmark(), actorId, occurredAt);
+        project.updateIndustryProduct(normalized.industryProduct(), actorId, occurredAt);
         project.replaceProductSupportExperts(normalized.productSupportExpertNames());
         project.replacePlanningAttributes(ProjectPlanningFields.parseBidMonth(normalized.plannedBidMonth()),
                 normalized.applicationScenarioCodes());
@@ -270,7 +272,8 @@ public class ProjectService {
         var actor = requireEnabledActor(actorId);
         return projectMapper.toDetail(project, categories, leaderName, people.find(project.id()),
                 identityDirectory.canAppendProjectProgress(actor, project.provinceId(), project.cityId()),
-                identityDirectory.canUpdateProjectProfile(actor, project.provinceId(), project.cityId()));
+                identityDirectory.canUpdateProjectProfile(actor, project.provinceId(), project.cityId()),
+                ledger == null ? List.of() : ledger.linked(actorId,projectId));
     }
 
     private ProjectActor requireEnabledActor(UUID actorId) {
@@ -407,6 +410,8 @@ public class ProjectService {
             if (!query.stages().isEmpty()) {
                 conditions.add(root.get("currentStageCode").in(query.stages().stream().map(Enum::name).toList()));
             }
+            if (query.industryProduct() != null)
+                conditions.add(builder.equal(root.get("industryProduct"), query.industryProduct()));
             if (query.coCreationBenchmark() != null) conditions.add(builder.equal(root.get("coCreationBenchmark"), query.coCreationBenchmark()));
             if (!query.industryCodes().isEmpty()) {
                 conditions.add(root.get("industryCode").in(query.industryCodes()));
@@ -509,7 +514,7 @@ public class ProjectService {
                         ? "PROVINCE_SIGN" : command.signingSubjectCode().trim(),
                 command.responsiblePersonNames()!=null ? List.of() : expertNames, bidMonth, scenarios, narrative, importance, initialOwner,
                 command.responsiblePersonNames()==null ? null : ProjectResponsiblePersonStore.normalizeNames(command.responsiblePersonNames()),
-                command.collaborationProvinceId(), command.coCreationBenchmark()
+                command.collaborationProvinceId(), command.industryProduct()
         );
     }
 
@@ -531,6 +536,7 @@ public class ProjectService {
             values.put("projectCode", project.projectCode());
             values.put("provinceId", project.provinceId().toString());
             values.put("cityId", Objects.toString(project.cityId(), ""));
+            values.put("industryProduct", project.industryProduct());
             values.put("currentStageCode", project.currentStageCode());
             values.put("totalAmount", project.totalAmount());
             values.put("signingSubjectCode", project.signingSubjectCode());

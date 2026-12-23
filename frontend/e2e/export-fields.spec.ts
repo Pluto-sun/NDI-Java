@@ -14,6 +14,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
     projectName: name,
     customerName: '字段验收客户',
     industryCode: 'P07',
+    industryProduct: '装备版',
     customerNeed: '验证导出字段选择',
     totalAmount: '100',
     provinceLeaderUserId: ids.leader,
@@ -26,9 +27,9 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
     confirmNew: true,
     duplicateReason: '隔离字段验收项目',
   });
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
-  await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(name);
+  await page.getByRole('textbox', { name: '商机名称', exact: true }).fill(name);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(
     page
@@ -39,13 +40,14 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
   await expect(page.locator('.export-field-picker')).toHaveCount(0);
   await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
   const group = page.getByRole('group', { name: '导出字段选择', exact: true });
-  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(12);
+  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(13);
   await page.getByRole('button', { name: '清空导出字段', exact: true }).click();
   await expect(page.getByText('请至少选择一个导出字段。', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '生成导出文件', exact: true })).toBeDisabled();
   const labels = [
     '地市客户经理',
     '项目名称',
+    '行业版产品',
     '产品单位支撑专家',
     '省分',
     '地市',
@@ -59,6 +61,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
   const fields = [
     'cityAccountManagerName',
     'projectName',
+    'industryProduct',
     'productSupportExpertNames',
     'province',
     'city',
@@ -92,6 +95,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
   expect(csv).toContain('"\'=经理"');
   expect(csv).toContain('"\'@专家乙、支撑专家甲"');
   expect(csv).toContain('DS_SIGN');
+  expect(csv).toContain('装备版');
   expect(csv).toContain('方案交流');
   expect(csv).toContain('5G工业专网');
   expect(csv).not.toContain('字段验收客户');
@@ -99,7 +103,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
   await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
   await expect(group.getByRole('checkbox', { name: '地市客户经理', exact: true })).toBeChecked();
   await page.getByRole('button', { name: '恢复默认导出字段', exact: true }).click();
-  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(12);
+  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(13);
   await expect(page.getByRole('button', { name: '下载 CSV', exact: true })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(
@@ -122,7 +126,7 @@ test('导出字段加载失败时展开错误并可重试，加载前不允许�
       });
     } else await route.continue();
   });
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
   await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
   const retry = page.getByRole('button', { name: '重试加载导出字段', exact: true });

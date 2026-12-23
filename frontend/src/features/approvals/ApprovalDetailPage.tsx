@@ -1,3 +1,4 @@
+import { ConversionFacts } from './ConversionFacts';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import {
   StatusTag,
@@ -5,7 +6,7 @@ import {
   OverlayActions,
   DetailDrawerShell,
 } from '../../shared/ui/OverlayShell';
-import { Button, Table } from 'antd';
+import { Alert, Button, Table } from 'antd';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { useLedgerRouteClose } from '../../shared/ui/LedgerRouteModal';
 import { ApprovalFacts } from './ApprovalFacts';
@@ -74,7 +75,12 @@ export function ApprovalDetailPage({
     };
   }, [load]);
 
+  const retiredStage =
+    item?.status === 'PENDING' &&
+    (item.targetStageCode === 'SIGNED' || item.targetStageCode === 'COLLECTION');
+
   async function decide(approved: boolean) {
+    if (approved && retiredStage) return;
     if (!id) return;
     // 用户决策后，初始化请求不得覆盖校验提示或审批结果。
     loadRevision.current += 1;
@@ -130,7 +136,7 @@ export function ApprovalDetailPage({
   }
 
   const rule =
-    item?.requestType === 'STAGE_ADVANCEMENT'
+    item?.requestType === 'STAGE_ADVANCEMENT' || String(item?.requestType) === 'CONVERSION'
       ? 'approval.project_stage'
       : item?.initiatorLevel === 'CITY'
         ? 'approval.project_city_change'
@@ -143,10 +149,21 @@ export function ApprovalDetailPage({
       {!item && !error && <Loading />}
       {item && (
         <div className="panel approval-detail">
+          {retiredStage && (
+            <Alert
+              showIcon
+              type="warning"
+              title="原签约流程已停用，请驳回或撤销申请，通过转正式项目重提。"
+            />
+          )}
           <div className="approval-header">
             <div>
               <span className="eyebrow">
-                {item.requestType === 'STAGE_ADVANCEMENT' ? '阶段推进' : '重大变更'}
+                {String(item.requestType) === 'CONVERSION'
+                  ? '转正式项目'
+                  : item.requestType === 'STAGE_ADVANCEMENT'
+                    ? '阶段推进'
+                    : '重大变更'}
               </span>
               <h2 aria-label="申请详情" className="title-with-tip">
                 {title(item, reference)}
@@ -159,6 +176,7 @@ export function ApprovalDetailPage({
             </div>
             <StatusTag tone={statusTone(item.status)}>{statusLabels[item.status]}</StatusTag>
           </div>
+          <ConversionFacts item={item} />
           <ApprovalFacts
             item={item}
             evidence={evidence}
@@ -225,7 +243,7 @@ export function ApprovalDetailPage({
                     form="approval-detail-page"
                     htmlType="submit"
                     type="primary"
-                    disabled={busy || (!!item.evidenceDocumentId && !evidence)}
+                    disabled={retiredStage || busy || (!!item.evidenceDocumentId && !evidence)}
                   >
                     {busy ? '处理中…' : '审批通过'}
                   </Button>

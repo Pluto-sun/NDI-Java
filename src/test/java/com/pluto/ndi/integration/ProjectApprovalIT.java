@@ -625,7 +625,7 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
     }
 
     @Test
-    void advancesAllThreeStagesOnlyAfterApprovalAndValidatedEvidence() {
+    void advancesOnlyToBiddingAfterApprovalAndValidatedEvidence() {
         var projectId = createProject();
         var awardId = createAvailableDocument(projectId, "AWARD_NOTICE");
         when(documentDirectory.isUsable("PROJECT", projectId, awardId, "AWARD_NOTICE")).thenReturn(true);
@@ -655,23 +655,21 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
         assertThat(projectRepository.findById(projectId).orElseThrow().plannedBidMonth())
                 .isEqualTo(LocalDate.of(2026, 1, 1));
 
-        var signed = stageService.submit(provinceUserId, projectId, new StageAdvanceCommand(
-                ProjectInitiatorLevel.PROVINCE, ProjectStage.SIGNED, interfaceUserId, occurredOn,
-                awardId, null, null, null, null));
-        approvalService.decide(interfaceUserId, signed.id(), true, null);
-
-        var collection = stageService.submit(cityUserId, projectId, new StageAdvanceCommand(
-                ProjectInitiatorLevel.CITY, ProjectStage.COLLECTION, interfaceUserId, occurredOn,
-                null, "NDI-CONTRACT-" + UUID.randomUUID(), new BigDecimal("88.00"), null, null));
-        approvalService.decide(interfaceUserId, collection.id(), true, null);
+        for (var stage : List.of(ProjectStage.SIGNED, ProjectStage.COLLECTION, ProjectStage.LEGACY_SIGNED,
+                ProjectStage.CONVERTED)) {
+            var invalid = catchThrowable(() -> stageService.submit(provinceUserId, projectId, new StageAdvanceCommand(
+                    ProjectInitiatorLevel.PROVINCE, stage, interfaceUserId, occurredOn,
+                    awardId, null, null, null, null)));
+            assertThat(((BusinessException) invalid).errorCode()).isEqualTo(ProjectErrorCode.INVALID_STAGE_ADVANCEMENT);
+        }
         var project = projectRepository.findById(projectId).orElseThrow();
-        assertThat(project.currentStageCode()).isEqualTo(ProjectStage.COLLECTION.name());
+        assertThat(project.currentStageCode()).isEqualTo(ProjectStage.BIDDING.name());
         assertThat(project.opportunityDate()).isEqualTo(project.updatedAt());
-        assertThat(project.contractNo()).startsWith("NDI-CONTRACT-");
-        assertThat(project.signedAmount()).isEqualByComparingTo("88.00");
+        assertThat(project.contractNo()).isNull();
+        assertThat(project.signedAmount()).isNull();
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM project_stage_milestone WHERE project_id = UUID_TO_BIN(?)",
-                Integer.class, projectId.toString())).isEqualTo(4);
+                Integer.class, projectId.toString())).isEqualTo(2);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM project_progress WHERE project_id = UUID_TO_BIN(?)",
                 Integer.class, projectId.toString())).isEqualTo(2);
@@ -753,23 +751,27 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
     }
 
     @Test
-    void marksContractCollisionAsConflictBeforeApproval() {
-        var projectId = createProject();
+    void blocksRetiredApprovalsEvenWithContractCollisionAndAllowsRejectionAndWithdrawal() {
         var otherProjectId = createProject();
-        forceSigned(projectId);
-        forceSigned(otherProjectId);
         var contractNo = "SHARED-" + UUID.randomUUID();
-        var request = stageService.submit(cityUserId, projectId, new StageAdvanceCommand(
-                ProjectInitiatorLevel.CITY, ProjectStage.COLLECTION, interfaceUserId,
-                LocalDate.now(ZoneId.of("Asia/Shanghai")), null, contractNo,
-                new BigDecimal("90.00"), null, null));
-        jdbc.update("UPDATE project_project SET contract_no = ? WHERE id = UUID_TO_BIN(?)",
-                contractNo, otherProjectId.toString());
-
-        assertThat(approvalService.decide(interfaceUserId, request.id(), true, null).status())
-                .isEqualTo(ApprovalStatus.CONFLICT);
-        assertThat(projectRepository.findById(projectId).orElseThrow().currentStageCode())
-                .isEqualTo(ProjectStage.SIGNED.name());
+        setSignedProject(otherProjectId, contractNo);
+        for (var target : List.of("SIGNED", "COLLECTION")) {
+            var projectId = createProject();
+            var request = stageService.submit(cityUserId, projectId, new StageAdvanceCommand(
+                    ProjectInitiatorLevel.CITY, ProjectStage.BIDDING, interfaceUserId,
+                    LocalDate.now(ZoneId.of("Asia/Shanghai")), null, null, null, null, null, "2026-10"));
+            jdbc.update("""
+                    UPDATE project_approval_request SET target_stage_code=?, proposed_contract_no=?
+                    WHERE id=UUID_TO_BIN(?)
+                    """, target, contractNo, request.id().toString());
+            var failure = catchThrowable(() -> approvalService.decide(interfaceUserId, request.id(), true, null));
+            assertThat(((BusinessException) failure).errorCode()).isEqualTo(ProjectErrorCode.RETIRED_STAGE);
+            assertThat(projectRepository.findById(projectId).orElseThrow().currentStageCode()).isEqualTo("SOLUTION_EXCHANGE");
+            if (target.equals("SIGNED"))
+                assertThat(approvalService.withdraw(cityUserId, request.id()).status()).isEqualTo(ApprovalStatus.WITHDRAWN);
+            else
+                assertThat(approvalService.decide(interfaceUserId, request.id(), false, "请重提").status()).isEqualTo(ApprovalStatus.REJECTED);
+        }
     }
 
     @Test
@@ -1146,7 +1148,8 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
         var defaultOverview = workbenchService.overview(cityUserId, false);
         assertThat(defaultOverview.projectCount()).isEqualTo(1);
         assertThat(defaultOverview.totalExpectedAmount()).isEqualByComparingTo("150.00");
-        assertThat(defaultOverview.stages()).hasSize(4);
+        assertThat(defaultOverview.stages()).extracting(stage -> stage.stageCode())
+                .containsExactly("SOLUTION_EXCHANGE", "BIDDING", "CONVERTED", "LEGACY_SIGNED");
         assertThat(defaultOverview.stages().getFirst().projectCount()).isEqualTo(1);
         var includingTerminated = workbenchService.overview(interfaceUserId, true);
         assertThat(includingTerminated.projectCount()).isEqualTo(2);
@@ -1432,8 +1435,15 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                 otherCity.toString(), provinceId.toString(), otherCity.toString().replace("-", ""), "另一地市");
         mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())
                         .param("provinceIds", otherProvince.toString(), provinceId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(activeId.toString()));
+        mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())
+                        .param("stageMode", "all")
+                        .param("provinceIds", otherProvince.toString(), provinceId.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2));
         mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())
+                        .param("stageMode", "all")
                         .param("provinceIds", provinceId.toString()).param("cityIds", otherCity.toString(), cityId.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2));
         mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())
@@ -1911,6 +1921,128 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void opportunityAliasesShareScopeAndPreserveBenchmark() throws Exception {
+        var actor = cityUserId.toString();
+        var path = "/api/v1/opportunities";
+        var payload = """
+                {"provinceId":"%s","cityId":"%s","projectName":"能源商机","customerName":"客户",
+                 "industryCode":"P01","industryProduct":"能源版","customerNeed":"需求","totalAmount":100,
+                 "provinceLeaderUserId":"%s","cityAccountManagerName":"经理","coCreationBenchmark":true,
+                 "categoryAmounts":[{"categoryCode":"NETWORK","expectedAmount":80}],
+                 "initialProgress":"初次交流","nextAction":"提交方案"}
+                """.formatted(provinceId, cityId, provinceUserId);
+        var created = mockMvc.perform(post(path).header("X-NDI-Actor-Id", actor)
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.industryProduct").value("能源版"))
+                .andExpect(jsonPath("$.data.coCreationBenchmark").value(false))
+                .andReturn().getResponse().getContentAsByteArray();
+        var row = json.readTree(created).path("data");
+        var id = row.path("id").asText();
+        jdbc.update("UPDATE project_project SET co_creation_benchmark=TRUE WHERE id=UUID_TO_BIN(?)", id);
+        var profile = """
+                {"expectedVersion":%d,"customerName":"客户","customerNeed":"需求","industryCode":"P01",
+                 "industryProduct":"汽车版","coCreationBenchmark":false}
+                """.formatted(row.path("version").asLong());
+        mockMvc.perform(put(path + "/" + id + "/profile").header("X-NDI-Actor-Id", actor)
+                        .contentType("application/json").content(profile))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.coCreationBenchmark").value(true));
+        mockMvc.perform(get("/api/v1/projects/" + id).header("X-NDI-Actor-Id", actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.industryProduct").value("汽车版"))
+                .andExpect(jsonPath("$.data.coCreationBenchmark").value(true));
+        mockMvc.perform(get(path).header("X-NDI-Actor-Id", actor).param("industryProduct", "汽车版"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(id));
+        jdbc.update("UPDATE project_project SET current_stage_code='LEGACY_SIGNED' WHERE id=UUID_TO_BIN(?)", id);
+        mockMvc.perform(get(path).header("X-NDI-Actor-Id", actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
+        mockMvc.perform(get(path).param("stage", "LEGACY_SIGNED").header("X-NDI-Actor-Id", actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(id));
+        mockMvc.perform(get(path + "/national-summary").header("X-NDI-Actor-Id", actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.stageRows.length()").value(4));
+        mockMvc.perform(get(path + "/dev/actors").header("X-NDI-Actor-Id", actor)).andExpect(status().isForbidden());
+        mockMvc.perform(post(path + "/exports").header("X-NDI-Actor-Id", actor).contentType("application/json")
+                .content("""
+                        {"filter":{"industryProduct":"汽车版","stage":["LEGACY_SIGNED"]},"selectedFields":["industryProduct"]}
+                        """)).andExpect(status().isAccepted()).andExpect(jsonPath("$.data.fields[0]").value("industryProduct"));
+        var admin = UUID.randomUUID();
+        addUser(admin, "SYSTEM_ADMIN", false);
+        var selected = json.writeValueAsString(List.of(Map.of("id",id, "version",projectService
+                .findDetail(cityUserId, UUID.fromString(id)).versionNo())));
+        mockMvc.perform(post(path + "/batch-delete").header("X-NDI-Actor-Id", actor)
+                        .contentType("application/json").content(selected)).andExpect(status().isForbidden());
+        jdbc.update("""
+                UPDATE identity_role_permission_grant SET deleted_at=NOW()
+                WHERE role_code='CITY_REPORTER' AND permission_key='opportunities:view'
+                """);
+        for (var root : List.of(path, "/api/v1/projects")) {
+            mockMvc.perform(get(root + "/" + id).header("X-NDI-Actor-Id", actor)).andExpect(status().isForbidden());
+            mockMvc.perform(get(root).header("X-NDI-Actor-Id", actor)).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(path + "/batch-delete").header("X-NDI-Actor-Id", admin.toString())
+                        .contentType("application/json").content(selected))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPLIED"))
+                .andExpect(jsonPath("$.data.affected").value(1));
+        mockMvc.perform(get(path + "/" + id).header("X-NDI-Actor-Id", admin.toString())).andExpect(status().isNotFound());
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder conversion(
+            UUID id, long version, String number, int amount) throws Exception {
+        return post("/api/v1/opportunities/{id}/convert-to-project", id).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("approverId", interfaceUserId, "version", version,
+                        "refType", "CONTRACT", "refNo", number, "sourceOrg", "来源组织", "sourceProvince", "来源省",
+                        "contractAmount", amount, "products", Map.of("net5g", 10, "gewu", 20, "bigData", 0, "wangwu", 0))));
+    }
+
+    @Test
+    void conversionApprovesMultipleContractsWithOriginalStageRole() throws Exception {
+        var id = createProject();
+        var other = UUID.randomUUID();
+        jdbc.update("INSERT INTO organization_province(id,province_code,province_name,enabled) VALUES(UUID_TO_BIN(?),'OTHER','来源省',true)", other.toString());
+        jdbc.update("UPDATE project_project SET current_stage_code='LEGACY_SIGNED',contract_no='OLD',signed_amount=98,co_creation_benchmark=true,industry_product='能源版' WHERE id=UUID_TO_BIN(?)", id.toString());
+        var outsider = UUID.randomUUID();
+        addUserInProvince(outsider, other, null, "PROVINCE_REPORTER");
+        String header = "X-NDI-Actor-Id";
+        mockMvc.perform(conversion(id,0,"A",30)).andExpect(status().isUnauthorized());
+        mockMvc.perform(conversion(id,0,"A",30).header(header, outsider)).andExpect(status().isForbidden());
+        mockMvc.perform(conversion(id,0,"A",29).header(header, cityUserId)).andExpect(status().isBadRequest());
+        long version = projectService.findDetail(cityUserId,id).versionNo();
+        boolean rejectedOnce = false;
+        for (var number : List.of("A","A","B")) {
+            var submitted = mockMvc.perform(conversion(id,version,number,30).header(header,cityUserId))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                    .andReturn().getResponse();
+            var approval = json.readTree(submitted.getContentAsByteArray()).at("/data/approvalId").asText();
+            var path = "/api/v1/projects/approvals/" + approval;
+            mockMvc.perform(get(path).header(header,interfaceUserId)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.conversionPayload.refNo").value(number));
+            mockMvc.perform(conversion(id,version,"OTHER",30).header(header,cityUserId)).andExpect(status().isConflict());
+            var approve = !number.equals("A") || rejectedOnce;
+            var decision = post(path+"/decision").header(header,interfaceUserId).contentType("application/json")
+                    .content(json.writeValueAsBytes(Map.of("approved",approve,"opinion","核对")));
+            mockMvc.perform(decision).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value(approve?"APPROVED":"REJECTED"));
+            mockMvc.perform(decision).andExpect(status().isConflict());
+            var detail = projectService.findDetail(cityUserId,id);
+            assertThat(detail.currentStageCode()).isEqualTo(approve?"CONVERTED":"LEGACY_SIGNED");
+            assertThat(detail.contractNo()).isEqualTo("OLD");
+            assertThat(detail.signedAmount()).isEqualByComparingTo("98");
+            version = detail.versionNo();
+            rejectedOnce = true;
+        }
+        var body = mockMvc.perform(get("/api/v1/opportunities/{id}",id).header(header,cityUserId))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var linked = json.readTree(body.getContentAsByteArray()).at("/data/linkedProjects");
+        assertThat(linked.size()).isEqualTo(2);
+        jdbc.update("UPDATE project_project SET co_creation_benchmark=false WHERE id=UUID_TO_BIN(?)",id.toString());
+        for (var row : linked) {
+            mockMvc.perform(get("/api/v1/formal-projects/{id}",row.get("id").asText()).header(header,cityUserId))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.opportunityId").value(id.toString()))
+                    .andExpect(jsonPath("$.data.benchmark").value(true)).andExpect(jsonPath("$.data.sourceProvince").value("来源省"))
+                    .andExpect(jsonPath("$.data.customerNeed").value("客户需要系统升级"))
+                    .andExpect(jsonPath("$.data.industryProduct").doesNotExist());
+        }
+    }
+
     private UUID createProject() {
         createdProjectCount += 1;
         var projectName = createdProjectCount == 1 ? "原项目" : "原项目-" + createdProjectCount;
@@ -1978,7 +2110,7 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                 .contains("专家乙、专家甲", "PROVINCE_SIGN", "方案交流", "客户经理", "5G工业专网", "2030-01-01T00:00:00Z");
         assertThat(exportService.find(cityUserId, task).rowCount()).isEqualTo(1);
         mockMvc.perform(get("/api/v1/projects/exports/fields").header("X-NDI-Actor-Id", cityUserId.toString()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(24));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(25));
         for (var invalid : List.of(List.<String>of(), List.of("unknown"), List.of("projectName", "projectName"))) {
             mockMvc.perform(post("/api/v1/projects/exports").header("X-NDI-Actor-Id", cityUserId.toString())
                             .contentType("application/json").content(json.writeValueAsString(Map.of("fields", invalid))))
@@ -1993,7 +2125,7 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
         createProject();
         var legacy = exportService.submit(cityUserId, ProjectQuery.all());
         jdbc.update("UPDATE project_export_task SET selected_fields=NULL WHERE id=UUID_TO_BIN(?)", legacy.id().toString());
-        assertThat(exportService.find(cityUserId, legacy.id()).fields()).hasSize(12).contains("coCreationBenchmark");
+        assertThat(exportService.find(cityUserId, legacy.id()).fields()).hasSize(13).contains("coCreationBenchmark","industryProduct");
         exportWorker.runPending();
         assertThat(exportService.find(cityUserId, legacy.id()).status()).isEqualTo(ProjectExportStatus.COMPLETED);
         var bad = exportService.submit(cityUserId, ProjectQuery.all());
@@ -2061,19 +2193,19 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                 excluded.toString());
         mockMvc.perform(get("/api/v1/projects")
                         .header("X-NDI-Actor-Id", cityUserId.toString()).param("productCodes", "NETWORK", "GEWU")
-                        .param("size", "1")).andExpect(status().isOk())
+                        .param("stageMode", "all").param("size", "1")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(2))
                 .andExpect(jsonPath("$.data.items.length()").value(1));
         mockMvc.perform(get("/api/v1/projects")
                         .header("X-NDI-Actor-Id", cityUserId.toString()).param("productCodes", "NETWORK", "GEWU")
-                        .param("stage", "COLLECTION")).andExpect(status().isOk())
+                        .param("stage", "LEGACY_SIGNED")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].id").value(first.toString()));
         mockMvc.perform(get("/api/v1/projects")
                         .header("X-NDI-Actor-Id", cityUserId.toString()).param("productCodes", "unknown"))
                 .andExpect(status().isBadRequest());
         var accepted = mockMvc.perform(post("/api/v1/projects/exports")
                         .header("X-NDI-Actor-Id", cityUserId.toString()).contentType("application/json")
-                        .content(json.writeValueAsString(Map.of("productCodes", List.of("NETWORK", "GEWU"),
+                        .content(json.writeValueAsString(Map.of("stageMode", "all", "productCodes", List.of("NETWORK", "GEWU"),
                                 "fields", List.of("projectName", "currentStageName")))))
                 .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
         var task = UUID.fromString(json.readTree(accepted).path("data").path("id").asText());
@@ -2082,18 +2214,14 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
         verify(exportFileDirectory).storeCsv(eq(task), csv.capture());
         assertThat(exportService.find(cityUserId, task).rowCount()).isEqualTo(2);
         assertThat(new String(csv.getValue(), StandardCharsets.UTF_8))
-                .contains("待计收", "原项目-2").doesNotContain("原项目-3");
+                .contains("已签约（旧）", "原项目-2").doesNotContain("原项目-3");
     }
 
     private void setSignedProject(UUID projectId, String contractNo) {
-        jdbc.update("UPDATE project_project SET current_stage_code = 'COLLECTION', contract_no = ?, signed_amount = 80.00, version_no = version_no + 1 WHERE id = UUID_TO_BIN(?)",
+        jdbc.update("UPDATE project_project SET current_stage_code = 'LEGACY_SIGNED', contract_no = ?, signed_amount = 80.00, version_no = version_no + 1 WHERE id = UUID_TO_BIN(?)",
                 contractNo, projectId.toString());
     }
 
-    private void forceSigned(UUID projectId) {
-        jdbc.update("UPDATE project_project SET current_stage_code = 'SIGNED', version_no = version_no + 1 WHERE id = UUID_TO_BIN(?)",
-                projectId.toString());
-    }
 
     private UUID createAvailableDocument(UUID projectId, String purpose) {
         var id = UUID.randomUUID();

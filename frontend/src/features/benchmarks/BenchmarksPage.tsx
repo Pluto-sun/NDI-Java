@@ -1,0 +1,272 @@
+import { HistoryOutlined } from '@ant-design/icons';
+import { Button, Form, Space, Table, Tag, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useEffect, useMemo, useState } from 'react';
+import { DetailDrawer } from '../../shared/ui/DetailDrawer';
+import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
+import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
+import { LedgerPagination } from '../../shared/ui/LedgerPagination';
+import { StatusTabs } from '../../shared/ui/StatusTabs';
+import { TableActionCell } from '../../shared/ui/TableActionCell';
+import { usePagedList } from '../../shared/api/usePagedList';
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { benchmarksApi } from './api';
+import type { BenchmarkAuditLog, BenchmarkEntityType, BenchmarkRow } from './types';
+
+const rowKey = (row: BenchmarkRow) => row.entityType + ':' + row.id;
+export function BenchmarksPage() {
+  const [form] = Form.useForm();
+  const { hasPermission } = usePermissions();
+  const canEdit = hasPermission('benchmarks:edit');
+  const [entityType, setEntityType] = useState<'ALL' | BenchmarkEntityType>('ALL');
+  const [filter, setFilter] = useState<Record<string, unknown>>({});
+  const [selected, setSelected] = useState<BenchmarkRow[]>([]);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const { result, rows, loading, saving, search, mutate, pagination } = usePagedList(
+    benchmarksApi.list,
+  );
+  const provinceOptions = result?.provinceOptions;
+  useEffect(() => {
+    if (loading) return;
+    const allowed = (id: unknown) => provinceOptions?.some((option) => option.value === id);
+    if (form.getFieldValue('provinceId') && !allowed(form.getFieldValue('provinceId'))) {
+      form.resetFields(['provinceId']);
+    }
+    if (filter.provinceId && !allowed(filter.provinceId)) {
+      setFilter({ ...filter, provinceId: undefined });
+    }
+  }, [loading, provinceOptions, filter, form]);
+  const audit = usePagedList(benchmarksApi.audit, auditOpen);
+  function apply(values: Record<string, unknown>, kind = entityType) {
+    setSelected([]);
+    setFilter(values);
+    setEntityType(kind);
+    search({ ...values, entityType: kind === 'ALL' ? undefined : kind });
+  }
+  function handleAssign(targets: BenchmarkRow[], value: boolean) {
+    if (!canEdit || !targets.length) return;
+    setSelected([]);
+    return mutate(async () => {
+      const { affected, skipped } = await benchmarksApi.assign(targets, value);
+      return `已${value ? '设为' : '取消'}标杆项目 ${affected} 项，跳过 ${skipped} 项`;
+    });
+  }
+
+  const filterItems = useMemo<FilterFieldItem[]>(
+    () => [
+      {
+        name: 'keyword',
+        label: '名称 / 编号',
+        type: 'input',
+        placeholder: '项目或商机名称、合同/业务编号',
+      },
+      {
+        name: 'provinceId',
+        label: '归属省分',
+        type: 'select',
+        placeholder: '全部省分',
+        options: provinceOptions ?? [],
+      },
+      {
+        name: 'benchmark',
+        label: '标杆状态',
+        type: 'select',
+        placeholder: '全部',
+        options: [
+          { value: 'true', label: '是（标杆）' },
+          { value: 'false', label: '否' },
+        ],
+      },
+    ],
+    [provinceOptions],
+  );
+
+  const columns: ColumnsType<BenchmarkRow> = [
+    {
+      title: '对象类型',
+      dataIndex: 'entityType',
+      width: 96,
+      render: (t: BenchmarkEntityType) => (
+        <Tag color={t === 'FORMAL' ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
+          {t === 'FORMAL' ? '正式项目' : '商机'}
+        </Tag>
+      ),
+    },
+    { title: '项目 / 商机名称', dataIndex: 'name', width: 280, ellipsis: true },
+    { title: '合同/业务编号或阶段', dataIndex: 'refOrStage', width: 155 },
+    { title: '归属省分', dataIndex: 'province', width: 95 },
+    { title: '客户名称', dataIndex: 'customerName', width: 200, ellipsis: true },
+    {
+      title: '是否标杆项目',
+      dataIndex: 'benchmark',
+      width: 100,
+      render: (val: boolean) =>
+        val ? (
+          <Tag color="red" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
+            标杆
+          </Tag>
+        ) : (
+          <Tag color="default" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
+            否
+          </Tag>
+        ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 116,
+      fixed: 'right',
+      render: (_: unknown, r: BenchmarkRow) => (
+        <TableActionCell
+          items={[
+            {
+              key: 'toggle',
+              hidden: !canEdit,
+              disabled: saving,
+              label: r.benchmark ? '取消标杆' : '设为标杆',
+              onClick: () => void handleAssign([r], !r.benchmark),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <LedgerPageShell
+      title="标杆项目分配"
+      subtitle="独立权限收口 · 默认仅集团审核员与系统管理员可见 · 商机与正式项目转项后各自独立维护"
+      headerExtra={
+        <Button
+          icon={<HistoryOutlined />}
+          onClick={() => {
+            audit.pagination.onPageChange(0);
+            setAuditOpen(true);
+          }}
+        >
+          变更审计记录
+        </Button>
+      }
+      filters={
+        <FilterForm
+          form={form}
+          items={filterItems}
+          onSearch={(v) => apply(v)}
+          onReset={() => apply({})}
+          loading={loading}
+          defaultVisibleCount={4}
+        />
+      }
+      selectionAlert={
+        canEdit && selected.length > 0
+          ? {
+              count: selected.length,
+              onClear: () => setSelected([]),
+              actions: (
+                <Space size={8}>
+                  <Button
+                    size="small"
+                    type="primary"
+                    disabled={saving}
+                    onClick={() => void handleAssign(selected, true)}
+                  >
+                    批量设为标杆
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={saving}
+                    onClick={() => void handleAssign(selected, false)}
+                  >
+                    批量取消标杆
+                  </Button>
+                </Space>
+              ),
+            }
+          : null
+      }
+      toolbar={
+        <>
+          <StatusTabs
+            label="标杆对象分类"
+            activeKey={entityType}
+            items={[
+              { key: 'ALL', label: '全部对象' },
+              { key: 'FORMAL', label: '正式项目' },
+              { key: 'OPPORTUNITY', label: '商机' },
+            ]}
+            onChange={(key) => apply(filter, key as 'ALL' | BenchmarkEntityType)}
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            共 <strong className="tabular-nums">{pagination.totalElements}</strong> 条记录
+          </Typography.Text>
+        </>
+      }
+      pagination={
+        <LedgerPagination
+          label="标杆项目分配"
+          {...pagination}
+          onPageChange={(n) => {
+            setSelected([]);
+            pagination.onPageChange(n);
+          }}
+          onSizeChange={(n) => {
+            setSelected([]);
+            pagination.onSizeChange(n);
+          }}
+        />
+      }
+      overlays={
+        <DetailDrawer
+          open={auditOpen}
+          size={680}
+          title="标杆项目分配审计记录"
+          onClose={() => setAuditOpen(false)}
+          footer={<Button onClick={() => setAuditOpen(false)}>关闭</Button>}
+        >
+          <Table<BenchmarkAuditLog>
+            rowKey="id"
+            size="small"
+            pagination={{
+              current: audit.pagination.page + 1,
+              total: audit.pagination.totalElements,
+              pageSize: audit.pagination.pageSize,
+              showSizeChanger: false,
+              onChange: (next) => audit.pagination.onPageChange(next - 1),
+            }}
+            dataSource={audit.rows}
+            loading={audit.loading}
+            columns={[
+              { title: '操作时间', dataIndex: 'time', width: 140 },
+              { title: '操作人', dataIndex: 'actor', width: 95 },
+              { title: '变更对象', dataIndex: 'target', ellipsis: true },
+              {
+                title: '变更内容',
+                dataIndex: 'change',
+                width: 150,
+                render: (text: string) => <Tag color="red">{text}</Tag>,
+              },
+            ]}
+          />
+        </DetailDrawer>
+      }
+    >
+      <Table<BenchmarkRow>
+        rowKey={rowKey}
+        size="small"
+        loading={loading}
+        dataSource={rows}
+        columns={columns}
+        pagination={false}
+        scroll={{ x: 1020 }}
+        rowSelection={
+          canEdit
+            ? {
+                selectedRowKeys: selected.map(rowKey),
+                onChange: (_, items) => setSelected(items),
+              }
+            : undefined
+        }
+      />
+    </LedgerPageShell>
+  );
+}

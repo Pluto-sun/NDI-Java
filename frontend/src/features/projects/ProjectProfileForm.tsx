@@ -1,3 +1,4 @@
+import { industryProductOptions } from '../../shared/projects/industryProduct';
 import { Alert, App, Checkbox, Col, Form, Input, Row, Select } from 'antd';
 import { useImperativeHandle, type Ref, useId, useState } from 'react';
 import { FormSection, useDirtyFormGuard } from '../../shared/ui/OverlayShell';
@@ -33,9 +34,7 @@ export function ProjectProfileForm({
 
   const [customerName, setCustomerName] = useState(project.customerName);
   const [industryCode, setIndustryCode] = useState(initialIndustry);
-  const [coCreationBenchmark, setCoCreationBenchmark] = useState(
-    Boolean(project.coCreationBenchmark),
-  );
+  const [industryProduct, setIndustryProduct] = useState(project.industryProduct ?? '');
   const [customerNeed, setCustomerNeed] = useState(project.customerNeed);
   const remarkId = useId();
   const [remark, setRemark] = useState(project.remark ?? '');
@@ -51,7 +50,7 @@ export function ProjectProfileForm({
   const dirty =
     customerName !== project.customerName ||
     industryCode !== initialIndustry ||
-    coCreationBenchmark !== Boolean(project.coCreationBenchmark) ||
+    industryProduct !== (project.industryProduct ?? '') ||
     customerNeed !== project.customerNeed ||
     remark !== (project.remark ?? '') ||
     plannedBidMonth !== (project.plannedBidMonth?.slice(0, 7) ?? '') ||
@@ -74,7 +73,7 @@ export function ProjectProfileForm({
         expectedVersion: project.versionNo,
         customerName: customerName.trim(),
         industryCode,
-        coCreationBenchmark,
+        industryProduct,
         customerNeed: customerNeed.trim(),
         constructionContentRaw:
           project.constructionContentRaw === project.customerNeed
@@ -119,15 +118,13 @@ export function ProjectProfileForm({
             </Form.Item>
           </Col>
           <Col span={8}>
-            <Form.Item label="是否共创标杆" required>
+            <Form.Item label="行业版产品">
               <Select
+                allowClear
                 placeholder="请选择"
-                value={coCreationBenchmark ? 'true' : 'false'}
-                options={[
-                  { value: 'false', label: '否' },
-                  { value: 'true', label: '是' },
-                ]}
-                onChange={(val) => setCoCreationBenchmark(val === 'true')}
+                value={industryProduct || undefined}
+                options={industryProductOptions}
+                onChange={(val) => setIndustryProduct(val ?? '')}
               />
             </Form.Item>
           </Col>

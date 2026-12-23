@@ -10,7 +10,7 @@ test('一份申请修改名称总额与分类金额，由指定省分审批后�
   const projectName = `组合变更验收-${randomUUID()}`;
   const newName = `核准-${projectName}`;
   const project = await createProject(request, projectName);
-  await page.goto(`/projects/${project.id}`);
+  await page.goto(`/opportunities/${project.id}`);
   await chooseActor(page, ids.reporter);
   await page.getByRole('button', { name: '发起重大变更', exact: true }).click();
   const form = page.getByRole('form', { name: '重大变更申请', exact: true });

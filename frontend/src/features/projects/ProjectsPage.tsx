@@ -1,9 +1,10 @@
+import { ConvertToFormalProjectModal } from './ConvertToFormalProjectModal';
 import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import './projectsLedger.css';
-import { DownOutlined, ExportOutlined, ReloadOutlined, UpOutlined } from '@ant-design/icons';
-import { Alert, Button, Space, Typography, Skeleton } from 'antd';
+import { DownOutlined, ExportOutlined, UpOutlined } from '@ant-design/icons';
+import { Alert, Segmented, Button, Space, Typography, Skeleton } from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Page } from '../../shared/api/http';
@@ -13,7 +14,7 @@ import { amount } from '../../shared/ui/format';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { ProjectNationalKpis } from './components/ProjectNationalKpis';
 import { LedgerPagination, ledgerSizeProps } from '../../shared/ui/LedgerPagination';
-import { TableActionCell } from '../../shared/ui/TableActionCell';
+import { OpportunityActions } from './components/OpportunityActions';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
 import { projectsApi } from '../../shared/projects/api';
@@ -35,9 +36,9 @@ export function ProjectsPage({
 }) {
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
-  const canExport = hasPermission('projects:export');
-  const canImport = hasPermission('projects:import');
-  const canCreate = hasPermission('projects:create');
+  const canExport = hasPermission('opportunities:export');
+  const canImport = hasPermission('opportunities:import');
+  const canCreate = hasPermission('opportunities:create');
 
   const {
     query,
@@ -56,6 +57,7 @@ export function ProjectsPage({
   } = useProjectQuery(reference, userId);
 
   const exportState = useProjectExport(query);
+  const [converting, setConverting] = useState<ProjectSummary | null>(null);
   const [reload, setReload] = useState(0);
   const [kpisCollapsed, setKpisCollapsed] = useState(true);
   const [data, setData] = useState<Page<ProjectSummary> | null>(null);
@@ -74,6 +76,16 @@ export function ProjectsPage({
   );
   const listScroll = useLedgerScroll(userId, !busy && !!data);
   const columns = useProjectColumns(reference);
+  const canConvert = hasPermission('approval.project_stage:initiate');
+  const canEdit = hasPermission('opportunities:edit');
+  function openDetail(id: string, editOpportunity = false) {
+    listScroll.remember();
+    saveDraftToSession();
+    void navigate(
+      { pathname: `/opportunities/${id}`, search: location.search },
+      { state: { projectListReturnTo: returnTo, editOpportunity } },
+    );
+  }
 
   useEffect(() => {
     let active = true;
@@ -89,7 +101,7 @@ export function ProjectsPage({
           }
         })
         .catch((cause) => {
-          if (active) setError(cause instanceof Error ? cause.message : '项目加载失败');
+          if (active) setError(cause instanceof Error ? cause.message : '商机加载失败');
         })
         .finally(() => {
           if (active) setBusy(false);
@@ -134,18 +146,21 @@ export function ProjectsPage({
         </ActionButton>
       )}
       {canImport && (
-        <ActionLink kind="import" to="/projects/import">
-          项目导入
+        <ActionLink
+          kind="import"
+          to={{ pathname: '/opportunities/import', search: location.search }}
+        >
+          商机导入
         </ActionLink>
       )}
       {canCreate && (
         <ActionLink
           kind="create"
           onClick={listScroll.remember}
-          to={{ pathname: '/projects/new', search: location.search }}
-          data-testid="projects-create-link"
+          to={{ pathname: '/opportunities/new', search: location.search }}
+          data-testid="opportunities-create-link"
         >
-          新建项目
+          新建商机
         </ActionLink>
       )}
     </Space>
@@ -178,7 +193,7 @@ export function ProjectsPage({
   const viewTools = (
     <LedgerViewTools
       accountId={userId}
-      route="/projects"
+      route="/opportunities"
       query={rawParams.toString()}
       rules={ledgerRules}
       onChange={setSearchParams}
@@ -190,11 +205,12 @@ export function ProjectsPage({
     <LedgerPageShell
       compact
       className="projects-ledger"
-      title="项目管理"
+      title="商机列表"
       headerExtra={headerExtra}
       data-testid="projects-page"
       kpis={
         <ProjectNationalKpis
+          key={reload}
           showStages={!kpisCollapsed}
           id="project-kpi-overview"
           stages={reference.stages}
@@ -223,7 +239,7 @@ export function ProjectsPage({
       feedback={feedback}
       pagination={
         <LedgerPagination
-          label="项目列表"
+          label="商机列表"
           page={data?.page ?? 0}
           {...ledgerSizeProps(searchParams, setSearchParams)}
           totalElements={data?.totalElements ?? 0}
@@ -232,17 +248,24 @@ export function ProjectsPage({
         />
       }
       overlays={
-        <ProjectExportModal
-          open={exportState.exportOpen}
-          busy={exportState.exportBusy}
-          ready={exportState.exportReady}
-          error={exportState.exportError}
-          selectedFields={exportState.exportFields}
-          onChangeFields={exportState.setExportFields}
-          onReady={exportState.setExportReady}
-          onSubmit={() => void exportState.submitExport()}
-          onClose={() => exportState.setExportOpen(false)}
-        />
+        <>
+          <ConvertToFormalProjectModal
+            reference={reference}
+            opportunity={converting}
+            onClose={() => setConverting(null)}
+          />
+          <ProjectExportModal
+            open={exportState.exportOpen}
+            busy={exportState.exportBusy}
+            ready={exportState.exportReady}
+            error={exportState.exportError}
+            selectedFields={exportState.exportFields}
+            onChangeFields={exportState.setExportFields}
+            onReady={exportState.setExportReady}
+            onSubmit={() => void exportState.submitExport()}
+            onClose={() => exportState.setExportOpen(false)}
+          />
+        </>
       }
     >
       {(busy || !!error) && viewTools}
@@ -259,55 +282,43 @@ export function ProjectsPage({
           }
           heading={
             <>
-              <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
-                项目清单{' '}
-                <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
-                  共 {data?.totalElements ?? 0} 个项目
+              <Space size={10} wrap>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  共 <strong className="tabular-nums">{data?.totalElements ?? 0}</strong> 条商机
                 </Typography.Text>
-                <Button
-                  size="small"
-                  type="text"
-                  aria-label="刷新项目清单"
-                  icon={<ReloadOutlined />}
-                  onClick={() => setReload((v) => v + 1)}
-                />
-              </Typography.Title>
-              {viewTools}
+                {viewTools}
+              </Space>
+              <Segmented
+                size="small"
+                style={{ marginLeft: 'auto' }}
+                value={query.stages.length || query.stageMode === 'all' ? 'all' : 'active'}
+                options={[
+                  { label: '跟进中（方案交流 / 招投标）', value: 'active' },
+                  { label: '全部阶段', value: 'all' },
+                ]}
+                onChange={(value) =>
+                  setQuery(
+                    { ...query, stages: [], stageMode: String(value), page: 0 },
+                    { ...draftFilters, stages: [] },
+                  )
+                }
+              />
             </>
           }
           list="PROJECTS"
           accountId={userId}
-          label="项目清单"
+          label="商机清单"
           className="project-list-table"
-          scrollLabel="项目清单表格，可横向滚动"
+          scrollLabel="商机清单表格，可横向滚动"
           rows={data?.items ?? []}
           loading={busy}
           resetEmpty={hasLedgerFilters(searchParams) ? resetFilters : undefined}
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}
+          actionWidth={canConvert || canEdit ? 148 : 72}
           actions={(project) => (
-            <TableActionCell
-              data-testid={`project-actions-${project.id}`}
-              items={[
-                {
-                  key: 'detail',
-                  label: '详情',
-                  'data-testid': `project-detail-${project.id}`,
-                  onClick: () => {
-                    listScroll.remember();
-                    saveDraftToSession();
-                    void navigate(
-                      {
-                        pathname: `/projects/${project.id}`,
-                        search: location.search,
-                      },
-                      { state: { projectListReturnTo: returnTo } },
-                    );
-                  },
-                },
-              ]}
-            />
+            <OpportunityActions {...{ project, canEdit, canConvert, openDetail, setConverting }} />
           )}
         />
       </div>

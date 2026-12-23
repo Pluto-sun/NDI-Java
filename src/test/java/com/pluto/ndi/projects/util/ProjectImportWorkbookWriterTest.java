@@ -72,7 +72,7 @@ class ProjectImportWorkbookWriterTest {
                 assertThat(ExcelHeader.title(title)).isEqualTo(fields.get(i));
                 String requirement = switch (fields.get(i)) {
                     case "省分", "项目名称", "项目负责人", "客户需求", "项目阶段", "项目总金额（万）" -> "必填";
-                    case "地市", "合同编号", "签约金额（万）" -> "条件必填，.+";
+                    case "地市" -> "条件必填，.+";
                     default -> fields.get(i).endsWith("预计金额（万）") ? "条件必填，.+至少.+一项" : "选填";
                 };
                 assertThat(title).matches(".+（" + requirement + "，例：.+）");
@@ -84,13 +84,14 @@ class ProjectImportWorkbookWriterTest {
             }
             if (version.equals("new")) {
                 assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("省分（必填，例：广东省）");
-                assertThat(sheet.getRow(0).getCell(fields.indexOf("合同编号")).getStringCellValue())
-                        .contains("条件必填，待计收", "HT-2026-001");
+                assertThat(sheet.getRow(0).getCell(fields.indexOf("行业版产品")).getStringCellValue())
+                        .contains("选填", "能源版");
             }
-            assertThat(options(book, "是否共创标杆")).containsExactly("是", "否");
+            assertThat(fields).doesNotContain("是否共创标杆", "合同编号", "签约金额（万）");
+            assertThat(options(book, "行业版产品")).containsExactly("能源版", "化工版", "电子版", "轻工版", "矿山版", "汽车版", "装备版", "钢铁版", "其他");
             assertThat(options(book, "协作省份")).containsExactly("广东省", "浙江省", "北京市");
             assertThat(java.util.stream.StreamSupport.stream(book.getSheet("填写说明").spliterator(), false)
-                    .map(line -> line.getCell(0).getStringCellValue())).anyMatch(note -> note.contains("是否共创标杆"));
+                    .map(line -> line.getCell(0).getStringCellValue())).anyMatch(note -> note.contains("行业版产品"));
             book.write(output);
             var cells = new ProjectExcelReader().read(output.toByteArray()).getFirst().cells();
             for (int i = 0; i < fields.size(); i++) assertThat(cells.get(fields.get(i))).isEqualTo("值" + i);
@@ -117,7 +118,7 @@ class ProjectImportWorkbookWriterTest {
             for (var rule : sheet.getCTWorksheet().getDataValidations().getDataValidationArray())
                 assertThat(rule.getShowDropDown()).isFalse();
             assertThat(options(book, "客户所属行业")).containsExactlyElementsOf(industries);
-            assertThat(options(book, "项目阶段")).containsExactly("方案交流", "已终止");
+            assertThat(options(book, "项目阶段")).containsExactly("方案交流", "招投标", "已终止");
             assertThat(options(book, "签约主体")).containsExactly("省分签约", "数科签约");
             assertThat(sheet.getPhysicalNumberOfRows()).isEqualTo(1);
         }

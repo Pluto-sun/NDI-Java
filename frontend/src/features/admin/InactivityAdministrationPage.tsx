@@ -299,7 +299,7 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
       {selected && (
         <>
           <p>
-            <Link className="secondary-button" to={`/projects/${selected.id}`}>
+            <Link className="secondary-button" to={`/opportunities/${selected.id}`}>
               查看项目详情
             </Link>
           </p>

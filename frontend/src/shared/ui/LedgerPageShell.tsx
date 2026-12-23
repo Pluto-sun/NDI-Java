@@ -88,7 +88,15 @@ export function LedgerPageShell({
               minWidth: 0,
             }}
           >
-            <div style={{ minWidth: 0 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                flexWrap: 'wrap',
+                gap: '4px 10px',
+                minWidth: 0,
+              }}
+            >
               {title &&
                 (typeof title === 'string' ? (
                   <Typography.Title level={4} style={{ margin: 0, fontSize: 18, lineHeight: 1.35 }}>
@@ -98,7 +106,9 @@ export function LedgerPageShell({
                   title
                 ))}
               {subtitle && (
-                <Typography.Text type="secondary" style={{ display: 'block', marginTop: 2 }}>
+                <Typography.Text
+                  style={{ fontSize: 12, color: token.colorTextTertiary, lineHeight: 1.4 }}
+                >
                   {subtitle}
                 </Typography.Text>
               )}

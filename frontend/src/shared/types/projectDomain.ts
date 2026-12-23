@@ -29,6 +29,7 @@ export interface ProjectSummary {
   projectName: string;
   customerName: string;
   industryCode: string;
+  industryProduct?: string | null;
   coCreationBenchmark?: boolean;
   totalAmount: number;
   currentStageCode: string;

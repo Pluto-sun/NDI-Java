@@ -37,7 +37,7 @@ public class ProjectExcelReader {
                     "省分", "项目名称", "项目负责人",
                     "客户需求", "项目阶段", "项目总金额（万）");
     private static final List<String> OPTIONAL =
-            List.of("是否共创标杆", "地市", "客户名称", "客户所属行业", "协作省份", "签约主体", "拟招标月份", "应用场景", "备注", "合同编号", "签约金额（万）");
+            List.of("行业版产品", "地市", "客户名称", "客户所属行业", "协作省份", "签约主体", "拟招标月份", "应用场景", "备注");
     private static final Map<String, String> FIELD_ALIASES =
             Map.of("项目建设内容", "客户需求", "拟招标日期", "拟招标月份",
                     "项目进展", "首条项目进展", "是否数科总投总签", "签约主体",
@@ -46,7 +46,7 @@ public class ProjectExcelReader {
                     "大数据预计金额（万）", ProjectImportAmounts.HEADERS.get("BIG_DATA"),
                     "万悟预计金额（万）", ProjectImportAmounts.HEADERS.get("WANGWU"));
     public static final Set<String> RETIRED_FIELDS =
-            Set.of("三化类别", "省分负责人", "地市客户经理", "产品单位支撑专家", "产品推广内容", "重要度", "支撑行业专家");
+            Set.of("是否共创标杆", "是否标杆项目", "合同编号", "签约金额（万）", "三化类别", "省分负责人", "地市客户经理", "产品单位支撑专家", "产品推广内容", "重要度", "支撑行业专家");
     private static final Pattern PROGRESS_DATE =
             Pattern.compile("项目进展（(\\d{4})年(\\d{1,2})月(\\d{1,2})日）");
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");

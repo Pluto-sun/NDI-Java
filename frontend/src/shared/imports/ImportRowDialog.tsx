@@ -172,7 +172,7 @@ export function ImportRowDialog({
                       : match.projectCode}
                   </small>
                   {match.projectId && (
-                    <Link to={`/projects/${match.projectId}`} target="_blank" rel="noreferrer">
+                    <Link to={`/opportunities/${match.projectId}`} target="_blank" rel="noreferrer">
                       查看已有项目 ↗
                     </Link>
                   )}

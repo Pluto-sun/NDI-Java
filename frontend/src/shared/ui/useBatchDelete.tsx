@@ -49,11 +49,20 @@ export function useBatchDelete(
       setError('');
 
       try {
-        const deleted = await requestAt<number>('/api/v1/record-deletions', `/${register}`, {
-          method: 'POST',
-          signal,
-          ...jsonBody({ records }),
-        });
+        const deleted =
+          register === 'PROJECTS'
+            ? (
+                await requestAt<{ affected: number }>('/api/v1/opportunities', '/batch-delete', {
+                  method: 'POST',
+                  signal,
+                  ...jsonBody(records),
+                })
+              ).affected
+            : await requestAt<number>('/api/v1/record-deletions', `/${register}`, {
+                method: 'POST',
+                signal,
+                ...jsonBody({ records }),
+              });
         select([]);
         setConfirm(false);
         success(`已删除 ${deleted} 条记录`);

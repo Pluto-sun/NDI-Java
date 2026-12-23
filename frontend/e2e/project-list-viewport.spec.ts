@@ -4,7 +4,7 @@ import { chooseActor, ids } from './support/projects';
 
 test('七张列表在桌面视口下保持布局健康、无整页横滚且分页与列设置可达', async ({ page }, info) => {
   const guard = attachAntdConsoleGuard(page);
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.admin);
   await expect(page.getByRole('heading', { name: '选择账号', exact: true })).toHaveCount(0);
   await expect(page.locator('.ant-table').first()).toBeVisible();
@@ -12,7 +12,7 @@ test('七张列表在桌面视口下保持布局健康、无整页横滚且分�
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 850 });
     for (const path of [
-      '/projects',
+      '/opportunities',
       '/revenue',
       '/scheduling',
       '/capability/gewu',
@@ -25,7 +25,7 @@ test('七张列表在桌面视口下保持布局健康、无整页横滚且分�
       const settings = page.getByRole('button', { name: '列设置', exact: true });
       await expect(settings).toBeVisible();
 
-      if (path === '/projects') {
+      if (path === '/opportunities') {
         const filterForm = page.getByTestId('projects-filter-form');
         await expect(filterForm).toBeVisible();
         await expect(filterForm.getByRole('button', { name: '查询', exact: true })).toBeVisible();

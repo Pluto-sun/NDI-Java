@@ -57,7 +57,7 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
   try {
     await mutate(city.request, '/auth/sessions', { loginName: phone, password });
     const name = `督办管理验收-${randomUUID()}`;
-    const project = await mutate<{ id: string }>(city.request, '/projects', {
+    const project = await mutate<{ id: string }>(city.request, '/opportunities', {
       provinceId: ids.province,
       cityId: ids.city,
       projectName: name,
@@ -73,7 +73,8 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
       confirmNew: true,
       duplicateReason: '独立验收',
     });
-    const before = (await (await city.request.get(`/api/v1/projects/${project.id}`)).json()).data;
+    const before = (await (await city.request.get(`/api/v1/opportunities/${project.id}`)).json())
+      .data;
     await expect(page.getByRole('button', { name: '手动发起督办', exact: true })).toBeDisabled();
     await page.getByLabel('项目名称', { exact: true }).fill(name);
     await page.getByRole('button', { name: '查询督办项目', exact: true }).click();
@@ -124,7 +125,8 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
     await expect(audit.getByText('管理员手动演练', { exact: true })).toHaveCount(4);
     for (const text of ['通知省分负责人', '通知接口人', '通知集团'])
       await expect(audit.getByText(text, { exact: true })).toBeVisible();
-    const after = (await (await city.request.get(`/api/v1/projects/${project.id}`)).json()).data;
+    const after = (await (await city.request.get(`/api/v1/opportunities/${project.id}`)).json())
+      .data;
     expect(after.updatedAt).toBe(before.updatedAt);
     expect(after.versionNo).toBe(before.versionNo);
     await page.screenshot({
@@ -150,7 +152,7 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
     await expect(userPage).toHaveURL(/\/projects$/);
     await expandSidebarGroup(userPage, '个人中心');
     await expect(userPage.getByRole('link', { name: '督办管理', exact: true })).toHaveCount(0);
-    await userPage.goto(`/projects/${project.id}`);
+    await userPage.goto(`/opportunities/${project.id}`);
     const auditTab = userPage.getByRole('tab', { name: '审计记录', exact: true });
     await auditTab.click();
     await expect(auditTab).toHaveAttribute('aria-selected', 'true');

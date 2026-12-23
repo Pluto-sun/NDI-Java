@@ -9,17 +9,23 @@ import { renderCapabilityRoutes } from './capabilityRoutes';
 import {
   ApprovalDetailPage,
   ApprovalsPage,
-  CreateProjectPage,
+  BenchmarksPage,
+  DigitalProductMappingsPage,
+  FormalProjectCreatePage,
+  FormalProjectDetailPage,
+  FormalProjectImportPage,
+  FormalProjectsPage,
   ImportProductionPage,
-  ImportProjectsPage,
   ImportRevenuePage,
   NewProductionPage,
   NewRevenuePage,
   NotificationsPage,
+  ProjectsPage,
+  CreateProjectPage,
+  ProjectDetailPage,
+  ImportProjectsPage,
   ProductionDetailPage,
   ProductionListPage,
-  ProjectDetailPage,
-  ProjectsPage,
   RevenueDetailPage,
   RevenueListPage,
   RevenueOrganizationsPage,
@@ -54,8 +60,13 @@ export function AppRoutes({
   onClearAccount,
 }: AppRoutesProps) {
   const location = useLocation();
-  const canCreate = can('projects:create');
+  const editing = new URLSearchParams(location.search).has('edit');
+
   const canImport = can('projects:import');
+  const isBypass = isAdmin || me.roleCodes.includes('GROUP_REVIEWER');
+  const canCreate =
+    (editing ? can('projects:edit') : can('projects:create')) &&
+    (isBypass || (can('approvals:view') && can('approval.formal_project:initiate')));
   const guard = (allowed: boolean, element: ReactNode, to = fallbackRoute) =>
     allowed ? element : <Navigate to={to} replace />;
 
@@ -65,8 +76,11 @@ export function AppRoutes({
   const productionListBg = can('production:view') ? (
     <ProductionListPage accountId={me.id} admin={can('production:delete')} />
   ) : null;
-  const projectsListBg = can('projects:view') ? (
-    <ProjectsPage reference={reference} userId={me.id} admin={can('projects:delete')} />
+  const formalProjectsListBg = can('projects:view') ? (
+    <FormalProjectsPage userId={me.id} isBypass={isBypass} />
+  ) : null;
+  const opportunitiesListBg = can('opportunities:view') ? (
+    <ProjectsPage userId={me.id} reference={reference} admin={can('opportunities:delete')} />
   ) : null;
   const approvalsListBg = can('approvals:view') ? (
     <ApprovalsPage
@@ -197,26 +211,21 @@ export function AppRoutes({
         path="/projects"
         element={guard(
           can('projects:view'),
-          <ProjectsPage reference={reference} userId={me.id} admin={can('projects:delete')} />,
+          <FormalProjectsPage userId={me.id} isBypass={isBypass} />,
         )}
       />
       <Route
         path="/projects/new"
-        element={
-          canCreate ? (
-            <LedgerRouteModal title="新建项目" fallbackPath="/projects" background={projectsListBg}>
-              <CreateProjectPage me={me} reference={reference} />
-            </LedgerRouteModal>
-          ) : canImport ? (
-            <LedgerRouteModal title="项目创建" fallbackPath="/projects" background={projectsListBg}>
-              <section className="form-page project-create-page">
-                <p className="subtle">请通过项目导入入口批量导入项目。</p>
-              </section>
-            </LedgerRouteModal>
-          ) : (
-            <Navigate to={fallbackRoute} replace />
-          )
-        }
+        element={guard(
+          canCreate,
+          <LedgerRouteModal
+            title={editing ? '编辑正式项目' : '新建正式项目'}
+            fallbackPath="/projects"
+            background={formalProjectsListBg}
+          >
+            <FormalProjectCreatePage isBypass={isBypass} />
+          </LedgerRouteModal>,
+        )}
       />
       <Route
         path="/projects/import"
@@ -224,11 +233,11 @@ export function AppRoutes({
           canImport,
           <LedgerRouteModal
             contentOwnsModal
-            title="项目导入"
+            title="正式项目导入"
             fallbackPath="/projects"
-            background={projectsListBg}
+            background={formalProjectsListBg}
           >
-            <ImportProjectsPage />
+            <FormalProjectImportPage isBypass={isBypass} />
           </LedgerRouteModal>,
         )}
       />
@@ -238,13 +247,66 @@ export function AppRoutes({
           can('projects:view'),
           <LedgerRouteModal
             contentOwnsModal
-            title="项目详情"
+            title="正式项目详情"
             fallbackPath="/projects"
-            background={projectsListBg}
+            background={formalProjectsListBg}
           >
-            <ProjectDetailPage reference={reference} me={me} />
+            <FormalProjectDetailPage />
           </LedgerRouteModal>,
         )}
+      />
+      <Route
+        path="/opportunities"
+        element={guard(
+          can('opportunities:view'),
+          <ProjectsPage userId={me.id} reference={reference} admin={can('opportunities:delete')} />,
+        )}
+      />
+      <Route
+        path="/opportunities/new"
+        element={guard(
+          can('opportunities:create'),
+          <LedgerRouteModal
+            title="新建商机"
+            fallbackPath="/opportunities"
+            background={opportunitiesListBg}
+          >
+            <CreateProjectPage me={me} reference={reference} />
+          </LedgerRouteModal>,
+        )}
+      />
+      <Route
+        path="/opportunities/import"
+        element={guard(
+          can('opportunities:import'),
+          <LedgerRouteModal
+            contentOwnsModal
+            title="商机导入"
+            fallbackPath="/opportunities"
+            background={opportunitiesListBg}
+          >
+            <ImportProjectsPage />
+          </LedgerRouteModal>,
+        )}
+      />
+      <Route
+        path="/opportunities/:id"
+        element={guard(
+          can('opportunities:view'),
+          <LedgerRouteModal
+            contentOwnsModal
+            title="商机详情"
+            fallbackPath="/opportunities"
+            background={opportunitiesListBg}
+          >
+            <ProjectDetailPage me={me} reference={reference} />
+          </LedgerRouteModal>,
+        )}
+      />
+      <Route path="/benchmarks" element={guard(can('benchmarks:view'), <BenchmarksPage />)} />
+      <Route
+        path="/admin/digital-product-mappings"
+        element={guard(can('digital_mappings:view'), <DigitalProductMappingsPage />)}
       />
       <Route
         path="/login"

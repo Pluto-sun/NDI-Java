@@ -15,11 +15,11 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
   const summaryReady = new Promise<void>((resolve) => {
     releaseSummary = resolve;
   });
-  await page.route('**/api/v1/projects/national-summary', async (route) => {
+  await page.route('**/api/v1/opportunities/national-summary', async (route) => {
     await summaryReady;
     await route.continue();
   });
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.admin);
   await page.setViewportSize({ width: 1140, height: 800 });
   const filter = page.getByTestId('projects-filter-form');
@@ -39,17 +39,17 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
   await search.press('Escape');
   await chooseListOptions(page, '归属省分', ['广东省', '江西省'], true);
   await expect(resolveAntdSelect(page, '归属地市／区县').getByRole('combobox')).toBeDisabled();
-  await chooseListOptions(page, '当前阶段', ['方案交流', '待计收']);
+  await chooseListOptions(page, '当前阶段', ['方案交流', '已签约（旧）']);
   await filter.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL(
-    (url) => url.searchParams.getAll('stage').join() === 'SOLUTION_EXCHANGE,COLLECTION',
+    (url) => url.searchParams.getAll('stage').join() === 'SOLUTION_EXCHANGE,LEGACY_SIGNED',
   );
   await page.reload();
   await filter.getByRole('button', { name: /展开/ }).click();
   await expect(resolveAntdSelect(page, '归属省分')).toContainText('广东省');
   await expect(resolveAntdSelect(page, '归属省分')).toContainText('江西省');
   await expect(resolveAntdSelect(page, '当前阶段')).toContainText('方案交流');
-  await expect(resolveAntdSelect(page, '当前阶段')).toContainText('待计收');
+  await expect(resolveAntdSelect(page, '当前阶段')).toContainText('已签约（旧）');
   await chooseListOptions(page, '归属省分', [], true);
   await expect(resolveAntdSelect(page, '当前阶段')).toContainText('方案交流');
   await page.screenshot({ path: info.outputPath('multiselect-desktop.png') });
@@ -158,7 +158,7 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   expect(page.url()).toBe(location);
   await expect(first.getByRole('button', { name: '认定', exact: true })).toHaveCount(0);
   await first.getByRole('button', { name: '详情' }).click();
-  await expectDescription(page, '项目名称');
+  await expectDescription(page, '商机名称');
   const detail = page
     .getByRole('dialog')
     .filter({ has: page.getByTestId('revenue-detail-drawer') });

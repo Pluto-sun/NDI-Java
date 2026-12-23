@@ -182,17 +182,17 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean canCreateProject(ProjectActor actor, UUID provinceId, UUID cityId) {
-        return actor.enabled() && permissions.scope(actor.id(), "projects:create").contains(provinceId, cityId);
+        return actor.enabled() && permissions.scope(actor.id(), "opportunities:create").contains(provinceId, cityId);
     }
 
     @Override
     public boolean canSaveProjectDraft(ProjectActor actor) {
-        return actor.enabled() && findPermissionScope(actor.id(), "projects:create").isPresent();
+        return actor.enabled() && findPermissionScope(actor.id(), "opportunities:create").isPresent();
     }
 
     @Override
     public Optional<ProjectDataScope> findReadableProjectScope(ProjectActor actor) {
-        return actor.enabled() ? findPermissionScope(actor.id(), "projects:view") : Optional.empty();
+        return actor.enabled() ? findPermissionScope(actor.id(), "opportunities:view") : Optional.empty();
     }
 
     @Override
@@ -268,12 +268,12 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean canUseProjectImport(UUID actorId) {
-        return findPermissionScope(actorId, "projects:import").isPresent();
+        return findPermissionScope(actorId, "opportunities:import").isPresent();
     }
 
     @Override
     public boolean canImportProject(ProjectActor actor, UUID provinceId, UUID cityId) {
-        return actor.enabled() && permissions.scope(actor.id(), "projects:import").contains(provinceId, cityId);
+        return actor.enabled() && permissions.scope(actor.id(), "opportunities:import").contains(provinceId, cityId);
     }
 
     @Override
@@ -316,12 +316,12 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean canUpdateProjectProfile(ProjectActor actor, UUID provinceId, UUID cityId) {
-        return actor.enabled() && permissions.scope(actor.id(), "projects:edit",
+        return actor.enabled() && permissions.scope(actor.id(), "opportunities:edit",
                 Set.of(com.pluto.ndi.identity.domain.AccountRole.INTERFACE_REVIEWER)).contains(provinceId, cityId);
     }
 
     private boolean hasProjectCollaborationScope(ProjectActor actor, UUID provinceId, UUID cityId) {
-        return actor.enabled() && permissions.scope(actor.id(), "projects:edit").contains(provinceId, cityId);
+        return actor.enabled() && permissions.scope(actor.id(), "opportunities:edit").contains(provinceId, cityId);
     }
 
     private Set<String> roleCodes(UUID userId) {

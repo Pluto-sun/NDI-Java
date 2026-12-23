@@ -1,5 +1,4 @@
 import { accountAction } from '../antd-helpers';
-import { closeOpenDialogs } from '../support/modals';
 import { expect, test } from '@playwright/test';
 
 test('管理员保存角色权限、刷新核对及恢复升级默认', async ({ page }, testInfo) => {
@@ -14,10 +13,21 @@ test('管理员保存角色权限、刷新核对及恢复升级默认', async ({
 
   const cityRole = page.getByRole('option').filter({ hasText: 'CITY_REPORTER' });
   await cityRole.click();
+  for (const label of ['标杆项目分配', '数字化产品映射字典']) {
+    await expect(
+      page.getByRole('checkbox', { name: label + ' - 页面访问', exact: true }),
+    ).not.toBeChecked();
+    await expect(
+      page.getByRole('checkbox', { name: label + ' - 编辑/维护', exact: true }),
+    ).toBeDisabled();
+  }
   const view = page.getByRole('checkbox', { name: '项目列表与详情 - 页面访问', exact: true });
   const create = page.getByRole('checkbox', { name: '项目列表与详情 - 新增', exact: true });
   await expect(view).toBeChecked();
   await expect(create).toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: '正式项目审批（第 6 组） - 允许发起', exact: true }),
+  ).toBeChecked();
   await view.uncheck();
   await expect(create).toBeDisabled();
   await expect(create).not.toBeChecked();
@@ -79,7 +89,12 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
     expect((await page.request.get('/api/v1/auth/me')).status()).toBe(200);
     await page.screenshot({ path: testInfo.outputPath('online-revocation-403.png') });
 
-    await closeOpenDialogs(page);
+    await plan.getByRole('button', { name: '取消', exact: true }).click();
+    const discard = page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true });
+    await discard.getByRole('button', { name: '放弃修改', exact: true }).click();
+    await expect(discard).toBeHidden();
+    await expect(plan).toBeHidden();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
     await accountAction(page, '退出登录');
     await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await login(page, '/scheduling', 'local_city');

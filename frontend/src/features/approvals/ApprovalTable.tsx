@@ -52,7 +52,11 @@ export function ApprovalTable({
             <>
               <strong>{item.projectName}</strong>
               <small className="table-subtitle">
-                {item.requestType === 'STAGE_ADVANCEMENT' ? '阶段推进' : '重大变更'}
+                {String(item.requestType) === 'CONVERSION'
+                  ? '转正式项目'
+                  : item.requestType === 'STAGE_ADVANCEMENT'
+                    ? '阶段推进'
+                    : '重大变更'}
               </small>
             </>
           ),
@@ -109,13 +113,15 @@ export function ApprovalTable({
           key: '项目与申请',
           render: (_, item) => (
             <>
-              <Link className="table-link" to={`/projects/${item.projectId}`}>
+              <Link className="table-link" to={`/opportunities/${item.projectId}`}>
                 {item.originalProjectName}
               </Link>
               <small className="table-subtitle">
-                {item.requestType === 'STAGE_ADVANCEMENT'
-                  ? '阶段推进'
-                  : (changeLabels[item.changeType!] ?? '重大变更')}
+                {String(item.requestType) === 'CONVERSION'
+                  ? '转正式项目'
+                  : item.requestType === 'STAGE_ADVANCEMENT'
+                    ? '阶段推进'
+                    : (changeLabels[item.changeType!] ?? '重大变更')}
               </small>
             </>
           ),

@@ -24,13 +24,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 项目列表导出任务的提交、状态和下载入口。 */
 @RestController
-@RequestMapping("/api/v1/projects/exports")
 public class ProjectExportController {
 
     private final ProjectExportService service;
@@ -41,24 +39,24 @@ public class ProjectExportController {
         this.responses = responses;
     }
 
-    @PostMapping
+    @PostMapping({"/api/v1/projects/exports", "/api/v1/opportunities/exports"})
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ApiResponse<ProjectExportSummary> submit(Authentication authentication,
                                                     @Valid @RequestBody ProjectExportRequest request) {
         return responses.success(service.submit(actorId(authentication), request.toQuery(), request.fields()));
     }
 
-    @GetMapping("/fields")
+    @GetMapping("/api/v1/projects/exports/fields")
     public ApiResponse<java.util.List<ProjectExportService.FieldOption>> fields(Authentication authentication) {
         return responses.success(service.fields(actorId(authentication)));
     }
 
-    @GetMapping("/{exportId}")
+    @GetMapping("/api/v1/projects/exports/{exportId}")
     public ApiResponse<ProjectExportSummary> find(Authentication authentication, @PathVariable UUID exportId) {
         return responses.success(service.find(actorId(authentication), exportId));
     }
 
-    @GetMapping("/{exportId}/download")
+    @GetMapping("/api/v1/projects/exports/{exportId}/download")
     public ResponseEntity<InputStreamResource> download(Authentication authentication, @PathVariable UUID exportId)
             throws IOException {
         var file = service.download(actorId(authentication), exportId);
