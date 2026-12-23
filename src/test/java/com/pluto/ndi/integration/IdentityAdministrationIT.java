@@ -237,8 +237,15 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                     assertRoleAccess(session, imports, role.name(), keys.contains(ledger.getKey() + ":import"));
                 }
             }
-            assertThat(keys.stream().filter(key -> key.endsWith(":delete")).count())
-                    .as(role.name()).isEqualTo(role.name().equals("SYSTEM_ADMIN") ? ledgers.size() : 0);
+            var expectedDeletes = new HashSet<String>();
+            if ("SYSTEM_ADMIN".equals(role.name())) {
+                ledgers.keySet().forEach(ledger -> expectedDeletes.add(ledger + ":delete"));
+            }
+            if (Set.of("SYSTEM_ADMIN", "GROUP_REVIEWER").contains(role.name())) {
+                expectedDeletes.add("digital_mappings:delete");
+            }
+            assertThat(keys).as(role.name()).filteredOn(key -> key.endsWith(":delete"))
+                    .containsExactlyInAnyOrderElementsOf(expectedDeletes);
         }
     }
 

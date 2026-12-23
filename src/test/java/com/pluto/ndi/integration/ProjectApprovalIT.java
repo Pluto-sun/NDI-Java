@@ -1148,7 +1148,8 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
         var defaultOverview = workbenchService.overview(cityUserId, false);
         assertThat(defaultOverview.projectCount()).isEqualTo(1);
         assertThat(defaultOverview.totalExpectedAmount()).isEqualByComparingTo("150.00");
-        assertThat(defaultOverview.stages()).hasSize(4);
+        assertThat(defaultOverview.stages()).extracting(stage -> stage.stageCode())
+                .containsExactly("SOLUTION_EXCHANGE", "BIDDING", "CONVERTED", "LEGACY_SIGNED");
         assertThat(defaultOverview.stages().getFirst().projectCount()).isEqualTo(1);
         var includingTerminated = workbenchService.overview(interfaceUserId, true);
         assertThat(includingTerminated.projectCount()).isEqualTo(2);
@@ -1434,8 +1435,15 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                 otherCity.toString(), provinceId.toString(), otherCity.toString().replace("-", ""), "另一地市");
         mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())
                         .param("provinceIds", otherProvince.toString(), provinceId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(activeId.toString()));
+        mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())
+                        .param("stageMode", "all")
+                        .param("provinceIds", otherProvince.toString(), provinceId.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2));
         mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())
+                        .param("stageMode", "all")
                         .param("provinceIds", provinceId.toString()).param("cityIds", otherCity.toString(), cityId.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2));
         mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())

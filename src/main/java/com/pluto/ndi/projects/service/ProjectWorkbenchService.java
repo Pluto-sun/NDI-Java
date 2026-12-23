@@ -121,6 +121,7 @@ public class ProjectWorkbenchService {
                     stage.name(), aggregate.getProjectCount(), aggregate.getExpectedAmount()));
         }
         var stages = Arrays.stream(ProjectStage.values())
+                .filter(ProjectStage::current)
                 .filter(stage -> includeTerminated || stage != ProjectStage.TERMINATED)
                 .map(stage -> byStage.getOrDefault(stage,
                         new ProjectWorkbenchOverview.StageTotal(stage.name(), 0, BigDecimal.ZERO)))
