@@ -191,7 +191,8 @@ test('浏览器创建、材料上传、推进、转签、多合同及回退与�
     }
 
     const converting = target === 'CONVERTED';
-    await activeDrawer
+    await page
+      .getByRole('dialog', { name: '商机详情', exact: true })
       .getByRole('button', { name: converting ? '转正式项目' : '发起阶段推进', exact: true })
       .click();
     const stageModal = page.locator('.ant-modal-wrap:visible [role="dialog"]').last();

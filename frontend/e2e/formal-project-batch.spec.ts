@@ -6,7 +6,7 @@ import { importWorkbook } from './support/importWorkbook';
 
 const root = 'http://127.0.0.1:18080/api/v1/formal-projects';
 const admin = { 'X-NDI-Actor-Id': ids.admin };
-async function workbook(request: APIRequestContext, prefix: string) {
+async function workbook(request: APIRequestContext, prefix: string, city = '') {
   const reference = await request.get(root + '/reference', { headers: admin });
   expect(reference.ok()).toBeTruthy();
   const provinces = (await reference.json()).data.provinces as { id: string; name: string }[];
@@ -24,7 +24,7 @@ async function workbook(request: APIRequestContext, prefix: string) {
         签约项目来源组织: '异省组织',
         签约项目来源省分: source,
         签约计收归属省分: province,
-        归属地市: '',
+        归属地市: city,
         客户名称: '测试客户',
         客户所属行业: '',
         负责人: '',
@@ -51,7 +51,9 @@ test('正式项目两条导入只生成一单，审批前不可见，审批后�
   await chooseActor(page, ids.reporter);
   await page.getByRole('link', { name: /项目导入$/ }).click();
   const wizard = page.getByTestId('formal-import');
-  await wizard.locator('input[type=file]').setInputFiles(await workbook(request, prefix));
+  await wizard
+    .locator('input[type=file]')
+    .setInputFiles(await workbook(request, prefix, '本地演示市'));
   await expect(wizard.getByText('校验通过', { exact: true })).toHaveCount(2);
   const response = page.waitForResponse('**/formal-projects/imports/*/confirm');
   await page.getByRole('button', { name: /暂存批次表/ }).click();

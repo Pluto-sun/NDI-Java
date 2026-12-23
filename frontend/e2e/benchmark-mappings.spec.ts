@@ -12,7 +12,7 @@ test('标杆分配混合批量提交、刷新、单项取消及审计', async ({
   const keyword = 'BM-' + randomUUID();
   await createProject(request, keyword + '商机');
   const root = 'http://127.0.0.1:18080/api/v1/formal-projects';
-  const headers = { 'X-NDI-Actor-Id': ids.admin };
+  const headers = { 'X-NDI-Actor-Id': '77777777-7777-4777-8777-777777777777' };
   const ref = await request.get(root + '/reference', { headers });
   expect(ref.ok()).toBeTruthy();
   const provinces = (await ref.json()).data.provinces as { id: string; name: string }[];
