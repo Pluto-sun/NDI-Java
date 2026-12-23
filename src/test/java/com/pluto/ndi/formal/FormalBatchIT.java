@@ -106,6 +106,39 @@ class FormalBatchIT extends ApplicationMySqlIT {
         return new FormalWrite.Target((UUID)row.existing().get("id"),(Long)row.existing().get("version"));
     }
 
+    @Test void directActionsStillRequireLiveGrants() throws Exception {
+        var location = service.reference(admin).provinces().getFirst();
+        var write = new com.fasterxml.jackson.databind.ObjectMapper().readValue("""
+                {"action":"CREATE","refType":"CONTRACT","refNo":"DIRECT","unifiedName":"正式",
+                 "sourceOrg":"组织","sourceProvince":"%s","provinceId":"%s",
+                 "contractAmount":10,"products":{"gewu":8}}
+                """.formatted(province, location.id()), FormalWrite.class);
+        var created = service.save(admin, null, write);
+        assertEquals("APPLIED", created.status());
+        var id = created.projectId();
+        assertEquals("APPLIED", service.rename(admin, id, new Rename(0L, "管理员")).status());
+        assertEquals("APPLIED", service.rename(reviewer, id, new Rename(1L, "审核员")).status());
+        var items = List.of(new FormalWrite.Target(id, 2L));
+        assertEquals(4, jdbc.update("""
+                UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                WHERE (role_code='GROUP_REVIEWER' AND permission_key IN ('projects:edit','projects:delete'))
+                   OR (role_code='SYSTEM_ADMIN' AND permission_key IN ('projects:create','projects:edit'))
+                """));
+        assertEquals(FormalError.DENIED, assertThrows(BusinessException.class,
+                () -> service.save(admin, null, write)).errorCode());
+        for (var actor : List.of(admin, reviewer)) {
+            assertEquals(FormalError.DENIED, assertThrows(BusinessException.class,
+                    () -> service.rename(actor, id, new Rename(2L, "拒绝"))).errorCode());
+        }
+        assertEquals(FormalError.DENIED, assertThrows(BusinessException.class,
+                () -> batch.delete(reviewer, items)).errorCode());
+        jdbc.update("""
+                UPDATE identity_role_permission_grant SET deleted_at=NULL
+                WHERE role_code='GROUP_REVIEWER' AND permission_key='projects:delete'
+                """);
+        assertEquals("APPLIED", batch.delete(reviewer, items).status());
+    }
+
     @Test void pendingDeleteLocksAllAndReleasesOnBothOutcomes() throws Exception {
         assertEquals(2,batch.confirm(admin,preview(admin,10,"A","B").id(),accept).affected());
         var items=preview(admin,10,"A","B").rows().stream().map(this::target).toList();

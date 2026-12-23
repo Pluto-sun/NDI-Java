@@ -156,7 +156,7 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 .andExpect(jsonPath("$.data.version").value(2));
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM system_audit_event
-                WHERE resource_type = 'ROLE_PERMISSION_CONFIG'
+                WHERE resource_type = 'ROLE_PERMISSION_CONFIG' AND event_type IN ('SAVED', 'RESET')
                   AND JSON_UNQUOTE(detail->'$.roleCode') = 'GROUP_REVIEWER'
                 """, Integer.class)).isEqualTo(1);
         mvc.perform(csrf(post(role + "/reset")).cookie(manager).contentType("application/json")
@@ -243,6 +243,8 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
             }
             if (Set.of("SYSTEM_ADMIN", "GROUP_REVIEWER").contains(role.name())) {
                 expectedDeletes.add("digital_mappings:delete");
+                expectedDeletes.add("projects:delete");
+                assertThat(keys).as(role.name()).contains("projects:create", "projects:edit", "projects:import");
             }
             assertThat(keys).as(role.name()).filteredOn(key -> key.endsWith(":delete"))
                     .containsExactlyInAnyOrderElementsOf(expectedDeletes);
