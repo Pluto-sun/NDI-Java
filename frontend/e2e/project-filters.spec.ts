@@ -113,6 +113,8 @@ test('高级筛选与真实 CSV 导出保持一致，重置后恢复其他项目
 
   await filters.getByRole('button', { name: '重置筛选', exact: true }).click();
   await expect(page.getByRole('button', { name: '下载 CSV', exact: true })).toHaveCount(0);
+  const expand = filters.getByRole('button', { name: '展开', exact: true });
+  if (await expand.isVisible()) await expand.click();
   await expect(filters.getByLabel('商机负责人', { exact: true })).toHaveValue('');
   await expect(page.getByTestId(`project-detail-${otherProject.id}`)).toBeVisible();
 

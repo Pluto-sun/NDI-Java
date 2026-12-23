@@ -1,5 +1,4 @@
 import { accountAction } from '../antd-helpers';
-import { closeOpenDialogs } from '../support/modals';
 import { expect, test } from '@playwright/test';
 
 test('管理员保存角色权限、刷新核对及恢复升级默认', async ({ page }, testInfo) => {
@@ -90,7 +89,12 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
     expect((await page.request.get('/api/v1/auth/me')).status()).toBe(200);
     await page.screenshot({ path: testInfo.outputPath('online-revocation-403.png') });
 
-    await closeOpenDialogs(page);
+    await plan.getByRole('button', { name: '取消', exact: true }).click();
+    const discard = page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true });
+    await discard.getByRole('button', { name: '放弃修改', exact: true }).click();
+    await expect(discard).toBeHidden();
+    await expect(plan).toBeHidden();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
     await accountAction(page, '退出登录');
     await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await login(page, '/scheduling', 'local_city');
