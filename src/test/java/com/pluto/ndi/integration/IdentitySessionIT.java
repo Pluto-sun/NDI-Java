@@ -59,6 +59,23 @@ class IdentitySessionIT extends ApplicationMySqlIT {
     }
 
 
+    @Test void mergeWritesRequireCsrfAndLiveGrants() throws Exception {
+        var current = login(password);
+        replaceRoles("UNKNOWN");
+        var submit = "/api/v1/formal-projects/merges";
+        var decide = "/api/v1/approvals/formal-projects/"+UUID.randomUUID()+"/decision";
+        var request = """
+                {"targetId":"%s","sourceId":"%s","adoptSourceName":false,"mergeReason":"重复"}
+                """.formatted(UUID.randomUUID(),UUID.randomUUID());
+        for (var url : java.util.List.of(submit,decide)) {
+            var body = url.equals(submit) ? request : "{\"version\":0,\"decision\":\"APPROVED\"}";
+            mvc.perform(post(url).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+            mvc.perform(withCsrf(post(url)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
     @BeforeEach void seed() {
         user = UUID.randomUUID(); login = "session-" + user;
         jdbc.update("INSERT INTO identity_user_account (id, login_name, display_name, enabled, password_hash) "

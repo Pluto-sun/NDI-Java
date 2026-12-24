@@ -22,6 +22,7 @@ import static com.pluto.ndi.formal.dto.FormalError.*;
 public class FormalService {
     private static final String START = "approval.formal_project:initiate";
     private static final String REVIEW = "approval.formal_project:approve";
+    private final FormalMergeService merge;
     private final FormalMapper rows;
     private final FormalReferenceMapper refs;
     private final FormalRevenueSyncMapper revenueRows;
@@ -35,7 +36,9 @@ public class FormalService {
 
     public FormalService(FormalMapper rows, FormalApprovalMapper approvals, IdentityDirectory identity,
                          OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock,
-                         FormalRevenueSyncService revenueSync, FormalRevenueSyncMapper revenueRows, FormalReferenceMapper refs) {
+                         FormalRevenueSyncService revenueSync, FormalRevenueSyncMapper revenueRows, FormalReferenceMapper refs,
+                         FormalMergeService merge) {
+        this.merge=merge;
         this.refs=refs; this.revenueRows=revenueRows;
         this.rows=rows; this.approvals=approvals; this.identity=identity; this.org=org;
         this.audit=audit; this.json=json; this.clock=clock; this.revenueSync=revenueSync;
@@ -199,6 +202,10 @@ public class FormalService {
     }
 
     Snapshot before(Map<String,Object> row) {
+        return before(json,row);
+    }
+
+    static Snapshot before(ObjectMapper json,Map<String,Object> row) {
         if (row==null) return null;
         var data=json.convertValue(row,FormalWrite.class);
         return new Snapshot(data.normalized(data.sourceProvince(),data.unifiedName(),data.contractName(),
@@ -350,11 +357,14 @@ public class FormalService {
     }
 
     public PageResponse<Approval> tickets(UUID actor,String view,int page,int size) {
+        return tickets(actor,view,null,page,size);
+    }
+
+    public PageResponse<Approval> tickets(UUID actor,String view,String type,int page,int size) {
         var s=reviewer(actor);
-        require(actor,view.equals("submitted") ? START : REVIEW);
-        var scope=view.equals("submitted") ? new Scope(true,Set.of(),null) : sqlScope(s.orElseThrow(DENIED::error));
-        var tickets=approvals.page(actor,view,scope,page,size);
-        var result=tickets.items().stream().map(t->FormalDiff.summary(t,canReview(s,t),false)).toList();
+        var scope=sqlScope(view.equals("submitted") ? scope(actor,START) : s.orElseThrow(DENIED::error));
+        var tickets=approvals.page(actor,view,type,scope,page,size);
+        var result=tickets.items().stream().map(t->summary(actor,t,canReview(s,t),false)).toList();
         return new PageResponse<>(result,page,size,tickets.totalElements(),tickets.totalPages());
     }
 
@@ -362,8 +372,14 @@ public class FormalService {
         var s=reviewer(actor);
         var t=approvals.ticket(id,false);
         boolean allowed=canReview(s,t);
-        if (!allowed && !(actor.equals(t.applicantId()) && identity.hasPermission(actor,START))) throw DENIED.error();
-        return FormalDiff.summary(t,allowed,true);
+        if (!allowed && !(actor.equals(t.applicantId()) && identity.hasPermission(actor,START)
+                && (!"MERGE".equals(t.type()) || canReview(identity.findPermissionScope(actor,START),t))))
+            throw DENIED.error();
+        return summary(actor,t,allowed,true);
+    }
+
+    private Approval summary(UUID actor,Ticket t,boolean allowed,boolean detail) {
+        return "MERGE".equals(t.type()) ? merge.summary(actor,t,allowed,detail) : FormalDiff.summary(t,allowed,detail);
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -373,9 +389,11 @@ public class FormalService {
     }
 
     private Result decideLocked(UUID actor,UUID id,Decision decision) {
+        reviewer(actor).orElseThrow(DENIED::error);
         var t=approvals.ticket(id,true);
         if (!canReview(reviewer(actor),t)) throw DENIED.error();
         if (!"PENDING".equals(t.status()) || !Objects.equals(t.version(),decision.version())) throw CONFLICT.error();
+        if ("MERGE".equals(t.type())) return merge.decide(actor,t,decision);
         boolean approve="APPROVED".equals(decision.decision());
         UUID project=null;
         if (approve) {

@@ -82,7 +82,7 @@ public class ConversionLedger {
             Map<String, Object> existingRow = null;
             if (existingId.isPresent()) {
                 existingRow = rows.detail(existingId.get(), true);
-                if (!FormalService.isMergeableAutoCreated(existingRow)) {
+                if (Boolean.TRUE.equals(existingRow.get("pendingApproval")) || !FormalService.isMergeableAutoCreated(existingRow)) {
                     throw FormalError.CONFLICT.error();
                 }
             }

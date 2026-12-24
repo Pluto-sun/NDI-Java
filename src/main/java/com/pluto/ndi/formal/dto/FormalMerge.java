@@ -14,7 +14,10 @@ public final class FormalMerge {
     }
     public record Submit(@NotNull UUID targetId, @NotNull UUID sourceId, @NotNull Boolean adoptSourceName,
                          @NotBlank @Size(max=500) String mergeReason) {}
-    public record Submitted(String status, String mergeNo) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Submitted(String status, String mergeNo, UUID approvalId) {}
+    public record Payload(Submit request, long targetRevision, long sourceRevision, Preview preview,
+                          List<ScopedOpportunity> links) {}
     public record Pair(@NotNull UUID targetId, @NotNull UUID sourceId, @NotNull Boolean adoptSourceName) {}
     public record AliasRoute(String refType, String refNo, UUID targetId) {}
     public record Opportunity(UUID opportunityId, String name, UUID projectId) {}

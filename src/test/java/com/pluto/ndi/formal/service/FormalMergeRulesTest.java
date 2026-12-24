@@ -28,6 +28,14 @@ class FormalMergeRulesTest {
         return row;
     }
 
+    @Test void requiresBothOriginalManualRevisions() {
+        assertDoesNotThrow(() -> FormalMergeRules.checkRevisions(2,3,2,3));
+        assertThrows(com.pluto.ndi.shared.web.BusinessException.class,
+                () -> FormalMergeRules.checkRevisions(2,3,3,3));
+        assertThrows(com.pluto.ndi.shared.web.BusinessException.class,
+                () -> FormalMergeRules.checkRevisions(2,3,2,4));
+    }
+
     @Test void inheritsWholeContractAndOptionallyAdoptsLockedName() {
         var target = row("A", false, null);
         var source = row("B", true, "9.20");

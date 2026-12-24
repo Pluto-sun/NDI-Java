@@ -246,6 +246,13 @@ public class FormalRevenueSyncMapper {
                 .addValue("revenueEntryCount", revenueEntryCount));
     }
 
+    public boolean pendingMerge(UUID projectId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM formal_approval_item i JOIN formal_approval a ON a.id=i.approval_id
+                    WHERE i.project_id=UUID_TO_BIN(:id) AND i.pending_key=1 AND a.kind='MERGE')
+                """,Map.of("id",projectId.toString()),Boolean.class));
+    }
+
     public int autoSoftDelete(UUID id, UUID actorId) {
         return jdbc.update("""
                 UPDATE formal_project

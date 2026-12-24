@@ -143,7 +143,7 @@ public class FormalRevenueSyncService {
         }
 
         FormalProjectSyncRow existing = existingOpt.get();
-        if (result.shouldAutoSoftDelete()) {
+        if (result.shouldAutoSoftDelete() && !mapper.pendingMerge(existing.id())) {
             int deleted = mapper.autoSoftDelete(existing.id(), effectiveActor);
             if (deleted == 1) {
                 audit.record(actorId, "FORMAL_PROJECT", existing.id(), "REVENUE_SYNC_SOFT_DELETE", Map.of(

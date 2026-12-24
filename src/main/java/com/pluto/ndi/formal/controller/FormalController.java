@@ -74,8 +74,9 @@ public class FormalController {
     @GetMapping("/approvals/formal-projects")
     public ApiResponse<?> tickets(@AuthenticationPrincipal ActorPrincipal actor,
             @RequestParam(defaultValue="inbox") @Pattern(regexp="inbox|submitted|records") String view,
+            @RequestParam(required=false) @Pattern(regexp="MERGE") String type,
             @RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="20") @Min(1) @Max(200) int size) {
-        return api.success(service.tickets(actor.userId(),view,page,size));
+        return api.success(service.tickets(actor.userId(),view,type,page,size));
     }
 
     @GetMapping("/approvals/formal-projects/{id}")
