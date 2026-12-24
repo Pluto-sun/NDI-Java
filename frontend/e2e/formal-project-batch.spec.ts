@@ -77,7 +77,17 @@ test('正式项目两条导入只生成一单，审批前不可见，审批后�
     await expect(table.getByRole('row').filter({ hasText: prefix + suffix })).toContainText('新增');
   await page.getByRole('button', { name: '审批通过', exact: true }).click();
   await expect(row).toHaveCount(0);
-  expect((await list()).totalElements).toBe(2);
+  const approved = await list();
+  expect(approved.totalElements).toBe(2);
+  expect(approved.items).toHaveLength(2);
+  for (const item of approved.items) {
+    expect(item).toMatchObject({
+      revenueStatus: '未计收',
+      revenueEntryCount: 0,
+      attributionConflict: false,
+      autoCreated: false,
+    });
+  }
 });
 
 test('正式项目批量软删只提交勾选项及其版本', async ({ page, request }) => {
@@ -98,6 +108,11 @@ test('正式项目批量软删只提交勾选项及其版本', async ({ page, re
   await page.goto('/projects?keyword=' + prefix);
   await chooseActor(page, ids.admin);
   const row = page.getByRole('row').filter({ hasText: refNo });
+  await page.getByRole('combobox', { name: '计收状态' }).click();
+  for (const status of ['部分计收', '计收完成', '已计收（无签约额）', '计收异常']) {
+    await expect(page.getByText(status, { exact: true })).toBeVisible();
+  }
+  await page.keyboard.press('Escape');
   await row.getByRole('checkbox').check();
   await page.getByRole('button', { name: /批量软删（免审直通）/ }).click();
   const deletion = page.waitForRequest('**/formal-projects/batch-delete');

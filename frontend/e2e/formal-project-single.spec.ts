@@ -42,6 +42,9 @@ test('正式项目单条审批冻结异省来源，审批后按编号重查', as
   const detail = page.getByTestId('formal-project-detail-drawer');
   await expect(detail).toContainText(source.name);
   await expect(detail).toContainText('未计收');
+  await expect(detail.getByTestId('formal-project-linked-revenue')).toContainText('共 0 条');
+  await expect(detail).toContainText('无负向冲销');
+  await expect(detail.getByTestId('formal-project-attribution-conflict')).toHaveCount(0);
   const conflict = await request.post(root + '/check-conflict', {
     headers,
     data: { refType: 'CONTRACT', refNo },
@@ -51,5 +54,10 @@ test('正式项目单条审批冻结异省来源，审批后按编号重查', as
     provinceId: ids.province,
     contractAmount: 100,
     benchmark: false,
+    revenueStatus: '未计收',
+    revenueTotal: expect.stringMatching(/^0(?:\.0+)?$/),
+    products: expect.objectContaining({ gewu: expect.stringMatching(/^80(?:\.0+)?$/) }),
+    attributionConflict: false,
+    autoCreated: false,
   });
 });

@@ -4,7 +4,8 @@ import type {
   FormalProjectFilter,
   FormalProjectNationalKpi,
   RefType,
-  ProductSignedAmounts,
+  ProductAmounts,
+  FormalProjectDetail,
 } from './types';
 
 const root = '/api/v1/formal-projects';
@@ -23,7 +24,7 @@ interface Write {
   unifiedName: string;
   confirmName: boolean;
   contractAmount: number;
-  products: ProductSignedAmounts;
+  products: ProductAmounts;
   industryCode?: string;
   signDate?: string;
   contractName?: string;
@@ -34,7 +35,7 @@ interface Write {
 }
 export interface ImportRow {
   rowNo: number;
-  incoming?: Write;
+  incoming?: Omit<Write, 'products'> & { products: ProductAmounts<number> };
   existing?: FormalProjectItem;
   errors: string[];
 }
@@ -90,7 +91,7 @@ export const formalApi = {
     return requestAt<Page<FormalProjectItem>>(root, '?' + params);
   },
   export: (filter: FormalProjectFilter) => requestBlobAt(root, '/export?' + query(filter)),
-  detail: (id: string) => requestAt<FormalProjectItem>(root, '/' + encodeURIComponent(id)),
+  detail: (id: string) => requestAt<FormalProjectDetail>(root, '/' + encodeURIComponent(id)),
   findConflict: async (refType: RefType, refNo: string) =>
     (
       await requestAt<{ existing?: FormalProjectItem }>(root, '/check-conflict', {

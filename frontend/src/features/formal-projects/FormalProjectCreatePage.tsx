@@ -18,8 +18,9 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppModal } from '../../shared/ui/AppModal';
 import { FormSection } from '../../shared/ui/FormSection';
-import { amount } from '../../shared/ui/format';
-import { sumFourProducts, type FormalProjectItem, type RefType } from './types';
+import { amount, amountToCents } from '../../shared/ui/format';
+import { signedCents, signedTotal } from './amounts';
+import { type FormalProjectItem, type RefType } from './types';
 import { formalApi } from './api';
 
 interface FormalProjectFormValues {
@@ -38,10 +39,10 @@ interface FormalProjectFormValues {
   signEntity?: string;
   signDate?: Dayjs;
   contractAmount: number;
-  net5g: number;
-  gewu: number;
-  bigData: number;
-  wangwu: number;
+  net5g?: string;
+  gewu?: string;
+  bigData?: string;
+  wangwu?: string;
 }
 
 export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
@@ -75,7 +76,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
           sourceOrg: item.sourceOrg,
           sourceProvince: item.sourceProvince,
           province: item.provinceId,
-          city: item.cityId,
+          city: item.cityId ?? undefined,
           unifiedName: item.unifiedName,
           customerName: item.customerName,
           owner: item.owner,
@@ -84,11 +85,11 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
           contractName: item.contractName,
           signEntity: item.signEntity,
           signDate: item.signDate ? dayjs(item.signDate) : undefined,
-          contractAmount: item.contractAmount,
-          net5g: item.products.net5g,
-          gewu: item.products.gewu,
-          bigData: item.products.bigData,
-          wangwu: item.products.wangwu,
+          contractAmount: item.contractAmount ?? undefined,
+          net5g: item.products?.net5g,
+          gewu: item.products?.gewu,
+          bigData: item.products?.bigData,
+          wangwu: item.products?.wangwu,
         });
       })
       .catch((e: Error) => {
@@ -124,34 +125,28 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
     signDate: v.signDate?.format('YYYY-MM-DD'),
     contractAmount: Number(v.contractAmount),
     products: {
-      net5g: Number(v.net5g || 0),
-      gewu: Number(v.gewu || 0),
-      bigData: Number(v.bigData || 0),
-      wangwu: Number(v.wangwu || 0),
+      net5g: v.net5g || '0',
+      gewu: v.gewu || '0',
+      bigData: v.bigData || '0',
+      wangwu: v.wangwu || '0',
     },
   });
 
   const handleFinish = async (values: FormalProjectFormValues) => {
-    const fourTotal =
-      Math.round(
-        100 *
-          (Number(values.net5g || 0) +
-            Number(values.gewu || 0) +
-            Number(values.bigData || 0) +
-            Number(values.wangwu || 0)),
-      ) / 100;
-    if (fourTotal <= 0) {
+    const payload = buildPayload(values);
+    const fourTotal = signedCents(payload.products);
+    const contract = amountToCents(String(values.contractAmount));
+    if (fourTotal == null || fourTotal <= 0n) {
       message.error('四类产品签约金额合计必须大于 0');
       return;
     }
-    if (fourTotal > Number(values.contractAmount)) {
+    if (contract == null || fourTotal > contract) {
       message.error('四类产品签约金额合计不能超过合同签约总金额');
       return;
     }
 
     setSaving(true);
     try {
-      const payload = buildPayload(values);
       if (editId && (!original || original.id !== editId || !original.canEdit))
         throw new Error('当前项目不可编辑');
       if (!editId) {
@@ -344,27 +339,56 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
                 label="合同签约总金额（万元）"
                 rules={[{ required: true, message: '请输入合同签约总金额' }]}
               >
-                <InputNumber min={0.01} precision={2} style={{ width: '100%' }} />
+                <InputNumber
+                  data-testid="formal-project-contract-amount"
+                  min={0.01}
+                  precision={2}
+                  style={{ width: '100%' }}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="net5g" label="5G工业专网签约额（万元）">
-                <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                <InputNumber
+                  stringMode
+                  data-testid="formal-project-net5g-amount"
+                  min={0}
+                  precision={2}
+                  style={{ width: '100%' }}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="gewu" label="格物工业互联网平台签约额（万元）">
-                <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                <InputNumber
+                  stringMode
+                  data-testid="formal-project-gewu-amount"
+                  min={0}
+                  precision={2}
+                  style={{ width: '100%' }}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="bigData" label="工业大数据平台签约额（万元）">
-                <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                <InputNumber
+                  stringMode
+                  data-testid="formal-project-bigdata-amount"
+                  min={0}
+                  precision={2}
+                  style={{ width: '100%' }}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="wangwu" label="万悟工业智能体平台签约额（万元）">
-                <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                <InputNumber
+                  stringMode
+                  data-testid="formal-project-wangwu-amount"
+                  min={0}
+                  precision={2}
+                  style={{ width: '100%' }}
+                />
               </Form.Item>
             </Col>
           </Row>
@@ -376,6 +400,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
             loading={saving}
             disabled={!!editId && !original?.canEdit}
             type="primary"
+            data-testid="formal-project-submit-btn"
             htmlType="submit"
           >
             {isBypass ? '保存并直接生效（免审直通）' : '提交第 6 组正式项目审批'}
@@ -430,10 +455,14 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
                     {conflict.existing.sourceProvince} / {conflict.existing.province}
                   </Descriptions.Item>
                   <Descriptions.Item label="合同总金额">
-                    {amount(conflict.existing.contractAmount)} 万元
+                    {conflict.existing.contractAmount == null
+                      ? '—'
+                      : amount(conflict.existing.contractAmount) + ' 万元'}
                   </Descriptions.Item>
                   <Descriptions.Item label="四类产品合计">
-                    {amount(sumFourProducts(conflict.existing.products))} 万元
+                    {conflict.existing.products
+                      ? signedTotal(conflict.existing.products) + ' 万元'
+                      : '—'}
                   </Descriptions.Item>
                 </Descriptions>
               </Col>
@@ -459,13 +488,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
                   </Descriptions.Item>
                   <Descriptions.Item label="四类产品合计">
                     <span style={{ color: '#D61F26', fontWeight: 600 }}>
-                      {amount(
-                        conflict.incoming.net5g +
-                          conflict.incoming.gewu +
-                          conflict.incoming.bigData +
-                          conflict.incoming.wangwu,
-                      )}{' '}
-                      万元
+                      {signedTotal(buildPayload(conflict.incoming).products)} 万元
                     </span>
                   </Descriptions.Item>
                 </Descriptions>
