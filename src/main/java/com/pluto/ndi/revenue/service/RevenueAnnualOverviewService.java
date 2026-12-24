@@ -1,7 +1,7 @@
 package com.pluto.ndi.revenue.service;
 
 import com.pluto.ndi.organization.service.RegionAdcodeCatalog;
-import com.pluto.ndi.projects.GewuContractReport;
+import com.pluto.ndi.formal.service.FormalGewuReport;
 import com.pluto.ndi.revenue.domain.RevenueAnnualOverview;
 import com.pluto.ndi.revenue.domain.RevenueAnnualOverview.*;
 import com.pluto.ndi.revenue.mapper.RevenueMapper;
@@ -24,12 +24,12 @@ public class RevenueAnnualOverviewService {
     private static final Bucket UNASSIGNED = new Bucket("UNASSIGNED", "未填写集成归属", false, false);
     private final RevenueAccessService access;
     private final RevenueMapper revenue;
-    private final GewuContractReport projects;
+    private final FormalGewuReport projects;
     private final RegionAdcodeCatalog adcodes;
     private final Clock clock;
 
     public RevenueAnnualOverviewService(RevenueAccessService access, RevenueMapper revenue,
-            GewuContractReport projects, RegionAdcodeCatalog adcodes, Clock clock) {
+            FormalGewuReport projects, RegionAdcodeCatalog adcodes, Clock clock) {
         this.access = access;
         this.revenue = revenue;
         this.projects = projects;
@@ -68,10 +68,6 @@ public class RevenueAnnualOverviewService {
         var now = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
         var scope = access.action(actor, "cockpit.revenue:view");
         var signed = projects.load(actor, now.getYear());
-        var matches = new HashMap<String, Set<Bucket>>();
-        for (var project : signed.contracts()) {
-            if (!key(project.number()).isEmpty()) matches.putIfAbsent(key(project.number()), new HashSet<>());
-        }
         var grouped = new HashMap<Bucket, Totals>();
         var total = new Totals();
         for (var row : revenue.annualRecognitions(scope, now.getYear())) {
@@ -79,25 +75,13 @@ public class RevenueAnnualOverviewService {
             var region = grouped.computeIfAbsent(bucket, ignored -> new Totals());
             region.add(row);
             total.add(row);
-            var contract = matches.get(key(row.contract()));
-            if (contract != null && "数字化".equals(row.category())) {
-                contract.add(bucket);
-                region.recognize(row);
-                total.recognize(row);
-            }
         }
         var conflicts = new ArrayList<Conflict>();
         for (var project : signed.contracts()) {
-            var contract = key(project.number());
-            var buckets = matches.getOrDefault(contract, Set.of());
             var region = new Bucket(project.provinceId(), project.provinceName(), true, false);
-            if (buckets.size() == 1) region = buckets.iterator().next();
-            if (buckets.size() > 1) {
-                // 冲突时签约侧仅计入主归属，计收侧继续按各条生效认定归集。
-                conflicts.add(new Conflict(contract, buckets.stream().map(Bucket::name).sorted().toList()));
-            }
-            grouped.computeIfAbsent(region, ignored -> new Totals()).sign(project.amount());
-            total.sign(project.amount());
+            if (project.conflict()) conflicts.add(new Conflict(project.number(), project.regions()));
+            grouped.computeIfAbsent(region, ignored -> new Totals()).add(project);
+            total.add(project);
         }
         int current = now.getMonthValue();
         var rows = grouped.entrySet().stream().map(entry -> {
@@ -122,11 +106,6 @@ public class RevenueAnnualOverviewService {
         }
         return row.provinceId() == null ? UNASSIGNED
                 : new Bucket(row.provinceId(), row.provinceName(), true, false);
-    }
-
-    private static String key(String text) {
-        var value = Objects.toString(text, "").strip();
-        return "--".equals(value) ? "" : value;
     }
 
     private static BigDecimal rate(BigDecimal gap, BigDecimal signed) {
@@ -157,7 +136,7 @@ public class RevenueAnnualOverviewService {
     private static final class Totals {
         private final Map<Integer, MoneyTotals> months = new HashMap<>();
         private final MoneyTotals total = new MoneyTotals();
-        private final Set<String> names = new HashSet<>();
+        private long recognizedCount;
         private long signedCount;
         private BigDecimal signedAmount = ZERO;
         private BigDecimal recognizedAmount = ZERO;
@@ -169,15 +148,11 @@ public class RevenueAnnualOverviewService {
             total.add(row);
         }
 
-        void sign(BigDecimal amount) {
+        void add(FormalGewuReport.Contract project) {
             signedCount++;
-            signedAmount = signedAmount.add(amount);
-        }
-
-        void recognize(AnnualRecognition row) {
-            var name = Objects.toString(row.reportedName(), "").strip();
-            if (!name.isEmpty()) names.add(name);
-            recognizedAmount = recognizedAmount.add(row.amount());
+            signedAmount = signedAmount.add(project.signed());
+            recognizedAmount = recognizedAmount.add(project.recognized());
+            if (project.recognized().signum() != 0) recognizedCount++;
         }
 
         List<Month> months(int current) {
@@ -191,9 +166,9 @@ public class RevenueAnnualOverviewService {
         Money total() { return total.view(); }
 
         Gewu gewu() {
-            long countGap = signedCount - names.size();
+            long countGap = signedCount - recognizedCount;
             var amountGap = signedAmount.subtract(recognizedAmount);
-            return new Gewu(signedCount, names.size(), countGap, signedAmount, recognizedAmount, amountGap,
+            return new Gewu(signedCount, recognizedCount, countGap, signedAmount, recognizedAmount, amountGap,
                     rate(BigDecimal.valueOf(countGap), BigDecimal.valueOf(signedCount)), rate(amountGap, signedAmount));
         }
     }

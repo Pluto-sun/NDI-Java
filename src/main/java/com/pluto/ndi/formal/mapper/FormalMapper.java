@@ -60,15 +60,43 @@ public class FormalMapper {
         """;
 
     private MapSqlParameterSource params(Filter f, Scope scope) {
-        var provinces = new ArrayList<>(scope.provinceIds().stream().map(UUID::toString).toList());
-        if (provinces.isEmpty()) provinces.add("");
-        var city = scope.city();
-        return new MapSqlParameterSource("national", scope.national())
-                .addValue("provinces", provinces).addValue("city", str(city))
+        return scopeParams(scope)
                 .addValue("province", str(f.provinceId())).addValue("industry", f.industryCode())
                 .addValue("conflict", f.attributionConflict())
                 .addValue("benchmark", f.benchmark()).addValue("status", f.revenueStatus())
                 .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword());
+    }
+
+    public List<FormalGewuRow> gewu(int year, Scope scope) {
+        var start = java.time.LocalDate.of(year, 1, 1);
+        return jdbc.query("""
+                SELECT DISTINCT BIN_TO_UUID(p.id) pid, p.ref_no, BIN_TO_UUID(p.province_id) province_id,
+                       v.province_name, p.gewu, p.revenue_gewu, p.attribution_conflict,
+                       COALESCE(ip.province_name, sp.province_name) conflict_province
+                FROM formal_project p
+                JOIN organization_province v ON v.id=p.province_id
+                LEFT JOIN revenue_entry e ON p.attribution_conflict AND e.sync_ref_type=p.ref_type
+                     AND e.sync_ref_no=p.ref_no AND e.active_key=1
+                     AND e.recognition IS NOT NULL AND e.recognized_amount<>0
+                LEFT JOIN revenue_organization_province rop ON e.specific_organization
+                     AND rop.organization_key=e.source_organization_key
+                LEFT JOIN organization_province ip ON BIN_TO_UUID(ip.id)=JSON_VALUE(e.recognition,'$.integratedProvinceId')
+                LEFT JOIN organization_province sp ON sp.id=IF(e.specific_organization,rop.province_id,e.province_id)
+                WHERE p.active_key=1 AND p.sign_date>=:start AND p.sign_date<:end AND p.gewu>0
+                  AND (:national OR BIN_TO_UUID(p.province_id) IN (:provinces) OR p.city_id=UUID_TO_BIN(:city))
+                """, scopeParams(scope).addValue("start", start).addValue("end", start.plusYears(1)),
+                (rs, index) -> new FormalGewuRow(rs.getString("pid"), rs.getString("ref_no"),
+                        rs.getString("province_id"), rs.getString("province_name"), rs.getBigDecimal("gewu"),
+                        rs.getBigDecimal("revenue_gewu"), rs.getBoolean("attribution_conflict"),
+                        rs.getString("conflict_province")));
+    }
+
+    private MapSqlParameterSource scopeParams(Scope scope) {
+        var provinces = new ArrayList<>(scope.provinceIds().stream().map(UUID::toString).toList());
+        if (provinces.isEmpty()) provinces.add("");
+        var city = scope.city();
+        return new MapSqlParameterSource("national", scope.national())
+                .addValue("provinces", provinces).addValue("city", str(city));
     }
 
     public long count(Filter f, Scope scope) {

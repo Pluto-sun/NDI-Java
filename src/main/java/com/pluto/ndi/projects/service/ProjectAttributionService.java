@@ -43,7 +43,7 @@ public class ProjectAttributionService {
         var scope = identities.findPermissionScope(actor.id(), "cockpit.projects:view")
                 .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
         var metrics = repository.summarize(scope, filter);
-        var effectiveStages = selected.isEmpty() ? Arrays.stream(ProjectStage.values())
+        var effectiveStages = selected.isEmpty() ? Arrays.stream(ProjectStage.values()).filter(ProjectStage::current)
                 .filter(stage -> includeTerminated || stage != ProjectStage.TERMINATED).toList() : selected;
         var byMonthStage = metrics.stream().collect(Collectors.groupingBy(item -> item.month() + ":" + item.stageCode()));
         var trend = new ArrayList<ProjectStageTrendPoint>();

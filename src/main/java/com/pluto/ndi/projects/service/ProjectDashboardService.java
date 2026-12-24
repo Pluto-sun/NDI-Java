@@ -141,7 +141,7 @@ public class ProjectDashboardService {
         var rows = repository.summarize(scope, filter);
         var stages =
                 part == ProjectDashboardPart.ALL || part == ProjectDashboardPart.OVERVIEW
-                        ? Arrays.stream(ProjectStage.values())
+                        ? Arrays.stream(ProjectStage.values()).filter(ProjectStage::current)
                                 .filter(
                                         stage ->
                                                 filter.includeTerminated()

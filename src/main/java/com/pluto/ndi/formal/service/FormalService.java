@@ -59,7 +59,7 @@ public class FormalService {
         return sqlScope(scope(actor,key));
     }
 
-    private Scope sqlScope(ProjectDataScope s) {
+    Scope sqlScope(ProjectDataScope s) {
         return new Scope(s.level()==ProjectDataScope.Level.NATIONAL,s.provinceIds(),
                 s.level()==ProjectDataScope.Level.CITY ? s.organizationId() : s.additionalCity());
     }
