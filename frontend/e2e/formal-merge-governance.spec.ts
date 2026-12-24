@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { accountAction, activeSelectDropdown } from './antd-helpers';
 import { chooseActor, ids } from './support/projects';
 import { createFormalPair } from './support/formalPair';
+import { importWorkbook } from './support/importWorkbook';
 import { requiredRevenueFields } from './support/revenue';
 
 test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、撤销和负净额复查', async ({
@@ -42,40 +43,73 @@ test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、�
   await page.getByTestId('formal-approval-approve-btn').click();
   await expect(card).toBeHidden();
   await page.goto('/projects/merges?keyword=' + prefix);
-  await row(prefix).getByTestId('formal-merge-snapshot-btn').click();
+  const mergeRow = page
+    .getByTestId('formal-merges-table')
+    .getByRole('row')
+    .filter({ hasText: prefix });
+  await mergeRow.getByTestId('formal-merge-snapshot-btn').click();
   await expect(page.getByTestId('formal-merge-snapshot-drawer')).toContainText(source.refNo);
-  const revenue = await request.post('http://127.0.0.1:18080/api/v1/revenue/entries', {
-    headers: { 'X-NDI-Actor-Id': ids.admin },
-    data: {
-      source: {
+  // 手工认定仅允许正数。在另一页导入冲销，保持原快照打开，以验证撤销前重新取数。
+  const revenue = await page.context().newPage();
+  await revenue.goto('/revenue/import');
+  await chooseActor(revenue, ids.admin);
+  await revenue.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+    name: '旧号冲销.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: importWorkbook([
+      {
         ...requiredRevenueFields,
         三化分类: '数字化',
         合同编号: source.refNo,
         项目名称: prefix,
+        认定金额: '-1.000000000000001',
+        通报项目名称: prefix,
+        项目状态: '已上线',
+        '对应省分（集成）': '本地演示省',
       },
-      recognition: {
-        amount: '-1.000000000000001',
-        reportedProjectName: prefix,
-        projectStatus: '实施中',
-        integratedProvinceId: ids.province,
-      },
-    },
+    ]),
   });
-  expect(revenue.ok(), await revenue.text()).toBeTruthy();
+  await revenue.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+  await revenue.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await revenue.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
+  await expect(revenue.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
+  await revenue.close();
+  const readProjects = async () => {
+    const result = await request.get(
+      'http://127.0.0.1:18080/api/v1/formal-projects?keyword=' + prefix,
+      {
+        headers: { 'X-NDI-Actor-Id': ids.admin },
+      },
+    );
+    expect(result.ok(), await result.text()).toBeTruthy();
+    return (await result.json()).data.items as { id: string; revenueTotal: string }[];
+  };
+  const target = items.find((item) => item.id !== sourceId);
+  if (!target) throw new Error('主项目不在勾选项目中');
+  const offset = '-0.0001000000000000001';
+  expect(await readProjects()).toMatchObject([{ id: target.id, revenueTotal: offset }]);
   await page.getByTestId('formal-merge-snapshot-rollback-btn').click();
   await expect(page.getByTestId('formal-merge-rollback-routed-warning')).toContainText('1 笔');
   await page.getByTestId('formal-merge-rollback-reason-input').fill('回源核验');
   await page.getByTestId('formal-merge-rollback-confirm-btn').click();
-  await expect(row(prefix)).toContainText('已撤销');
+  await expect(mergeRow).toContainText('已撤销');
+  const restored = await readProjects();
+  expect(restored).toHaveLength(2);
+  expect(restored.find((item) => item.id === sourceId)?.revenueTotal).toBe(offset);
+  expect(restored.find((item) => item.id === target.id)?.revenueTotal).toMatch(/^0(?:\.0+)?$/);
   await page.goto('/projects/governance?tab=NEGATIVE_NET&keyword=' + source.refNo);
   await expect(page.getByTestId('governance-category-tabs').getByRole('tab')).toHaveCount(4);
   await expect(page.getByTestId('governance-full-backfill-btn')).toBeVisible();
-  await expect(row(source.refNo)).toContainText('-0.0001000000000000001');
-  await row(source.refNo).getByTestId('governance-recalculate-btn').click();
+  const negativeRow = page
+    .getByTestId('governance-negative-table')
+    .getByRole('row')
+    .filter({ hasText: source.refNo });
+  await expect(negativeRow).toContainText('-0.0001000000000000001');
+  await negativeRow.getByTestId('governance-recalculate-btn').click();
   await expect(page.getByTestId('governance-action-drawer')).toContainText('-1.000000000000001');
   await page.getByTestId('governance-drawer-submit-btn').click();
   await expect(page.getByText(/异常仍存在/)).toBeVisible();
-  await expect(row(source.refNo)).toBeVisible();
+  await expect(negativeRow).toBeVisible();
 });
 
 test('管理员从详情按编号检索并直通合并', async ({ page, request }) => {
