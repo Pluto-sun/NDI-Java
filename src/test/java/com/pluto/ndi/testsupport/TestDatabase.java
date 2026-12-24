@@ -52,6 +52,14 @@ public final class TestDatabase {
         } catch (SQLException exception) { throw new IllegalStateException(exception); }
     }
 
+    /** Only fixture setup needs elevated privileges when MySQL binary logging is enabled. */
+    public void createAuditFailureTrigger(String ddl) throws SQLException {
+        try (var connection = DriverManager.getConnection(getJdbcUrl(), "root", SERVER.getPassword());
+                var statement = connection.createStatement()) {
+            statement.execute(ddl);
+        }
+    }
+
     public String getJdbcUrl() {
         String url = SERVER.getJdbcUrl();
         int path = url.indexOf('/', "jdbc:mysql://".length());
