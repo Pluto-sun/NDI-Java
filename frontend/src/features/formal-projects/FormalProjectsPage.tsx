@@ -154,7 +154,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         label: '当年累计计收 / 完成率',
         value: amount(kpi.revenueTotal),
         unit: `万元 (${kpi.completionRate == null ? '—' : (100 * kpi.completionRate).toFixed(1) + '%'})`,
-        breakdown: '分母为四类产品签约总额 · 包2接实时联动',
+        breakdown: '分母为四类产品签约总额',
       },
     ];
   }, [kpi]);
@@ -532,6 +532,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
 
   return (
     <LedgerPageShell
+      data-testid="formal-projects-page"
       title="项目列表"
       subtitle="正式项目台账 · 登录后默认首页 · 双归属与防双算"
       headerExtra={headerExtra}

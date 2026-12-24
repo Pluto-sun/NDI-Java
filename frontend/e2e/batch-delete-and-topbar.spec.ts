@@ -167,9 +167,14 @@ for (const actor of [ids.admin, '55555555-5555-4555-8555-555555555555']) {
       await page.goto(url);
       await expect(page.getByRole('table').first()).toBeVisible();
       await expect(page).toHaveURL((u) => u.pathname === url.split('?')[0]);
-      await expect(
-        page.getByRole('button', { name: /删除筛选结果|删除所有筛选后条目/ }),
-      ).toHaveCount(0);
+      const filteredDelete = page.getByRole('button', { name: /删除筛选结果|删除所有筛选后条目/ });
+      if (url === '/revenue' && actor === ids.admin) {
+        await expect(filteredDelete).toBeVisible();
+        await expect(filteredDelete).toHaveAccessibleName('删除筛选结果');
+        await expect(filteredDelete).toBeDisabled();
+      } else {
+        await expect(filteredDelete).toHaveCount(0);
+      }
       if (actor === ids.admin) {
         await expect(allRows(page)).toBeVisible();
         await expect(batchButton(page, 0)).toBeDisabled();
@@ -333,7 +338,11 @@ test('商机与计收混合勾选整批阻断，重新勾选后仅删除可删�
       data: {
         version: pendingRevenue.version,
         approverId: '77777777-7777-4777-8777-777777777777',
-        recognition: { amount: '25', reportedProjectName: prefix },
+        recognition: {
+          amount: '25',
+          reportedProjectName: prefix,
+          integratedProvinceId: ids.province,
+        },
       },
     },
   );
@@ -417,7 +426,10 @@ test('管理员勾选并删除，项目标题与阶段切换置于固定栏', as
   });
   await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(500);
   releaseProjectQuery();
-  await expect(page.getByRole('table', { name: '商机清单', exact: true })).toBeVisible();
+  // Antd sticky 将同名固定表头与数据表分开渲染，只有数据表包含 tbody。
+  const tables = page.getByRole('table', { name: '商机清单', exact: true });
+  await expect(tables.filter({ has: page.locator('tbody') })).toBeVisible();
+  await expect(tables.filter({ hasNot: page.locator('tbody') })).toBeVisible();
   await expect(
     content
       .locator('span')
