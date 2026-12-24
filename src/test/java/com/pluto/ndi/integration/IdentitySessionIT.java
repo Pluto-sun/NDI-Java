@@ -43,6 +43,21 @@ class IdentitySessionIT extends ApplicationMySqlIT {
     UUID user;
     String login;
     final String password = "session-test-password";
+    @Test void mergePreviewRequiresCsrfAndLiveEditGrant() throws Exception {
+        var current = login(password);
+        String url = "/api/v1/formal-projects/merges/preview";
+        String body = """
+                {"targetId":"%s","sourceId":"%s","adoptSourceName":false}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID());
+        mvc.perform(post(url).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+        mvc.perform(withCsrf(post(url)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("FORMAL_MISSING"));
+        replaceRoles("UNKNOWN");
+        mvc.perform(withCsrf(post(url)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+    }
+
 
     @BeforeEach void seed() {
         user = UUID.randomUUID(); login = "session-" + user;

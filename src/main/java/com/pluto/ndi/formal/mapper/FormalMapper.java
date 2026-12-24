@@ -109,6 +109,21 @@ public class FormalMapper {
                 params(f,scope).addValue("size",size).addValue("offset",offset), this::row);
     }
 
+    public List<FormalMerge.ScopedOpportunity> mergeOpportunities(UUID source) {
+        return jdbc.query("""
+                SELECT BIN_TO_UUID(p.id), p.project_name, BIN_TO_UUID(p.province_id), BIN_TO_UUID(p.city_id)
+                FROM project_project p
+                JOIN (
+                    SELECT opportunity_id FROM formal_project WHERE id=UUID_TO_BIN(:source) AND active_key=1
+                    UNION
+                    SELECT opportunity_id FROM formal_merge_opportunity WHERE project_id=UUID_TO_BIN(:source)
+                ) links ON links.opportunity_id=p.id
+                WHERE p.deleted_at IS NULL ORDER BY p.id
+                """, Map.of("source", source.toString()), (rs, n) -> new FormalMerge.ScopedOpportunity(
+                new FormalMerge.Opportunity(UUID.fromString(rs.getString(1)), rs.getString(2), source),
+                UUID.fromString(rs.getString(3)), rs.getString(4) == null ? null : UUID.fromString(rs.getString(4))));
+    }
+
     public Map<String,Object> detail(UUID id, boolean lock) {
         if (lock) jdbc.queryForList("SELECT id FROM formal_project WHERE id=UUID_TO_BIN(:id) FOR UPDATE",
                 Map.of("id",id.toString()));

@@ -111,7 +111,7 @@ public class FormalRevenueSyncService {
 
         Optional<FormalProjectSyncRow> existingOpt = mapper.findFormalProjectForUpdate(refType, refNo);
         List<RevenueSyncSourceRow> sourceRows = mapper.findEffectiveRevenueByRef(refType, refNo);
-        List<RevenueItem> items = sourceRows.stream().map(this::toRevenueItem).toList();
+        List<RevenueItem> items = sourceRows.stream().map(FormalRevenueSyncService::toRevenueItem).toList();
         ExistingProjectState existingState = existingOpt.map(this::toExistingState).orElse(ExistingProjectState.absent());
 
         SyncResult result = FormalRevenueSyncCalculator.calculate(
@@ -198,7 +198,7 @@ public class FormalRevenueSyncService {
         } catch (DuplicateKeyException concurrentInsert) {
             FormalProjectSyncRow existing = mapper.findFormalProjectForUpdate(refType, refNo)
                     .orElseThrow(() -> concurrentInsert);
-            List<RevenueItem> items = sourceRows.stream().map(this::toRevenueItem).toList();
+            List<RevenueItem> items = sourceRows.stream().map(FormalRevenueSyncService::toRevenueItem).toList();
             SyncResult recalculated = FormalRevenueSyncCalculator.calculate(
                     refNo, toExistingState(existing), items, enabledDigitalMappings);
             return applyUpdateIfChanged(auditActorId, effectiveActor, existing, recalculated);
@@ -312,7 +312,7 @@ public class FormalRevenueSyncService {
                 contractAmounts);
     }
 
-    private RevenueItem toRevenueItem(RevenueSyncSourceRow row) {
+    static RevenueItem toRevenueItem(RevenueSyncSourceRow row) {
         return new RevenueItem(
                 true,
                 row.category(),

@@ -1,6 +1,7 @@
 package com.pluto.ndi.revenue.service;
 
 import com.pluto.ndi.formal.service.FormalRevenueSyncService;
+import com.pluto.ndi.formal.service.FormalRevenueVisibility;
 import com.pluto.ndi.revenue.dto.RevenueSyncRef;
 
 import com.pluto.ndi.shared.reporting.DashboardSummary;
@@ -26,7 +27,7 @@ import java.util.*;
 
 @Service
 @Transactional
-public class RevenueService implements RevenueRecordDeletion {
+public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisibility {
     static final String INITIATE_RECOGNITION = "approval.revenue_recognition:initiate";
     static final String APPROVE_RECOGNITION = "approval.revenue_recognition:approve";
     private final RevenueMapper mapper;
@@ -38,6 +39,12 @@ public class RevenueService implements RevenueRecordDeletion {
     private final Clock clock;
     private final FormalRevenueSyncService sync;
     private final RevenueSourceService sourceChanges;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> readableEntryIds(UUID actor, Set<UUID> ids) {
+        return access.optional(actor, "revenue:view").map(rights -> mapper.readableIds(rights, ids)).orElse(Set.of());
+    }
 
     public RevenueService(
             RevenueMapper mapper,

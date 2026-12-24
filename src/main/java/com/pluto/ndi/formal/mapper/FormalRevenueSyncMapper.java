@@ -108,6 +108,24 @@ public class FormalRevenueSyncMapper {
                 this::mapRevenueRow);
     }
 
+    /** 反向收集两棵有效别号树。按 EXISTS 匹配原始明细，避免同一 entry 重算。 */
+    public List<RevenueSyncSourceRow> findMergeRevenue(UUID target, UUID source) {
+        return jdbc.query("""
+                WITH RECURSIVE refs (id, ref_type, ref_no) AS (
+                    SELECT id, ref_type, ref_no FROM formal_project
+                     WHERE id IN (UUID_TO_BIN(:target), UUID_TO_BIN(:source)) AND active_key=1
+                    UNION DISTINCT
+                    SELECT m.source_id, m.ref_type, m.ref_no
+                      FROM formal_project_merge m JOIN refs r ON r.id=m.target_id
+                     WHERE m.active_key=1
+                )
+                """ + EFFECTIVE_REVENUE_SELECT + """
+                AND EXISTS (SELECT 1 FROM refs r WHERE e.sync_ref_type=r.ref_type
+                            AND e.sync_ref_no=r.ref_no COLLATE utf8mb4_bin)
+                ORDER BY effective_at, e.id
+                """, Map.of("target", target.toString(), "source", source.toString()), this::mapRevenueRow);
+    }
+
     public List<RevenueSyncSourceRow> findAllEffectiveRevenue() {
         return jdbc.query(
                 EFFECTIVE_REVENUE_SELECT + """
