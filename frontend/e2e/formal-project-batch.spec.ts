@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext } from '@playwright/test';
-import { accountAction } from './antd-helpers';
+import { accountAction, activeSelectDropdown } from './antd-helpers';
 import { chooseActor, ids } from './support/projects';
 import { importWorkbook } from './support/importWorkbook';
 
@@ -108,9 +108,15 @@ test('正式项目批量软删只提交勾选项及其版本', async ({ page, re
   await page.goto('/projects?keyword=' + prefix);
   await chooseActor(page, ids.admin);
   const row = page.getByRole('row').filter({ hasText: refNo });
-  await page.getByRole('combobox', { name: '计收状态' }).click();
-  for (const status of ['部分计收', '计收完成', '已计收（无签约额）', '计收异常']) {
-    await expect(page.getByText(status, { exact: true })).toBeVisible();
+  const statusInput = page.getByRole('combobox', { name: '计收状态' });
+  await statusInput.click();
+  const dropdown = await activeSelectDropdown(page, statusInput);
+  for (const status of ['未计收', '部分计收', '计收完成', '已计收（无签约额）', '计收异常']) {
+    await expect(
+      dropdown
+        .getByText(status, { exact: true })
+        .and(page.locator('.ant-select-item-option-content')),
+    ).toBeVisible();
   }
   await page.keyboard.press('Escape');
   await row.getByRole('checkbox').check();

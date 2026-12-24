@@ -104,8 +104,7 @@ async function addRecognition(
         ...requiredRevenueFields,
         月账期: year + '-12',
         费用账期: year + '-' + String(fee).padStart(2, '0'),
-        省份名称: '具体组织',
-        '地市/组织名称': '年度总览验收组织',
+        // 来源使用演示省市，数科、数智仍作为认定组织，保证同步建项有归属省分。
         合同编号: randomUUID(),
         三化分类: index % 2 ? '数字化' : '智能化',
         条款金额: amount,

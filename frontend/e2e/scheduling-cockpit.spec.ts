@@ -143,6 +143,7 @@ async function seedRevenue(
         approverId: approver,
         recognition: {
           amount: amount.toString(),
+          integratedProvinceId: provinceId,
           reportedProjectName: '认定去重验收项目',
           projectStatus: '实施中',
         },
