@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
+import type { TemplateFieldRequirement } from './templateHeaderColors';
 import type { ImportBatch, ImportConfiguration, ImportTask } from './types';
 
 export interface ImportWizardApi {
@@ -45,11 +46,32 @@ export interface ImportFieldGroup {
   match?: (field: string) => boolean;
 }
 
+export interface ImportTemplateFieldNote {
+  label: string;
+  requirement: TemplateFieldRequirement;
+  customNote: string;
+}
+
+export interface StrongConfirmationSpec {
+  title: string;
+  danger?: boolean;
+  okText?: string;
+  content: ReactNode;
+  testId?: string;
+}
+
 export interface ImportWizardConfig {
   manualSelectionAfterRepair?: boolean;
-  beforeConfirm?: React.ReactNode;
+  beforeConfirm?: ReactNode;
+  renderBeforeConfirm?: (batch: ImportBatch, selected: ReadonlySet<number>) => ReactNode;
   selectionError?: (batch: ImportBatch, selected: ReadonlySet<number>) => string;
   confirmationMessage?: string;
+  strongConfirmation?: (
+    batch: ImportBatch,
+    selected: ReadonlySet<number>,
+  ) => StrongConfirmationSpec | null;
+  templateFieldNotes?: ImportTemplateFieldNote[];
+  uploadBanner?: ReactNode;
   backLabel?: string;
   api: ImportWizardApi;
   title: string;

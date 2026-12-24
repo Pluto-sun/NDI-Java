@@ -116,7 +116,10 @@ function ImportWizardContent({ renderHeading }: { renderHeading?: ImportHeading 
                   type="primary"
                   disabled={busy || saving > 0 || !canConfirm}
                   onClick={() =>
-                    config.confirmationMessage ? setConfirming(true) : void confirm()
+                    config.confirmationMessage ||
+                    (batch && config.strongConfirmation?.(batch, selected))
+                      ? setConfirming(true)
+                      : void confirm()
                   }
                 >
                   {busy ? '正在导入…' : `确认导入 ${selected.size} 行并结束任务`}
@@ -230,22 +233,28 @@ function ImportWizardContent({ renderHeading }: { renderHeading?: ImportHeading 
           )}
         </div>
       </ImportWizardModal>
-      {confirming && (
-        <AppModal
-          open
-          title="确认整月替换"
-          submitting={busy}
-          okDisabled={!canConfirm}
-          okText="确认替换并导入"
-          onCancel={() => setConfirming(false)}
-          onOk={() => {
-            setConfirming(false);
-            void confirm();
-          }}
-        >
-          {config.confirmationMessage}
-        </AppModal>
-      )}
+      {confirming &&
+        (() => {
+          const strong = batch ? config.strongConfirmation?.(batch, selected) : null;
+          return (
+            <AppModal
+              open
+              title={strong?.title ?? '确认整月替换'}
+              submitting={busy}
+              okDisabled={!canConfirm}
+              okText={strong?.okText ?? '确认替换并导入'}
+              okDanger={strong?.danger}
+              data-testid={strong?.testId}
+              onCancel={() => setConfirming(false)}
+              onOk={() => {
+                setConfirming(false);
+                void confirm();
+              }}
+            >
+              {strong?.content ?? config.confirmationMessage}
+            </AppModal>
+          );
+        })()}
       {editor && task && batch && (
         <ImportRowDialog
           key={`${editor.row.rowNumber}-${editor.mode}`}

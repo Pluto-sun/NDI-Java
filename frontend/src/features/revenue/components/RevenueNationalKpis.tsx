@@ -1,7 +1,7 @@
 import './revenueKpis.css';
-import { revenueKpi } from '../../../shared/revenue/format';
 import { useEffect, useState } from 'react';
 import { requestAt } from '../../../shared/api/http';
+import { formatWan } from '../../../shared/ui/format';
 import { KpiStatusView, KpiStrip, type KpiMetricItem } from '../../../shared/ui/KpiStrip';
 
 export function RevenueNationalKpis({ 'data-testid': testId }: { 'data-testid'?: string } = {}) {
@@ -23,20 +23,23 @@ export function RevenueNationalKpis({ 'data-testid': testId }: { 'data-testid'?:
         const currentMonthTotal = data.months?.[data.currentMonth - 1]?.money?.total ?? '0';
         setError('');
         setItems([
-          { label: '全国三化累计计收金额', ...revenueKpi(data.total.total, 3) },
+          { label: '全国三化累计计收金额', value: formatWan(data.total.total), unit: '万元' },
           {
             label: '网络化累计计收金额',
-            ...revenueKpi(data.total.network, 3),
+            value: formatWan(data.total.network),
+            unit: '万元',
           },
           {
             label: '数字化累计计收金额',
-            ...revenueKpi(data.total.digital, 3),
+            value: formatWan(data.total.digital),
+            unit: '万元',
           },
           {
             label: '智能化累计计收金额',
-            ...revenueKpi(data.total.intelligent, 3),
+            value: formatWan(data.total.intelligent),
+            unit: '万元',
           },
-          { label: '本月计收金额', ...revenueKpi(currentMonthTotal, 3) },
+          { label: '本月计收金额', value: formatWan(currentMonthTotal), unit: '万元' },
           {
             label: '覆盖省份数',
             value: Number(data.coveredProvinces || 0).toLocaleString('zh-CN'),

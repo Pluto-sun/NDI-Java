@@ -57,6 +57,7 @@ export function ColumnSettingsPopover({
   const content = draft ? (
     <div
       className="ndi-antd-scope"
+      data-testid="column-settings-popover"
       style={{ width: 340, maxWidth: '80vw', display: 'flex', flexDirection: 'column', gap: 10 }}
     >
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -144,7 +145,12 @@ export function ColumnSettingsPopover({
       }}
       content={content}
     >
-      <Button size="small" icon={<SettingOutlined aria-hidden="true" />} disabled={disabled}>
+      <Button
+        size="small"
+        icon={<SettingOutlined aria-hidden="true" />}
+        disabled={disabled}
+        data-testid="column-settings-trigger"
+      >
         列设置
       </Button>
     </Popover>

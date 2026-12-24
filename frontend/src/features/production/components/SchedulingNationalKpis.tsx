@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
 import { requestAt } from '../../../shared/api/http';
+import { formatWan } from '../../../shared/ui/format';
 import { KpiStatusView, KpiStrip, type KpiMetricItem } from '../../../shared/ui/KpiStrip';
-
-const formatYi = (wan: string | number) => {
-  const num = Number(wan) / 10000;
-  if (!Number.isFinite(num)) return '0.00';
-  return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-};
 
 export function SchedulingNationalKpis({ 'data-testid': testId }: { 'data-testid'?: string } = {}) {
   const [items, setItems] = useState<KpiMetricItem[]>([]);
@@ -29,8 +24,8 @@ export function SchedulingNationalKpis({ 'data-testid': testId }: { 'data-testid
             : `${Number(data.total.rate).toFixed(1)}%`;
         setError('');
         setItems([
-          { label: '累计排产金额', value: formatYi(data.total.planned), unit: '亿元' },
-          { label: '累计计收金额', value: formatYi(data.total.recognized), unit: '亿元' },
+          { label: '累计排产金额', value: formatWan(data.total.planned), unit: '万元' },
+          { label: '累计计收金额', value: formatWan(data.total.recognized), unit: '万元' },
           {
             label: '排产项目数',
             value: Number(data.plannedProjects || 0).toLocaleString('zh-CN'),
@@ -41,7 +36,7 @@ export function SchedulingNationalKpis({ 'data-testid': testId }: { 'data-testid
             value: Number(data.recognizedProjects || 0).toLocaleString('zh-CN'),
             unit: '个',
           },
-          { label: '排产计收差额', value: formatYi(data.total.gap), unit: '亿元' },
+          { label: '排产计收差额', value: formatWan(data.total.gap), unit: '万元' },
           { label: '兑现率', value: rateText },
         ]);
       })

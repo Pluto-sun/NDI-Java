@@ -3,7 +3,7 @@ import { Progress, Table, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { requestAt } from '../../../shared/api/http';
-import { amount } from '../../../shared/ui/format';
+import { formatWan } from '../../../shared/ui/format';
 import { KpiStrip, KpiStatusView } from '../../../shared/ui/KpiStrip';
 
 interface CountAmount {
@@ -69,11 +69,11 @@ const STAGE_COLUMNS: TableColumnsType<StageTableRow> = [
     render: (val: number) => <span className="tabular-nums">{val}</span>,
   },
   {
-    title: '金额(万)',
+    title: '金额（万元）',
     dataIndex: 'amount',
     key: 'amount',
     align: 'right',
-    render: (val: number) => <span className="tabular-nums">{amount(val)}</span>,
+    render: (val: number) => <span className="tabular-nums">{formatWan(val)}</span>,
   },
   {
     title: '占比',
@@ -183,7 +183,7 @@ export function ProjectNationalKpis({
           label: card.label,
           value: card.count.toLocaleString('zh-CN'),
           unit: '个',
-          secondary: amount(card.total),
+          secondary: formatWan(card.total),
         }))}
       />
       {showStages && (

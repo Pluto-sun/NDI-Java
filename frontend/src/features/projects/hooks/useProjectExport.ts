@@ -54,10 +54,14 @@ export function useProjectExport(query: ProjectListQuery) {
     };
   }, [exportTask]);
 
-  async function submitExport() {
-    if (!exportFields?.length) return;
+  async function submitExport(fieldsOverride?: string[]) {
+    const appliedFields = fieldsOverride ?? exportFields;
+    if (!appliedFields?.length) return;
+    if (fieldsOverride) {
+      setExportFields(fieldsOverride);
+      currentFields.current = fieldsOverride;
+    }
     const appliedQuery = query;
-    const appliedFields = exportFields;
     setExportBusy(true);
     setExportError('');
     try {

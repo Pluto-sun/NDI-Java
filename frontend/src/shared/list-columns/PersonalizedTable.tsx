@@ -18,6 +18,7 @@ import { ColumnSettingsPopover } from './ColumnSettingsPopover';
 import { ListSortingControl } from './ListSortingControl';
 import { loginOrderKey, orderChanged } from './loginOrder';
 import { maxWidth, orderedIds, readPreferences, type Preferences } from './preferences';
+import { setActiveTableExportMeta } from './visibleColumnsStore';
 
 export type BusinessColumn<Row> = Field & {
   width: number;
@@ -132,18 +133,27 @@ function ColumnTable<Row extends { id: string }>({
 
   const ids = useMemo(() => columns.map(({ id }) => id), [columns]);
   const lookup = useMemo(() => new Map(columns.map((col) => [col.id, col])), [columns]);
-  const fixed = useMemo(
-    () => (data?.fixedFields ?? []).filter((id) => ids.includes(id)),
-    [data?.fixedFields, ids],
+  const adminHidden = useMemo(
+    () =>
+      new Set((data?.hiddenFields ?? []).filter((id) => !(data?.lockedFields ?? []).includes(id))),
+    [data?.hiddenFields, data?.lockedFields],
   );
-  const defaultOrder = useMemo(() => data?.defaultOrder ?? [], [data?.defaultOrder]);
+  const allowedIds = useMemo(() => ids.filter((id) => !adminHidden.has(id)), [ids, adminHidden]);
+  const fixed = useMemo(
+    () => (data?.fixedFields ?? []).filter((id) => allowedIds.includes(id)),
+    [data?.fixedFields, allowedIds],
+  );
+  const defaultOrder = useMemo(
+    () => (data?.defaultOrder ?? []).filter((id) => allowedIds.includes(id)),
+    [data?.defaultOrder, allowedIds],
+  );
   const movable = useMemo(
     () =>
-      orderedIds(ids, {
+      orderedIds(allowedIds, {
         ...preferences,
         order: preferences.order.length ? preferences.order : defaultOrder,
       }).filter((id) => !fixed.includes(id)),
-    [ids, preferences, defaultOrder, fixed],
+    [allowedIds, preferences, defaultOrder, fixed],
   );
   const shown = fixed.length > 0 || movable.some((id) => !preferences.hidden.includes(id));
 
@@ -153,6 +163,15 @@ function ColumnTable<Row extends { id: string }>({
     );
     return [...fixed, ...visibleMovable];
   }, [fixed, movable, preferences.hidden, shown]);
+
+  useEffect(() => {
+    setActiveTableExportMeta(list, {
+      columns: columns.map(({ id, label }) => ({ id, label })),
+      visibleIds,
+      defaultOrder: defaultOrder.length ? defaultOrder : allowedIds,
+      hiddenFields: [...adminHidden],
+    });
+  }, [list, columns, visibleIds, defaultOrder, allowedIds, adminHidden]);
 
   const tableColumns = useMemo<TableColumnsType<Row>>(() => {
     const result: TableColumnsType<Row> = [];
@@ -226,7 +245,7 @@ function ColumnTable<Row extends { id: string }>({
           )}
           <ColumnSettingsPopover
             disabled={!data}
-            ids={ids}
+            ids={allowedIds}
             fixed={fixed}
             movable={movable}
             defaultOrder={defaultOrder}

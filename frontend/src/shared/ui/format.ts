@@ -4,6 +4,17 @@ export function amount(value: number | null | undefined): string {
     : new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value);
 }
 
+/** 列表顶部 KPI 统一万元展示：四舍五入保留 2 位小数 + 千分位，不做亿元/千万元自动切换。 */
+export function formatWan(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const num = typeof value === 'number' ? value : Number(String(value).replaceAll(',', '').trim());
+  if (!Number.isFinite(num)) return '—';
+  return new Intl.NumberFormat('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(num);
+}
+
 /** 表单金额以分比较，避免浮点数相加产生误判。 */
 export function amountToCents(value: string): bigint | null {
   if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null;

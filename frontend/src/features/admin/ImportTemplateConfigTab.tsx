@@ -1,0 +1,393 @@
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  LockOutlined,
+  RollbackOutlined,
+} from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Flex,
+  Input,
+  Select as AntSelect,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useMemo, useState } from 'react';
+import {
+  TEMPLATE_HEADER_COLORS,
+  TemplateHeaderLegend,
+  type TemplateFieldRequirement,
+} from '../../shared/imports/templateHeaderColors';
+import { useFeedback } from '../../shared/ui/feedbackService';
+
+function reorderItems<T>(items: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+import {
+  cloneTemplates,
+  getDefaultImportTemplate,
+  type ImportTemplateConfig,
+  type ImportTemplateFieldConfig,
+  type ImportTemplateKey,
+} from './importTemplateMockAdapter';
+
+export function ImportTemplateConfigTab() {
+  const { success } = useFeedback();
+  const [templates, setTemplates] = useState<ImportTemplateConfig[]>(() => cloneTemplates());
+  const [selectedKey, setSelectedKey] = useState<ImportTemplateKey>('FORMAL_PROJECTS');
+  const [draftFields, setDraftFields] = useState<ImportTemplateFieldConfig[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const currentTemplate = useMemo(
+    () => templates.find((item) => item.templateKey === selectedKey) ?? templates[0],
+    [templates, selectedKey],
+  );
+  const fields = draftFields ?? currentTemplate.fields;
+  const enabledFields = useMemo(() => fields.filter((item) => item.enabled), [fields]);
+  const changed = draftFields !== null;
+
+  const updateFields = (
+    updater: (prev: ImportTemplateFieldConfig[]) => ImportTemplateFieldConfig[],
+  ) => {
+    setDraftFields((prev) => updater(prev ?? currentTemplate.fields.map((item) => ({ ...item }))));
+  };
+
+  const handleTemplateChange = (nextKey: ImportTemplateKey) => {
+    setSelectedKey(nextKey);
+    setDraftFields(null);
+  };
+
+  const handleResetDefault = () => {
+    const def = getDefaultImportTemplate(selectedKey);
+    setDraftFields(def.fields);
+  };
+
+  const handleSave = async () => {
+    setBusy(true);
+    try {
+      // TODO(DEV): 调用后端 PUT /api/v1/admin/import-templates/{templateKey} 持久化并写入 system_audit_event
+      const nextFields = fields.map((item) => ({ ...item }));
+      setTemplates((prev) =>
+        prev.map((tpl) =>
+          tpl.templateKey === selectedKey
+            ? { ...tpl, version: tpl.version + 1, fields: nextFields }
+            : tpl,
+        ),
+      );
+      setDraftFields(null);
+      success(`${currentTemplate.title}模板字段配置已保存（演示态占位，待接入持久化接口）。`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const columns: ColumnsType<ImportTemplateFieldConfig> = [
+    {
+      title: '列序',
+      key: 'order',
+      width: 96,
+      render: (_value, record, index) => (
+        <Space size={2}>
+          <Typography.Text type="secondary" className="tabular-nums" style={{ minWidth: 20 }}>
+            {index + 1}
+          </Typography.Text>
+          <Button
+            type="text"
+            size="small"
+            aria-label={`上移 ${record.label}`}
+            icon={<ArrowUpOutlined />}
+            disabled={busy || index === 0}
+            onClick={() => updateFields((prev) => reorderItems(prev, index, index - 1))}
+          />
+          <Button
+            type="text"
+            size="small"
+            aria-label={`下移 ${record.label}`}
+            icon={<ArrowDownOutlined />}
+            disabled={busy || index === fields.length - 1}
+            onClick={() => updateFields((prev) => reorderItems(prev, index, index + 1))}
+          />
+        </Space>
+      ),
+    },
+    {
+      title: '模板字段',
+      dataIndex: 'label',
+      key: 'label',
+      width: 210,
+      render: (label: string, record) => {
+        const meta = TEMPLATE_HEADER_COLORS[record.requirement];
+        return (
+          <Space size={6} wrap={false}>
+            <span
+              style={{
+                display: 'inline-block',
+                padding: '2px 8px',
+                borderRadius: 4,
+                background: meta.bg,
+                color: meta.color,
+                border: `1px solid ${meta.border}`,
+                fontWeight: 500,
+                fontSize: 12,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {label}
+            </span>
+            {record.locked && (
+              <Tooltip title="系统必填字段锁定不可隐藏">
+                <LockOutlined style={{ color: '#CF1322', fontSize: 12 }} />
+              </Tooltip>
+            )}
+          </Space>
+        );
+      },
+    },
+    {
+      title: '必填级别（三色表头）',
+      dataIndex: 'requirement',
+      key: 'requirement',
+      width: 150,
+      render: (requirement: TemplateFieldRequirement, record) => {
+        const meta = TEMPLATE_HEADER_COLORS[requirement];
+        if (record.locked) {
+          return (
+            <Tag
+              style={{
+                background: meta.bg,
+                color: meta.color,
+                borderColor: meta.border,
+                marginInlineEnd: 0,
+              }}
+            >
+              {meta.label} · 锁定
+            </Tag>
+          );
+        }
+        return (
+          <AntSelect<TemplateFieldRequirement>
+            size="small"
+            value={requirement}
+            disabled={busy}
+            style={{ width: 112 }}
+            onChange={(nextLevel) =>
+              updateFields((prev) =>
+                prev.map((item) =>
+                  item.fieldKey === record.fieldKey
+                    ? {
+                        ...item,
+                        requirement: nextLevel,
+                        enabled: nextLevel === 'REQUIRED' ? true : item.enabled,
+                      }
+                    : item,
+                ),
+              )
+            }
+            options={[
+              { value: 'CONDITIONAL', label: '条件必填' },
+              { value: 'OPTIONAL', label: '选填' },
+            ]}
+          />
+        );
+      },
+    },
+    {
+      title: '模板启用',
+      dataIndex: 'enabled',
+      key: 'enabled',
+      width: 96,
+      align: 'center',
+      render: (enabled: boolean, record) => (
+        <Tooltip title={record.locked ? '系统必填字段不可隐藏' : enabled ? '已启用' : '已隐藏'}>
+          <Switch
+            size="small"
+            checked={enabled}
+            disabled={busy || record.locked}
+            aria-label={`启用 ${record.label}`}
+            onChange={(checked) =>
+              updateFields((prev) =>
+                prev.map((item) =>
+                  item.fieldKey === record.fieldKey ? { ...item, enabled: checked } : item,
+                ),
+              )
+            }
+          />
+        </Tooltip>
+      ),
+    },
+    {
+      title: '自定义备注 / 填写说明（Excel 第 2 行说明行 & 导入页折叠区）',
+      dataIndex: 'customNote',
+      key: 'customNote',
+      render: (note: string, record) => (
+        <Input
+          size="small"
+          value={note}
+          disabled={busy || !record.enabled}
+          placeholder="填写该列在模板第 2 行的填写说明…"
+          maxLength={120}
+          onChange={(e) => {
+            const value = e.target.value;
+            updateFields((prev) =>
+              prev.map((item) =>
+                item.fieldKey === record.fieldKey ? { ...item, customNote: value } : item,
+              ),
+            );
+          }}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <div className="import-template-admin" data-testid="import-template-config-tab">
+      <Flex
+        align="center"
+        justify="space-between"
+        wrap="wrap"
+        gap={12}
+        className="column-admin-header"
+      >
+        <Space size={12} wrap align="center">
+          <Typography.Text strong>选择导入模板（共 {templates.length} 套）</Typography.Text>
+          <AntSelect<ImportTemplateKey>
+            aria-label="选择导入模板"
+            data-testid="import-template-select"
+            value={selectedKey}
+            disabled={busy}
+            style={{ width: 280 }}
+            onChange={handleTemplateChange}
+            options={templates.map((tpl) => ({
+              value: tpl.templateKey,
+              label: tpl.title,
+            }))}
+          />
+          <Tag style={{ marginInlineEnd: 0 }}>入口：{currentTemplate.routeHint}</Tag>
+          <Tag style={{ marginInlineEnd: 0 }}>版本 v{currentTemplate.version}</Tag>
+        </Space>
+        <Button
+          icon={<RollbackOutlined />}
+          disabled={busy}
+          data-testid="import-template-reset-btn"
+          onClick={handleResetDefault}
+        >
+          一键恢复默认
+        </Button>
+      </Flex>
+
+      <Alert
+        type="info"
+        showIcon
+        title="三色表头与自定义备注生效说明"
+        description={
+          <Space orientation="vertical" size={6} style={{ width: '100%' }}>
+            <Typography.Text style={{ fontSize: 12 }}>
+              三色表头在配置页、下方预览表头及下载的 Excel 模板表头三处完全一致；自定义备注将输出至
+              Excel 第 2
+              行说明行（冻结表头），并同步展示于各业务导入向导页的折叠说明区。解析器自动跳过说明行并向下兼容旧版模板。
+            </Typography.Text>
+            <TemplateHeaderLegend />
+          </Space>
+        }
+      />
+
+      <section
+        className="template-preview-card"
+        aria-label="Excel 模板三色表头实时预览"
+        data-testid="import-template-preview"
+      >
+        <Flex align="center" justify="space-between" className="template-preview-header">
+          <Space size={8}>
+            <Typography.Text strong style={{ fontSize: 13 }}>
+              Excel 模板表头实时预览（已启用 {enabledFields.length} / {fields.length} 列）
+            </Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              第 1 行：冻结三色表头 · 第 2 行：自定义填写说明行
+            </Typography.Text>
+          </Space>
+        </Flex>
+        <div className="template-preview-scroll">
+          <table className="template-preview-table" aria-label="导入模板表头预览">
+            <thead>
+              <tr>
+                <th className="template-preview-rownum">行号</th>
+                {enabledFields.map((field) => {
+                  const meta = TEMPLATE_HEADER_COLORS[field.requirement];
+                  return (
+                    <th
+                      key={field.fieldKey}
+                      style={{
+                        backgroundColor: meta.bg,
+                        color: meta.color,
+                        borderColor: meta.border,
+                      }}
+                    >
+                      <div className="template-preview-cell-title">
+                        <span>{field.label}</span>
+                        <span className="template-preview-badge">{meta.label}</span>
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="template-preview-rownum">第 2 行</td>
+                {enabledFields.map((field) => (
+                  <td key={field.fieldKey} className="template-preview-note-cell">
+                    {field.customNote || '—'}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <Table<ImportTemplateFieldConfig>
+        size="small"
+        rowKey="fieldKey"
+        columns={columns}
+        dataSource={fields}
+        pagination={false}
+        scroll={{ x: 'max-content' }}
+        data-testid="import-template-fields-table"
+      />
+
+      <footer className="column-settings-actions column-admin-footer">
+        <div className="column-admin-save-context">
+          <strong>当前模板：{currentTemplate.title}</strong>
+          <span>
+            已启用 {enabledFields.length} / {fields.length} 列 · 变更保存后将写入系统审计日志
+            （system_audit_event）。
+          </span>
+        </div>
+        <Space size={8}>
+          <Button disabled={!changed || busy} onClick={() => setDraftFields(null)}>
+            放弃修改
+          </Button>
+          <Button
+            type="primary"
+            loading={busy}
+            disabled={!changed || busy}
+            data-testid="import-template-save-btn"
+            onClick={() => void handleSave()}
+          >
+            {busy ? '正在保存…' : '保存模板配置'}
+          </Button>
+        </Space>
+      </footer>
+    </div>
+  );
+}

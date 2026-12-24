@@ -261,7 +261,7 @@ export function ProjectsPage({
             selectedFields={exportState.exportFields}
             onChangeFields={exportState.setExportFields}
             onReady={exportState.setExportReady}
-            onSubmit={() => void exportState.submitExport()}
+            onSubmit={(fields) => void exportState.submitExport(fields)}
             onClose={() => exportState.setExportOpen(false)}
           />
         </>

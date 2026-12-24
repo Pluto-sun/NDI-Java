@@ -1,38 +1,84 @@
-import { useFeedback } from '../../shared/ui/feedbackService';
-import '../../shared/ui/managementLedger.css';
-import { Skeleton } from 'antd';
-import { Button } from 'antd';
-import { useEffect, useState } from 'react';
-import { ColumnChoices, moveColumn } from '../../shared/list-columns/ColumnChoices';
-import { listColumnsApi, type ListId } from '../../shared/list-columns/api';
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  LockOutlined,
+  RollbackOutlined,
+} from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Flex,
+  Select as AntSelect,
+  Skeleton,
+  Space,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useEffect, useMemo, useState } from 'react';
+import { moveColumn } from '../../shared/list-columns/ColumnChoices';
+import {
+  listColumnsApi,
+  type Catalog,
+  type Field,
+  type ListId,
+} from '../../shared/list-columns/api';
 import { Feedback } from '../../shared/ui/Feedback';
+import { useFeedback } from '../../shared/ui/feedbackService';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
-import { Select } from '../../shared/ui/Select';
+import '../../shared/ui/managementLedger.css';
+import { ImportTemplateConfigTab } from './ImportTemplateConfigTab';
+import {
+  defaultFieldsOrder,
+  isLocalSupplementalList,
+  mergeFullListCatalog,
+} from './listColumnMockAdapter';
 
-type Catalog = Awaited<ReturnType<typeof listColumnsApi.manage>>;
+type ColumnRow = Field & {
+  locked: boolean;
+  hidden: boolean;
+  fixed: boolean;
+  canSort: boolean;
+  sortable: boolean;
+};
 
 export default function ListColumnAdministrationPage() {
   const { success } = useFeedback();
+  const [activeTab, setActiveTab] = useState<'lists' | 'templates'>('lists');
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [listId, setListId] = useState<ListId>('REVENUE');
-  const [draft, setDraft] = useState<string[]>([]);
-  const [order, setOrder] = useState<string[] | null>(null);
-  const [sortable, setSortable] = useState<string[] | null>(null);
+  const [serverIds, setServerIds] = useState<Set<ListId>>(() => new Set());
+  const [listId, setListId] = useState<ListId>('FORMAL_PROJECTS');
+  const [draftFixed, setDraftFixed] = useState<string[]>([]);
+  const [draftHidden, setDraftHidden] = useState<string[]>([]);
+  const [draftOrder, setDraftOrder] = useState<string[] | null>(null);
+  const [draftSortable, setDraftSortable] = useState<string[] | null>(null);
   const [error, setError] = useState('');
-
   const [busy, setBusy] = useState(false);
+
   useEffect(() => {
     let active = true;
     listColumnsApi
       .manage()
       .then((result) => {
         if (!active) return;
-        setCatalog(result);
-        setDraft(result.lists.find(({ id }) => id === listId)?.fixedFields ?? []);
-        setOrder(null);
-        setSortable(null);
+        const merged = mergeFullListCatalog(result);
+        setCatalog(merged.catalog);
+        setServerIds(merged.serverIds);
+        const target =
+          merged.catalog.lists.find(({ id }) => id === listId) ?? merged.catalog.lists[0];
+        if (target) {
+          setListId(target.id);
+          setDraftFixed(target.fixedFields ?? []);
+          setDraftHidden(target.hiddenFields ?? []);
+        }
+        setDraftOrder(null);
+        setDraftSortable(null);
       })
       .catch((cause) => {
         if (active) setError((cause as Error).message);
@@ -42,43 +88,141 @@ export default function ListColumnAdministrationPage() {
     };
   }, [revision]);
 
-  if (!catalog)
+  const list = useMemo(
+    () => catalog?.lists.find(({ id }) => id === listId) ?? null,
+    [catalog, listId],
+  );
+
+  const lockedSet = useMemo(() => new Set(list?.lockedFields ?? []), [list?.lockedFields]);
+  const sortCandidateSet = useMemo(
+    () => new Set(list?.sortCandidates ?? []),
+    [list?.sortCandidates],
+  );
+
+  const currentOrder = useMemo(() => {
+    if (!list) return [];
+    const base = draftOrder ?? list.defaultOrder ?? defaultFieldsOrder(list.fields);
+    const known = new Set(base);
+    return [...base, ...list.fields.map((f) => f.id).filter((id) => !known.has(id))];
+  }, [list, draftOrder]);
+
+  const currentSortable = useMemo(
+    () => draftSortable ?? list?.sortableFields ?? [],
+    [draftSortable, list?.sortableFields],
+  );
+
+  const rows = useMemo<ColumnRow[]>(() => {
+    if (!list) return [];
+    const map = new Map(list.fields.map((f) => [f.id, f]));
+    return currentOrder.flatMap((id) => {
+      const field = map.get(id);
+      if (!field) return [];
+      return [
+        {
+          ...field,
+          locked: lockedSet.has(id),
+          hidden: draftHidden.includes(id),
+          fixed: draftFixed.includes(id),
+          canSort: sortCandidateSet.has(id),
+          sortable: currentSortable.includes(id),
+        },
+      ];
+    });
+  }, [list, currentOrder, lockedSet, draftHidden, draftFixed, sortCandidateSet, currentSortable]);
+
+  if (!catalog) {
     return error ? (
       <Feedback tone="error">{error}</Feedback>
     ) : (
       <Skeleton active paragraph={{ rows: 8 }} />
     );
-  const list = catalog.lists.find(({ id }) => id === listId);
+  }
   if (!list) return null;
-  const fixed = draft.flatMap((id) => list.fields.find((field) => field.id === id) ?? []);
-  const remaining = list.fields.filter(({ id }) => !draft.includes(id));
-  const currentOrder = order ?? list.defaultOrder ?? list.fields.map(({ id }) => id);
-  const currentSortable = sortable ?? list.sortableFields ?? [];
+
+  const baseHidden = list.hiddenFields ?? [];
   const changed =
-    draft.join('|') !== list.fixedFields.join('|') || order !== null || sortable !== null;
+    draftFixed.join('|') !== list.fixedFields.join('|') ||
+    draftHidden.join('|') !== baseHidden.join('|') ||
+    draftOrder !== null ||
+    draftSortable !== null;
+
+  function selectList(id: ListId) {
+    const next = catalog?.lists.find((item) => item.id === id);
+    setListId(id);
+    setDraftFixed(next?.fixedFields ?? []);
+    setDraftHidden(next?.hiddenFields ?? []);
+    setDraftOrder(null);
+    setDraftSortable(null);
+    setError('');
+  }
+
+  function resetDefault() {
+    if (!list) return;
+    setDraftHidden([]);
+    setDraftOrder(defaultFieldsOrder(list.fields));
+    setDraftFixed(list.lockedFields?.slice(0, 1) ?? []);
+    setDraftSortable(list.sortCandidates ?? []);
+    setError('');
+  }
+
   async function submit() {
+    if (!list) return;
     setBusy(true);
     setError('');
+    const orderedFixed = currentOrder.filter((id) => draftFixed.includes(id));
+    const nextOrder = [...orderedFixed, ...currentOrder.filter((id) => !orderedFixed.includes(id))];
 
     try {
-      const result = await listColumnsApi.save(listId, draft, {
-        defaultOrder: [...draft, ...currentOrder.filter((id) => !draft.includes(id))],
+      if (isLocalSupplementalList(listId, serverIds)) {
+        // TODO(DEV): 后端补齐 FORMAL_PROJECTS / BENCHMARKS 列表列配置接口及 hiddenFields 字段持久化
+        setCatalog(
+          (current) =>
+            current && {
+              ...current,
+              lists: current.lists.map((item) =>
+                item.id === listId
+                  ? {
+                      ...item,
+                      fixedFields: orderedFixed,
+                      hiddenFields: draftHidden,
+                      defaultOrder: nextOrder,
+                      sortableFields: currentSortable,
+                      version: (item.version ?? 0) + 1,
+                    }
+                  : item,
+              ),
+            },
+        );
+        setDraftFixed(orderedFixed);
+        setDraftOrder(null);
+        setDraftSortable(null);
+        success(`${list.title}的列配置已更新（演示态占位，待接入后端持久化）。`);
+        return;
+      }
+
+      const result = await listColumnsApi.save(listId, orderedFixed, {
+        defaultOrder: nextOrder,
         sortableFields: currentSortable,
-        version: list?.version ?? 0,
+        // TODO(DEV): 后端 list-columns PUT 接口接收 hiddenFields 并递增全局 version
+        hiddenFields: draftHidden,
+        version: list.version ?? 0,
       });
       setCatalog(
         (current) =>
           current && {
             ...current,
             lists: current.lists.map((item) =>
-              item.id === listId ? { ...item, ...result } : item,
+              item.id === listId
+                ? { ...item, ...result, hiddenFields: result.hiddenFields ?? draftHidden }
+                : item,
             ),
           },
       );
-      setDraft(result.fixedFields);
-      setOrder(null);
-      setSortable(null);
-      success(`${list?.title}的列配置已保存。`);
+      setDraftFixed(result.fixedFields);
+      setDraftHidden(result.hiddenFields ?? draftHidden);
+      setDraftOrder(null);
+      setDraftSortable(null);
+      success(`${list.title}的列配置已保存。`);
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -86,129 +230,270 @@ export default function ListColumnAdministrationPage() {
     }
   }
 
-  return (
-    <LedgerPageShell
-      title="列表列配置"
-      headerExtra={<Button onClick={() => setRevision((v) => v + 1)}>刷新列表</Button>}
-      compact
-      className="settings-ledger management-ledger list-column-admin"
-      aria-label="列表列配置"
-    >
-      <header className="column-admin-header">
-        <div className="column-list-select">
+  const columns: ColumnsType<ColumnRow> = [
+    {
+      title: '默认列序',
+      key: 'order',
+      width: 100,
+      render: (_value, record, index) => (
+        <Space size={2}>
+          <Typography.Text type="secondary" className="tabular-nums" style={{ minWidth: 20 }}>
+            {index + 1}
+          </Typography.Text>
+          <Button
+            type="text"
+            size="small"
+            aria-label={`上移 ${record.label}`}
+            data-testid={`list-column-move-up-${record.id}`}
+            icon={<ArrowUpOutlined />}
+            disabled={busy || index === 0}
+            onClick={() =>
+              setDraftOrder(moveColumn(currentOrder, record.id, currentOrder[index - 1]))
+            }
+          />
+          <Button
+            type="text"
+            size="small"
+            aria-label={`下移 ${record.label}`}
+            data-testid={`list-column-move-down-${record.id}`}
+            icon={<ArrowDownOutlined />}
+            disabled={busy || index === rows.length - 1}
+            onClick={() =>
+              setDraftOrder(moveColumn(currentOrder, record.id, currentOrder[index + 1]))
+            }
+          />
+        </Space>
+      ),
+    },
+    {
+      title: '字段名称',
+      dataIndex: 'label',
+      key: 'label',
+      render: (label: string, record) => (
+        <Space size={6} wrap>
+          <Typography.Text strong={record.locked || record.fixed}>{label}</Typography.Text>
+          {record.locked && (
+            <Tag icon={<LockOutlined />} color="red" style={{ marginInlineEnd: 0 }}>
+              主键锁定必显
+            </Tag>
+          )}
+          {record.fixed && !record.hidden && (
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+              默认固定
+            </Tag>
+          )}
+          {record.hidden && <Tag style={{ marginInlineEnd: 0 }}>全局隐藏</Tag>}
+        </Space>
+      ),
+    },
+    {
+      title: '全局显示（硬约束）',
+      key: 'visible',
+      width: 150,
+      align: 'center',
+      render: (_value, record) => (
+        <Tooltip
+          title={
+            record.locked
+              ? '主键与操作列锁定必显，不可隐藏'
+              : record.hidden
+                ? '已全局隐藏，普通用户在列设置中也不可见'
+                : '允许显示'
+          }
+        >
+          <Switch
+            size="small"
+            checked={!record.hidden}
+            disabled={busy || record.locked}
+            aria-label={`全局显示 ${record.label}`}
+            data-testid={`list-column-visible-${record.id}`}
+            onChange={(visible) => {
+              setError('');
+              if (visible) {
+                setDraftHidden((prev) => prev.filter((id) => id !== record.id));
+              } else {
+                setDraftHidden((prev) => (prev.includes(record.id) ? prev : [...prev, record.id]));
+                setDraftFixed((prev) => prev.filter((id) => id !== record.id));
+              }
+            }}
+          />
+        </Tooltip>
+      ),
+    },
+    {
+      title: `默认固定列（${draftFixed.length}/${catalog.maxFixed}）`,
+      key: 'fixed',
+      width: 160,
+      align: 'center',
+      render: (_value, record) => (
+        <Switch
+          size="small"
+          checked={record.fixed}
+          disabled={busy || record.hidden}
+          aria-label={`固定列 ${record.label}`}
+          data-testid={`list-column-fixed-${record.id}`}
+          onChange={(checked) => {
+            if (checked && draftFixed.length >= catalog.maxFixed) {
+              setError(`最多固定 ${catalog.maxFixed} 列，请先取消其他固定列。`);
+              return;
+            }
+            setError('');
+            setDraftFixed((prev) =>
+              checked ? [...prev, record.id] : prev.filter((id) => id !== record.id),
+            );
+          }}
+        />
+      ),
+    },
+    {
+      title: '允许用户排序',
+      key: 'sortable',
+      width: 130,
+      align: 'center',
+      render: (_value, record) =>
+        record.canSort ? (
+          <Switch
+            size="small"
+            checked={record.sortable}
+            disabled={busy || record.hidden}
+            aria-label={`允许排序 ${record.label}`}
+            onChange={(checked) =>
+              setDraftSortable(
+                checked
+                  ? [...currentSortable, record.id]
+                  : currentSortable.filter((id) => id !== record.id),
+              )
+            }
+          />
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+  ];
+
+  const listColumnsTabContent = (
+    <div className="list-column-tab-content" data-testid="list-columns-tab-panel">
+      <Flex
+        align="center"
+        justify="space-between"
+        wrap="wrap"
+        gap={12}
+        className="column-admin-header"
+      >
+        <Space size={12} wrap align="center">
           <span className="title-with-tip">
-            选择列表{' '}
+            <Typography.Text strong>选择台账列表（共 {catalog.lists.length} 张）</Typography.Text>
             <InfoTooltip
-              content={`每个列表最多固定 ${catalog.maxFixed} 列。用户打开列表时，固定列按下方顺序显示在左侧。`}
+              content={`每个列表最多固定 ${catalog.maxFixed} 列。操作列固定在最右侧且系统锁定必显，无需单独配置。`}
               label="固定列配置说明"
               align="left"
             />
           </span>
-          <Select
+          <AntSelect<ListId>
             aria-label="选择列表"
+            data-testid="list-columns-select"
             value={listId}
             disabled={busy}
-            onChange={(event) => {
-              const id = event.target.value as ListId;
-              setListId(id);
-              setOrder(null);
-              setSortable(null);
-              setDraft(catalog.lists.find((item) => item.id === id)?.fixedFields ?? []);
-
-              setError('');
-            }}
-          >
-            {catalog.lists.map(({ id, title }) => (
-              <option key={id} value={id}>
-                {title}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </header>
-      <div className="column-admin-body" tabIndex={0} aria-label="列配置内容">
-        <div className="column-admin-columns">
-          <section aria-label="可固定的业务列">
-            <h2 className="column-section-title">可固定的业务列</h2>
-            {remaining.length > 0 && (
-              <ColumnChoices
-                fields={remaining}
-                selected={() => false}
-                toggle={(id) => {
-                  if (busy) return;
-                  if (draft.length >= catalog.maxFixed) {
-                    setError(`最多固定 ${catalog.maxFixed} 列，请先取消一列。`);
-                    return;
-                  }
-                  setError('');
-                  setDraft([...draft, id]);
-                }}
-              />
-            )}
-          </section>
-          <section aria-label="固定列顺序">
-            <h2 className="column-section-title">固定列顺序（{draft.length}）</h2>
-            {fixed.length ? (
-              <ColumnChoices
-                fields={fixed}
-                selected={() => true}
-                toggle={(id) => {
-                  if (busy) return;
-
-                  setError('');
-                  setDraft(draft.filter((item) => item !== id));
-                }}
-                move={(from, to) => {
-                  if (!busy) setDraft(moveColumn(draft, from, to));
-                }}
-              />
-            ) : (
-              <p className="subtle">尚未固定业务列。</p>
-            )}
-          </section>
-        </div>
-        <section aria-label="默认业务列顺序">
-          <h2 className="column-section-title">每次登录的默认列顺序</h2>
-          <ColumnChoices
-            fields={currentOrder.flatMap(
-              (id) => list.fields.find((field) => field.id === id) ?? [],
-            )}
-            selected={() => true}
-            move={(from, to) => setOrder(moveColumn(currentOrder, from, to))}
+            style={{ width: 260 }}
+            onChange={selectList}
+            options={catalog.lists.map((item) => ({
+              value: item.id,
+              label: item.title,
+            }))}
           />
-        </section>
-        <section aria-label="允许排序字段">
-          <h2 className="column-section-title">允许用户排序的字段</h2>
-          <ColumnChoices
-            fields={list.fields.filter(({ id }) => list.sortCandidates?.includes(id))}
-            selected={(id) => currentSortable.includes(id)}
-            toggle={(id) =>
-              setSortable(
-                currentSortable.includes(id)
-                  ? currentSortable.filter((value) => value !== id)
-                  : [...currentSortable, id],
-              )
-            }
-          />
-          {!list.sortCandidates?.length && <p>当前没有可排序字段。</p>}
-        </section>
-      </div>
+          <Tag style={{ marginInlineEnd: 0 }}>版本 v{list.version ?? 0}</Tag>
+          {listId === 'BENCHMARKS' && (
+            <Tag color="default" style={{ marginInlineEnd: 0 }}>
+              配置页（无导入/导出）
+            </Tag>
+          )}
+        </Space>
+        <Button
+          icon={<RollbackOutlined />}
+          disabled={busy}
+          data-testid="list-columns-reset-default-btn"
+          onClick={resetDefault}
+        >
+          一键恢复默认
+        </Button>
+      </Flex>
+
+      <Alert
+        type="info"
+        showIcon
+        title="列配置两层解耦优先级（已锁定规范）"
+        description="管理员「全局隐藏」与主键/操作列必显锁定为硬约束（普通用户不可见且不可在个人列设置重新勾选）；默认顺序与默认固定列作为初始基线，个人在允许可见列内的调整优先，点击个人「恢复默认」或全局配置版本递增时回退最新全局基线。"
+      />
+
+      <Table<ColumnRow>
+        size="small"
+        rowKey="id"
+        columns={columns}
+        dataSource={rows}
+        pagination={false}
+        scroll={{ x: 'max-content' }}
+        data-testid="list-columns-config-table"
+      />
+
       <footer className="column-settings-actions column-admin-footer">
         <div className="column-admin-save-context">
           <strong>当前列表：{list.title}</strong>
-          <span>仅保存当前列表的固定列、默认顺序和排序字段。</span>
+          <span>
+            共 {rows.length} 列 · 全局显示 {rows.length - draftHidden.length} 列 · 默认固定{' '}
+            {draftFixed.length}/{catalog.maxFixed} 列 · 操作列系统锁定必显。
+          </span>
           {error && <Feedback tone="error">{error}</Feedback>}
         </div>
-        <Button
-          htmlType="button"
-          color="primary"
-          variant="outlined"
-          disabled={!changed || busy}
-          onClick={() => void submit()}
-        >
-          {busy ? '正在保存…' : '保存当前列表'}
-        </Button>
+        <Space size={8}>
+          <Button disabled={!changed || busy} onClick={() => selectList(listId)}>
+            放弃修改
+          </Button>
+          <Button
+            type="primary"
+            loading={busy}
+            disabled={!changed || busy}
+            data-testid="list-columns-save-btn"
+            onClick={() => void submit()}
+          >
+            {busy ? '正在保存…' : '保存当前列表'}
+          </Button>
+        </Space>
       </footer>
+    </div>
+  );
+
+  return (
+    <LedgerPageShell
+      title="列表列配置"
+      subtitle="统一维护全站 11 张业务台账列配置与 11 套导入模板字段及三色表头规范（仅系统管理员可见）"
+      headerExtra={
+        activeTab === 'lists' ? (
+          <Button onClick={() => setRevision((v) => v + 1)}>刷新列表</Button>
+        ) : undefined
+      }
+      compact
+      className="settings-ledger management-ledger list-column-admin"
+      aria-label="列表列配置"
+      data-testid="list-column-admin-page"
+    >
+      <Tabs
+        activeKey={activeTab}
+        onChange={(key) => setActiveTab(key as 'lists' | 'templates')}
+        items={[
+          {
+            key: 'lists',
+            label: <span data-testid="list-columns-tab-lists">台账列表列配置（11 张）</span>,
+            children: listColumnsTabContent,
+          },
+          {
+            key: 'templates',
+            label: (
+              <span data-testid="list-columns-tab-import-templates">导入模板字段配置（11 套）</span>
+            ),
+            children: <ImportTemplateConfigTab />,
+          },
+        ]}
+      />
     </LedgerPageShell>
   );
 }

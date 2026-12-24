@@ -5,6 +5,8 @@ import { useSearchParams } from 'react-router-dom';
 import type { Field, Fixed, ListId } from './api';
 
 const DEFAULT_SORT_LABELS: Record<ListId, string> = {
+  FORMAL_PROJECTS: '签约年份 ↓',
+  BENCHMARKS: '更新时间 ↓',
   AGENT_REVIEWS: '更新时间 ↓',
   PROJECTS: '创建时间 ↓',
   REVENUE: '月账期 ↓',
