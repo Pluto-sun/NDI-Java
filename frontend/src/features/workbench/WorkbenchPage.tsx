@@ -206,6 +206,11 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
     <form
       style={{ display: 'flex', flexDirection: 'column', gap: 10, width: 230 }}
       aria-label="经营总览时间筛选"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && (event.target as HTMLElement).closest('.ant-picker')) {
+          event.preventDefault();
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (from && to && from <= to) {
