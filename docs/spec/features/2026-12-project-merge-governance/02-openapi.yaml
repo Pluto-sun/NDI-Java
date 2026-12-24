@@ -1,0 +1,769 @@
+openapi: 3.0.3
+info:
+  title: 正式项目合并与计收治理增量
+  version: 1.0.0
+  description: SESSION 写操作沿用 CSRF 校验。所有接口显式鉴权并实时校验组织范围。关联明细按域授权。可空业务字段缺值时省略。
+security:
+- session: []
+paths:
+  /api/v1/formal-projects/merges/preview:
+    post:
+      operationId: previewMerge
+      description: projects:edit 双方范围。交换 ID 重算。拒绝自合并、软删、在途、计收完成源方。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Pair'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Preview'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/formal-projects/merges:
+    post:
+      operationId: submitMerge
+      description: projects:edit 双方范围。GROUP_REVIEWER / SYSTEM_ADMIN 直通，其他另验 approval.formal_project:initiate，锁双方。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Submit'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Submitted'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      operationId: listMerges
+      description: projects:view 覆盖双方，生效时间左闭右开，倒序。
+      parameters:
+      - in: query
+        name: keyword
+        schema: {type: string}
+      - in: query
+        name: province
+        schema: {type: string, format: uuid}
+      - in: query
+        name: status
+        schema: {type: string, enum: [MERGED, ROLLED_BACK]}
+      - in: query
+        name: rollbackable
+        schema: {type: boolean}
+      - in: query
+        name: appliedFrom
+        schema: {type: string, format: date-time}
+      - in: query
+        name: appliedTo
+        schema: {type: string, format: date-time}
+      - in: query
+        name: page
+        schema: {type: integer, minimum: 0, default: 0}
+      - in: query
+        name: size
+        schema: {type: integer, minimum: 1, maximum: 200, default: 20}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/HistoryPage'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/formal-projects/merges/{id}/rollback:
+    post:
+      operationId: rollbackMerge
+      description: 仅 GROUP_REVIEWER / SYSTEM_ADMIN 双方范围。展示 aliasRoutedEntryCount 与回源说明后确认提交，按锁内现值回源。
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Rollback'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Restored'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+        '409':
+          description: 后续合并须先逆序撤销或主项目已有人工编辑。message 为中文原因。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    code: {type: string, enum: [SUBSEQUENT_MERGE, TARGET_MANUALLY_EDITED]}
+                  required:
+                  - code
+  /api/v1/approvals/formal-projects:
+    get:
+      operationId: listFormalApprovals
+      description: 沿用 submitted 发起权和 inbox/records 审批权，双方 Scope。可单筛 MERGE。
+      parameters:
+      - in: query
+        name: view
+        schema: {type: string, enum: [inbox, submitted, records]}
+      - in: query
+        name: type
+        schema: {type: string, enum: [MERGE]}
+      - in: query
+        name: page
+        schema: {type: integer, minimum: 0, default: 0}
+      - in: query
+        name: size
+        schema: {type: integer, minimum: 1, maximum: 200, default: 20}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/ApprovalPage'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/approvals/formal-projects/{id}:
+    get:
+      operationId: getFormalApproval
+      description: 本人的发起单或有双方审批范围，返回冻结预览。
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Approval'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/approvals/formal-projects/{id}/decision:
+    post:
+      operationId: decideFormalMerge
+      description: approval.formal_project:approve 覆盖双方。通过复核发起权限后原子生效，驳回释放双锁。
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Decision'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/DecisionResult'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/formal-projects/governance/overview:
+    get:
+      operationId: getGovernanceOverview
+      description: projects:view，计收明细另验 revenue:view。按归属省分、接口人或全国范围先过滤再计数，缺省分按计收原范围。仅管理员返回最近任务。
+      parameters:
+      - in: query
+        name: keyword
+        schema: {type: string}
+      - in: query
+        name: province
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Overview'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/formal-projects/governance/invalid-biz-no/{entryId}/fix:
+    post:
+      operationId: fixBusinessNo
+      description: revenue:edit 校验原记录及新范围，重算新旧编号。
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Business'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Sync'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/formal-projects/governance/missing-province/{entryId}/fix:
+    post:
+      operationId: fixMissingProvince
+      description: revenue:edit 校验原记录及目标省分，补录或核验已修正映射后同步。
+      parameters:
+      - in: path
+        name: entryId
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Province'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Sync'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/formal-projects/governance/attribution-conflict/{projectId}/resolve:
+    post:
+      operationId: resolveAttribution
+      description: projects:edit 或 GROUP_REVIEWER / SYSTEM_ADMIN，校验原和目标范围，跨省清市并确认当前明细。
+      parameters:
+      - in: path
+        name: projectId
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Province'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Sync'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/formal-projects/governance/negative-net/{projectId}/recalculate:
+    post:
+      operationId: recalculateNegativeNet
+      description: projects:edit 及项目范围。按现存计收幂等重算，仍为负不消警。
+      parameters:
+      - in: path
+        name: projectId
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Sync'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/formal-projects/governance/backfill:
+    post:
+      operationId: rerunGovernanceBackfill
+      description: 仅 SYSTEM_ADMIN，复用 FormalRevenueBackfillService.triggerManual。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Backfill'}
+                  required:
+                  - data
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: ndi_session}
+  responses:
+    Error:
+      description: 400 参数错误，401 未登录，403 权限或范围不足，404 不存在，409 状态或锁冲突。
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Envelope'}
+  schemas:
+    Pair:
+      type: object
+      properties:
+        targetId: {type: string, format: uuid}
+        sourceId: {type: string, format: uuid}
+        adoptSourceName: {type: boolean}
+      required:
+      - targetId
+      - sourceId
+      - adoptSourceName
+    Submit:
+      type: object
+      properties:
+        targetId: {type: string, format: uuid}
+        sourceId: {type: string, format: uuid}
+        adoptSourceName: {type: boolean}
+        mergeReason: {type: string, pattern: \S, maxLength: 500}
+      required:
+      - targetId
+      - sourceId
+      - adoptSourceName
+      - mergeReason
+    Rollback:
+      type: object
+      properties:
+        reason: {type: string, pattern: \S}
+      required:
+      - reason
+    Business:
+      type: object
+      properties:
+        businessNo: {type: string, pattern: \S, maxLength: 100, description: 去空白后非空且不得为 --}
+      required:
+      - businessNo
+    Province:
+      type: object
+      properties:
+        provinceId: {type: string, format: uuid}
+      required:
+      - provinceId
+    Decision:
+      type: object
+      properties:
+        version: {type: integer, minimum: 0}
+        decision: {type: string, enum: [APPROVED, REJECTED]}
+        opinion: {type: string, maxLength: 2000}
+      required:
+      - version
+      - decision
+    Signed:
+      type: object
+      properties:
+        net5g: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,2})?$'}
+        gewu: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,2})?$'}
+        bigData: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,2})?$'}
+        wangwu: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,2})?$'}
+      required:
+      - net5g
+      - gewu
+      - bigData
+      - wangwu
+    Recognized:
+      type: object
+      properties:
+        net5g: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,19})?$'}
+        gewu: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,19})?$'}
+        bigData: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,19})?$'}
+        wangwu: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,19})?$'}
+      required:
+      - net5g
+      - gewu
+      - bigData
+      - wangwu
+    Ref:
+      type: object
+      properties:
+        refType: {type: string, enum: [CONTRACT, BIZ]}
+        refNo: {type: string, maxLength: 100}
+      required:
+      - refType
+      - refNo
+    Project:
+      type: object
+      properties:
+        refType: {type: string, enum: [CONTRACT, BIZ]}
+        refNo: {type: string, maxLength: 100}
+        id: {type: string, format: uuid}
+        unifiedName: {type: string}
+        nameLocked: {type: boolean}
+        autoCreated: {type: boolean}
+        opportunityName: {type: string}
+        contractName: {type: string}
+        revenueName: {type: string}
+        reportName: {type: string}
+        provinceId: {type: string, format: uuid}
+        province: {type: string}
+        cityId: {type: string, format: uuid}
+        city: {type: string}
+        benchmark: {type: boolean}
+        contractAmount: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,2})?$'}
+        products: {$ref: '#/components/schemas/Signed'}
+        revenueTotal: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,19})?$'}
+        revenueProducts: {$ref: '#/components/schemas/Recognized'}
+        revenueYears: {type: array, items: {type: integer, minimum: 0}}
+        revenueEntryCount: {type: integer, minimum: 0}
+        revenueStatus: {type: string, enum: [未计收, 部分计收, 计收完成, 已计收（无签约额）, 计收异常]}
+        attributionConflict: {type: boolean}
+        deletedAt: {type: string, format: date-time}
+      required:
+      - id
+      - refType
+      - refNo
+      - unifiedName
+      - nameLocked
+      - provinceId
+      - benchmark
+      - revenueTotal
+      - revenueProducts
+      - revenueYears
+      - revenueEntryCount
+      - revenueStatus
+      - attributionConflict
+      description: 万元。自动建项无签约额时 contractAmount 与 products 同时省略。
+    Opportunity:
+      type: object
+      properties:
+        opportunityId: {type: string, format: uuid}
+        name: {type: string}
+        projectId: {type: string, format: uuid}
+      required:
+      - opportunityId
+      - name
+      - projectId
+    Entry:
+      type: object
+      properties:
+        entryId: {type: string, format: uuid}
+        feeMonth: {type: string}
+        category: {type: string}
+        contractNo: {type: string}
+        businessNo: {type: string}
+        provinceId: {type: string, format: uuid}
+        province: {type: string}
+        recognizedAmountYuan: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,15})?$'}
+        reasonCode: {type: string}
+        reasonMessage: {type: string}
+      required:
+      - entryId
+      - recognizedAmountYuan
+    Merged:
+      allOf:
+      - {$ref: '#/components/schemas/Project'}
+      - type: object
+        properties:
+          contractAmountRule: {type: string, enum: [KEEP_TARGET, INHERIT_SOURCE]}
+          aliasRoute:
+            allOf:
+            - {$ref: '#/components/schemas/Ref'}
+            - type: object
+              properties:
+                targetId: {type: string, format: uuid}
+              required:
+              - targetId
+        required:
+        - contractAmountRule
+        - aliasRoute
+    Preview:
+      type: object
+      properties:
+        target: {$ref: '#/components/schemas/Project'}
+        source: {$ref: '#/components/schemas/Project'}
+        blockingErrors: {type: array, items: {type: string}}
+        warnings: {type: array, items: {type: string}}
+        canAdoptSourceName: {type: boolean}
+        mergedPreview: {$ref: '#/components/schemas/Merged'}
+        migratedOpportunities: {type: array, items: {$ref: '#/components/schemas/Opportunity'}}
+        recalculatedRevenues: {type: array, items: {$ref: '#/components/schemas/Entry'}}
+      required:
+      - target
+      - source
+      - blockingErrors
+      - warnings
+      - canAdoptSourceName
+      - migratedOpportunities
+      - recalculatedRevenues
+      description: 无阻断时必返 mergedPreview。双方有签约额时提示差异。
+    Submitted:
+      type: object
+      properties:
+        status: {type: string, enum: [APPLIED, PENDING]}
+        mergeNo: {type: string}
+        approvalId: {type: string, format: uuid}
+      required:
+      - status
+      description: APPLIED 返回 mergeNo，PENDING 返回 approvalId。
+    Image:
+      type: object
+      properties:
+        target: {$ref: '#/components/schemas/Project'}
+        source: {$ref: '#/components/schemas/Project'}
+        opportunities: {type: array, items: {$ref: '#/components/schemas/Opportunity'}}
+        revenues: {type: array, items: {$ref: '#/components/schemas/Entry'}}
+      required:
+      - target
+      - source
+      - opportunities
+      - revenues
+    Snapshot:
+      type: object
+      properties:
+        before: {$ref: '#/components/schemas/Image'}
+        after: {$ref: '#/components/schemas/Image'}
+      required:
+      - before
+      - after
+      description: 双方完整业务字段及关联清单的不可变投影，按关联域权限裁剪。
+    History:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        mergeNo: {type: string}
+        target: {$ref: '#/components/schemas/Project'}
+        source: {$ref: '#/components/schemas/Project'}
+        mergeReason: {type: string}
+        operator: {type: string}
+        reviewer: {type: string}
+        appliedAt: {type: string, format: date-time}
+        status: {type: string, enum: [MERGED, ROLLED_BACK]}
+        rolledBackAt: {type: string, format: date-time}
+        rolledBackBy: {type: string}
+        rollbackReason: {type: string}
+        aliasActive: {type: boolean}
+        aliasRoutedEntryCount: {type: integer, minimum: 0}
+        rollbackable: {type: boolean}
+        rollbackBlockCode: {type: string, enum: [SUBSEQUENT_MERGE, TARGET_MANUALLY_EDITED]}
+        rollbackBlockReason: {type: string}
+        snapshot: {$ref: '#/components/schemas/Snapshot'}
+      required:
+      - id
+      - mergeNo
+      - target
+      - source
+      - mergeReason
+      - operator
+      - appliedAt
+      - status
+      - aliasActive
+      - aliasRoutedEntryCount
+      - rollbackable
+      - snapshot
+      description: 仅硬拦截返回代码和中文原因。笔数为源分支当前有效计收 ID 相对生效前新增的去重数。
+    Restored:
+      type: object
+      properties:
+        status: {type: string, enum: [ROLLED_BACK]}
+        target: {$ref: '#/components/schemas/Project'}
+        source: {$ref: '#/components/schemas/Project'}
+        returnedEntryCount: {type: integer, minimum: 0}
+      required:
+      - status
+      - target
+      - source
+      - returnedEntryCount
+    Approval:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer, minimum: 0}
+        type: {type: string, enum: [MERGE]}
+        status: {type: string}
+        canDecide: {type: boolean}
+        mergeReason: {type: string}
+        mergePreview: {$ref: '#/components/schemas/Preview'}
+      description: 仅描述第六组新增变体，保留原 Approval 字段，一单一票，isBatch=false。
+    DecisionResult:
+      type: object
+      properties:
+        status: {type: string, enum: [APPLIED, REJECTED]}
+        projectId: {type: string, format: uuid}
+        approvalId: {type: string, format: uuid}
+        affected: {type: integer, minimum: 0}
+        skipped: {type: integer, minimum: 0}
+    HistoryPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/History'}}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 0}
+        totalElements: {type: integer, minimum: 0}
+        totalPages: {type: integer, minimum: 0}
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    ApprovalPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Approval'}}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 0}
+        totalElements: {type: integer, minimum: 0}
+        totalPages: {type: integer, minimum: 0}
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    Backfill:
+      type: object
+      properties:
+        runId: {type: string, format: uuid}
+        triggerMode: {type: string}
+        status: {type: string}
+        startedAt: {type: string, format: date-time}
+        scannedCount: {type: integer, minimum: 0}
+        syncedProjectCount: {type: integer, minimum: 0}
+        createdProjectCount: {type: integer, minimum: 0}
+        updatedProjectCount: {type: integer, minimum: 0}
+        skippedCount: {type: integer, minimum: 0}
+        skippedItems: {type: array, items: {type: object, properties: {entryId: {type: string, format: uuid}, reasonCode: {type: string}, reasonMessage: {
+                type: string}}}}
+        finishedAt: {type: string, format: date-time}
+      required:
+      - runId
+      - triggerMode
+      - status
+      - startedAt
+      - scannedCount
+      - syncedProjectCount
+      - createdProjectCount
+      - updatedProjectCount
+      - skippedCount
+      - skippedItems
+    Issue:
+      type: object
+      properties:
+        project: {$ref: '#/components/schemas/Project'}
+        entries: {type: array, items: {$ref: '#/components/schemas/Entry'}}
+      required:
+      - project
+      - entries
+    Overview:
+      type: object
+      properties:
+        counts:
+          type: object
+          properties:
+            invalidBizNo: {type: integer, minimum: 0}
+            missingProvince: {type: integer, minimum: 0}
+            attributionConflict: {type: integer, minimum: 0}
+            negativeNet: {type: integer, minimum: 0}
+          required:
+          - invalidBizNo
+          - missingProvince
+          - attributionConflict
+          - negativeNet
+        invalidBizNo: {type: array, items: {$ref: '#/components/schemas/Entry'}}
+        missingProvince: {type: array, items: {$ref: '#/components/schemas/Entry'}}
+        attributionConflict: {type: array, items: {$ref: '#/components/schemas/Issue'}}
+        negativeNet: {type: array, items: {$ref: '#/components/schemas/Issue'}}
+        lastBackfill: {$ref: '#/components/schemas/Backfill'}
+      required:
+      - counts
+      - invalidBizNo
+      - missingProvince
+      - attributionConflict
+      - negativeNet
+    Sync:
+      type: object
+      properties:
+        entryId: {type: string, format: uuid}
+        project: {$ref: '#/components/schemas/Project'}
+        cleared: {type: boolean}
+      required:
+      - cleared
+      description: 按当前分类复查。仍有异常返回 cleared=false，未建项时省略 project。
+    Envelope:
+      type: object
+      properties:
+        code: {type: string}
+        message: {type: string}
+        requestId: {type: string}
+        timestamp: {type: string, format: date-time}
+      required:
+      - code
+      - message
+      - requestId
+      - timestamp
