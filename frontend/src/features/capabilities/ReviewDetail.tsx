@@ -34,8 +34,6 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('capability.agent_reviews:edit');
   const canDelete = hasPermission('capability.agent_reviews:delete');
-  const canInitiate = hasPermission('approval.agent_review:initiate');
-  const canApprove = hasPermission('approval.agent_review:approve');
   const [deleting, setDeleting] = useState(false);
   const load = useCallback((signal: AbortSignal) => api<View>('/' + id, { signal }), [id]);
   const result = useLiveQuery(load, '评审记录加载失败');
@@ -53,7 +51,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
         {canEdit && v?.canEdit && !editing && (
           <Button onClick={() => setEditing(true)}>编辑申请</Button>
         )}
-        {canInitiate && e && ['DRAFT', 'RETURNED'].includes(e.status) && !editing && (
+        {canEdit && e && ['DRAFT', 'RETURNED'].includes(e.status) && !editing && (
           <Button type="primary" onClick={() => setAction('submit')}>
             提交评审
           </Button>
@@ -63,7 +61,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
             删除草稿
           </Button>
         )}
-        {canApprove && v?.canReview && (
+        {v?.canReview && (
           <>
             <Button onClick={() => setAction('return')}>退回修改</Button>
             <Button type="primary" onClick={() => setAction('review')}>

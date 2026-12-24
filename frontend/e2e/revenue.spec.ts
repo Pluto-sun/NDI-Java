@@ -135,12 +135,11 @@ test('计收列表创建、认定审核、修改撤销和生效历史', async ({
     .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
   await expect(current).toContainText('尚无生效认定');
   await switchActor(page, group);
-  await page.goto('/approvals?business=revenue');
-  await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toBeVisible();
-  const item = page.getByRole('listitem').filter({ has: page.locator(`a[href="/revenue/${id}"]`) });
-  await expect(item.getByRole('link')).toHaveCount(1);
+  await page.goto('/approvals?sourceType=REVENUE_RECOGNITION');
+  const item = page.getByRole('row').filter({ hasText: '正式通报名称' }).first();
+  await item.getByRole('button', { name: '查看详情' }).click();
   await page.screenshot({ path: testInfo.outputPath('revenue-inbox.png'), fullPage: true });
-  await item.getByRole('link', { name: '查看并处理' }).click();
+  await page.getByTestId('approval-full-detail-link').click();
   await expect(page).toHaveURL('/revenue/' + id);
   await page.getByRole('tab', { name: /^审核申请/ }).click();
   await page.getByRole('button', { name: '通过', exact: true }).click();
@@ -314,8 +313,8 @@ test('具体组织由集团审核，省分不能因集成省分而取得权限',
   });
   expect(denied.status()).toBe(403);
   await switchActor(page, ids.reporter);
-  await page.goto('/notifications?category=revenue');
-  await expect(page.getByRole('heading', { name: '计收通知', exact: true })).toBeVisible();
+  await page.goto('/notifications?source=REVENUE');
+  await expect(page.getByTestId('notifications-filter-source').getByText('计收通知')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('revenue-notifications.png'), fullPage: true });
 });
 

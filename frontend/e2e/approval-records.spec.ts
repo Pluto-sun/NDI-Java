@@ -28,32 +28,37 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   });
   await page.goto('/approvals');
   await chooseActor(page, ids.leader);
-  await page.getByRole('tab', { name: '可见审批记录', exact: true }).click();
-  await selectAntdOption(page, '审批记录状态', '已驳回');
+  await page.getByRole('tab', { name: '已处理', exact: true }).click();
+  await selectAntdOption(page, '审批状态', '已驳回');
+  await page.getByTestId('approvals-query-btn').click();
   await expect(page).toHaveURL(
     (url) =>
-      url.searchParams.get('view') === 'records' && url.searchParams.get('status') === 'REJECTED',
+      url.searchParams.get('view') === 'processed' && url.searchParams.get('status') === 'REJECTED',
   );
   await page.reload();
-  await expect(page.getByRole('tab', { name: '可见审批记录', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: '已处理', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toContainText('已驳回');
-  await expect(row).toContainText('记录验收驳回');
-  await page.route('**/approvals/records?*', (route) => route.fulfill({ status: 503, body: '{}' }));
-  await selectAntdOption(page, '审批记录状态', '已通过');
-  await expect(page.getByRole('button', { name: '重新加载审批列表', exact: true })).toBeVisible();
-  await page.unroute('**/approvals/records?*');
-  await page.getByRole('button', { name: '重新加载审批列表', exact: true }).click();
-  await selectAntdOption(page, '审批记录状态', '已驳回');
+
+  await page.route('**/approvals/unified?*', (route) => route.fulfill({ status: 503, body: '{}' }));
+  await selectAntdOption(page, '审批状态', '已通过');
+  await page.getByTestId('approvals-query-btn').click();
+  await expect(page.getByTestId('approvals-retry-btn')).toBeVisible();
+  await page.unroute('**/approvals/unified?*');
+  await page.getByTestId('approvals-retry-btn').click();
+  await selectAntdOption(page, '审批状态', '已驳回');
+  await page.getByTestId('approvals-query-btn').click();
   await expect(page).toHaveURL(
     (url) =>
-      url.searchParams.get('view') === 'records' && url.searchParams.get('status') === 'REJECTED',
+      url.searchParams.get('view') === 'processed' && url.searchParams.get('status') === 'REJECTED',
   );
   const records = new URL(page.url());
-  await row.getByRole('link', { name: '查看申请', exact: true }).click();
+  await page.getByTestId('approval-detail-' + approval.id).click();
+  await expect(page.getByTestId('approval-detail-drawer')).toContainText('记录验收驳回');
+  await page.getByTestId('approval-full-detail-link').click();
   await expect(page).toHaveURL((url) => url.pathname === `/approvals/${approval.id}`);
   expect(new URL(page.url()).search).toBe(records.search);
   await expect(page.getByRole('heading', { name: '申请详情', exact: true })).toBeVisible();

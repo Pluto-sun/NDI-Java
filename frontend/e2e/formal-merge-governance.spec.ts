@@ -32,15 +32,16 @@ test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、�
   await expect(drawer).toBeHidden();
   await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
-  await page.goto('/approvals?business=formal');
+  await page.goto('/approvals?sourceType=FORMAL_PROJECT');
   const approval = row(prefix);
-  await expect(approval.getByTestId('formal-merge-approval-summary')).toContainText(
-    '去重' + prefix,
-  );
-  await approval.getByTestId('formal-approval-detail-btn').click();
+
+  await approval.getByRole('button', { name: '查看详情' }).click();
   const card = page.getByTestId('formal-approval-merge-preview');
+  await expect(card).toContainText('去重' + prefix);
   for (const item of items) await expect(card).toContainText(item.refNo);
-  await page.getByTestId('formal-approval-approve-btn').click();
+  await page.getByTestId('approval-drawer-approve-btn').click();
+  await page.getByRole('button', { name: '确认通过', exact: true }).click();
+  await expect(page.getByTestId('approval-detail-drawer')).toBeHidden();
   await expect(card).toBeHidden();
   const maskWarnings: string[] = [];
   page.on('console', (message) => {

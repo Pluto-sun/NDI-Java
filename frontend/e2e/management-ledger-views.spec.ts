@@ -6,8 +6,8 @@ import { chooseActor, ids } from './support/projects';
 for (const [route, key, fixed] of [
   ['/projects', 'projectName', ''],
   ['/revenue/organizations', 'keyword', ''],
-  ['/approvals', 'view', 'records'],
-  ['/notifications', 'unreadOnly', 'false'],
+  ['/approvals', 'view', 'processed'],
+  ['/notifications', 'readStatus', 'READ'],
   ['/admin/accounts', 'appliedSearch', ''],
   ['/admin/inactivity', 'projectName', ''],
   ['/admin/reviewer-provinces', 'query', ''],

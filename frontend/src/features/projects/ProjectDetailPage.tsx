@@ -62,11 +62,7 @@ export function ProjectDetailPage({
     detail?.currentStageCode !== 'TERMINATED';
   const editing = canEditProfile && !!detail && editingId === detail.id;
   const cancel = () => cancelEdit.current?.();
-  const canShowRequests =
-    canCollaborate ||
-    hasPermission('approval.project_stage:initiate') ||
-    hasPermission('approval.project_city_change:initiate') ||
-    hasPermission('approval.project_province_change:initiate');
+  const canShowRequests = hasPermission('opportunities:edit');
 
   const handleClose = () => {
     if (routeClose) {
@@ -122,11 +118,14 @@ export function ProjectDetailPage({
           '编辑商机普通信息'
         ) : (
           <Space>
-            {detail &&
-              detail.currentStageCode !== 'TERMINATED' &&
-              hasPermission('approval.project_stage:initiate') && (
-                <Button onClick={() => setConverting(true)}>转正式项目</Button>
-              )}
+            {detail && detail.currentStageCode !== 'TERMINATED' && canShowRequests && (
+              <Button
+                data-testid="opportunity-detail-convert-btn"
+                onClick={() => setConverting(true)}
+              >
+                转正式项目
+              </Button>
+            )}
             {canEditProfile && (
               <Button onClick={() => setEditingId(detail?.id)}>编辑普通信息</Button>
             )}
@@ -185,7 +184,6 @@ export function ProjectDetailPage({
             {canShowRequests && (
               <ProjectRequests
                 project={detail}
-                me={me}
                 reference={reference}
                 documentsVersion={documentsVersion}
                 pageActions={pageActions}

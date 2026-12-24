@@ -30,13 +30,15 @@ test('正式项目两条导入只生成一单，审批前不可见，审批后�
     .click();
   await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.admin);
-  await page.goto('/approvals?business=formal');
-  const row = page.getByRole('row').filter({ hasText: result.approvalId });
-  await row.getByTestId('formal-approval-detail-btn').click();
-  const table = page.getByTestId('formal-approval-batch-items');
-  for (const suffix of ['A', 'B'])
-    await expect(table.getByRole('row').filter({ hasText: prefix + suffix })).toContainText('新增');
-  await page.getByTestId('formal-approval-approve-btn').click();
+  await page.goto('/approvals?sourceType=FORMAL_PROJECT');
+  const row = page.getByTestId('approval-detail-' + result.approvalId);
+  await row.click();
+  const table = page.getByTestId('approval-detail-drawer');
+  for (const suffix of ['A', 'B']) await expect(table).toContainText(prefix + suffix);
+  await expect(table).toContainText('新增');
+  await page.getByTestId('approval-drawer-approve-btn').click();
+  await page.getByRole('button', { name: '确认通过', exact: true }).click();
+  await expect(page.getByTestId('approval-detail-drawer')).toBeHidden();
   await expect(row).toHaveCount(0);
   const approved = await list();
   expect(approved.totalElements).toBe(2);

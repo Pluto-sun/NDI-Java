@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { fillAntdDatePicker, getAntdFormItem, selectAntdOption } from '../antd-helpers';
+import type {
+  ApprovalPolicySnapshot,
+  ApprovalPolicyRule,
+} from '../../src/features/admin/approvalPoliciesApi';
 import { requiredRevenueFields } from '../support/revenue';
 
 async function login(page: Page, path: string, account: string) {
@@ -11,20 +15,44 @@ async function login(page: Page, path: string, account: string) {
   await expect(page).toHaveURL(new RegExp(path + '$'));
 }
 
+async function enableSelfReview(
+  admin: Page,
+  operation: ApprovalPolicyRule['operationType'],
+  role: string,
+) {
+  await login(admin, '/admin/approval-policies', 'e2e_admin');
+  const path = '/api/v1/admin/approval-policies';
+  const token = (await (await admin.request.get('/api/v1/auth/csrf')).json()).data.token;
+  const snapshot: ApprovalPolicySnapshot = (await (await admin.request.get(path)).json()).data;
+  const save = async (version: number, rules: ApprovalPolicyRule[]) => {
+    const result = await admin.request.put(path, {
+      headers: { 'X-XSRF-TOKEN': token },
+      data: { version, rules },
+    });
+    expect(result.ok(), await result.text()).toBeTruthy();
+    return (await result.json()).data.version as number;
+  };
+  const rules = snapshot.rules.map((rule): ApprovalPolicyRule =>
+    rule.operationType === operation && rule.initiatorRoleCode === role
+      ? {
+          ...rule,
+          mode: 'REQUIRED',
+          targetType: 'ROLE',
+          targetRoleCodes: [role],
+          targetAccountIds: [],
+        }
+      : rule,
+  );
+  const version = await save(snapshot.version, rules);
+  return () => save(version, snapshot.rules);
+}
+
 test('真实会话动态授权后选本人推进项目并从本人待办审批', async ({ page, browser }, testInfo) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   const adminContext = await browser.newContext({ baseURL: 'http://127.0.0.1:15173' });
   const admin = await adminContext.newPage();
-  await login(admin, '/admin/permissions', 'e2e_admin');
-  await admin.getByRole('option').filter({ hasText: 'CITY_REPORTER' }).click();
-  await admin
-    .getByRole('checkbox', { name: '商机管理 - 阶段推进 - 允许审批', exact: true })
-    .check();
-  await admin.getByRole('button', { name: '保存配置', exact: true }).click();
-  await expect(
-    admin.getByText('已保存；在线用户重新登录后更新菜单，后端接口校验即时生效'),
-  ).toBeVisible();
+  const restore = await enableSelfReview(admin, 'PROJECT_STAGE', 'CITY_REPORTER');
   try {
     await login(page, '/opportunities/new', 'local_city');
     const me = (await (await page.request.get('/api/v1/auth/me')).json()).data;
@@ -81,12 +109,11 @@ test('真实会话动态授权后选本人推进项目并从本人待办审批',
     const inbox = (await (await page.request.get('/api/v1/projects/approvals/inbox')).json()).data;
     expect(JSON.stringify(inbox)).not.toContain(application.id);
   } finally {
-    await admin.getByRole('button', { name: '恢复默认', exact: true }).click();
-    await admin.getByRole('button', { name: '确认恢复默认', exact: true }).click();
-    await expect(
-      admin.getByRole('checkbox', { name: '商机管理 - 阶段推进 - 允许审批', exact: true }),
-    ).not.toBeChecked();
-    await adminContext.close();
+    try {
+      await restore();
+    } finally {
+      await adminContext.close();
+    }
   }
 });
 
@@ -94,15 +121,7 @@ test('真实接口人会话选本人认定计收并完成本人待办', async ({
   await page.setViewportSize({ width: 1280, height: 800 });
   const adminContext = await browser.newContext({ baseURL: 'http://127.0.0.1:15173' });
   const admin = await adminContext.newPage();
-  await login(admin, '/admin/permissions', 'e2e_admin');
-  await admin.getByRole('option').filter({ hasText: 'INTERFACE_REVIEWER' }).click();
-  await admin
-    .getByRole('checkbox', { name: '计收管理 - 计收认定 - 允许审批', exact: true })
-    .check();
-  await admin.getByRole('button', { name: '保存配置', exact: true }).click();
-  await expect(
-    admin.getByText('已保存；在线用户重新登录后更新菜单，后端接口校验即时生效'),
-  ).toBeVisible();
+  const restore = await enableSelfReview(admin, 'REVENUE_RECOGNITION', 'INTERFACE_REVIEWER');
   try {
     const token = (await (await adminContext.request.get('/api/v1/auth/csrf')).json()).data.token;
     const created = await adminContext.request.post('/api/v1/revenue/entries', {
@@ -150,13 +169,11 @@ test('真实接口人会话选本人认定计收并完成本人待办', async ({
     await form.getByRole('button', { name: '确认提交', exact: true }).click();
     expect((await recognition).postDataJSON().approverId).toBe(me.id);
     await expect(form).toHaveCount(0);
-    await page.goto('/approvals?business=revenue');
-    const item = page
-      .locator('.message-item')
-      .filter({ has: page.locator(`a[href="/revenue/${entry.id}"]`) });
-    await expect(item).toHaveCount(1);
+    await page.goto('/approvals?sourceType=REVENUE_RECOGNITION');
+    const item = page.getByRole('row').filter({ hasText: '接口人本人认定' }).first();
+    await item.getByRole('button', { name: '查看详情' }).click();
     await page.screenshot({ path: testInfo.outputPath('revenue-self-inbox.png') });
-    await item.getByRole('link', { name: '查看并处理' }).click();
+    await page.getByTestId('approval-full-detail-link').click();
     await page.getByRole('tab', { name: /审核申请/ }).click();
     await page.getByRole('button', { name: '通过', exact: true }).click();
     await page
@@ -178,11 +195,10 @@ test('真实接口人会话选本人认定计收并完成本人待办', async ({
     expect(result.recognition.amount).toBe('7.123456789012345');
     await page.screenshot({ path: testInfo.outputPath('revenue-self-approved.png') });
   } finally {
-    await admin.getByRole('button', { name: '恢复默认', exact: true }).click();
-    await admin.getByRole('button', { name: '确认恢复默认', exact: true }).click();
-    await expect(
-      admin.getByRole('checkbox', { name: '计收管理 - 计收认定 - 允许审批', exact: true }),
-    ).not.toBeChecked();
-    await adminContext.close();
+    try {
+      await restore();
+    } finally {
+      await adminContext.close();
+    }
   }
 });

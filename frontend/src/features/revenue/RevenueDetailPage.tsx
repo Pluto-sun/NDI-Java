@@ -34,8 +34,7 @@ const longRevenueFields = new Set(['项目名称', '合同名称', '产品名称
 
 export function RevenueDetailPage({ me }: { me: ProjectUser }) {
   const { hasPermission } = usePermissions();
-  const canApprove = hasPermission('approval.revenue_recognition:approve');
-  const canInitiate = hasPermission('approval.revenue_recognition:initiate');
+  const canApprove = hasPermission('approvals:view');
   const canEdit = hasPermission('revenue:edit');
 
   const { id = '' } = useParams();
@@ -147,7 +146,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
           修改来源信息
         </Button>
       )}
-      {canInitiate && entry?.canRecognize && !sourceEditing && (
+      {entry?.canRecognize && !sourceEditing && (
         <Button size="small" type="primary" onClick={() => setEditing(true)}>
           {entry.recognition ? '修改认定' : '首次认定'}
         </Button>

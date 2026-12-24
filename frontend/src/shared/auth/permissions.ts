@@ -328,7 +328,6 @@ export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '组织归属省份', route: '/revenue/organizations' },
 ];
 
-// 旧契约废止：approval.*:initiate|approve 与 revenue:direct_recognize 已收口至 /admin/approval-policies
 export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
   { key: 'projects:view', route: '/projects' },
   { key: 'opportunities:view', route: '/opportunities' },

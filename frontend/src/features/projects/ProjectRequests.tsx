@@ -28,26 +28,24 @@ const EVIDENCE_PURPOSE: Record<string, string | undefined> = {
 
 export function ProjectRequests({
   project,
-  me,
   reference,
   documentsVersion,
   pageActions,
 }: {
   project: ProjectDetail;
-  me: ProjectUser;
   reference: ReferenceData;
   documentsVersion: number;
   pageActions: HTMLDivElement | null;
 }) {
   const { hasPermission } = usePermissions();
-  const canStage = hasPermission('approval.project_stage:initiate');
-  const canCityChange = !!project.cityId && hasPermission('approval.project_city_change:initiate');
-  const canProvinceChange = hasPermission('approval.project_province_change:initiate');
+  const canStage = hasPermission('opportunities:edit');
+  const canCityChange = !!project.cityId && canStage;
+  const canProvinceChange = canStage;
   const availableLevels: InitiatorLevel[] = [];
-  if (canCityChange || (canStage && !!project.cityId && me.cityId === project.cityId)) {
+  if (canCityChange) {
     availableLevels.push('CITY');
   }
-  if (canProvinceChange || (canStage && !availableLevels.length)) {
+  if (canProvinceChange) {
     availableLevels.push('PROVINCE');
   }
 
@@ -194,7 +192,11 @@ export function ProjectRequests({
         <Alert type="error" showIcon title={error} style={{ marginBottom: 8 }} />
       )}
       {requestId && (
-        <Link to={`/approvals/${requestId}`} className="ant-btn ant-btn-sm ant-btn-default">
+        <Link
+          data-testid="project-approval-detail-link"
+          to={`/approvals/${requestId}`}
+          className="ant-btn ant-btn-sm ant-btn-default"
+        >
           查看申请
         </Link>
       )}

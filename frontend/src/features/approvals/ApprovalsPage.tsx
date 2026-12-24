@@ -13,9 +13,9 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ApprovalDecisionDialog } from '../../shared/approval/ApprovalDecisionDialog';
-import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import { projectStageLabel } from '../../shared/projects/stageMeta';
 import type { ReferenceData } from '../../shared/types';
 import { DetailDrawer } from '../../shared/ui/DetailDrawer';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
@@ -54,10 +54,11 @@ export function ApprovalsPage({
   reference: ReferenceData;
   reviewAccess?: boolean;
 }) {
-  void reference;
+  const { search } = useLocation();
   const { message } = App.useApp();
   const [form] = Form.useForm<ApprovalFilterValues>();
   const ledger = useManagementLedger(accountId, {
+    keyword: 'text',
     view: ['inbox', 'submitted', 'processed'],
     sourceType: [
       'PROJECT_STAGE',
@@ -112,7 +113,6 @@ export function ApprovalsPage({
         keyword,
         page,
         size: ledger.pageSize,
-        reviewAccess,
       },
       abort.signal,
     )
@@ -130,7 +130,7 @@ export function ApprovalsPage({
         if (!abort.signal.aborted) setLoading(false);
       });
     return () => abort.abort();
-  }, [view, sourceType, status, keyword, page, ledger.pageSize, reviewAccess, revision]);
+  }, [view, sourceType, status, keyword, page, ledger.pageSize, revision]);
 
   function handleViewChange(nextView: string) {
     const next = new URLSearchParams(ledger.params);
@@ -170,11 +170,14 @@ export function ApprovalsPage({
 
   async function handleConfirmDecision() {
     if (!decisionModal || deciding) return;
+    if (decisionModal.decision === 'REJECTED' && !opinion.trim()) {
+      setDecisionError('请填写审核意见');
+      return;
+    }
     setDeciding(true);
     setDecisionError('');
     try {
       await decideUnifiedApproval(decisionModal.item, decisionModal.decision, opinion.trim());
-      refreshNotificationCounts();
       message.success(
         decisionModal.decision === 'APPROVED'
           ? `已审批通过：${decisionModal.item.title}`
@@ -183,6 +186,7 @@ export function ApprovalsPage({
       setDecisionModal(null);
       setDetailItem(null);
       setOpinion('');
+      if (items.length === 1 && page > 0) setPage(page - 1);
       setRevision((v) => v + 1);
     } catch (cause: unknown) {
       setDecisionError(cause instanceof Error ? cause.message : '审批操作失败，请重试');
@@ -265,6 +269,7 @@ export function ApprovalsPage({
       render: (text: string, row) => (
         <div style={{ minWidth: 0 }}>
           <Button
+            data-testid={`approval-title-${row.id}`}
             type="link"
             size="small"
             style={{
@@ -398,7 +403,11 @@ export function ApprovalsPage({
             showIcon
             title={error}
             action={
-              <Button size="small" onClick={() => setRevision((v) => v + 1)}>
+              <Button
+                data-testid="approvals-retry-btn"
+                size="small"
+                onClick={() => setRevision((v) => v + 1)}
+              >
                 重新加载
               </Button>
             }
@@ -462,8 +471,16 @@ export function ApprovalsPage({
             }
             extra={
               detailItem?.detailRoute ? (
-                // TODO(DEV): 商机审批等独立详情页可跳转 /approvals/:id 查看完整附件与历史轨迹
-                <Link to={detailItem.detailRoute}>打开完整单据页</Link>
+                <Link
+                  data-testid="approval-full-detail-link"
+                  to={
+                    detailItem.sourceType.startsWith('PROJECT_')
+                      ? detailItem.detailRoute + search
+                      : detailItem.detailRoute
+                  }
+                >
+                  打开完整单据页
+                </Link>
               ) : null
             }
             onClose={() => setDetailItem(null)}
@@ -532,8 +549,14 @@ export function ApprovalsPage({
                 {detailItem.detailFields && detailItem.detailFields.length > 0 && (
                   <Descriptions title="业务关键字段" bordered size="small" column={2}>
                     {detailItem.detailFields.map((field) => (
-                      <Descriptions.Item key={field.label} label={field.label}>
-                        {field.value}
+                      <Descriptions.Item
+                        key={JSON.stringify([field.label, field.value])}
+                        label={field.label}
+                      >
+                        {detailItem.sourceType.startsWith('PROJECT_') &&
+                        ['当前阶段', '目标阶段'].includes(field.label)
+                          ? projectStageLabel(field.value, reference.stages)
+                          : field.value || '—'}
                       </Descriptions.Item>
                     ))}
                   </Descriptions>

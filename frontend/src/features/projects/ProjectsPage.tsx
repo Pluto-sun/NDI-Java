@@ -76,7 +76,6 @@ export function ProjectsPage({
   );
   const listScroll = useLedgerScroll(userId, !busy && !!data);
   const columns = useProjectColumns(reference);
-  const canConvert = hasPermission('approval.project_stage:initiate');
   const canEdit = hasPermission('opportunities:edit');
   function openDetail(id: string, editOpportunity = false) {
     listScroll.remember();
@@ -316,9 +315,11 @@ export function ProjectsPage({
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}
-          actionWidth={canConvert || canEdit ? 148 : 72}
+          actionWidth={canEdit ? 148 : 72}
           actions={(project) => (
-            <OpportunityActions {...{ project, canEdit, canConvert, openDetail, setConverting }} />
+            <OpportunityActions
+              {...{ project, canEdit, canConvert: canEdit, openDetail, setConverting }}
+            />
           )}
         />
       </div>

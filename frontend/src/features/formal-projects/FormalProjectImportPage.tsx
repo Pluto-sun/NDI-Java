@@ -27,9 +27,7 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
   const conflicts = rows.filter((r) => r.existing);
   const missing = conflicts.filter((r) => !choices[r.rowNo]);
   const valid = rows.filter((r) => !r.errors.length);
-  const canSubmit =
-    isBypass ||
-    (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate'));
+  const canSubmit = isBypass || hasPermission('approvals:view');
   const handleClose = () => {
     if (!busy) navigate({ pathname: '/projects', search: location.search });
   };

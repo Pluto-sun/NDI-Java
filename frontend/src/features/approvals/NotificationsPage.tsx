@@ -2,7 +2,6 @@ import { Alert, Badge, Empty, Form, Skeleton, Space, Table, Tag, Typography } fr
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
@@ -59,10 +58,7 @@ export function NotificationsPage({
   useEffect(() => {
     const abort = new AbortController();
     setBusy(true);
-    listUnifiedNotifications(
-      { source, readStatus, page, size: ledger.pageSize, reviewAccess },
-      abort.signal,
-    )
+    listUnifiedNotifications({ source, readStatus, page, size: ledger.pageSize }, abort.signal)
       .then((result) => {
         if (abort.signal.aborted) return;
         setItems(result.items);
@@ -78,7 +74,7 @@ export function NotificationsPage({
         if (!abort.signal.aborted) setBusy(false);
       });
     return () => abort.abort();
-  }, [source, readStatus, page, ledger.pageSize, reviewAccess, revision]);
+  }, [source, readStatus, page, ledger.pageSize, revision]);
 
   async function handleRead(item: UnifiedNotificationItem, openDetail = false) {
     setError('');
@@ -86,7 +82,6 @@ export function NotificationsPage({
     try {
       if (!item.readAt) {
         await markUnifiedNotificationRead(item);
-        refreshNotificationCounts();
       }
       if (openDetail) {
         void navigate(item.targetRoute);
@@ -183,6 +178,7 @@ export function NotificationsPage({
       render: (_: string, item: UnifiedNotificationItem) => (
         <div style={{ minWidth: 0 }}>
           <Link
+            data-testid={`notification-title-${item.id}`}
             to={item.targetRoute}
             style={{ fontWeight: item.readAt ? 400 : 600 }}
             onClick={(event) => {
@@ -234,6 +230,7 @@ export function NotificationsPage({
           items={[
             {
               key: 'open',
+              disabled: readingId !== null,
               label: '查看详情',
               'data-testid': `notification-open-${item.id}`,
               onClick: () => void handleRead(item, true),

@@ -68,7 +68,7 @@ export function AppRoutes({
   const isBypass = isAdmin || me.roleCodes.includes('GROUP_REVIEWER');
   const canCreate =
     (editing ? can('projects:edit') : can('projects:create')) &&
-    (isBypass || (can('approvals:view') && can('approval.formal_project:initiate')));
+    (isBypass || can('approvals:view'));
   const guard = (allowed: boolean, element: ReactNode, to = fallbackRoute) =>
     allowed ? element : <Navigate to={to} replace />;
 

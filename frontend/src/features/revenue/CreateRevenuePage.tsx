@@ -18,7 +18,6 @@ export function CreateRevenuePage() {
   const { message: antdMessage } = App.useApp();
   const { hasPermission } = usePermissions();
   const canImport = hasPermission('revenue:import');
-  const canRecognizeDirectly = hasPermission('revenue:direct_recognize');
   const navigate = useNavigate();
   const { search } = useLocation();
 
@@ -48,6 +47,7 @@ export function CreateRevenuePage() {
   const hasRecognitionAmount = Boolean(recognition['认定金额']?.trim());
   const network = values['三化分类'] === '网络化';
   const recognitionRequired = network || hasRecognitionAmount;
+  const canRecognizeDirectly = reference?.directRecognition === true;
   const showApprover = !canRecognizeDirectly && hasRecognitionAmount;
 
   async function submit() {

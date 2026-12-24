@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { requestAt } from '../../shared/api/http';
 import { NOTIFICATION_COUNTS_CHANGED } from '../../shared/events/notificationEvents';
 import { projectsApi } from '../../shared/projects/api';
-import { revenueApi } from '../../shared/revenue/api';
 import type { NotificationCounts } from '../../shared/types';
 
 type Snapshot = { actorId: string; counts: NotificationCounts | null; failed: boolean };
@@ -24,21 +22,7 @@ export function useNotificationCounts(actorId: string) {
       }
       inFlight = true;
       try {
-        const [project, revenue, agentReview] = await Promise.all([
-          projectsApi.notificationCounts(controller.signal),
-          revenueApi.counts(controller.signal),
-          requestAt<{ unread: number; pending: number }>(
-            '/api/v1/capability/agent-reviews',
-            '/counts',
-            { signal: controller.signal },
-          ),
-        ]);
-        const counts = {
-          ...project,
-          count: project.count + revenue.unread + agentReview.unread,
-          pendingApprovalCount:
-            project.pendingApprovalCount + revenue.pending + agentReview.pending,
-        };
+        const counts = await projectsApi.notificationCounts(controller.signal);
         if (active) setSnapshot({ actorId, counts, failed: false });
       } catch {
         if (active) setSnapshot({ actorId, counts: null, failed: true });

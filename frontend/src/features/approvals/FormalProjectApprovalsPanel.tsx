@@ -1,5 +1,4 @@
 import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
-import { usePermissions } from '../../shared/auth/PermissionContext';
 import { useRef } from 'react';
 import { Alert, App, Button, Descriptions, Input, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -18,15 +17,10 @@ import { FormalMergeApprovalPreview } from './FormalMergeApprovalPreview';
 
 export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevision: number }) {
   const { message } = App.useApp();
-  const { hasPermission } = usePermissions();
-  const review = hasPermission('approval.formal_project:approve');
-  const submit = hasPermission('approval.formal_project:initiate');
   const generation = useRef(0);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
-  const [view, setView] = useState<'inbox' | 'submitted' | 'records'>(
-    review ? 'inbox' : 'submitted',
-  );
+  const [view, setView] = useState<'inbox' | 'submitted' | 'records'>('inbox');
   const [rows, setRows] = useState<Group6ApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<Group6ApprovalItem | null>(null);
@@ -174,7 +168,7 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
           { key: 'inbox', label: '待我审批' },
           { key: 'submitted', label: '我发起的申请' },
           { key: 'records', label: '可见审批记录' },
-        ].filter((item) => (item.key === 'submitted' ? submit : review))}
+        ]}
         onChange={(v) => {
           setPage(0);
           setView(v as 'inbox' | 'submitted' | 'records');
