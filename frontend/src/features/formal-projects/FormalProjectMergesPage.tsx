@@ -612,7 +612,7 @@ export function FormalProjectMergesPage({
         open={Boolean(rollbackTarget)}
         title={dangerProps.title}
         width={520}
-        maskClosable={false}
+        mask={{ closable: false }}
         onCancel={() => {
           if (rollingBack) return;
           setRollbackTarget(null);

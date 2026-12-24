@@ -42,6 +42,12 @@ test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、�
   for (const item of items) await expect(card).toContainText(item.refNo);
   await page.getByTestId('formal-approval-approve-btn').click();
   await expect(card).toBeHidden();
+  const maskWarnings: string[] = [];
+  page.on('console', (message) => {
+    if (/\[antd: Modal\].*maskClosable.*deprecated/.test(message.text())) {
+      maskWarnings.push(message.text());
+    }
+  });
   await page.goto('/projects/merges?keyword=' + prefix);
   const mergeRow = page
     .getByTestId('formal-merges-table')
@@ -90,6 +96,9 @@ test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、�
   expect(await readProjects()).toMatchObject([{ id: target.id, revenueTotal: offset }]);
   await page.getByTestId('formal-merge-snapshot-rollback-btn').click();
   await expect(page.getByTestId('formal-merge-rollback-routed-warning')).toContainText('1 笔');
+  await page.locator('.ant-modal-wrap:visible').click({ position: { x: 10, y: 10 } });
+  await expect(page.getByTestId('formal-merge-rollback-reason-input')).toBeVisible();
+  expect(maskWarnings).toEqual([]);
   await page.getByTestId('formal-merge-rollback-reason-input').fill('回源核验');
   await page.getByTestId('formal-merge-rollback-confirm-btn').click();
   await expect(mergeRow).toContainText('已撤销');
