@@ -1,26 +1,50 @@
-import { usePermissions } from '../../shared/auth/PermissionContext';
-import { FormalProjectApprovalsPanel } from './FormalProjectApprovalsPanel';
-import { useLedgerScroll } from '../../shared/ui/useLedgerScroll';
-import { StatusTabs } from '../../shared/ui/StatusTabs';
-import { Skeleton } from 'antd';
-import { useManagementLedger } from '../../shared/ui/useManagementLedger';
-import { Button } from 'antd';
-import { AgentReviewPending } from '../../shared/capabilities/AgentReviewSignals';
+import {
+  Alert,
+  App,
+  Button,
+  Descriptions,
+  Empty,
+  Form,
+  Skeleton,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ApprovalDecisionDialog } from '../../shared/approval/ApprovalDecisionDialog';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import type { ReferenceData } from '../../shared/types';
+import { DetailDrawer } from '../../shared/ui/DetailDrawer';
+import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
+import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
+import { StatusTag } from '../../shared/ui/OverlayShell';
+import { StatusTabs } from '../../shared/ui/StatusTabs';
+import { TableActionCell } from '../../shared/ui/TableActionCell';
+import { dateTime } from '../../shared/ui/format';
+import { useManagementLedger } from '../../shared/ui/useManagementLedger';
+import { FormalMergeApprovalPreview } from './FormalMergeApprovalPreview';
+import {
+  APPROVAL_SOURCE_META,
+  UNIFIED_STATUS_META,
+  decideUnifiedApproval,
+  listUnifiedApprovals,
+  type ApprovalSourceType,
+  type UnifiedApprovalItem,
+  type UnifiedApprovalStatus,
+  type UnifiedApprovalView,
+} from './unifiedApprovalsApi';
 
-import { useEffect, useState } from 'react';
+interface ApprovalFilterValues extends Record<string, unknown> {
+  sourceType?: ApprovalSourceType | '';
+  status?: UnifiedApprovalStatus | '';
+  keyword?: string;
+}
 
-import { projectsApi } from '../../shared/projects/api';
-import { RevenuePending } from '../../shared/revenue/RevenueSignals';
-import type { ApprovalSummary, ApprovalTask, ReferenceData } from '../../shared/types';
-import { Feedback } from '../../shared/ui/Feedback';
-import { InfoTooltip } from '../../shared/ui/InfoTooltip';
-import { MessageCenterTabs } from '../../shared/ui/MessageCenterTabs';
-import { Select } from '../../shared/ui/Select';
-
-import { statusLabels } from './approvalLabels';
-import { ApprovalTable } from './ApprovalTable';
 export function ApprovalsPage({
   accountId,
   reference,
@@ -30,193 +54,540 @@ export function ApprovalsPage({
   reference: ReferenceData;
   reviewAccess?: boolean;
 }) {
-  const { hasAnyPermission } = usePermissions();
-  const hasRule = (rule: string) =>
-    hasAnyPermission('approval.' + rule + ':initiate', 'approval.' + rule + ':approve');
-  const options = [
-    ...(reviewAccess
-      ? [{ value: 'agent-review', label: '智能体评审', description: '数智评审与退回修改' }]
-      : []),
-    ...(['project_stage', 'project_province_change', 'project_city_change'].some(hasRule)
-      ? [{ value: 'project', label: '商机审批', description: '阶段推进、重大变更与转正式项目' }]
-      : []),
-    ...(hasRule('revenue_recognition')
-      ? [{ value: 'revenue', label: '计收审核', description: '计收认定与调整申请' }]
-      : []),
-    ...(hasRule('formal_project')
-      ? [{ value: 'formal', label: '正式项目审批', description: '正式项目新增、编辑与批次审批' }]
-      : []),
-  ];
+  void reference;
+  const { message } = App.useApp();
+  const [form] = Form.useForm<ApprovalFilterValues>();
   const ledger = useManagementLedger(accountId, {
-    business: options.map((item) => item.value),
-    view: ['inbox', 'submitted', 'records'],
-    revenueView: ['pending', 'mine', 'history'],
-    status: ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFLICT'],
+    view: ['inbox', 'submitted', 'processed'],
+    sourceType: [
+      'PROJECT_STAGE',
+      'PROJECT_CITY_CHANGE',
+      'PROJECT_PROVINCE_CHANGE',
+      'REVENUE_RECOGNITION',
+      'FORMAL_PROJECT',
+      ...(reviewAccess ? ['AGENT_REVIEW'] : []),
+    ],
+    status: ['APPROVED', 'REJECTED', 'WITHDRAWN', 'CONFLICT'],
   });
-  const params = ledger.params;
-  const setParams = ledger.change;
-  const business =
-    options.find((o) => o.value === params.get('business'))?.value ??
-    options.find((o) => o.value === 'project')?.value ??
-    options[0]?.value;
-  const [items, setItems] = useState<ApprovalTask[]>([]);
-  const [summaries, setSummaries] = useState<ApprovalSummary[]>([]);
-  const view = ledger.get('view', 'inbox');
-  const setView = (value: string) => ledger.set('view', value);
-  const status = ledger.get('status') as ApprovalSummary['status'] | '';
-  const setStatus = (value: string) => ledger.set('status', value);
-  const [revision, setRevision] = useState(0);
+
+  const view = (ledger.get('view', 'inbox') || 'inbox') as UnifiedApprovalView;
+  const sourceType = (ledger.get('sourceType', '') || '') as ApprovalSourceType | '';
+  const status = (ledger.get('status', '') || '') as UnifiedApprovalStatus | '';
+  const keyword = ledger.get('keyword', '');
   const page = Number(ledger.get('page', '0'));
   const setPage = (value: number) => ledger.set('page', value);
+
+  const [items, setItems] = useState<UnifiedApprovalItem[]>([]);
   const [totalElements, setTotalElements] = useState(0);
-  const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const scroll = useLedgerScroll(accountId, !loading && business === 'project');
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+
+  const [detailItem, setDetailItem] = useState<UnifiedApprovalItem | null>(null);
+  const [decisionModal, setDecisionModal] = useState<{
+    item: UnifiedApprovalItem;
+    decision: 'APPROVED' | 'REJECTED';
+  } | null>(null);
+  const [opinion, setOpinion] = useState('');
+  const [deciding, setDeciding] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
+
   useEffect(() => {
-    if (business !== 'project') return;
-    let active = true;
+    form.setFieldsValue({
+      sourceType: sourceType || undefined,
+      status: view === 'processed' ? status || undefined : undefined,
+      keyword: keyword || undefined,
+    });
+  }, [form, sourceType, status, keyword, view]);
+
+  useEffect(() => {
+    const abort = new AbortController();
     setLoading(true);
     setError('');
-    setItems([]);
-    setSummaries([]);
-    setTotalElements(0);
-    const source =
-      view === 'inbox'
-        ? projectsApi.approvalInbox(page, ledger.pageSize)
-        : view === 'submitted'
-          ? projectsApi.submittedApprovals(page, ledger.pageSize)
-          : projectsApi.approvalRecords(page, status, ledger.pageSize);
-    source
+    listUnifiedApprovals(
+      {
+        view,
+        sourceType,
+        status: view === 'processed' ? status : '',
+        keyword,
+        page,
+        size: ledger.pageSize,
+        reviewAccess,
+      },
+      abort.signal,
+    )
       .then((result) => {
-        if (!active) return;
-        if (view === 'inbox') setItems(result.items as ApprovalTask[]);
-        else setSummaries(result.items as ApprovalSummary[]);
+        if (abort.signal.aborted) return;
+        setItems(result.items);
         setTotalElements(result.totalElements);
       })
-      .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : '待办加载失败');
+      .catch((cause: unknown) => {
+        if (!abort.signal.aborted) {
+          setError(cause instanceof Error ? cause.message : '审批列表加载失败，请重试');
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!abort.signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
-  }, [page, ledger.pageSize, view, status, revision, business]);
+    return () => abort.abort();
+  }, [view, sourceType, status, keyword, page, ledger.pageSize, reviewAccess, revision]);
+
+  function handleViewChange(nextView: string) {
+    const next = new URLSearchParams(ledger.params);
+    next.set('view', nextView);
+    if (nextView !== 'processed') next.delete('status');
+    next.delete('page');
+    ledger.change(next);
+  }
+
+  function applyFilters(values: ApprovalFilterValues) {
+    const next = new URLSearchParams(ledger.params);
+    if (values.sourceType) next.set('sourceType', values.sourceType);
+    else next.delete('sourceType');
+    if (view === 'processed' && values.status) next.set('status', values.status);
+    else next.delete('status');
+    const kw = typeof values.keyword === 'string' ? values.keyword.trim() : '';
+    if (kw) next.set('keyword', kw);
+    else next.delete('keyword');
+    next.delete('page');
+    ledger.change(next);
+  }
+
+  function resetFilters() {
+    const next = new URLSearchParams(ledger.params);
+    next.delete('sourceType');
+    next.delete('status');
+    next.delete('keyword');
+    next.delete('page');
+    ledger.change(next);
+  }
+
+  function openDecision(item: UnifiedApprovalItem, decision: 'APPROVED' | 'REJECTED') {
+    setOpinion('');
+    setDecisionError('');
+    setDecisionModal({ item, decision });
+  }
+
+  async function handleConfirmDecision() {
+    if (!decisionModal || deciding) return;
+    setDeciding(true);
+    setDecisionError('');
+    try {
+      await decideUnifiedApproval(decisionModal.item, decisionModal.decision, opinion.trim());
+      refreshNotificationCounts();
+      message.success(
+        decisionModal.decision === 'APPROVED'
+          ? `已审批通过：${decisionModal.item.title}`
+          : `已驳回申请：${decisionModal.item.title}`,
+      );
+      setDecisionModal(null);
+      setDetailItem(null);
+      setOpinion('');
+      setRevision((v) => v + 1);
+    } catch (cause: unknown) {
+      setDecisionError(cause instanceof Error ? cause.message : '审批操作失败，请重试');
+    } finally {
+      setDeciding(false);
+    }
+  }
+
+  const filterItems = useMemo<FilterFieldItem[]>(() => {
+    const list: FilterFieldItem[] = [
+      {
+        name: 'sourceType',
+        label: '来源标签',
+        type: 'select',
+        placeholder: '全部来源',
+        'data-testid': 'approvals-filter-source',
+        options: [
+          { value: 'PROJECT_STAGE', label: '商机阶段推进（含转正式项目）' },
+          { value: 'PROJECT_CITY_CHANGE', label: '商机地市级重大变更' },
+          { value: 'PROJECT_PROVINCE_CHANGE', label: '商机省分级重大变更' },
+          { value: 'REVENUE_RECOGNITION', label: '计收认定（含来源变更）' },
+          ...(reviewAccess ? [{ value: 'AGENT_REVIEW', label: '智能体评审' }] : []),
+          { value: 'FORMAL_PROJECT', label: '正式项目审批（单条/批次/合并）' },
+        ],
+      },
+      {
+        name: 'keyword',
+        label: '关键词',
+        type: 'input',
+        placeholder: '搜索事项标题、发起人或省分',
+        'data-testid': 'approvals-filter-keyword',
+      },
+    ];
+    if (view === 'processed') {
+      list.splice(1, 0, {
+        name: 'status',
+        label: '审批状态',
+        type: 'select',
+        placeholder: '全部状态',
+        'data-testid': 'approvals-filter-status',
+        options: [
+          { value: 'APPROVED', label: '已通过' },
+          { value: 'REJECTED', label: '已驳回' },
+          { value: 'WITHDRAWN', label: '已撤销' },
+          { value: 'CONFLICT', label: '数据冲突' },
+        ],
+      });
+    }
+    return list;
+  }, [reviewAccess, view]);
+
+  const columns: ColumnsType<UnifiedApprovalItem> = [
+    {
+      title: '来源标签',
+      dataIndex: 'sourceType',
+      width: 170,
+      fixed: 'left',
+      render: (type: ApprovalSourceType, row) => {
+        const meta = APPROVAL_SOURCE_META[type] ?? {
+          label: type,
+          shortLabel: type,
+          color: 'default',
+        };
+        return (
+          <Space size={4} wrap>
+            <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>
+              {meta.shortLabel}
+            </Tag>
+            {row.subTypeLabel && row.subTypeLabel !== meta.shortLabel && (
+              <Tag style={{ marginInlineEnd: 0 }}>{row.subTypeLabel}</Tag>
+            )}
+          </Space>
+        );
+      },
+    },
+    {
+      title: '申请事项',
+      dataIndex: 'title',
+      minWidth: 300,
+      render: (text: string, row) => (
+        <div style={{ minWidth: 0 }}>
+          <Button
+            type="link"
+            size="small"
+            style={{
+              padding: 0,
+              height: 'auto',
+              whiteSpace: 'normal',
+              textAlign: 'left',
+              fontWeight: 500,
+            }}
+            onClick={() => setDetailItem(row)}
+          >
+            {text}
+          </Button>
+          {row.summary && (
+            <Typography.Paragraph
+              type="secondary"
+              ellipsis={{ rows: 1, tooltip: row.summary }}
+              style={{ margin: '2px 0 0', fontSize: 12 }}
+            >
+              {row.summary}
+            </Typography.Paragraph>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: '归属省分',
+      dataIndex: 'provinceName',
+      width: 96,
+      render: (val: string) => val || '—',
+    },
+    {
+      title: '发起人',
+      dataIndex: 'applicantName',
+      width: 96,
+    },
+    {
+      title: '审批人 / 规则',
+      dataIndex: 'assigneeSummary',
+      width: 175,
+      ellipsis: true,
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 96,
+      render: (st: UnifiedApprovalStatus) => {
+        const meta = UNIFIED_STATUS_META[st] ?? { label: st, tone: 'default' as const };
+        return <StatusTag tone={meta.tone}>{meta.label}</StatusTag>;
+      },
+    },
+    {
+      title: '提交时间',
+      dataIndex: 'submittedAt',
+      width: 162,
+      render: (val: string) => (
+        <time dateTime={val} className="tabular-nums">
+          {dateTime(val)}
+        </time>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 170,
+      fixed: 'right',
+      render: (_, row) => (
+        <TableActionCell
+          maxPrimary={2}
+          items={[
+            {
+              key: 'detail',
+              label: '查看详情',
+              'data-testid': `approval-detail-${row.id}`,
+              onClick: () => setDetailItem(row),
+            },
+            {
+              key: 'approve',
+              label: '通过',
+              hidden: !(row.canDecide && row.status === 'PENDING'),
+              'data-testid': `approval-approve-${row.id}`,
+              onClick: () => openDecision(row, 'APPROVED'),
+            },
+            {
+              key: 'reject',
+              label: '驳回',
+              danger: true,
+              hidden: !(row.canDecide && row.status === 'PENDING'),
+              'data-testid': `approval-reject-${row.id}`,
+              onClick: () => openDecision(row, 'REJECTED'),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+
   return (
     <LedgerPageShell
       title="审批待办"
+      subtitle="统一聚合全站 6 大类审批单据，按最新审批规则与组织范围时间倒序展示"
       compact
+      testIdPrefix="approvals"
+      data-testid="approvals-page"
       className="settings-ledger management-ledger message-center"
-    >
-      {ledger.tools(() => setRevision((v) => v + 1), loading && business === 'project')}
-      <MessageCenterTabs
-        label="审批业务分类"
-        value={business}
-        onChange={(value) => {
-          const next = new URLSearchParams(params);
-          next.set('business', value);
-          next.delete('page');
-          setParams(next);
-        }}
-        options={options}
-      />
-      {!business ? (
-        <span>暂无可访问的审批组</span>
-      ) : business === 'formal' ? (
-        <FormalProjectApprovalsPanel refreshRevision={revision} />
-      ) : business === 'agent-review' ? (
-        <AgentReviewPending refreshRevision={revision} />
-      ) : business === 'revenue' ? (
-        <RevenuePending refreshRevision={revision} />
-      ) : (
-        <section className="message-section" aria-label="商机审批列表">
-          <div className="message-section-heading">
-            <h2 className="title-with-tip">
-              商机审批
-              <InfoTooltip
-                content="待办仅显示指定给我的申请；查看申请记录不授予审批权限。"
-                label="商机审批说明"
-                align="left"
-              />
-            </h2>
-          </div>
+      headerExtra={
+        <Space size={8}>
+          <InfoTooltip
+            content="「待我审批」仅展示当前命中审批资格的待办单；指定具体账号或签跨组织 Scope 生效，指定角色按组织 Scope 覆盖；在途单据延续提交时审批人。"
+            label="审批中心说明"
+            align="right"
+          />
+          {ledger.tools(() => setRevision((v) => v + 1), loading)}
+        </Space>
+      }
+      filters={
+        <FilterForm<ApprovalFilterValues>
+          form={form}
+          testIdPrefix="approvals"
+          items={filterItems}
+          loading={loading}
+          onSearch={applyFilters}
+          onReset={resetFilters}
+          aria-label="审批筛选条件"
+        />
+      }
+      feedback={
+        error ? (
+          <Alert
+            type="error"
+            showIcon
+            title={error}
+            action={
+              <Button size="small" onClick={() => setRevision((v) => v + 1)}>
+                重新加载
+              </Button>
+            }
+            data-testid="approvals-error-alert"
+          />
+        ) : undefined
+      }
+      toolbar={
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            width: '100%',
+            flexWrap: 'wrap',
+            gap: 8,
+          }}
+        >
           <StatusTabs
             label="审批视图"
             activeKey={view}
             items={[
               { key: 'inbox', label: '待我审批' },
-              { key: 'submitted', label: '我发起的申请' },
-              { key: 'records', label: '可见审批记录' },
+              { key: 'submitted', label: '我发起的' },
+              { key: 'processed', label: '已处理' },
             ]}
-            onChange={(v) => {
-              setPage(0);
-              setView(v);
-            }}
+            onChange={handleViewChange}
           />
-          {view === 'records' && (
-            <label className="message-status-filter">
-              审批记录状态
-              <Select
-                aria-label="审批记录状态"
-                value={status}
-                onChange={(event) => {
-                  setPage(0);
-                  setStatus(event.target.value as typeof status);
-                }}
-              >
-                <option value="">全部状态</option>
-                {Object.entries(statusLabels).map(([code, text]) => (
-                  <option value={code} key={code}>
-                    {text}
-                  </option>
-                ))}
-              </Select>
-            </label>
+          <Typography.Text type="secondary" className="tabular-nums">
+            共 {totalElements} 条
+          </Typography.Text>
+        </div>
+      }
+      pagination={
+        <LedgerPagination
+          label="审批单据"
+          page={page}
+          pageSize={ledger.pageSize}
+          onSizeChange={ledger.setPageSize}
+          totalElements={totalElements}
+          onPageChange={setPage}
+        />
+      }
+      overlays={
+        <>
+          <DetailDrawer
+            open={Boolean(detailItem)}
+            size={740}
+            title={
+              detailItem ? (
+                <Space size={8} wrap>
+                  <Tag
+                    color={APPROVAL_SOURCE_META[detailItem.sourceType]?.color ?? 'default'}
+                    style={{ marginInlineEnd: 0 }}
+                  >
+                    {APPROVAL_SOURCE_META[detailItem.sourceType]?.label ?? detailItem.sourceType}
+                  </Tag>
+                  <span>{detailItem.title}</span>
+                </Space>
+              ) : null
+            }
+            extra={
+              detailItem?.detailRoute ? (
+                // TODO(DEV): 商机审批等独立详情页可跳转 /approvals/:id 查看完整附件与历史轨迹
+                <Link to={detailItem.detailRoute}>打开完整单据页</Link>
+              ) : null
+            }
+            onClose={() => setDetailItem(null)}
+            data-testid="approval-detail-drawer"
+            footer={
+              detailItem && detailItem.canDecide && detailItem.status === 'PENDING' ? (
+                <Space size={8}>
+                  <Button
+                    danger
+                    data-testid="approval-drawer-reject-btn"
+                    onClick={() => openDecision(detailItem, 'REJECTED')}
+                  >
+                    驳回
+                  </Button>
+                  <Button
+                    type="primary"
+                    data-testid="approval-drawer-approve-btn"
+                    onClick={() => openDecision(detailItem, 'APPROVED')}
+                  >
+                    审批通过
+                  </Button>
+                </Space>
+              ) : null
+            }
+          >
+            {detailItem && (
+              <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+                <Descriptions bordered size="small" column={2}>
+                  <Descriptions.Item label="来源分类">
+                    {APPROVAL_SOURCE_META[detailItem.sourceType]?.label ?? detailItem.sourceType}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="事项类型">{detailItem.subTypeLabel}</Descriptions.Item>
+                  <Descriptions.Item label="发起人">{detailItem.applicantName}</Descriptions.Item>
+                  <Descriptions.Item label="归属省分">
+                    {detailItem.provinceName || '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="当前状态">
+                    <StatusTag tone={UNIFIED_STATUS_META[detailItem.status]?.tone ?? 'default'}>
+                      {UNIFIED_STATUS_META[detailItem.status]?.label ?? detailItem.status}
+                    </StatusTag>
+                  </Descriptions.Item>
+                  <Descriptions.Item label="提交时间">
+                    {dateTime(detailItem.submittedAt)}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="审批人 / 规则" span={2}>
+                    {detailItem.assigneeSummary}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="事项摘要" span={2}>
+                    {detailItem.summary}
+                  </Descriptions.Item>
+                  {detailItem.decidedAt && (
+                    <>
+                      <Descriptions.Item label="处理人">
+                        {detailItem.decidedByName || '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="处理时间">
+                        {dateTime(detailItem.decidedAt)}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="审批意见" span={2}>
+                        {detailItem.opinion || '无'}
+                      </Descriptions.Item>
+                    </>
+                  )}
+                </Descriptions>
+
+                {detailItem.detailFields && detailItem.detailFields.length > 0 && (
+                  <Descriptions title="业务关键字段" bordered size="small" column={2}>
+                    {detailItem.detailFields.map((field) => (
+                      <Descriptions.Item key={field.label} label={field.label}>
+                        {field.value}
+                      </Descriptions.Item>
+                    ))}
+                  </Descriptions>
+                )}
+
+                {detailItem.mergePreview && (
+                  <FormalMergeApprovalPreview preview={detailItem.mergePreview} />
+                )}
+              </Space>
+            )}
+          </DetailDrawer>
+
+          {decisionModal && (
+            <ApprovalDecisionDialog
+              title={decisionModal.decision === 'APPROVED' ? '确认审批通过' : '确认驳回申请'}
+              description={
+                <>
+                  即将
+                  <strong>{decisionModal.decision === 'APPROVED' ? '通过' : '驳回'}</strong>「
+                  {decisionModal.item.title}」。
+                  {decisionModal.decision === 'REJECTED' && '驳回时必须填写审批意见。'}
+                </>
+              }
+              busy={deciding}
+              error={decisionError}
+              confirmLabel={decisionModal.decision === 'APPROVED' ? '确认通过' : '确认驳回'}
+              opinion={{
+                value: opinion,
+                onChange: setOpinion,
+                required: decisionModal.decision === 'REJECTED',
+              }}
+              onClose={() => {
+                if (!deciding) setDecisionModal(null);
+              }}
+              onConfirm={handleConfirmDecision}
+            />
           )}
-          {error && (
-            <Feedback tone="error">
-              {error}
-              <Button htmlType="button" onClick={() => setRevision((value) => value + 1)}>
-                重新加载审批列表
-              </Button>
-            </Feedback>
-          )}
-          {loading ? (
-            <Skeleton active paragraph={{ rows: 8 }} />
-          ) : (
-            <div className="panel table-panel">
-              <div className="panel-top">
-                <strong>
-                  {view === 'inbox'
-                    ? '待审批申请'
-                    : view === 'submitted'
-                      ? '我发起的申请'
-                      : '可见审批记录'}
-                </strong>
-                <span>共 {totalElements} 条</span>
-              </div>
-              <div className="table-scroll" ref={scroll.table}>
-                <ApprovalTable
-                  remember={scroll.remember}
-                  resetEmpty={view === 'records' && status ? () => setStatus('') : undefined}
-                  inbox={view === 'inbox'}
-                  items={items}
-                  summaries={summaries}
-                  reference={reference}
-                />
-              </div>
-              <LedgerPagination
-                label="审批"
-                page={page}
-                pageSize={ledger.pageSize}
-                onSizeChange={ledger.setPageSize}
-                totalElements={totalElements}
-                onPageChange={setPage}
-              />
-            </div>
-          )}
-        </section>
+        </>
+      }
+    >
+      {loading ? (
+        <div style={{ padding: 16 }}>
+          <Skeleton active paragraph={{ rows: 8 }} />
+        </div>
+      ) : (
+        <Table<UnifiedApprovalItem>
+          size="small"
+          rowKey="id"
+          columns={columns}
+          dataSource={items}
+          pagination={false}
+          scroll={{ x: 1180 }}
+          locale={{ emptyText: <Empty description="当前视图下暂无审批单据" /> }}
+        />
       )}
     </LedgerPageShell>
   );

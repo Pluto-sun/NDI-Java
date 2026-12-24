@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '../../shared/api/http';
 import {
   ALL_BUSINESS_VIEW_ROUTES,
-  APPROVAL_RULE_ITEMS,
   togglePagePermission,
   type PermissionAction,
   type PermissionPageItem,
@@ -77,11 +76,6 @@ export function usePermissionDraft() {
     [draft],
   );
 
-  const hasApprovalWithoutInbox = useMemo(() => {
-    const hasApproveRule = APPROVAL_RULE_ITEMS.some((rule) => draft.has(rule.approveKey));
-    return hasApproveRule && !draft.has('approvals:view');
-  }, [draft]);
-
   useEffect(() => {
     const abort = new AbortController();
     listRolePermissions(abort.signal)
@@ -137,18 +131,6 @@ export function usePermissionDraft() {
     setDraft(selectAgentPromotionPermissions);
     setError('');
     setNotice('已勾选开发中转已上线所需的四项权限，请点击「保存配置」生效');
-  }
-
-  function handleToggleApproval(key: string, checked: boolean) {
-    if (saving || resetting) return;
-    setNotice('');
-    setError('');
-    setDraft((current) => {
-      const next = new Set(current);
-      if (checked) next.add(key);
-      else next.delete(key);
-      return next;
-    });
   }
 
   function handleToggleModuleViewAll(groupItems: PermissionPageItem[], checked: boolean) {
@@ -241,10 +223,8 @@ export function usePermissionDraft() {
     records,
     handleSelectRole,
     hasAnyBusinessPage,
-    hasApprovalWithoutInbox,
     handleToggleModuleViewAll,
     handleTogglePageAction,
-    handleToggleApproval,
     confirmReset,
     handleConfirmReset,
     pendingSwitchRole,

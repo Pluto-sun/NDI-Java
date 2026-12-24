@@ -269,6 +269,14 @@ export function ModuleNavigation({
           label: <NavLink to="/admin/permissions">角色权限配置</NavLink>,
         },
         {
+          key: '/admin/approval-policies',
+          label: (
+            <NavLink to="/admin/approval-policies" data-testid="nav-admin-approval-policies">
+              审批规则配置
+            </NavLink>
+          ),
+        },
+        {
           key: '/admin/list-columns',
           label: <NavLink to="/admin/list-columns">列表列配置</NavLink>,
         },
