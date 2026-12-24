@@ -681,6 +681,117 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         assertThat(auditAfter).isEqualTo(auditBefore + 2);
     }
 
+    @Test void exportColumnSelectionEnforcesWhitelistOrderHiddenFieldsAndScope() throws Exception {
+        var manager = loginCookie("admin-test", "admin-test-password");
+
+        // 1. 排产 CSV：默认导出向后兼容；传 fields / selectedFields 按序裁剪；非法字段 400 ProblemDetail
+        String prodDefault = mvc.perform(get("/api/v1/production/plans/export.csv").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(prodDefault.lines().findFirst().orElse("")).contains("\"项目名称\"", "\"备注\"", "\"三化类别\"");
+
+        String prodCustom = mvc.perform(get("/api/v1/production/plans/export.csv")
+                        .param("selectedFields", "customer,location,project")
+                        .cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(prodCustom.lines().findFirst().orElse(""))
+                .isEqualTo("\uFEFF\"客户名称\",\"省分\",\"地市\",\"项目名称\"");
+
+        mvc.perform(get("/api/v1/production/plans/export.csv").param("fields", "project,nonexistent").cookie(manager))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        // 管理员全局隐藏 PRODUCTION 的 remark 列后，显式导出 remark 或 备注 均返回 400，默认导出自动剔除 备注
+        var prodConfig = columnConfiguration.read(administrator, com.pluto.ndi.administration.domain.ListColumnCatalog.PRODUCTION);
+        mvc.perform(csrf(put("/api/v1/admin/list-columns/PRODUCTION")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", prodConfig.fixedFields(),
+                                "defaultOrder", prodConfig.defaultOrder(),
+                                "sortableFields", prodConfig.sortableFields(),
+                                "hiddenFields", List.of("remark"),
+                                "version", prodConfig.version()))))
+                .andExpect(status().isOk());
+        try {
+            mvc.perform(get("/api/v1/production/plans/export.csv").param("fields", "project,remark").cookie(manager))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(get("/api/v1/production/plans/export.csv").param("fields", "项目名称,备注").cookie(manager))
+                    .andExpect(status().isBadRequest());
+            String prodWithoutHidden = mvc.perform(get("/api/v1/production/plans/export.csv").cookie(manager))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(prodWithoutHidden.lines().findFirst().orElse("")).doesNotContain("\"备注\"");
+        } finally {
+            mvc.perform(csrf(post("/api/v1/admin/list-columns/PRODUCTION/reset-default")).cookie(manager)
+                            .contentType("application/json").content("{}"))
+                    .andExpect(status().isOk());
+        }
+
+        // 2. 计收与 6 个能力台账 CSV 均支持 fields 按序裁剪与非法字段 400
+        String revCustom = mvc.perform(get("/api/v1/revenue/entries/export.csv")
+                        .param("fields", "state,fee-month,source-project").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(revCustom.lines().findFirst().orElse(""))
+                .isEqualTo("\uFEFF\"办理状态\",\"费用账期\",\"项目名称\"");
+
+        for (var entry : Map.of(
+                "/api/v1/capability/gewu-deployments/export.csv", "客户名称,项目名称",
+                "/api/v1/capability/gewu-devices/export.csv", "所属省分,项目名称",
+                "/api/v1/capability/wangwu/export.csv", "updated-at,具体名称",
+                "/api/v1/capability/agents-live/export.csv", "省分,智能体名称",
+                "/api/v1/capability/agents-development/export.csv", "状态,智能体名称",
+                "/api/v1/capability/agent-reviews/export.csv", "评审材料是否提交,智能体应用项目名称").entrySet()) {
+            mvc.perform(get(entry.getKey()).param("fields", entry.getValue()).cookie(manager))
+                    .andExpect(status().isOk());
+            mvc.perform(get(entry.getKey()).param("fields", "invalid_col").cookie(manager))
+                    .andExpect(status().isBadRequest());
+        }
+
+        // 3. 正式项目 XLSX：按序裁剪、隐藏列拦截与默认向后兼容
+        byte[] formalCustom = mvc.perform(get("/api/v1/formal-projects/export")
+                        .param("fields", "customerName,provinceCity,unifiedName").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(formalCustom))) {
+            var header = book.getSheetAt(0).getRow(0);
+            assertThat((int) header.getLastCellNum()).isEqualTo(4);
+            assertThat(header.getCell(0).getStringCellValue()).isEqualTo("客户名称");
+            assertThat(header.getCell(1).getStringCellValue()).isEqualTo("签约计收归属省分");
+            assertThat(header.getCell(2).getStringCellValue()).isEqualTo("归属地市");
+            assertThat(header.getCell(3).getStringCellValue()).isEqualTo("统一项目名称");
+        }
+        mvc.perform(get("/api/v1/formal-projects/export").param("fields", "unifiedName,badField").cookie(manager))
+                .andExpect(status().isBadRequest());
+
+        // 4. 商机异步导出：全局隐藏列拦截 + fields 接口过滤
+        var projConfig = columnConfiguration.read(administrator, com.pluto.ndi.administration.domain.ListColumnCatalog.PROJECTS);
+        mvc.perform(csrf(put("/api/v1/admin/list-columns/PROJECTS")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", projConfig.fixedFields(),
+                                "defaultOrder", projConfig.defaultOrder(),
+                                "sortableFields", projConfig.sortableFields(),
+                                "hiddenFields", List.of("co-creation-benchmark"),
+                                "version", projConfig.version()))))
+                .andExpect(status().isOk());
+        try {
+            mvc.perform(get("/api/v1/projects/exports/fields").cookie(manager))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[?(@.code=='coCreationBenchmark')]").isEmpty());
+            mvc.perform(csrf(post("/api/v1/opportunities/exports")).cookie(manager)
+                            .contentType("application/json")
+                            .content("{\"selectedFields\":[\"projectName\",\"coCreationBenchmark\"]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        } finally {
+            mvc.perform(csrf(post("/api/v1/admin/list-columns/PROJECTS/reset-default")).cookie(manager)
+                            .contentType("application/json").content("{}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
     private String outcome(CountDownLatch start, AdminAccountView actor, AdminAccountView target) throws Exception {
         start.await();
         try { admin.setEnabled(actor.id(), target.id(), target.version(), false); return "OK"; }

@@ -4,6 +4,7 @@ import com.pluto.ndi.administration.domain.ListColumnCatalog;
 import com.pluto.ndi.administration.mapper.ListColumnConfigurationMapper;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.shared.excel.ListColumnHiddenProvider;
 import com.pluto.ndi.shared.filter.ListSortFields;
 import com.pluto.ndi.shared.security.SecurityErrorCode;
 import com.pluto.ndi.shared.web.BusinessException;
@@ -17,10 +18,11 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class ListColumnConfigurationService {
+public class ListColumnConfigurationService implements ListColumnHiddenProvider {
     private final IdentityDirectory identity;
     private final ListColumnConfigurationMapper mapper;
     private final AuditWriter audit;
@@ -83,6 +85,19 @@ public class ListColumnConfigurationService {
         requireAdmin(actor);
         return new Catalog(ListColumnCatalog.MAX_FIXED, Arrays.stream(ListColumnCatalog.values())
                 .map(this::configuration).toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<String> hiddenFields(String listId) {
+        if (listId == null || listId.isBlank()) {
+            return Set.of();
+        }
+        try {
+            return Set.copyOf(current(ListColumnCatalog.valueOf(listId)).hiddenFields());
+        } catch (IllegalArgumentException ignored) {
+            return Set.of();
+        }
     }
 
     private Fixed current(ListColumnCatalog list) {

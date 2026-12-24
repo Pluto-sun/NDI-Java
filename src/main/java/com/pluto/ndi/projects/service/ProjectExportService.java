@@ -1,8 +1,9 @@
 package com.pluto.ndi.projects.service;
 
 import java.util.List;
-import java.util.Arrays;
+import java.util.Set;
 import com.pluto.ndi.projects.domain.ProjectExportField;
+import com.pluto.ndi.shared.excel.ListColumnHiddenProvider;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -39,6 +40,12 @@ public class ProjectExportService {
     private final ExportFileDirectory files;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private ListColumnHiddenProvider hiddenProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setHiddenProvider(ListColumnHiddenProvider hiddenProvider) {
+        this.hiddenProvider = hiddenProvider;
+    }
 
     public ProjectExportService(ProjectService projectService, IdentityDirectory identityDirectory,
                                 ProjectExportTaskRepository taskRepository,
@@ -61,7 +68,7 @@ public class ProjectExportService {
     @Transactional
     public ProjectExportSummary submit(UUID actorId, ProjectQuery query, List<String> fields) {
         var scope = currentScope(actorId);
-        var selected = ProjectExportField.select(fields).stream().map(ProjectExportField::code).toList();
+        var selected = ProjectExportField.select(fields, hiddenFields()).stream().map(ProjectExportField::code).toList();
         var count = projectService.countProjects(scope, query);
         if (count > MAX_ROWS) {
             throw new BusinessException(ProjectErrorCode.EXPORT_TOO_LARGE);
@@ -74,8 +81,12 @@ public class ProjectExportService {
     @Transactional(readOnly = true)
     public List<FieldOption> fields(UUID actorId) {
         currentScope(actorId);
-        return Arrays.stream(ProjectExportField.values())
+        return ProjectExportField.available(hiddenFields()).stream()
                 .map(field -> new FieldOption(field.code(), field.label(), field.defaultSelected())).toList();
+    }
+
+    private Set<String> hiddenFields() {
+        return hiddenProvider == null ? Set.of() : hiddenProvider.hiddenFields("PROJECTS");
     }
 
     public record FieldOption(String code, String label, boolean defaultSelected) { }

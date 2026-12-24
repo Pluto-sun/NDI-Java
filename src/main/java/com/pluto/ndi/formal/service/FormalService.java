@@ -8,6 +8,8 @@ import com.pluto.ndi.formal.mapper.*;
 import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.shared.excel.ExportColumnSelector;
+import com.pluto.ndi.shared.excel.ListColumnHiddenProvider;
 import com.pluto.ndi.shared.web.PageResponse;
 import java.time.*;
 import java.util.*;
@@ -33,6 +35,12 @@ public class FormalService {
     private final ObjectMapper json;
     private final Clock clock;
     private final FormalRevenueSyncService revenueSync;
+    private ListColumnHiddenProvider hiddenProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setHiddenProvider(ListColumnHiddenProvider hiddenProvider) {
+        this.hiddenProvider = hiddenProvider;
+    }
 
     public FormalService(FormalMapper rows, FormalApprovalMapper approvals, IdentityDirectory identity,
                          OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock,
@@ -89,7 +97,14 @@ public class FormalService {
     }
 
     public byte[] export(UUID actor, Filter filter) {
-        return FormalExport.write(rows.list(filter,filterScope(actor,"projects:export"),0,Integer.MAX_VALUE));
+        return export(actor, filter, null);
+    }
+
+    public byte[] export(UUID actor, Filter filter, List<String> requestedFields) {
+        var scope = filterScope(actor, "projects:export");
+        var hidden = hiddenProvider == null ? Set.<String>of() : hiddenProvider.hiddenFields("FORMAL_PROJECTS");
+        var selected = ExportColumnSelector.select(FormalExport.SPEC, requestedFields, hidden);
+        return FormalExport.write(rows.list(filter, scope, 0, Integer.MAX_VALUE), selected);
     }
 
     private boolean contains(ProjectDataScope s, Map<String,Object> row) {

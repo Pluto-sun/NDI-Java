@@ -48,4 +48,28 @@ class ProjectExportServiceTest {
         assertThat(((BusinessException) failure).errorCode()).isEqualTo(ProjectErrorCode.EXPORT_TOO_LARGE);
         verify(tasks, never()).save(org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    void filtersHiddenFieldsAndRejectsExportingHiddenField() {
+        var actorId = UUID.randomUUID();
+        var scope = new ProjectDataScope(ProjectDataScope.Level.NATIONAL, null);
+        var projectService = mock(ProjectService.class);
+        var identity = mock(IdentityDirectory.class);
+        var tasks = mock(ProjectExportTaskRepository.class);
+        when(identity.findPermissionScope(actorId, "opportunities:export"))
+                .thenReturn(Optional.of(scope));
+        var service = new ProjectExportService(projectService, identity, tasks,
+                mock(ProjectExportDownloadRepository.class), mock(ExportFileDirectory.class),
+                new ObjectMapper(), Clock.fixed(Instant.parse("2026-10-20T00:00:00Z"), ZoneOffset.UTC));
+        service.setHiddenProvider(listId -> "PROJECTS".equals(listId) ? java.util.Set.of("co-creation-benchmark", "location") : java.util.Set.of());
+
+        var options = service.fields(actorId);
+        assertThat(options).extracting(ProjectExportService.FieldOption::code)
+                .doesNotContain("coCreationBenchmark", "province", "city")
+                .contains("projectName", "customerName");
+
+        var failure = catchThrowable(() -> service.submit(actorId, ProjectQuery.all(), java.util.List.of("projectName", "coCreationBenchmark")));
+        assertThat(((BusinessException) failure).errorCode()).isEqualTo(ProjectErrorCode.INVALID_EXPORT_FIELDS);
+        verify(tasks, never()).save(org.mockito.ArgumentMatchers.any());
+    }
 }
