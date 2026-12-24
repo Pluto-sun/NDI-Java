@@ -1,11 +1,29 @@
 import { requestAt, jsonBody, type Page } from '../../shared/api/http';
 export type Group6Status = 'PENDING' | 'APPROVED' | 'REJECTED';
 
+export interface Group6MergeApprovalPreview {
+  mergeNo: string;
+  targetName: string;
+  targetRef: string;
+  sourceName: string;
+  sourceRef: string;
+  province: string;
+  mergeReason: string;
+  aliasRouteDesc: string;
+  contractRuleDesc: string;
+  revenueBefore: string;
+  revenueAfter: string;
+  statusTransition: string;
+  migratedOpportunityCount: number;
+  linkedRevenueCount: number;
+  fieldDiffs: { field: string; targetVal: string; sourceVal: string; mergedVal: string }[];
+}
+
 export interface Group6ApprovalItem {
   id: string;
   version: number;
   canDecide: boolean;
-  type: '单条新增' | '单条编辑' | '批量导入（批次单）' | '批量软删（批次单）';
+  type: '单条新增' | '单条编辑' | '项目合并' | '批量导入（批次单）' | '批量软删（批次单）';
   title: string;
   refLabel: string;
   province: string;
@@ -16,11 +34,13 @@ export interface Group6ApprovalItem {
   isBatch: boolean;
   detailRows?: { field: string; before: string; after: string }[];
   batchItems?: { ref: string; name: string; action: string; amount: number }[];
+  mergePreview?: Group6MergeApprovalPreview;
 }
 
 const labels = {
   CREATE: '单条新增',
   EDIT: '单条编辑',
+  MERGE: '项目合并',
   IMPORT: '批量导入（批次单）',
   DELETE: '批量软删（批次单）',
 } as const;

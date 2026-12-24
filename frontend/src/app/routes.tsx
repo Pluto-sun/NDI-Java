@@ -14,7 +14,9 @@ import {
   FormalProjectCreatePage,
   FormalProjectDetailPage,
   FormalProjectImportPage,
+  FormalProjectMergesPage,
   FormalProjectsPage,
+  RevenueGovernancePage,
   ImportProductionPage,
   ImportRevenuePage,
   NewProductionPage,
@@ -242,6 +244,20 @@ export function AppRoutes({
         )}
       />
       <Route
+        path="/projects/merges"
+        element={guard(
+          can('projects:view'),
+          <FormalProjectMergesPage userId={me.id} isBypass={isBypass} />,
+        )}
+      />
+      <Route
+        path="/projects/governance"
+        element={guard(
+          can('projects:view'),
+          <RevenueGovernancePage userId={me.id} isAdmin={isAdmin} />,
+        )}
+      />
+      <Route
         path="/projects/:id"
         element={guard(
           can('projects:view'),
@@ -251,7 +267,7 @@ export function AppRoutes({
             fallbackPath="/projects"
             background={formalProjectsListBg}
           >
-            <FormalProjectDetailPage />
+            <FormalProjectDetailPage isBypass={isBypass} />
           </LedgerRouteModal>,
         )}
       />

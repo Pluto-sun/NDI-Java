@@ -1,7 +1,14 @@
 import { downloadBlob } from '../../shared/util/downloadAttachment';
 import { useRef } from 'react';
 import { useFormalReference } from './useFormalReference';
-import { ExportOutlined, LockOutlined, SettingOutlined } from '@ant-design/icons';
+import {
+  ExportOutlined,
+  HistoryOutlined,
+  LockOutlined,
+  MergeCellsOutlined,
+  SettingOutlined,
+  ToolOutlined,
+} from '@ant-design/icons';
 import { App, Button, Checkbox, Popover, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -14,6 +21,7 @@ import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import { ConflictTag, RevenueTag } from './FormalRevenue';
+import { FormalProjectMergeDrawer } from './FormalProjectMergeDrawer';
 import { completion, decimal, signedTotal } from './amounts';
 import type { LedgerRules } from '../../shared/ui/ledgerState';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
@@ -59,6 +67,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate'));
   const canCreate = canSubmit && hasPermission('projects:create');
   const canImport = canSubmit && hasPermission('projects:import');
+  const canMerge = canSubmit && hasPermission('projects:edit');
   const canExport = hasPermission('projects:export');
   const canDelete = hasPermission('projects:delete');
 
@@ -66,6 +75,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const [rows, setRows] = useState<FormalProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const columnKey = 'formal-columns:' + userId;
   const [hiddenCols, setHiddenCols] = useState<string[]>(() => {
     try {
@@ -496,9 +506,30 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     </div>
   );
 
-  // 严格遵循全站按钮主次规范：导出灰描边，导入/新建红描边，严禁把新建做成实心红
+  const selectedRows = useMemo(
+    () => rows.filter((r) => selectedKeys.includes(r.id)),
+    [rows, selectedKeys],
+  );
+
+  // 严格遵循全站按钮主次规范：导出/快捷跳转灰描边，导入/新建红描边，严禁把新建做成实心红
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
+      <ActionButton
+        kind="secondary"
+        icon={<HistoryOutlined aria-hidden="true" />}
+        data-testid="formal-projects-merges-link"
+        onClick={() => navigate('/projects/merges')}
+      >
+        合并记录
+      </ActionButton>
+      <ActionButton
+        kind="secondary"
+        icon={<ToolOutlined aria-hidden="true" />}
+        data-testid="formal-projects-governance-link"
+        onClick={() => navigate('/projects/governance')}
+      >
+        异常计收治理
+      </ActionButton>
       {canExport && (
         <ActionButton
           kind="export"
@@ -548,14 +579,35 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         />
       }
       selectionAlert={
-        canDelete && selectedKeys.length > 0
+        (canDelete || canMerge) && selectedKeys.length > 0
           ? {
               count: selectedKeys.length,
               onClear: () => setSelectedKeys([]),
               actions: (
-                <ActionButton kind="danger" size="small" onClick={() => void handleBatchDelete()}>
-                  {isBypass ? '批量软删（免审直通）' : '提交批量软删审批（第6组）'}
-                </ActionButton>
+                <Space size={8} wrap>
+                  {canMerge && (
+                    <ActionButton
+                      kind="create"
+                      size="small"
+                      icon={<MergeCellsOutlined />}
+                      disabled={selectedRows.length !== 2}
+                      data-testid="formal-projects-merge-btn"
+                      onClick={() => setMergeOpen(true)}
+                    >
+                      {selectedRows.length === 2 ? '合并项目（2条）' : '合并项目（请勾选2条）'}
+                    </ActionButton>
+                  )}
+                  {canDelete && (
+                    <ActionButton
+                      kind="danger"
+                      size="small"
+                      disabled={selectedRows.some((r) => r.revenueStatus === '计收完成')}
+                      onClick={() => void handleBatchDelete()}
+                    >
+                      {isBypass ? '批量软删（免审直通）' : '提交批量软删审批（第6组）'}
+                    </ActionButton>
+                  )}
+                </Space>
               ),
             }
           : null
@@ -619,17 +671,27 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         data-testid="formal-project-table"
         scroll={{ x: 'max-content' }}
         rowSelection={
-          canDelete
+          canDelete || canMerge
             ? {
                 selectedRowKeys: selectedKeys,
                 onChange: (keys) => setSelectedKeys(keys.map(String)),
                 getCheckboxProps: (record) => ({
-                  disabled:
-                    !canSubmit || record.pendingApproval || record.revenueStatus === '计收完成',
+                  disabled: !canSubmit || record.pendingApproval,
                 }),
               }
             : undefined
         }
+      />
+      <FormalProjectMergeDrawer
+        open={mergeOpen}
+        isBypass={isBypass}
+        initialTarget={selectedRows[0] ?? null}
+        initialSource={selectedRows[1] ?? null}
+        onClose={() => setMergeOpen(false)}
+        onSubmitted={() => {
+          setSelectedKeys([]);
+          void loadData();
+        }}
       />
     </LedgerPageShell>
   );

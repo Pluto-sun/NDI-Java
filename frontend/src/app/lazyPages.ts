@@ -68,6 +68,16 @@ export const FormalProjectDetailPage = lazy(() =>
     default: m.FormalProjectDetailPage,
   })),
 );
+export const FormalProjectMergesPage = lazy(() =>
+  import('../features/formal-projects/FormalProjectMergesPage').then((m) => ({
+    default: m.FormalProjectMergesPage,
+  })),
+);
+export const RevenueGovernancePage = lazy(() =>
+  import('../features/formal-projects/RevenueGovernancePage').then((m) => ({
+    default: m.RevenueGovernancePage,
+  })),
+);
 export const BenchmarksPage = lazy(() =>
   import('../features/benchmarks/BenchmarksPage').then((m) => ({
     default: m.BenchmarksPage,

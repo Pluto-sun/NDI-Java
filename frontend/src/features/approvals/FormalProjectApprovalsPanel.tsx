@@ -13,6 +13,10 @@ import {
   type Group6ApprovalItem,
   type Group6Status,
 } from './formalProjectApprovalsApi';
+import {
+  FormalMergeApprovalPreview,
+  SAMPLE_GROUP6_MERGE_APPROVAL_ITEM,
+} from './FormalMergeApprovalPreview';
 
 export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevision: number }) {
   const { message } = App.useApp();
@@ -79,7 +83,10 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
       dataIndex: 'type',
       width: 145,
       render: (t: string, r: Group6ApprovalItem) => (
-        <Tag color={r.isBatch ? 'red' : 'blue'} style={{ marginInlineEnd: 0 }}>
+        <Tag
+          color={r.isBatch ? 'red' : t === '项目合并' ? 'purple' : 'blue'}
+          style={{ marginInlineEnd: 0 }}
+        >
           {t}
         </Tag>
       ),
@@ -135,11 +142,22 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
         <h2 className="title-with-tip">
           正式项目审批（第 6 组）
           <InfoTooltip
-            content="非免审角色的单条新增/编辑逐条提交；批量导入与批量软删整批合并为 1 张批次单。同一正式项目同时仅允许 1 笔待审申请。"
+            content="非免审角色的单条新增/编辑/项目合并逐条提交；批量导入与批量软删整批合并为 1 张批次单。同一正式项目同时仅允许 1 笔待审申请。"
             label="正式项目审批说明"
             align="left"
           />
         </h2>
+        {/* TODO(DEV): 后端第 6 组 MERGE 审批单落库后移除此 UI 预览入口 */}
+        <Button
+          size="small"
+          data-testid="formal-approval-preview-merge-btn"
+          onClick={() => {
+            setComment('');
+            setActive(SAMPLE_GROUP6_MERGE_APPROVAL_ITEM);
+          }}
+        >
+          预览合并审批卡片
+        </Button>
       </div>
 
       <StatusTabs
@@ -175,7 +193,7 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
 
       <DetailDrawer
         open={Boolean(active)}
-        size={720}
+        size={active?.mergePreview ? 880 : 720}
         title={active ? `第 6 组审批详情 · ${active.type}` : '审批详情'}
         onClose={() => setActive(null)}
         footer={
@@ -206,7 +224,9 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
             </Descriptions>
             <Alert type="info" showIcon title={active.summary} />
 
-            {active.isBatch && active.batchItems ? (
+            {active.mergePreview ? (
+              <FormalMergeApprovalPreview preview={active.mergePreview} />
+            ) : active.isBatch && active.batchItems ? (
               <Table
                 rowKey="ref"
                 size="small"

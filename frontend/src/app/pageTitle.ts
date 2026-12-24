@@ -8,6 +8,8 @@ const pageTitles: Record<string, string> = {
   '/workbench/scheduling': '工业三化排产驾驶舱',
   '/workbench/wangwu': '万悟能力指标驾驶舱',
   '/projects': '项目列表',
+  '/projects/merges': '合并记录',
+  '/projects/governance': '异常计收治理',
   '/projects/new': '新建项目',
   '/projects/import': '项目导入',
   '/projects/:id': '项目详情',
