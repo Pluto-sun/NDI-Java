@@ -189,7 +189,9 @@ class FormalProjectIT extends ApplicationMySqlIT {
         @Test void reverseChain() throws Exception {
             var actor = user("SYSTEM_ADMIN",null);
             var province = service.reference(actor).provinces().getFirst().id();
-            var a = automatic(actor,province,"AA");
+            // History also searches UUID-based merge numbers, so use a non-hex contract reference.
+            var sourceRef = "CHAIN-AA";
+            var a = automatic(actor,province,sourceRef);
             var b = automatic(actor,province,"BB");
             var c = automatic(actor,province,"CC");
             var opp = opportunity(actor,province);
@@ -201,9 +203,9 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var original = snapshots();
             assertEquals(2, original.size());
             undo(actor,first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SUBSEQUENT_MERGE"));
-            insertEffectiveRevenue(actor,"2026-03",province,false,"AA","C2","数字化",null,"格物平台",
+            insertEffectiveRevenue(actor,"2026-03",province,false,sourceRef,"C2","数字化",null,"格物平台",
                     "补收","测试省","公司",new BigDecimal("0.000000000000001"),province,Instant.now());
-            assertEquals(c,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            assertEquals(c,revenueSync.syncByRef(actor,"CONTRACT",sourceRef).projectId());
             history(actor,"?rollbackable=true").andExpect(jsonPath("$.data.totalElements").value(1))
                     .andExpect(jsonPath("$.data.items[0].snapshot.before.source.refNo").value("BB"))
                     .andExpect(jsonPath("$.data.items[0].aliasRoutedEntryCount").value(1));
@@ -224,13 +226,15 @@ class FormalProjectIT extends ApplicationMySqlIT {
             undo(actor,last).andExpect(status().isOk()).andExpect(jsonPath("$.data.returnedEntryCount").value(1))
                     .andExpect(jsonPath("$.data.source.revenueTotal").value("0.0000000000000000003"));
             undo(actor,last).andExpect(status().isConflict());
-            assertEquals(b,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            assertEquals(b,revenueSync.syncByRef(actor,"CONTRACT",sourceRef).projectId());
             undo(actor,first).andExpect(status().isOk()).andExpect(jsonPath("$.data.source.revenueTotal").value("0.0000000000000000002"));
-            assertEquals(a,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            assertEquals(a,revenueSync.syncByRef(actor,"CONTRACT",sourceRef).projectId());
             new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
                     assertEquals(a,conversionLedger.linked(actor,opp).getFirst().get("id")));
             assertEquals(original, snapshots());
-            history(actor,"?status=ROLLED_BACK&keyword=AA").andExpect(jsonPath("$.data.totalElements").value(1))
+            history(actor,"?status=ROLLED_BACK&keyword="+sourceRef)
+                    .andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].id").value(first))
                     .andExpect(jsonPath("$.data.items[0].rollbackReason").value("误合并"));
         }
 
