@@ -1,0 +1,150 @@
+package com.pluto.ndi.administration.service;
+
+import com.pluto.ndi.administration.domain.ImportTemplateCatalog;
+import com.pluto.ndi.administration.dto.ImportTemplateRequest;
+import com.pluto.ndi.administration.mapper.ImportTemplateConfigurationMapper;
+import com.pluto.ndi.identity.service.IdentityDirectory;
+import com.pluto.ndi.identity.service.ProjectActor;
+import com.pluto.ndi.identity.service.ProjectUser;
+import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.shared.excel.ImportTemplateFieldRequirement;
+import com.pluto.ndi.shared.imports.ImportTemplateKey;
+import com.pluto.ndi.shared.web.BusinessException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ImportTemplateConfigurationServiceTest {
+    @Mock private IdentityDirectory identity;
+    @Mock private ImportTemplateConfigurationMapper mapper;
+    @Mock private AuditWriter audit;
+
+    private ImportTemplateConfigurationService service;
+    private final UUID adminId = UUID.randomUUID();
+    private final UUID userId = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        service = new ImportTemplateConfigurationService(identity, mapper, audit);
+        lenient().when(identity.findProjectActor(adminId)).thenReturn(Optional.of(new ProjectActor(adminId, null, null, true)));
+        lenient().when(identity.findProjectUser(adminId)).thenReturn(Optional.of(new ProjectUser(adminId, "管理员", null, null, List.of("SYSTEM_ADMIN"))));
+        lenient().when(identity.findProjectActor(userId)).thenReturn(Optional.of(new ProjectActor(userId, null, null, true)));
+        lenient().when(identity.findProjectUser(userId)).thenReturn(Optional.of(new ProjectUser(userId, "填报人", null, null, List.of("CITY_REPORTER"))));
+    }
+
+    @Test
+    void catalogCoversAllElevenTemplatesWithRequiredLockedFields() {
+        assertThat(ImportTemplateKey.values()).hasSize(11);
+        for (var key : ImportTemplateKey.values()) {
+            var fields = ImportTemplateCatalog.defaultFields(key);
+            assertThat(fields).as(key.name()).isNotEmpty();
+            assertThat(fields).allSatisfy(field -> {
+                assertThat(field.enabled()).isTrue();
+                assertThat(field.locked()).isEqualTo(field.requirement() == ImportTemplateFieldRequirement.REQUIRED);
+            });
+        }
+    }
+
+    @Test
+    void readActiveChecksImportPermissionAndAdminOnlyTemplates() {
+        when(mapper.read(any())).thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(List.of(), 0));
+        when(identity.hasPermission(userId, "projects:import")).thenReturn(true);
+        when(identity.hasPermission(userId, "revenue:import")).thenReturn(false);
+
+        var formal = service.readActive(userId, ImportTemplateKey.FORMAL_PROJECTS);
+        assertThat(formal.templateKey()).isEqualTo(ImportTemplateKey.FORMAL_PROJECTS);
+
+        assertThatThrownBy(() -> service.readActive(userId, ImportTemplateKey.REVENUE))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode().code())
+                .isEqualTo("ROLE_PERMISSION_FORBIDDEN");
+
+        assertThatThrownBy(() -> service.readActive(userId, ImportTemplateKey.HISTORICAL_SNAPSHOTS))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode().code())
+                .isEqualTo("AUTH_FORBIDDEN");
+
+        var snapshot = service.readActive(adminId, ImportTemplateKey.HISTORICAL_SNAPSHOTS);
+        assertThat(snapshot.templateKey()).isEqualTo(ImportTemplateKey.HISTORICAL_SNAPSHOTS);
+    }
+
+    @Test
+    void saveRejectsNonAdminStaleVersionLockedHiddenAndOversizedNote() {
+        var key = ImportTemplateKey.WANGWU;
+        var defaults = ImportTemplateCatalog.defaultFields(key);
+        when(mapper.read(key)).thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(List.of(), 3));
+
+        var validItems = defaults.stream()
+                .map(f -> new ImportTemplateRequest.FieldItem(f.fieldKey(), true, f.customNote()))
+                .toList();
+
+        assertThatThrownBy(() -> service.save(userId, key, new ImportTemplateRequest.Save(validItems, 3L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode().code())
+                .isEqualTo("AUTH_FORBIDDEN");
+
+        assertThatThrownBy(() -> service.save(adminId, key, new ImportTemplateRequest.Save(validItems, 2L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode().code())
+                .isEqualTo("COMMON_CONFLICT");
+
+        var hideRequired = new ArrayList<>(validItems);
+        hideRequired.set(0, new ImportTemplateRequest.FieldItem(defaults.getFirst().fieldKey(), false, ""));
+        assertThatThrownBy(() -> service.save(adminId, key, new ImportTemplateRequest.Save(hideRequired, 3L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode().code())
+                .isEqualTo("COMMON_INVALID_ARGUMENT");
+
+        var longNote = new ArrayList<>(validItems);
+        longNote.set(0, new ImportTemplateRequest.FieldItem(defaults.getFirst().fieldKey(), true, "a".repeat(201)));
+        assertThatThrownBy(() -> service.save(adminId, key, new ImportTemplateRequest.Save(longNote, 3L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode().code())
+                .isEqualTo("COMMON_INVALID_ARGUMENT");
+    }
+
+    @Test
+    void saveAndResetRecordAuditEvents() {
+        var key = ImportTemplateKey.WANGWU;
+        var defaults = ImportTemplateCatalog.defaultFields(key);
+        var saved = defaults.stream()
+                .map(f -> new ImportTemplateConfigurationMapper.StoredField(
+                        f.fieldKey(), !"部署版本".equals(f.fieldKey()), "自定义说明"))
+                .toList();
+        when(mapper.read(key))
+                .thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(List.of(), 0))
+                .thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(saved, 1))
+                .thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(saved, 1))
+                .thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(List.of(), 2));
+
+        var requestItems = defaults.stream()
+                .map(f -> new ImportTemplateRequest.FieldItem(
+                        f.fieldKey(), !"部署版本".equals(f.fieldKey()), "自定义说明"))
+                .toList();
+        var updated = service.save(adminId, key, new ImportTemplateRequest.Save(requestItems, 0L));
+        assertThat(updated.version()).isEqualTo(1);
+        assertThat(updated.enabledFields()).noneMatch(f -> f.fieldKey().equals("部署版本"));
+        verify(audit).record(eq(adminId), eq("IMPORT_TEMPLATE_CONFIGURATION"), any(), eq("IMPORT_TEMPLATE_UPDATED"), any());
+
+        var reset = service.resetDefault(adminId, key, 1L);
+        assertThat(reset.version()).isEqualTo(2);
+        assertThat(reset.enabledFields()).hasSize(defaults.size());
+        verify(audit).record(eq(adminId), eq("IMPORT_TEMPLATE_CONFIGURATION"), any(), eq("IMPORT_TEMPLATE_RESET"), any());
+    }
+}

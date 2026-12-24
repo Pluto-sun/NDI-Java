@@ -1,9 +1,10 @@
-import { Alert, App, Button, Segmented, Space, Table, Tag, Upload } from 'antd';
+import { Alert, App, Button, Flex, Segmented, Space, Table, Tag, Upload } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
+import { useImportTemplateNotes } from '../../shared/imports/useImportTemplateNotes';
 import { AppModal } from '../../shared/ui/AppModal';
-import { ImportStepsShell } from '../../shared/ui/ImportStepsShell';
+import { ImportUploadPanel, ImportWizardModal } from '../../shared/ui/ImportWizardModal';
 import { downloadBlob } from '../../shared/util/downloadAttachment';
 import { formalApi, type Choice, type ImportRow, type Preview, type Result } from './api';
 import { useFormalReference } from './useFormalReference';
@@ -14,6 +15,7 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
   const { message } = App.useApp();
   const { hasPermission } = usePermissions();
   const reference = useFormalReference();
+  const fieldNotes = useImportTemplateNotes('FORMAL_PROJECTS');
   const [preview, setPreview] = useState<Preview>();
   const [result, setResult] = useState<Result>();
   const [choices, setChoices] = useState<Record<number, Choice['action']>>({});
@@ -50,6 +52,7 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+
   async function submit() {
     if (!preview || busy || errors.length || missing.length) return;
     setBusy(true);
@@ -62,6 +65,7 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
       setBusy(false);
     }
   }
+
   function decide(action: Choice['action']) {
     if (!compare) return;
     setChoices({ ...choices, [compare.rowNo]: action });
@@ -101,35 +105,44 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
           ['签约日期', old.signDate, incoming.signDate],
         ].map(([field, before, after]) => ({ field, before: before ?? '—', after: after ?? '—' }))
       : [];
+
   return (
     <>
-      <AppModal
+      <ImportWizardModal
         open
-        width={880}
-        title="正式项目批量导入"
+        step={preview ? 2 : 1}
+        completed={!!result}
+        submitting={busy}
+        title="Excel 正式项目导入"
+        closeLabel="关闭Excel 正式项目导入"
         onCancel={handleClose}
-        data-testid="formal-import"
         footer={
           <Space>
             <Button disabled={busy} onClick={handleClose}>
               {result ? '完成' : '取消'}
             </Button>
             {preview && !result && (
-              <Button
-                type="primary"
-                loading={busy}
-                disabled={!canSubmit || !!errors.length || !!missing.length}
-                onClick={() => void submit()}
-              >
-                {isBypass ? '确认导入（免审直通落库）' : '暂存批次表并提交 1 张第 6 组审批单'}
-              </Button>
+              <>
+                <Button disabled={busy} onClick={() => setPreview(undefined)}>
+                  返回上传
+                </Button>
+                <Button
+                  type="primary"
+                  loading={busy}
+                  disabled={!canSubmit || !!errors.length || !!missing.length}
+                  onClick={() => void submit()}
+                >
+                  {isBypass ? '确认导入（免审直通落库）' : '暂存批次表并提交 1 张第 6 组审批单'}
+                </Button>
+              </>
             )}
           </Space>
         }
       >
-        <ImportStepsShell step={preview ? 2 : 1} completed={!!result}>
-          <Space orientation="vertical" size={12} style={{ width: '100%', marginTop: 14 }}>
-            {result ? (
+        <div data-testid="formal-import">
+          {result ? (
+            <section aria-label="导入结果">
+              <h2 tabIndex={-1}>第三步：导入结果</h2>
               <Alert
                 type="success"
                 showIcon
@@ -142,28 +155,45 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
                 }
                 description={`共 ${rows.length} 条，已生效 ${result.affected} 条，跳过 ${result.skipped} 条${result.approvalId ? '，审批单号 ' + result.approvalId : ''}`}
               />
-            ) : (
-              <>
+            </section>
+          ) : !preview ? (
+            <section aria-label="上传正式项目文件">
+              <h2 tabIndex={-1}>第一步：上传正式项目 Excel 文件</h2>
+              <ImportUploadPanel
+                busy={busy}
+                uploadAriaLabel="正式项目 Excel 文件"
+                uploadHint="导入模板不含「是否标杆项目」与「行业版产品」字段，直接导入不反向建商机；命中同编号行仅允许选「覆盖（不累加）」或「跳过」。纯网络化填写业务编号，含数字化或智能化填写合同编号；按字典全称填写省市，签约日期填写 YYYY-MM-DD。错误行请在原文件修正后重新上传。"
+                fieldNotes={fieldNotes}
+                onUploadFile={(file) => void check(file)}
+                onDownloadTemplate={() =>
+                  void formalApi
+                    .template()
+                    .then((blob) => downloadBlob(blob, '正式项目导入模板.xlsx'))
+                    .catch((e: Error) => message.error(e.message))
+                }
+              />
+            </section>
+          ) : (
+            <section aria-label="预检与冲突处理">
+              <h2 tabIndex={-1}>第二步：校验修正与冲突处理</h2>
+              <Space orientation="vertical" size={10} style={{ width: '100%' }}>
                 <Alert
-                  type="warning"
                   showIcon
-                  title="导入模板不含「是否标杆项目」与「行业版产品」字段，直接导入不反向建商机；命中同编号行仅允许选「覆盖（不累加）」或「跳过」。"
-                  description="纯网络化填写业务编号，含数字化或智能化填写合同编号。按字典全称填写省市，签约日期填写 YYYY-MM-DD。错误行请在原文件修正后重新上传。"
+                  type={errors.length ? 'warning' : 'success'}
+                  title={`总计 ${rows.length} 条 · 预检通过 ${valid.length} 条 · 失败 ${errors.length} 条${conflicts.length ? ` · 命中已有编号 ${conflicts.length} 条（待选 ${missing.length} 条）` : ''}`}
                 />
-                <Space>
-                  <Button
-                    onClick={() =>
-                      void formalApi
-                        .template()
-                        .then((blob) => downloadBlob(blob, '正式项目导入模板.xlsx'))
-                        .catch((e: Error) => message.error(e.message))
-                    }
-                  >
-                    下载模板
-                  </Button>
+                <Flex justify="space-between" align="center" wrap="wrap" gap={8}>
+                  <Segmented
+                    value={filter}
+                    onChange={setFilter}
+                    options={['全部', '预检通过', '失败'].map((value, i) => ({
+                      value,
+                      label: value + '（' + [rows, valid, errors][i].length + '）',
+                    }))}
+                  />
                   <Upload
                     accept=".xlsx"
-                    aria-label="正式项目 Excel 文件"
+                    aria-label="重新上传正式项目 Excel 文件"
                     showUploadList={false}
                     disabled={busy}
                     beforeUpload={(file) => {
@@ -171,83 +201,71 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
                       return false;
                     }}
                   >
-                    <Button loading={busy}>{preview ? '重新上传预检' : '上传文件并预检'}</Button>
+                    <Button loading={busy}>重新上传预检</Button>
                   </Upload>
-                  {preview && (
-                    <Segmented
-                      value={filter}
-                      onChange={setFilter}
-                      options={['全部', '预检通过', '失败'].map((value, i) => ({
-                        value,
-                        label: value + '（' + [rows, valid, errors][i].length + '）',
-                      }))}
-                    />
-                  )}
-                </Space>
-                {preview && (
-                  <Table<ImportRow>
-                    key={preview.id + filter}
-                    rowKey="rowNo"
-                    size="small"
-                    pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
-                    dataSource={filter === '失败' ? errors : filter === '预检通过' ? valid : rows}
-                    columns={[
-                      {
-                        title: '行号',
-                        dataIndex: 'rowNo',
-                        width: 64,
-                        render: (v: number) => `第${v}行`,
-                      },
-                      {
-                        title: '统一项目名称',
-                        dataIndex: ['incoming', 'unifiedName'],
-                        ellipsis: true,
-                      },
-                      { title: '合同/业务编号', dataIndex: ['incoming', 'refNo'], width: 145 },
-                      {
-                        title: '合同总额(万)',
-                        dataIndex: ['incoming', 'contractAmount'],
-                        width: 110,
-                        align: 'right',
-                      },
-                      {
-                        title: '校验结果',
-                        width: 165,
-                        render: (_, r) =>
-                          r.errors.length ? (
-                            r.errors.join('，')
-                          ) : (
-                            <Tag color={r.existing ? 'gold' : 'green'}>
-                              {r.existing ? '命中已有编号' : '校验通过'}
-                            </Tag>
-                          ),
-                      },
-                      {
-                        title: '处理策略',
-                        width: 155,
-                        render: (_, r) =>
-                          r.errors.length ? (
-                            '修正后重传'
-                          ) : r.existing ? (
-                            <Button type="link" disabled={busy} onClick={() => setCompare(r)}>
-                              {choices[r.rowNo] === 'SKIP'
-                                ? '跳过'
-                                : choices[r.rowNo] === 'OVERWRITE'
-                                  ? '覆盖（不累加）'
-                                  : '对比并选择'}
-                            </Button>
-                          ) : (
-                            '新增'
-                          ),
-                      },
-                    ]}
-                  />
-                )}
-              </>
-            )}
-          </Space>
-        </ImportStepsShell>
-      </AppModal>
+                </Flex>
+                <Table<ImportRow>
+                  key={preview.id + filter}
+                  rowKey="rowNo"
+                  size="small"
+                  pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                  dataSource={filter === '失败' ? errors : filter === '预检通过' ? valid : rows}
+                  columns={[
+                    {
+                      title: '行号',
+                      dataIndex: 'rowNo',
+                      width: 64,
+                      render: (v: number) => `第${v}行`,
+                    },
+                    {
+                      title: '统一项目名称',
+                      dataIndex: ['incoming', 'unifiedName'],
+                      ellipsis: true,
+                    },
+                    { title: '合同/业务编号', dataIndex: ['incoming', 'refNo'], width: 145 },
+                    {
+                      title: '合同总额(万)',
+                      dataIndex: ['incoming', 'contractAmount'],
+                      width: 110,
+                      align: 'right',
+                    },
+                    {
+                      title: '校验结果',
+                      width: 165,
+                      render: (_, r) =>
+                        r.errors.length ? (
+                          r.errors.join('，')
+                        ) : (
+                          <Tag color={r.existing ? 'gold' : 'green'}>
+                            {r.existing ? '命中已有编号' : '校验通过'}
+                          </Tag>
+                        ),
+                    },
+                    {
+                      title: '处理策略',
+                      width: 155,
+                      render: (_, r) =>
+                        r.errors.length ? (
+                          '修正后重传'
+                        ) : r.existing ? (
+                          <Button type="link" disabled={busy} onClick={() => setCompare(r)}>
+                            {choices[r.rowNo] === 'SKIP'
+                              ? '跳过'
+                              : choices[r.rowNo] === 'OVERWRITE'
+                                ? '覆盖（不累加）'
+                                : '对比并选择'}
+                          </Button>
+                        ) : (
+                          '新增'
+                        ),
+                    },
+                  ]}
+                />
+              </Space>
+            </section>
+          )}
+        </div>
+      </ImportWizardModal>
       <AppModal
         open={!!compare}
         width={780}

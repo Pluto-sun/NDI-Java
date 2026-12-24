@@ -21,11 +21,11 @@ const row = (month: string, amount: string) => ({
 });
 async function preview(page: Page, rows: Record<string, string>[]) {
   await page.goto(route);
-  await page.getByRole('link', { name: 'Excel 导入', exact: true }).click();
+  await page.getByRole('link', { name: /Excel 导入/ }).click();
   await expectImportRules(
     page,
     'upload',
-    '无需项目编号，每行计一个项目且不去重。仅允许已结束、没有真实快照的月份；四项产品金额必填，未使用填 0。',
+    '无需项目编号，每行计一个项目且不去重。支持已结束月份导入；若命中已有真实快照月份，须由系统管理员在预检页确认红色覆盖预警并通过二次强确认。四项产品金额必填，未使用填 0。',
   );
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '历史快照.xlsx',
@@ -38,7 +38,7 @@ async function preview(page: Page, rows: Record<string, string>[]) {
   await expectImportRules(
     page,
     'preview',
-    '按整月全量替换，须修正并选中该月全部记录。同月旧补录不累加，其他月份不变。',
+    '按整月全量替换，须修正并选中该月全部记录。若命中真实快照月份须显式勾选覆盖确认项。',
   );
 }
 async function confirm(page: Page, count: number, screenshotPath?: string) {
@@ -76,7 +76,7 @@ test('补录无需项目编号、重复行分别计数、重导整月替换并�
   expect(denied.status()).toBe(403);
   await page.goto(route);
   await chooseActor(page, ids.admin);
-  await expect(page.getByRole('link', { name: 'Excel 导入', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Excel 导入/ })).toBeVisible();
   await preview(page, [row(month, '35'), row(month, '35'), row(month, '0')]);
   await confirm(page, 3, testInfo.outputPath('whole-month-confirmation-desktop.png'));
   const first = (await trend()).trend[0];
@@ -99,17 +99,31 @@ test('补录无需项目编号、重复行分别计数、重导整月替换并�
     fullPage: true,
   });
   await page.setViewportSize({ width: 1100, height: 800 });
-  await expect(page.getByRole('link', { name: 'Excel 导入', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Excel 导入/ })).toBeVisible();
   await expect(active).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('imported-months-narrow-pc.png'),
     fullPage: true,
   });
   await page.goto('/workbench');
-  await pickMonth(page.getByLabel('趋势月份起始', { exact: true }), month);
-  await pickMonth(page.getByLabel('趋势月份结束', { exact: true }), month);
-  await page.getByRole('button', { name: '应用趋势月份', exact: true }).click();
-  await expect(page.getByRole('row').filter({ hasText: `${month} 补录导入` })).toBeVisible();
+  await page.getByRole('button', { name: /\d{4}-\d{2} 至 \d{4}-\d{2}/ }).click();
+  await pickMonth(page.getByLabel('所属月份起始', { exact: true }), month);
+  await pickMonth(page.getByLabel('所属月份结束', { exact: true }), month);
+  const trendLoaded = page.waitForResponse(
+    (response) =>
+      response.url().includes('/workbench/dashboard') &&
+      response.url().includes('part=TREND') &&
+      response.url().includes(`from=${month}`) &&
+      response.url().includes(`to=${month}`),
+  );
+  await page.getByRole('button', { name: '应用月份范围', exact: true }).click();
+  const trendResp = await trendLoaded;
+  expect(trendResp.ok()).toBeTruthy();
+  const trendPayload = (await trendResp.json()).data as Dashboard;
+  expect(trendPayload.trend[0]?.source).toBe('IMPORTED');
+  await expect(
+    page.getByRole('button', { name: `${month} 至 ${month}`, exact: true }),
+  ).toBeVisible();
   await page
     .getByTestId('dashboard-trend')
     .screenshot({ path: testInfo.outputPath('imported-trend-narrow-pc.png') });
@@ -120,7 +134,7 @@ test('同月失败或漏选不能覆盖，修正与暂存恢复沿用最新预�
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.goto(route);
   await chooseActor(page, ids.admin);
-  await expect(page.getByRole('link', { name: 'Excel 导入', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Excel 导入/ })).toBeVisible();
   await preview(page, [row(month, '30'), row(month, 'bad')]);
   await expect(
     page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }),

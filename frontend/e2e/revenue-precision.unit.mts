@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { revenueAmount, revenueSmartMoney } from '../src/features/revenue-cockpit/format.ts';
 import test from 'node:test';
 import { money, pageRevenue, revenueKpi, precisionError } from '../src/shared/revenue/format.ts';
+import { formatWan } from '../src/shared/ui/format.ts';
 
 test('计收台账金额小数精度、跨整数进位、冲减及换算单位', () => {
   assert.equal(money('123.450000000000000'), '123.45');
@@ -28,4 +29,13 @@ test('计收驾驶舱仅展示时舍入，保留原始计收精度', () => {
   assert.equal(revenueSmartMoney('-12345.505').wanText, '-12,345.51 万元');
   assert.equal(revenueSmartMoney('0.0012123456789012345').wanText, '0.00 万元');
   assert.equal(pageRevenue([original]), '9,999,999,999,999,999.994999999999999');
+});
+
+test('列表顶部金额 KPI formatWan 统一万元两位小数千分位且不切亿元或千万元', () => {
+  assert.equal(formatWan(123456.789), '123,456.79');
+  assert.equal(formatWan('123456789.1'), '123,456,789.10');
+  assert.equal(formatWan('0'), '0.00');
+  assert.equal(formatWan('-12345.505'), '-12,345.51');
+  assert.equal(formatWan(null), '—');
+  assert.equal(formatWan(''), '—');
 });

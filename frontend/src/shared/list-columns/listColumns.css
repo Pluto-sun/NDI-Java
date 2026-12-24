@@ -136,6 +136,80 @@
   flex-shrink: 0;
 }
 
+.list-column-tab-content,
+.import-template-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.template-preview-card {
+  border: 1px solid #eaecef;
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.template-preview-header {
+  padding: 8px 12px;
+  background: #fafafb;
+  border-bottom: 1px solid #eaecef;
+}
+
+.template-preview-scroll {
+  overflow-x: auto;
+  width: 100%;
+}
+
+.template-preview-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.template-preview-table th,
+.template-preview-table td {
+  border: 1px solid #eaecef;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.template-preview-rownum {
+  background: #f5f6f8;
+  color: #5a606d;
+  font-weight: 500;
+  white-space: nowrap;
+  width: 60px;
+  text-align: center !important;
+}
+
+.template-preview-cell-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.template-preview-badge {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.template-preview-note-cell {
+  background: #fafafa;
+  color: #5a606d;
+  max-width: 220px;
+  min-width: 130px;
+  line-height: 1.45;
+  white-space: normal;
+}
+
 /* 四张能力表沿用操作列的 24px 按钮和上下各 8px 留白，文本两行也占 40px。 */
 .gewu-scroll .two-line-register .ant-table-tbody > tr > td:has(.cell-text-two) {
   height: 41px;

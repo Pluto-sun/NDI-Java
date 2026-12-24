@@ -1,9 +1,11 @@
 import { jsonBody, requestAt } from '../api/http';
 
 export type ListId =
-  | 'REVENUE'
+  | 'FORMAL_PROJECTS'
   | 'PROJECTS'
+  | 'REVENUE'
   | 'PRODUCTION'
+  | 'BENCHMARKS'
   | 'GEWU_DEVICE'
   | 'GEWU'
   | 'WANGWU'
@@ -16,9 +18,13 @@ export type Fixed = {
   fixedFields: string[];
   defaultOrder?: string[];
   sortableFields?: string[];
+  /** 管理员全局隐藏列（硬约束，普通用户不可见且不可在列设置重新勾选） */
+  hiddenFields?: string[];
+  /** 主键与操作列等系统必显锁定列，管理员与普通用户均不可隐藏 */
+  lockedFields?: string[];
   version?: number;
 };
-type Catalog = {
+export type Catalog = {
   maxFixed: number;
   lists: (Fixed & { id: ListId; title: string; fields: Field[]; sortCandidates?: string[] })[];
 };
@@ -31,5 +37,10 @@ export const listColumnsApi = {
     requestAt<Fixed>('/api/v1/admin/list-columns', '/' + list, {
       method: 'PUT',
       ...jsonBody({ fixedFields, ...settings }),
+    }),
+  resetDefault: (list: ListId, version?: number) =>
+    requestAt<Fixed>('/api/v1/admin/list-columns', '/' + list + '/reset-default', {
+      method: 'POST',
+      ...jsonBody(version === undefined ? {} : { version }),
     }),
 };

@@ -6,15 +6,19 @@ import {
   HistoryOutlined,
   LockOutlined,
   MergeCellsOutlined,
-  SettingOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import { App, Button, Checkbox, Popover, Space, Table, Tag, Typography } from 'antd';
+import { App, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { ActionButton, ActionLink } from '../../shared/ui/ActionButton';
+import { ColumnExportModal } from '../../shared/ui/ColumnExportModal';
+import {
+  ColumnSettingsPopover,
+  useTableColumnPreferences,
+} from '../../shared/ui/ColumnSettingsPopover';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { KpiStrip, type KpiMetricItem } from '../../shared/ui/KpiStrip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
@@ -25,7 +29,7 @@ import { FormalProjectMergeDrawer } from './FormalProjectMergeDrawer';
 import { completion, decimal, signedTotal } from './amounts';
 import type { LedgerRules } from '../../shared/ui/ledgerState';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
-import { amount } from '../../shared/ui/format';
+import { amount, formatWan } from '../../shared/ui/format';
 import {
   revenueStatuses,
   type FormalProjectFilter,
@@ -74,17 +78,9 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const [loading, setLoading] = useState(true);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [mergeOpen, setMergeOpen] = useState(false);
-  const columnKey = 'formal-columns:' + userId;
-  const [hiddenCols, setHiddenCols] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(columnKey) ?? '[]') as string[];
-    } catch {
-      return [];
-    }
-  });
-  useEffect(() => {
-    localStorage.setItem(columnKey, JSON.stringify(hiddenCols));
-  }, [columnKey, hiddenCols]);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const filter = useMemo<FormalProjectFilter>(
     () => ({
@@ -147,20 +143,20 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       },
       {
         label: '合同签约总额',
-        value: amount(kpi.contractTotal),
+        value: formatWan(kpi.contractTotal),
         unit: '万元',
         breakdown: '合同编号 + 业务编号全量汇总',
       },
       {
         label: '四类产品签约额合计',
-        value: amount(kpi.fourProductTotal),
+        value: formatWan(kpi.fourProductTotal),
         unit: '万元',
         highlight: true,
-        breakdown: `专网 ${amount(pb.net5g)} · 格物 ${amount(pb.gewu)} · 大数据 ${amount(pb.bigData)} · 万悟 ${amount(pb.wangwu)}`,
+        breakdown: `专网 ${formatWan(pb.net5g)} · 格物 ${formatWan(pb.gewu)} · 大数据 ${formatWan(pb.bigData)} · 万悟 ${formatWan(pb.wangwu)}`,
       },
       {
         label: '当年累计计收 / 完成率',
-        value: amount(kpi.revenueTotal),
+        value: formatWan(kpi.revenueTotal),
         unit: `万元 (${kpi.completionRate == null ? '—' : (100 * kpi.completionRate).toFixed(1) + '%'})`,
         breakdown: '分母为四类产品签约总额',
       },
@@ -479,30 +475,42 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     [location.search, navigate, canSubmit],
   );
 
-  const visibleColumns = useMemo(
-    () => allColumns.filter((c) => !hiddenCols.includes(c.key)),
-    [allColumns, hiddenCols],
+  const businessColumns = useMemo(
+    () => allColumns.filter((c) => c.key !== 'actions'),
+    [allColumns],
   );
+  const columnFields = useMemo(
+    () => businessColumns.map((c) => ({ id: c.key, label: c.titleText })),
+    [businessColumns],
+  );
+  const colPrefs = useTableColumnPreferences({
+    list: 'FORMAL_PROJECTS',
+    accountId: userId,
+    fields: columnFields,
+  });
 
-  const columnSettingPopover = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 150 }}>
-      {allColumns
-        .filter((c) => c.key !== 'actions' && c.key !== 'unifiedName')
-        .map((c) => (
-          <Checkbox
-            key={c.key}
-            checked={!hiddenCols.includes(c.key)}
-            onChange={(e) => {
-              setHiddenCols((prev) =>
-                e.target.checked ? prev.filter((k) => k !== c.key) : [...prev, c.key],
-              );
-            }}
-          >
-            {c.titleText}
-          </Checkbox>
-        ))}
-    </div>
-  );
+  const visibleColumns = useMemo(() => {
+    const map = new Map(allColumns.map((c) => [c.key, c]));
+    const ordered: (ColumnsType<FormalProjectItem>[number] & { key: string; titleText: string })[] =
+      colPrefs.visibleIds.flatMap((id) => {
+        const col = map.get(id);
+        if (!col) return [];
+        return [
+          {
+            ...col,
+            fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
+            onHeaderCell: () =>
+              ({
+                'data-column-id': id,
+                'aria-label': col.titleText,
+              }) as React.ThHTMLAttributes<HTMLTableCellElement>,
+          },
+        ];
+      });
+    const actionCol = map.get('actions');
+    if (actionCol) ordered.push(actionCol);
+    return ordered;
+  }, [allColumns, colPrefs.visibleIds, colPrefs.fixed]);
 
   const selectedRows = useMemo(
     () => rows.filter((r) => selectedKeys.includes(r.id)),
@@ -532,12 +540,11 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         <ActionButton
           kind="export"
           icon={<ExportOutlined aria-hidden="true" />}
-          onClick={() =>
-            void formalApi
-              .export(filter)
-              .then((blob) => downloadBlob(blob, '正式项目.xlsx'))
-              .catch((e: Error) => message.error(e.message))
-          }
+          data-testid="formal-projects-export-btn"
+          onClick={() => {
+            setExportError('');
+            setExportOpen(true);
+          }}
         >
           按当前条件导出 Excel
         </ActionButton>
@@ -630,16 +637,18 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
               loading={loading}
             />
           </Space>
-          <Popover
-            content={columnSettingPopover}
-            title="自定义显示列"
-            trigger="click"
-            placement="bottomRight"
-          >
-            <Button size="small" icon={<SettingOutlined />}>
-              列设置
-            </Button>
-          </Popover>
+          <ColumnSettingsPopover
+            disabled={!colPrefs.ready}
+            ids={colPrefs.ids}
+            fixed={colPrefs.fixed}
+            locked={colPrefs.locked}
+            movable={colPrefs.movable}
+            defaultOrder={colPrefs.defaultOrder}
+            shown={colPrefs.shown}
+            preferences={colPrefs.preferences}
+            lookup={colPrefs.lookup}
+            onSave={colPrefs.save}
+          />
         </>
       }
       pagination={
@@ -692,6 +701,45 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         onSubmitted={() => {
           setSelectedKeys([]);
           void loadData();
+        }}
+      />
+      <ColumnExportModal
+        open={exportOpen}
+        title="导出配置 · 正式项目"
+        formatLabel="Excel (.xlsx)"
+        columns={allColumns
+          .filter((col) => col.key !== 'actions' && colPrefs.ids.includes(col.key))
+          .map((col) => ({
+            id: col.key,
+            label: col.titleText,
+            lockedHidden: colPrefs.adminHidden.includes(col.key),
+          }))}
+        visibleColumnIds={visibleColumns
+          .filter((col) => col.key !== 'actions')
+          .map((col) => col.key)}
+        defaultColumnIds={colPrefs.defaultOrder}
+        submitting={exportBusy}
+        error={exportError}
+        okText="确认导出 Excel"
+        data-testid="formal-projects-export-modal"
+        onCancel={() => {
+          setExportOpen(false);
+          setExportError('');
+        }}
+        onConfirm={async (selectedFields) => {
+          setExportBusy(true);
+          setExportError('');
+          try {
+            const blob = await formalApi.export(filter, selectedFields);
+            downloadBlob(blob, '正式项目.xlsx');
+            setExportOpen(false);
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : '导出失败，请重试';
+            setExportError(msg);
+            message.error(msg);
+          } finally {
+            setExportBusy(false);
+          }
         }}
       />
     </LedgerPageShell>

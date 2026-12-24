@@ -2,17 +2,25 @@ package com.pluto.ndi.capabilities.review.util;
 
 import com.pluto.ndi.capabilities.review.domain.AgentReviewFields;
 import com.pluto.ndi.shared.excel.ExcelHeader;
+import com.pluto.ndi.shared.excel.ExcelTemplateStyles;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.excel.ImportCellValues;
+import com.pluto.ndi.shared.imports.ImportTemplateConfig;
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 
 public final class AgentReviewTemplate {
   private AgentReviewTemplate() {}
 
   public static byte[] build(boolean admin, List<String> provinces) throws IOException {
+    return build(admin, provinces, null);
+  }
+
+  public static byte[] build(boolean admin, List<String> provinces, ImportTemplateConfig config)
+      throws IOException {
     var fields = admin ? AgentReviewFields.ALL : AgentReviewFields.APPLICATION;
-    var headers = fields.stream().map(field -> title(field, provinces)).toList();
+    var columns = ExcelTemplateStyles.resolveColumns(fields, config, field -> title(field, provinces));
     var notes = List.of(
         "数据列为常规格式。申请字段均必填，省分、项目状态请从下拉列表选择。单次最多 2000 条数据行。",
         "申请认定金额单位为万元，须大于 0。金额小数超过 6 位自动截断。",
@@ -26,7 +34,7 @@ public final class AgentReviewTemplate {
             : "请在导入后核对草稿。",
         ImportCellValues.IDENTIFIER_HINT,
         "合同编号去除首尾空白后全局判重，不覆盖既有记录。");
-    return ExcelWorkbook.guidedTemplate(headers, notes, dropdowns -> {
+    return ExcelWorkbook.guidedTemplate(columns, Set.of(), notes, dropdowns -> {
       dropdowns.list("省分", provinces);
       AgentReviewFields.OPTIONS.forEach((field, options) -> {
         if (fields.contains(field)) dropdowns.list(field, options);

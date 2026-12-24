@@ -50,6 +50,14 @@
 }
 .import-step-content .ant-alert {
   padding: 8px 12px;
+  min-width: 0;
+}
+.import-step-content .ant-alert-content,
+.import-step-content .ant-alert-title,
+.import-step-content .ant-alert-description {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .import-step-content summary {
   cursor: pointer;

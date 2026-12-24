@@ -183,3 +183,9 @@
 - **核心变更**：统一查看四类消息、处理六组审批。管理员可按角色或账号配置审批人和免审规则，多名审批人中任一人处理即可。
 - **架构与迁移注意点**：V94 无损迁移旧权限，四张审批表保存策略快照，调整规则不影响在途单据。智能体评审仍禁止自审。
 - **验收结论**：负责人确认高危变更，QA 二轮验收通过，P0/P1 清零。Chromium、Firefox 定向复测通过，Edge 未安装跳过。
+
+### 2026-12-25 | [标准闭环] 包5：系统级列配置、导入模板配置、导出选列裁剪、历史快照强确认覆盖与列表金额万元口径统一
+- **分支 / 需求目录**：`feat/2026-12-admin-columns-export-snapshot`（`docs/spec/features/2026-12-admin-columns-export-snapshot`）
+- **核心变更**：扩展 11 张台账列配置（新增 FORMAL_PROJECTS/BENCHMARKS、hiddenFields/lockedFields、version 乐观锁与 reset-default）；新增 11 套导入模板字段配置（/api/v1/admin/import-templates/** 与 /api/v1/import-templates/{templateKey} 鉴权、三色表头与第 2 行备注行导出/解析跳过）；10 张业务台账导出统一支持 selectedFields 白名单与按序裁剪；历史快照导入支持真实月份冲突预检（realSnapshotConflicts）与 SYSTEM_ADMIN 二次强确认原子覆盖；统一台账列表金额万元 2 位小数口径。
+- **架构与迁移注意点**：新增 Flyway 迁移 V95（list_column_configuration.hidden_fields）与 V96（import_template_configuration）；SecurityConfig 放行 /api/v1/import-templates/** 认证入口并由业务层校验域导入权（历史快照限 SYSTEM_ADMIN）；无破坏性接口变更。
+- **验收结论**：Round 2 QA 验收通过（P0=0/P1=0，AC-01~AC-10 全绿，前后端单测/IT/E2E/1440x850 矮屏与离线合规全部通过，报告 commit 3e3181d）。

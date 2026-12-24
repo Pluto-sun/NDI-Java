@@ -1,56 +1,174 @@
-import { FormModalShell } from '../../../shared/ui/OverlayShell';
 import { DownloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Space, Typography } from 'antd';
-import { ProjectExportFieldPicker } from '../ProjectExportFieldPicker';
-import type { ExportTask } from '../../../shared/projects/types';
+import { Alert, Button, Spin } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { getActiveTableExportMeta } from '../../../shared/list-columns/visibleColumnsStore';
+import { projectsApi } from '../../../shared/projects/api';
+import type { ExportFieldOption, ExportTask } from '../../../shared/projects/types';
+import { ColumnExportModal, type ExportColumnOption } from '../../../shared/ui/ColumnExportModal';
+
+const PROJECT_CATALOG_TO_EXPORT_CODES: Record<string, string[]> = {
+  name: ['projectName'],
+  location: ['province', 'city'],
+  customer: ['customerName'],
+  stage: ['currentStageName'],
+  category: ['categories'],
+  'signing-subject': ['signingSubjectCode'],
+  total: ['totalAmount'],
+  owners: [
+    'responsiblePersons',
+    'provinceLeaderName',
+    'cityAccountManagerName',
+    'productSupportExpertNames',
+  ],
+  month: ['opportunityDate'],
+  industry: ['industryCode', 'customerIndustry'],
+  'industry-product': ['industryProduct'],
+  'co-creation-benchmark': ['coCreationBenchmark'],
+};
+
+const PROJECT_HIDDEN_CATALOG_TO_EXPORT_CODES: Record<string, string[]> = {
+  ...PROJECT_CATALOG_TO_EXPORT_CODES,
+  stage: ['currentStageCode', 'currentStageName'],
+};
 
 export function ProjectExportModal({
   open,
   busy,
-  ready,
   error,
-  selectedFields,
-  onChangeFields,
   onReady,
   onSubmit,
   onClose,
 }: {
   open: boolean;
   busy: boolean;
-  ready: boolean;
+  ready?: boolean;
   error: string;
-  selectedFields: string[] | null;
-  onChangeFields: (fields: string[] | null) => void;
+  selectedFields?: string[] | null;
+  onChangeFields?: (fields: string[] | null) => void;
   onReady: (ready: boolean) => void;
-  onSubmit: () => void;
+  onSubmit: (fields: string[]) => void;
   onClose: () => void;
 }) {
+  const [options, setOptions] = useState<ExportFieldOption[] | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    onReady(false);
+    setLoadError('');
+    projectsApi
+      .exportFields()
+      .then((result) => {
+        if (!active) return;
+        setOptions(result);
+        onReady(true);
+      })
+      .catch((cause) => {
+        if (active) setLoadError(cause instanceof Error ? cause.message : '导出字段加载失败');
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, revision, onReady]);
+
+  const tableMeta = open ? getActiveTableExportMeta('PROJECTS') : undefined;
+
+  const hiddenExportCodes = useMemo(() => {
+    const hidden = new Set<string>();
+    for (const id of tableMeta?.hiddenFields ?? []) {
+      const mapped = PROJECT_HIDDEN_CATALOG_TO_EXPORT_CODES[id];
+      if (mapped) {
+        mapped.forEach((code) => hidden.add(code));
+      } else {
+        hidden.add(id);
+      }
+    }
+    return hidden;
+  }, [tableMeta?.hiddenFields]);
+
+  const columns = useMemo<ExportColumnOption[]>(
+    () =>
+      (options ?? []).map((field) => ({
+        id: field.code,
+        label: field.label,
+        defaultSelected: field.defaultSelected,
+        lockedHidden: hiddenExportCodes.has(field.code),
+      })),
+    [options, hiddenExportCodes],
+  );
+
+  const defaultColumnIds = useMemo(
+    () =>
+      (options ?? [])
+        .filter((field) => field.defaultSelected && !hiddenExportCodes.has(field.code))
+        .map((field) => field.code),
+    [options, hiddenExportCodes],
+  );
+
+  // 将当前商机列表可见列映射到导出白名单字段（无直接匹配时自动回退服务端默认列）
+  const visibleColumnIds = useMemo(() => {
+    if (!tableMeta?.visibleIds.length || !options?.length) return defaultColumnIds;
+    const labelToCode = new Map(options.map((field) => [field.label, field.code]));
+    const codeSet = new Set(
+      options.filter((field) => !hiddenExportCodes.has(field.code)).map((field) => field.code),
+    );
+    const colLabelMap = new Map(tableMeta.columns.map((col) => [col.id, col.label]));
+    const mapped: string[] = [];
+    for (const id of tableMeta.visibleIds) {
+      const aliased = PROJECT_CATALOG_TO_EXPORT_CODES[id];
+      if (aliased) {
+        for (const code of aliased) {
+          if (codeSet.has(code)) mapped.push(code);
+        }
+        continue;
+      }
+      if (codeSet.has(id)) {
+        mapped.push(id);
+      } else {
+        const label = colLabelMap.get(id);
+        const byLabel = label ? labelToCode.get(label) : undefined;
+        if (byLabel && codeSet.has(byLabel)) mapped.push(byLabel);
+      }
+    }
+    return mapped.length ? mapped : defaultColumnIds;
+  }, [tableMeta, options, defaultColumnIds, hiddenExportCodes]);
+
+  const description = loadError ? (
+    <Alert
+      type="error"
+      showIcon
+      title={loadError}
+      action={
+        <Button size="small" onClick={() => setRevision((value) => value + 1)}>
+          重试加载导出字段
+        </Button>
+      }
+    />
+  ) : !options && open ? (
+    <div style={{ padding: '12px 0', textAlign: 'center' }}>
+      <Spin description="正在加载导出字段…" />
+    </div>
+  ) : undefined;
+
   return (
-    <FormModalShell
-      values={ready ? selectedFields : undefined}
+    <ColumnExportModal
       open={open}
       title="配置商机导出"
-      width={680}
-      okText={busy ? '提交中…' : '生成导出文件'}
-      cancelText="取消"
+      formatLabel="CSV (.csv) · 异步任务"
+      columns={columns}
+      visibleColumnIds={visibleColumnIds}
+      defaultColumnIds={defaultColumnIds}
+      description={description}
+      loading={!options}
       submitting={busy}
-      okDisabled={!ready || !selectedFields?.length}
-      onOk={onSubmit}
+      error={error}
+      okText={busy ? '提交中…' : '生成导出文件'}
       onCancel={onClose}
+      onConfirm={(fields) => onSubmit(fields)}
       data-testid="projects-export-modal"
-    >
-      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-        <Typography.Title level={5} style={{ margin: 0 }} tabIndex={-1}>
-          导出字段设置
-        </Typography.Title>
-        <ProjectExportFieldPicker
-          selected={selectedFields}
-          onChange={onChangeFields}
-          onReady={onReady}
-        />
-        {error && <Alert type="error" showIcon title={error} />}
-      </Space>
-    </FormModalShell>
+    />
   );
 }
 
@@ -81,6 +199,7 @@ export function ProjectExportStatusBar({
             type="primary"
             size="small"
             icon={<DownloadOutlined aria-hidden="true" />}
+            data-testid="projects-export-download-btn"
             onClick={onDownload}
           >
             下载 CSV

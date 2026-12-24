@@ -136,6 +136,7 @@ export function ProjectsPage({
           kind="export"
           icon={<ExportOutlined aria-hidden="true" />}
           loading={exportState.exportBusy}
+          data-testid="projects-export-btn"
           onClick={() => {
             setError('');
             exportState.openExportModal();
@@ -261,7 +262,7 @@ export function ProjectsPage({
             selectedFields={exportState.exportFields}
             onChangeFields={exportState.setExportFields}
             onReady={exportState.setExportReady}
-            onSubmit={() => void exportState.submitExport()}
+            onSubmit={(fields) => void exportState.submitExport(fields)}
             onClose={() => exportState.setExportOpen(false)}
           />
         </>

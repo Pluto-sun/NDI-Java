@@ -319,7 +319,10 @@ export function AppRoutes({
           </LedgerRouteModal>,
         )}
       />
-      <Route path="/benchmarks" element={guard(can('benchmarks:view'), <BenchmarksPage />)} />
+      <Route
+        path="/benchmarks"
+        element={guard(can('benchmarks:view'), <BenchmarksPage accountId={me.id} />)}
+      />
       <Route
         path="/admin/digital-product-mappings"
         element={guard(can('digital_mappings:view'), <DigitalProductMappingsPage />)}

@@ -1,3 +1,9 @@
+export interface RealSnapshotConflict {
+  month: string;
+  existingRecordCount: number;
+  existingTotalAmount: string;
+}
+
 export interface ImportBatch {
   batchId: string;
   status: string;
@@ -7,6 +13,8 @@ export interface ImportBatch {
   skippedRows: number;
   importedRows: number;
   confirmedAt: string | null;
+  /** 历史快照预检命中已有真实快照月份时的覆盖预警摘要 */
+  realSnapshotConflicts?: RealSnapshotConflict[];
   rows: {
     rowNumber: number;
     status: string;

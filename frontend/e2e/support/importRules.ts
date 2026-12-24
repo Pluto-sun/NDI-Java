@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 const summaries = {
-  upload: '导入规则与填写说明（支持 .xlsx，最大 20 MB）',
+  upload: '导入规则与模板填写说明（支持 .xlsx，最大 20 MB）',
   preview: '预检与入库规则说明',
   token: '导入规则与匹配说明（最大 20 MB）',
 };

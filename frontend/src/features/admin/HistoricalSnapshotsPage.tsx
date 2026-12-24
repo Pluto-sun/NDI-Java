@@ -3,7 +3,7 @@ import { ActionLink } from '../../shared/ui/ActionButton';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { pageAmount } from '../../shared/ui/ledgerState';
-import { Button, Table } from 'antd';
+import { Alert, Button, Table } from 'antd';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 
 import { useCallback, useState } from 'react';
@@ -41,6 +41,14 @@ export function HistoricalSnapshotsPage({ accountId }: { accountId: string }) {
       compact
       className="settings-ledger management-ledger historical-snapshots-page"
     >
+      <Alert
+        type="warning"
+        showIcon
+        style={{ marginBottom: 12 }}
+        data-testid="historical-snapshots-overwrite-notice"
+        title="真实快照覆盖说明（仅系统管理员）"
+        description="导入已有真实快照的历史月份时，系统将在校验步骤高亮红色覆盖预警（展示受影响月份、现网快照记录数与总金额），须勾选确认项并完成二次强确认后方可原子覆盖，覆盖前后摘要写入系统审计日志。"
+      />
       <div style={{ width: 240 }}>
         <MonthPicker
           aria-label="补录月份筛选"
@@ -55,7 +63,7 @@ export function HistoricalSnapshotsPage({ accountId }: { accountId: string }) {
         <h2 id="imported-months-heading" className="title-with-tip">
           有效补录月份
           <InfoTooltip
-            content="每行是一条项目月末明细，重复行分别计数。再次导入按整月替换，旧版本保留审计。已有真实快照（包括真实计算结果为零）的月份不可补录；以后生成真实快照时优先使用真实结果。"
+            content="每行是一条项目月末明细，重复行分别计数。再次导入按整月替换，旧版本保留审计。命中已有真实快照的月份须由系统管理员经覆盖预警与二次强确认后方可替换。"
             label="补录月份说明"
             align="left"
           />

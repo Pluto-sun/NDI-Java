@@ -16,23 +16,32 @@ public final class ExcelDropdowns {
     private final XSSFSheet target;
     private final XSSFSheet options;
     private final List<String> headers;
+    private final int firstDataRow;
     private int nextColumn;
 
     public ExcelDropdowns(XSSFWorkbook book, XSSFSheet target, List<String> headers) {
+        this(book, target, headers, 1);
+    }
+
+    public ExcelDropdowns(XSSFWorkbook book, XSSFSheet target, List<String> headers, int firstDataRow) {
         this.book = book;
         this.target = target;
         this.headers = headers.stream().map(ExcelHeader::title).toList();
+        this.firstDataRow = firstDataRow;
         this.options = book.createSheet("导入选项");
         book.setSheetVisibility(book.getSheetIndex(options), SheetVisibility.HIDDEN);
     }
 
     public void list(String field, List<String> values) {
+        if (!hasField(field)) return;
         add(field, writeList(field, values), "请从下拉列表选择系统选项");
     }
 
     /** 父级名称映射到子级命名区域；每行只读取该行的父级单元格。 */
     public void dependent(String parent, String child, Map<String, List<String>> groups) {
+        if (!hasField(parent)) return;
         list(parent, List.copyOf(groups.keySet()));
+        if (!hasField(child)) return;
         String empty = writeList("未选择父级", List.of());
         int column = nextColumn;
         nextColumn += 2;
@@ -46,7 +55,7 @@ public final class ExcelDropdowns {
         }
         String mapping = "_ndi_mapping_" + column;
         name(mapping, column, column + 1, Math.max(1, groups.size()));
-        String parentCell = "$" + CellReference.convertNumToColString(index(parent)) + "2";
+        String parentCell = "$" + CellReference.convertNumToColString(index(parent)) + (firstDataRow + 1);
         add(
                 child,
                 "INDIRECT(IFERROR(VLOOKUP("
@@ -62,9 +71,10 @@ public final class ExcelDropdowns {
     /** 指定父项限制为固定下拉，其他父项仍允许自由文本。 */
     public void conditionalList(
             String parent, String parentValue, String child, List<String> values) {
+        if (!hasField(parent) || !hasField(child)) return;
         String range = writeList(child + "-" + parentValue, values);
-        String parentCell = "$" + CellReference.convertNumToColString(index(parent)) + "2";
-        String childCell = "$" + CellReference.convertNumToColString(index(child)) + "2";
+        String parentCell = "$" + CellReference.convertNumToColString(index(parent)) + (firstDataRow + 1);
+        String childCell = "$" + CellReference.convertNumToColString(index(child)) + (firstDataRow + 1);
         add(
                 child,
                 "IF("
@@ -118,7 +128,7 @@ public final class ExcelDropdowns {
         var validation =
                 helper.createValidation(
                         helper.createFormulaListConstraint(formula),
-                        new CellRangeAddressList(1, org.apache.poi.ss.SpreadsheetVersion.EXCEL2007.getLastRowIndex(), index(field), index(field)));
+                        new CellRangeAddressList(firstDataRow, org.apache.poi.ss.SpreadsheetVersion.EXCEL2007.getLastRowIndex(), index(field), index(field)));
         // XSSF 将该开关反向写入 showDropDown，true 表示显示下拉箭头。
         validation.setSuppressDropDownArrow(true);
         validation.setEmptyCellAllowed(true);
@@ -128,6 +138,10 @@ public final class ExcelDropdowns {
         validation.setShowPromptBox(true);
         validation.createPromptBox(field, prompt);
         target.addValidationData(validation);
+    }
+
+    private boolean hasField(String field) {
+        return headers.contains(field);
     }
 
     private int index(String field) {

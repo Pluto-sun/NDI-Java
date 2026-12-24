@@ -4,17 +4,47 @@ import com.pluto.ndi.shared.audit.AuditWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.IntFunction;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
+import org.springframework.util.MultiValueMap;
 
 /** 各台账复用原列表查询分批导出，筛选与权限由原业务服务执行。 */
 @Service
 public class FilteredCsvExport {
   private final AuditWriter audit;
-  public FilteredCsvExport(AuditWriter audit) { this.audit = audit; }
+  private ListColumnHiddenProvider hiddenProvider;
+
+  public FilteredCsvExport(AuditWriter audit) {
+    this.audit = audit;
+  }
+
+  @Autowired(required = false)
+  public void setHiddenProvider(ListColumnHiddenProvider hiddenProvider) {
+    this.hiddenProvider = hiddenProvider;
+  }
 
   @org.springframework.transaction.annotation.Transactional
   public ResponseEntity<byte[]> download(UUID actor, String module, List<String> fields,
+      IntFunction<List<Map<String, String>>> page) {
+    return downloadSelected(actor, module, fields, page);
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public ResponseEntity<byte[]> download(
+      UUID actor,
+      String module,
+      String listId,
+      ExportColumnSelector.Spec spec,
+      MultiValueMap<String, String> query,
+      IntFunction<List<Map<String, String>>> page) {
+    var requested = ExportColumnSelector.parseQueryFields(query);
+    var hidden = hiddenProvider == null ? Set.<String>of() : hiddenProvider.hiddenFields(listId);
+    var selectedFields = ExportColumnSelector.select(spec, requested, hidden);
+    return downloadSelected(actor, module, selectedFields, page);
+  }
+
+  private ResponseEntity<byte[]> downloadSelected(UUID actor, String module, List<String> fields,
       IntFunction<List<Map<String, String>>> page) {
     var rows = new ArrayList<Map<String, String>>();
     for (int index = 0;; index++) {
@@ -23,7 +53,7 @@ public class FilteredCsvExport {
       if (batch.size() < 100) break;
     }
     var bytes = write(fields, rows);
-    audit.record(actor, module, null, "CSV_EXPORTED", Map.of("count", rows.size()));
+    audit.record(actor, module, null, "CSV_EXPORTED", Map.of("count", rows.size(), "fieldCount", fields.size()));
     return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + module.toLowerCase(Locale.ROOT) + ".csv")
         .body(bytes);

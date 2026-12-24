@@ -80,6 +80,23 @@ public class ProjectMonthlySnapshotRepository {
                 Boolean.class, date(month)));
     }
 
+    public MonthSummary monthSummary(YearMonth month, boolean currentRead) {
+        var sql = "SELECT COUNT(*) AS record_count, COALESCE(SUM(total_amount), 0) AS total_amount "
+                + "FROM project_monthly_snapshot WHERE month_start = ?"
+                + (currentRead ? " FOR UPDATE" : "");
+        return jdbc.queryForObject(sql, (rs, rowNum) -> new MonthSummary(
+                rs.getLong("record_count"),
+                rs.getBigDecimal("total_amount")), date(month));
+    }
+
+    /** 管理员强确认覆盖真实快照月份时，同事务清除该月现网快照、修订记录与完整标记。 */
+    public void deleteMonthSnapshots(YearMonth month) {
+        var monthDate = date(month);
+        jdbc.update("DELETE FROM project_monthly_snapshot_revision WHERE month_start = ?", monthDate);
+        jdbc.update("DELETE FROM project_monthly_snapshot WHERE month_start = ?", monthDate);
+        jdbc.update("DELETE FROM project_snapshot_import_complete WHERE month_start = ?", monthDate);
+    }
+
     public void markImportedComplete(YearMonth month) {
         jdbc.update("INSERT IGNORE INTO project_snapshot_import_complete(month_start) VALUES (?)", date(month));
     }
@@ -353,6 +370,7 @@ public class ProjectMonthlySnapshotRepository {
                            ProjectCategoryTotals categories, int revisionNo) { }
 
     public record Group(String code, String name, long projectCount, BigDecimal amount) { }
+    public record MonthSummary(long recordCount, BigDecimal totalAmount) { }
     public record StageTrendGroup(YearMonth month, String stageCode, long projectCount,
                                   BigDecimal totalAmount, ProjectCategoryTotals categoryTotals) { }
 }

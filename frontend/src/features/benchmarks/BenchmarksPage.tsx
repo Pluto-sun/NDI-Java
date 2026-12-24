@@ -3,6 +3,10 @@ import { Button, Form, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
 import { DetailDrawer } from '../../shared/ui/DetailDrawer';
+import {
+  ColumnSettingsPopover,
+  useTableColumnPreferences,
+} from '../../shared/ui/ColumnSettingsPopover';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
@@ -14,7 +18,7 @@ import { benchmarksApi } from './api';
 import type { BenchmarkAuditLog, BenchmarkEntityType, BenchmarkRow } from './types';
 
 const rowKey = (row: BenchmarkRow) => row.entityType + ':' + row.id;
-export function BenchmarksPage() {
+export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }) {
   const [form] = Form.useForm();
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('benchmarks:edit');
@@ -81,56 +85,127 @@ export function BenchmarksPage() {
     [provinceOptions],
   );
 
-  const columns: ColumnsType<BenchmarkRow> = [
-    {
-      title: '对象类型',
-      dataIndex: 'entityType',
-      width: 96,
-      render: (t: BenchmarkEntityType) => (
-        <Tag color={t === 'FORMAL' ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
-          {t === 'FORMAL' ? '正式项目' : '商机'}
-        </Tag>
-      ),
-    },
-    { title: '项目 / 商机名称', dataIndex: 'name', width: 280, ellipsis: true },
-    { title: '合同/业务编号或阶段', dataIndex: 'refOrStage', width: 155 },
-    { title: '归属省分', dataIndex: 'province', width: 95 },
-    { title: '客户名称', dataIndex: 'customerName', width: 200, ellipsis: true },
-    {
-      title: '是否标杆项目',
-      dataIndex: 'benchmark',
-      width: 100,
-      render: (val: boolean) =>
-        val ? (
-          <Tag color="red" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
-            标杆
-          </Tag>
-        ) : (
-          <Tag color="default" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
-            否
-          </Tag>
-        ),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 116,
-      fixed: 'right',
-      render: (_: unknown, r: BenchmarkRow) => (
-        <TableActionCell
-          items={[
-            {
-              key: 'toggle',
-              hidden: !canEdit,
-              disabled: saving,
-              label: r.benchmark ? '取消标杆' : '设为标杆',
-              onClick: () => void handleAssign([r], !r.benchmark),
-            },
-          ]}
-        />
-      ),
-    },
-  ];
+  const allColumns: (ColumnsType<BenchmarkRow>[number] & { key: string; titleText: string })[] =
+    useMemo(
+      () => [
+        {
+          key: 'entityType',
+          titleText: '对象类型',
+          title: '对象类型',
+          dataIndex: 'entityType',
+          width: 96,
+          render: (t: BenchmarkEntityType) => (
+            <Tag color={t === 'FORMAL' ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
+              {t === 'FORMAL' ? '正式项目' : '商机'}
+            </Tag>
+          ),
+        },
+        {
+          key: 'name',
+          titleText: '项目 / 商机名称',
+          title: '项目 / 商机名称',
+          dataIndex: 'name',
+          width: 280,
+          ellipsis: true,
+        },
+        {
+          key: 'refOrStage',
+          titleText: '合同/业务编号或阶段',
+          title: '合同/业务编号或阶段',
+          dataIndex: 'refOrStage',
+          width: 155,
+        },
+        {
+          key: 'province',
+          titleText: '归属省分',
+          title: '归属省分',
+          dataIndex: 'province',
+          width: 95,
+        },
+        {
+          key: 'customerName',
+          titleText: '客户名称',
+          title: '客户名称',
+          dataIndex: 'customerName',
+          width: 200,
+          ellipsis: true,
+        },
+        {
+          key: 'benchmark',
+          titleText: '是否标杆项目',
+          title: '是否标杆项目',
+          dataIndex: 'benchmark',
+          width: 100,
+          render: (val: boolean) =>
+            val ? (
+              <Tag color="red" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
+                标杆
+              </Tag>
+            ) : (
+              <Tag
+                color="default"
+                style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}
+              >
+                否
+              </Tag>
+            ),
+        },
+        {
+          key: 'actions',
+          titleText: '操作',
+          title: '操作',
+          width: 116,
+          fixed: 'right',
+          render: (_: unknown, r: BenchmarkRow) => (
+            <TableActionCell
+              items={[
+                {
+                  key: 'toggle',
+                  hidden: !canEdit,
+                  disabled: saving,
+                  label: r.benchmark ? '取消标杆' : '设为标杆',
+                  onClick: () => void handleAssign([r], !r.benchmark),
+                },
+              ]}
+            />
+          ),
+        },
+      ],
+      [canEdit, saving],
+    );
+
+  const columnFields = useMemo(
+    () =>
+      allColumns.filter((c) => c.key !== 'actions').map((c) => ({ id: c.key, label: c.titleText })),
+    [allColumns],
+  );
+  const colPrefs = useTableColumnPreferences({
+    list: 'BENCHMARKS',
+    accountId,
+    fields: columnFields,
+  });
+
+  const columns = useMemo<ColumnsType<BenchmarkRow>>(() => {
+    const map = new Map(allColumns.map((c) => [c.key, c]));
+    const ordered: ColumnsType<BenchmarkRow> = colPrefs.visibleIds.flatMap((id) => {
+      const col = map.get(id);
+      if (!col) return [];
+      return [
+        {
+          ...col,
+          fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
+          onHeaderCell: () =>
+            ({
+              'data-column-id': id,
+              'aria-label': col.titleText,
+            }) as React.ThHTMLAttributes<HTMLTableCellElement>,
+        },
+      ];
+    });
+    const actionCol = map.get('actions');
+    if (actionCol) ordered.push(actionCol);
+    return ordered;
+  }, [allColumns, colPrefs.visibleIds, colPrefs.fixed]);
 
   return (
     <LedgerPageShell
@@ -196,9 +271,23 @@ export function BenchmarksPage() {
             ]}
             onChange={(key) => apply(filter, key as 'ALL' | BenchmarkEntityType)}
           />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            共 <strong className="tabular-nums">{pagination.totalElements}</strong> 条记录
-          </Typography.Text>
+          <Space size={10} align="center">
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              共 <strong className="tabular-nums">{pagination.totalElements}</strong> 条记录
+            </Typography.Text>
+            <ColumnSettingsPopover
+              disabled={!colPrefs.ready}
+              ids={colPrefs.ids}
+              fixed={colPrefs.fixed}
+              locked={colPrefs.locked}
+              movable={colPrefs.movable}
+              defaultOrder={colPrefs.defaultOrder}
+              shown={colPrefs.shown}
+              preferences={colPrefs.preferences}
+              lookup={colPrefs.lookup}
+              onSave={colPrefs.save}
+            />
+          </Space>
         </>
       }
       pagination={

@@ -22,46 +22,55 @@ test('真实会话退出重登重置临时顺序，排序 URL 保留', async ({ 
     data: {
       ...config,
       fixedFields: [],
+      hiddenFields: [],
       defaultOrder: order,
       sortableFields: ['recognized-amount'],
     },
   });
   expect(saved.ok(), await saved.text()).toBe(true);
-  const path = '/revenue?sortField=recognized-amount&sortDirection=ASC';
-  await page.goto(path);
-  const table = page.locator('.ant-table').first();
-  await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
-    'data-column-id',
-    order[0],
-  );
+  try {
+    const path = '/revenue?sortField=recognized-amount&sortDirection=ASC';
+    await page.goto(path);
+    const table = page.locator('.ant-table').first();
+    await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
+      'data-column-id',
+      order[0],
+    );
 
-  const popover = await openColumnSettingsPopover(page);
-  const second = config.fields.find((field: { id: string }) => field.id === order[1]);
-  await popover.getByRole('button', { name: second.label + '上移', exact: true }).click();
-  await popover.getByRole('button', { name: '应用', exact: true }).click();
-  await page.reload();
-  await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
-    'data-column-id',
-    order[1],
-  );
-  const other = await context.newPage();
-  await other.goto(path);
-  await expect(other.locator('th[data-column-id]').first()).toHaveAttribute(
-    'data-column-id',
-    order[1],
-  );
+    const popover = await openColumnSettingsPopover(page);
+    const second = config.fields.find((field: { id: string }) => field.id === order[1]);
+    await popover.getByRole('button', { name: second.label + '上移', exact: true }).click();
+    await popover.getByRole('button', { name: '应用', exact: true }).click();
+    await page.reload();
+    await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
+      'data-column-id',
+      order[1],
+    );
+    const other = await context.newPage();
+    await other.goto(path);
+    await expect(other.locator('th[data-column-id]').first()).toHaveAttribute(
+      'data-column-id',
+      order[1],
+    );
 
-  await accountAction(page, '退出登录');
-  await page
-    .getByRole('dialog', { name: '确认退出登录' })
-    .getByRole('button', { name: '确认退出', exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/login$/);
-  await login(page);
-  await expect(page).toHaveURL(path);
-  await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
-    'data-column-id',
-    order[0],
-  );
-  await other.close();
+    await accountAction(page, '退出登录');
+    await page
+      .getByRole('dialog', { name: '确认退出登录' })
+      .getByRole('button', { name: '确认退出', exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/login$/);
+    await login(page);
+    await expect(page).toHaveURL(path);
+    await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
+      'data-column-id',
+      order[0],
+    );
+    await other.close();
+  } finally {
+    const resetCsrf = (await (await request.get('/api/v1/auth/csrf')).json()).data.token;
+    await request.post('/api/v1/admin/list-columns/REVENUE/reset-default', {
+      headers: { 'X-XSRF-TOKEN': resetCsrf },
+      data: {},
+    });
+  }
 });

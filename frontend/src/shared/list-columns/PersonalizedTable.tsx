@@ -1,23 +1,14 @@
 import { EmptyState } from '../ui/OverlayShell';
 import { Button, Empty, Space, Table } from 'antd';
 import type { TableColumnsType } from 'antd';
-import {
-  isValidElement,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from 'react';
-import { useLiveQuery } from '../api/useLiveQuery';
+import { isValidElement, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { Feedback } from '../ui/Feedback';
-import { listColumnsApi, type Field, type ListId } from './api';
+import type { Field, ListId } from './api';
 import { ColumnSettingsPopover } from './ColumnSettingsPopover';
 import { ListSortingControl } from './ListSortingControl';
-import { loginOrderKey, orderChanged } from './loginOrder';
-import { maxWidth, orderedIds, readPreferences, type Preferences } from './preferences';
+import { maxWidth } from './preferences';
+import { useTableColumnPreferences } from './useTableColumnPreferences';
+import { setActiveTableExportMeta } from './visibleColumnsStore';
 
 export type BusinessColumn<Row> = Field & {
   width: number;
@@ -69,11 +60,11 @@ function unwrapTableCell(node: ReactNode): ReactNode {
 
 export function PersonalizedTable<Row extends { id: string }>(props: PersonalizedTableProps<Row>) {
   const storageKey = `ndi.list-columns:${props.accountId}:${props.list}`;
-  return <ColumnTable key={storageKey} {...props} storageKey={storageKey} />;
+  return <ColumnTable key={storageKey} {...props} />;
 }
 
 function ColumnTable<Row extends { id: string }>({
-  storageKey,
+  accountId,
   list,
   label,
   columns,
@@ -93,66 +84,42 @@ function ColumnTable<Row extends { id: string }>({
   resetEmpty,
   emptyText,
   'data-testid': testId,
-}: PersonalizedTableProps<Row> & { storageKey: string }) {
-  const [preferences, setPreferences] = useState(() => readPreferences(storageKey));
-  const [storageError, setStorageError] = useState('');
-  const load = useCallback((signal: AbortSignal) => listColumnsApi.read(list, signal), [list]);
-  const { data, error, refresh } = useLiveQuery(load, '无法加载固定列配置');
+}: PersonalizedTableProps<Row>) {
   const ownScroll = useRef<HTMLDivElement>(null);
   const container = scrollRef ?? ownScroll;
 
+  const colPrefs = useTableColumnPreferences({
+    list,
+    accountId,
+    fields: columns,
+  });
+  const {
+    data,
+    error,
+    refresh,
+    storageError,
+    ids: allowedIds,
+    fixed,
+    locked,
+    adminHidden,
+    movable,
+    defaultOrder,
+    shown,
+    visibleIds,
+    preferences,
+    lookup,
+    save,
+  } = colPrefs;
+  const columnLookup = useMemo(() => new Map(columns.map((col) => [col.id, col])), [columns]);
+
   useEffect(() => {
-    const update = () => setPreferences(readPreferences(storageKey));
-    window.addEventListener(orderChanged, update);
-    const storage = (event: StorageEvent) => {
-      if (event.key === 'ndi.column-order-login' || event.key === loginOrderKey(storageKey)) {
-        update();
-      }
-    };
-    window.addEventListener('storage', storage);
-    return () => {
-      window.removeEventListener(orderChanged, update);
-      window.removeEventListener('storage', storage);
-    };
-  }, [storageKey]);
-
-  function save(next: Preferences) {
-    setPreferences(next);
-    try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({ hidden: next.hidden, widths: next.widths }),
-      );
-      localStorage.setItem(loginOrderKey(storageKey), JSON.stringify(next.order));
-      setStorageError('');
-    } catch {
-      setStorageError('浏览器无法保存列设置。本次设置在离开页面后可能丢失。');
-    }
-  }
-
-  const ids = useMemo(() => columns.map(({ id }) => id), [columns]);
-  const lookup = useMemo(() => new Map(columns.map((col) => [col.id, col])), [columns]);
-  const fixed = useMemo(
-    () => (data?.fixedFields ?? []).filter((id) => ids.includes(id)),
-    [data?.fixedFields, ids],
-  );
-  const defaultOrder = useMemo(() => data?.defaultOrder ?? [], [data?.defaultOrder]);
-  const movable = useMemo(
-    () =>
-      orderedIds(ids, {
-        ...preferences,
-        order: preferences.order.length ? preferences.order : defaultOrder,
-      }).filter((id) => !fixed.includes(id)),
-    [ids, preferences, defaultOrder, fixed],
-  );
-  const shown = fixed.length > 0 || movable.some((id) => !preferences.hidden.includes(id));
-
-  const visibleIds = useMemo(() => {
-    const visibleMovable = movable.filter(
-      (id, index) => !preferences.hidden.includes(id) || (!shown && index === 0),
-    );
-    return [...fixed, ...visibleMovable];
-  }, [fixed, movable, preferences.hidden, shown]);
+    setActiveTableExportMeta(list, {
+      columns: columns.map(({ id, label }) => ({ id, label })),
+      visibleIds,
+      defaultOrder: defaultOrder.length ? defaultOrder : allowedIds,
+      hiddenFields: adminHidden,
+    });
+  }, [list, columns, visibleIds, defaultOrder, allowedIds, adminHidden]);
 
   const tableColumns = useMemo<TableColumnsType<Row>>(() => {
     const result: TableColumnsType<Row> = [];
@@ -169,7 +136,7 @@ function ColumnTable<Row extends { id: string }>({
     }
 
     for (const id of visibleIds) {
-      const col = lookup.get(id);
+      const col = columnLookup.get(id);
       if (!col) continue;
       const isFixed = fixed.includes(id);
       const colWidth = Math.min(maxWidth, preferences.widths[id] ?? col.width);
@@ -208,7 +175,7 @@ function ColumnTable<Row extends { id: string }>({
     });
 
     return result;
-  }, [selection, visibleIds, lookup, fixed, preferences.widths, actionWidth, actions]);
+  }, [selection, visibleIds, columnLookup, fixed, preferences.widths, actionWidth, actions]);
 
   return (
     <div className="ndi-antd-scope" data-testid={testId} style={{ width: '100%', minWidth: 0 }}>
@@ -226,8 +193,9 @@ function ColumnTable<Row extends { id: string }>({
           )}
           <ColumnSettingsPopover
             disabled={!data}
-            ids={ids}
+            ids={allowedIds}
             fixed={fixed}
+            locked={locked}
             movable={movable}
             defaultOrder={defaultOrder}
             shown={shown}

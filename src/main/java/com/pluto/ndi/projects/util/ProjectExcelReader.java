@@ -2,6 +2,7 @@ package com.pluto.ndi.projects.util;
 
 import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.excel.ExcelImportLimits;
+import com.pluto.ndi.shared.excel.ExcelTemplateStyles;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.excel.ImportCellValues;
 
@@ -179,6 +180,7 @@ public class ProjectExcelReader {
             for (int r = headerIndex + 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
                 if (!ExcelWorkbook.hasData(row)) continue;
+                if (r == headerIndex + 1 && ExcelTemplateStyles.isNoteRow(row)) continue;
                 var cells = new HashMap<String, String>();
                 for (var entry : headers.entrySet()) {
                     cells.put(
@@ -217,7 +219,7 @@ public class ProjectExcelReader {
                 var candidates = new ArrayList<HeaderCandidate>();
                 for (int index = 0; index <= Math.min(sheet.getLastRowNum(), 11); index++) {
                     var row = sheet.getRow(index);
-                    if (row == null) continue;
+                    if (row == null || ExcelTemplateStyles.isNoteRow(row)) continue;
                     // 候选行可能是业务数据或说明，不能把重复值、公式误判为模板错误。
                     var names = new ArrayList<>(candidateHeaders(row, formatter).keySet());
                     if (!names.isEmpty()) candidates.add(new HeaderCandidate(index + 1, names));

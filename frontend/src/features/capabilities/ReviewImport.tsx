@@ -7,6 +7,7 @@ export function ReviewImport({ reference }: { reference: Reference }) {
     <ImportWizardPage
       config={{
         api: tabularImportApi(root),
+        templateKey: 'AGENT_REVIEWS',
         title: '智能体评审结果',
         province: { field: '省分', names: reference.provinces.map(({ name }) => name) },
         backTo: base,

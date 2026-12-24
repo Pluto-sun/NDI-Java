@@ -274,7 +274,7 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         String list = "/api/v1/list-columns/REVENUE";
         mvc.perform(get(manage).cookie(reader)).andExpect(status().isForbidden());
         mvc.perform(get(manage).cookie(manager)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.lists.length()").value(9));
+                .andExpect(jsonPath("$.data.lists.length()").value(11));
         mvc.perform(get(list)).andExpect(status().isUnauthorized());
         mvc.perform(csrf(put(manage + "/REVENUE")).cookie(reader).contentType("application/json")
                 .content("{\"fixedFields\":[\"fee-month\"]}")).andExpect(status().isForbidden());
@@ -307,6 +307,86 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 SELECT COUNT(*) FROM system_audit_event WHERE event_type='LIST_CONFIGURATION_UPDATED'
                     AND actor_id=UUID_TO_BIN(?) AND JSON_VALUE(detail,'$.listId')='REVENUE'
                 """, Integer.class, administrator.toString())).isEqualTo(3);
+    }
+
+    @Test void formalAndBenchmarkListColumnsEnforceHiddenLocksVersionAndReset() throws Exception {
+        admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+        var reader = loginCookie(phone, password);
+        var manager = loginCookie("admin-test", "admin-test-password");
+        String manage = "/api/v1/admin/list-columns";
+
+        var formal = com.pluto.ndi.administration.domain.ListColumnCatalog.FORMAL_PROJECTS;
+        var initial = columnConfiguration.read(administrator, formal);
+        assertThat(initial.lockedFields()).containsExactly("unifiedName");
+        assertThat(initial.hiddenFields()).isEmpty();
+
+        mvc.perform(get("/api/v1/list-columns/FORMAL_PROJECTS").cookie(reader)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lockedFields[0]").value("unifiedName"));
+        mvc.perform(get("/api/v1/list-columns/BENCHMARKS").cookie(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lockedFields[0]").value("name"));
+
+        // 锁定主键不可隐藏
+        mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", List.of("unifiedName"),
+                                "defaultOrder", initial.defaultOrder(),
+                                "sortableFields", List.of(),
+                                "hiddenFields", List.of("unifiedName"),
+                                "version", initial.version()))))
+                .andExpect(status().isBadRequest());
+
+        // 固定列与隐藏列不可重叠
+        mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", List.of("unifiedName", "bizNo"),
+                                "defaultOrder", initial.defaultOrder(),
+                                "sortableFields", List.of(),
+                                "hiddenFields", List.of("bizNo"),
+                                "version", initial.version()))))
+                .andExpect(status().isBadRequest());
+
+        // 合法保存 hiddenFields 与顺序并递增 version
+        mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", List.of("unifiedName"),
+                                "defaultOrder", initial.defaultOrder(),
+                                "sortableFields", List.of(),
+                                "hiddenFields", List.of("bizNo", "sourceOrg"),
+                                "version", initial.version()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hiddenFields[0]").value("bizNo"))
+                .andExpect(jsonPath("$.data.hiddenFields[1]").value("sourceOrg"))
+                .andExpect(jsonPath("$.data.version").value(initial.version() + 1));
+
+        // 过期版本号乐观锁冲突
+        mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", List.of("unifiedName"),
+                                "defaultOrder", initial.defaultOrder(),
+                                "sortableFields", List.of(),
+                                "hiddenFields", List.of(),
+                                "version", initial.version()))))
+                .andExpect(status().isConflict());
+
+        // 非管理员禁止重置默认
+        mvc.perform(csrf(post(manage + "/FORMAL_PROJECTS/reset-default")).cookie(reader))
+                .andExpect(status().isForbidden());
+
+        // 管理员重置默认并递增版本号、写审计
+        mvc.perform(csrf(post(manage + "/FORMAL_PROJECTS/reset-default")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", initial.version()))))
+                .andExpect(status().isConflict());
+        mvc.perform(csrf(post(manage + "/FORMAL_PROJECTS/reset-default")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", initial.version() + 1))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fixedFields.length()").value(0))
+                .andExpect(jsonPath("$.data.hiddenFields.length()").value(0))
+                .andExpect(jsonPath("$.data.version").value(initial.version() + 2));
+
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE event_type='LIST_CONFIGURATION_RESET'
+                    AND actor_id=UUID_TO_BIN(?) AND JSON_VALUE(detail,'$.listId')='FORMAL_PROJECTS'
+                """, Integer.class, administrator.toString())).isEqualTo(1);
     }
 
     @Test void requiresCurrentVersionAndDoesNotOverwriteConcurrentPersonalEdits() {
@@ -508,6 +588,208 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         assertThat(approvalPolicies.canApprove(
                 enabledApprover.id(), com.pluto.ndi.identity.dto.ApprovalOperationType.AGENT_REVIEW,
                 snapshot, province, null, administrator)).isTrue();
+    }
+
+    @Test void importTemplateConfigurationEnforcesPermissionsLocksAuditAndExcelExport() throws Exception {
+        admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+        var reporter = loginCookie(phone, password);
+        var manager = loginCookie("admin-test", "admin-test-password");
+
+        // 1. 非管理员无法访问后台模板配置接口
+        mvc.perform(get("/api/v1/admin/import-templates").cookie(reporter)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/import-templates/FORMAL_PROJECTS").cookie(reporter)).andExpect(status().isForbidden());
+
+        // 2. 管理员读取全部 11 套模板配置
+        var listResp = mvc.perform(get("/api/v1/admin/import-templates").cookie(manager))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(11))
+                .andReturn();
+        assertThat(listResp.getResponse().getContentAsString()).contains("FORMAL_PROJECTS", "AGENT_REVIEWS");
+
+        // 3. 普通用户按导入权读取生效模板：历史快照仅管理员可读返回 403，有权限的正式项目可读返回 200
+        mvc.perform(get("/api/v1/import-templates/HISTORICAL_SNAPSHOTS").cookie(reporter)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/import-templates/HISTORICAL_SNAPSHOTS").cookie(manager)).andExpect(status().isOk());
+
+        // 4. 读取正式项目模板配置，校验锁定必填不可隐藏、409 乐观锁及合法保存写审计
+        var getResp = mvc.perform(get("/api/v1/admin/import-templates/FORMAL_PROJECTS").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn();
+        var data = json.readTree(getResp.getResponse().getContentAsString()).path("data");
+        long version = data.path("version").asLong();
+        var fields = new java.util.ArrayList<Map<String, Object>>();
+        for (var node : data.path("fields")) {
+            fields.add(new java.util.LinkedHashMap<>(Map.of(
+                    "fieldKey", node.path("fieldKey").asText(),
+                    "enabled", node.path("enabled").asBoolean(),
+                    "customNote", node.path("customNote").asText())));
+        }
+
+        // 隐藏锁定必填列返回 400
+        var hideLocked = new java.util.ArrayList<>(fields);
+        hideLocked.set(0, Map.of("fieldKey", "统一项目名称", "enabled", false, "customNote", "不可隐藏"));
+        mvc.perform(csrf(put("/api/v1/admin/import-templates/FORMAL_PROJECTS")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version, "fields", hideLocked))))
+                .andExpect(status().isBadRequest());
+
+        // 过期版本返回 409
+        mvc.perform(csrf(put("/api/v1/admin/import-templates/FORMAL_PROJECTS")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version + 99, "fields", fields))))
+                .andExpect(status().isConflict());
+
+        // 合法修改：隐藏选填列“合同名称”并写入自定义备注
+        var updatedFields = new java.util.ArrayList<Map<String, Object>>();
+        for (var item : fields) {
+            if ("合同名称".equals(item.get("fieldKey"))) {
+                updatedFields.add(Map.of("fieldKey", "合同名称", "enabled", false, "customNote", "已隐藏"));
+            } else if ("统一项目名称".equals(item.get("fieldKey"))) {
+                updatedFields.add(Map.of("fieldKey", "统一项目名称", "enabled", true, "customNote", "自定义项目名称说明"));
+            } else {
+                updatedFields.add(item);
+            }
+        }
+        int auditBefore = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM system_audit_event WHERE resource_type = 'IMPORT_TEMPLATE_CONFIGURATION'", Integer.class);
+        mvc.perform(csrf(put("/api/v1/admin/import-templates/FORMAL_PROJECTS")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version, "fields", updatedFields))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(version + 1));
+
+        // 5. 下载正式项目 Excel 模板，验证隐藏列不出现、自定义备注落第 2 行、三色表头与色标图例生效
+        byte[] xlsx = mvc.perform(get("/api/v1/formal-projects/imports/template").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
+            var sheet = book.getSheet("正式项目");
+            assertThat((int) sheet.getRow(0).getLastCellNum()).isEqualTo(fields.size() - 1);
+            assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo("【填写说明】自定义项目名称说明");
+            assertThat(sheet.getRow(0).getCell(0).getCellStyle().getFillForegroundXSSFColor().getARGBHex()).endsWith("FFF1F0");
+            assertThat(book.getSheet("填写说明")).isNotNull();
+        }
+
+        // 6. 一键恢复默认并验证审计记录增长 2 条
+        mvc.perform(csrf(post("/api/v1/admin/import-templates/FORMAL_PROJECTS/reset-default")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version + 1))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(version + 2));
+
+        int auditAfter = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM system_audit_event WHERE resource_type = 'IMPORT_TEMPLATE_CONFIGURATION'", Integer.class);
+        assertThat(auditAfter).isEqualTo(auditBefore + 2);
+    }
+
+    @Test void exportColumnSelectionEnforcesWhitelistOrderHiddenFieldsAndScope() throws Exception {
+        var manager = loginCookie("admin-test", "admin-test-password");
+
+        // 1. 排产 CSV：默认导出向后兼容；传 fields / selectedFields 按序裁剪；非法字段 400 ProblemDetail
+        String prodDefault = mvc.perform(get("/api/v1/production/plans/export.csv").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(prodDefault.lines().findFirst().orElse("")).contains("\"项目名称\"", "\"备注\"", "\"三化类别\"");
+
+        String prodCustom = mvc.perform(get("/api/v1/production/plans/export.csv")
+                        .param("selectedFields", "customer,location,project")
+                        .cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(prodCustom.lines().findFirst().orElse(""))
+                .isEqualTo("\uFEFF\"客户名称\",\"省分\",\"地市\",\"项目名称\"");
+
+        mvc.perform(get("/api/v1/production/plans/export.csv").param("fields", "project,nonexistent").cookie(manager))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        // 管理员全局隐藏 PRODUCTION 的 remark 列后，显式导出 remark 或 备注 均返回 400，默认导出自动剔除 备注
+        var prodConfig = columnConfiguration.read(administrator, com.pluto.ndi.administration.domain.ListColumnCatalog.PRODUCTION);
+        mvc.perform(csrf(put("/api/v1/admin/list-columns/PRODUCTION")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", prodConfig.fixedFields(),
+                                "defaultOrder", prodConfig.defaultOrder(),
+                                "sortableFields", prodConfig.sortableFields(),
+                                "hiddenFields", List.of("remark"),
+                                "version", prodConfig.version()))))
+                .andExpect(status().isOk());
+        try {
+            mvc.perform(get("/api/v1/production/plans/export.csv").param("fields", "project,remark").cookie(manager))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(get("/api/v1/production/plans/export.csv").param("fields", "项目名称,备注").cookie(manager))
+                    .andExpect(status().isBadRequest());
+            String prodWithoutHidden = mvc.perform(get("/api/v1/production/plans/export.csv").cookie(manager))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(prodWithoutHidden.lines().findFirst().orElse("")).doesNotContain("\"备注\"");
+        } finally {
+            mvc.perform(csrf(post("/api/v1/admin/list-columns/PRODUCTION/reset-default")).cookie(manager)
+                            .contentType("application/json").content("{}"))
+                    .andExpect(status().isOk());
+        }
+
+        // 2. 计收与 6 个能力台账 CSV 均支持 fields 按序裁剪与非法字段 400
+        String revCustom = mvc.perform(get("/api/v1/revenue/entries/export.csv")
+                        .param("fields", "state,fee-month,source-project").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(revCustom.lines().findFirst().orElse(""))
+                .isEqualTo("\uFEFF\"办理状态\",\"费用账期\",\"项目名称\"");
+
+        for (var entry : Map.of(
+                "/api/v1/capability/gewu-deployments/export.csv", "客户名称,项目名称",
+                "/api/v1/capability/gewu-devices/export.csv", "所属省分,项目名称",
+                "/api/v1/capability/wangwu/export.csv", "updated-at,具体名称",
+                "/api/v1/capability/agents-live/export.csv", "省分,智能体名称",
+                "/api/v1/capability/agents-development/export.csv", "状态,智能体名称",
+                "/api/v1/capability/agent-reviews/export.csv", "评审材料是否提交,智能体应用项目名称").entrySet()) {
+            mvc.perform(get(entry.getKey()).param("fields", entry.getValue()).cookie(manager))
+                    .andExpect(status().isOk());
+            mvc.perform(get(entry.getKey()).param("fields", "invalid_col").cookie(manager))
+                    .andExpect(status().isBadRequest());
+        }
+
+        // 3. 正式项目 XLSX：按序裁剪、隐藏列拦截与默认向后兼容
+        byte[] formalCustom = mvc.perform(get("/api/v1/formal-projects/export")
+                        .param("fields", "customerName,provinceCity,unifiedName").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(formalCustom))) {
+            var header = book.getSheetAt(0).getRow(0);
+            assertThat((int) header.getLastCellNum()).isEqualTo(4);
+            assertThat(header.getCell(0).getStringCellValue()).isEqualTo("客户名称");
+            assertThat(header.getCell(1).getStringCellValue()).isEqualTo("签约计收归属省分");
+            assertThat(header.getCell(2).getStringCellValue()).isEqualTo("归属地市");
+            assertThat(header.getCell(3).getStringCellValue()).isEqualTo("统一项目名称");
+        }
+        mvc.perform(get("/api/v1/formal-projects/export").param("fields", "unifiedName,badField").cookie(manager))
+                .andExpect(status().isBadRequest());
+
+        // 4. 商机异步导出：全局隐藏列拦截 + fields 接口过滤
+        var projConfig = columnConfiguration.read(administrator, com.pluto.ndi.administration.domain.ListColumnCatalog.PROJECTS);
+        mvc.perform(csrf(put("/api/v1/admin/list-columns/PROJECTS")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", projConfig.fixedFields(),
+                                "defaultOrder", projConfig.defaultOrder(),
+                                "sortableFields", projConfig.sortableFields(),
+                                "hiddenFields", List.of("co-creation-benchmark"),
+                                "version", projConfig.version()))))
+                .andExpect(status().isOk());
+        try {
+            mvc.perform(get("/api/v1/projects/exports/fields").cookie(manager))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[?(@.code=='coCreationBenchmark')]").isEmpty());
+            mvc.perform(csrf(post("/api/v1/opportunities/exports")).cookie(manager)
+                            .contentType("application/json")
+                            .content("{\"selectedFields\":[\"projectName\",\"coCreationBenchmark\"]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        } finally {
+            mvc.perform(csrf(post("/api/v1/admin/list-columns/PROJECTS/reset-default")).cookie(manager)
+                            .contentType("application/json").content("{}"))
+                    .andExpect(status().isOk());
+        }
     }
 
     private String outcome(CountDownLatch start, AdminAccountView actor, AdminAccountView target) throws Exception {

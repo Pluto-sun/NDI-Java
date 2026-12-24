@@ -31,7 +31,15 @@ public class RevenueImportController extends ImportControllerBase {
         return actor.userId();
     }
 
+    private com.pluto.ndi.shared.imports.ImportTemplateProvider templates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTemplateProvider(com.pluto.ndi.shared.imports.ImportTemplateProvider templates) {
+        this.templates = templates;
+    }
+
     protected byte[] templateBytes(UUID actor) throws java.io.IOException {
-        return RevenueExcel.template(entries.importReference(actor));
+        var config = templates == null ? null : templates.activeTemplate(com.pluto.ndi.shared.imports.ImportTemplateKey.REVENUE);
+        return RevenueExcel.template(entries.importReference(actor), config);
     }
 }

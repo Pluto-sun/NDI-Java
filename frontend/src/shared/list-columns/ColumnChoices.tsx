@@ -19,11 +19,13 @@ export function ColumnChoices({
   move,
   selected,
   toggle,
+  isLocked,
 }: {
   fields: Field[];
   move?: (from: string, to: string) => void;
   selected: (id: string) => boolean;
   toggle?: (id: string) => void;
+  isLocked?: (id: string) => boolean;
 }) {
   const [dragging, setDragging] = useState('');
   return (
@@ -58,7 +60,13 @@ export function ColumnChoices({
             </span>
           )}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <Checkbox checked={selected(id)} disabled={!toggle} onChange={() => toggle?.(id)}>
+            <Checkbox
+              checked={isLocked?.(id) ? true : selected(id)}
+              disabled={!toggle || Boolean(isLocked?.(id))}
+              onChange={() => {
+                if (!isLocked?.(id)) toggle?.(id);
+              }}
+            >
               {label}
             </Checkbox>
           </div>

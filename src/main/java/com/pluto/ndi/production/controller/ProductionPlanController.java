@@ -98,9 +98,17 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
         return responses.success(null);
     }
 
+    private com.pluto.ndi.shared.imports.ImportTemplateProvider templates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTemplateProvider(com.pluto.ndi.shared.imports.ImportTemplateProvider templates) {
+        this.templates = templates;
+    }
+
     protected byte[] templateBytes(UUID actor) throws java.io.IOException {
         imports.requireImport(actor);
-        return ProductionExcel.template(plans.importReference(actor));
+        var config = templates == null ? null : templates.activeTemplate(com.pluto.ndi.shared.imports.ImportTemplateKey.PRODUCTION);
+        return ProductionExcel.template(plans.importReference(actor), config);
     }
 
     protected UUID actor(Authentication auth) {
@@ -110,11 +118,35 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
     }
     private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
 
+    private static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
+
+    private static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec createExportSpec() {
+      var fields = new ArrayList<>(ProductionImport.templateFields());
+      fields.add("三化类别");
+      return com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
+          .alias("reviewer", "接口人")
+          .alias("month", "排产月份")
+          .alias("location", "省分", "地市")
+          .alias("project", "项目名称")
+          .alias("customer", "客户名称")
+          .alias("category", "三化类别")
+          .alias("NETWORK", ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(0)))
+          .alias("GEWU", ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(1)),
+              ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(2)))
+          .alias("BIG_DATA", ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(3)),
+              ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(4)))
+          .alias("WANGWU", ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(5)),
+              ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(6)))
+          .alias("state", "项目状态")
+          .alias("introduction", "产品简介")
+          .alias("remark", "备注")
+          .build();
+    }
+
     @GetMapping("/export.csv")
     public ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
-      var fields = new ArrayList<>(ProductionImport.templateFields()); fields.add("三化类别");
-      return csv.download(actor(auth), "PRODUCTION", fields, page -> plans.exportRows(actor(auth), new ProductionPlanMapper.Filter(Objects.toString(q.getFirst("search"), ""),
+      return csv.download(actor(auth), "PRODUCTION", "PRODUCTION", EXPORT_SPEC, q, page -> plans.exportRows(actor(auth), new ProductionPlanMapper.Filter(Objects.toString(q.getFirst("search"), ""),
               page, 100, q.get("month"), ListFilters.ids(q.get("provinceId")), ListFilters.ids(q.get("cityId")),
               q.get("category"), q.getFirst("sortField"), q.getFirst("sortDirection"))).items().stream().map(e -> {
         var row = new LinkedHashMap<String,String>();

@@ -105,7 +105,15 @@ public abstract class TabularImportEngine<C> {
     public Task current(UUID actor) {
         authorize(actor);
         // 暂存任务恢复时使用当前字段说明，与服务端映射校验保持一致。
-        return tasks.find(actor).map(stored -> stored.task().withFieldRules(rules())).orElse(null);
+        return tasks.find(actor)
+                .map(stored -> {
+                    var task = stored.task().withFieldRules(rules());
+                    if (task.batch() != null && "PREVIEWED".equals(task.batch().status())) {
+                        return task.withBatch(enrichPreviewBatch(actor, task.batch()));
+                    }
+                    return task;
+                })
+                .orElse(null);
     }
 
     public Task upload(UUID actor, String fileName, byte[] data, Long version, UUID expected) {
@@ -257,7 +265,8 @@ public abstract class TabularImportEngine<C> {
 
     public Batch batch(UUID actor, UUID batch) {
         authorize(actor);
-        return batchTask(actor, batch).task().batch();
+        var current = batchTask(actor, batch).task().batch();
+        return "PREVIEWED".equals(current.status()) ? enrichPreviewBatch(actor, current) : current;
     }
 
     protected boolean canReviseField(Configuration config, String field) {
@@ -312,21 +321,47 @@ public abstract class TabularImportEngine<C> {
         return createValidated(actor, cells, command);
     }
 
-    /** 按月等整组替换的业务可在公共事务内校验并建立新版本。 */
-    protected void beforeConfirm(UUID actor, UUID batch, List<Row> rows, Set<Integer> selected) {}
+    public record ConfirmOptions(
+            UUID approverId, boolean overwriteConfirmed, List<String> overwriteMonths) {
+        public static ConfirmOptions of(UUID approverId) {
+            return new ConfirmOptions(approverId, false, List.of());
+        }
+    }
 
-    protected void afterConfirm(UUID actor, UUID batch, List<Row> rows, Set<Integer> selected) {}
+    /** 预检批次增强钩子（如历史快照覆盖冲突摘要）。 */
+    protected Batch enrichPreviewBatch(UUID actor, Batch batch) {
+        return batch;
+    }
+
+    /** 按月等整组替换的业务可在公共事务内校验并建立新版本。 */
+    protected Object beforeConfirm(
+            UUID actor, UUID batch, List<Row> rows, Set<Integer> selected, ConfirmOptions options) {
+        return null;
+    }
+
+    protected void afterConfirm(
+            UUID actor,
+            UUID batch,
+            List<Row> rows,
+            Set<Integer> selected,
+            ConfirmOptions options,
+            Object confirmContext) {}
 
     protected UUID createValidated(UUID actor, UUID batch, Map<String, String> cells, C command, UUID approver) {
         return createValidated(actor, cells, command, approver);
     }
 
     public Batch confirm(UUID actor, UUID batch, List<Integer> selection) {
-        return confirm(actor, batch, selection, null);
+        return confirm(actor, batch, selection, ConfirmOptions.of(null));
     }
 
     public Batch confirm(UUID actor, UUID batch, List<Integer> selection, UUID approver) {
+        return confirm(actor, batch, selection, ConfirmOptions.of(approver));
+    }
+
+    public Batch confirm(UUID actor, UUID batch, List<Integer> selection, ConfirmOptions options) {
         authorize(actor);
+        var confirmOptions = options == null ? ConfirmOptions.of(null) : options;
         tasks.lock(actor);
         var stored = batchTask(actor, batch);
         var old = stored.task();
@@ -346,11 +381,12 @@ public abstract class TabularImportEngine<C> {
                         n -> !byNumber.containsKey(n) || !"READY".equals(byNumber.get(n).status())))
             throw invalid("所选行已不满足导入条件，请重新预检");
         var selectedRows = Set.copyOf(selection);
-        beforeConfirm(actor, batch, fresh.rows(), selectedRows);
+        var confirmContext = beforeConfirm(actor, batch, fresh.rows(), selectedRows, confirmOptions);
         var result = new ArrayList<Row>();
         for (var row : fresh.rows()) {
             if (selectedRows.contains(row.rowNumber())) {
-                var recordId = createValidated(actor, batch, cells(row), checked.commands().get(row.rowNumber()), approver);
+                var recordId = createValidated(
+                        actor, batch, cells(row), checked.commands().get(row.rowNumber()), confirmOptions.approverId());
                 result.add(
                         new Row(
                                 row.rowNumber(),
@@ -371,7 +407,7 @@ public abstract class TabularImportEngine<C> {
                                 row.revisionNo(),
                                 null));
         }
-        afterConfirm(actor, batch, fresh.rows(), selectedRows);
+        afterConfirm(actor, batch, fresh.rows(), selectedRows, confirmOptions, confirmContext);
         int imported = (int) result.stream().filter(row -> "IMPORTED".equals(row.status())).count();
         var completed =
                 new Batch(
@@ -456,7 +492,7 @@ public abstract class TabularImportEngine<C> {
                             row.revisionNo(),
                             null));
         }
-        return new Validation<>(new Batch(
+        var previewBatch = new Batch(
                 batch,
                 "PREVIEWED",
                 result.size(),
@@ -465,7 +501,8 @@ public abstract class TabularImportEngine<C> {
                 0,
                 0,
                 null,
-                result), commands);
+                result);
+        return new Validation<>(enrichPreviewBatch(actor, previewBatch), commands);
     }
 
     private ImportTaskStore.Stored require(UUID actor, UUID id, long version) {

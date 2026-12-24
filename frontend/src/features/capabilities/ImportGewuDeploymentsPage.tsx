@@ -15,6 +15,7 @@ export function ImportGewuDeploymentsPage() {
     <ImportWizardPage
       config={{
         api: importApi,
+        templateKey: 'GEWU_DEPLOYMENTS',
         title: '格物部署',
         province: {
           field: '省份',

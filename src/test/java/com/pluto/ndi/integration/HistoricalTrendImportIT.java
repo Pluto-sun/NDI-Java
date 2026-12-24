@@ -135,27 +135,38 @@ class HistoricalTrendImportIT extends ApplicationMySqlIT {
         assertThat(trend(f.reporter,month).trend().getFirst().productStages().getFirst().amount()).isEqualByComparingTo("40");
     }
 
-    @Test void realZeroMonthBlocksPreviewAndConfirmationAndLeavesCurrentSupplementUntouched() throws Exception {
+    @Test void realZeroMonthWarnsInPreviewBlocksSilentConfirmationAndAllowsStrongOverwrite() throws Exception {
         var f=fixture(); String month="2024-05";
         var task=preview(f.admin,List.of(row(f,month,"12")));
         var previous=jdbc.queryForMap("SELECT activation_month,last_completed_month FROM project_monthly_snapshot_control WHERE id=1");
         try {
             jdbc.update("UPDATE project_monthly_snapshot_control SET activation_month='2024-05-01',last_completed_month='2024-05-01' WHERE id=1");
             assertThatThrownBy(() -> imports.confirm(f.admin,task.batch().batchId(),List.of(2)))
-                    .isInstanceOf(BusinessException.class).hasMessageContaining("重新预检");
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("须显式确认覆盖");
             assertThat(metrics.isComplete(YearMonth.parse(month))).isFalse();
             assertThat(trend(f.reporter,month).trend().getFirst().source()).isEqualTo("SNAPSHOT");
             assertThat(trend(f.reporter,month).trend().getFirst().productStages()).isEmpty();
             discard(f.admin);
-            var failed=preview(f.admin,List.of(row(f,month,"12")));
-            assertThat(failed.batch().rows().getFirst().errorsJson()).contains("真实月末计算");
-            discard(f.admin);
+            var warned=preview(f.admin,List.of(row(f,month,"12")));
+            assertThat(warned.batch().validRows()).isEqualTo(1);
+            assertThat(warned.batch().failedRows()).isZero();
+            assertThat(warned.batch().realSnapshotConflicts())
+                    .containsExactly(new RealSnapshotConflict(month, 0L, "0.00"));
+            imports.confirm(f.admin, warned.batch().batchId(), List.of(2),
+                    new com.pluto.ndi.shared.imports.TabularImportEngine.ConfirmOptions(null, true, List.of(month)));
+            var refreshed=trend(f.reporter,month).trend().getFirst();
+            assertThat(refreshed.source()).isEqualTo("IMPORTED");
+            assertThat(refreshed.productStages()).singleElement().satisfies(stage -> {
+                assertThat(stage.count()).isEqualTo(1);
+                assertThat(stage.amount()).isEqualByComparingTo("12");
+            });
         } finally {
             jdbc.update("UPDATE project_monthly_snapshot_control SET activation_month=?,last_completed_month=? WHERE id=1",previous.get("activation_month"),previous.get("last_completed_month"));
+            discard(f.admin);
         }
     }
 
-    @Test void anyRealProjectSnapshotBlocksSupplementAndRealDataTakesPriority() throws Exception {
+    @Test void anyRealProjectSnapshotWarnsInPreviewAndRealDataTakesPriorityUntilConfirmedOverwrite() throws Exception {
         var f=fixture(); String month="2024-06"; var m=YearMonth.parse(month);
         confirm(f.admin,preview(f.admin,List.of(row(f,month,"25"))));
         var leader=user("PROVINCE_REPORTER",f.province,null);
@@ -165,14 +176,79 @@ class HistoricalTrendImportIT extends ApplicationMySqlIT {
                 new ProjectCategoryTotals(BigDecimal.ZERO,new BigDecimal("60"),BigDecimal.ZERO,BigDecimal.ZERO),0),Instant.now());
         var partial=trend(f.reporter,month).trend().getFirst();
         assertThat(partial.source()).isEqualTo("PARTIAL"); assertThat(partial.productStages()).isEmpty();
-        var rejected=preview(f.admin,List.of(row(f,month,"30")));
-        assertThat(rejected.batch().failedRows()).isEqualTo(1); discard(f.admin);
+        var warned=preview(f.admin,List.of(row(f,month,"30")));
+        assertThat(warned.batch().validRows()).isEqualTo(1);
+        assertThat(warned.batch().failedRows()).isZero();
+        assertThat(warned.batch().realSnapshotConflicts())
+                .containsExactly(new RealSnapshotConflict(month, 1L, "100.00"));
+        assertThatThrownBy(() -> imports.confirm(f.admin, warned.batch().batchId(), List.of(2)))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("须显式确认覆盖");
+        discard(f.admin);
         snapshots.markImportedComplete(m);
         var real=trend(f.reporter,month).trend().getFirst();
         assertThat(real.source()).isEqualTo("SNAPSHOT");
         assertThat(real.productStages().getFirst().stageCode()).isEqualTo("BIDDING");
         assertThat(real.productStages().getFirst().amount()).isEqualByComparingTo("60");
         assertThat(metrics.isComplete(m)).isTrue();
+    }
+
+    @Test void adminStrongConfirmedOverwriteAtomicallyReplacesRealSnapshotRefreshesTrendAndAudits() throws Exception {
+        var f=fixture(); String month="2024-09"; var m=YearMonth.parse(month);
+        var leader=user("PROVINCE_REPORTER",f.province,null);
+        var projectId=projects.createProject(f.reporter,new CreateProjectCommand(f.province,f.city,"强确认覆盖-"+UUID.randomUUID(),"客户","P01","需求",new BigDecimal("120"),leader,"客户经理",
+                List.of(new CreateProjectCommand.CategoryAmount("GEWU",new BigDecimal("60"))),"已交流","下一步")).id();
+        var initialSnapshot=new Snapshot(projectId,m,f.province,f.city,f.cityName,"C25","行业","BIDDING",new BigDecimal("120"),
+                new ProjectCategoryTotals(BigDecimal.ZERO,new BigDecimal("60"),BigDecimal.ZERO,BigDecimal.ZERO),0);
+        snapshots.insert(initialSnapshot, Instant.now());
+        var revisedSnapshot=new Snapshot(projectId,m,f.province,f.city,f.cityName,"C25","行业","BIDDING",new BigDecimal("150"),
+                new ProjectCategoryTotals(BigDecimal.ZERO,new BigDecimal("75"),BigDecimal.ZERO,BigDecimal.ZERO),0);
+        snapshots.revise(initialSnapshot, revisedSnapshot,
+                new ProjectMonthlySnapshotRepository.Event(projectId, m, Instant.now(), "APPROVAL", UUID.randomUUID(), "测试修订",
+                        false, f.province, f.city, "C25", "BIDDING", new BigDecimal("150"),
+                        new ProjectCategoryTotals(BigDecimal.ZERO, new BigDecimal("75"), BigDecimal.ZERO, BigDecimal.ZERO)),
+                Instant.now());
+        snapshots.markImportedComplete(m);
+        assertThat(trend(f.reporter,month).trend().getFirst().source()).isEqualTo("SNAPSHOT");
+
+        var task=preview(f.admin,List.of(row(f,month,"42"), row(f,month,"38")));
+        assertThat(task.batch().realSnapshotConflicts())
+                .containsExactly(new RealSnapshotConflict(month, 1L, "150.00"));
+        var batchId=task.batch().batchId();
+        var overwriteOptions=new com.pluto.ndi.shared.imports.TabularImportEngine.ConfirmOptions(null, true, List.of(month));
+        assertThatThrownBy(() -> imports.confirm(f.reporter, batchId, List.of(2, 3), overwriteOptions))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).errorCode().status().value()).isEqualTo(403));
+        assertThatThrownBy(() -> imports.confirm(f.admin, batchId, List.of(2, 3),
+                new com.pluto.ndi.shared.imports.TabularImportEngine.ConfirmOptions(null, false, List.of(month))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).errorCode().status().value()).isEqualTo(400));
+        assertThatThrownBy(() -> imports.confirm(f.admin, batchId, List.of(2, 3),
+                new com.pluto.ndi.shared.imports.TabularImportEngine.ConfirmOptions(null, true, List.of("2024-08"))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).errorCode().status().value()).isEqualTo(400));
+
+        var completed=imports.confirm(f.admin, batchId, List.of(2, 3), overwriteOptions);
+        assertThat(completed.status()).isEqualTo("COMPLETED");
+        assertThat(completed.importedRows()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_monthly_snapshot WHERE month_start='2024-09-01'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_monthly_snapshot_revision WHERE month_start='2024-09-01'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_snapshot_import_complete WHERE month_start='2024-09-01'", Integer.class)).isZero();
+        var refreshed=trend(f.reporter,month).trend().getFirst();
+        assertThat(refreshed.source()).isEqualTo("IMPORTED");
+        assertThat(refreshed.productStages()).singleElement().satisfies(stage -> {
+            assertThat(stage.stageCode()).isEqualTo("COLLECTION");
+            assertThat(stage.count()).isEqualTo(2);
+            assertThat(stage.amount()).isEqualByComparingTo("80");
+        });
+        var auditDetails=new com.fasterxml.jackson.databind.ObjectMapper().readTree(jdbc.queryForObject(
+                "SELECT detail FROM system_audit_event WHERE event_type='HISTORICAL_TREND_MONTH_REPLACED' AND resource_id=UUID_TO_BIN(?) ORDER BY occurred_at DESC LIMIT 1",
+                String.class, ProjectTrendImportMapper.datasetId(batchId, m).toString()));
+        assertThat(auditDetails.get("overwriteRealSnapshot").asBoolean()).isTrue();
+        assertThat(auditDetails.get("month").asText()).isEqualTo("2024-09");
+        assertThat(auditDetails.get("beforeRecordCount").asLong()).isEqualTo(1L);
+        assertThat(auditDetails.get("beforeTotalAmount").asText()).isEqualTo("150.00");
+        assertThat(auditDetails.get("afterRecordCount").asLong()).isEqualTo(2L);
+        assertThat(auditDetails.get("afterTotalAmount").asText()).isEqualTo("200.00");
     }
 
     @Test void serializesConcurrentMonthReplacementsUsingCurrentRevisionReads() throws Exception {
@@ -213,7 +289,7 @@ class HistoricalTrendImportIT extends ApplicationMySqlIT {
             });
             assertThatThrownBy(() -> pending.get().get(15,java.util.concurrent.TimeUnit.SECONDS))
                     .isInstanceOf(java.util.concurrent.ExecutionException.class).hasCauseInstanceOf(BusinessException.class)
-                    .hasRootCauseMessage("2024-08 已有真实快照或已完成真实月末计算，请重新预检");
+                    .hasRootCauseMessage("2024-08 已有真实快照或已完成真实月末计算，须显式确认覆盖并指定待覆盖月份后方可替换");
             assertThat(metrics.isComplete(YearMonth.parse(month))).isFalse();
         } finally {
             jdbc.update("UPDATE project_monthly_snapshot_control SET activation_month=?,last_completed_month=? WHERE id=1",before.get("activation_month"),before.get("last_completed_month"));

@@ -170,13 +170,34 @@ public class RevenueController {
     }
     private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
 
+    private static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
+
+    private static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec createExportSpec() {
+      var fields = new ArrayList<>(com.pluto.ndi.revenue.util.RevenueFields.FIELDS);
+      fields.addAll(List.of("办理状态", "生效认定金额（元）", "通报项目名称", "项目状态", "对应省分（集成）"));
+      return com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
+          .alias("fee-month", "费用账期")
+          .alias("province", "省份名称")
+          .alias("city", "地市/组织名称")
+          .alias("source-project", "项目名称")
+          .alias("category", "三化分类")
+          .alias("customer", "客户名称")
+          .alias("contract", "合同编号")
+          .alias("clause", "条款编号")
+          .alias("clause-amount", "条款金额")
+          .alias("source-amount", com.pluto.ndi.revenue.util.RevenueFields.SOURCE_AMOUNT)
+          .alias("recognized-amount", "生效认定金额（元）")
+          .alias("reported-project", "通报项目名称")
+          .alias("integrated-province", "对应省分（集成）")
+          .alias("state", "办理状态")
+          .build();
+    }
+
     @GetMapping("/export.csv")
     public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
-      var fields = new ArrayList<>(com.pluto.ndi.revenue.util.RevenueFields.FIELDS);
-      fields.addAll(List.of("办理状态", "生效认定金额（元）", "通报项目名称", "项目状态", "对应省分（集成）"));
       var names = service.reference(actor(auth)).provinces().stream().collect(java.util.stream.Collectors.toMap(p -> p.id(), p -> p.name()));
-      return csv.download(actor(auth), "REVENUE", fields, page -> service.exportRows(actor(auth), new RevenueMapper.Filter(q.get("month"), q.get("province"),
+      return csv.download(actor(auth), "REVENUE", "REVENUE", EXPORT_SPEC, q, page -> service.exportRows(actor(auth), new RevenueMapper.Filter(q.get("month"), q.get("province"),
           Objects.toString(q.getFirst("search"), ""), q.get("state"), page, 100,
           Objects.toString(q.getFirst("organization"), ""), q.get("category"), q.get("feeMonth"),
           q.getFirst("sortField"), q.getFirst("sortDirection"))).items().stream().map(e -> {

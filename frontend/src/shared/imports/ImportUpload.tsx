@@ -1,8 +1,9 @@
-import { Alert, Button, Upload, Select } from 'antd';
-import { InboxOutlined } from '@ant-design/icons';
-
-import { downloadWorkbook, chooseSheet } from './importWizard';
+import { Select } from 'antd';
+import { chooseSheet, downloadWorkbook } from './importWizard';
+import { ImportUploadPanel } from './ImportUploadPanel';
+import { useImportTemplateNotes } from './useImportTemplateNotes';
 import type { ImportState } from './useImportTask';
+
 export function ImportUpload({
   busy,
   saving,
@@ -15,48 +16,34 @@ export function ImportUpload({
   changeConfiguration,
   sheet,
 }: ImportState) {
+  const activeTemplateNotes = useImportTemplateNotes(config.templateKey);
+  const fieldNotes =
+    config.templateFieldNotes ??
+    activeTemplateNotes ??
+    task?.fieldRules
+      ?.filter((rule) => rule.hint)
+      .map((rule) => ({
+        label: rule.name,
+        requirement: rule.requirement,
+        customNote: rule.hint,
+      }));
+
   return (
     <section aria-label="上传与工作表">
       <h2 tabIndex={-1}>第一步：上传文件与确定工作表</h2>
-      <Upload.Dragger
-        aria-label="Excel 文件"
-        accept=".xlsx"
-        disabled={busy || saving > 0}
-        showUploadList={false}
-        beforeUpload={(file) => {
-          void upload(file);
-          return Upload.LIST_IGNORE;
-        }}
-      >
-        <InboxOutlined style={{ color: 'var(--ant-color-primary, #d61f26)', fontSize: 32 }} />
-        <p data-testid="import-upload-prompt">点击或拖放 Excel 文件到此处</p>
-      </Upload.Dragger>
-      <Alert
-        style={{ marginTop: 12 }}
-        showIcon
-        type="info"
-        title={
-          <details className="import-rules-collapse">
-            <summary>导入规则与填写说明（支持 .xlsx，最大 20 MB）</summary>
-            <p>{config.uploadHint}</p>
-          </details>
+      <ImportUploadPanel
+        disabled={saving > 0}
+        busy={busy}
+        topBanner={config.uploadBanner}
+        uploadHint={config.uploadHint}
+        fieldNotes={fieldNotes}
+        onUploadFile={(file) => void upload(file)}
+        onDownloadTemplate={() =>
+          void action(async () =>
+            downloadWorkbook(await projectsApi.importTemplate(), `${config.title}导入模板.xlsx`),
+          )
         }
-        action={
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void action(async () =>
-                downloadWorkbook(
-                  await projectsApi.importTemplate(),
-                  `${config.title}导入模板.xlsx`,
-                ),
-              )
-            }
-          >
-            下载导入模板
-          </Button>
-        }
-      />{' '}
+      />
       {task && (
         <>
           <p>
@@ -74,10 +61,10 @@ export function ImportUpload({
                 onChange={(value) => changeConfiguration(chooseSheet(task, value))}
                 options={[
                   { value: '', label: '请选择工作表' },
-                  ...task.inspection.sheets.map((sheet) => ({
-                    value: sheet.name,
-                    label: sheet.name,
-                    disabled: !sheet.headerCandidates.length,
+                  ...task.inspection.sheets.map((sheetItem) => ({
+                    value: sheetItem.name,
+                    label: sheetItem.name,
+                    disabled: !sheetItem.headerCandidates.length,
                   })),
                 ]}
               />

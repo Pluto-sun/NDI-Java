@@ -157,7 +157,7 @@ class CapabilityTemplateTest {
         if (fields.contains(city)) expected.put(city, List.of());
         for (var validation : book.getSheetAt(0).getDataValidations()) {
             var region = validation.getRegions().getCellRangeAddress(0);
-            assertThat(region.getFirstRow()).isOne();
+            assertThat(region.getFirstRow()).isEqualTo(2);
             assertThat(region.getLastRow()).isEqualTo(1048575);
             var field = fields.get(region.getFirstColumn());
             var formula = validation.getValidationConstraint().getFormula1();
@@ -165,7 +165,7 @@ class CapabilityTemplateTest {
             var values = expected.remove(field);
             if (field.equals(city)) {
                 assertThat(formula).startsWith("INDIRECT(IFERROR(VLOOKUP($"
-                        + CellReference.convertNumToColString(fields.indexOf(province)) + "2,");
+                        + CellReference.convertNumToColString(fields.indexOf(province)) + "3,");
             } else {
                 int column = Integer.parseInt(formula.substring("_ndi_options_".length()));
                 assertThat(book.getName(formula)).isNotNull();

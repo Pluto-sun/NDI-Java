@@ -1,5 +1,6 @@
 package com.pluto.ndi.shared.imports;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 
 import java.time.Instant;
@@ -13,6 +14,9 @@ public class ImportModels {
 
     public record Configuration(
             String sheetName, Integer headerRowNo, Map<String, String> fieldMapping) {}
+
+    public record RealSnapshotConflict(
+            String month, long existingRecordCount, String existingTotalAmount) {}
 
     public record Row(
             int rowNumber,
@@ -32,7 +36,28 @@ public class ImportModels {
             int skippedRows,
             int importedRows,
             Instant confirmedAt,
-            List<Row> rows) {}
+            List<Row> rows,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            List<RealSnapshotConflict> realSnapshotConflicts) {
+        public Batch(
+                UUID batchId,
+                String status,
+                int totalRows,
+                int validRows,
+                int failedRows,
+                int skippedRows,
+                int importedRows,
+                Instant confirmedAt,
+                List<Row> rows) {
+            this(batchId, status, totalRows, validRows, failedRows, skippedRows, importedRows,
+                    confirmedAt, rows, null);
+        }
+
+        public Batch withRealSnapshotConflicts(List<RealSnapshotConflict> conflicts) {
+            return new Batch(batchId, status, totalRows, validRows, failedRows, skippedRows,
+                    importedRows, confirmedAt, rows, conflicts);
+        }
+    }
 
     public record Task(
             UUID id,
@@ -48,6 +73,11 @@ public class ImportModels {
         public Task withFieldRules(List<Rule> rules) {
             return new Task(id, version, step, fileName, inspection, configuration,
                     selectedRows, batch, updatedAt, rules);
+        }
+
+        public Task withBatch(Batch nextBatch) {
+            return new Task(id, version, step, fileName, inspection, configuration,
+                    selectedRows, nextBatch, updatedAt, fieldRules);
         }
     }
 }

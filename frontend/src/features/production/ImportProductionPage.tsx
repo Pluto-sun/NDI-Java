@@ -53,6 +53,7 @@ export function ImportProductionPage() {
     <ImportWizardPage
       config={{
         api: productionImportApi,
+        templateKey: 'PRODUCTION',
         title: '排产',
         province: {
           field: '省分',

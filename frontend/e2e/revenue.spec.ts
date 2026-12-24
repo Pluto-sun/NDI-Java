@@ -952,8 +952,11 @@ test('计收十五位文本导入、精确合计和 CSV 原值回读', async ({ 
   await expect(page.getByRole('table', { name: '计收明细清单' }).locator('tfoot')).toContainText(
     '135.573456789012345',
   );
+  await page.getByTestId('ledger-export-csv-btn-revenue').click();
+  const exportModal = page.getByTestId('ledger-export-csv-modal-revenue');
+  await expect(exportModal).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: /导出 CSV/ }).click();
+  await exportModal.getByRole('button', { name: '确认导出 CSV', exact: true }).click();
   const path = info.outputPath('计收.csv');
   await (await download).saveAs(path);
   const lines = (await readFile(path, 'utf8')).trim().split(/\r?\n/);

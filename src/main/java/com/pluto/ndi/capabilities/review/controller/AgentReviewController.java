@@ -42,14 +42,23 @@ public class AgentReviewController extends ImportControllerBase {
     return access.role(actor, "SYSTEM_ADMIN") ? administrator : applicant;
   }
 
+  private ImportTemplateProvider templates;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setTemplateProvider(ImportTemplateProvider templates) {
+    this.templates = templates;
+  }
+
   @SuppressWarnings("unchecked")
   protected byte[] templateBytes(UUID actor) throws java.io.IOException {
     access.importAccess(actor);
+    var config = templates == null ? null : templates.activeTemplate(ImportTemplateKey.AGENT_REVIEWS);
     return com.pluto.ndi.capabilities.review.util.AgentReviewTemplate.build(
         access.role(actor, "SYSTEM_ADMIN"),
         ((List<com.pluto.ndi.organization.service.ProvinceOption>)
                 service.reference(actor, "import").get("provinces"))
-            .stream().map(p -> p.name()).toList());
+            .stream().map(p -> p.name()).toList(),
+        config);
   }
 
   @GetMapping("/reference-data")
@@ -159,16 +168,25 @@ public class AgentReviewController extends ImportControllerBase {
   }
   private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
 
+    private static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
+
+    private static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec createExportSpec() {
+      var fields = new ArrayList<>(com.pluto.ndi.capabilities.review.domain.AgentReviewFields.ALL);
+      fields.addAll(List.of("状态","更新时间"));
+      return com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
+          .allowExtra("评审材料是否提交")
+          .build();
+    }
+
     @GetMapping("/export.csv")
     public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
-      var fields = new ArrayList<>(com.pluto.ndi.capabilities.review.domain.AgentReviewFields.ALL);
-      fields.addAll(List.of("状态","更新时间"));
       @SuppressWarnings("unchecked")
       var provinces = (List<com.pluto.ndi.organization.service.ProvinceOption>) service.reference(actor(auth), "export").get("provinces");
-      return csv.download(actor(auth),"AGENT_REVIEW",fields,page -> service.exportRows(actor(auth),Objects.toString(q.getFirst("view"),"REVIEWED"),q.getFirst("provinceId")==null||q.getFirst("provinceId").isBlank()?null:UUID.fromString(q.getFirst("provinceId")),Objects.toString(q.getFirst("search"),""),page,100).items().stream().map(e -> {
+      return csv.download(actor(auth),"AGENT_REVIEW","AGENT_REVIEWS",EXPORT_SPEC,q,page -> service.exportRows(actor(auth),Objects.toString(q.getFirst("view"),"REVIEWED"),q.getFirst("provinceId")==null||q.getFirst("provinceId").isBlank()?null:UUID.fromString(q.getFirst("provinceId")),Objects.toString(q.getFirst("search"),""),page,100).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.fields());row.putAll(e.result());
         row.put("省分",provinces.stream().filter(p -> p.id().equals(e.provinceId())).map(p -> p.name()).findFirst().orElse(""));
+        row.put("评审材料是否提交",e.materialSubmitted()?"是":"否");
         row.put("状态",switch(e.status()) { case "DRAFT" -> "草稿"; case "RETURNED" -> "退回修改"; case "PENDING_REVIEW" -> "待评审"; default -> "已评审"; });
         row.put("更新时间",e.updatedAt().atZone(java.time.ZoneId.of("Asia/Shanghai")).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         return (Map<String,String>)row;

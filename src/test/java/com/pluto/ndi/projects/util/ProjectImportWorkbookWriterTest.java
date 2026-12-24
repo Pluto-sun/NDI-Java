@@ -112,7 +112,7 @@ class ProjectImportWorkbookWriterTest {
                 assertThat(validation.getShowPromptBox()).isTrue();
                 assertThat(validation.getSuppressDropDownArrow()).isTrue();
                 var area = validation.getRegions().getCellRangeAddresses()[0];
-                assertThat(area.getFirstRow()).isEqualTo(1);
+                assertThat(area.getFirstRow()).isEqualTo(2);
                 assertThat(area.getLastRow()).isEqualTo(org.apache.poi.ss.SpreadsheetVersion.EXCEL2007.getLastRowIndex());
             }
             for (var rule : sheet.getCTWorksheet().getDataValidations().getDataValidationArray())
@@ -120,7 +120,7 @@ class ProjectImportWorkbookWriterTest {
             assertThat(options(book, "客户所属行业")).containsExactlyElementsOf(industries);
             assertThat(options(book, "项目阶段")).containsExactly("方案交流", "招投标", "已终止");
             assertThat(options(book, "签约主体")).containsExactly("省分签约", "数科签约");
-            assertThat(sheet.getPhysicalNumberOfRows()).isEqualTo(1);
+            assertThat(sheet.getPhysicalNumberOfRows()).isEqualTo(2);
         }
     }
 
@@ -131,8 +131,8 @@ class ProjectImportWorkbookWriterTest {
             var formula = sheet.getDataValidations().stream()
                     .filter(value -> value.getRegions().getCellRangeAddresses()[0].getFirstColumn() == com.pluto.ndi.projects.util.ProjectExcelReader.mappableHeaders().indexOf("地市"))
                     .findFirst().orElseThrow().getValidationConstraint().getFormula1();
-            assertThat(formula).contains("$A2").doesNotContain("$A$2");
-            var row = sheet.createRow(1);
+            assertThat(formula).contains("$A3").doesNotContain("$A$3");
+            var row = sheet.createRow(2);
             var province = row.createCell(0);
             var count = row.createCell(25);
             var first = row.createCell(26);
@@ -262,14 +262,14 @@ class ProjectImportWorkbookWriterTest {
             assertThat(book.isSheetHidden(book.getSheetIndex("导入选项"))).isTrue();
             assertThat(sheet.getDataValidations()).hasSize(4).allSatisfy(rule -> {
                 var area = rule.getRegions().getCellRangeAddresses()[0];
-                assertThat(area.getFirstRow()).isEqualTo(1);
+                assertThat(area.getFirstRow()).isEqualTo(2);
                 assertThat(area.getLastRow()).isEqualTo(SpreadsheetVersion.EXCEL2007.getLastRowIndex());
             });
             var city = sheet.getDataValidations().stream()
                     .filter(rule -> rule.getRegions().getCellRangeAddresses()[0].getFirstColumn() == 3)
                     .findFirst().orElseThrow().getValidationConstraint().getFormula1();
-            assertThat(city).contains("$C2").doesNotContain("$C$2");
-            var row = sheet.createRow(1);
+            assertThat(city).contains("$C3").doesNotContain("$C$3");
+            var row = sheet.createRow(2);
             row.createCell(2).setCellValue("广东省");
             var formula = row.createCell(12);
             formula.setCellFormula("INDEX(" + city + ",1)");

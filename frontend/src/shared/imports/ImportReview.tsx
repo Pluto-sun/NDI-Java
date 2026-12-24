@@ -41,6 +41,7 @@ export function ImportReview({
         }
       />{' '}
       {config.beforeConfirm}
+      {config.renderBeforeConfirm?.(batch, selected)}
       {batch.status === 'PREVIEWED' ? (
         <>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBlock: 6 }}>
