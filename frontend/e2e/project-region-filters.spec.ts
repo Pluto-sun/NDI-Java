@@ -66,7 +66,7 @@ test('矮屏地图及区域明细末行整页可达，横滚限于表内', async
   await createProject(request, `分布验收-${randomUUID()}`);
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
-  const map = page.getByRole('group', { name: '省分项目分布地图' });
+  const map = page.getByRole('group', { name: '省分商机分布地图' });
   const rank = page.getByTestId('dashboard-ranking');
   for (const [width, height] of [
     [1440, 1000],

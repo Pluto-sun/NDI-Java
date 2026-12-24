@@ -42,7 +42,7 @@ export const DARK_AXIS_COMMON = {
 } as const;
 
 const COCKPIT_SWITCH_ITEMS = [
-  { key: '/workbench', label: '项目管理驾驶舱', perm: 'cockpit.projects:view' },
+  { key: '/workbench', label: '商机驾驶舱', perm: 'cockpit.projects:view' },
   { key: '/workbench/revenue', label: '工业三化计收驾驶舱', perm: 'cockpit.revenue:view' },
   { key: '/workbench/scheduling', label: '工业三化排产驾驶舱', perm: 'cockpit.scheduling:view' },
   { key: '/workbench/wangwu', label: '万悟能力指标驾驶舱', perm: 'cockpit.wangwu:view' },

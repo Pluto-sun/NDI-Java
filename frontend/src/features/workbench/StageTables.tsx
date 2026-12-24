@@ -6,7 +6,7 @@ import {
   DeploymentUnitOutlined,
   RobotOutlined,
 } from '@ant-design/icons';
-import { amount } from '../../shared/ui/format';
+import { formatWan as amount } from '../../shared/cockpit/moneyFormat';
 import { dashboardProducts, type Dashboard } from './dashboardApi';
 
 const PRODUCT_ICONS: Record<string, ReactNode> = {
@@ -15,11 +15,6 @@ const PRODUCT_ICONS: Record<string, ReactNode> = {
   BIG_DATA: <DatabaseOutlined />,
   WANGWU: <RobotOutlined />,
 };
-
-function compactWan(val: number): string {
-  if (!val) return '0万';
-  return `${amount(val)}万`;
-}
 
 export function StageTables({
   data,
@@ -44,7 +39,11 @@ export function StageTables({
         const useCountBasis = totalAmount <= 0;
 
         return (
-          <div key={item.code} className="ndi-ck-product-card">
+          <div
+            key={item.code}
+            data-testid="opportunity-product-card"
+            className="ndi-ck-product-card"
+          >
             <div className="ndi-ck-product-head">
               <div className="ndi-ck-product-title">
                 <span className="ndi-ck-product-icon" aria-hidden="true">
@@ -79,7 +78,7 @@ export function StageTables({
             </div>
 
             <div className="ndi-ck-stage-chips ndi-ck-num">
-              {data.stages.slice(0, 4).map((s) => (
+              {data.stages.map((s) => (
                 <div
                   key={s.stageCode}
                   className="ndi-ck-stage-chip"
@@ -90,11 +89,11 @@ export function StageTables({
                       className="ndi-ck-stage-dot"
                       style={{ background: STAGE_CHART_COLORS[s.stageCode] ?? '#38BDF8' }}
                     />
-                    <span>{stageName(s.stageCode).slice(0, 3)}</span>
+                    <span>{stageName(s.stageCode)}</span>
                     <strong>{s.summary[item.key].count}</strong>
                   </div>
                   <div className="ndi-ck-stage-chip-amt">
-                    {compactWan(s.summary[item.key].amount)}
+                    {amount(s.summary[item.key].amount)}万元
                   </div>
                 </div>
               ))}

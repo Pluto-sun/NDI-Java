@@ -69,7 +69,7 @@ export function ModuleNavigation({
     if (hasPermission('cockpit.projects:view')) {
       cockpitChildren.push({
         key: '/workbench',
-        label: <CockpitLink path="/workbench" label="项目管理驾驶舱" />,
+        label: <CockpitLink path="/workbench" label="商机驾驶舱" />,
       });
     }
     if (hasPermission('cockpit.revenue:view')) {

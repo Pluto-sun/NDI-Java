@@ -429,9 +429,9 @@ test('管理员勾选并删除，项目标题与阶段切换置于固定栏', as
 
   await page.goto('/workbench');
   const cockpit = page.getByTestId('project-dashboard');
-  const title = cockpit.getByRole('heading', { name: /项目管理驾驶舱/ });
+  const title = cockpit.getByRole('heading', { name: /商机驾驶舱/ });
   const tab = cockpit
-    .getByRole('tablist', { name: '项目阶段切换' })
+    .getByRole('tablist', { name: '商机阶段切换' })
     .getByRole('tab', { name: '招投标' });
   await expect(title).toBeVisible();
   const position = await title.boundingBox();

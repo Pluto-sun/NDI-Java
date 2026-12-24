@@ -1,7 +1,7 @@
 import { expandSidebarGroup } from './antd-helpers';
 import { assertFrozenCockpit } from './support/workbench';
 import { attachAntdConsoleGuard } from './antd-helpers';
-import { revenueAmount, revenueCardAmount } from '../src/features/revenue-cockpit/format';
+import { revenueAmount, revenueSmartMoney } from '../src/features/revenue-cockpit/format';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { chooseActor, get, ids } from './support/projects';
@@ -44,7 +44,7 @@ test('计收和排产使用同一具名标签页，刷新主页面后仍复用',
     ['工业三化排产驾驶舱', '/workbench/scheduling'],
     ['格物能力指标驾驶舱', '/external/gewu/'],
     ['万悟能力指标驾驶舱', '/workbench/wangwu'],
-    ['项目管理驾驶舱', '/workbench'],
+    ['商机驾驶舱', '/workbench'],
   ] as const) {
     await page.getByRole('link', { name: label, exact: true }).click();
     await expect(cockpit).toHaveURL(path);
@@ -237,13 +237,14 @@ test('年度快照在四种视口完整展示，明细内部滚动与组织行�
   }
   await expect(details.getByRole('button', { name: '下一页' })).toHaveCount(0);
   await expect(metrics.getByText('千万元', { exact: true })).toHaveCount(0);
-  await expect(metrics.getByText(/^(万元|亿元)$/)).toHaveCount(5);
+  await expect(metrics.getByText(/^万元$/)).toHaveCount(5);
   await expect(details.getByText('三化计收（万元）', { exact: true })).toBeVisible();
-  expect(revenueCardAmount('12345')).toBe('12.345');
-  expect(revenueCardAmount('-12345.5')).toBe('-12.3455');
-  expect(revenueCardAmount('0.000001')).toBe('0.000000001');
-  expect(revenueAmount('12345')).toBe('12,345');
-  expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.125');
+  await expect(details.getByText('格物签约与计收差距（个 / 万元）', { exact: true })).toBeVisible();
+  expect(revenueSmartMoney('12345').value).toBe('12,345.00');
+  expect(revenueSmartMoney('-12345.5').value).toBe('-12,345.50');
+  expect(revenueSmartMoney('0.000001').value).toBe('0.00');
+  expect(revenueAmount('12345')).toBe('12,345.00');
+  expect(revenueAmount('9023372036854775807.125')).toBe('9,023,372,036,854,775,807.13');
   const trend = page.getByRole('region', { name: '1–12 月三化计收趋势' });
   await trend.getByTestId('chart-category').first().focus();
   await expect(trend.locator('[aria-live=polite]')).toContainText('1月');
@@ -294,18 +295,18 @@ test('计收趋势按零线绘制冲减，混合月份保留正净额', async ({
   await expect(graph.locator('svg')).toBeVisible();
   await trend.getByTestId('chart-category').first().focus();
   await expect(trend.locator('[aria-live=polite]')).toContainText(
-    '网络化 -20 · 数字化 50 · 智能化 0 · 合计 30 万元',
+    '网络化 -20.00 · 数字化 50.00 · 智能化 0.00 · 合计 30.00 万元',
   );
   await trend.getByTestId('chart-category').nth(1).focus();
-  await expect(trend.locator('[aria-live=polite]')).toContainText('合计 -25 万元');
+  await expect(trend.locator('[aria-live=polite]')).toContainText('合计 -25.00 万元');
   await expect(trend.locator('[aria-live=polite]')).toContainText(
-    '网络化 -25 · 数字化 0 · 智能化 0 · 合计 -25 万元',
+    '网络化 -25.00 · 数字化 0.00 · 智能化 0.00 · 合计 -25.00 万元',
   );
   const detail = page.getByRole('region', { name: '计收明细滚动区域' });
   await expect(
     detail
       .getByRole('row', { name: /^广东省/ })
-      .getByText('-25')
+      .getByText('-25.00', { exact: true })
       .first(),
   ).toBeVisible();
   await page.screenshot({ path: info.outputPath('revenue-negative-trend.png') });

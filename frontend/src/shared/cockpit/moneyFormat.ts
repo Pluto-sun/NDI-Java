@@ -1,32 +1,21 @@
-import { formatCockpitMoney } from '../ui/format';
-
-export interface SmartMoney {
-  value: string;
-  unit: '万元' | '亿元';
-  text: string;
-  wanText: string;
+/** 按万元原始定点数换算，四舍五入到两位，避免大金额转成浮点数。 */
+export function formatWan(input: string | number): string {
+  const value = String(input).trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(value)) return '0.00';
+  const [integer, fraction = ''] = value.split('.');
+  const negative = integer.startsWith('-');
+  const digits = integer.replace(/^-/, '') + fraction;
+  const precisionShift = fraction.length - 2;
+  const base = BigInt(digits);
+  const divisor = 10n ** BigInt(Math.max(0, precisionShift));
+  const cents =
+    precisionShift > 0 ? (base + divisor / 2n) / divisor : base * 10n ** BigInt(-precisionShift);
+  const whole = (cents / 100n).toLocaleString('zh-CN');
+  const decimals = (cents % 100n).toString().padStart(2, '0');
+  return (negative && cents !== 0n ? '-' : '') + whole + '.' + decimals;
 }
 
-/**
- * 驾驶舱金额智能单位格式化（输入单位为万元）：
- * - 未满 1 亿元（|金额| < 10000 万元）统一显示 `XXX.XX 万元`
- * - 达到或超过 1 亿元（|金额| >= 10000 万元）自动换算显示 `XX.XX 亿元`
- */
-export function formatSmartMoney(valueWan: string | number | null | undefined): SmartMoney {
-  const raw =
-    valueWan === null || valueWan === undefined || String(valueWan).trim() === ''
-      ? '0'
-      : String(valueWan).trim();
-  const numeric = Number(raw);
-  const safeRaw = Number.isFinite(numeric) ? raw : '0';
-  const useYi = Number.isFinite(numeric) && Math.abs(numeric) >= 10000;
-  const value = useYi ? formatCockpitMoney(safeRaw, 4, 2) : formatCockpitMoney(safeRaw, 0, 2);
-  const unit: '万元' | '亿元' = useYi ? '亿元' : '万元';
-  const wanText = `${formatCockpitMoney(safeRaw, 0, 2)} 万元`;
-  return {
-    value,
-    unit,
-    text: `${value} ${unit}`,
-    wanText,
-  };
+export function formatSmartMoney(valueWan: string | number | null | undefined) {
+  const value = formatWan(valueWan ?? 0);
+  return { value, unit: '万元', wanText: value + ' 万元' };
 }

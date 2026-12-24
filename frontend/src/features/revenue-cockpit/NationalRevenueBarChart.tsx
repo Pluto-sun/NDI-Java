@@ -31,7 +31,10 @@ export function NationalRevenueBarChart({ data }: { data: AnnualOverview }) {
         },
         series: [
           {
-            name: '累计计收（万元）',
+            name: '累计计收',
+            tooltip: {
+              valueFormatter: (_, index) => revenueAmount(rows[index].recognized) + ' 万元',
+            },
             type: 'bar',
             barMaxWidth: 14,
             itemStyle: {

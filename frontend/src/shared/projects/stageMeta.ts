@@ -53,3 +53,8 @@ export const PROJECT_STAGE_TABS = [
     label: STAGE_LABELS[code],
   })),
 ];
+
+export const OPPORTUNITY_COCKPIT_TABS = [
+  ...PROJECT_STAGE_TABS,
+  { code: 'TERMINATED', label: STAGE_LABELS.TERMINATED },
+];

@@ -52,7 +52,7 @@ test('全国地图标签防重叠、完整边界与三地静默，99.4%占比及
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
   const map = page.getByTestId('dashboard-map');
-  const canvas = map.getByRole('group', { name: '省分项目分布地图' });
+  const canvas = map.getByRole('group', { name: '省分商机分布地图' });
   const regionKeys = map.getByRole('group', { name: '地图区域' });
   await expect(regionKeys.getByRole('button')).toHaveCount(31);
   const bars = page.getByRole('img', { name: '省分分布柱状图' });
@@ -97,7 +97,7 @@ test('全国地图标签防重叠、完整边界与三地静默，99.4%占比及
   await expect(row.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '99.4');
   await map.getByRole('button', { name: '放大地图' }).click();
   await regionKeys.getByRole('button', { name: '广东省' }).hover();
-  await expect(map.getByTestId('dashboard-map-readout')).toContainText('994 万元');
+  await expect(map.getByTestId('dashboard-map-readout')).toContainText('994.00 万元');
   await map.screenshot({ path: testInfo.outputPath('dashboard-regions.png') });
   await regionKeys.getByRole('button', { name: '广东省' }).click();
   await expect(page.getByRole('heading', { name: '地市分布' })).toBeVisible();
@@ -160,7 +160,7 @@ test('近期变动固定单行并可聚焦查看完整项目名称', async ({ pa
   const project = await createProject(request, name);
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
-  const table = page.getByRole('table', { name: '近期项目变动', exact: true });
+  const table = page.getByRole('table', { name: '近期商机变动', exact: true });
   const link = table.getByRole('link', { name, exact: true });
   await expect(link).toBeVisible();
   const dimensions = await table

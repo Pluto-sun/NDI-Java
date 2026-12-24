@@ -59,7 +59,7 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
     items: [
       {
         id: 'cockpit-projects',
-        label: '项目管理驾驶舱',
+        label: '商机驾驶舱',
         route: '/workbench',
         actions: { view: 'cockpit.projects:view' },
       },

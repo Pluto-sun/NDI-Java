@@ -31,7 +31,7 @@ test('四区月份独立，阶段切换保留时间，地图支持缩放和键�
   await pickMonth(main.getByLabel('所属月份结束', { exact: true }), '2000-01');
   await main.getByRole('button', { name: '应用月份', exact: true }).click();
   await expect(page.getByTestId('dashboard-kpi').first().getByTestId('reading').first()).toHaveText(
-    '0',
+    '0个',
   );
   await expect(region.getByLabel('区域月份起始', { exact: true })).toHaveValue(original);
   await expect(trend.getByLabel('趋势月份起始', { exact: true })).toHaveValue(original);
@@ -53,8 +53,8 @@ test('四区月份独立，阶段切换保留时间，地图支持缩放和键�
   await pickMonth(activity.getByLabel('变动月份结束', { exact: true }), '2003-01');
   await activity.getByRole('button', { name: '查询变动', exact: true }).click();
   await page
-    .getByRole('group', { name: '项目阶段快捷筛选', exact: true })
-    .getByRole('button', { name: '招投标', exact: true })
+    .getByRole('tablist', { name: '商机阶段切换', exact: true })
+    .getByRole('tab', { name: '招投标', exact: true })
     .click();
   await expect(main.getByLabel('所属月份起始', { exact: true })).toHaveValue('2000-01');
   await expect(region.getByLabel('区域月份起始', { exact: true })).toHaveValue('2001-01');
@@ -62,7 +62,7 @@ test('四区月份独立，阶段切换保留时间，地图支持缩放和键�
   await expect(activity.getByLabel('变动月份起始', { exact: true })).toHaveValue('2003-01');
   await expect(page.getByText(/较上期|上期为/)).toHaveCount(0);
   const svg = page.getByRole('group', {
-    name: '省分项目分布地图',
+    name: '省分商机分布地图',
     exact: true,
   });
   await expect(

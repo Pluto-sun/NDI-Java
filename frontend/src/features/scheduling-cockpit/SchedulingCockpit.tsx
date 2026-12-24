@@ -365,7 +365,7 @@ export default function SchedulingCockpit() {
                     : '') + '三化排产计收区域分布'
                 }
                 icon={<CompassOutlined />}
-                note="累计计收 · 亿元"
+                note="累计计收 · 万元"
               >
                 <CockpitMap
                   provinces={result.provinces}
@@ -376,7 +376,7 @@ export default function SchedulingCockpit() {
               <TechPanel
                 title="省分排产计收 TOP 10"
                 icon={<TrophyOutlined />}
-                note="按累计计收 · 亿元"
+                note="按累计计收 · 万元"
               >
                 <ProvinceRanking provinces={result.provinces} />
               </TechPanel>

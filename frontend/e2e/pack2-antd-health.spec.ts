@@ -151,7 +151,7 @@ test('包 2 过渡期间四个驾驶舱可用', async ({ page }) => {
   const guard = attachAntdConsoleGuard(page);
   await page.goto('/workbench');
   await chooseActor(page, ids.admin);
-  await expect(page.getByRole('group', { name: '省分项目分布地图' })).toBeVisible();
+  await expect(page.getByRole('group', { name: '省分商机分布地图' })).toBeVisible();
   for (const domain of ['revenue', 'scheduling', 'wangwu']) {
     await page.goto('/workbench/' + domain);
     await expect(page.getByTestId(domain + '-board')).toBeVisible();

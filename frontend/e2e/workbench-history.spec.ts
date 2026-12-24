@@ -22,26 +22,26 @@ test('历史月报六指标、阶段组合、终止口径及冻结属地和行�
   const count = (month: string) =>
     page
       .getByTestId('snapshot-kpi')
-      .filter({ hasText: `${month} 项目数` })
+      .filter({ hasText: `${month} 商机数` })
       .locator('strong');
   await expect(count('2020-01')).toHaveText('2');
   const cities = page.getByRole('heading', { name: '当月地市分布', exact: true }).locator('..');
   await expect(cities).toContainText('历史甲市');
-  await expect(cities).toContainText('300 万元');
+  await expect(cities).toContainText('300.00 万元');
   await expect(cities).not.toContainText('历史乙市');
   const metric = page.getByRole('combobox', { name: '趋势指标', exact: true });
   const metrics = [
-    ['projectCount', '项目数量', ['1 个', '1 个']],
-    ['totalExpectedAmount', '项目总金额', ['100 万元', '200 万元']],
-    ['network', '5G工业专网金额', ['20 万元', '40 万元']],
-    ['gewu', '格物工业互联网平台金额', ['10 万元', '20 万元']],
-    ['bigData', '工业大数据平台金额', ['5 万元', '10 万元']],
-    ['wangwu', '万悟工业智能体平台金额', ['1 万元', '2 万元']],
+    ['projectCount', '商机数量', ['1 个', '1 个']],
+    ['totalExpectedAmount', '商机总金额', ['100.00 万元', '200.00 万元']],
+    ['network', '5G工业专网金额', ['20.00 万元', '40.00 万元']],
+    ['gewu', '格物工业互联网平台金额', ['10.00 万元', '20.00 万元']],
+    ['bigData', '工业大数据平台金额', ['5.00 万元', '10.00 万元']],
+    ['wangwu', '万悟工业智能体平台金额', ['1.00 万元', '2.00 万元']],
   ] as const;
   for (const [code, label, values] of metrics) {
     await selectAntdOption(page, metric, label);
     const table = page.getByRole('table', {
-      name: `各月月末项目阶段指标明细：${label}`,
+      name: `各月月末商机阶段指标明细：${label}`,
       exact: true,
     });
     await expect(table.getByRole('row', { name: /2020-01/ }).getByRole('cell')).toHaveText([
@@ -49,40 +49,40 @@ test('历史月报六指标、阶段组合、终止口径及冻结属地和行�
     ]);
   }
   await pickMonth(to, '2020-02');
-  await selectAntdOption(page, metric, '项目总金额');
+  await selectAntdOption(page, metric, '商机总金额');
   await load.click();
   await expect(count('2020-02')).toHaveText('2');
   await expect(cities).toContainText('历史甲市');
-  await expect(cities).toContainText('220 万元');
+  await expect(cities).toContainText('220.00 万元');
   await expect(cities).toContainText('历史乙市');
-  await expect(cities).toContainText('110 万元');
+  await expect(cities).toContainText('110.00 万元');
   const industries = page.getByRole('heading', { name: '当月行业分布', exact: true }).locator('..');
   await expect(industries).toContainText('化学原料和化学制品制造业');
   const table = page.getByRole('table', {
-    name: '各月月末项目阶段指标明细：项目总金额',
+    name: '各月月末商机阶段指标明细：商机总金额',
     exact: true,
   });
   await expect(table.getByRole('row', { name: /2020-01/ }).getByRole('cell')).toHaveText([
-    '100 万元',
-    '200 万元',
+    '100.00 万元',
+    '200.00 万元',
   ]);
   await expect(table.getByRole('row', { name: /2020-02/ }).getByRole('cell')).toHaveText([
-    '0 万元',
-    '110 万元',
+    '0.00 万元',
+    '110.00 万元',
   ]);
   const historyPanel = page
     .getByRole('heading', { name: '历史月报与趋势', exact: true })
     .locator('..');
-  await historyPanel.getByRole('checkbox', { name: '含已终止项目', exact: true }).check();
+  await historyPanel.getByRole('checkbox', { name: '含已终止商机', exact: true }).check();
   await stages.getByRole('button', { name: '已终止', exact: true }).click();
   await load.click();
   await expect(count('2020-02')).toHaveText('3');
   await expect(table.getByRole('row', { name: /2020-02/ }).getByRole('cell')).toHaveText([
-    '0 万元',
-    '110 万元',
-    '330 万元',
+    '0.00 万元',
+    '110.00 万元',
+    '330.00 万元',
   ]);
-  await historyPanel.getByRole('checkbox', { name: '含已终止项目', exact: true }).uncheck();
+  await historyPanel.getByRole('checkbox', { name: '含已终止商机', exact: true }).uncheck();
   await expect(stages.getByRole('button', { name: '已终止', exact: true })).toHaveCount(0);
   await stages.getByRole('button', { name: '方案交流', exact: true }).click();
   await stages.getByRole('button', { name: '招投标', exact: true }).click();
@@ -145,7 +145,7 @@ test('上月跨年按经营时区计算，历史月报加载失败后重试恢�
   unavailable = false;
   await load.click();
   await expect(
-    page.getByTestId('snapshot-kpi').filter({ hasText: '2020-01 项目数' }).locator('strong'),
+    page.getByTestId('snapshot-kpi').filter({ hasText: '2020-01 商机数' }).locator('strong'),
   ).toHaveText('2');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

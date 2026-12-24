@@ -99,6 +99,24 @@
   z-index: 20;
 }
 
+[data-testid='project-dashboard'] .ndi-ck-header {
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+}
+
+@media (max-width: 1680px) {
+  [data-testid='project-dashboard'] .ndi-ck-header-center {
+    padding: 0;
+  }
+  [data-testid='project-dashboard'] .ndi-ck-main-title {
+    font-size: 19px;
+    letter-spacing: 1px;
+  }
+  [data-testid='project-dashboard'] .ndi-ck-pill,
+  [data-testid='project-dashboard'] .ndi-ck-icon-btn {
+    padding-inline: 5px;
+  }
+}
+
 .ndi-ck-header-bg-svg,
 .ndi-ck-header-bg-svg * {
   pointer-events: none !important;
@@ -945,7 +963,7 @@
   flex: 0 0 auto;
 }
 
-/* ==================== 产线阶段视觉子卡（项目管理驾驶舱） ==================== */
+/* ==================== 产线阶段视觉子卡（商机驾驶舱） ==================== */
 .ndi-ck-product-cards {
   display: flex;
   flex-direction: column;
@@ -1021,7 +1039,7 @@
 
 .ndi-ck-stage-chips {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
   gap: 4px 6px;
 }
 
@@ -1065,7 +1083,7 @@
   flex: 0 0 6px;
 }
 
-/* ==================== 近期变动紧凑行（项目管理驾驶舱） ==================== */
+/* ==================== 近期变动紧凑行（商机驾驶舱） ==================== */
 .ndi-ck-activity-list {
   display: flex;
   flex-direction: column;
@@ -1078,7 +1096,7 @@
 
 .ndi-ck-activity-row {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 6px 9px;
@@ -1136,7 +1154,7 @@
 }
 
 /* ==================== 四大驾驶舱 16:9 固定比例网格 ==================== */
-/* 1. 项目管理：左 6 : 中 12 : 右 6 */
+/* 1. 商机：左 6 : 中 12 : 右 6 */
 .ndi-ck-grid-workbench {
   flex: 1 1 auto;
   min-height: 0;
@@ -1539,7 +1557,7 @@
 }
 
 .ndi-ck-sched-cat-metric-val {
-  font-size: 18px;
+  font-size: clamp(12px, 0.9vw, 18px);
   font-weight: 700;
   line-height: 1.15;
   white-space: nowrap;
@@ -1548,6 +1566,7 @@
 }
 
 .ndi-ck-sched-cat-metric-unit {
+  display: block;
   font-size: 12px;
   font-weight: 500;
   color: #94a3b8;
@@ -1609,10 +1628,15 @@
   overflow: hidden;
 }
 
+.ndi-ck-top10-head,
+.ndi-ck-top10-row {
+  --amount-column: minmax(0, 1.2fr);
+  grid-template-columns: 30px 1fr repeat(2, var(--amount-column)) 0.9fr var(--amount-column);
+}
+
 .ndi-ck-top10-head {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: 44px minmax(112px, 1.3fr) repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 4px;
   padding: 6px 8px;
@@ -1635,7 +1659,6 @@
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: 44px minmax(112px, 1.3fr) repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 4px;
   padding: 0 8px;
@@ -1643,6 +1666,12 @@
   color: #e6f2ff;
   font-size: 14.5px;
   transition: background 0.15s ease;
+}
+
+.ndi-ck-top10-row .is-right {
+  font-size: clamp(12px, 0.88vw, 14.5px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ndi-ck-top10-row:last-child {

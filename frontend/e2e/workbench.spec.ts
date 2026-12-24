@@ -21,7 +21,7 @@ test('封板工作台固定地图、分类筛选与项目详情跳转', async ({
   await chooseActor(page, ids.admin);
   await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
   const map = page.getByTestId('dashboard-map');
-  const canvas = map.getByRole('group', { name: '省分项目分布地图', exact: true });
+  const canvas = map.getByRole('group', { name: '省分商机分布地图', exact: true });
   await expect(canvas).toBeVisible();
   await verifyRoam(page, canvas);
   await expect(map.getByRole('button')).toHaveCount(0);

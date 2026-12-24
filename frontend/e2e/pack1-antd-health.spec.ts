@@ -117,7 +117,7 @@ test('Pack 2/3 未迁移代表页面过渡兼容冒烟正常且零页面报错',
   const legacyRoutes: Array<{ path: string; heading: string; interact?: () => Promise<void> }> = [
     {
       path: '/workbench',
-      heading: '项目管理驾驶舱',
+      heading: '商机驾驶舱',
       interact: async () => {
         const refresh = page.getByRole('button', { name: '刷新驾驶舱', exact: true });
         await expect(refresh).toBeEnabled();

@@ -1,6 +1,6 @@
 import { Button, Empty } from 'antd';
 import { Details } from '../../shared/cockpit/Cockpit';
-import { amount } from '../../shared/ui/format';
+import { formatWan as amount } from '../../shared/cockpit/moneyFormat';
 import type { DashboardRegion } from './dashboardApi';
 import { DashboardShare } from './DashboardShare';
 export function RegionTable({
@@ -19,7 +19,7 @@ export function RegionTable({
     <section aria-label={title} data-testid="dashboard-ranking">
       <h2>{title}</h2>
       <Details
-        locale={{ emptyText: <Empty description="此筛选条件下暂无项目" /> }}
+        locale={{ emptyText: <Empty description="此筛选条件下暂无商机" /> }}
         rowKey="id"
         dataSource={rows}
         columns={[
@@ -34,8 +34,8 @@ export function RegionTable({
                 r.name
               ),
           },
-          { title: '项目数（个）', render: (_, r) => r.summary.projectCount },
-          { title: '项目金额（万元）', render: (_, r) => amount(r.summary.totalAmount) },
+          { title: '商机数（个）', render: (_, r) => r.summary.projectCount },
+          { title: '商机金额（万元）', render: (_, r) => amount(r.summary.totalAmount) },
           {
             title: (metric === 'amount' ? '金额' : '数量') + '占比',
             render: (_, r) => <DashboardShare value={r.value} total={total} />,
