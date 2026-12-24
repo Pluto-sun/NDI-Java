@@ -168,8 +168,8 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         String role = "/api/v1/admin/role-permissions/GD_DPASS";
         var before = mvc.perform(get(role).cookie(manager)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        jdbc.execute("""
-                CREATE TRIGGER reject_permission_audit BEFORE INSERT ON system_audit_event
+        MYSQL.createAuditFailureTrigger("""
+                CREATE DEFINER = 'ndi'@'%' TRIGGER reject_permission_audit BEFORE INSERT ON system_audit_event
                 FOR EACH ROW
                 BEGIN
                   IF NEW.resource_type = 'ROLE_PERMISSION_CONFIG' THEN
