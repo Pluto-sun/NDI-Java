@@ -106,7 +106,7 @@ test('审批记录保留已办结果、支持状态筛选及重试，管理员�
   await expectRule(detail, '审批生效说明', '审批通过前不更改项目正式数据');
   await expect(detail).toBeVisible();
   await expect(detail.getByText('记录验收驳回', { exact: true })).toBeVisible();
-  await detail.getByRole('button', { name: '关闭审批详情', exact: true }).click();
+  await detail.getByTestId('drawer-cancel-btn').click();
   await expect(detail).toHaveCount(0);
   await expect(page).toHaveURL(records.href);
   await accountAction(page, '切换测试账号');
