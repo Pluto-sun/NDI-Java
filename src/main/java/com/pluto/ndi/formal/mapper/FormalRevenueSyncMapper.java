@@ -20,7 +20,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class FormalRevenueSyncMapper {
 
-    private static final String EFFECTIVE_REVENUE_SELECT = """
+    static final String EFFECTIVE_REVENUE_SELECT = """
             SELECT BIN_TO_UUID(e.id) AS entry_id,
                    DATE_FORMAT(e.account_month, '%Y-%m') AS fee_month,
                    YEAR(e.account_month) AS revenue_year,
@@ -64,7 +64,10 @@ public class FormalRevenueSyncMapper {
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    public FormalRevenueSyncMapper(NamedParameterJdbcTemplate jdbc) {
+    private final com.fasterxml.jackson.databind.ObjectMapper json;
+
+    public FormalRevenueSyncMapper(NamedParameterJdbcTemplate jdbc, com.fasterxml.jackson.databind.ObjectMapper json) {
+        this.json = json;
         this.jdbc = jdbc;
     }
 
@@ -107,7 +110,7 @@ public class FormalRevenueSyncMapper {
                         ORDER BY COALESCE(e.recognized_at, e.updated_at, e.created_at) ASC, e.id ASC
                         """,
                 Map.of("refType", refType, "refNo", refNo),
-                this::mapRevenueRow);
+                FormalRevenueSyncMapper::mapRevenueRow);
     }
 
     /** 反向收集两棵有效别号树。按 EXISTS 匹配原始明细，避免同一 entry 重算。 */
@@ -115,7 +118,8 @@ public class FormalRevenueSyncMapper {
         return jdbc.query("""
                 WITH RECURSIVE refs (id, ref_type, ref_no) AS (
                     SELECT id, ref_type, ref_no FROM formal_project
-                     WHERE id IN (UUID_TO_BIN(:target), UUID_TO_BIN(:source)) AND active_key=1
+                     WHERE id IN (UUID_TO_BIN(:target), UUID_TO_BIN(:source))
+                       AND (active_key=1 OR merged_by_id IS NOT NULL)
                     UNION DISTINCT
                     SELECT m.source_id, m.ref_type, m.ref_no
                       FROM formal_project_merge m JOIN refs r ON r.id=m.target_id
@@ -125,7 +129,7 @@ public class FormalRevenueSyncMapper {
                 AND EXISTS (SELECT 1 FROM refs r WHERE e.sync_ref_type=r.ref_type
                             AND e.sync_ref_no COLLATE utf8mb4_0900_ai_ci=r.ref_no)
                 ORDER BY effective_at, e.id
-                """, Map.of("target", target.toString(), "source", source.toString()), this::mapRevenueRow);
+                """, Map.of("target", target.toString(), "source", source.toString()), FormalRevenueSyncMapper::mapRevenueRow);
     }
 
     public List<RevenueSyncSourceRow> findAllEffectiveRevenue() {
@@ -134,7 +138,7 @@ public class FormalRevenueSyncMapper {
                         ORDER BY e.sync_ref_type ASC, e.sync_ref_no ASC,
                                  COALESCE(e.recognized_at, e.updated_at, e.created_at) ASC, e.id ASC
                         """,
-                this::mapRevenueRow);
+                FormalRevenueSyncMapper::mapRevenueRow);
     }
 
     public void insertAutoCreatedProject(
@@ -308,7 +312,7 @@ public class FormalRevenueSyncMapper {
                 rs.getInt("revenue_entry_count"));
     }
 
-    private RevenueSyncSourceRow mapRevenueRow(ResultSet rs, int index) throws SQLException {
+    static RevenueSyncSourceRow mapRevenueRow(ResultSet rs, int index) throws SQLException {
         String provinceIdStr = rs.getString("attribution_province_id");
         Timestamp recognizedTs = rs.getTimestamp("recognized_at");
         Timestamp effectiveTs = rs.getTimestamp("effective_at");
@@ -335,5 +339,48 @@ public class FormalRevenueSyncMapper {
 
     public static String nullable(Object value) {
         return Objects.toString(value, null);
+    }
+    /** 别号归入主项目后，仍须剔除源项目已移出的确认对，供逆撤时使用。 */
+    public Map<UUID,Map<UUID,UUID>> confirmations(UUID root, boolean descendants) {
+        var result = new LinkedHashMap<UUID,Map<UUID,UUID>>();
+        jdbc.query("""
+                WITH RECURSIVE tree(id) AS (
+                    SELECT id FROM formal_project WHERE id=UUID_TO_BIN(:root)
+                    UNION DISTINCT
+                    SELECT m.source_id FROM formal_project_merge m JOIN tree t ON m.target_id=t.id
+                    WHERE :descendants AND m.active_key=1
+                )
+                SELECT BIN_TO_UUID(p.id),p.confirmed_attribution FROM formal_project p JOIN tree ON tree.id=p.id
+                WHERE p.confirmed_attribution IS NOT NULL
+                """, Map.of("root",root.toString(),"descendants",descendants), rs -> {
+            try {
+                result.put(UUID.fromString(rs.getString(1)),json.readValue(rs.getString(2),
+                        new com.fasterxml.jackson.core.type.TypeReference<Map<UUID,UUID>>() {}));
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+        return result;
+    }
+
+    public void retain(UUID id, Map<UUID,UUID> pairs) {
+        jdbc.update("UPDATE formal_project SET confirmed_attribution=CAST(:pairs AS JSON) WHERE id=UUID_TO_BIN(:id)",
+                Map.of("id",id.toString(),"pairs",encode(pairs)));
+    }
+
+    private String encode(Map<UUID,UUID> pairs) {
+        try { return json.writeValueAsString(pairs); }
+        catch (java.io.IOException ex) { throw new IllegalStateException(ex); }
+    }
+
+    public void confirm(UUID id, UUID actor, UUID province, Map<UUID,UUID> pairs) {
+        if (jdbc.update("""
+                UPDATE formal_project SET city_id=IF(province_id=UUID_TO_BIN(:province),city_id,NULL),
+                    province_id=UUID_TO_BIN(:province),confirmed_attribution=CAST(:pairs AS JSON),
+                    manually_edited=TRUE,manual_revision=manual_revision+1,version_no=version_no+1,
+                    attribution_conflict=FALSE,updated_at=UTC_TIMESTAMP(6),updated_by=UUID_TO_BIN(:actor)
+                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND attribution_conflict
+                """, Map.of("id",id.toString(),"province",province.toString(),"actor",actor.toString(),
+                        "pairs",encode(pairs)))!=1) throw com.pluto.ndi.formal.dto.FormalError.CONFLICT.error();
     }
 }

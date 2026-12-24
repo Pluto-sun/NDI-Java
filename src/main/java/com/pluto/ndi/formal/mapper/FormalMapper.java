@@ -268,4 +268,10 @@ public class FormalMapper {
             scenario=:scenario,sign_entity=:entity,sign_date=:date,contract_amount=:amount,
             net5g=:net,gewu=:gewu,big_data=:big,wangwu=:wangwu,updated_by=UUID_TO_BIN(:actor),updated_at=UTC_TIMESTAMP(6)
             """;
+
+    public List<Map<String,Object>> anomalies(Filter filter, Scope scope) {
+        return jdbc.query(ROWS + FILTER + """
+                AND (p.attribution_conflict OR p.revenue_total<0) ORDER BY p.updated_at DESC,p.id
+                """,params(filter,scope),this::row);
+    }
 }

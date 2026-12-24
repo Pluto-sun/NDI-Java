@@ -132,6 +132,21 @@ public class FormalRevenueBackfillService {
         return backfillMapper.findLatest().orElse(null);
     }
 
+    @Transactional(readOnly=true)
+    public RevenueBackfillReport latestForGovernance(UUID actor) {
+        var report=getLatest(actor);
+        return visibleReport(actor,report);
+    }
+
+    @Transactional(readOnly=true)
+    public RevenueBackfillReport visibleReport(UUID actor, RevenueBackfillReport report) {
+        requireSystemAdmin(actor);
+        if (report==null || identity.hasPermission(actor,"revenue:view")) return report;
+        return new RevenueBackfillReport(report.runId(),report.triggerMode(),report.status(),report.startedAt(),
+                report.finishedAt(),report.scannedCount(),report.syncedProjectCount(),report.createdProjectCount(),
+                report.updatedProjectCount(),report.skippedCount(),List.of());
+    }
+
     private void requireSystemAdmin(UUID actorId) {
         if (actorId == null || !identity.isSystemAdministrator(actorId)) {
             throw FormalError.DENIED.error();

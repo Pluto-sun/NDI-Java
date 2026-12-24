@@ -189,14 +189,15 @@ public class FormalMergeService {
         if (revenues.updateSyncedFields(to,reviewer==null?actor:reviewer,(String)merged.get("unifiedName"),
                 (String)merged.get("revenueName"),(UUID)merged.get("provinceId"),(String)merged.get("sourceProvince"),
                 sync.revenueTotal(),sync.revenueNet5g(),sync.revenueGewu(),sync.revenueBigData(),sync.revenueWangwu(),
-                sync.revenueStatus(),merges.encode(sync.revenueYears()),sync.attributionConflict(),sync.effectiveEntryCount())!=1)
+                sync.revenueStatus(),merges.encode(sync.revenueYears()),AttributionBaseline.conflict(revenues,to,(UUID)merged.get("provinceId"),rows,
+                        sync.attributionConflict(),true),sync.effectiveEntryCount())!=1)
             throw CONFLICT.error();
         merges.snapshot(id,before,merges.image(to,from,entries));
         audit.record(reviewer==null?actor:reviewer,"FORMAL_PROJECT_MERGE",id,"APPLY",details);
         return new Submitted("APPLIED",number,null);
     }
 
-    private static Entry entry(RevenueSyncSourceRow r) {
+    static Entry entry(RevenueSyncSourceRow r) {
         return new Entry(r.entryId(),r.feeMonth(),r.category(),r.contractNo(),r.bizNo(),
                 r.attributionProvinceId(),r.attributionProvinceName(),r.recognizedAmountYuan().toPlainString());
     }
@@ -223,13 +224,15 @@ public class FormalMergeService {
         merged.put("revenueYears", sync.revenueYears());
         merged.put("revenueEntryCount", sync.effectiveEntryCount());
         merged.put("revenueStatus", sync.revenueStatus());
-        merged.put("attributionConflict", sync.attributionConflict());
+        boolean conflict = AttributionBaseline.conflict(revenues,pair.targetId(),(UUID)merged.get("provinceId"),
+                rows,sync.attributionConflict(),false);
+        merged.put("attributionConflict", conflict);
         merged.put("aliasRoute", new AliasRoute((String)source.get("refType"), (String)source.get("refNo"), pair.targetId()));
 
         var warnings = new ArrayList<String>();
         if (source.get("contractAmount") != null && target.get("contractAmount") != null)
             warnings.add("双方均有签约额，仅保留主项目签约额及四类产品金额，不相加。");
-        if (sync.attributionConflict()) warnings.add("计收明细涉及多个省分，请核对归属。");
+        if (conflict) warnings.add("计收明细涉及多个省分，请核对归属。");
         return new Preview(snapshot(target), snapshot(source), List.of(), warnings,
                 FormalMergeRules.canAdopt(target, source), snapshot(merged),
                 opportunities(actor, pair.sourceId()), freeze ? rows.stream().map(FormalMergeService::entry).toList()

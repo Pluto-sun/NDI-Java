@@ -155,7 +155,7 @@ public class FormalRevenueSyncService {
             return new SyncExecution(SyncOutcome.UNCHANGED, existing.id());
         }
 
-        return applyUpdateIfChanged(actorId, effectiveActor, existing, result);
+        return applyUpdateIfChanged(actorId, effectiveActor, existing, result, sourceRows);
     }
 
     private SyncExecution createOrRetryUpdate(
@@ -214,12 +214,15 @@ public class FormalRevenueSyncService {
             List<RevenueItem> items = sourceRows.stream().map(FormalRevenueSyncService::toRevenueItem).toList();
             SyncResult recalculated = FormalRevenueSyncCalculator.calculate(
                     refNo, toExistingState(existing), items, enabledDigitalMappings);
-            return applyUpdateIfChanged(auditActorId, effectiveActor, existing, recalculated);
+            return applyUpdateIfChanged(auditActorId, effectiveActor, existing, recalculated, sourceRows);
         }
     }
 
     private SyncExecution applyUpdateIfChanged(
-            UUID auditActorId, UUID effectiveActor, FormalProjectSyncRow existing, SyncResult result) {
+            UUID auditActorId, UUID effectiveActor, FormalProjectSyncRow existing, SyncResult result,
+            List<RevenueSyncSourceRow> sourceRows) {
+        boolean conflict = AttributionBaseline.conflict(mapper,existing.id(),existing.provinceId(),sourceRows,
+                result.attributionConflict(),true);
         String unifiedName = truncate(firstNonBlank(result.unifiedName(), existing.unifiedName(), existing.refNo()),
                 MAX_UNIFIED_NAME_LENGTH);
         String revenueName = truncate(result.revenueName(), MAX_UNIFIED_NAME_LENGTH);
@@ -229,7 +232,7 @@ public class FormalRevenueSyncService {
                 MAX_SOURCE_PROVINCE_LENGTH);
         String revenueYearsJson = toJsonArray(result.revenueYears());
 
-        if (!hasSyncedDifference(existing, unifiedName, revenueName, provinceId, sourceProvince, result, revenueYearsJson)) {
+        if (!hasSyncedDifference(existing, unifiedName, revenueName, provinceId, sourceProvince, result, revenueYearsJson, conflict)) {
             return new SyncExecution(SyncOutcome.UNCHANGED, existing.id());
         }
 
@@ -247,7 +250,7 @@ public class FormalRevenueSyncService {
                 result.revenueWangwu(),
                 result.revenueStatus(),
                 revenueYearsJson,
-                result.attributionConflict(),
+                conflict,
                 result.effectiveEntryCount());
 
         Map<String, Object> detail = new LinkedHashMap<>();
@@ -256,7 +259,7 @@ public class FormalRevenueSyncService {
         detail.put("revenueTotal", result.revenueTotal().toPlainString());
         detail.put("revenueStatus", result.revenueStatus());
         detail.put("revenueEntryCount", result.effectiveEntryCount());
-        detail.put("attributionConflict", result.attributionConflict());
+        detail.put("attributionConflict", conflict);
         detail.put("provinceId", provinceId.toString());
         audit.record(auditActorId, "FORMAL_PROJECT", existing.id(), "REVENUE_SYNC_UPDATE", detail);
         return new SyncExecution(SyncOutcome.UPDATED, existing.id());
@@ -269,7 +272,7 @@ public class FormalRevenueSyncService {
             UUID provinceId,
             String sourceProvince,
             SyncResult result,
-            String revenueYearsJson) {
+            String revenueYearsJson, boolean conflict) {
         return !Objects.equals(existing.unifiedName(), unifiedName)
                 || !Objects.equals(existing.revenueName(), revenueName)
                 || !Objects.equals(existing.provinceId(), provinceId)
@@ -281,7 +284,7 @@ public class FormalRevenueSyncService {
                 || !decimalEquals(existing.revenueWangwu(), result.revenueWangwu())
                 || !Objects.equals(existing.revenueStatus(), result.revenueStatus())
                 || !Objects.equals(normalizeYearsJson(existing.revenueYearsJson()), revenueYearsJson)
-                || existing.attributionConflict() != result.attributionConflict()
+                || existing.attributionConflict() != conflict
                 || existing.revenueEntryCount() != result.effectiveEntryCount();
     }
 

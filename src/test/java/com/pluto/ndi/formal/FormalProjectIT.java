@@ -70,6 +70,34 @@ class FormalProjectIT extends ApplicationMySqlIT {
 
     @Nested
     class MergePreview {
+        @Test void confirmedAliasesPruneDepartedPairsEvenWhileMerged() throws Exception {
+            var actor=user("SYSTEM_ADMIN",null);
+            var provinces=service.reference(actor).provinces();
+            UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
+            var target=automatic(actor,home,"TARGET");
+            var source=automatic(actor,home,"SOURCE");
+            var governance=webContext.getBean(com.pluto.ndi.formal.service.FormalGovernanceService.class);
+            UUID foreign=null;
+            for (String ref : List.of("TARGET","SOURCE")) {
+                foreign=insertEffectiveRevenue(actor,"2026-03",other,false,ref,"C2","数字化",null,
+                        "格物平台","补收","测试省","公司",BigDecimal.ONE,other,Instant.now());
+                var id=revenueSync.syncByRef(actor,"CONTRACT",ref).projectId();
+                assertTrue(governance.resolve(actor,id,home).cleared());
+            }
+            submit(actor,target,source).andExpect(status().isOk());
+            var merge=latest(actor);
+            assertEquals(true,service.detail(actor,target).get("attributionConflict"));
+            jdbc.update("UPDATE revenue_entry SET recognized_amount=0 WHERE id=UUID_TO_BIN(?)",foreign.toString());
+            revenueSync.syncByRef(actor,"CONTRACT","SOURCE");
+            assertEquals(false,service.detail(actor,target).get("attributionConflict"));
+            jdbc.update("UPDATE revenue_entry SET recognized_amount=1 WHERE id=UUID_TO_BIN(?)",foreign.toString());
+            backfillService.triggerManual(actor);
+            assertEquals(true,service.detail(actor,target).get("attributionConflict"));
+            undo(actor,merge).andExpect(status().isOk());
+            assertEquals(false,service.detail(actor,target).get("attributionConflict"));
+            assertEquals(true,service.detail(actor,source).get("attributionConflict"));
+        }
+
         @Test void repeatedTargetRequiresReverseOrderAndManualEditBlocks() throws Exception {
             var actor=user("GROUP_REVIEWER",null);
             var p=service.reference(actor).provinces().getFirst().id();
@@ -696,6 +724,111 @@ class FormalProjectIT extends ApplicationMySqlIT {
             """);
         assertEquals(false,service.detail(actor,id).get("canEdit"));
         assertEquals("已确认",service.detail(actor,id).get("unifiedName"));
+    }
+
+    @Nested
+    class Governance {
+        private final String url="/api/v1/formal-projects/governance/";
+        private final String header="X-NDI-Actor-Id";
+
+        @Test void repairSkippedAndRecalculateWithoutHidingNegative() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var provinces=service.reference(admin).provinces();
+            UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
+            var reporter=user("PROVINCE_REPORTER",other);
+            var bad=insertEffectiveRevenue(admin,"2026-02",home,false,"GOV-B","A","网络化","X".repeat(101),
+                    "5G","项目","省","公司",new BigDecimal("-1.000000000000001"),home,Instant.now());
+            var missing=insertEffectiveRevenue(admin,"2026-02",null,true,"GOV-C","B","数字化",null,
+                    "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
+            mvc.perform(get(url+"overview").header(header,admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.invalidBizNo").value(1))
+                    .andExpect(jsonPath("$.data.invalidBizNo[0].entryId").value(bad.toString()))
+                    .andExpect(jsonPath("$.data.counts.missingProvince").value(1));
+            mvc.perform(get(url+"overview").header(header,reporter))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.invalidBizNo").value(0))
+                    .andExpect(jsonPath("$.data.lastBackfill").doesNotExist());
+            mvc.perform(post(url+"backfill").header(header,reporter)).andExpect(status().isForbidden());
+            String fix=url+"invalid-biz-no/"+bad+"/fix";
+            String body="{\"businessNo\":\"GOV-VALID\"}";
+            mvc.perform(post(fix).header(header,reporter).contentType("application/json").content(body))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(fix).header(header,admin).contentType("application/json").content("{\"businessNo\":\" -- \"}"))
+                    .andExpect(status().isBadRequest());
+            for (int i=0;i<2;i++) mvc.perform(post(fix).header(header,admin).contentType("application/json").content(body))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(true))
+                    .andExpect(jsonPath("$.data.project.revenueTotal").value("-0.0001000000000000001"));
+            mvc.perform(post(url+"missing-province/"+missing+"/fix").header(header,admin)
+                    .contentType("application/json").content("{\"provinceId\":\""+home+"\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.project.provinceId").value(home.toString()));
+            mvc.perform(get(url+"overview").header(header,admin).param("province",home.toString()))
+                    .andExpect(jsonPath("$.data.counts.invalidBizNo").value(0))
+                    .andExpect(jsonPath("$.data.counts.negativeNet").value(1));
+            var id=revenueSync.syncByRef(admin,"BIZ","GOV-VALID").projectId();
+            String recalc=url+"negative-net/"+id+"/recalculate";
+            mvc.perform(post(recalc).header(header,admin)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.cleared").value(false));
+            insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-D","D","网络化","GOV-VALID",
+                    "5G","项目","省","公司",new BigDecimal("1.000000000000001"),home,Instant.now());
+            mvc.perform(post(recalc).header(header,admin)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.cleared").value(true));
+            mvc.perform(post(url+"backfill").header(header,admin)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.skippedCount").value(0));
+            mvc.perform(get(url+"overview").header(header,admin)).andExpect(jsonPath("$.data.counts.missingProvince").value(0))
+                    .andExpect(jsonPath("$.data.counts.negativeNet").value(0))
+                    .andExpect(jsonPath("$.data.lastBackfill.status").value("SUCCEEDED"));
+        }
+
+        @Test void ignoresMissingMemberOfSyncableGroupAndHidesSkippedRowsWithoutRevenueView() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var home=service.reference(admin).provinces().getFirst().id();
+            insertEffectiveRevenue(admin,"2026-02",null,true,"GOV-MIX","A","数字化",null,
+                    "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
+            insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-MIX","B","数字化",null,
+                    "格物工业互联网平台","项目","省","公司",BigDecimal.ONE,home,Instant.now());
+            insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-NET","C","网络化",null,
+                    "5G","项目","省","公司",BigDecimal.ONE,home,Instant.now());
+            mvc.perform(get(url+"overview").header(header,admin))
+                    .andExpect(jsonPath("$.data.counts.missingProvince").value(0))
+                    .andExpect(jsonPath("$.data.counts.invalidBizNo").value(1));
+            backfillService.triggerManual(admin);
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='revenue:view'
+                    """);
+            mvc.perform(get(url+"overview").header(header,admin))
+                    .andExpect(jsonPath("$.data.counts.invalidBizNo").value(0))
+                    .andExpect(jsonPath("$.data.lastBackfill.skippedItems.length()").value(0));
+        }
+
+        @Test void confirmsThenReopensForAnotherEntryInSameForeignProvince() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var provinces=service.reference(admin).provinces();
+            UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
+            for (var province : List.of(home,other)) {
+                insertEffectiveRevenue(admin,"2026-02",province,false,"GOV-A",province.equals(home)?"A":"B",
+                        "数字化",null,"格物工业互联网平台","项目","省","公司",BigDecimal.TEN,province,Instant.now());
+            }
+            var id=revenueSync.syncByRef(admin,"CONTRACT","GOV-A").projectId();
+            mvc.perform(get(url+"overview").header(header,admin).param("keyword","GOV-A"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.attributionConflict").value(1))
+                    .andExpect(jsonPath("$.data.attributionConflict[0].entries.length()").value(2));
+            mvc.perform(post(url+"attribution-conflict/"+id+"/resolve").header(header,admin)
+                    .contentType("application/json").content("{\"provinceId\":\""+home+"\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(true));
+            backfillService.triggerManual(admin);
+            assertEquals(false,service.detail(admin,id).get("attributionConflict"));
+            assertEquals(home,service.detail(admin,id).get("provinceId"));
+            insertEffectiveRevenue(admin,"2026-03",other,false,"GOV-A","C","数字化",null,
+                    "格物工业互联网平台","项目","省","公司",BigDecimal.ONE,other,Instant.now());
+            revenueSync.syncByRef(admin,"CONTRACT","GOV-A");
+            assertEquals(true,service.detail(admin,id).get("attributionConflict"));
+        }
     }
 
     private UUID insertEffectiveRevenue(

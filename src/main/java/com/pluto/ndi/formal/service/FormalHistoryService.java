@@ -165,7 +165,8 @@ public class FormalHistoryService {
         if (revenues.updateSyncedFields(id,actor,(String)row.get("unifiedName"),(String)row.get("revenueName"),
                 (UUID)row.get("provinceId"),(String)row.get("sourceProvince"),sync.revenueTotal(),sync.revenueNet5g(),
                 sync.revenueGewu(),sync.revenueBigData(),sync.revenueWangwu(),sync.revenueStatus(),
-                merges.encode(sync.revenueYears()),sync.attributionConflict(),sync.effectiveEntryCount())!=1) throw CONFLICT.error();
+                merges.encode(sync.revenueYears()),AttributionBaseline.conflict(revenues,id,(UUID)row.get("provinceId"),rows,
+                        sync.attributionConflict(),true),sync.effectiveEntryCount())!=1) throw CONFLICT.error();
         return FormalMergeService.snapshot(projects.detail(id,false));
     }
 }
