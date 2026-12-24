@@ -248,10 +248,19 @@ public class FormalService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Result rename(UUID actor, UUID id, Rename name) {
-        refs.lock(List.of(Ref.of(rows.detail(id,false))));
+        var ref=Ref.of(rows.detail(id,false));
+        refs.lock(List.of(ref));
         var row=target(actor,id,name.version());
-        var old=before(row).data();
-        return submit(actor,id,row,old.normalized(old.sourceProvince(),name.unifiedName(),old.contractName(),true));
+        if (!ref.equals(Ref.of(row))) throw CONFLICT.error();
+        var prior=before(row);
+        var old=prior.data();
+        var renamed=old.normalized(old.sourceProvince(),name.unifiedName(),old.contractName(),true);
+        // 自动建项可能无签约额。锁名只改变名称和锁标记，保留原始计收来源及空签约额。
+        if (old.products()==null && Boolean.TRUE.equals(row.get("autoCreated"))) {
+            var after=new Snapshot(renamed,prior.province(),prior.city());
+            return submitAll(actor,"EDIT",List.of(new Change(id,name.version(),prior,after)),0);
+        }
+        return submit(actor,id,row,renamed);
     }
 
     private Map<String,Object> target(UUID actor, UUID id, Long version) {

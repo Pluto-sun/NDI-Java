@@ -1,0 +1,191 @@
+package com.pluto.ndi.formal.mapper;
+
+import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.pluto.ndi.formal.dto.FormalMerge.*;
+import java.util.*;
+import java.time.*;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import org.springframework.jdbc.core.namedparam.*;
+import org.springframework.stereotype.Repository;
+import static com.pluto.ndi.formal.dto.FormalError.*;
+
+@Repository
+public class FormalHistoryMapper {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper json;
+
+    public FormalHistoryMapper(NamedParameterJdbcTemplate jdbc,ObjectMapper json) {
+        this.jdbc=jdbc;
+        this.json=json;
+    }
+
+    public List<ScopedOpportunity> opportunityScope(Set<String> ids) {
+        if (ids.isEmpty()) return List.of();
+        return jdbc.query("""
+                SELECT BIN_TO_UUID(id),project_name,BIN_TO_UUID(province_id),BIN_TO_UUID(city_id)
+                FROM project_project WHERE deleted_at IS NULL AND BIN_TO_UUID(id) IN (:ids)
+                """,Map.of("ids",ids),(r,n) -> new ScopedOpportunity(
+                new Opportunity(uuid(r.getString(1)),r.getString(2),null),uuid(r.getString(3)),uuid(r.getString(4))));
+    }
+
+    // 生效及撤销列由 UTC_TIMESTAMP(6) 写入 DATETIME，不走 JDBC 会话时区转换。
+    private static LocalDateTime utc(Instant time) {
+        return time==null?null:LocalDateTime.ofInstant(time,ZoneOffset.UTC);
+    }
+
+    private static Instant instant(ResultSet r,String name) throws SQLException {
+        var value=r.getObject(name,LocalDateTime.class);
+        return value==null?null:value.toInstant(ZoneOffset.UTC);
+    }
+
+    private static UUID uuid(String s) {
+        return s==null || s.equals("null") ? null : UUID.fromString(s);
+    }
+
+    private static Location location(ResultSet r,String key) throws SQLException {
+        return new Location(uuid(r.getString(key+"p")),uuid(r.getString(key+"c")));
+    }
+
+    // 先筛选轻量表头，权限和可撤销性过滤后再加载本页大快照。
+    public List<Edge> headers(HistoryFilter filter,UUID id) {
+        var args = new MapSqlParameterSource("id",Objects.toString(id,null))
+                .addValue("keyword",Objects.toString(filter.keyword(),"").strip())
+                .addValue("province",Objects.toString(filter.province(),null))
+                .addValue("status",filter.status()).addValue("start",utc(filter.appliedFrom())).addValue("end",utc(filter.appliedTo()));
+        return jdbc.query("""
+                SELECT BIN_TO_UUID(m.id) mid,m.merge_no,BIN_TO_UUID(m.target_id) tid,BIN_TO_UUID(m.source_id) sid,
+                       m.merge_reason,u.display_name applicant,v.display_name reviewer,m.applied_at,m.status,
+                       m.rolled_back_at,w.display_name rollback_user,m.rollback_reason,m.target_manual_revision,t.manual_revision,
+                       EXISTS(SELECT 1 FROM formal_project_merge n WHERE n.seq>m.seq AND n.active_key=1
+                              AND (n.target_id=m.target_id OR n.source_id=m.target_id)) later_edge,
+                       BIN_TO_UUID(t.province_id) tp,BIN_TO_UUID(t.city_id) tc,
+                       BIN_TO_UUID(s.province_id) sp,BIN_TO_UUID(s.city_id) sc,
+                       i.before_json->>'$.target.province_id' btp,i.before_json->>'$.target.city_id' btc,
+                       i.before_json->>'$.source.province_id' bsp,i.before_json->>'$.source.city_id' bsc,
+                       i.after_json->>'$.target.province_id' atp,i.after_json->>'$.target.city_id' atc
+                FROM formal_project_merge m JOIN formal_merge_snapshot i ON i.merge_id=m.id
+                JOIN formal_project t ON t.id=m.target_id JOIN formal_project s ON s.id=m.source_id
+                JOIN identity_user_account u ON u.id=m.operator_id
+                LEFT JOIN identity_user_account v ON v.id=m.reviewer_id
+                LEFT JOIN identity_user_account w ON w.id=m.rolled_back_by
+                WHERE (:id IS NULL OR m.id=UUID_TO_BIN(:id)) AND (:status IS NULL OR m.status=:status)
+                  AND (:start IS NULL OR m.applied_at>=:start) AND (:end IS NULL OR m.applied_at<:end)
+                  AND (:province IS NULL OR :province IN (i.before_json->>'$.target.province_id',i.before_json->>'$.source.province_id'))
+                  AND (:keyword='' OR LOCATE(LOWER(:keyword),LOWER(CONCAT_WS(' ',m.merge_no,m.merge_reason,
+                       i.before_json->>'$.target.ref_no',i.before_json->>'$.source.ref_no',
+                       i.before_json->>'$.target.unified_name',i.before_json->>'$.source.unified_name')))>0)
+                ORDER BY m.applied_at DESC,m.seq DESC
+                """,args,(r,n) -> new Edge(uuid(r.getString("mid")),r.getString("merge_no"),uuid(r.getString("tid")),
+                uuid(r.getString("sid")),r.getString("merge_reason"),r.getString("applicant"),r.getString("reviewer"),
+                instant(r,"applied_at"),r.getString("status"),
+                instant(r,"rolled_back_at"),
+                r.getString("rollback_user"),r.getString("rollback_reason"),r.getLong("target_manual_revision"),
+                r.getLong("manual_revision"),r.getBoolean("later_edge"),List.of(location(r,"t"),location(r,"s"),
+                location(r,"bt"),location(r,"bs"),location(r,"at"))));
+    }
+
+    public Edge edge(UUID id) {
+        return headers(new HistoryFilter(null,null,null,null,null,null),id).stream().findFirst().orElseThrow(MISSING::error);
+    }
+
+    public Frozen frozen(UUID id) {
+        return jdbc.queryForObject("SELECT before_json,after_json FROM formal_merge_snapshot WHERE merge_id=UUID_TO_BIN(:id)",
+                Map.of("id",id.toString()),(r,n) -> {
+                    try { return new Frozen(json.readTree(r.getString(1)),json.readTree(r.getString(2))); }
+                    catch (JsonProcessingException ex) { throw new SQLException(ex); }
+                });
+    }
+
+    private static final String TREE = """
+            WITH RECURSIVE branch(id,ref_type,ref_no) AS (
+                SELECT id,ref_type,ref_no FROM formal_project WHERE id IN (UUID_TO_BIN(:a),UUID_TO_BIN(:b))
+                UNION DISTINCT
+                SELECT m.source_id,m.ref_type,m.ref_no FROM formal_project_merge m
+                JOIN branch b ON b.id=m.target_id WHERE m.active_key=1
+            )
+            """;
+
+    public Set<Ref> references(Edge e) {
+        return new HashSet<>(jdbc.query(TREE+"SELECT ref_type,ref_no FROM branch",
+                Map.of("a",e.target().toString(),"b",e.source().toString()),(r,n)->new Ref(r.getString(1),r.getString(2))));
+    }
+
+    // 以源分支为边界，包含更早的别号；同一 ID 从主编号改入源编号也算新增。
+    public int routed(Edge e) {
+        return jdbc.queryForObject(TREE+"""
+                SELECT COUNT(DISTINCT r.id) FROM revenue_entry r JOIN branch b
+                    ON r.sync_ref_type=b.ref_type AND r.sync_ref_no COLLATE utf8mb4_0900_ai_ci=b.ref_no
+                WHERE r.active_key=1 AND r.recognition IS NOT NULL AND r.recognized_amount<>0
+                  AND NOT EXISTS (
+                    SELECT 1 FROM formal_merge_snapshot s
+                    JOIN JSON_TABLE(s.before_json,'$.revenues[*]' COLUMNS(
+                        eid CHAR(36) PATH '$.entryId',rt VARCHAR(12) PATH '$.refType',
+                        rn VARCHAR(100) COLLATE utf8mb4_0900_ai_ci PATH '$.refNo')) j
+                    JOIN branch old ON old.ref_type=j.rt AND old.ref_no=j.rn
+                    WHERE s.merge_id=UUID_TO_BIN(:id) AND UUID_TO_BIN(j.eid)=r.id)
+                """,Map.of("a",e.source().toString(),"b",e.source().toString(),"id",e.id().toString()),Integer.class);
+    }
+
+    public void lock(Edge e) {
+        var args = new MapSqlParameterSource("id",e.id().toString());
+        for (var id : List.of(e.source(),e.target()).stream().sorted().toList()) {
+            jdbc.queryForList("SELECT id FROM formal_project WHERE id=UUID_TO_BIN(:pid) FOR UPDATE",
+                    args.addValue("pid",id.toString()));
+        }
+        if (jdbc.queryForList("SELECT id FROM formal_project_merge WHERE id=UUID_TO_BIN(:id) AND active_key=1 FOR UPDATE",args)
+                .isEmpty()) throw CONFLICT.error();
+    }
+
+    public boolean pending(Edge e) {
+        return jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM formal_project p WHERE p.id IN (UUID_TO_BIN(:a),UUID_TO_BIN(:b))
+                  AND (EXISTS(SELECT 1 FROM formal_approval_item i WHERE i.project_id=p.id AND i.pending_key=1)
+                    OR EXISTS(SELECT 1 FROM formal_pending_reference r WHERE r.ref_type=p.ref_type AND r.ref_no=p.ref_no)))
+                """,Map.of("a",e.target().toString(),"b",e.source().toString()),Boolean.class);
+    }
+
+    public void restore(Edge e,UUID actor,String reason,JsonNode before) {
+        var args = new MapSqlParameterSource("id",e.id().toString()).addValue("actor",actor.toString())
+                .addValue("reason",reason).addValue("source",e.source().toString()).addValue("target",e.target().toString());
+        check(jdbc.update("""
+                UPDATE formal_project_merge SET status='ROLLED_BACK',rolled_back_at=UTC_TIMESTAMP(6),
+                    rolled_back_by=UUID_TO_BIN(:actor),rollback_reason=:reason WHERE id=UUID_TO_BIN(:id) AND active_key=1
+                """,args));
+        for (var link : before.path("opportunities")) {
+            if (!e.source().toString().equals(link.path("projectId").asText())) continue;
+            String origin=link.get("originId").asText();
+            args.addValue("origin",origin).addValue("opp",link.get("opportunityId").asText());
+            check(jdbc.update(origin.equals(e.source().toString()) ? """
+                    DELETE FROM formal_merge_opportunity WHERE origin_id=UUID_TO_BIN(:origin)
+                        AND project_id=UUID_TO_BIN(:target) AND opportunity_id=UUID_TO_BIN(:opp)
+                    """ : """
+                    UPDATE formal_merge_opportunity SET project_id=UUID_TO_BIN(:source) WHERE origin_id=UUID_TO_BIN(:origin)
+                        AND project_id=UUID_TO_BIN(:target) AND opportunity_id=UUID_TO_BIN(:opp)
+                    """,args));
+        }
+        for (String side : List.of("target","source")) {
+            var row=before.get(side);
+            for (String key : List.of("city_id","province_id","source_province","opportunity_id","unified_name",
+                    "opportunity_name","contract_name","report_name","revenue_name","contract_amount","net5g",
+                    "gewu","big_data","wangwu")) args.addValue(key,row.path(key).asText(null));
+            args.addValue("locked",row.get("name_locked").asBoolean()).addValue("benchmark",row.get("benchmark").asBoolean())
+                    .addValue("pid",row.get("id").asText());
+            check(jdbc.update("""
+                    UPDATE formal_project SET merged_by_id=NULL,deleted_at=NULL,city_id=UUID_TO_BIN(:city_id),
+                        province_id=UUID_TO_BIN(:province_id),source_province=:source_province,
+                        opportunity_id=UUID_TO_BIN(:opportunity_id),unified_name=:unified_name,name_locked=:locked,
+                        opportunity_name=:opportunity_name,contract_name=:contract_name,report_name=:report_name,
+                        revenue_name=:revenue_name,benchmark=:benchmark,contract_amount=:contract_amount,
+                        net5g=:net5g,gewu=:gewu,big_data=:big_data,wangwu=:wangwu
+                    WHERE id=UUID_TO_BIN(:pid) AND ((id=UUID_TO_BIN(:target) AND active_key=1)
+                        OR (id=UUID_TO_BIN(:source) AND merged_by_id=UUID_TO_BIN(:id)))
+                    """,args));
+        }
+    }
+
+    private void check(int count) {
+        if (count!=1) throw CONFLICT.error();
+    }
+}

@@ -67,8 +67,10 @@ class IdentitySessionIT extends ApplicationMySqlIT {
         var request = """
                 {"targetId":"%s","sourceId":"%s","adoptSourceName":false,"mergeReason":"重复"}
                 """.formatted(UUID.randomUUID(),UUID.randomUUID());
-        for (var url : java.util.List.of(submit,decide)) {
-            var body = url.equals(submit) ? request : "{\"version\":0,\"decision\":\"APPROVED\"}";
+        var rollback = submit+"/"+UUID.randomUUID()+"/rollback";
+        mvc.perform(get(submit).cookie(current)).andExpect(status().isForbidden());
+        for (var url : java.util.List.of(submit,decide,rollback)) {
+            var body = url.equals(rollback) ? "{\"reason\":\"误合并\"}" : url.equals(submit) ? request : "{\"version\":0,\"decision\":\"APPROVED\"}";
             mvc.perform(post(url).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
             mvc.perform(withCsrf(post(url)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))

@@ -22,18 +22,25 @@ public class FormalMergeMapper {
 
     public Map<String,Object> image(UUID target, UUID source, List<?> revenues) {
         var links = jdbc.queryForList("""
-                SELECT BIN_TO_UUID(origin_id) originId,BIN_TO_UUID(project_id) projectId,
-                       BIN_TO_UUID(opportunity_id) opportunityId FROM formal_merge_opportunity
-                WHERE project_id IN (UUID_TO_BIN(:target),UUID_TO_BIN(:source))
-                UNION ALL
-                SELECT BIN_TO_UUID(id),BIN_TO_UUID(id),BIN_TO_UUID(opportunity_id) FROM formal_project
-                WHERE id IN (UUID_TO_BIN(:target),UUID_TO_BIN(:source)) AND opportunity_id IS NOT NULL
+                SELECT BIN_TO_UUID(l.origin_id) originId,BIN_TO_UUID(l.project_id) projectId,
+                       BIN_TO_UUID(l.opportunity_id) opportunityId,p.project_name name
+                FROM (
+                    SELECT origin_id,project_id,opportunity_id FROM formal_merge_opportunity
+                    WHERE project_id IN (UUID_TO_BIN(:target),UUID_TO_BIN(:source))
+                    UNION ALL
+                    SELECT id,id,opportunity_id FROM formal_project
+                    WHERE id IN (UUID_TO_BIN(:target),UUID_TO_BIN(:source)) AND opportunity_id IS NOT NULL
+                ) l JOIN project_project p ON p.id=l.opportunity_id ORDER BY l.origin_id
                 """, Map.of("target",target.toString(),"source",source.toString()));
         return Map.of("target", raw(target), "source", raw(source), "opportunities", links, "revenues", revenues);
     }
 
     private Map<String,Object> raw(UUID id) {
-        var row = jdbc.queryForMap("SELECT * FROM formal_project WHERE id=UUID_TO_BIN(:id)",Map.of("id",id.toString()));
+        var row = jdbc.queryForMap("""
+                SELECT f.*,v.province_name,c.city_name FROM formal_project f
+                JOIN organization_province v ON v.id=f.province_id
+                LEFT JOIN organization_city c ON c.id=f.city_id WHERE f.id=UUID_TO_BIN(:id)
+                """,Map.of("id",id.toString()));
         row.replaceAll((key,value) -> {
             if (value instanceof BigDecimal amount) return amount.toPlainString();
             if (value instanceof byte[] bytes && bytes.length == 16) {

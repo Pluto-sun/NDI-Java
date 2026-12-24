@@ -241,7 +241,7 @@ public class FormalMapper {
             return change.projectId();
         }
         var d = change.after().data();
-        var p = d.products();
+        var p = d.products()==null ? new Products(null,null,null,null) : d.products();
         var id = change.projectId()==null ? UUID.randomUUID() : change.projectId();
         var args = new MapSqlParameterSource("id",str(id)).addValue("actor",str(actor))
                 .addValue("base",change.baseVersion()).addValue("type",d.refType()).addValue("number",d.refNo())

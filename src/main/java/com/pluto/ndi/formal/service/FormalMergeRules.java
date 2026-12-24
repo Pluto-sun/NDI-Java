@@ -9,6 +9,11 @@ import static com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.*;
 final class FormalMergeRules {
     private FormalMergeRules() {}
 
+    static com.pluto.ndi.formal.dto.FormalError block(boolean later,long original,long current) {
+        if (later) return SUBSEQUENT_MERGE;
+        return original==current ? null : TARGET_MANUALLY_EDITED;
+    }
+
     // 计收同步可改变 version_no。只有人工版本变化才使已提交的合并意图失效。
     static void checkRevisions(long target,long source,long currentTarget,long currentSource) {
         if (target!=currentTarget || source!=currentSource) throw CONFLICT.error();

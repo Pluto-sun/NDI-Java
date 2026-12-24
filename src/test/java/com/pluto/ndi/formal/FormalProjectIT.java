@@ -70,6 +70,136 @@ class FormalProjectIT extends ApplicationMySqlIT {
 
     @Nested
     class MergePreview {
+        @Test void repeatedTargetRequiresReverseOrderAndManualEditBlocks() throws Exception {
+            var actor=user("GROUP_REVIEWER",null);
+            var p=service.reference(actor).provinces().getFirst().id();
+            var a=automatic(actor,p,"AA");
+            var b=automatic(actor,p,"BB");
+            var c=automatic(actor,p,"CC");
+            submit(actor,b,a).andExpect(status().isOk());
+            var first=latest(actor);
+            submit(user("PROVINCE_REPORTER",p),b,c).andExpect(status().isOk());
+            undo(actor,first).andExpect(status().isConflict());
+            var ticket=service.tickets(actor,"inbox",0,20).items().getFirst();
+            service.decide(actor,ticket.id(),new Decision(0L,"APPROVED",null));
+            undo(actor,first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SUBSEQUENT_MERGE"));
+            undo(actor,latest(actor)).andExpect(status().isOk());
+            service.rename(actor,b,new FormalData.Rename((Long)service.detail(actor,b).get("version"),"人工调整"));
+            history(actor,"?status=MERGED").andExpect(jsonPath("$.data.items[0].rollbackBlockCode").value("TARGET_MANUALLY_EDITED"))
+                    .andExpect(jsonPath("$.data.items[0].snapshot.before.target.unifiedName").value("BB"));
+            undo(actor,first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TARGET_MANUALLY_EDITED"));
+            assertEquals(b,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+        }
+
+        @Test void historyScopeTimeAndRollbackAtomicity() throws Exception {
+            var actor=user("SYSTEM_ADMIN",null);
+            var provinces=service.reference(actor).provinces();
+            var p=provinces.getFirst().id();
+            var a=automatic(actor,p,"AA");
+            var b=automatic(actor,provinces.getLast().id(),"BB");
+            jdbc.update("UPDATE formal_project SET contract_amount=5,net5g=5,gewu=0,big_data=0,wangwu=0 WHERE id=UUID_TO_BIN(?)",a.toString());
+            submit(actor,b,a).andExpect(status().isOk());
+            var first=latest(actor);
+            history(user("PROVINCE_REPORTER",p),"").andExpect(jsonPath("$.data.totalElements").value(0));
+            var time=json.readTree(history(actor,"?province="+p).andReturn().getResponse().getContentAsByteArray())
+                    .at("/data/items/0/appliedAt").asText();
+            assertTrue(Instant.parse(time).isAfter(Instant.now().minusSeconds(120)),time);
+            history(actor,"?appliedFrom="+time).andExpect(jsonPath("$.data.totalElements").value(1));
+            history(actor,"?appliedTo="+time).andExpect(jsonPath("$.data.totalElements").value(0));
+            jdbc.update("DELETE FROM revenue_entry WHERE contract_no='AA'");
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                try { undo(actor,first).andExpect(status().isOk()); }
+                catch (Exception ex) { throw new AssertionError(ex); }
+                tx.setRollbackOnly();
+            });
+            assertEquals(first,latest(actor));
+            assertThrows(BusinessException.class,()->service.detail(actor,a));
+            undo(actor,first).andExpect(status().isOk()).andExpect(jsonPath("$.data.source.revenueEntryCount").value(0))
+                    .andExpect(jsonPath("$.data.source.contractAmount").value("5.00"))
+                    .andExpect(jsonPath("$.data.target.contractAmount").doesNotExist())
+                    .andExpect(jsonPath("$.data.target.attributionConflict").value(false));
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE resource_type='FORMAL_PROJECT_MERGE' AND event_type='ROLLBACK'",Integer.class));
+        }
+
+        @Test void concurrentRollbackOnlySucceedsOnce() throws Exception {
+            var actor=user("SYSTEM_ADMIN",null);
+            var p=service.reference(actor).provinces().getFirst().id();
+            submit(actor,automatic(actor,p,"AA"),automatic(actor,p,"BB")).andExpect(status().isOk());
+            var id=latest(actor);
+            var barrier=new java.util.concurrent.CyclicBarrier(2);
+            try (var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var results=List.of(1,2).stream().map(i -> pool.submit(() -> {
+                    barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                    return undo(actor,id).andReturn().getResponse().getStatus();
+                })).toList();
+                assertEquals(java.util.Set.of(200,409),java.util.Set.of(results.getFirst().get(),results.getLast().get()));
+            }
+        }
+
+        private org.springframework.test.web.servlet.ResultActions history(UUID actor,String params) throws Exception {
+            return MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(get("/api/v1/formal-projects/merges"+params).header("X-NDI-Actor-Id",actor));
+        }
+
+        private org.springframework.test.web.servlet.ResultActions undo(UUID actor,String id) throws Exception {
+            return MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(post("/api/v1/formal-projects/merges/{id}/rollback",id)
+                            .header("X-NDI-Actor-Id",actor).contentType("application/json")
+                            .content("{\"reason\":\"误合并\"}"));
+        }
+
+        private String latest(UUID actor) throws Exception {
+            return new ObjectMapper().readTree(history(actor,"?status=MERGED&size=1").andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray()).at("/data/items/0/id").asText();
+        }
+
+        @Test void reverseChain() throws Exception {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor,province,"AA");
+            var b = automatic(actor,province,"BB");
+            var c = automatic(actor,province,"CC");
+            var opp = opportunity(actor,province);
+            jdbc.update("UPDATE formal_project SET opportunity_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                    opp.toString(),a.toString());
+            submit(actor,b,a).andExpect(status().isOk());
+            String first = latest(actor);
+            submit(actor,c,b).andExpect(status().isOk());
+            undo(actor,first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SUBSEQUENT_MERGE"));
+            insertEffectiveRevenue(actor,"2026-03",province,false,"AA","C2","数字化",null,"格物平台",
+                    "补收","测试省","公司",new BigDecimal("0.000000000000001"),province,Instant.now());
+            assertEquals(c,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            history(actor,"?rollbackable=true").andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].snapshot.before.source.refNo").value("BB"))
+                    .andExpect(jsonPath("$.data.items[0].aliasRoutedEntryCount").value(1));
+            var last = latest(actor);
+            history(actor,"?size=1").andExpect(jsonPath("$.data.items[0].snapshot.before.revenues.length()").value(3))
+                    .andExpect(jsonPath("$.data.items[0].snapshot.before.opportunities[0].name").value("商机转签项目名"));
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key IN ('revenue:view','opportunities:view')
+                    """);
+            history(actor,"?size=1").andExpect(jsonPath("$.data.items[0].snapshot.before.revenues.length()").value(0))
+                    .andExpect(jsonPath("$.data.items[0].snapshot.after.opportunities.length()").value(0));
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key IN ('revenue:view','opportunities:view')
+                    """);
+            undo(user("PROVINCE_REPORTER",province),last).andExpect(status().isForbidden());
+            undo(actor,last).andExpect(status().isOk()).andExpect(jsonPath("$.data.returnedEntryCount").value(1))
+                    .andExpect(jsonPath("$.data.source.revenueTotal").value("0.0000000000000000003"));
+            undo(actor,last).andExpect(status().isConflict());
+            assertEquals(b,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            undo(actor,first).andExpect(status().isOk()).andExpect(jsonPath("$.data.source.revenueTotal").value("0.0000000000000000002"));
+            assertEquals(a,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                    assertEquals(a,conversionLedger.linked(actor,opp).getFirst().get("id")));
+            history(actor,"?status=ROLLED_BACK&keyword=AA").andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].rollbackReason").value("误合并"));
+        }
+
         private org.springframework.test.web.servlet.ResultActions submit(UUID actor, UUID target, UUID source)
                 throws Exception {
             return MockMvcBuilders.webAppContextSetup(webContext)

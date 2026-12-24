@@ -251,7 +251,7 @@ public class FormalMergeService {
                 .toList();
     }
 
-    private Map<String,Object> snapshot(Map<String,Object> row) {
+    static Map<String,Object> snapshot(Map<String,Object> row) {
         var out = new LinkedHashMap<String,Object>();
         for (var field : List.of("id", "refType", "refNo", "unifiedName", "nameLocked", "autoCreated",
                 "opportunityName", "contractName", "revenueName", "reportName", "provinceId", "province",

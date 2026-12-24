@@ -7,6 +7,11 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class FormalMergeRulesTest {
+    @Test void rollbackPrioritizesLaterActiveEdgeOverManualEdit() {
+        assertEquals(FormalError.SUBSEQUENT_MERGE,FormalMergeRules.block(true,4,5));
+        assertEquals(FormalError.TARGET_MANUALLY_EDITED,FormalMergeRules.block(false,4,5));
+        assertNull(FormalMergeRules.block(false,4,4));
+    }
     final UUID province = UUID.randomUUID();
     final UUID city = UUID.randomUUID();
 

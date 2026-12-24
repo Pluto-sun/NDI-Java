@@ -4,6 +4,8 @@ import com.pluto.ndi.shared.web.*;
 import org.springframework.http.HttpStatus;
 
 public enum FormalError implements ErrorCode {
+    SUBSEQUENT_MERGE(HttpStatus.CONFLICT, "主项目已参与后续合并，请先按逆序撤销后续合并"),
+    TARGET_MANUALLY_EDITED(HttpStatus.CONFLICT, "主项目合并后已被人工编辑，无法撤销"),
     COMPLETED_SOURCE(HttpStatus.CONFLICT, "计收完成的项目不能作为被合并方"),
     OVERFLOW(HttpStatus.CONFLICT, "合并后的计收金额超出可保存范围"),
     INVALID(HttpStatus.BAD_REQUEST, "请检查项目编号、名称、金额、来源省分与归属地市"),
@@ -14,7 +16,7 @@ public enum FormalError implements ErrorCode {
     private final HttpStatus status;
     private final String message;
     FormalError(HttpStatus status, String message) { this.status = status; this.message = message; }
-    public String code() { return "FORMAL_" + name(); }
+    public String code() { return this==SUBSEQUENT_MERGE || this==TARGET_MANUALLY_EDITED ? name() : "FORMAL_" + name(); }
     public HttpStatus status() { return status; }
     public String message() { return message; }
     public String title() { return message; }
