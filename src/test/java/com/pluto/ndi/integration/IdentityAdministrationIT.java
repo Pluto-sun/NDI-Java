@@ -274,7 +274,7 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         String list = "/api/v1/list-columns/REVENUE";
         mvc.perform(get(manage).cookie(reader)).andExpect(status().isForbidden());
         mvc.perform(get(manage).cookie(manager)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.lists.length()").value(9));
+                .andExpect(jsonPath("$.data.lists.length()").value(11));
         mvc.perform(get(list)).andExpect(status().isUnauthorized());
         mvc.perform(csrf(put(manage + "/REVENUE")).cookie(reader).contentType("application/json")
                 .content("{\"fixedFields\":[\"fee-month\"]}")).andExpect(status().isForbidden());
@@ -307,6 +307,86 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 SELECT COUNT(*) FROM system_audit_event WHERE event_type='LIST_CONFIGURATION_UPDATED'
                     AND actor_id=UUID_TO_BIN(?) AND JSON_VALUE(detail,'$.listId')='REVENUE'
                 """, Integer.class, administrator.toString())).isEqualTo(3);
+    }
+
+    @Test void formalAndBenchmarkListColumnsEnforceHiddenLocksVersionAndReset() throws Exception {
+        admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+        var reader = loginCookie(phone, password);
+        var manager = loginCookie("admin-test", "admin-test-password");
+        String manage = "/api/v1/admin/list-columns";
+
+        var formal = com.pluto.ndi.administration.domain.ListColumnCatalog.FORMAL_PROJECTS;
+        var initial = columnConfiguration.read(administrator, formal);
+        assertThat(initial.lockedFields()).containsExactly("unifiedName");
+        assertThat(initial.hiddenFields()).isEmpty();
+
+        mvc.perform(get("/api/v1/list-columns/FORMAL_PROJECTS").cookie(reader)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lockedFields[0]").value("unifiedName"));
+        mvc.perform(get("/api/v1/list-columns/BENCHMARKS").cookie(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lockedFields[0]").value("name"));
+
+        // 锁定主键不可隐藏
+        mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", List.of("unifiedName"),
+                                "defaultOrder", initial.defaultOrder(),
+                                "sortableFields", List.of(),
+                                "hiddenFields", List.of("unifiedName"),
+                                "version", initial.version()))))
+                .andExpect(status().isBadRequest());
+
+        // 固定列与隐藏列不可重叠
+        mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", List.of("unifiedName", "bizNo"),
+                                "defaultOrder", initial.defaultOrder(),
+                                "sortableFields", List.of(),
+                                "hiddenFields", List.of("bizNo"),
+                                "version", initial.version()))))
+                .andExpect(status().isBadRequest());
+
+        // 合法保存 hiddenFields 与顺序并递增 version
+        mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", List.of("unifiedName"),
+                                "defaultOrder", initial.defaultOrder(),
+                                "sortableFields", List.of(),
+                                "hiddenFields", List.of("bizNo", "sourceOrg"),
+                                "version", initial.version()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hiddenFields[0]").value("bizNo"))
+                .andExpect(jsonPath("$.data.hiddenFields[1]").value("sourceOrg"))
+                .andExpect(jsonPath("$.data.version").value(initial.version() + 1));
+
+        // 过期版本号乐观锁冲突
+        mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "fixedFields", List.of("unifiedName"),
+                                "defaultOrder", initial.defaultOrder(),
+                                "sortableFields", List.of(),
+                                "hiddenFields", List.of(),
+                                "version", initial.version()))))
+                .andExpect(status().isConflict());
+
+        // 非管理员禁止重置默认
+        mvc.perform(csrf(post(manage + "/FORMAL_PROJECTS/reset-default")).cookie(reader))
+                .andExpect(status().isForbidden());
+
+        // 管理员重置默认并递增版本号、写审计
+        mvc.perform(csrf(post(manage + "/FORMAL_PROJECTS/reset-default")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", initial.version()))))
+                .andExpect(status().isConflict());
+        mvc.perform(csrf(post(manage + "/FORMAL_PROJECTS/reset-default")).cookie(manager).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", initial.version() + 1))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fixedFields.length()").value(0))
+                .andExpect(jsonPath("$.data.hiddenFields.length()").value(0))
+                .andExpect(jsonPath("$.data.version").value(initial.version() + 2));
+
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE event_type='LIST_CONFIGURATION_RESET'
+                    AND actor_id=UUID_TO_BIN(?) AND JSON_VALUE(detail,'$.listId')='FORMAL_PROJECTS'
+                """, Integer.class, administrator.toString())).isEqualTo(1);
     }
 
     @Test void requiresCurrentVersionAndDoesNotOverwriteConcurrentPersonalEdits() {
