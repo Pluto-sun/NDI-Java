@@ -136,6 +136,7 @@ export function ProjectsPage({
           kind="export"
           icon={<ExportOutlined aria-hidden="true" />}
           loading={exportState.exportBusy}
+          data-testid="projects-export-btn"
           onClick={() => {
             setError('');
             exportState.openExportModal();

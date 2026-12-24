@@ -6,6 +6,31 @@ import { projectsApi } from '../../../shared/projects/api';
 import type { ExportFieldOption, ExportTask } from '../../../shared/projects/types';
 import { ColumnExportModal, type ExportColumnOption } from '../../../shared/ui/ColumnExportModal';
 
+const PROJECT_CATALOG_TO_EXPORT_CODES: Record<string, string[]> = {
+  name: ['projectName'],
+  location: ['province', 'city'],
+  customer: ['customerName'],
+  stage: ['currentStageName'],
+  category: ['categories'],
+  'signing-subject': ['signingSubjectCode'],
+  total: ['totalAmount'],
+  owners: [
+    'responsiblePersons',
+    'provinceLeaderName',
+    'cityAccountManagerName',
+    'productSupportExpertNames',
+  ],
+  month: ['opportunityDate'],
+  industry: ['industryCode', 'customerIndustry'],
+  'industry-product': ['industryProduct'],
+  'co-creation-benchmark': ['coCreationBenchmark'],
+};
+
+const PROJECT_HIDDEN_CATALOG_TO_EXPORT_CODES: Record<string, string[]> = {
+  ...PROJECT_CATALOG_TO_EXPORT_CODES,
+  stage: ['currentStageCode', 'currentStageName'],
+};
+
 export function ProjectExportModal({
   open,
   busy,
@@ -50,39 +75,65 @@ export function ProjectExportModal({
 
   const tableMeta = open ? getActiveTableExportMeta('PROJECTS') : undefined;
 
+  const hiddenExportCodes = useMemo(() => {
+    const hidden = new Set<string>();
+    for (const id of tableMeta?.hiddenFields ?? []) {
+      const mapped = PROJECT_HIDDEN_CATALOG_TO_EXPORT_CODES[id];
+      if (mapped) {
+        mapped.forEach((code) => hidden.add(code));
+      } else {
+        hidden.add(id);
+      }
+    }
+    return hidden;
+  }, [tableMeta?.hiddenFields]);
+
   const columns = useMemo<ExportColumnOption[]>(
     () =>
       (options ?? []).map((field) => ({
         id: field.code,
         label: field.label,
         defaultSelected: field.defaultSelected,
+        lockedHidden: hiddenExportCodes.has(field.code),
       })),
-    [options],
+    [options, hiddenExportCodes],
   );
 
   const defaultColumnIds = useMemo(
-    () => (options ?? []).filter((field) => field.defaultSelected).map((field) => field.code),
-    [options],
+    () =>
+      (options ?? [])
+        .filter((field) => field.defaultSelected && !hiddenExportCodes.has(field.code))
+        .map((field) => field.code),
+    [options, hiddenExportCodes],
   );
 
   // 将当前商机列表可见列映射到导出白名单字段（无直接匹配时自动回退服务端默认列）
   const visibleColumnIds = useMemo(() => {
     if (!tableMeta?.visibleIds.length || !options?.length) return defaultColumnIds;
     const labelToCode = new Map(options.map((field) => [field.label, field.code]));
-    const codeSet = new Set(options.map((field) => field.code));
+    const codeSet = new Set(
+      options.filter((field) => !hiddenExportCodes.has(field.code)).map((field) => field.code),
+    );
     const colLabelMap = new Map(tableMeta.columns.map((col) => [col.id, col.label]));
     const mapped: string[] = [];
     for (const id of tableMeta.visibleIds) {
+      const aliased = PROJECT_CATALOG_TO_EXPORT_CODES[id];
+      if (aliased) {
+        for (const code of aliased) {
+          if (codeSet.has(code)) mapped.push(code);
+        }
+        continue;
+      }
       if (codeSet.has(id)) {
         mapped.push(id);
       } else {
         const label = colLabelMap.get(id);
         const byLabel = label ? labelToCode.get(label) : undefined;
-        if (byLabel) mapped.push(byLabel);
+        if (byLabel && codeSet.has(byLabel)) mapped.push(byLabel);
       }
     }
     return mapped.length ? mapped : defaultColumnIds;
-  }, [tableMeta, options, defaultColumnIds]);
+  }, [tableMeta, options, defaultColumnIds, hiddenExportCodes]);
 
   const description = loadError ? (
     <Alert
@@ -148,6 +199,7 @@ export function ProjectExportStatusBar({
             type="primary"
             size="small"
             icon={<DownloadOutlined aria-hidden="true" />}
+            data-testid="projects-export-download-btn"
             onClick={onDownload}
           >
             下载 CSV

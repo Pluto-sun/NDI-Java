@@ -64,3 +64,22 @@ assert.deepEqual(JSON.parse(calls.at(-1).init.body), { version: 4, decisions });
 await formalApi.batchSoftDelete([{ id: 'target', version: 8, benchmark: true }]);
 assert.equal(calls.at(-1).path, '/api/v1/formal-projects/batch-delete');
 assert.deepEqual(JSON.parse(calls.at(-1).init.body), [{ id: 'target', version: 8 }]);
+
+globalThis.fetch = async (path, init) => {
+  calls.push({ path, init });
+  return new Response('xlsx-binary', {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    },
+  });
+};
+await formalApi.export({ province: 'uuid', industry: 'P03' });
+const exportDefaultUrl = new URL(calls.at(-1).path, 'http://localhost');
+assert.equal(exportDefaultUrl.pathname, '/api/v1/formal-projects/export');
+assert.equal(exportDefaultUrl.searchParams.has('fields'), false);
+
+await formalApi.export({ province: 'uuid' }, ['unifiedName', 'contractNo', 'revenueTotal']);
+const exportSelectedUrl = new URL(calls.at(-1).path, 'http://localhost');
+assert.equal(exportSelectedUrl.pathname, '/api/v1/formal-projects/export');
+assert.equal(exportSelectedUrl.searchParams.get('fields'), 'unifiedName,contractNo,revenueTotal');

@@ -15,7 +15,9 @@ for (const hostname of ['127.0.0.1', 'localhost']) {
     await expect(page.getByRole('row').filter({ hasText: '隔离历史项目' }).first()).toBeVisible();
     const listUrl = page.url();
     await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
-    await page.getByRole('button', { name: '生成导出文件', exact: true }).click();
+    const exportModal = page.getByTestId('projects-export-modal');
+    await expect(exportModal).toBeVisible();
+    await exportModal.getByRole('button', { name: '生成导出文件', exact: true }).click();
     await expect(page.getByText(/^导出任务：COMPLETED/)).toBeVisible({ timeout: 20_000 });
 
     const [downloadResponse, download] = await Promise.all([

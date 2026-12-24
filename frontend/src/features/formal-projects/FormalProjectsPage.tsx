@@ -709,10 +709,15 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         formatLabel="Excel (.xlsx)"
         columns={allColumns
           .filter((col) => col.key !== 'actions' && colPrefs.ids.includes(col.key))
-          .map((col) => ({ id: col.key, label: col.titleText }))}
+          .map((col) => ({
+            id: col.key,
+            label: col.titleText,
+            lockedHidden: colPrefs.adminHidden.includes(col.key),
+          }))}
         visibleColumnIds={visibleColumns
           .filter((col) => col.key !== 'actions')
           .map((col) => col.key)}
+        defaultColumnIds={colPrefs.defaultOrder}
         submitting={exportBusy}
         error={exportError}
         okText="确认导出 Excel"
@@ -725,9 +730,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
           setExportBusy(true);
           setExportError('');
           try {
-            // TODO(DEV): formalApi.export(filter, selectedFields) 透传导出列顺序与白名单裁剪
-            void selectedFields;
-            const blob = await formalApi.export(filter);
+            const blob = await formalApi.export(filter, selectedFields);
             downloadBlob(blob, '正式项目.xlsx');
             setExportOpen(false);
           } catch (e) {

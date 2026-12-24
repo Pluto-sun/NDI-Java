@@ -37,17 +37,25 @@ export function CsvExportButton({
   function readModalSnapshot() {
     const meta = listId ? getActiveTableExportMeta(listId) : undefined;
     const hiddenSet = new Set(meta?.hiddenFields ?? []);
-    const resolvedColumns: ExportColumnOption[] =
+    const baseColumns: ExportColumnOption[] =
       propColumns ??
       meta?.columns.map((col) => ({
         id: col.id,
         label: col.label,
-        lockedHidden: hiddenSet.has(col.id),
       })) ??
       [];
-    const resolvedVisibleIds =
-      propVisibleIds ?? meta?.visibleIds ?? resolvedColumns.map((col) => col.id);
-    const resolvedDefaultIds = meta?.defaultOrder ?? resolvedColumns.map((col) => col.id);
+    const resolvedColumns: ExportColumnOption[] = baseColumns.map((col) => ({
+      ...col,
+      lockedHidden: Boolean(col.lockedHidden) || hiddenSet.has(col.id),
+    }));
+    const resolvedVisibleIds = (
+      propVisibleIds ??
+      meta?.visibleIds ??
+      resolvedColumns.map((col) => col.id)
+    ).filter((id) => !hiddenSet.has(id));
+    const resolvedDefaultIds = (meta?.defaultOrder ?? resolvedColumns.map((col) => col.id)).filter(
+      (id) => !hiddenSet.has(id),
+    );
     return {
       columns: resolvedColumns,
       visibleIds: resolvedVisibleIds,
@@ -61,7 +69,8 @@ export function CsvExportButton({
     const params = new URLSearchParams(query);
     params.delete('page');
     params.delete('size');
-    // TODO(DEV): 后端 FilteredCsvExport 接入 fields 白名单校验与按序裁剪后生效
+    params.delete('fields');
+    params.delete('selectedFields');
     if (selectedFields?.length) {
       params.set('fields', selectedFields.join(','));
     }
@@ -112,6 +121,7 @@ export function CsvExportButton({
           submitting={busy}
           error={error}
           okText="确认导出 CSV"
+          data-testid={`ledger-export-csv-modal${listId ? '-' + listId.toLowerCase() : ''}`}
           onCancel={() => {
             setOpen(false);
             setError('');

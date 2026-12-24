@@ -90,7 +90,13 @@ export const formalApi = {
     params.set('size', String(size));
     return requestAt<Page<FormalProjectItem>>(root, '?' + params);
   },
-  export: (filter: FormalProjectFilter) => requestBlobAt(root, '/export?' + query(filter)),
+  export: (filter: FormalProjectFilter, selectedFields?: string[]) => {
+    const params = query(filter);
+    if (selectedFields?.length) {
+      params.set('fields', selectedFields.join(','));
+    }
+    return requestBlobAt(root, '/export?' + params);
+  },
   detail: (id: string) => requestAt<FormalProjectDetail>(root, '/' + encodeURIComponent(id)),
   findConflict: async (refType: RefType, refNo: string) =>
     (
