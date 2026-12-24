@@ -147,3 +147,9 @@
 - **核心变更**：公共壳默认测试 ID 与前缀、按域验证脚本、动态迁移断言及测试分层规范；同步修复组件测试环境与旧定位。
 - **架构与迁移注意点**：无业务、样式、DDL 或依赖变更。SQL 与 Java 迁移分别统计。
 - **验收结论**：组件 46、后端单测 235、隔离 2、正式项目单测 2 和集测 18、格式和构建通过。未跑浏览器与全量 IT。
+
+### 2026-12-24 | [标准闭环] 包 2：计收实时双向同步正式项目与驾驶舱切源统一万元
+- **分支 / 需求目录**：`feat/2026-12-project-revenue-sync`（`docs/spec/features/2026-12-project-revenue-sync`）
+- **核心变更**：新增计收全路径（直认/审批/导入/编辑/改编号/软删/筛选物删）与正式项目同事务双向同步、四类产品映射、五态冲销矩阵、跨省归属冲突标记、启动一次性幂等历史回填及管理员重跑入口；/workbench 更名商机驾驶舱并同步五阶段，/workbench/revenue 格物差距切源 formal_project，三大金额驾驶舱统一万元（2位小数千分位），万悟 Token 单位不变
+- **架构与迁移注意点**：新增 V92__formal_project_revenue_sync.sql（formal_project.revenue_* 扩至 DECIMAL(35,19) 零截断承接 V85 DECIMAL(31,15)，放开自动建项签约额 NULL 并保留 province_id 非空，新增 formal_revenue_backfill_run 表）；formal 通过 @NamedInterface 暴露计收同步与格物报表契约
+- **验收结论**：后端 247 单测含架构 + 5 域集测 65/65、SESSION 1/1、黑盒探针 8/8、Firefox 11/11、2x2 审图通过；首轮 QA 5 项 P1 与 1 项 P3 返修后受影响 3 份 Chromium E2E 22/22 全绿，负责人已确认免二轮 QA 放行并批准高危变更
