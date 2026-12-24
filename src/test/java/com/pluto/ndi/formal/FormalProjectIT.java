@@ -3,6 +3,7 @@ package com.pluto.ndi.formal;
 import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.*;
+import com.pluto.ndi.formal.mapper.FormalMergeMapper;
 import com.pluto.ndi.formal.dto.FormalBatch.Confirm;
 import com.pluto.ndi.formal.service.ConversionLedger;
 import com.pluto.ndi.formal.service.FormalBatchService;
@@ -19,6 +20,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Nested;
@@ -37,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 class FormalProjectIT extends ApplicationMySqlIT {
+    @Autowired FormalMergeMapper merges;
     @Autowired FormalService service;
     @Autowired FormalBatchService batchService;
     @Autowired ConversionLedger conversionLedger;
@@ -195,6 +198,8 @@ class FormalProjectIT extends ApplicationMySqlIT {
             submit(actor,b,a).andExpect(status().isOk());
             String first = latest(actor);
             submit(actor,c,b).andExpect(status().isOk());
+            var original = snapshots();
+            assertEquals(2, original.size());
             undo(actor,first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SUBSEQUENT_MERGE"));
             insertEffectiveRevenue(actor,"2026-03",province,false,"AA","C2","数字化",null,"格物平台",
                     "补收","测试省","公司",new BigDecimal("0.000000000000001"),province,Instant.now());
@@ -224,6 +229,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(a,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
             new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
                     assertEquals(a,conversionLedger.linked(actor,opp).getFirst().get("id")));
+            assertEquals(original, snapshots());
             history(actor,"?status=ROLLED_BACK&keyword=AA").andExpect(jsonPath("$.data.totalElements").value(1))
                     .andExpect(jsonPath("$.data.items[0].rollbackReason").value("误合并"));
         }
@@ -512,10 +518,18 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     """,Integer.class));
             assertEquals("0.0000000000000000002",snapshot.get("total"));
             assertEquals(actor.toString(),snapshot.get("actorId"));
-            assertThrows(org.springframework.dao.DataAccessException.class,
-                    () -> jdbc.update("UPDATE formal_merge_snapshot SET before_json=JSON_OBJECT()"));
-            assertThrows(org.springframework.dao.DataAccessException.class,
-                    () -> jdbc.update("DELETE FROM formal_merge_snapshot"));
+            var id = UUID.fromString(latest(actor));
+            var original = snapshots();
+            assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                    () -> merges.snapshot(id, Map.of(), Map.of()));
+            assertEquals(original, snapshots());
+        }
+
+        private List<Map<String,Object>> snapshots() {
+            return jdbc.queryForList("""
+                    SELECT BIN_TO_UUID(merge_id) id, before_json, after_json, metadata_json
+                    FROM formal_merge_snapshot ORDER BY merge_id
+                    """);
         }
 
         @Test void includesOldBusinessAliasButHidesEntriesAfterReadRevocation() throws Exception {

@@ -59,7 +59,7 @@ CREATE TABLE formal_merge_opportunity (
   KEY ix_merge_opp_reverse (opportunity_id,project_id)
 ) ENGINE=InnoDB;
 
--- 单次 INSERT。含双方全字段前后像、商机原属、各编号有效计收 ID 与明细、人员、原因、时间。
+-- 应用只追加和查询，merge_id 主键拒绝重复 INSERT。含双方全字段前后像、商机原属、各编号有效计收 ID 与明细、人员、原因、时间。
 -- 金额按普通十进制字符串保存，不对计收 ID 设外键，兼容物理清除。
 CREATE TABLE formal_merge_snapshot (
   merge_id BINARY(16) NOT NULL PRIMARY KEY,
@@ -68,11 +68,6 @@ CREATE TABLE formal_merge_snapshot (
   metadata_json JSON NOT NULL,
   FOREIGN KEY (merge_id) REFERENCES formal_project_merge(id)
 ) ENGINE=InnoDB;
-
-CREATE TRIGGER formal_snapshot_no_update BEFORE UPDATE ON formal_merge_snapshot
-  FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable formal merge snapshot';
-CREATE TRIGGER formal_snapshot_no_delete BEFORE DELETE ON formal_merge_snapshot
-  FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable formal merge snapshot';
 
 -- 兼容 FormalApprovalMapper 现有 before_json / after_json 反序列化。
 ALTER TABLE formal_approval

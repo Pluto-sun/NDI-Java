@@ -24,8 +24,7 @@ public final class TestDatabase {
         var server = new MySQLContainer<>("mysql:8.4").withDatabaseName("ndi")
                 .withTmpFs(Map.of("/var/lib/mysql", "rw,size=512m"))
                 .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withAutoRemove(true))
-                .withUsername("ndi").withPassword("ndi_test_password")
-                .withCommand("--skip-log-bin", "--log-bin-trust-function-creators=1");
+                .withUsername("ndi").withPassword("ndi_test_password");
         server.start(); // Ryuk owns shutdown after all cached Spring contexts have closed.
         return server;
     }
@@ -106,14 +105,8 @@ public final class TestDatabase {
         try (var connection = connect(); var statement = connection.createStatement()) {
             statement.execute("SET FOREIGN_KEY_CHECKS=0");
             try {
-                // TRUNCATE commits implicitly. Run before transactional restore, only in this isolated test schema.
-                if (baseline.stream().anyMatch(table -> table.name().equals("formal_merge_snapshot")))
-                    statement.execute("TRUNCATE TABLE formal_merge_snapshot");
                 connection.setAutoCommit(false);
-                for (var table : baseline) {
-                    if (!table.name().equals("formal_merge_snapshot"))
-                        statement.addBatch("DELETE FROM " + quote(table.name()));
-                }
+                for (var table : baseline) statement.addBatch("DELETE FROM " + quote(table.name()));
                 statement.executeBatch();
                 for (var table : baseline) {
                     if (table.rows().isEmpty()) continue;
