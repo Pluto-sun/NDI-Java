@@ -1,6 +1,7 @@
 import { Select } from 'antd';
 import { chooseSheet, downloadWorkbook } from './importWizard';
 import { ImportUploadPanel } from './ImportUploadPanel';
+import { useImportTemplateNotes } from './useImportTemplateNotes';
 import type { ImportState } from './useImportTask';
 
 export function ImportUpload({
@@ -15,8 +16,10 @@ export function ImportUpload({
   changeConfiguration,
   sheet,
 }: ImportState) {
+  const activeTemplateNotes = useImportTemplateNotes(config.templateKey);
   const fieldNotes =
     config.templateFieldNotes ??
+    activeTemplateNotes ??
     task?.fieldRules
       ?.filter((rule) => rule.hint)
       .map((rule) => ({

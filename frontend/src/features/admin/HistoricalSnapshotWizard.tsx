@@ -9,16 +9,10 @@ import type { ReferenceData } from '../../shared/types';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { formatWan } from '../../shared/ui/format';
 import { PROJECT_STAGE_TABS, displayImportedProjectStage } from '../../shared/ui/ProjectStageTabs';
-import { getDefaultImportTemplate } from './importTemplateMockAdapter';
 
 const root = '/api/v1/admin/historical-snapshots';
 const api = tabularImportApi(root);
 const route = '/admin/historical-snapshots';
-
-// TODO(API): 接入后端导入模板字段配置接口，替换本地默认自定义备注
-const SNAPSHOT_FIELD_NOTES = getDefaultImportTemplate('HISTORICAL_SNAPSHOTS').fields.map(
-  ({ label, requirement, customNote }) => ({ label, requirement, customNote }),
-);
 
 function monthOfRow(row: ImportBatch['rows'][number]) {
   try {
@@ -76,7 +70,7 @@ export function HistoricalSnapshotWizard({
       config={{
         api,
         title: '历史快照',
-        templateFieldNotes: SNAPSHOT_FIELD_NOTES,
+        templateKey: 'HISTORICAL_SNAPSHOTS',
         uploadBanner: (
           <Alert
             type="warning"

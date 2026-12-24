@@ -52,6 +52,7 @@ export function ImportRevenuePage() {
     <ImportWizardPage
       config={{
         api: importApi,
+        templateKey: 'REVENUE',
         beforeConfirm: !reference.directRecognition ? (
           <CreationApproverField value={approverId} onChange={setApproverId} optional />
         ) : undefined,

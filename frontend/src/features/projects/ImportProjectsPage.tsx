@@ -35,6 +35,7 @@ export function ImportProjectsPage() {
     <ImportWizardPage
       config={{
         api: projectsApi,
+        templateKey: 'OPPORTUNITIES',
         manualSelectionAfterRepair: true,
         fieldOptions,
         multipleFieldOptions: (field) =>

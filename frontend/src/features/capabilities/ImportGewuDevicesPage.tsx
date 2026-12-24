@@ -18,6 +18,7 @@ export function ImportGewuDevicesPage() {
     <ImportWizardPage
       config={{
         api: tabularImportApi(root),
+        templateKey: 'GEWU_DEVICES',
         title: '已部署格物项目明细',
         province: {
           field: '所属省分',

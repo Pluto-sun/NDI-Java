@@ -2,49 +2,12 @@ import { Alert, App, Button, Flex, Segmented, Space, Table, Tag, Upload } from '
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
-import type { ImportTemplateFieldNote } from '../../shared/imports/context';
+import { useImportTemplateNotes } from '../../shared/imports/useImportTemplateNotes';
 import { AppModal } from '../../shared/ui/AppModal';
 import { ImportUploadPanel, ImportWizardModal } from '../../shared/ui/ImportWizardModal';
 import { downloadBlob } from '../../shared/util/downloadAttachment';
 import { formalApi, type Choice, type ImportRow, type Preview, type Result } from './api';
 import { useFormalReference } from './useFormalReference';
-
-// TODO(API): 接入后端导入模板字段配置接口返回正式项目已生效自定义备注
-const FORMAL_PROJECT_FIELD_NOTES: ImportTemplateFieldNote[] = [
-  {
-    label: '统一项目名称',
-    requirement: 'REQUIRED',
-    customNote: '与合同/立项全称保持一致，不含首尾空格',
-  },
-  {
-    label: '合同/业务编号',
-    requirement: 'REQUIRED',
-    customNote: '纯网络化填业务编号，含数字化/智能化填合同编号',
-  },
-  { label: '归属省分', requirement: 'REQUIRED', customNote: '按字典标准省分全称填写' },
-  { label: '客户名称', requirement: 'REQUIRED', customNote: '填写最终客户全称' },
-  { label: '签约年份', requirement: 'REQUIRED', customNote: '4 位年份，签约日期填写 YYYY-MM-DD' },
-  {
-    label: '合同签约总额（万元）',
-    requirement: 'REQUIRED',
-    customNote: '纯数字，保留最多 2 位小数',
-  },
-  {
-    label: '四类产品金额（万元）',
-    requirement: 'CONDITIONAL',
-    customNote: '5G/格物/大数据/万悟至少一项大于 0，未使用填 0',
-  },
-  {
-    label: '客户所属行业',
-    requirement: 'CONDITIONAL',
-    customNote: '按国标大类填写；已关联商机时可自动继承',
-  },
-  {
-    label: '备注说明',
-    requirement: 'OPTIONAL',
-    customNote: '可填写特殊归属或双算说明，最多 200 字',
-  },
-];
 
 export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
   const navigate = useNavigate();
@@ -52,6 +15,7 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
   const { message } = App.useApp();
   const { hasPermission } = usePermissions();
   const reference = useFormalReference();
+  const fieldNotes = useImportTemplateNotes('FORMAL_PROJECTS');
   const [preview, setPreview] = useState<Preview>();
   const [result, setResult] = useState<Result>();
   const [choices, setChoices] = useState<Record<number, Choice['action']>>({});
@@ -199,7 +163,7 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
               busy={busy}
               uploadAriaLabel="正式项目 Excel 文件"
               uploadHint="导入模板不含「是否标杆项目」与「行业版产品」字段，直接导入不反向建商机；命中同编号行仅允许选「覆盖（不累加）」或「跳过」。纯网络化填写业务编号，含数字化或智能化填写合同编号；按字典全称填写省市，签约日期填写 YYYY-MM-DD。错误行请在原文件修正后重新上传。"
-              fieldNotes={FORMAL_PROJECT_FIELD_NOTES}
+              fieldNotes={fieldNotes}
               onUploadFile={(file) => void check(file)}
               onDownloadTemplate={() =>
                 void formalApi

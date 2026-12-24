@@ -1,11 +1,18 @@
 import { useSearchParams } from 'react-router-dom';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
+import type { ImportTemplateKey } from '../../shared/imports/importTemplateApi';
 import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 
 import { LiveAgentImportTabs } from './LiveAgentImportTabs';
 import { MonthlyTokenImportDialog } from './MonthlyTokenImportDialog';
 
 import { base, intelligenceTitles, Kind, Reference, root } from './intelligenceModel';
+const intelligenceTemplateKeys: Record<Kind, ImportTemplateKey> = {
+  wangwu: 'WANGWU',
+  'agents-live': 'AGENTS_LIVE',
+  'agents-development': 'AGENTS_DEVELOPMENT',
+};
+
 export function IntelligenceImport({ kind, refData: ref }: { kind: Kind; refData: Reference }) {
   const [params, setParams] = useSearchParams();
   const showMonthlyImport = kind === 'agents-live' && params.get('type') === 'monthly-token';
@@ -24,6 +31,7 @@ export function IntelligenceImport({ kind, refData: ref }: { kind: Kind; refData
       }
       config={{
         api: tabularImportApi(root(kind)),
+        templateKey: intelligenceTemplateKeys[kind],
         title: intelligenceTitles[kind],
         province: { field: '省分', names: ref.provinces.map(({ name }) => name) },
         backTo: base(kind),

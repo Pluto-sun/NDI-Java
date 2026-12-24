@@ -25,7 +25,7 @@ test('正式项目两条导入只生成一单，审批前不可见，审批后�
     (await (await request.get(root + '?keyword=' + prefix, { headers: admin })).json()).data;
   expect((await list()).totalElements).toBe(0);
   await page
-    .getByRole('dialog', { name: '正式项目批量导入' })
+    .getByRole('dialog', { name: 'Excel 正式项目导入' })
     .getByRole('button', { name: /完\s*成/ })
     .click();
   await accountAction(page, '切换测试账号');

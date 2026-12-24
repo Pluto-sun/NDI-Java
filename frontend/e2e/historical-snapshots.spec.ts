@@ -25,7 +25,7 @@ async function preview(page: Page, rows: Record<string, string>[]) {
   await expectImportRules(
     page,
     'upload',
-    '无需项目编号，每行计一个项目且不去重。仅允许已结束、没有真实快照的月份；四项产品金额必填，未使用填 0。',
+    '无需项目编号，每行计一个项目且不去重。支持已结束月份导入；若命中已有真实快照月份，须由系统管理员在预检页确认红色覆盖预警并通过二次强确认。四项产品金额必填，未使用填 0。',
   );
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '历史快照.xlsx',
@@ -38,7 +38,7 @@ async function preview(page: Page, rows: Record<string, string>[]) {
   await expectImportRules(
     page,
     'preview',
-    '按整月全量替换，须修正并选中该月全部记录。同月旧补录不累加，其他月份不变。',
+    '按整月全量替换，须修正并选中该月全部记录。若命中真实快照月份须显式勾选覆盖确认项。',
   );
 }
 async function confirm(page: Page, count: number, screenshotPath?: string) {

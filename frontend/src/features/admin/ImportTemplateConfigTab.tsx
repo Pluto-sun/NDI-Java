@@ -10,6 +10,7 @@ import {
   Flex,
   Input,
   Select as AntSelect,
+  Skeleton,
   Space,
   Switch,
   Table,
@@ -18,12 +19,20 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ApiError } from '../../shared/api/http';
+import {
+  importTemplatesApi,
+  type ImportTemplateConfig,
+  type ImportTemplateFieldConfig,
+  type ImportTemplateKey,
+} from '../../shared/imports/importTemplateApi';
 import {
   TEMPLATE_HEADER_COLORS,
   TemplateHeaderLegend,
   type TemplateFieldRequirement,
 } from '../../shared/imports/templateHeaderColors';
+import { Feedback } from '../../shared/ui/Feedback';
 import { useFeedback } from '../../shared/ui/feedbackService';
 
 function reorderItems<T>(items: T[], from: number, to: number): T[] {
@@ -33,27 +42,70 @@ function reorderItems<T>(items: T[], from: number, to: number): T[] {
   next.splice(to, 0, moved);
   return next;
 }
-import {
-  cloneTemplates,
-  getDefaultImportTemplate,
-  type ImportTemplateConfig,
-  type ImportTemplateFieldConfig,
-  type ImportTemplateKey,
-} from './importTemplateMockAdapter';
+
+function formatAdminError(cause: unknown, actionLabel: string): string {
+  if (cause instanceof ApiError && cause.status === 409) {
+    return `模板配置已被其他管理员更新（版本冲突 409），请点击「刷新列表」获取最新配置后再${actionLabel}。`;
+  }
+  return cause instanceof Error ? cause.message : `${actionLabel}失败，请重试。`;
+}
 
 export function ImportTemplateConfigTab() {
   const { success } = useFeedback();
-  const [templates, setTemplates] = useState<ImportTemplateConfig[]>(() => cloneTemplates());
+  const [revision, setRevision] = useState(0);
+  const [templates, setTemplates] = useState<ImportTemplateConfig[] | null>(null);
   const [selectedKey, setSelectedKey] = useState<ImportTemplateKey>('FORMAL_PROJECTS');
   const [draftFields, setDraftFields] = useState<ImportTemplateFieldConfig[] | null>(null);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    importTemplatesApi
+      .listAdmin(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setTemplates(result);
+        setSelectedKey((prev) =>
+          result.some((item) => item.templateKey === prev)
+            ? prev
+            : (result[0]?.templateKey ?? 'FORMAL_PROJECTS'),
+        );
+        setDraftFields(null);
+        setError('');
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) {
+          setError(formatAdminError(cause, '加载导入模板配置'));
+        }
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [revision]);
+
   const currentTemplate = useMemo(
-    () => templates.find((item) => item.templateKey === selectedKey) ?? templates[0],
+    () =>
+      templates?.find((item) => item.templateKey === selectedKey) ?? templates?.[0] ?? null,
     [templates, selectedKey],
   );
+
+  if (!templates) {
+    return error ? (
+      <div className="import-template-admin" data-testid="import-template-config-tab">
+        <Feedback tone="error">{error}</Feedback>
+        <Button data-testid="import-template-refresh-btn" onClick={() => setRevision((v) => v + 1)}>
+          刷新列表
+        </Button>
+      </div>
+    ) : (
+      <Skeleton active paragraph={{ rows: 8 }} />
+    );
+  }
+  if (!currentTemplate) return null;
+
   const fields = draftFields ?? currentTemplate.fields;
-  const enabledFields = useMemo(() => fields.filter((item) => item.enabled), [fields]);
+  const enabledFields = fields.filter((item) => item.enabled);
   const changed = draftFields !== null;
 
   const updateFields = (
@@ -65,27 +117,38 @@ export function ImportTemplateConfigTab() {
   const handleTemplateChange = (nextKey: ImportTemplateKey) => {
     setSelectedKey(nextKey);
     setDraftFields(null);
+    setError('');
   };
 
-  const handleResetDefault = () => {
-    const def = getDefaultImportTemplate(selectedKey);
-    setDraftFields(def.fields);
+  const handleResetDefault = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const updated = await importTemplatesApi.resetDefault(selectedKey, currentTemplate.version);
+      setTemplates((prev) =>
+        prev ? prev.map((tpl) => (tpl.templateKey === selectedKey ? updated : tpl)) : prev,
+      );
+      setDraftFields(null);
+      success(`${currentTemplate.title}模板字段配置已恢复默认。`);
+    } catch (cause) {
+      setError(formatAdminError(cause, '恢复默认'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSave = async () => {
     setBusy(true);
+    setError('');
     try {
-      // TODO(DEV): 调用后端 PUT /api/v1/admin/import-templates/{templateKey} 持久化并写入 system_audit_event
-      const nextFields = fields.map((item) => ({ ...item }));
+      const updated = await importTemplatesApi.save(selectedKey, fields, currentTemplate.version);
       setTemplates((prev) =>
-        prev.map((tpl) =>
-          tpl.templateKey === selectedKey
-            ? { ...tpl, version: tpl.version + 1, fields: nextFields }
-            : tpl,
-        ),
+        prev ? prev.map((tpl) => (tpl.templateKey === selectedKey ? updated : tpl)) : prev,
       );
       setDraftFields(null);
-      success(`${currentTemplate.title}模板字段配置已保存（演示态占位，待接入持久化接口）。`);
+      success(`${currentTemplate.title}模板字段配置已保存。`);
+    } catch (cause) {
+      setError(formatAdminError(cause, '保存'));
     } finally {
       setBusy(false);
     }
@@ -105,6 +168,7 @@ export function ImportTemplateConfigTab() {
             type="text"
             size="small"
             aria-label={`上移 ${record.label}`}
+            data-testid={`import-template-move-up-${record.fieldKey}`}
             icon={<ArrowUpOutlined />}
             disabled={busy || index === 0}
             onClick={() => updateFields((prev) => reorderItems(prev, index, index - 1))}
@@ -113,6 +177,7 @@ export function ImportTemplateConfigTab() {
             type="text"
             size="small"
             aria-label={`下移 ${record.label}`}
+            data-testid={`import-template-move-down-${record.fieldKey}`}
             icon={<ArrowDownOutlined />}
             disabled={busy || index === fields.length - 1}
             onClick={() => updateFields((prev) => reorderItems(prev, index, index + 1))}
@@ -160,44 +225,17 @@ export function ImportTemplateConfigTab() {
       width: 150,
       render: (requirement: TemplateFieldRequirement, record) => {
         const meta = TEMPLATE_HEADER_COLORS[requirement];
-        if (record.locked) {
-          return (
-            <Tag
-              style={{
-                background: meta.bg,
-                color: meta.color,
-                borderColor: meta.border,
-                marginInlineEnd: 0,
-              }}
-            >
-              {meta.label} · 锁定
-            </Tag>
-          );
-        }
         return (
-          <AntSelect<TemplateFieldRequirement>
-            size="small"
-            value={requirement}
-            disabled={busy}
-            style={{ width: 112 }}
-            onChange={(nextLevel) =>
-              updateFields((prev) =>
-                prev.map((item) =>
-                  item.fieldKey === record.fieldKey
-                    ? {
-                        ...item,
-                        requirement: nextLevel,
-                        enabled: nextLevel === 'REQUIRED' ? true : item.enabled,
-                      }
-                    : item,
-                ),
-              )
-            }
-            options={[
-              { value: 'CONDITIONAL', label: '条件必填' },
-              { value: 'OPTIONAL', label: '选填' },
-            ]}
-          />
+          <Tag
+            style={{
+              background: meta.bg,
+              color: meta.color,
+              borderColor: meta.border,
+              marginInlineEnd: 0,
+            }}
+          >
+            {record.locked ? `${meta.label} · 锁定` : meta.label}
+          </Tag>
         );
       },
     },
@@ -214,6 +252,7 @@ export function ImportTemplateConfigTab() {
             checked={enabled}
             disabled={busy || record.locked}
             aria-label={`启用 ${record.label}`}
+            data-testid={`import-template-enabled-${record.fieldKey}`}
             onChange={(checked) =>
               updateFields((prev) =>
                 prev.map((item) =>
@@ -234,8 +273,10 @@ export function ImportTemplateConfigTab() {
           size="small"
           value={note}
           disabled={busy || !record.enabled}
+          aria-label={`${record.label} 自定义备注`}
+          data-testid={`import-template-note-${record.fieldKey}`}
           placeholder="填写该列在模板第 2 行的填写说明…"
-          maxLength={120}
+          maxLength={200}
           onChange={(e) => {
             const value = e.target.value;
             updateFields((prev) =>
@@ -273,17 +314,30 @@ export function ImportTemplateConfigTab() {
             }))}
           />
           <Tag style={{ marginInlineEnd: 0 }}>入口：{currentTemplate.routeHint}</Tag>
-          <Tag style={{ marginInlineEnd: 0 }}>版本 v{currentTemplate.version}</Tag>
+          <Tag style={{ marginInlineEnd: 0 }} data-testid="import-template-version-tag">
+            版本 v{currentTemplate.version}
+          </Tag>
         </Space>
-        <Button
-          icon={<RollbackOutlined />}
-          disabled={busy}
-          data-testid="import-template-reset-btn"
-          onClick={handleResetDefault}
-        >
-          一键恢复默认
-        </Button>
+        <Space size={8}>
+          <Button
+            disabled={busy}
+            data-testid="import-template-refresh-btn"
+            onClick={() => setRevision((v) => v + 1)}
+          >
+            刷新列表
+          </Button>
+          <Button
+            icon={<RollbackOutlined />}
+            disabled={busy}
+            data-testid="import-template-reset-btn"
+            onClick={() => void handleResetDefault()}
+          >
+            一键恢复默认
+          </Button>
+        </Space>
       </Flex>
+
+      {error && <Feedback tone="error">{error}</Feedback>}
 
       <Alert
         type="info"
@@ -374,7 +428,11 @@ export function ImportTemplateConfigTab() {
           </span>
         </div>
         <Space size={8}>
-          <Button disabled={!changed || busy} onClick={() => setDraftFields(null)}>
+          <Button
+            disabled={!changed || busy}
+            data-testid="import-template-discard-btn"
+            onClick={() => setDraftFields(null)}
+          >
             放弃修改
           </Button>
           <Button

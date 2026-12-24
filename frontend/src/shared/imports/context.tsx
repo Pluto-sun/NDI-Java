@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { ImportTemplateKey } from './importTemplateApi';
 import type { TemplateFieldRequirement } from './templateHeaderColors';
 import type { ImportBatch, ImportConfiguration, ImportTask } from './types';
 
@@ -70,6 +71,7 @@ export interface ImportWizardConfig {
     batch: ImportBatch,
     selected: ReadonlySet<number>,
   ) => StrongConfirmationSpec | null;
+  templateKey?: ImportTemplateKey;
   templateFieldNotes?: ImportTemplateFieldNote[];
   uploadBanner?: ReactNode;
   backLabel?: string;
