@@ -123,7 +123,7 @@ test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横�
       project,
     );
 
-    const scroll = page.locator('.ant-table-content').first();
+    const scroll = page.locator('.ant-table-body, .ant-table-content').first();
     await scroll.evaluate((element) => {
       element.scrollLeft = element.scrollWidth;
     });
@@ -234,7 +234,7 @@ test('较窄 PC 窗口有四列固定时保留滚动区域及两侧功能列', a
   try {
     await page.goto('/revenue');
     await chooseActor(page, ids.admin);
-    const scroll = page.locator('.ant-table-content').first();
+    const scroll = page.locator('.ant-table-body, .ant-table-content').first();
     await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeEnabled();
     await scroll.evaluate((element) => {
       element.scrollLeft = element.scrollWidth;

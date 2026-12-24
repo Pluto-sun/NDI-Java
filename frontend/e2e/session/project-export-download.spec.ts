@@ -10,12 +10,14 @@ for (const hostname of ['127.0.0.1', 'localhost']) {
     await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
 
-    await page.getByRole('textbox', { name: '商机名称', exact: true }).fill('隔离历史项目');
+    await page.getByText('全部阶段', { exact: true }).click();
+    await page.getByRole('textbox', { name: /商机名称/ }).fill('隔离历史项目');
     await page.getByRole('button', { name: '查询', exact: true }).click();
     await expect(page.getByRole('row').filter({ hasText: '隔离历史项目' }).first()).toBeVisible();
     const listUrl = page.url();
     await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
-    const exportModal = page.getByTestId('projects-export-modal');
+    const exportModal = page.getByRole('dialog', { name: /配置商机导出/ });
+    await expect(page.getByTestId('projects-export-modal')).toBeVisible();
     await expect(exportModal).toBeVisible();
     await exportModal.getByRole('button', { name: '生成导出文件', exact: true }).click();
     await expect(page.getByText(/^导出任务：COMPLETED/)).toBeVisible({ timeout: 20_000 });

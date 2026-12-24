@@ -29,7 +29,7 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
   });
   await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
-  await page.getByRole('textbox', { name: '商机名称', exact: true }).fill(name);
+  await page.getByRole('textbox', { name: /商机名称/ }).fill(name);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(
     page
@@ -39,7 +39,8 @@ test('导出字段按选择顺序持久化，真实 CSV 仅包含所选列并防
   ).toBeVisible();
   await expect(page.getByTestId('projects-export-modal')).toHaveCount(0);
   await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
-  const modal = page.getByTestId('projects-export-modal');
+  const modal = page.getByRole('dialog', { name: /配置商机导出/ });
+  await expect(page.getByTestId('projects-export-modal')).toBeVisible();
   await expect(modal).toBeVisible();
   await modal.getByTestId('column-export-reset-default-btn').click();
   await expect(modal.getByRole('checkbox', { checked: true })).toHaveCount(13);
@@ -131,7 +132,8 @@ test('导出字段加载失败时展开错误并可重试，加载前不允许�
   await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
   await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
-  const modal = page.getByTestId('projects-export-modal');
+  const modal = page.getByRole('dialog', { name: /配置商机导出/ });
+  await expect(page.getByTestId('projects-export-modal')).toBeVisible();
   const retry = modal.getByRole('button', { name: '重试加载导出字段', exact: true });
   await expect(retry).toBeVisible();
   await expect(modal.getByRole('button', { name: '生成导出文件', exact: true })).toBeDisabled();
