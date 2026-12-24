@@ -139,6 +139,23 @@ class FormalBatchIT extends ApplicationMySqlIT {
         assertEquals("APPLIED", batch.delete(reviewer, items).status());
     }
 
+    @Test void frozenBatchAllowsEitherAccountAndLaterDirectDelete() throws Exception {
+        jdbc.update("DELETE FROM approval_policy_target WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+        jdbc.update("UPDATE approval_policy_rule SET target_type='ACCOUNT' WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+        for (var account : List.of(reporter,outsider))
+            jdbc.update("INSERT INTO approval_policy_target VALUES(UUID_TO_BIN(UUID()),'FORMAL_PROJECT','PROVINCE_REPORTER','ACCOUNT',NULL,UUID_TO_BIN(?))",account.toString());
+        var ticket=batch.confirm(reporter,preview(reporter,10,"A","B").id(),accept).approvalId();
+        jdbc.update("UPDATE approval_policy_rule SET mode='EXEMPT',target_type=NULL WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+        assertTrue(service.approval(reporter,ticket).canDecide());
+        assertEquals(1,service.tickets(outsider,"inbox",0,1).totalElements());
+        assertThrows(BusinessException.class,()->service.decide(reviewer,ticket,approve));
+        assertEquals(2,service.decide(outsider,ticket,approve).affected());
+        var items=preview(admin,10,"A","B").rows().stream().map(this::target).toList();
+        assertThrows(BusinessException.class,()->batch.delete(reporter,items));
+        jdbc.update("INSERT INTO identity_role_permission_grant VALUES('PROVINCE_REPORTER','projects:delete',NULL)");
+        assertEquals(2,batch.delete(reporter,items).affected());
+    }
+
     @Test void pendingDeleteLocksAllAndReleasesOnBothOutcomes() throws Exception {
         assertEquals(2,batch.confirm(admin,preview(admin,10,"A","B").id(),accept).affected());
         var items=preview(admin,10,"A","B").rows().stream().map(this::target).toList();
@@ -186,7 +203,11 @@ class FormalBatchIT extends ApplicationMySqlIT {
     }
 
     @Test void approvalScopeFiltersWholeTicketsBeforePaginationAndRechecksApplicants() throws Exception {
-        jdbc.update("INSERT INTO identity_role_permission_grant VALUES('PROVINCE_REPORTER','approval.formal_project:approve',NULL)");
+        jdbc.update("""
+            INSERT INTO approval_policy_target
+            SELECT UUID_TO_BIN(UUID()),operation_type,initiator_role_code,'ROLE','PROVINCE_REPORTER',NULL
+            FROM approval_policy_rule WHERE operation_type='FORMAL_PROJECT' AND target_type='ROLE'
+            """);
         var local=batch.confirm(reporter,preview(reporter,10,"A","B").id(),accept);
         var other=service.reference(admin).provinces().getLast();
         province=other.name();
@@ -210,7 +231,11 @@ class FormalBatchIT extends ApplicationMySqlIT {
     }
 
     @Test void oneForeignRowHidesWholeTicketFromBothProvincialReviewers() throws Exception {
-        jdbc.update("INSERT INTO identity_role_permission_grant VALUES('PROVINCE_REPORTER','approval.formal_project:approve',NULL)");
+        jdbc.update("""
+            INSERT INTO approval_policy_target
+            SELECT UUID_TO_BIN(UUID()),operation_type,initiator_role_code,'ROLE','PROVINCE_REPORTER',NULL
+            FROM approval_policy_rule WHERE operation_type='FORMAL_PROJECT' AND target_type='ROLE'
+            """);
         var national=user("DS_TECH",null);
         var other=service.reference(admin).provinces().getLast();
         try (var book=new XSSFWorkbook(new ByteArrayInputStream(file(national,10,"A","B")))) {

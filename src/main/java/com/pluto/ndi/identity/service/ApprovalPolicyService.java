@@ -139,21 +139,34 @@ public class ApprovalPolicyService {
             UUID targetProvinceId,
             UUID targetCityId,
             UUID submittedByUserId) {
-        if (actor == null || operationType == null) {
-            return false;
-        }
+        return reviewer(actor, operationType).canApprove(snapshotOrNull, targetProvinceId, targetCityId, submittedByUserId);
+    }
+
+    @FunctionalInterface
+    public interface Reviewer {
+        boolean canApprove(ApproverPolicySnapshot snapshot, UUID province, UUID city, UUID submitter);
+    }
+
+    /** 仅供单次列表查询或审批事务复用，避免逐行重复查询同一审批人的角色与组织范围。 */
+    public Reviewer reviewer(UUID actor, ApprovalOperationType operationType) {
+        var user = actor == null ? null : identities.findProjectUser(actor).orElse(null);
+        if (user == null || operationType == null) return (snapshot, province, city, submitter) -> false;
+        var legacy = new HashMap<UUID, ApproverPolicySnapshot>();
+        return (snapshot, province, city, submitter) -> {
+            var effective = snapshot != null ? snapshot : legacy.computeIfAbsent(submitter,
+                    id -> resolveFallbackSnapshot(operationType, id));
+            return matches(user, operationType, effective, province, city, submitter);
+        };
+    }
+
+    private boolean matches(ProjectUser user, ApprovalOperationType operationType, ApproverPolicySnapshot effective,
+                            UUID targetProvinceId, UUID targetCityId, UUID submittedByUserId) {
+        var actor = user.id();
         if (operationType == ApprovalOperationType.AGENT_REVIEW
                 && submittedByUserId != null
                 && submittedByUserId.equals(actor)) {
             return false;
         }
-        var user = identities.findProjectUser(actor).orElse(null);
-        if (user == null) {
-            return false;
-        }
-        var effective = snapshotOrNull != null
-                ? snapshotOrNull
-                : resolveFallbackSnapshot(operationType, submittedByUserId);
         if (effective == null || effective.isEmpty()) {
             return false;
         }
@@ -185,13 +198,19 @@ public class ApprovalPolicyService {
         if (operationType == null || initiatorActor == null) {
             return List.of();
         }
-        var snapshot = resolvePolicySnapshot(initiatorActor, operationType);
+        return listCandidateApprovers(operationType, initiatorActor, targetProvinceId, targetCityId,
+                resolvePolicySnapshot(initiatorActor, operationType));
+    }
+
+    public List<ProjectUser> listCandidateApprovers(
+            ApprovalOperationType operationType, UUID initiatorActor, UUID targetProvinceId, UUID targetCityId,
+            ApproverPolicySnapshot snapshot) {
         if (snapshot.isEmpty()) {
             return List.of();
         }
         return identities.findEnabledProjectUsers().stream()
-                .filter(candidate -> canApprove(
-                        candidate.id(),
+                .filter(candidate -> matches(
+                        candidate,
                         operationType,
                         snapshot,
                         targetProvinceId,

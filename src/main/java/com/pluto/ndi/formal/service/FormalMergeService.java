@@ -19,11 +19,14 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import static com.pluto.ndi.identity.dto.ApprovalOperationType.FORMAL_PROJECT;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import static com.pluto.ndi.formal.dto.FormalError.*;
 
 @Service
 @Transactional(readOnly = true)
 public class FormalMergeService {
+    private final ApprovalPolicyService policies;
     private final FormalApprovalMapper approvals;
     private final ObjectMapper json;
     private final FormalMapper projects;
@@ -38,7 +41,8 @@ public class FormalMergeService {
     public FormalMergeService(FormalMapper projects, FormalRevenueSyncMapper revenues,
                               IdentityDirectory identity, FormalRevenueVisibility visibility,
                               FormalMergeMapper merges, FormalReferenceMapper refs, AuditWriter audit,
-                              FormalApprovalMapper approvals, ObjectMapper json) {
+                              FormalApprovalMapper approvals, ObjectMapper json, ApprovalPolicyService policies) {
+        this.policies = policies;
         this.approvals = approvals;
         this.json = json;
         this.merges = merges;
@@ -58,8 +62,7 @@ public class FormalMergeService {
             var locked = lock(request,null);
             var target = locked.get(request.targetId());
             var source = locked.get(request.sourceId());
-            boolean direct = identity.findProjectUser(actor).orElseThrow(DENIED::error).roleCodes().stream()
-                    .anyMatch(role -> role.equals("SYSTEM_ADMIN") || role.equals("GROUP_REVIEWER"));
+            boolean direct = policies.isExempt(actor,FORMAL_PROJECT);
             authorize(actor,locked,!direct);
             if (direct) return apply(actor,null,null,request,target,source);
 
@@ -68,7 +71,8 @@ public class FormalMergeService {
                     preview(actor,pair,target,source,true),projects.mergeOpportunities(pair.sourceId()));
             var changes = List.of(target,source).stream().map(row -> new Change((UUID)row.get("id"),
                     (Long)row.get("version"),FormalService.before(json,row),null)).toList();
-            UUID id = approvals.reserve(actor,"MERGE",changes,false,payload);
+            UUID id = approvals.reserve(actor,"MERGE",changes,false,payload,
+                    policies.toJson(policies.resolvePolicySnapshot(actor,FORMAL_PROJECT)));
             audit.record(actor,"FORMAL_APPROVAL",id,"SUBMIT",details(request,actor,id));
             return new Submitted("PENDING",null,id);
         } catch (org.springframework.dao.DuplicateKeyException | org.springframework.dao.PessimisticLockingFailureException ex) {
@@ -106,7 +110,6 @@ public class FormalMergeService {
         checkScope(actor,"projects:edit",locked.values());
         if (pending) {
             if (!identity.hasPermission(actor,"approvals:view")) throw DENIED.error();
-            checkScope(actor,"approval.formal_project:initiate",locked.values());
         }
         for (var id : locked.keySet()) {
             var links = projects.mergeOpportunities(id,true);
@@ -134,7 +137,11 @@ public class FormalMergeService {
         var request = payload.request();
         var locked = lock(request,ticket.id());
         if (!identity.hasPermission(actor,"approvals:view")) throw DENIED.error();
-        checkScope(actor,"approval.formal_project:approve",locked.values());
+        var snapshot = policies.fromJson(ticket.policyJson());
+        for (var row : locked.values()) {
+            if (!policies.canApprove(actor,FORMAL_PROJECT,snapshot,(UUID)row.get("provinceId"),
+                    (UUID)row.get("cityId"),ticket.applicantId())) throw DENIED.error();
+        }
         boolean approve = "APPROVED".equals(decision.decision());
         if (approve) {
             authorize(ticket.applicantId(),locked,true);

@@ -1,5 +1,7 @@
 package com.pluto.ndi.capabilities.review.service;
 
+import static com.pluto.ndi.identity.dto.ApprovalOperationType.AGENT_REVIEW;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import static com.pluto.ndi.capabilities.util.CapabilityErrors.*;
 
 import com.pluto.ndi.capabilities.review.domain.AgentReviewFields;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AgentReviewService {
   private static final String SCOPE = "AGENT_REVIEW_MATERIAL";
   private final AgentReviewMapper store;
+  private final ApprovalPolicyService policies;
   private final AgentReviewAccess access;
   private final OrganizationDirectory organizations;
   private final DocumentDirectory documents;
@@ -29,12 +32,14 @@ public class AgentReviewService {
   public AgentReviewService(
       AgentReviewMapper store,
       AgentReviewAccess access,
+      ApprovalPolicyService policies,
       OrganizationDirectory organizations,
       DocumentDirectory documents,
       AuditWriter audit,
       Clock clock) {
     this.store = store;
     this.access = access;
+    this.policies = policies;
     this.organizations = organizations;
     this.documents = documents;
     this.audit = audit;
@@ -127,11 +132,8 @@ public class AgentReviewService {
     if (page < 0 || page > 100000 || size < 1 || size > 100 || search.length() > 500)
       throw invalid("查询参数无效");
     var args = new ArrayList<Object>();
-    access.require(actor, action);
     String where;
     if (view.equals("PENDING_REVIEW")) {
-      if (!access.messagePermission(actor, "approvals"))
-        throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
       where = " WHERE " + access.pendingPredicate(actor, args);
       if ("export".equals(action)) where += " AND (" + access.predicate(actor, args, action) + ")";
     } else where = " WHERE " + access.predicate(actor, args, action);
@@ -139,7 +141,7 @@ public class AgentReviewService {
         switch (view) {
           case "REVIEWED" -> " AND status='REVIEWED'";
           case "DRAFT" -> " AND status IN ('DRAFT','RETURNED')";
-          case "PENDING_REVIEW" -> " AND status='PENDING_REVIEW'";
+          case "PENDING_REVIEW" -> "";
           default -> throw invalid("视图无效");
         };
     if (province != null) {
@@ -155,13 +157,22 @@ public class AgentReviewService {
       args.add(pattern);
       args.add(pattern);
     }
-    long total =
-        store
-            .jdbc()
-            .queryForObject(
-                "SELECT COUNT(*) FROM capability_agent_review" + where, Long.class, args.toArray());
-    args.add(size);
-    args.add(page * size);
+    long total;
+    if (view.equals("PENDING_REVIEW")) {
+      var ids = access.pendingIds(actor, where, args);
+      total = ids.size();
+      args.clear();
+      ids.stream().skip((long) page * size).limit(size).forEach(args::add);
+      where = args.isEmpty() ? " WHERE FALSE" : " WHERE id IN ("
+          + String.join(",", Collections.nCopies(args.size(), "UUID_TO_BIN(?)")) + ")";
+      args.add(size);
+      args.add(0);
+    } else {
+      total = store.jdbc().queryForObject(
+          "SELECT COUNT(*) FROM capability_agent_review" + where, Long.class, args.toArray());
+      args.add(size);
+      args.add(page * size);
+    }
     return new Listing(
         store
             .jdbc()
@@ -392,23 +403,30 @@ public class AgentReviewService {
     var e = versioned(actor, id, version);
     if (!access.canInitiate(actor, e)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     validateApplication(actor, new Input(e.provinceId(), e.fields()), true, false);
-    store
-        .jdbc()
-        .update(
-            "UPDATE capability_agent_review SET"
-                + " status='PENDING_REVIEW',submitted_by=UUID_TO_BIN(?),version_no=version_no+1,updated_at=?"
-                + " WHERE id=UUID_TO_BIN(?)",
-            actor.toString(),
-            java.sql.Timestamp.from(clock.instant()),
-            id.toString());
+    boolean direct = policies.isExempt(actor, AGENT_REVIEW);
+    var snapshot = direct ? null : policies.resolvePolicySnapshot(actor, AGENT_REVIEW);
+    String amount = e.fields().get("申请认定金额（万元）");
+    var result = direct ? Map.of("是否通过评阅", "是", "认定金额（万元）", amount,
+        "评审说明", "免审通过", "智能体状态", "") : Map.<String, String>of();
+    store.jdbc().update("""
+        UPDATE capability_agent_review SET status=?,submitted_by=UUID_TO_BIN(?),
+            approver_policy_json=?,review_result=?,recognized_amount=?,version_no=version_no+1,updated_at=?
+        WHERE id=UUID_TO_BIN(?)
+        """, direct ? "REVIEWED" : "PENDING_REVIEW", actor.toString(), policies.toJson(snapshot),
+        store.encode(result), direct ? new BigDecimal(amount) : null,
+        java.sql.Timestamp.from(clock.instant()), id.toString());
     event(actor, id, "SUBMITTED", e.fields());
-    for (var user : access.reviewers(e, actor))
-      store.notice(id, user.id(), "SUBMITTED", clock.instant());
+    if (direct) {
+      event(actor, id, "REVIEWED", result);
+    } else {
+      for (var user : policies.listCandidateApprovers(AGENT_REVIEW, actor, e.provinceId(), null, snapshot))
+        if (access.hasAccess(user.id()) && access.messagePermission(user.id(), "approvals"))
+          store.notice(id, user.id(), "SUBMITTED", clock.instant());
+    }
     return detail(actor, id);
   }
 
   public View finish(UUID actor, UUID id, long version, Conclusion body) {
-    access.require(actor);
     var e = store.find(id, true).orElseThrow(() -> missing());
     if (e.version() != version) throw conflict();
     if (!reviewable(actor, e)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
@@ -433,7 +451,6 @@ public class AgentReviewService {
   }
 
   public View returnToApplicant(UUID actor, UUID id, long version, String reason) {
-    access.require(actor);
     var e = store.find(id, true).orElseThrow(() -> missing());
     if (e.version() != version) throw conflict();
     if (!reviewable(actor, e)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
@@ -587,8 +604,7 @@ public class AgentReviewService {
     if (access.messagePermission(actor, "approvals")) {
       var args = new ArrayList<Object>();
       String scope = access.pendingPredicate(actor, args);
-      pending = store.jdbc().queryForObject("SELECT COUNT(*) FROM capability_agent_review WHERE " + scope,
-          Long.class, args.toArray());
+      pending = access.pendingIds(actor, " WHERE " + scope, args).size();
     }
     return Map.of("unread", unread, "pending", pending);
   }

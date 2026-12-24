@@ -32,6 +32,7 @@ public class AgentReviewMapper {
       long version,
       UUID createdBy,
       UUID submittedBy,
+      @com.fasterxml.jackson.annotation.JsonIgnore String policyJson,
       Instant createdAt,
       Instant updatedAt,
       boolean historicalImport,
@@ -49,6 +50,7 @@ public class AgentReviewMapper {
           version,
           createdBy,
           submittedBy,
+          policyJson,
           createdAt,
           updatedAt,
           historicalImport,
@@ -62,7 +64,7 @@ public class AgentReviewMapper {
       "SELECT BIN_TO_UUID(id) id,BIN_TO_UUID(province_id)"
           + " province,contract_no,status,application,review_result,version_no,BIN_TO_UUID(created_by)"
           + " creator,BIN_TO_UUID(submitted_by)"
-          + " submitter,created_at,updated_at,historical_import,BIN_TO_UUID(import_task_id)"
+          + " submitter,approver_policy_json,created_at,updated_at,historical_import,BIN_TO_UUID(import_task_id)"
           + " task,EXISTS(SELECT 1 FROM document_object doc WHERE"
           + " doc.scope_id=capability_agent_review.id AND doc.scope_type='AGENT_REVIEW_MATERIAL'"
           + " AND doc.status='AVAILABLE') material_submitted FROM capability_agent_review";
@@ -98,6 +100,7 @@ public class AgentReviewMapper {
         rs.getLong("version_no"),
         uuid(rs.getString("creator")),
         uuid(rs.getString("submitter")),
+        rs.getString("approver_policy_json"),
         rs.getTimestamp("created_at").toInstant(),
         rs.getTimestamp("updated_at").toInstant(),
         rs.getBoolean("historical_import"),

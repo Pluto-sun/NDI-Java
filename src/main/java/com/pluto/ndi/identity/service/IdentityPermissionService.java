@@ -8,6 +8,7 @@ import com.pluto.ndi.identity.repository.UserRoleRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -120,26 +121,24 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public List<ProjectUser> findEligibleStageApprovers(UUID provinceId) {
-        return findApprovalCandidates(ProjectApprovalPermissions.STAGE, provinceId, null);
+        return findApprovalCandidates(ApprovalOperationType.PROJECT_STAGE, provinceId, null);
     }
 
     @Override
     public List<ProjectUser> findEligibleMajorChangeApprovers(UUID provinceId, ProjectInitiatorLevel level) {
-        return findApprovalCandidates(ProjectApprovalPermissions.majorChange(level), provinceId, null);
+        return findApprovalCandidates(ProjectApprovalPermissions.majorChangeOperationType(level), provinceId, null);
     }
 
-    @Override
-    public List<ProjectUser> findApprovalCandidates(String rule, UUID province, UUID city) {
+    private List<ProjectUser> findApprovalCandidates(ApprovalOperationType rule, UUID province, UUID city) {
         return findEnabledProjectUsers().stream()
                 .filter(user -> canApproveProject(user.id(), rule, province, city)).toList();
     }
 
-    @Override
-    public boolean canApproveProject(UUID actor, String rule, UUID province, UUID city) {
+    private boolean canApproveProject(UUID actor, ApprovalOperationType rule, UUID province, UUID city) {
         var policyService = approvalPolicies.getIfAvailable();
         if (policyService == null) return false;
         return policyService.canApprove(
-                actor, ProjectApprovalPermissions.fromRule(rule), null, province, city, null);
+                actor, rule, null, province, city, null);
     }
 
     private List<ProjectUser> provinceUsers(UUID provinceId) {
@@ -276,7 +275,7 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean isEligibleMajorChangeApprover(UUID userId, UUID province, ProjectInitiatorLevel level) {
-        return canApproveProject(userId, ProjectApprovalPermissions.majorChange(level), province, null);
+        return canApproveProject(userId, ProjectApprovalPermissions.majorChangeOperationType(level), province, null);
     }
 
     @Override
@@ -287,7 +286,7 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean isEligibleStageApprover(UUID userId, UUID province) {
-        return canApproveProject(userId, ProjectApprovalPermissions.STAGE, province, null);
+        return canApproveProject(userId, ApprovalOperationType.PROJECT_STAGE, province, null);
     }
 
     @Override

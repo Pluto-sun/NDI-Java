@@ -159,6 +159,8 @@ class ApprovalPolicyServiceTest {
 
         assertThat(service.canApprove(submitter, ApprovalOperationType.AGENT_REVIEW, accountSnap, provinceA, null, submitter)).isFalse();
         assertThat(service.canApprove(submitter, ApprovalOperationType.AGENT_REVIEW, roleSnap, provinceA, null, submitter)).isFalse();
+        assertThat(service.canApprove(submitter, ApprovalOperationType.FORMAL_PROJECT, accountSnap, provinceA, null, submitter)).isTrue();
+        assertThat(service.canApprove(submitter, ApprovalOperationType.FORMAL_PROJECT, roleSnap, provinceA, null, submitter)).isTrue();
         // Other operations allow self-approval when matched
         assertThat(service.canApprove(submitter, ApprovalOperationType.REVENUE_RECOGNITION, accountSnap, provinceA, null, submitter)).isTrue();
     }

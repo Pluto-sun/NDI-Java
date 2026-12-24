@@ -37,12 +37,6 @@ public interface IdentityDirectory {
 
     List<String> grantingRoleCodes(UUID actor, String key);
 
-
-    List<ProjectUser> findApprovalCandidates(String rule, UUID province, UUID city);
-
-    boolean canApproveProject(UUID actor, String rule, UUID province, UUID city);
-
-
     boolean isEligibleProvinceLeader(UUID userId, UUID provinceId);
 
     Optional<UUID> findEligibleProvinceLeaderByName(String displayName, UUID provinceId);

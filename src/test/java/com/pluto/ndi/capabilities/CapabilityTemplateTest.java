@@ -47,8 +47,8 @@ class CapabilityTemplateTest {
             when(identities.findProjectActor(actor)).thenReturn(Optional.of(principal));
             when(identities.findProjectUser(actor)).thenReturn(Optional.of(user));
             when(user.roleCodes()).thenReturn(List.of(module.endsWith("_admin") ? "SYSTEM_ADMIN" : "PROVINCE_REPORTER"));
-            var access = new AgentReviewAccess(identities, null);
-            var reviews = new AgentReviewService(null, access, organizations, null, null, null);
+            var access = new AgentReviewAccess(identities, null, null);
+            var reviews = new AgentReviewService(null, access, null, organizations, null, null, null);
             return new AgentReviewController(reviews, access, null, null, null, null) {
                 byte[] download(UUID id) throws IOException { return templateBytes(id); }
             }.download(actor);

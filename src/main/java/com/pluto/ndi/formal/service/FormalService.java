@@ -15,13 +15,13 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
+import static com.pluto.ndi.identity.dto.ApprovalOperationType.FORMAL_PROJECT;
 import static com.pluto.ndi.formal.dto.FormalError.*;
 
 @Service
 @Transactional(readOnly=true)
 public class FormalService {
-    private static final String START = "approval.formal_project:initiate";
-    private static final String REVIEW = "approval.formal_project:approve";
+    private final ApprovalPolicyService policies;
     private final FormalMergeService merge;
     private final FormalMapper rows;
     private final FormalReferenceMapper refs;
@@ -37,7 +37,8 @@ public class FormalService {
     public FormalService(FormalMapper rows, FormalApprovalMapper approvals, IdentityDirectory identity,
                          OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock,
                          FormalRevenueSyncService revenueSync, FormalRevenueSyncMapper revenueRows, FormalReferenceMapper refs,
-                         FormalMergeService merge) {
+                         FormalMergeService merge, ApprovalPolicyService policies) {
+        this.policies=policies;
         this.merge=merge;
         this.refs=refs; this.revenueRows=revenueRows;
         this.rows=rows; this.approvals=approvals; this.identity=identity; this.org=org;
@@ -98,11 +99,10 @@ public class FormalService {
     private java.util.function.Consumer<Map<String,Object>> editAccess(UUID actor) {
         var edit = identity.findPermissionScope(actor,"projects:edit");
         boolean bypass = direct(actor);
-        var initiate = identity.findPermissionScope(actor,START);
         boolean inbox = identity.hasPermission(actor,"approvals:view");
         return item -> item.put("canEdit", !Boolean.TRUE.equals(item.get("pendingApproval"))
                 && edit.filter(s -> contains(s,item)).isPresent()
-                && (bypass || inbox && initiate.filter(s -> contains(s,item)).isPresent()));
+                && (bypass || inbox));
     }
 
     public Map<String,Object> detail(UUID actor, UUID id) {
@@ -160,8 +160,7 @@ public class FormalService {
     }
 
     private boolean direct(UUID actor) {
-        return identity.findProjectUser(actor).orElseThrow(DENIED::error).roleCodes().stream()
-                .anyMatch(r->r.equals("SYSTEM_ADMIN") || r.equals("GROUP_REVIEWER"));
+        return policies.isExempt(actor, FORMAL_PROJECT);
     }
 
     private boolean covers(ProjectDataScope s, Snapshot snap) {
@@ -191,14 +190,7 @@ public class FormalService {
         }
         if (change.after()!=null && "OVERWRITE".equals(change.after().data().action())
                 && !covers(scope(actor,"projects:create"),change)) throw DENIED.error();
-        if (pending) {
-            require(actor,"approvals:view");
-            if (mergeAutoCreate) {
-                if (!covers(scope(actor,START),change.after())) throw DENIED.error();
-            } else if (!covers(scope(actor,START),change)) {
-                throw DENIED.error();
-            }
-        }
+        if (pending) require(actor,"approvals:view");
     }
 
     Snapshot before(Map<String,Object> row) {
@@ -314,7 +306,8 @@ public class FormalService {
         boolean batch=kind.equals("IMPORT") || kind.equals("DELETE");
         for (var change:changes) authorize(actor,change,!bypass,kind);
         try {
-            var ticket=approvals.reserve(actor,kind,changes,bypass);
+            String policyJson=bypass ? null : policies.toJson(policies.resolvePolicySnapshot(actor,FORMAL_PROJECT));
+            var ticket=approvals.reserve(actor,kind,changes,bypass,null,policyJson);
             UUID id=batch?null:changes.getFirst().projectId();
             for (var change:changes) {
                 checkNumber(change);
@@ -356,13 +349,12 @@ public class FormalService {
         return id;
     }
 
-    private Optional<ProjectDataScope> reviewer(UUID actor) {
-        require(actor,"approvals:view");
-        return identity.findPermissionScope(actor,REVIEW);
-    }
-
-    private boolean canReview(Optional<ProjectDataScope> s, Ticket t) {
-        return s.filter(scope->t.changes().stream().allMatch(c->covers(scope,c))).isPresent();
+    private boolean canReview(ApprovalPolicyService.Reviewer reviewer, Ticket ticket) {
+        var snapshot=policies.fromJson(ticket.policyJson());
+        return ticket.changes().stream().flatMap(c -> java.util.stream.Stream.of(c.before(),c.after()))
+                .filter(Objects::nonNull).map(Snapshot::data)
+                .allMatch(d -> reviewer.canApprove(snapshot,
+                        d.provinceId(),d.cityId(),ticket.applicantId()));
     }
 
     public PageResponse<Approval> tickets(UUID actor,String view,int page,int size) {
@@ -370,20 +362,35 @@ public class FormalService {
     }
 
     public PageResponse<Approval> tickets(UUID actor,String view,String type,int page,int size) {
-        var s=reviewer(actor);
-        var scope=sqlScope(view.equals("submitted") ? scope(actor,START) : s.orElseThrow(DENIED::error));
-        var tickets=approvals.page(actor,view,type,scope,page,size);
-        var result=tickets.items().stream().map(t->summary(actor,t,canReview(s,t),false)).toList();
+        require(actor,"approvals:view");
+        var reviewer=policies.reviewer(actor,FORMAL_PROJECT);
+        var editScope=identity.findPermissionScope(actor,"projects:edit");
+        var tickets=approvals.page(actor,view,type,row -> {
+            if ("submitted".equals(view)) {
+                return !"MERGE".equals(row.kind()) || editScope.filter(scope ->
+                        scope.contains(row.beforeProvince(),row.beforeCity())).isPresent();
+            }
+            var snapshot=policies.fromJson(row.policyJson());
+            return (!row.hasBefore() || reviewer.canApprove(snapshot,
+                    row.beforeProvince(),row.beforeCity(),row.applicant()))
+                && (!row.hasAfter() || reviewer.canApprove(snapshot,
+                    row.afterProvince(),row.afterCity(),row.applicant()));
+        },page,size);
+        var result=tickets.items().stream().map(t->summary(actor,t,canReview(reviewer,t),false)).toList();
         return new PageResponse<>(result,page,size,tickets.totalElements(),tickets.totalPages());
     }
 
     public Approval approval(UUID actor,UUID id) {
-        var s=reviewer(actor);
+        require(actor,"approvals:view");
         var t=approvals.ticket(id,false);
-        boolean allowed=canReview(s,t);
-        if (!allowed && !(actor.equals(t.applicantId()) && identity.hasPermission(actor,START)
-                && (!"MERGE".equals(t.type()) || canReview(identity.findPermissionScope(actor,START),t))))
-            throw DENIED.error();
+        boolean allowed=canReview(policies.reviewer(actor,FORMAL_PROJECT),t);
+        if (!allowed) {
+            if (!actor.equals(t.applicantId())) throw DENIED.error();
+            if ("MERGE".equals(t.type())) {
+                var edit=scope(actor,"projects:edit");
+                if (!t.changes().stream().allMatch(change -> covers(edit,change))) throw DENIED.error();
+            }
+        }
         return summary(actor,t,allowed,true);
     }
 
@@ -398,9 +405,9 @@ public class FormalService {
     }
 
     private Result decideLocked(UUID actor,UUID id,Decision decision) {
-        reviewer(actor).orElseThrow(DENIED::error);
+        require(actor,"approvals:view");
         var t=approvals.ticket(id,true);
-        if (!canReview(reviewer(actor),t)) throw DENIED.error();
+        if (!canReview(policies.reviewer(actor,FORMAL_PROJECT),t)) throw DENIED.error();
         if (!"PENDING".equals(t.status()) || !Objects.equals(t.version(),decision.version())) throw CONFLICT.error();
         if ("MERGE".equals(t.type())) return merge.decide(actor,t,decision);
         boolean approve="APPROVED".equals(decision.decision());

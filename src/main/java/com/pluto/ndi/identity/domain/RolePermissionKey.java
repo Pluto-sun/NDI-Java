@@ -91,7 +91,7 @@ public final class RolePermissionKey {
             }
         }
         for (String key : keys) {
-            if (key.startsWith("approval.") || key.endsWith(":view")) continue;
+            if (key.endsWith(":view")) continue;
             var view = key.substring(0, key.indexOf(':')) + ":view";
             if (!keys.contains(view)) throw new BusinessException(RolePermissionError.VIEW_REQUIRED);
         }

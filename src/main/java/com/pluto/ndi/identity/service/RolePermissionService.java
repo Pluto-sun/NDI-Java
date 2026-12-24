@@ -96,7 +96,7 @@ public class RolePermissionService {
     }
 
     private String requiredView(String key) {
-        return key.startsWith("approval.") ? key : key.substring(0, key.indexOf(':')) + ":view";
+        return key.substring(0, key.indexOf(':')) + ":view";
     }
 
     public static BusinessException forbidden() {
