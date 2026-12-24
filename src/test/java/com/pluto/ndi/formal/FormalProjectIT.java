@@ -122,7 +122,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
         assertEquals("A1", service.detail(actor, id).get("refNo"));
         assertEquals(1, service.kpi(outsider).projectCount());
         assertThrows(BusinessException.class, () -> service.save(reviewer, null, write));
-        var filter = new FormalData.Filter("A1", "未计收",null,null,province.id(),null,false);
+        var filter = new FormalData.Filter("A1", "未计收",null,null,province.id(),null,false,null);
         assertEquals(1, service.list(actor,filter,0,20).totalElements());
         assertEquals(0, service.list(outsider,filter,0,20).totalElements());
         assertTrue(service.export(actor,filter).length>0);
@@ -222,7 +222,56 @@ class FormalProjectIT extends ApplicationMySqlIT {
     class RevenueSyncAndBackfill {
 
         @Test
-        void autoCreatePrecisionMappingOffsetAndAutoSoftDelete() {
+        void autoProjectReadApiKeepsNullsPrecisionAndEffectiveDetails() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst();
+            var instant = Instant.parse("2026-05-10T08:00:00Z");
+            var entry = insertEffectiveRevenue(admin, "2026-05", province.id(), false, "READ-01", "C1",
+                    "数字化", null, "格物平台", "自动项目", province.name(), "测试分公司",
+                    new BigDecimal("0.000000000000001"), province.id(), instant);
+            var project = revenueSync.syncByRef(admin, "CONTRACT", "READ-01").projectId();
+            var mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class))
+                    .build();
+            String path = "/api/v1/formal-projects";
+            String header = "X-NDI-Actor-Id";
+            mvc.perform(get(path).header(header, admin).param("attributionConflict", "false")
+                            .param("revenueStatus", "已计收（无签约额）").param("revenueYear", "2026"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].autoCreated").value(true))
+                    .andExpect(jsonPath("$.data.items[0].manuallyEdited").value(false))
+                    .andExpect(jsonPath("$.data.items[0].attributionConflict").value(false))
+                    .andExpect(jsonPath("$.data.items[0].revenueName").value("自动项目"))
+                    .andExpect(jsonPath("$.data.items[0].revenueYears[0]").value(2026))
+                    .andExpect(jsonPath("$.data.items[0].revenueTotal").value("0.0000000000000000001"))
+                    .andExpect(jsonPath("$.data.items[0].products").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.data.items[0].pendingRevenue").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.data.items[0].completionRate").value(org.hamcrest.Matchers.nullValue()));
+            mvc.perform(get(path + "/" + project).header(header, admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.pendingRevenue").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.data.linkedRevenueSummary.effectiveEntryCount").value(1))
+                    .andExpect(jsonPath("$.data.linkedRevenueSummary.hasNegativeOffset").value(false))
+                    .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].entryId").value(entry.toString()))
+                    .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].feeMonth").value("2026-05"))
+                    .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].mappedPlatform").value("格物工业互联网平台"))
+                    .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].recognizedAmountYuan").value("0.000000000000001"));
+            mvc.perform(get(path + "/national-kpis").header(header, admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.projectCount").value(0))
+                    .andExpect(jsonPath("$.data.fourProductTotal").value(0))
+                    .andExpect(jsonPath("$.data.completionRate").value(org.hamcrest.Matchers.nullValue()));
+            var filter = new FormalData.Filter("READ-01", null, null, null, null, null, null, false);
+            try (var book = new XSSFWorkbook(new ByteArrayInputStream(service.export(admin, filter)))) {
+                var row = book.getSheetAt(0).getRow(1);
+                for (int col = 13; col <= 17; col++) assertEquals("", row.getCell(col).getStringCellValue());
+                assertEquals(1e-19, row.getCell(18).getNumericCellValue());
+            }
+        }
+
+        @Test
+        void autoCreatePrecisionMappingOffsetAndAutoSoftDelete() throws Exception {
             var admin = user("SYSTEM_ADMIN", null);
             var provinces = service.reference(admin).provinces();
             var province = provinces.getFirst();
@@ -259,10 +308,13 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals("已计收（无签约额）", detail.get("revenueStatus"));
             assertEquals(1, detail.get("revenueEntryCount"));
             assertEquals(false, detail.get("attributionConflict"));
-            assertEquals(0, new BigDecimal("1.2345123456789012345")
-                    .compareTo((BigDecimal) detail.get("revenueTotal")));
-            var revProducts = (Products) detail.get("revenueProducts");
-            assertEquals(0, new BigDecimal("1.2345123456789012345").compareTo(revProducts.gewu()));
+            assertEquals("1.2345123456789012345", detail.get("revenueTotal"));
+            var revProducts = (FormalData.ProductAmounts) detail.get("revenueProducts");
+            assertEquals("1.2345123456789012345", revProducts.gewu());
+            var filter = new FormalData.Filter("SYNC-HT-001", null, null, null, null, null, null, null);
+            try (var book = new XSSFWorkbook(new ByteArrayInputStream(service.export(admin, filter)))) {
+                assertEquals("1.2345123456789012345", book.getSheetAt(0).getRow(1).getCell(18).getStringCellValue());
+            }
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM project_project", Integer.class));
             assertEquals(1, jdbc.queryForObject("""
                     SELECT COUNT(*) FROM system_audit_event
@@ -280,6 +332,11 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var netZeroDetail = service.detail(admin, created.projectId());
             assertEquals("未计收", netZeroDetail.get("revenueStatus"));
             assertEquals(2, netZeroDetail.get("revenueEntryCount"));
+
+            var offsets = (FormalData.LinkedRevenueSummary) netZeroDetail.get("linkedRevenueSummary");
+            assertTrue(offsets.hasNegativeOffset());
+            assertEquals(2, offsets.effectiveEntryCount());
+            assertEquals(amountYuan.negate().toPlainString(), offsets.entries().getLast().recognizedAmountYuan());
 
             // 净额 < 0：保留并置「计收异常」
             UUID e3 = insertEffectiveRevenue(
@@ -333,6 +390,11 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(true, conflictDetail.get("attributionConflict"));
             assertEquals(provB.id(), conflictDetail.get("provinceId"));
 
+            var conflictFilter = new FormalData.Filter(null, "已计收（无签约额）", null, null, null, null, null, true);
+            assertEquals(1, service.list(admin, conflictFilter, 0, 20).totalElements());
+            assertEquals(List.of(provA.name(), provB.name()),
+                    ((FormalData.LinkedRevenueSummary) conflictDetail.get("linkedRevenueSummary")).distinctProvinces());
+
             // 人工新建同编号：合并补全签约额 10 万元（累计计收 6 万元 -> 部分计收，完成率 0.6），归属确认 A 省
             var manualWrite = json.readValue("""
                     {"action":"CREATE","refType":"CONTRACT","refNo":"MERGE-MANUAL-01",
@@ -347,6 +409,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var afterManual = service.detail(admin, auto1.projectId());
             assertEquals(true, afterManual.get("manuallyEdited"));
             assertEquals("部分计收", afterManual.get("revenueStatus"));
+            assertEquals(0, new BigDecimal("4").compareTo((BigDecimal) afterManual.get("pendingRevenue")));
             assertEquals(0, new BigDecimal("0.6").compareTo((BigDecimal) afterManual.get("completionRate")));
             assertEquals(provA.id(), afterManual.get("provinceId"));
             assertEquals("人工正式合同名", afterManual.get("unifiedName"));
@@ -361,6 +424,11 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(false, afterLockAndConflictClear.get("attributionConflict"));
             assertEquals("人工锁定终名", afterLockAndConflictClear.get("unifiedName"));
             assertEquals(provA.id(), afterLockAndConflictClear.get("provinceId"));
+
+            assertEquals(0, service.list(admin,
+                    new FormalData.Filter(null, null, null, null, null, null, null, true), 0, 20).totalElements());
+            assertEquals(1, ((FormalData.LinkedRevenueSummary)
+                    afterLockAndConflictClear.get("linkedRevenueSummary")).effectiveEntryCount());
 
             // 2) 批量导入合并补全纯自动建项
             insertEffectiveRevenue(
@@ -391,6 +459,10 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(true, afterImport.get("manuallyEdited"));
             assertEquals("计收完成", afterImport.get("revenueStatus"));
             assertEquals(0, new BigDecimal("1.25").compareTo((BigDecimal) afterImport.get("completionRate")));
+
+            var target = new FormalWrite.Target(autoImp.projectId(), (Long) afterImport.get("version"));
+            assertEquals(FormalError.CONFLICT, assertThrows(BusinessException.class,
+                    () -> batchService.delete(admin, List.of(target))).errorCode());
 
             // 3) 商机转签合并补全纯自动建项
             insertEffectiveRevenue(

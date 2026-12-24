@@ -22,6 +22,7 @@ public class FormalService {
     private static final String START = "approval.formal_project:initiate";
     private static final String REVIEW = "approval.formal_project:approve";
     private final FormalMapper rows;
+    private final FormalRevenueSyncMapper revenueRows;
     private final FormalApprovalMapper approvals;
     private final IdentityDirectory identity;
     private final OrganizationDirectory org;
@@ -32,7 +33,8 @@ public class FormalService {
 
     public FormalService(FormalMapper rows, FormalApprovalMapper approvals, IdentityDirectory identity,
                          OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock,
-                         FormalRevenueSyncService revenueSync) {
+                         FormalRevenueSyncService revenueSync, FormalRevenueSyncMapper revenueRows) {
+        this.revenueRows = revenueRows;
         this.rows=rows; this.approvals=approvals; this.identity=identity; this.org=org;
         this.audit=audit; this.json=json; this.clock=clock; this.revenueSync=revenueSync;
     }
@@ -76,7 +78,7 @@ public class FormalService {
         var scope=filterScope(actor,"projects:view");
         var total=rows.count(filter,scope);
         var items=rows.list(filter,scope,(long)page*size,size);
-        items.forEach(editAccess(actor));
+        items.forEach(editAccess(actor).andThen(this::formatAmounts));
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
 
@@ -103,7 +105,39 @@ public class FormalService {
         var item=rows.detail(id,false);
         if (!contains(s,item)) throw DENIED.error();
         editAccess(actor).accept(item);
+        formatAmounts(item);
+        item.put("linkedRevenueSummary", linkedRevenue((String)item.get("refType"), (String)item.get("refNo")));
         return item;
+    }
+
+    private void formatAmounts(Map<String,Object> item) {
+        item.put("revenueTotal", ((java.math.BigDecimal)item.get("revenueTotal")).toPlainString());
+        item.put("products", ProductAmounts.from((Products)item.get("products")));
+        item.put("revenueProducts", ProductAmounts.from((Products)item.get("revenueProducts")));
+    }
+
+    private LinkedRevenueSummary linkedRevenue(String type, String number) {
+        var sources = revenueRows.findEffectiveRevenueByRef(type, number);
+        if (sources.isEmpty()) return new LinkedRevenueSummary(0, false, List.of(), List.of());
+        var mappings = revenueRows.findEnabledDigitalMappings();
+        var entries = new ArrayList<LinkedRevenueEntryItem>();
+        var provinces = new LinkedHashSet<String>();
+        boolean negative = false;
+        for (var row : sources) {
+            var platform = switch (FormalRevenueSyncCalculator.resolveProductBucket(
+                    row.category(), row.productName(), mappings)) {
+                case NET5G -> "5G工业专网";
+                case GEWU -> FormalRevenueSyncCalculator.PLATFORM_GEWU;
+                case BIG_DATA -> FormalRevenueSyncCalculator.PLATFORM_BIG_DATA;
+                case WANGWU -> "万悟工业智能体平台";
+            };
+            if (row.attributionProvinceName() != null) provinces.add(row.attributionProvinceName());
+            negative |= row.recognizedAmountYuan().signum() < 0;
+            entries.add(new LinkedRevenueEntryItem(row.entryId(), row.feeMonth(), row.category(),
+                    row.productName(), platform, row.attributionProvinceName(),
+                    row.recognizedAmountYuan().toPlainString(), row.recognizedAt()));
+        }
+        return new LinkedRevenueSummary(entries.size(), negative, List.copyOf(provinces), entries);
     }
 
     public Map<String,Object> conflict(UUID actor, NumberCheck ref) {

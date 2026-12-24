@@ -1,5 +1,7 @@
 package com.pluto.ndi.formal.mapper;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.*;
 import com.pluto.ndi.formal.dto.FormalData.*;
 
@@ -12,7 +14,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class FormalMapper {
     private final NamedParameterJdbcTemplate jdbc;
-    public FormalMapper(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final ObjectMapper json;
+    public FormalMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
 
     public void assignBenchmark(UUID actor, UUID id, long version, boolean value) {
         int changed = jdbc.update("""
@@ -46,6 +52,7 @@ public class FormalMapper {
         AND (:province IS NULL OR p.province_id=UUID_TO_BIN(:province))
         AND (:industry IS NULL OR p.industry_code=:industry)
         AND (:benchmark IS NULL OR p.benchmark=:benchmark)
+        AND (:conflict IS NULL OR p.attribution_conflict=:conflict)
         AND (:status IS NULL OR p.revenue_status=:status)
         AND (:signed IS NULL OR YEAR(p.sign_date)=:signed)
         AND (:year IS NULL OR JSON_CONTAINS(p.revenue_years, CAST(:year AS JSON)))
@@ -59,6 +66,7 @@ public class FormalMapper {
         return new MapSqlParameterSource("national", scope.national())
                 .addValue("provinces", provinces).addValue("city", str(city))
                 .addValue("province", str(f.provinceId())).addValue("industry", f.industryCode())
+                .addValue("conflict", f.attributionConflict())
                 .addValue("benchmark", f.benchmark()).addValue("status", f.revenueStatus())
                 .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword());
     }
@@ -122,9 +130,19 @@ public class FormalMapper {
         }
         out.put("signDate",r.getDate("sign_date")==null ? null : r.getDate("sign_date").toLocalDate());
         out.put("contractAmount",r.getBigDecimal("contract_amount"));
-        out.put("products",r.getBigDecimal("contract_amount")==null ? null : products(r,""));
+        var signed = products(r,"");
+        var total = signed.total();
+        var revenue = r.getBigDecimal("revenue_total");
+        out.put("products", total == null ? null : signed);
+        out.put("pendingRevenue", total == null ? null : total.subtract(revenue));
+        try {
+            String years = r.getString("revenue_years");
+            out.put("revenueYears", years == null ? List.of() : List.of(json.readValue(years, Integer[].class)));
+        } catch (JsonProcessingException ex) {
+            throw new SQLException("Invalid formal project revenue years", ex);
+        }
         out.put("revenueProducts",products(r,"revenue_"));
-        out.put("revenueTotal",r.getBigDecimal("revenue_total"));
+        out.put("revenueTotal",revenue);
         out.put("completionRate",r.getBigDecimal("completion_rate"));
         out.put("benchmark",r.getBoolean("benchmark"));
         out.put("autoCreated",r.getBoolean("auto_created"));
@@ -143,9 +161,11 @@ public class FormalMapper {
 
     public Kpi kpi(int year) {
         return jdbc.queryForObject("""
-            SELECT COUNT(*) n, COALESCE(SUM(contract_amount),0) amount, SUM(net5g) net5g, SUM(gewu) gewu,
-                SUM(big_data) big_data,SUM(wangwu) wangwu,COALESCE(SUM(revenue_total),0) revenue
-            FROM formal_project WHERE active_key=1 AND YEAR(sign_date)=:year
+            SELECT COUNT(*) n, COALESCE(SUM(contract_amount),0) amount, COALESCE(SUM(net5g),0) net5g,
+                COALESCE(SUM(gewu),0) gewu,
+                COALESCE(SUM(big_data),0) big_data,
+                COALESCE(SUM(wangwu),0) wangwu,COALESCE(SUM(revenue_total),0) revenue
+            FROM formal_project WHERE active_key=1 AND contract_amount IS NOT NULL AND YEAR(sign_date)=:year
             """,Map.of("year",year),(r,i)->{
                 var products = products(r,"");
                 var revenue = r.getBigDecimal("revenue");

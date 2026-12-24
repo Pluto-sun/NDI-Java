@@ -53,6 +53,7 @@ public final class FormalRevenueSyncDtos {
             String sourceProvinceField,
             String sourceOrgField,
             BigDecimal recognizedAmountYuan,
+            Instant recognizedAt,
             Instant effectiveAt,
             UUID attributionProvinceId,
             String attributionProvinceName) {}

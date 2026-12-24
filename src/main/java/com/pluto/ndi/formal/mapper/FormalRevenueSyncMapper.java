@@ -45,7 +45,7 @@ public class FormalRevenueSyncMapper {
                         ELSE JSON_UNQUOTE(JSON_EXTRACT(e.source_fields, '$."省份名称"')) END AS source_province_field,
                    CASE WHEN JSON_TYPE(JSON_EXTRACT(e.source_fields, '$."地市/组织名称"')) = 'NULL' THEN NULL
                         ELSE JSON_UNQUOTE(JSON_EXTRACT(e.source_fields, '$."地市/组织名称"')) END AS source_org_field,
-                   e.recognized_amount,
+                   e.recognized_amount, e.recognized_at,
                    COALESCE(e.recognized_at, e.updated_at, e.created_at) AS effective_at,
                    BIN_TO_UUID(COALESCE(ip.id, sp.id)) AS attribution_province_id,
                    COALESCE(ip.province_name, sp.province_name) AS attribution_province_name
@@ -283,6 +283,7 @@ public class FormalRevenueSyncMapper {
 
     private RevenueSyncSourceRow mapRevenueRow(ResultSet rs, int index) throws SQLException {
         String provinceIdStr = rs.getString("attribution_province_id");
+        Timestamp recognizedTs = rs.getTimestamp("recognized_at");
         Timestamp effectiveTs = rs.getTimestamp("effective_at");
         int year = rs.getInt("revenue_year");
         return new RevenueSyncSourceRow(
@@ -299,6 +300,7 @@ public class FormalRevenueSyncMapper {
                 rs.getString("source_province_field"),
                 rs.getString("source_org_field"),
                 rs.getBigDecimal("recognized_amount"),
+                recognizedTs == null ? null : recognizedTs.toInstant(),
                 effectiveTs == null ? null : effectiveTs.toInstant(),
                 provinceIdStr == null ? null : UUID.fromString(provinceIdStr),
                 rs.getString("attribution_province_name"));

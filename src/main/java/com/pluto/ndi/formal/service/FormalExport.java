@@ -2,6 +2,7 @@ package com.pluto.ndi.formal.service;
 
 import com.pluto.ndi.formal.dto.Products;
 import java.io.*;
+import java.math.BigDecimal;
 import java.util.*;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
@@ -28,7 +29,10 @@ final class FormalExport {
                     m.get("revenueStatus"),Boolean.TRUE.equals(m.get("benchmark"))?"是":"否"};
                 for (int i=0;i<values.length;i++) {
                     var cell=r.createCell(i);
-                    if (values[i] instanceof Number amount) cell.setCellValue(amount.doubleValue());
+                    // Excel 数值仅可靠保留 15 位有效数字，超出时按原始十进制文本导出。
+                    if (values[i] instanceof BigDecimal decimal && decimal.stripTrailingZeros().precision() > 15)
+                        cell.setCellValue(decimal.toPlainString());
+                    else if (values[i] instanceof Number amount) cell.setCellValue(amount.doubleValue());
                     else cell.setCellValue(Objects.toString(values[i],""));
                 }
             }

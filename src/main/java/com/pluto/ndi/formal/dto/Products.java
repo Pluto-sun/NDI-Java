@@ -6,13 +6,16 @@ import static java.util.Objects.requireNonNullElse;
 
 public record Products(BigDecimal net5g, BigDecimal gewu, BigDecimal bigData, BigDecimal wangwu) {
     public Products {
-        net5g = requireNonNullElse(net5g, BigDecimal.ZERO);
-        gewu = requireNonNullElse(gewu, BigDecimal.ZERO);
-        bigData = requireNonNullElse(bigData, BigDecimal.ZERO);
-        wangwu = requireNonNullElse(wangwu, BigDecimal.ZERO);
+        // 部分产品未填按零处理，全部为空则保留未签约语义。
+        if (net5g != null || gewu != null || bigData != null || wangwu != null) {
+            net5g = requireNonNullElse(net5g, BigDecimal.ZERO);
+            gewu = requireNonNullElse(gewu, BigDecimal.ZERO);
+            bigData = requireNonNullElse(bigData, BigDecimal.ZERO);
+            wangwu = requireNonNullElse(wangwu, BigDecimal.ZERO);
+        }
     }
 
-    public BigDecimal total() { return net5g.add(gewu).add(bigData).add(wangwu); }
+    public BigDecimal total() { return net5g == null ? null : net5g.add(gewu).add(bigData).add(wangwu); }
 
     public BigDecimal checkedTotal(BigDecimal contract) {
         if (Stream.of(contract, net5g, gewu, bigData, wangwu).anyMatch(v -> v == null || v.signum() < 0
