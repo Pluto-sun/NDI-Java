@@ -18,7 +18,7 @@ import java.util.*;
 
 /** 计收只提供来源字段、唯一键和授权；任务编排复用公共导入引擎。 */
 @Service
-@Transactional
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class RevenueImportService extends TabularImportEngine<RevenueFields.Source> {
     private final RevenueAccessService access;
     private final RevenueService entries;

@@ -40,7 +40,7 @@ public class RevenueOrganizationService {
         return mapper.list();
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Assignment update(UUID actor, String key, UUID provinceId) {
         requireAdministrator(actor);
         if (!key.matches("[a-fA-F0-9]{64}")) throw RevenueFields.invalid("组织标识无效");

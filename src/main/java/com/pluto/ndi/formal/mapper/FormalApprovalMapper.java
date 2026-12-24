@@ -20,13 +20,13 @@ public class FormalApprovalMapper {
         this.json = json;
     }
 
-    private String encode(Snapshot snapshot) {
+    private String encode(Object snapshot) {
         try { return snapshot == null ? null : json.writeValueAsString(snapshot); }
         catch (JsonProcessingException e) { throw new IllegalStateException(e); }
     }
 
-    private Snapshot decode(String value) {
-        try { return value == null ? null : json.readValue(value, Snapshot.class); }
+    private <T> T decode(String value, Class<T> type) {
+        try { return value == null ? null : json.readValue(value, type); }
         catch (JsonProcessingException e) { throw new IllegalStateException(e); }
     }
 
@@ -40,11 +40,31 @@ public class FormalApprovalMapper {
     }
 
     public UUID reserve(UUID actor, String type, List<Change> changes, boolean direct) {
+        return reserve(actor,type,changes,direct,null);
+    }
+
+    public long revision(UUID project) {
+        return jdbc.queryForObject("SELECT manual_revision FROM formal_project WHERE id=UUID_TO_BIN(?)",
+                Long.class,project.toString());
+    }
+
+    // Both unique reservations must belong to this ticket before ignoring a pending flag.
+    public boolean owns(UUID approval, UUID project) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM formal_approval_item i
+                    JOIN formal_project p ON p.id=i.project_id AND p.ref_type=i.ref_type AND p.ref_no=i.ref_no
+                    JOIN formal_pending_reference r ON r.ref_type=i.ref_type AND r.ref_no=i.ref_no
+                      AND r.approval_id=i.approval_id
+                    WHERE i.approval_id=UUID_TO_BIN(?) AND i.project_id=UUID_TO_BIN(?) AND i.pending_key=1)
+                """,Boolean.class,approval.toString(),project.toString()));
+    }
+
+    public UUID reserve(UUID actor,String type,List<Change> changes,boolean direct,FormalMerge.Payload payload) {
         var id = UUID.randomUUID();
         jdbc.update("""
-            INSERT INTO formal_approval(id,kind,status,applicant_id,submitted_at)
-            VALUES(UUID_TO_BIN(?),?,?,UUID_TO_BIN(?),UTC_TIMESTAMP(6))
-            """,id.toString(),type,direct ? "DIRECT" : "PENDING",actor.toString());
+            INSERT INTO formal_approval(id,kind,status,applicant_id,submitted_at,merge_payload)
+            VALUES(UUID_TO_BIN(?),?,?,UUID_TO_BIN(?),UTC_TIMESTAMP(6),?)
+            """,id.toString(),type,direct ? "DIRECT" : "PENDING",actor.toString(),encode(payload));
         int index = 0;
         for (var change : changes) {
             var next = (change.after()==null ? change.before() : change.after()).data();
@@ -53,7 +73,7 @@ public class FormalApprovalMapper {
                 INSERT INTO formal_approval_item(approval_id,row_no,action_code,project_id,base_version,
                     ref_type,ref_no,before_json,after_json)
                 VALUES(UUID_TO_BIN(?),?,?,UUID_TO_BIN(?),?,?,?,?,?)
-                """,id.toString(),++index,change.after()==null ? "DELETE" : change.projectId()==null ? "CREATE" : "EDIT",
+                """,id.toString(),++index,payload!=null ? "MERGE" : change.after()==null ? "DELETE" : change.projectId()==null ? "CREATE" : "EDIT",
                     Objects.toString(change.projectId(),null),change.baseVersion(),next.refType(),next.refNo(),
                     encode(change.before()),encode(change.after()));
         }
@@ -75,10 +95,11 @@ public class FormalApprovalMapper {
     // Scope must cover both sides of every change before limiting the page of approval heads.
     private static final String VISIBLE = """
             FROM formal_approval a WHERE a.status<>'DIRECT'
+              AND (:kind IS NULL OR a.kind=:kind)
               AND ((:view='inbox' AND a.status='PENDING')
                 OR (:view='submitted' AND a.applicant_id=UUID_TO_BIN(:actor))
                 OR (:view='records' AND a.status IN ('APPROVED','REJECTED')))
-              AND (:national OR NOT EXISTS (
+              AND ((:view='submitted' AND a.kind<>'MERGE') OR :national OR NOT EXISTS (
                 SELECT 1 FROM formal_approval_item f WHERE f.approval_id=a.id AND (
                   (f.before_json IS NOT NULL AND NOT COALESCE(
                     f.before_json->>'$.data.provinceId' IN (:provinces) OR f.before_json->>'$.data.cityId'=:city,FALSE))
@@ -87,9 +108,9 @@ public class FormalApprovalMapper {
                 )))
             """;
 
-    public PageResponse<Ticket> page(UUID actor,String view,Scope scope,int page,int size) {
+    public PageResponse<Ticket> page(UUID actor,String view,String type,Scope scope,int page,int size) {
         var provinces=scope.provinceIds().stream().map(UUID::toString).toList();
-        var args=new MapSqlParameterSource("actor",actor.toString()).addValue("view",view)
+        var args=new MapSqlParameterSource("actor",actor.toString()).addValue("view",view).addValue("kind",type)
                 .addValue("national",scope.national()).addValue("city",Objects.toString(scope.city(),null))
                 .addValue("provinces",provinces.isEmpty()?List.of(""):provinces)
                 .addValue("size",size).addValue("offset",(long)page*size);
@@ -108,7 +129,7 @@ public class FormalApprovalMapper {
     private List<Ticket> read(String heads,MapSqlParameterSource args) {
         Map<UUID,Ticket> tickets = new LinkedHashMap<>();
         new NamedParameterJdbcTemplate(jdbc).query("""
-            SELECT BIN_TO_UUID(a.id) aid,a.kind,a.status,a.version_no,a.submitted_at,
+            SELECT BIN_TO_UUID(a.id) aid,a.kind,a.merge_payload,a.status,a.version_no,a.submitted_at,
                    BIN_TO_UUID(a.applicant_id) applicant,u.display_name,BIN_TO_UUID(i.project_id) pid,
                    i.base_version,i.before_json,i.after_json
             FROM (
@@ -120,10 +141,11 @@ public class FormalApprovalMapper {
                 UUID aid = UUID.fromString(r.getString("aid"));
                 if (!tickets.containsKey(aid)) tickets.put(aid,new Ticket(aid,r.getString("kind"),r.getString("status"),
                         UUID.fromString(r.getString("applicant")),r.getString("display_name"),
-                        r.getTimestamp("submitted_at").toInstant(),r.getLong("version_no"),new ArrayList<>()));
+                        r.getTimestamp("submitted_at").toInstant(),r.getLong("version_no"),new ArrayList<>(),
+                        decode(r.getString("merge_payload"),FormalMerge.Payload.class)));
                 var pid = r.getString("pid");
                 tickets.get(aid).changes().add(new Change(pid==null ? null : UUID.fromString(pid),
-                        r.getObject("base_version",Long.class),decode(r.getString("before_json")),decode(r.getString("after_json"))));
+                        r.getObject("base_version",Long.class),decode(r.getString("before_json"),Snapshot.class),decode(r.getString("after_json"),Snapshot.class)));
             });
         return List.copyOf(tickets.values());
     }

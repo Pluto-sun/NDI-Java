@@ -1,14 +1,21 @@
-import { LockOutlined } from '@ant-design/icons';
+import { usePermissions } from '../../shared/auth/PermissionContext';
+import { LockOutlined, MergeCellsOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Descriptions, Input, Space, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ConflictTag, FormalRevenue } from './FormalRevenue';
+import { FormalProjectMergeDrawer } from './FormalProjectMergeDrawer';
 import { FormSection } from '../../shared/ui/FormSection';
 import { DetailDrawerShell, StatusTag } from '../../shared/ui/OverlayShell';
 import type { FormalProjectDetail } from './types';
 import { formalApi } from './api';
 
-export function FormalProjectDetailPage() {
+export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boolean }) {
+  const { hasPermission } = usePermissions();
+  const canMerge =
+    hasPermission('projects:edit') &&
+    (isBypass ||
+      (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate')));
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -19,6 +26,7 @@ export function FormalProjectDetailPage() {
   const [loading, setLoading] = useState(true);
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
+  const [mergeOpen, setMergeOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -74,6 +82,19 @@ export function FormalProjectDetailPage() {
       loading={loading}
       title={item ? `正式项目详情 · ${item.unifiedName}` : '正式项目详情'}
       onClose={handleClose}
+      extra={
+        item && canMerge ? (
+          <Button
+            size="small"
+            icon={<MergeCellsOutlined />}
+            disabled={!item.canEdit || item.pendingApproval}
+            data-testid="formal-project-detail-merge-btn"
+            onClick={() => setMergeOpen(true)}
+          >
+            发起项目合并
+          </Button>
+        ) : null
+      }
     >
       {error && <Alert type="error" showIcon title={error} />}
       {item && (
@@ -197,6 +218,13 @@ export function FormalProjectDetailPage() {
           <FormalRevenue item={item} />
         </Space>
       )}
+      <FormalProjectMergeDrawer
+        open={mergeOpen}
+        isBypass={isBypass}
+        initialTarget={item}
+        onSubmitted={handleClose}
+        onClose={() => setMergeOpen(false)}
+      />
     </DetailDrawerShell>
   );
 }

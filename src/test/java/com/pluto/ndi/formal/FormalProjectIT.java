@@ -3,6 +3,7 @@ package com.pluto.ndi.formal;
 import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.*;
+import com.pluto.ndi.formal.mapper.FormalMergeMapper;
 import com.pluto.ndi.formal.dto.FormalBatch.Confirm;
 import com.pluto.ndi.formal.service.ConversionLedger;
 import com.pluto.ndi.formal.service.FormalBatchService;
@@ -19,6 +20,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Nested;
@@ -37,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 class FormalProjectIT extends ApplicationMySqlIT {
+    @Autowired FormalMergeMapper merges;
     @Autowired FormalService service;
     @Autowired FormalBatchService batchService;
     @Autowired ConversionLedger conversionLedger;
@@ -46,6 +49,590 @@ class FormalProjectIT extends ApplicationMySqlIT {
     @Autowired WebApplicationContext webContext;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    private UUID opportunity(UUID admin, UUID province) {
+        UUID opportunityId = UUID.randomUUID();
+        var city = service.reference(admin).cities().stream()
+                .filter(c -> c.provinceId().equals(province)).findFirst().orElseThrow();
+        jdbc.update("""
+                INSERT INTO project_project (
+                    id, project_code, province_id, city_id, project_name, customer_name, customer_need,
+                    total_amount, current_stage_code, city_account_manager_name, version_no,
+                    created_by, created_at, updated_by, updated_at, attribution_month,
+                    contract_no, construction_content_raw
+                ) VALUES (
+                    UUID_TO_BIN(?), ?, UUID_TO_BIN(?), UUID_TO_BIN(?), '商机转签项目名', '测试客户', '客户需求',
+                    10, 'SCHEME', '经理', 0,
+                    UUID_TO_BIN(?), UTC_TIMESTAMP(), UUID_TO_BIN(?), UTC_TIMESTAMP(), '2026-06-01',
+                    'MERGE-CONV-01', '场景'
+                )
+                """, opportunityId.toString(), "OPP-" + opportunityId,
+                province.toString(), city.id().toString(), admin.toString(), admin.toString());
+
+        return opportunityId;
+    }
+
+    @Nested
+    class MergePreview {
+        @Test void confirmedAliasesPruneDepartedPairsEvenWhileMerged() throws Exception {
+            var actor=user("SYSTEM_ADMIN",null);
+            var provinces=service.reference(actor).provinces();
+            UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
+            var target=automatic(actor,home,"TARGET");
+            var source=automatic(actor,home,"SOURCE");
+            var governance=webContext.getBean(com.pluto.ndi.formal.service.FormalGovernanceService.class);
+            UUID foreign=null;
+            for (String ref : List.of("TARGET","SOURCE")) {
+                foreign=insertEffectiveRevenue(actor,"2026-03",other,false,ref,"C2","数字化",null,
+                        "格物平台","补收","测试省","公司",BigDecimal.ONE,other,Instant.now());
+                var id=revenueSync.syncByRef(actor,"CONTRACT",ref).projectId();
+                assertTrue(governance.resolve(actor,id,home).cleared());
+            }
+            submit(actor,target,source).andExpect(status().isOk());
+            var merge=latest(actor);
+            assertEquals(true,service.detail(actor,target).get("attributionConflict"));
+            jdbc.update("UPDATE revenue_entry SET recognized_amount=0 WHERE id=UUID_TO_BIN(?)",foreign.toString());
+            revenueSync.syncByRef(actor,"CONTRACT","SOURCE");
+            assertEquals(false,service.detail(actor,target).get("attributionConflict"));
+            jdbc.update("UPDATE revenue_entry SET recognized_amount=1 WHERE id=UUID_TO_BIN(?)",foreign.toString());
+            backfillService.triggerManual(actor);
+            assertEquals(true,service.detail(actor,target).get("attributionConflict"));
+            undo(actor,merge).andExpect(status().isOk());
+            assertEquals(false,service.detail(actor,target).get("attributionConflict"));
+            assertEquals(true,service.detail(actor,source).get("attributionConflict"));
+        }
+
+        @Test void repeatedTargetRequiresReverseOrderAndManualEditBlocks() throws Exception {
+            var actor=user("GROUP_REVIEWER",null);
+            var p=service.reference(actor).provinces().getFirst().id();
+            var a=automatic(actor,p,"AA");
+            var b=automatic(actor,p,"BB");
+            var c=automatic(actor,p,"CC");
+            submit(actor,b,a).andExpect(status().isOk());
+            var first=latest(actor);
+            submit(user("PROVINCE_REPORTER",p),b,c).andExpect(status().isOk());
+            undo(actor,first).andExpect(status().isConflict());
+            var ticket=service.tickets(actor,"inbox",0,20).items().getFirst();
+            service.decide(actor,ticket.id(),new Decision(0L,"APPROVED",null));
+            undo(actor,first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SUBSEQUENT_MERGE"));
+            undo(actor,latest(actor)).andExpect(status().isOk());
+            service.rename(actor,b,new FormalData.Rename((Long)service.detail(actor,b).get("version"),"人工调整"));
+            history(actor,"?status=MERGED").andExpect(jsonPath("$.data.items[0].rollbackBlockCode").value("TARGET_MANUALLY_EDITED"))
+                    .andExpect(jsonPath("$.data.items[0].snapshot.before.target.unifiedName").value("BB"));
+            undo(actor,first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TARGET_MANUALLY_EDITED"));
+            assertEquals(b,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+        }
+
+        @Test void historyScopeTimeAndRollbackAtomicity() throws Exception {
+            var actor=user("SYSTEM_ADMIN",null);
+            var provinces=service.reference(actor).provinces();
+            var p=provinces.getFirst().id();
+            var a=automatic(actor,p,"AA");
+            var b=automatic(actor,provinces.getLast().id(),"BB");
+            jdbc.update("UPDATE formal_project SET contract_amount=5,net5g=5,gewu=0,big_data=0,wangwu=0 WHERE id=UUID_TO_BIN(?)",a.toString());
+            submit(actor,b,a).andExpect(status().isOk());
+            var first=latest(actor);
+            history(user("PROVINCE_REPORTER",p),"").andExpect(jsonPath("$.data.totalElements").value(0));
+            var time=json.readTree(history(actor,"?province="+p).andReturn().getResponse().getContentAsByteArray())
+                    .at("/data/items/0/appliedAt").asText();
+            assertTrue(Instant.parse(time).isAfter(Instant.now().minusSeconds(120)),time);
+            history(actor,"?appliedFrom="+time).andExpect(jsonPath("$.data.totalElements").value(1));
+            history(actor,"?appliedTo="+time).andExpect(jsonPath("$.data.totalElements").value(0));
+            jdbc.update("DELETE FROM revenue_entry WHERE contract_no='AA'");
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                try { undo(actor,first).andExpect(status().isOk()); }
+                catch (Exception ex) { throw new AssertionError(ex); }
+                tx.setRollbackOnly();
+            });
+            assertEquals(first,latest(actor));
+            assertThrows(BusinessException.class,()->service.detail(actor,a));
+            undo(actor,first).andExpect(status().isOk()).andExpect(jsonPath("$.data.source.revenueEntryCount").value(0))
+                    .andExpect(jsonPath("$.data.source.contractAmount").value("5.00"))
+                    .andExpect(jsonPath("$.data.target.contractAmount").doesNotExist())
+                    .andExpect(jsonPath("$.data.target.attributionConflict").value(false));
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE resource_type='FORMAL_PROJECT_MERGE' AND event_type='ROLLBACK'",Integer.class));
+        }
+
+        @Test void concurrentRollbackOnlySucceedsOnce() throws Exception {
+            var actor=user("SYSTEM_ADMIN",null);
+            var p=service.reference(actor).provinces().getFirst().id();
+            submit(actor,automatic(actor,p,"AA"),automatic(actor,p,"BB")).andExpect(status().isOk());
+            var id=latest(actor);
+            var barrier=new java.util.concurrent.CyclicBarrier(2);
+            try (var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var results=List.of(1,2).stream().map(i -> pool.submit(() -> {
+                    barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                    return undo(actor,id).andReturn().getResponse().getStatus();
+                })).toList();
+                assertEquals(java.util.Set.of(200,409),java.util.Set.of(results.getFirst().get(),results.getLast().get()));
+            }
+        }
+
+        private org.springframework.test.web.servlet.ResultActions history(UUID actor,String params) throws Exception {
+            return MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(get("/api/v1/formal-projects/merges"+params).header("X-NDI-Actor-Id",actor));
+        }
+
+        private org.springframework.test.web.servlet.ResultActions undo(UUID actor,String id) throws Exception {
+            return MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(post("/api/v1/formal-projects/merges/{id}/rollback",id)
+                            .header("X-NDI-Actor-Id",actor).contentType("application/json")
+                            .content("{\"reason\":\"误合并\"}"));
+        }
+
+        private String latest(UUID actor) throws Exception {
+            return new ObjectMapper().readTree(history(actor,"?status=MERGED&size=1").andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray()).at("/data/items/0/id").asText();
+        }
+
+        @Test void reverseChain() throws Exception {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor,province,"AA");
+            var b = automatic(actor,province,"BB");
+            var c = automatic(actor,province,"CC");
+            var opp = opportunity(actor,province);
+            jdbc.update("UPDATE formal_project SET opportunity_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                    opp.toString(),a.toString());
+            submit(actor,b,a).andExpect(status().isOk());
+            String first = latest(actor);
+            submit(actor,c,b).andExpect(status().isOk());
+            var original = snapshots();
+            assertEquals(2, original.size());
+            undo(actor,first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SUBSEQUENT_MERGE"));
+            insertEffectiveRevenue(actor,"2026-03",province,false,"AA","C2","数字化",null,"格物平台",
+                    "补收","测试省","公司",new BigDecimal("0.000000000000001"),province,Instant.now());
+            assertEquals(c,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            history(actor,"?rollbackable=true").andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].snapshot.before.source.refNo").value("BB"))
+                    .andExpect(jsonPath("$.data.items[0].aliasRoutedEntryCount").value(1));
+            var last = latest(actor);
+            history(actor,"?size=1").andExpect(jsonPath("$.data.items[0].snapshot.before.revenues.length()").value(3))
+                    .andExpect(jsonPath("$.data.items[0].snapshot.before.opportunities[0].name").value("商机转签项目名"));
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key IN ('revenue:view','opportunities:view')
+                    """);
+            history(actor,"?size=1").andExpect(jsonPath("$.data.items[0].snapshot.before.revenues.length()").value(0))
+                    .andExpect(jsonPath("$.data.items[0].snapshot.after.opportunities.length()").value(0));
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key IN ('revenue:view','opportunities:view')
+                    """);
+            undo(user("PROVINCE_REPORTER",province),last).andExpect(status().isForbidden());
+            undo(actor,last).andExpect(status().isOk()).andExpect(jsonPath("$.data.returnedEntryCount").value(1))
+                    .andExpect(jsonPath("$.data.source.revenueTotal").value("0.0000000000000000003"));
+            undo(actor,last).andExpect(status().isConflict());
+            assertEquals(b,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            undo(actor,first).andExpect(status().isOk()).andExpect(jsonPath("$.data.source.revenueTotal").value("0.0000000000000000002"));
+            assertEquals(a,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                    assertEquals(a,conversionLedger.linked(actor,opp).getFirst().get("id")));
+            assertEquals(original, snapshots());
+            history(actor,"?status=ROLLED_BACK&keyword=AA").andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].rollbackReason").value("误合并"));
+        }
+
+        private org.springframework.test.web.servlet.ResultActions submit(UUID actor, UUID target, UUID source)
+                throws Exception {
+            return MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(post("/api/v1/formal-projects/merges")
+                            .header("X-NDI-Actor-Id", actor).contentType("application/json")
+                            .content("""
+                                {"targetId":"%s","sourceId":"%s","adoptSourceName":false,"mergeReason":"同一项目"}
+                                """.formatted(target, source)));
+        }
+
+        @Test void pendingMergeLifecycle() throws Exception {
+            var admin = user("SYSTEM_ADMIN",null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var actor = user("PROVINCE_REPORTER",province);
+            var a = automatic(admin,province,"AA");
+            var b = automatic(admin,province,"BB");
+            submit(actor,b,a).andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                    .andExpect(jsonPath("$.data.approvalId").isNotEmpty());
+            var inbox = service.tickets(admin,"inbox",0,20);
+            assertEquals(1,inbox.totalElements());
+            var id = inbox.items().getFirst().id();
+            assertEquals("MERGE",service.approval(actor,id).type());
+            assertFalse(service.approval(admin,id).isBatch());
+            for (var project : List.of(a,b)) assertEquals(true,service.detail(admin,project).get("pendingApproval"));
+            submit(admin,a,b).andExpect(status().isConflict());
+            service.decide(admin,id,new Decision(0L,"REJECTED","退回"));
+            for (var project : List.of(a,b)) assertEquals(false,service.detail(admin,project).get("pendingApproval"));
+            submit(actor,b,a).andExpect(status().isOk());
+            var second = service.tickets(admin,"inbox",0,20).items().getFirst().id();
+            insertEffectiveRevenue(admin,"2026-03",province,false,"AA","C2","数字化",null,"格物平台",
+                    "补收","测试省","公司",new BigDecimal("20000"),province,Instant.now());
+            revenueSync.syncByRef(admin,"CONTRACT","AA");
+            var decision = new Decision(0L,"APPROVED",null);
+            assertEquals(b,service.decide(admin,second,decision).projectId());
+            assertThrows(BusinessException.class,()->service.decide(admin,second,decision));
+            assertEquals(3,service.detail(admin,b).get("revenueEntryCount"));
+            assertEquals(0,service.tickets(admin,"inbox",0,20).totalElements());
+            assertEquals(2,service.tickets(admin,"records",0,20).totalElements());
+        }
+
+        @Test void mergeDecisionRechecksBothLocksAndLivePermissions() throws Exception {
+            var admin = user("SYSTEM_ADMIN",null);
+            var provinces = service.reference(admin).provinces();
+            var province = provinces.getFirst().id();
+            var actor = user("PROVINCE_REPORTER",province);
+            var other = user("PROVINCE_REPORTER",provinces.getLast().id());
+            var a = automatic(admin,province,"AA");
+            var b = automatic(admin,province,"BB");
+            submit(other,a,b).andExpect(status().isForbidden());
+            submit(actor,a,b).andExpect(status().isOk());
+            var id = service.tickets(actor,"submitted",0,20).items().getFirst().id();
+            var decision = new Decision(0L,"APPROVED",null);
+            assertThrows(BusinessException.class,()->service.approval(other,id));
+            assertThrows(BusinessException.class,()->service.decide(actor,id,decision));
+            assertThrows(BusinessException.class,()->service.decide(admin,id,new Decision(1L,"APPROVED",null)));
+            for (var project : List.of(a,b)) {
+                var version = (Long)service.detail(admin,project).get("version");
+                assertThrows(BusinessException.class,()->service.rename(admin,project,new FormalData.Rename(version,"改名")));
+                assertThrows(BusinessException.class,()->batchService.delete(admin,List.of(new FormalWrite.Target(project,version))));
+            }
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                     WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:edit'
+                    """);
+            assertThrows(BusinessException.class,()->service.decide(admin,id,decision));
+            assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM formal_project_merge",Integer.class));
+            assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM formal_pending_reference",Integer.class));
+            service.decide(admin,id,new Decision(0L,"REJECTED","权限已撤回"));
+            assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM formal_pending_reference",Integer.class));
+        }
+
+        @Test void mergeTicketSerializesConcurrentHttpDecisions() throws Exception {
+            var admin = user("SYSTEM_ADMIN",null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var actor = user("PROVINCE_REPORTER",province);
+            var a = automatic(admin,province,"AA");
+            var b = automatic(admin,province,"BB");
+            submit(actor,a,b).andExpect(status().isOk());
+            var mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var url = "/api/v1/approvals/formal-projects";
+            var id = service.tickets(admin,"inbox",0,20).items().getFirst().id();
+            mvc.perform(get(url).param("type","MERGE").header("X-NDI-Actor-Id",admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.items[0].type").value("MERGE"));
+            mvc.perform(get(url+"/"+id).header("X-NDI-Actor-Id",admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.mergeReason").value("同一项目"))
+                    .andExpect(jsonPath("$.data.mergePreview.target.refNo").value("AA"))
+                    .andExpect(jsonPath("$.data.mergePreview.source.refNo").value("BB"));
+            var barrier = new java.util.concurrent.CyclicBarrier(2);
+            try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var requests = List.of(admin,admin).stream().map(user -> pool.submit(() -> {
+                    barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                    return mvc.perform(post(url+"/"+id+"/decision").header("X-NDI-Actor-Id",user)
+                            .contentType("application/json").content("{\"version\":0,\"decision\":\"APPROVED\"}"))
+                            .andReturn().getResponse().getStatus();
+                })).toList();
+                var codes = List.of(requests.getFirst().get(),requests.getLast().get());
+                assertTrue(codes.containsAll(List.of(200,409)),codes.toString());
+            }
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot",Integer.class));
+            assertEquals(2,jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event
+                     WHERE resource_type='FORMAL_APPROVAL' AND resource_id=UUID_TO_BIN(?)
+                    """,Integer.class,id.toString()));
+        }
+
+        @Test void pendingMergeProtectsZeroRowsButRechecksChangedRevenueScope() throws Exception {
+            var admin = user("SYSTEM_ADMIN",null);
+            var provinces = service.reference(admin).provinces();
+            var province = provinces.getFirst().id();
+            var other = provinces.getLast().id();
+            var actor = user("PROVINCE_REPORTER",province);
+            var a = automatic(admin,province,"AA");
+            var b = automatic(admin,province,"BB");
+            submit(actor,a,b).andExpect(status().isOk());
+            var id = service.tickets(admin,"inbox",0,20).items().getFirst().id();
+            jdbc.update("DELETE FROM revenue_entry WHERE contract_no='BB'");
+            assertEquals(b,revenueSync.syncByRef(admin,"CONTRACT","BB").projectId());
+            assertEquals(0,service.detail(admin,b).get("revenueEntryCount"));
+            insertEffectiveRevenue(admin,"2026-03",other,false,"BB","C2","数字化",null,"格物平台",
+                    "补收","测试省","公司",new BigDecimal("20000"),other,Instant.now());
+            revenueSync.syncByRef(admin,"CONTRACT","BB");
+            assertThrows(BusinessException.class,()->service.decide(admin,id,new Decision(0L,"APPROVED",null)));
+            assertEquals("PENDING",service.approval(admin,id).status());
+            service.decide(admin,id,new Decision(0L,"REJECTED","归属变更"));
+        }
+
+        @Test void routesChainAndProtectsAlias() throws Exception {
+            var admin = user("SYSTEM_ADMIN",null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var a = automatic(admin,province,"AA");
+            var b = automatic(admin,province,"BB");
+            insertEffectiveRevenue(admin,"2026-04",province,false,"CC","C1","网络化","BC","专网",
+                    "网络","测试省","公司",new BigDecimal("10000"),province,Instant.now());
+            var c = revenueSync.syncByRef(admin,"BIZ","BC").projectId();
+            submit(admin,b,a).andExpect(status().isOk());
+            submit(admin,c,b).andExpect(status().isOk());
+            insertEffectiveRevenue(admin,"2026-03",province,false,"AA","C2","数字化",null,"格物平台",
+                    "补收","测试省","公司",new BigDecimal("-20000"),province,Instant.now());
+            assertEquals(c,revenueSync.syncByRef(admin,"CONTRACT","AA").projectId());
+            var report = backfillService.runStartupIfNeeded().orElseThrow();
+            assertEquals(1,report.syncedProjectCount());
+            var detail = service.detail(admin,c);
+            assertEquals("-0.9999999999999999998",detail.get("revenueTotal"));
+            assertEquals(4,detail.get("revenueEntryCount"));
+            assertEquals("计收异常",detail.get("revenueStatus"));
+            assertEquals(4,((FormalData.LinkedRevenueSummary)detail.get("linkedRevenueSummary")).entries().size());
+            assertThrows(BusinessException.class,() -> service.conflict(admin,new FormalData.NumberCheck("CONTRACT","aa")));
+            jdbc.update("DELETE FROM revenue_entry WHERE contract_no IN ('AA','BB','CC')");
+            assertEquals(c,revenueSync.syncByRef(admin,"CONTRACT","AA").projectId());
+            assertEquals(0,service.detail(admin,c).get("revenueEntryCount"));
+        }
+
+        @Test void serializesCompetingTargets() throws Exception {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor,province,"AA");
+            var b = automatic(actor,province,"BB");
+            var c = automatic(actor,province,"CC");
+            var barrier = new java.util.concurrent.CyclicBarrier(2);
+            try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var results = List.of(b,c).stream().map(target -> pool.submit(() -> {
+                    barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                    return submit(actor,target,a).andReturn().getResponse().getStatus();
+                })).toList();
+                var statuses = List.of(results.getFirst().get(),results.getLast().get());
+                assertEquals(1,statuses.stream().filter(code -> code==200).count(),statuses.toString());
+                assertTrue(statuses.contains(404) || statuses.contains(409));
+            }
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot",Integer.class));
+        }
+
+        @Test void rollsBackEvenAfterWritingSnapshot() throws Exception {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor,province,"AA");
+            var b = automatic(actor,province,"BB");
+
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                try { submit(actor,b,a).andExpect(status().isOk()); }
+                catch (Exception ex) { throw new AssertionError(ex); }
+                assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot",Integer.class));
+                tx.setRollbackOnly();
+            });
+            assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM formal_project_merge",Integer.class));
+            assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot",Integer.class));
+            assertEquals(1,service.detail(actor,b).get("revenueEntryCount"));
+            assertEquals(a,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+        }
+
+        @Test void migratesNonEmptyOpportunityAndChecksItsScope() throws Exception {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor,province,"AA");
+            var b = automatic(actor,province,"BB");
+            var c = automatic(actor,province,"CC");
+            var opportunity = opportunity(actor,province);
+            jdbc.update("UPDATE formal_project SET opportunity_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                    opportunity.toString(),a.toString());
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='opportunities:view'
+                    """);
+            submit(actor,b,a).andExpect(status().isForbidden());
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='opportunities:view'
+                    """);
+            submit(actor,b,a).andExpect(status().isOk());
+            submit(actor,c,b).andExpect(status().isOk());
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                    assertEquals(c,conversionLedger.linked(actor,opportunity).getFirst().get("id")));
+            assertEquals(List.of(new FormalMerge.Opportunity(opportunity,"商机转签项目名",c)),
+                    service.detail(actor,c).get("linkedOpportunities"));
+            assertEquals(a.toString(),jdbc.queryForObject("SELECT BIN_TO_UUID(origin_id) FROM formal_merge_opportunity",
+                    String.class));
+        }
+
+        @Test void pendingNumberBlocksAutomaticCreation() {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            jdbc.update("INSERT INTO formal_pending_reference VALUES('CONTRACT','RESERVED',UUID_TO_BIN(UUID()))");
+            assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,
+                    () -> automatic(actor,province,"RESERVED")).errorCode());
+        }
+
+        @Test void oldNumberCannotBeCreatedConvertedOrImported() throws Exception {
+            var actor = user("GROUP_REVIEWER",null);
+            var province = service.reference(actor).provinces().getFirst();
+            var a = automatic(actor,province.id(),"AA");
+            var b = automatic(actor,province.id(),"BB");
+            byte[] file;
+            try (var book = new XSSFWorkbook(new ByteArrayInputStream(batchService.template(actor)))) {
+                var row = book.getSheetAt(0).createRow(1);
+                String[] cells = {"导入正式名","AA","","导入组织",province.name(),province.name(),
+                        "","","","","","","","8","","8"};
+                for (int i=0;i<cells.length;i++) row.createCell(i).setCellValue(cells[i]);
+                var out = new ByteArrayOutputStream();
+                book.write(out);
+                file = out.toByteArray();
+            }
+            var draft = batchService.preview(actor,file);
+            assertTrue(draft.rows().getFirst().errors().isEmpty());
+            submit(actor,b,a).andExpect(status().isOk());
+            assertThrows(BusinessException.class,() -> batchService.confirm(actor,draft.id(),new Confirm(0L,List.of())));
+            assertFalse(batchService.preview(actor,file).rows().getFirst().errors().isEmpty());
+            var write = draft.rows().getFirst().incoming();
+            assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,
+                    () -> service.save(actor,null,write)).errorCode());
+            var conversion = new Conversion(0L,actor,null,null,"CONTRACT","AA","组织",province.name(),
+                    write.contractAmount(),write.products());
+            var source = new Conversion.Source(UUID.randomUUID(),province.id(),null,"转签","客户","需求",null,null,false);
+            assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,
+                    () -> new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                            conversionLedger.reserve(UUID.randomUUID(),conversion,source,LocalDate.now()))).errorCode());
+        }
+
+        @Test void appliesImmutableMerge() throws Exception {
+            var actor = user("SYSTEM_ADMIN", null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor, province, "AA");
+            var b = automatic(actor, province, "BB");
+            submit(actor, b, a).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("APPLIED"))
+                    .andExpect(jsonPath("$.data.mergeNo").isNotEmpty());
+            assertThrows(BusinessException.class, () -> service.detail(actor,a));
+            assertEquals("0.0000000000000000002",service.detail(actor,b).get("revenueTotal"));
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot", Integer.class));
+            assertEquals(2,jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event WHERE resource_type='FORMAL_PROJECT_MERGE'
+                    AND event_type IN ('SUBMIT','APPLY')
+                    """,Integer.class));
+            var snapshot = jdbc.queryForMap("""
+                    SELECT before_json->>'$.source.id' oldId, after_json->>'$.target.revenue_total' total,
+                           metadata_json->>'$.operatorId' actorId FROM formal_merge_snapshot
+                    """);
+            assertEquals(a.toString(),snapshot.get("oldId"));
+            assertEquals(2,jdbc.queryForObject("""
+                    SELECT JSON_LENGTH(JSON_EXTRACT(before_json,'$.revenues[*].entryId')) FROM formal_merge_snapshot
+                    """,Integer.class));
+            assertEquals("0.0000000000000000002",snapshot.get("total"));
+            assertEquals(actor.toString(),snapshot.get("actorId"));
+            var id = UUID.fromString(latest(actor));
+            var original = snapshots();
+            assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                    () -> merges.snapshot(id, Map.of(), Map.of()));
+            assertEquals(original, snapshots());
+        }
+
+        private List<Map<String,Object>> snapshots() {
+            return jdbc.queryForList("""
+                    SELECT BIN_TO_UUID(merge_id) id, before_json, after_json, metadata_json
+                    FROM formal_merge_snapshot ORDER BY merge_id
+                    """);
+        }
+
+        @Test void includesOldBusinessAliasButHidesEntriesAfterReadRevocation() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var target = automatic(admin, province, "PRE-A");
+            var source = automatic(admin, province, "PRE-B");
+            insertEffectiveRevenue(admin, "2025-12", province, false, "OLD-C", "C1",
+                    "网络化", "OLD-B", "专网", "旧项目", "测试省", "公司",
+                    new BigDecimal("10000"), province, Instant.now());
+            var old = revenueSync.syncByRef(admin, "BIZ", "OLD-B").projectId();
+            jdbc.update("""
+                    INSERT INTO formal_project_merge(id,merge_no,target_id,source_id,ref_type,ref_no,
+                        target_manual_revision,operator_id,merge_reason,applied_at)
+                    VALUES(UUID_TO_BIN(UUID()),'M1',UUID_TO_BIN(?),UUID_TO_BIN(?),'BIZ','OLD-B',
+                        0,UUID_TO_BIN(?),'旧号',UTC_TIMESTAMP())
+                    """, source.toString(), old.toString(), admin.toString());
+            jdbc.update("UPDATE formal_project SET deleted_at=UTC_TIMESTAMP() WHERE id=UUID_TO_BIN(?)", old.toString());
+            preview(admin, target, source).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.mergedPreview.revenueYears[0]").value(2025))
+                    .andExpect(jsonPath("$.data.mergedPreview.revenueTotal").value("1.0000000000000000002"))
+                    .andExpect(jsonPath("$.data.recalculatedRevenues.length()").value(3));
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='revenue:view'
+                    """);
+            preview(admin, target, source).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.mergedPreview.revenueEntryCount").value(3))
+                    .andExpect(jsonPath("$.data.recalculatedRevenues.length()").value(0));
+            preview(admin, target, old).andExpect(status().isNotFound());
+        }
+
+        @Test void rejectsSelfCompletedSourceAndPendingEitherSide() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var target = automatic(admin, province, "PRE-A");
+            var source = automatic(admin, province, "PRE-B");
+            preview(admin, source, source).andExpect(status().isBadRequest());
+            jdbc.update("UPDATE formal_project SET revenue_status='计收完成' WHERE id=UUID_TO_BIN(?)", source.toString());
+            preview(admin, target, source).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("FORMAL_COMPLETED_SOURCE"));
+            preview(admin, source, target).andExpect(status().isOk());
+            var ticket = UUID.randomUUID().toString();
+            jdbc.update("""
+                    INSERT INTO formal_approval(id,kind,status,applicant_id,submitted_at)
+                    VALUES(UUID_TO_BIN(?),'EDIT','PENDING',UUID_TO_BIN(?),UTC_TIMESTAMP())
+                    """, ticket, admin.toString());
+            jdbc.update("""
+                    INSERT INTO formal_approval_item(approval_id,row_no,action_code,project_id,ref_type,ref_no)
+                    VALUES(UUID_TO_BIN(?),1,'EDIT',UUID_TO_BIN(?),'CONTRACT','PRE-A')
+                    """, ticket, target.toString());
+            preview(admin, source, target).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("FORMAL_CONFLICT"));
+            preview(admin, target, source).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("FORMAL_CONFLICT"));
+        }
+
+        private UUID automatic(UUID admin, UUID province, String ref) {
+            insertEffectiveRevenue(admin, "2026-05", province, false, ref, "C1",
+                    "数字化", null, "格物平台", ref, "测试省", "公司",
+                    new BigDecimal("0.000000000000001"), province, Instant.now());
+            return revenueSync.syncByRef(admin, "CONTRACT", ref).projectId();
+        }
+
+        private org.springframework.test.web.servlet.ResultActions preview(UUID actor, UUID target, UUID source)
+                throws Exception {
+            var mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            return mvc.perform(post("/api/v1/formal-projects/merges/preview")
+                    .header("X-NDI-Actor-Id", actor).contentType("application/json")
+                    .content("""
+                        {"targetId":"%s","sourceId":"%s","adoptSourceName":false}
+                        """.formatted(target, source)));
+        }
+
+        @Test void recalculatesWithoutPersisting() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var target = automatic(admin, province, "PRE-A");
+            var source = automatic(admin, province, "PRE-B");
+            var before = service.detail(admin, target);
+            var audits = jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Long.class);
+            preview(admin, target, source).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.mergedPreview.revenueTotal").value("0.0000000000000000002"))
+                    .andExpect(jsonPath("$.data.mergedPreview.aliasRoute.refNo").value("PRE-B"))
+                    .andExpect(jsonPath("$.data.mergedPreview.products").doesNotExist())
+                    .andExpect(jsonPath("$.data.recalculatedRevenues.length()").value(2));
+            assertEquals(before, service.detail(admin, target));
+            assertEquals(audits, jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Long.class));
+            assertEquals(1, service.detail(admin, source).get("revenueEntryCount"));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM formal_project_merge", Integer.class));
+        }
+
+        @Test void checksBothEditScopes() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var provinces = service.reference(admin).provinces();
+            var reporter = user("PROVINCE_REPORTER", provinces.getFirst().id());
+            var a = automatic(admin, provinces.getFirst().id(), "PRE-A");
+            var b = automatic(admin, provinces.getLast().id(), "PRE-B");
+            preview(reporter, a, b).andExpect(status().isForbidden());
+            preview(reporter, b, a).andExpect(status().isForbidden());
+        }
+    }
 
     UUID user(String role, UUID province) {
         UUID id = UUID.randomUUID();
@@ -151,6 +738,111 @@ class FormalProjectIT extends ApplicationMySqlIT {
             """);
         assertEquals(false,service.detail(actor,id).get("canEdit"));
         assertEquals("已确认",service.detail(actor,id).get("unifiedName"));
+    }
+
+    @Nested
+    class Governance {
+        private final String url="/api/v1/formal-projects/governance/";
+        private final String header="X-NDI-Actor-Id";
+
+        @Test void repairSkippedAndRecalculateWithoutHidingNegative() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var provinces=service.reference(admin).provinces();
+            UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
+            var reporter=user("PROVINCE_REPORTER",other);
+            var bad=insertEffectiveRevenue(admin,"2026-02",home,false,"GOV-B","A","网络化","X".repeat(101),
+                    "5G","项目","省","公司",new BigDecimal("-1.000000000000001"),home,Instant.now());
+            var missing=insertEffectiveRevenue(admin,"2026-02",null,true,"GOV-C","B","数字化",null,
+                    "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
+            mvc.perform(get(url+"overview").header(header,admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.invalidBizNo").value(1))
+                    .andExpect(jsonPath("$.data.invalidBizNo[0].entryId").value(bad.toString()))
+                    .andExpect(jsonPath("$.data.counts.missingProvince").value(1));
+            mvc.perform(get(url+"overview").header(header,reporter))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.invalidBizNo").value(0))
+                    .andExpect(jsonPath("$.data.lastBackfill").doesNotExist());
+            mvc.perform(post(url+"backfill").header(header,reporter)).andExpect(status().isForbidden());
+            String fix=url+"invalid-biz-no/"+bad+"/fix";
+            String body="{\"businessNo\":\"GOV-VALID\"}";
+            mvc.perform(post(fix).header(header,reporter).contentType("application/json").content(body))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(fix).header(header,admin).contentType("application/json").content("{\"businessNo\":\" -- \"}"))
+                    .andExpect(status().isBadRequest());
+            for (int i=0;i<2;i++) mvc.perform(post(fix).header(header,admin).contentType("application/json").content(body))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(true))
+                    .andExpect(jsonPath("$.data.project.revenueTotal").value("-0.0001000000000000001"));
+            mvc.perform(post(url+"missing-province/"+missing+"/fix").header(header,admin)
+                    .contentType("application/json").content("{\"provinceId\":\""+home+"\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.project.provinceId").value(home.toString()));
+            mvc.perform(get(url+"overview").header(header,admin).param("province",home.toString()))
+                    .andExpect(jsonPath("$.data.counts.invalidBizNo").value(0))
+                    .andExpect(jsonPath("$.data.counts.negativeNet").value(1));
+            var id=revenueSync.syncByRef(admin,"BIZ","GOV-VALID").projectId();
+            String recalc=url+"negative-net/"+id+"/recalculate";
+            mvc.perform(post(recalc).header(header,admin)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.cleared").value(false));
+            insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-D","D","网络化","GOV-VALID",
+                    "5G","项目","省","公司",new BigDecimal("1.000000000000001"),home,Instant.now());
+            mvc.perform(post(recalc).header(header,admin)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.cleared").value(true));
+            mvc.perform(post(url+"backfill").header(header,admin)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.skippedCount").value(0));
+            mvc.perform(get(url+"overview").header(header,admin)).andExpect(jsonPath("$.data.counts.missingProvince").value(0))
+                    .andExpect(jsonPath("$.data.counts.negativeNet").value(0))
+                    .andExpect(jsonPath("$.data.lastBackfill.status").value("SUCCEEDED"));
+        }
+
+        @Test void ignoresMissingMemberOfSyncableGroupAndHidesSkippedRowsWithoutRevenueView() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var home=service.reference(admin).provinces().getFirst().id();
+            insertEffectiveRevenue(admin,"2026-02",null,true,"GOV-MIX","A","数字化",null,
+                    "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
+            insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-MIX","B","数字化",null,
+                    "格物工业互联网平台","项目","省","公司",BigDecimal.ONE,home,Instant.now());
+            insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-NET","C","网络化",null,
+                    "5G","项目","省","公司",BigDecimal.ONE,home,Instant.now());
+            mvc.perform(get(url+"overview").header(header,admin))
+                    .andExpect(jsonPath("$.data.counts.missingProvince").value(0))
+                    .andExpect(jsonPath("$.data.counts.invalidBizNo").value(1));
+            backfillService.triggerManual(admin);
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='revenue:view'
+                    """);
+            mvc.perform(get(url+"overview").header(header,admin))
+                    .andExpect(jsonPath("$.data.counts.invalidBizNo").value(0))
+                    .andExpect(jsonPath("$.data.lastBackfill.skippedItems.length()").value(0));
+        }
+
+        @Test void confirmsThenReopensForAnotherEntryInSameForeignProvince() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var provinces=service.reference(admin).provinces();
+            UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
+            for (var province : List.of(home,other)) {
+                insertEffectiveRevenue(admin,"2026-02",province,false,"GOV-A",province.equals(home)?"A":"B",
+                        "数字化",null,"格物工业互联网平台","项目","省","公司",BigDecimal.TEN,province,Instant.now());
+            }
+            var id=revenueSync.syncByRef(admin,"CONTRACT","GOV-A").projectId();
+            mvc.perform(get(url+"overview").header(header,admin).param("keyword","GOV-A"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.attributionConflict").value(1))
+                    .andExpect(jsonPath("$.data.attributionConflict[0].entries.length()").value(2));
+            mvc.perform(post(url+"attribution-conflict/"+id+"/resolve").header(header,admin)
+                    .contentType("application/json").content("{\"provinceId\":\""+home+"\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(true));
+            backfillService.triggerManual(admin);
+            assertEquals(false,service.detail(admin,id).get("attributionConflict"));
+            assertEquals(home,service.detail(admin,id).get("provinceId"));
+            insertEffectiveRevenue(admin,"2026-03",other,false,"GOV-A","C","数字化",null,
+                    "格物工业互联网平台","项目","省","公司",BigDecimal.ONE,other,Instant.now());
+            revenueSync.syncByRef(admin,"CONTRACT","GOV-A");
+            assertEquals(true,service.detail(admin,id).get("attributionConflict"));
+        }
     }
 
     private UUID insertEffectiveRevenue(
@@ -473,23 +1165,9 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var autoConv = revenueSync.syncByRef(admin, "CONTRACT", "MERGE-CONV-01");
             assertEquals(SyncOutcome.CREATED, autoConv.outcome());
 
-            UUID opportunityId = UUID.randomUUID();
             var city = service.reference(admin).cities().stream()
                     .filter(c -> c.provinceId().equals(provA.id())).findFirst().orElseThrow();
-            jdbc.update("""
-                    INSERT INTO project_project (
-                        id, project_code, province_id, city_id, project_name, customer_name, customer_need,
-                        total_amount, current_stage_code, city_account_manager_name, version_no,
-                        created_by, created_at, updated_by, updated_at, attribution_month,
-                        contract_no, construction_content_raw
-                    ) VALUES (
-                        UUID_TO_BIN(?), ?, UUID_TO_BIN(?), UUID_TO_BIN(?), '商机转签项目名', '测试客户', '客户需求',
-                        10, 'SCHEME', '经理', 0,
-                        UUID_TO_BIN(?), UTC_TIMESTAMP(), UUID_TO_BIN(?), UTC_TIMESTAMP(), '2026-06-01',
-                        'MERGE-CONV-01', '场景'
-                    )
-                    """, opportunityId.toString(), "OPP-" + opportunityId,
-                    provA.id().toString(), city.id().toString(), admin.toString(), admin.toString());
+            var opportunityId = opportunity(admin,provA.id());
 
             UUID conversionReqId = UUID.randomUUID();
             var conversion = new Conversion(

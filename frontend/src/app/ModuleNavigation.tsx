@@ -22,6 +22,8 @@ type MenuItem = Required<MenuProps>['items'][number];
 
 function resolveSelectedKey(pathname: string): string {
   if (pathname === '/external/gewu') return gewuCockpitPath;
+  if (pathname.startsWith('/projects/merges')) return '/projects/merges';
+  if (pathname.startsWith('/projects/governance')) return '/projects/governance';
   if (pathname.startsWith('/projects')) return '/projects';
   if (pathname.startsWith('/opportunities')) return '/opportunities';
   if (pathname.startsWith('/benchmarks')) return '/benchmarks';
@@ -107,14 +109,32 @@ export function ModuleNavigation({
 
     const projectChildren: MenuItem[] = [];
     if (hasPermission('projects:view')) {
-      projectChildren.push({
-        key: '/projects',
-        label: (
-          <NavLink to="/projects" end>
-            项目列表
-          </NavLink>
-        ),
-      });
+      projectChildren.push(
+        {
+          key: '/projects',
+          label: (
+            <NavLink to="/projects" end>
+              项目列表
+            </NavLink>
+          ),
+        },
+        {
+          key: '/projects/merges',
+          label: (
+            <NavLink to="/projects/merges" end data-testid="nav-projects-merges">
+              合并记录
+            </NavLink>
+          ),
+        },
+        {
+          key: '/projects/governance',
+          label: (
+            <NavLink to="/projects/governance" end data-testid="nav-projects-governance">
+              异常计收治理
+            </NavLink>
+          ),
+        },
+      );
     }
     if (hasPermission('opportunities:view')) {
       projectChildren.push({

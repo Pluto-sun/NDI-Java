@@ -69,6 +69,7 @@ public class FormalRevenueBackfillService {
         this.json = json;
         this.clock = clock;
         this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.requiresNewTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
@@ -131,6 +132,21 @@ public class FormalRevenueBackfillService {
         return backfillMapper.findLatest().orElse(null);
     }
 
+    @Transactional(readOnly=true)
+    public RevenueBackfillReport latestForGovernance(UUID actor) {
+        var report=getLatest(actor);
+        return visibleReport(actor,report);
+    }
+
+    @Transactional(readOnly=true)
+    public RevenueBackfillReport visibleReport(UUID actor, RevenueBackfillReport report) {
+        requireSystemAdmin(actor);
+        if (report==null || identity.hasPermission(actor,"revenue:view")) return report;
+        return new RevenueBackfillReport(report.runId(),report.triggerMode(),report.status(),report.startedAt(),
+                report.finishedAt(),report.scannedCount(),report.syncedProjectCount(),report.createdProjectCount(),
+                report.updatedProjectCount(),report.skippedCount(),List.of());
+    }
+
     private void requireSystemAdmin(UUID actorId) {
         if (actorId == null || !identity.isSystemAdministrator(actorId)) {
             throw FormalError.DENIED.error();
@@ -178,6 +194,7 @@ public class FormalRevenueBackfillService {
                     groupedByRef.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
                 }
 
+                var seenProjects = new java.util.HashSet<UUID>();
                 int syncedProjectCount = 0;
                 int createdProjectCount = 0;
                 int updatedProjectCount = 0;
@@ -186,6 +203,7 @@ public class FormalRevenueBackfillService {
                     SyncRefKey key = entry.getKey();
                     SyncExecution execution = syncService.syncByRefWithMappings(
                             actorId, key.refType(), key.refNo(), mappings);
+                    if (execution.projectId()!=null && !seenProjects.add(execution.projectId())) continue;
                     SyncOutcome outcome = execution.outcome();
                     if (outcome == SyncOutcome.CREATED) {
                         syncedProjectCount++;

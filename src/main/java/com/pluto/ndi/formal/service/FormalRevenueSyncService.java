@@ -10,6 +10,9 @@ import com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.ExistingProjectS
 import com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.RevenueItem;
 import com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.SyncResult;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.formal.dto.FormalMerge.Ref;
+import com.pluto.ndi.formal.mapper.FormalReferenceMapper;
+import org.springframework.transaction.annotation.Isolation;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -42,10 +45,12 @@ public class FormalRevenueSyncService {
     private static final String PLACEHOLDER = "--";
 
     private final FormalRevenueSyncMapper mapper;
+    private final FormalReferenceMapper refs;
     private final AuditWriter audit;
     private final ObjectMapper json;
 
-    public FormalRevenueSyncService(FormalRevenueSyncMapper mapper, AuditWriter audit, ObjectMapper json) {
+    public FormalRevenueSyncService(FormalRevenueSyncMapper mapper, AuditWriter audit, ObjectMapper json, FormalReferenceMapper refs) {
+        this.refs = refs;
         this.mapper = mapper;
         this.audit = audit;
         this.json = json;
@@ -67,12 +72,12 @@ public class FormalRevenueSyncService {
 
     public record SyncExecution(SyncOutcome outcome, UUID projectId) {}
 
-    @Transactional
+    @Transactional(isolation=Isolation.READ_COMMITTED)
     public SyncExecution syncByRef(UUID actorId, String refType, String refNo) {
         return syncByRefInternal(actorId, refType, refNo, mapper.findEnabledDigitalMappings());
     }
 
-    @Transactional
+    @Transactional(isolation=Isolation.READ_COMMITTED)
     public void syncByRefs(UUID actorId, Collection<SyncRefKey> targets) {
         if (targets == null || targets.isEmpty()) {
             return;
@@ -89,6 +94,8 @@ public class FormalRevenueSyncService {
                 distinct.add(new SyncRefKey(normalizedType, normalizedNo));
             }
         }
+        refs.lock(distinct.stream().filter(k -> k.refNo().length() <= MAX_REF_NO_LENGTH)
+                .map(k -> new Ref(k.refType(),k.refNo())).toList());
         for (SyncRefKey target : distinct) {
             syncByRefInternal(actorId, target.refType(), target.refNo(), mappings);
         }
@@ -109,9 +116,14 @@ public class FormalRevenueSyncService {
             return new SyncExecution(SyncOutcome.SKIPPED_REF_NO_TOO_LONG, null);
         }
 
+        var routed = refs.route(new Ref(refType,refNo));
+        refType = routed.type();
+        refNo = routed.number();
         Optional<FormalProjectSyncRow> existingOpt = mapper.findFormalProjectForUpdate(refType, refNo);
-        List<RevenueSyncSourceRow> sourceRows = mapper.findEffectiveRevenueByRef(refType, refNo);
-        List<RevenueItem> items = sourceRows.stream().map(this::toRevenueItem).toList();
+        List<RevenueSyncSourceRow> sourceRows = existingOpt.isPresent()
+                ? mapper.findMergeRevenue(existingOpt.get().id(), existingOpt.get().id())
+                : mapper.findEffectiveRevenueByRef(refType, refNo);
+        List<RevenueItem> items = sourceRows.stream().map(FormalRevenueSyncService::toRevenueItem).toList();
         ExistingProjectState existingState = existingOpt.map(this::toExistingState).orElse(ExistingProjectState.absent());
 
         SyncResult result = FormalRevenueSyncCalculator.calculate(
@@ -126,11 +138,12 @@ public class FormalRevenueSyncService {
             if (result.provinceId() == null) {
                 return new SyncExecution(SyncOutcome.SKIPPED_MISSING_PROVINCE, null);
             }
+            if (refs.occupied(routed)) throw com.pluto.ndi.formal.dto.FormalError.CONFLICT.error();
             return createOrRetryUpdate(actorId, effectiveActor, refType, refNo, sourceRows, result, enabledDigitalMappings);
         }
 
         FormalProjectSyncRow existing = existingOpt.get();
-        if (result.shouldAutoSoftDelete()) {
+        if (result.shouldAutoSoftDelete() && !mapper.pendingMerge(existing.id())) {
             int deleted = mapper.autoSoftDelete(existing.id(), effectiveActor);
             if (deleted == 1) {
                 audit.record(actorId, "FORMAL_PROJECT", existing.id(), "REVENUE_SYNC_SOFT_DELETE", Map.of(
@@ -142,7 +155,7 @@ public class FormalRevenueSyncService {
             return new SyncExecution(SyncOutcome.UNCHANGED, existing.id());
         }
 
-        return applyUpdateIfChanged(actorId, effectiveActor, existing, result);
+        return applyUpdateIfChanged(actorId, effectiveActor, existing, result, sourceRows);
     }
 
     private SyncExecution createOrRetryUpdate(
@@ -198,15 +211,18 @@ public class FormalRevenueSyncService {
         } catch (DuplicateKeyException concurrentInsert) {
             FormalProjectSyncRow existing = mapper.findFormalProjectForUpdate(refType, refNo)
                     .orElseThrow(() -> concurrentInsert);
-            List<RevenueItem> items = sourceRows.stream().map(this::toRevenueItem).toList();
+            List<RevenueItem> items = sourceRows.stream().map(FormalRevenueSyncService::toRevenueItem).toList();
             SyncResult recalculated = FormalRevenueSyncCalculator.calculate(
                     refNo, toExistingState(existing), items, enabledDigitalMappings);
-            return applyUpdateIfChanged(auditActorId, effectiveActor, existing, recalculated);
+            return applyUpdateIfChanged(auditActorId, effectiveActor, existing, recalculated, sourceRows);
         }
     }
 
     private SyncExecution applyUpdateIfChanged(
-            UUID auditActorId, UUID effectiveActor, FormalProjectSyncRow existing, SyncResult result) {
+            UUID auditActorId, UUID effectiveActor, FormalProjectSyncRow existing, SyncResult result,
+            List<RevenueSyncSourceRow> sourceRows) {
+        boolean conflict = AttributionBaseline.conflict(mapper,existing.id(),existing.provinceId(),sourceRows,
+                result.attributionConflict(),true);
         String unifiedName = truncate(firstNonBlank(result.unifiedName(), existing.unifiedName(), existing.refNo()),
                 MAX_UNIFIED_NAME_LENGTH);
         String revenueName = truncate(result.revenueName(), MAX_UNIFIED_NAME_LENGTH);
@@ -216,7 +232,7 @@ public class FormalRevenueSyncService {
                 MAX_SOURCE_PROVINCE_LENGTH);
         String revenueYearsJson = toJsonArray(result.revenueYears());
 
-        if (!hasSyncedDifference(existing, unifiedName, revenueName, provinceId, sourceProvince, result, revenueYearsJson)) {
+        if (!hasSyncedDifference(existing, unifiedName, revenueName, provinceId, sourceProvince, result, revenueYearsJson, conflict)) {
             return new SyncExecution(SyncOutcome.UNCHANGED, existing.id());
         }
 
@@ -234,7 +250,7 @@ public class FormalRevenueSyncService {
                 result.revenueWangwu(),
                 result.revenueStatus(),
                 revenueYearsJson,
-                result.attributionConflict(),
+                conflict,
                 result.effectiveEntryCount());
 
         Map<String, Object> detail = new LinkedHashMap<>();
@@ -243,7 +259,7 @@ public class FormalRevenueSyncService {
         detail.put("revenueTotal", result.revenueTotal().toPlainString());
         detail.put("revenueStatus", result.revenueStatus());
         detail.put("revenueEntryCount", result.effectiveEntryCount());
-        detail.put("attributionConflict", result.attributionConflict());
+        detail.put("attributionConflict", conflict);
         detail.put("provinceId", provinceId.toString());
         audit.record(auditActorId, "FORMAL_PROJECT", existing.id(), "REVENUE_SYNC_UPDATE", detail);
         return new SyncExecution(SyncOutcome.UPDATED, existing.id());
@@ -256,7 +272,7 @@ public class FormalRevenueSyncService {
             UUID provinceId,
             String sourceProvince,
             SyncResult result,
-            String revenueYearsJson) {
+            String revenueYearsJson, boolean conflict) {
         return !Objects.equals(existing.unifiedName(), unifiedName)
                 || !Objects.equals(existing.revenueName(), revenueName)
                 || !Objects.equals(existing.provinceId(), provinceId)
@@ -268,7 +284,7 @@ public class FormalRevenueSyncService {
                 || !decimalEquals(existing.revenueWangwu(), result.revenueWangwu())
                 || !Objects.equals(existing.revenueStatus(), result.revenueStatus())
                 || !Objects.equals(normalizeYearsJson(existing.revenueYearsJson()), revenueYearsJson)
-                || existing.attributionConflict() != result.attributionConflict()
+                || existing.attributionConflict() != conflict
                 || existing.revenueEntryCount() != result.effectiveEntryCount();
     }
 
@@ -312,7 +328,7 @@ public class FormalRevenueSyncService {
                 contractAmounts);
     }
 
-    private RevenueItem toRevenueItem(RevenueSyncSourceRow row) {
+    static RevenueItem toRevenueItem(RevenueSyncSourceRow row) {
         return new RevenueItem(
                 true,
                 row.category(),

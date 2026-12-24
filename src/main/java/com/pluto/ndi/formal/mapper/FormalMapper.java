@@ -22,7 +22,7 @@ public class FormalMapper {
 
     public void assignBenchmark(UUID actor, UUID id, long version, boolean value) {
         int changed = jdbc.update("""
-                UPDATE formal_project SET benchmark=:value, version_no=version_no+1,
+                UPDATE formal_project SET benchmark=:value, manual_revision=manual_revision+1, version_no=version_no+1,
                     updated_at=UTC_TIMESTAMP(6), updated_by=UUID_TO_BIN(:actor)
                 WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version
                 """, Map.of("actor",str(actor),"id",str(id),"version",version,"value",value));
@@ -109,6 +109,27 @@ public class FormalMapper {
                 params(f,scope).addValue("size",size).addValue("offset",offset), this::row);
     }
 
+    public List<FormalMerge.ScopedOpportunity> mergeOpportunities(UUID source) {
+        return mergeOpportunities(source,false);
+    }
+
+    public List<FormalMerge.ScopedOpportunity> mergeOpportunities(UUID source, boolean lock) {
+        String sql = """
+                SELECT BIN_TO_UUID(p.id), p.project_name, BIN_TO_UUID(p.province_id), BIN_TO_UUID(p.city_id)
+                FROM project_project p
+                JOIN (
+                    SELECT opportunity_id FROM formal_project WHERE id=UUID_TO_BIN(:source) AND active_key=1
+                    UNION
+                    SELECT opportunity_id FROM formal_merge_opportunity WHERE project_id=UUID_TO_BIN(:source)
+                ) links ON links.opportunity_id=p.id
+                WHERE p.deleted_at IS NULL ORDER BY p.id
+                """;
+        return jdbc.query(lock ? sql + " FOR SHARE" : sql, Map.of("source", source.toString()),
+                (rs, n) -> new FormalMerge.ScopedOpportunity(
+                new FormalMerge.Opportunity(UUID.fromString(rs.getString(1)), rs.getString(2), source),
+                UUID.fromString(rs.getString(3)), rs.getString(4) == null ? null : UUID.fromString(rs.getString(4))));
+    }
+
     public Map<String,Object> detail(UUID id, boolean lock) {
         if (lock) jdbc.queryForList("SELECT id FROM formal_project WHERE id=UUID_TO_BIN(:id) FOR UPDATE",
                 Map.of("id",id.toString()));
@@ -117,7 +138,11 @@ public class FormalMapper {
     }
 
     public List<Map<String,Object>> linked(UUID opportunity) {
-        return jdbc.query(ROWS + " AND p.opportunity_id=UUID_TO_BIN(:id) ORDER BY p.created_at,p.id",
+        return jdbc.query(ROWS + """
+                AND (p.opportunity_id=UUID_TO_BIN(:id) OR EXISTS (
+                    SELECT 1 FROM formal_merge_opportunity l WHERE l.project_id=p.id AND l.opportunity_id=UUID_TO_BIN(:id)
+                )) ORDER BY p.created_at,p.id
+                """,
                 Map.of("id", opportunity.toString()), this::row);
     }
 
@@ -206,15 +231,17 @@ public class FormalMapper {
     public UUID apply(UUID actor, Change change) {
         if (change.after()==null) {
             if (jdbc.update("""
-                UPDATE formal_project SET deleted_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),
+                UPDATE formal_project SET manual_revision=manual_revision+1,deleted_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),
                     updated_by=UUID_TO_BIN(:actor),version_no=version_no+1
-                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version AND revenue_status<>'计收完成'
+                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version
+                  AND NOT EXISTS (SELECT 1 FROM formal_project_merge WHERE target_id=UUID_TO_BIN(:id) AND active_key=1)
+                  AND revenue_status<>'计收完成'
                 """,Map.of("actor",str(actor),"id",str(change.projectId()),"version",change.baseVersion()))!=1)
                 throw FormalError.CONFLICT.error();
             return change.projectId();
         }
         var d = change.after().data();
-        var p = d.products();
+        var p = d.products()==null ? new Products(null,null,null,null) : d.products();
         var id = change.projectId()==null ? UUID.randomUUID() : change.projectId();
         var args = new MapSqlParameterSource("id",str(id)).addValue("actor",str(actor))
                 .addValue("base",change.baseVersion()).addValue("type",d.refType()).addValue("number",d.refNo())
@@ -228,7 +255,7 @@ public class FormalMapper {
         int changed = jdbc.update(change.projectId()==null ? """
             INSERT INTO formal_project SET id=UUID_TO_BIN(:id),created_by=UUID_TO_BIN(:actor),created_at=UTC_TIMESTAMP(6),
             """ + FIELDS : "UPDATE formal_project SET " + FIELDS + """
-            ,manually_edited=TRUE,version_no=version_no+1 WHERE id=UUID_TO_BIN(:id) AND version_no=:base AND active_key=1
+            ,manual_revision=manual_revision+1,manually_edited=TRUE,version_no=version_no+1 WHERE id=UUID_TO_BIN(:id) AND version_no=:base AND active_key=1
             """,args);
         if (changed!=1) throw FormalError.CONFLICT.error();
         return id;
@@ -241,4 +268,10 @@ public class FormalMapper {
             scenario=:scenario,sign_entity=:entity,sign_date=:date,contract_amount=:amount,
             net5g=:net,gewu=:gewu,big_data=:big,wangwu=:wangwu,updated_by=UUID_TO_BIN(:actor),updated_at=UTC_TIMESTAMP(6)
             """;
+
+    public List<Map<String,Object>> anomalies(Filter filter, Scope scope) {
+        return jdbc.query(ROWS + FILTER + """
+                AND (p.attribution_conflict OR p.revenue_total<0) ORDER BY p.updated_at DESC,p.id
+                """,params(filter,scope),this::row);
+    }
 }

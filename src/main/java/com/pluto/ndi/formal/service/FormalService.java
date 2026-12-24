@@ -2,6 +2,7 @@ package com.pluto.ndi.formal.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.*;
+import com.pluto.ndi.formal.dto.FormalMerge.Ref;
 import com.pluto.ndi.formal.dto.FormalData.*;
 import com.pluto.ndi.formal.mapper.*;
 import com.pluto.ndi.identity.service.*;
@@ -21,7 +22,9 @@ import static com.pluto.ndi.formal.dto.FormalError.*;
 public class FormalService {
     private static final String START = "approval.formal_project:initiate";
     private static final String REVIEW = "approval.formal_project:approve";
+    private final FormalMergeService merge;
     private final FormalMapper rows;
+    private final FormalReferenceMapper refs;
     private final FormalRevenueSyncMapper revenueRows;
     private final FormalApprovalMapper approvals;
     private final IdentityDirectory identity;
@@ -33,8 +36,10 @@ public class FormalService {
 
     public FormalService(FormalMapper rows, FormalApprovalMapper approvals, IdentityDirectory identity,
                          OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock,
-                         FormalRevenueSyncService revenueSync, FormalRevenueSyncMapper revenueRows) {
-        this.revenueRows = revenueRows;
+                         FormalRevenueSyncService revenueSync, FormalRevenueSyncMapper revenueRows, FormalReferenceMapper refs,
+                         FormalMergeService merge) {
+        this.merge=merge;
+        this.refs=refs; this.revenueRows=revenueRows;
         this.rows=rows; this.approvals=approvals; this.identity=identity; this.org=org;
         this.audit=audit; this.json=json; this.clock=clock; this.revenueSync=revenueSync;
     }
@@ -105,8 +110,12 @@ public class FormalService {
         var item=rows.detail(id,false);
         if (!contains(s,item)) throw DENIED.error();
         editAccess(actor).accept(item);
+        identity.findPermissionScope(actor,"opportunities:view").ifPresent(scope ->
+                item.put("linkedOpportunities",rows.mergeOpportunities(id).stream()
+                        .filter(o -> scope.contains(o.provinceId(),o.cityId()))
+                        .map(FormalMerge.ScopedOpportunity::opportunity).toList()));
         formatAmounts(item);
-        item.put("linkedRevenueSummary", linkedRevenue((String)item.get("refType"), (String)item.get("refNo")));
+        item.put("linkedRevenueSummary", linkedRevenue(id));
         return item;
     }
 
@@ -116,8 +125,8 @@ public class FormalService {
         item.put("revenueProducts", ProductAmounts.from((Products)item.get("revenueProducts")));
     }
 
-    private LinkedRevenueSummary linkedRevenue(String type, String number) {
-        var sources = revenueRows.findEffectiveRevenueByRef(type, number);
+    private LinkedRevenueSummary linkedRevenue(UUID id) {
+        var sources = revenueRows.findMergeRevenue(id,id);
         if (sources.isEmpty()) return new LinkedRevenueSummary(0, false, List.of(), List.of());
         var mappings = revenueRows.findEnabledDigitalMappings();
         var entries = new ArrayList<LinkedRevenueEntryItem>();
@@ -142,6 +151,7 @@ public class FormalService {
 
     public Map<String,Object> conflict(UUID actor, NumberCheck ref) {
         var s=scope(actor,"projects:view");
+        if (refs.isAlias(new Ref(ref.refType(),ref.refNo().strip()))) throw CONFLICT.error();
         var id=rows.existing(ref.refType(),ref.refNo());
         if (id.isEmpty()) return Map.of();
         var item=rows.detail(id.get(),false);
@@ -192,6 +202,10 @@ public class FormalService {
     }
 
     Snapshot before(Map<String,Object> row) {
+        return before(json,row);
+    }
+
+    static Snapshot before(ObjectMapper json,Map<String,Object> row) {
         if (row==null) return null;
         var data=json.convertValue(row,FormalWrite.class);
         return new Snapshot(data.normalized(data.sourceProvince(),data.unifiedName(),data.contractName(),
@@ -234,9 +248,19 @@ public class FormalService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Result rename(UUID actor, UUID id, Rename name) {
+        var ref=Ref.of(rows.detail(id,false));
+        refs.lock(List.of(ref));
         var row=target(actor,id,name.version());
-        var old=before(row).data();
-        return submit(actor,id,row,old.normalized(old.sourceProvince(),name.unifiedName(),old.contractName(),true));
+        if (!ref.equals(Ref.of(row))) throw CONFLICT.error();
+        var prior=before(row);
+        var old=prior.data();
+        var renamed=old.normalized(old.sourceProvince(),name.unifiedName(),old.contractName(),true);
+        // 自动建项可能无签约额。锁名只改变名称和锁标记，保留原始计收来源及空签约额。
+        if (old.products()==null && Boolean.TRUE.equals(row.get("autoCreated"))) {
+            var after=new Snapshot(renamed,prior.province(),prior.city());
+            return submitAll(actor,"EDIT",List.of(new Change(id,name.version(),prior,after)),0);
+        }
+        return submit(actor,id,row,renamed);
     }
 
     private Map<String,Object> target(UUID actor, UUID id, Long version) {
@@ -250,6 +274,9 @@ public class FormalService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Result save(UUID actor, UUID id, FormalWrite w) {
+        var incoming = new Ref(w.refType(),w.refNo().strip());
+        refs.lock(id==null ? List.of(incoming) : List.of(incoming,Ref.of(rows.detail(id,false))));
+        refs.rejectAlias(incoming);
         if (id!=null) {
             if (w.version()==null) throw INVALID.error();
             return submit(actor,id,target(actor,id,w.version()),w);
@@ -308,6 +335,7 @@ public class FormalService {
     private void checkNumber(Change c) {
         if (c.after()==null) return;
         var d=c.after().data();
+        refs.rejectAlias(new Ref(d.refType(),d.refNo()));
         if (rows.existing(d.refType(),d.refNo()).filter(id->!id.equals(c.projectId())).isPresent())
             throw CONFLICT.error();
     }
@@ -338,11 +366,14 @@ public class FormalService {
     }
 
     public PageResponse<Approval> tickets(UUID actor,String view,int page,int size) {
+        return tickets(actor,view,null,page,size);
+    }
+
+    public PageResponse<Approval> tickets(UUID actor,String view,String type,int page,int size) {
         var s=reviewer(actor);
-        require(actor,view.equals("submitted") ? START : REVIEW);
-        var scope=view.equals("submitted") ? new Scope(true,Set.of(),null) : sqlScope(s.orElseThrow(DENIED::error));
-        var tickets=approvals.page(actor,view,scope,page,size);
-        var result=tickets.items().stream().map(t->FormalDiff.summary(t,canReview(s,t),false)).toList();
+        var scope=sqlScope(view.equals("submitted") ? scope(actor,START) : s.orElseThrow(DENIED::error));
+        var tickets=approvals.page(actor,view,type,scope,page,size);
+        var result=tickets.items().stream().map(t->summary(actor,t,canReview(s,t),false)).toList();
         return new PageResponse<>(result,page,size,tickets.totalElements(),tickets.totalPages());
     }
 
@@ -350,8 +381,14 @@ public class FormalService {
         var s=reviewer(actor);
         var t=approvals.ticket(id,false);
         boolean allowed=canReview(s,t);
-        if (!allowed && !(actor.equals(t.applicantId()) && identity.hasPermission(actor,START))) throw DENIED.error();
-        return FormalDiff.summary(t,allowed,true);
+        if (!allowed && !(actor.equals(t.applicantId()) && identity.hasPermission(actor,START)
+                && (!"MERGE".equals(t.type()) || canReview(identity.findPermissionScope(actor,START),t))))
+            throw DENIED.error();
+        return summary(actor,t,allowed,true);
+    }
+
+    private Approval summary(UUID actor,Ticket t,boolean allowed,boolean detail) {
+        return "MERGE".equals(t.type()) ? merge.summary(actor,t,allowed,detail) : FormalDiff.summary(t,allowed,detail);
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -361,14 +398,18 @@ public class FormalService {
     }
 
     private Result decideLocked(UUID actor,UUID id,Decision decision) {
+        reviewer(actor).orElseThrow(DENIED::error);
         var t=approvals.ticket(id,true);
         if (!canReview(reviewer(actor),t)) throw DENIED.error();
         if (!"PENDING".equals(t.status()) || !Objects.equals(t.version(),decision.version())) throw CONFLICT.error();
+        if ("MERGE".equals(t.type())) return merge.decide(actor,t,decision);
         boolean approve="APPROVED".equals(decision.decision());
         UUID project=null;
         if (approve) {
             var changes=t.changes().stream().sorted(Comparator.comparing(Change::projectId,
                     Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+            refs.lock(changes.stream().flatMap(c -> java.util.stream.Stream.of(c.before(),c.after()))
+                    .filter(Objects::nonNull).map(s -> new Ref(s.data().refType(),s.data().refNo())).toList());
             for (var c:changes) {
                 authorize(t.applicantId(),c,true,t.type());
                 if (c.projectId()!=null && !Objects.equals(rows.detail(c.projectId(),true).get("version"),c.baseVersion()))

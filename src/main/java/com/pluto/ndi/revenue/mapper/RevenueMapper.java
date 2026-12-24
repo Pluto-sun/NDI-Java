@@ -231,6 +231,15 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
                 """.formatted(standard, prefix, assigned);
     }
 
+    public Set<UUID> readableIds(Access access, Set<UUID> ids) {
+        if (ids.isEmpty()) return Set.of();
+        var args = new MapSqlParameterSource("ids", ids.stream().map(UUID::toString).toList());
+        return new HashSet<>(jdbc.query("""
+                SELECT BIN_TO_UUID(e.id) FROM revenue_entry e
+                WHERE e.active_key=1 AND BIN_TO_UUID(e.id) IN (:ids) AND (%s)
+                """.formatted(readScope(access, args)), args, (rs, n) -> UUID.fromString(rs.getString(1))));
+    }
+
     private static String readScope(Access access, MapSqlParameterSource args) {
         return readScope(access, args, "");
     }

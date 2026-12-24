@@ -51,4 +51,20 @@ public class RevenueSourceMapper {
          source_fields=CAST(:source AS JSON),source_organization_key=:key,updated_at=:at WHERE id=UUID_TO_BIN(:id)
         """,args);
   }
+
+  public void fillBusinessNo(UUID id, String number) {
+    jdbc.update("""
+        UPDATE revenue_entry SET source_fields=JSON_SET(source_fields,'$."业务号码/项目编号"',:number),
+          version_no=version_no+1,updated_at=UTC_TIMESTAMP(6)
+        WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND sync_ref_type='BIZ'
+        """,Map.of("id",id.toString(),"number",number));
+  }
+
+  public void fillProvince(UUID id, UUID province) {
+    jdbc.update("""
+        UPDATE revenue_entry SET recognition=JSON_SET(JSON_REMOVE(recognition,'$.integratedOrganization'),
+            '$.integratedProvinceId',:province),version_no=version_no+1,updated_at=UTC_TIMESTAMP(6)
+        WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND recognition IS NOT NULL
+        """,Map.of("id",id.toString(),"province",province.toString()));
+  }
 }

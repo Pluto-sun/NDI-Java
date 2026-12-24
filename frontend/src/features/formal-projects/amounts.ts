@@ -10,7 +10,7 @@ export function signedCents(products: ProductAmounts) {
   }
   return sum;
 }
-export function signedTotal(products: ProductAmounts | null) {
+export function signedTotal(products: ProductAmounts | null | undefined) {
   const cents = products && signedCents(products);
   if (cents == null) return '—';
   return (cents / 100n).toLocaleString('zh-CN') + '.' + String(cents % 100n).padStart(2, '0');
@@ -23,3 +23,4 @@ export function decimal(value: string) {
 export function completion(rate: number | null) {
   return rate == null ? '—' : (100 * rate).toFixed(1) + '%';
 }
+export const signedAmount = (value?: string | null) => (value == null ? '—' : decimal(value));

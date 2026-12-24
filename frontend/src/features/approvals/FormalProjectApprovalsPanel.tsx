@@ -1,3 +1,4 @@
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { useRef } from 'react';
 import { Alert, App, Button, Descriptions, Input, Space, Table, Tag, Typography } from 'antd';
@@ -13,6 +14,7 @@ import {
   type Group6ApprovalItem,
   type Group6Status,
 } from './formalProjectApprovalsApi';
+import { FormalMergeApprovalPreview } from './FormalMergeApprovalPreview';
 
 export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevision: number }) {
   const { message } = App.useApp();
@@ -28,6 +30,7 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
   const [rows, setRows] = useState<Group6ApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState<Group6ApprovalItem | null>(null);
+  const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState('');
 
   const loadData = useCallback(async () => {
@@ -58,13 +61,17 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
   }, [loadData, refreshRevision]);
 
   const handleDecision = async (decision: 'APPROVED' | 'REJECTED') => {
-    if (!active) return;
+    if (!active?.canDecide || busy) return;
+    setBusy(true);
     try {
       await formalApprovals.decide(active, decision, comment.trim());
     } catch (e) {
       message.error((e as Error).message);
       return;
+    } finally {
+      setBusy(false);
     }
+    refreshNotificationCounts();
     message.success(
       decision === 'APPROVED' ? `审批通过：${active.title}` : `已驳回：${active.title}`,
     );
@@ -79,7 +86,10 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
       dataIndex: 'type',
       width: 145,
       render: (t: string, r: Group6ApprovalItem) => (
-        <Tag color={r.isBatch ? 'red' : 'blue'} style={{ marginInlineEnd: 0 }}>
+        <Tag
+          color={r.isBatch ? 'red' : t === '项目合并' ? 'purple' : 'blue'}
+          style={{ marginInlineEnd: 0 }}
+        >
           {t}
         </Tag>
       ),
@@ -87,6 +97,14 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
     {
       title: '申请标题',
       dataIndex: 'title',
+      render: (title: string, r) =>
+        r.type === '项目合并' ? (
+          <span data-testid="formal-merge-approval-summary" title={r.summary}>
+            {title} · {r.summary}
+          </span>
+        ) : (
+          title
+        ),
       width: 280,
       ellipsis: true,
     },
@@ -114,13 +132,20 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
           items={[
             {
               key: 'open',
+              'data-testid': 'formal-approval-detail-btn',
+              disabled: busy,
               label: r.status === 'PENDING' ? '审批详情' : '查看',
               onClick: () => {
+                const seq = generation.current;
+                setBusy(true);
                 setComment('');
                 void formalApprovals
                   .detail(r.id)
-                  .then(setActive)
-                  .catch((e: Error) => message.error(e.message));
+                  .then((item) => {
+                    if (seq === generation.current) setActive(item);
+                  })
+                  .catch((e: Error) => message.error(e.message))
+                  .finally(() => setBusy(false));
               },
             },
           ]}
@@ -135,7 +160,7 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
         <h2 className="title-with-tip">
           正式项目审批（第 6 组）
           <InfoTooltip
-            content="非免审角色的单条新增/编辑逐条提交；批量导入与批量软删整批合并为 1 张批次单。同一正式项目同时仅允许 1 笔待审申请。"
+            content="非免审角色的单条新增/编辑/项目合并逐条提交；批量导入与批量软删整批合并为 1 张批次单。同一正式项目同时仅允许 1 笔待审申请。"
             label="正式项目审批说明"
             align="left"
           />
@@ -175,18 +200,30 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
 
       <DetailDrawer
         open={Boolean(active)}
-        size={720}
+        size={active?.mergePreview ? 880 : 720}
         title={active ? `第 6 组审批详情 · ${active.type}` : '审批详情'}
-        onClose={() => setActive(null)}
+        onClose={() => !busy && setActive(null)}
         footer={
           <Space>
-            <Button onClick={() => setActive(null)}>关闭</Button>
+            <Button disabled={busy} onClick={() => setActive(null)}>
+              关闭
+            </Button>
             {active?.canDecide && (
               <>
-                <Button danger onClick={() => void handleDecision('REJECTED')}>
+                <Button
+                  disabled={busy}
+                  data-testid="formal-approval-reject-btn"
+                  danger
+                  onClick={() => void handleDecision('REJECTED')}
+                >
                   驳回
                 </Button>
-                <Button type="primary" onClick={() => void handleDecision('APPROVED')}>
+                <Button
+                  disabled={busy}
+                  data-testid="formal-approval-approve-btn"
+                  type="primary"
+                  onClick={() => void handleDecision('APPROVED')}
+                >
                   审批通过
                 </Button>
               </>
@@ -206,7 +243,9 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
             </Descriptions>
             <Alert type="info" showIcon title={active.summary} />
 
-            {active.isBatch && active.batchItems ? (
+            {active.mergePreview ? (
+              <FormalMergeApprovalPreview preview={active.mergePreview} />
+            ) : active.isBatch && active.batchItems ? (
               <Table
                 rowKey="ref"
                 size="small"
@@ -255,6 +294,9 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
                   审批意见
                 </Typography.Text>
                 <Input.TextArea
+                  data-testid="formal-approval-opinion-input"
+                  maxLength={2000}
+                  disabled={busy}
                   rows={3}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}

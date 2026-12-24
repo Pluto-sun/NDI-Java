@@ -43,6 +43,59 @@ class IdentitySessionIT extends ApplicationMySqlIT {
     UUID user;
     String login;
     final String password = "session-test-password";
+    @Test void governanceRequiresSessionCsrfAndLiveGrants() throws Exception {
+        var current=login(password);
+        String url="/api/v1/formal-projects/governance/";
+        mvc.perform(get(url+"overview").cookie(current)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lastBackfill").doesNotExist());
+        mvc.perform(withCsrf(post(url+"backfill")).cookie(current)).andExpect(status().isForbidden());
+        replaceRoles("UNKNOWN");
+        mvc.perform(get(url+"overview").cookie(current)).andExpect(status().isForbidden());
+        String id=UUID.randomUUID().toString();
+        for (String path : java.util.List.of("invalid-biz-no/"+id+"/fix","missing-province/"+id+"/fix",
+                "attribution-conflict/"+id+"/resolve","negative-net/"+id+"/recalculate","backfill")) {
+            String body=path.startsWith("invalid") ? "{\"businessNo\":\"AB\"}" : "{\"provinceId\":\""+id+"\"}";
+            mvc.perform(post(url+path).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+            mvc.perform(withCsrf(post(url+path)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test void mergePreviewRequiresCsrfAndLiveEditGrant() throws Exception {
+        var current = login(password);
+        String url = "/api/v1/formal-projects/merges/preview";
+        String body = """
+                {"targetId":"%s","sourceId":"%s","adoptSourceName":false}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID());
+        mvc.perform(post(url).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+        mvc.perform(withCsrf(post(url)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("FORMAL_MISSING"));
+        replaceRoles("UNKNOWN");
+        mvc.perform(withCsrf(post(url)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+    }
+
+
+    @Test void mergeWritesRequireCsrfAndLiveGrants() throws Exception {
+        var current = login(password);
+        replaceRoles("UNKNOWN");
+        var submit = "/api/v1/formal-projects/merges";
+        var decide = "/api/v1/approvals/formal-projects/"+UUID.randomUUID()+"/decision";
+        var request = """
+                {"targetId":"%s","sourceId":"%s","adoptSourceName":false,"mergeReason":"重复"}
+                """.formatted(UUID.randomUUID(),UUID.randomUUID());
+        var rollback = submit+"/"+UUID.randomUUID()+"/rollback";
+        mvc.perform(get(submit).cookie(current)).andExpect(status().isForbidden());
+        for (var url : java.util.List.of(submit,decide,rollback)) {
+            var body = url.equals(rollback) ? "{\"reason\":\"误合并\"}" : url.equals(submit) ? request : "{\"version\":0,\"decision\":\"APPROVED\"}";
+            mvc.perform(post(url).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_CSRF_INVALID"));
+            mvc.perform(withCsrf(post(url)).cookie(current).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+        }
+    }
 
     @BeforeEach void seed() {
         user = UUID.randomUUID(); login = "session-" + user;

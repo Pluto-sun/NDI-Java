@@ -17,8 +17,26 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
 @Service
-@Transactional
-public class RevenueSourceService {
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+public class RevenueSourceService implements com.pluto.ndi.formal.service.FormalRevenueRepair {
+  @Override
+  public void lockForRepair(UUID actor, UUID id) {
+    var entry=find(actor,id,true);
+    if (!allowed(actor,entry)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    if (entry.pendingRequestId()!=null || entry.recognition()==null) throw new BusinessException(CommonErrorCode.CONFLICT);
+    targetScope(actor,RevenueService.sourceOf(entry));
+  }
+
+  @Override
+  public void fillBusinessNo(UUID id,String businessNo) {
+    sources.fillBusinessNo(id,businessNo);
+  }
+
+  @Override
+  public void fillProvince(UUID id,UUID province) {
+    sources.fillProvince(id,province);
+  }
+
   private final RevenueMapper entries;
   private final RevenueSourceMapper sources;
   private final RevenueAccessService access;

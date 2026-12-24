@@ -23,8 +23,8 @@ public final class TestDatabase {
     private static MySQLContainer<?> startServer() {
         var server = new MySQLContainer<>("mysql:8.4").withDatabaseName("ndi")
                 .withTmpFs(Map.of("/var/lib/mysql", "rw,size=512m"))
-                .withUsername("ndi").withPassword("ndi_test_password")
-                .withCommand("--skip-log-bin", "--log-bin-trust-function-creators=1");
+                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withAutoRemove(true))
+                .withUsername("ndi").withPassword("ndi_test_password");
         server.start(); // Ryuk owns shutdown after all cached Spring contexts have closed.
         return server;
     }
