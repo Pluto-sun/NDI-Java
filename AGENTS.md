@@ -12,13 +12,10 @@
 - **技术栈**：Java 21 + Spring Boot 3.5.16 + Spring Modulith 1.4.13 + Spring Security + Spring Data JPA（`ddl-auto=validate`）+ Flyway + MySQL 8.4 + MinIO；前端 React 19 + TypeScript 5.7 + Vite 7 + React Router 7 + TanStack Table 8 + Playwright 1.64（Node 20.19+ / 22.12+）。
 - **后端启动**：`./scripts/start-backend.sh`（等价 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`），默认 `127.0.0.1:8080`。依赖本地 MySQL `127.0.0.1:3307`（先执行 `./scripts/start-local-mysql.sh`）；附件功能需要 MinIO（`docker compose -f docker/compose.yml up -d minio`，9000/9001）。
 - **前端启动**：`cd frontend &&  npm run dev`（或 `./scripts/start-frontend.sh`），默认 `0.0.0.0:5173`，Vite 将 `/api` 代理至 `127.0.0.1:8080`。
-- **静默测试命令**：
-  - 后端单测/架构测试：`./mvnw -q test`（指定用例：`./mvnw -q -Dtest=XxxTest test`）
-  - 后端完整验证（含 Testcontainers MySQL 集成测试 `*IT`，需 Docker）：`./mvnw -q verify`
-  - 前端格式与构建：`cd frontend && npm run format:check && npm run build`
-  - 浏览器 E2E（独立验收库与端口 18080/15173）：`./scripts/run-project-e2e.sh`
-  - 跑 Maven / Playwright 测试优先通过 `bash scripts/test-compact.sh` 执行，禁止裸跑倾倒全量日志进上下文。
-  - 新增或修改前端核心交互控件时顺手补充语义化 `data-testid`（存量页面碰哪页补哪页，不做全站扫荡）。
+- **静默回归**：本地回归、复测优先 `bash scripts/verify-gate.sh <domain>`（可加 `--e2e`），0 Token 直跑，全绿放行，仅失败唤醒短 Worker。单跑 Maven / Playwright 用 `bash scripts/test-compact.sh`，禁刷全量日志。
+  - 后端定点 `./mvnw -q -Dtest=XxxTest test`，收口 `./mvnw -q test`，含 Docker 集测 `./mvnw -q verify`。
+  - 前端 `cd frontend && npm run format:check && npm run build`（依赖变更才 `npm ci`），浏览器 `./scripts/run-project-e2e.sh`（独立库 18080/15173）。
+  - 新增或修改核心控件须补小写短横线 `data-testid`（`<domain>-<element>-<action>`），优先公共壳，保留原 ID，仅改涉及页。
 - **客户只读参考目录**：`/Users/alexander/work/项目/格物商机管理工具`（旧系统只读参考，严禁修改或整包复制）
 
 ## 3. 六条全局铁律
@@ -33,7 +30,7 @@
 
 ## 4. 架构与代码规范（核心红线）
 - **存量与增量原则**：只规范新增与本次修改涉及的代码，**禁止借业务需求顺手大规模重构或移动历史文件**（历史例外已在 `ApplicationArchitectureTest` 白名单冻结，只减不增）。
-- **集成测试**：新增 MySQL `*IT` 必须继承 `testsupport/ApplicationMySqlIT`（普通应用测试）或 `testsupport/SharedMySqlIT`（迁移、恢复专测）；普通库只迁移一次，专测在同容器的独立 schema 保留必要迁移并单独统计；禁止不必要的 `@DirtiesContext`、独立 `@TestPropertySource` 和 `@MockitoBean` 造成上下文分裂。测试默认关闭实际定时调度，仅调度专测局部开启。
+- **测试分层**：纯逻辑、计算、状态机必写无 Spring 纯 JUnit `*Test`。`*IT` 按业务域聚合，禁止按需求名碎片新增。新增 MySQL `*IT` 必须继承 `testsupport/ApplicationMySqlIT`（普通应用测试）或 `testsupport/SharedMySqlIT`（迁移、恢复专测）；普通库只迁移一次，专测在同容器的独立 schema 保留必要迁移并单独统计；禁止不必要的 `@DirtiesContext`、独立 `@TestPropertySource` 和 `@MockitoBean` 造成上下文分裂。测试默认关闭实际定时调度，仅调度专测局部开启。
 - **后端分层与命名**：新模块严格使用 `controller / service / repository / mapper / entity / dto` 分包；`controller/` 只放 `*Controller` 且禁止直连 Repository/Mapper，请求与响应 DTO 统一放入 `dto/`；单文件尽量不超过 400 行。
 - **后端数据访问双轨**：简单 CRUD/单表操作走 Spring Data JPA (`*Repository`，实体带 `deleted_at`/`active_key` 软删规范)；复杂报表、多表聚合或批量导入走 `JdbcTemplate` (`*Mapper` / `*QueryDao`)，**禁止混用且禁止拼接 SQL**（一律命名参数/占位符）。
 - **后端安全与表结构**：新接口必须显式配鉴权（默认 `anyRequest().denyAll()`）；变更表结构必须新增 Flyway 迁移脚本（`ddl-auto=validate`），并按高风险路径上报审批。
@@ -53,7 +50,6 @@
 - **临时容器隔离**：验收及集测严禁挂开发库卷，MySQL 必须用 tmpfs（/var/lib/mysql 512m），MinIO 必须用 tmpfs（/data 256m），临时 docker run 必加 --rm，显式销毁仅用 docker rm -fv 清理本次容器及匿名卷。
 - **桌面列表**：默认增加 1440×850 矮屏验证，检查表格滚动区与页面滚动。
 - **浏览器矩阵**：仅保留 desktop，去除 `small-screen`（375×812）；兼容 Chrome / Firefox / Edge。日常自测默认跑 Chromium desktop；QA 最终验收或大样式改动时开启 `NDI_E2E_BROWSER_MATRIX=1` 跑三浏览器 desktop 矩阵。
-- **前后端验证命令**：前端日常跑 `npm run format:check && npm run build`（不每次执行 `npm ci`，仅依赖变更时执行）；后端日常定点跑 `./mvnw -q test -Dtest=XxxTest`，收口跑 `./mvnw -q test`。
 - **数据与认证模式**：常规功能冒烟默认 `./scripts/seed-local-project-demo.sh` + `LOCAL_ACTOR`；涉及登录/权限/安全/CSRF 改动及核心冒烟链路时覆盖 1 条 `SESSION` 模式验证。
 - **职责边界**：`scripts/check-doc-budget.sh` 与 `scripts/check-high-risk.sh` 已由 `AGENTS.md` 与门禁/角色规范负责，不纳入 `verify-<app>`。
 

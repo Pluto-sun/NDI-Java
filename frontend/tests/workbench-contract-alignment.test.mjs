@@ -21,6 +21,7 @@ for(const selected of [stages.slice(0,1),stages]) {
       loader: 'tsx',
     },
     bundle: true,
+    loader: { '.css': 'empty' },
     write: false,
     platform: 'node',
     format: 'cjs',
@@ -35,7 +36,11 @@ for(const selected of [stages.slice(0,1),stages]) {
     .map(Number);
   assert.deepEqual(counts, [1, 4]);
   const spec = readFileSync('e2e/attribution-workbench.spec.ts', 'utf8');
-  const expected = Number(spec.match(/stage-trend-legend button'\)\)\.toHaveCount\((\d+)\)/)[1]);
+  const legend = spec.match(
+    /getByTestId\('stage-trend-legend'\)\.getByRole\('button'\),?\s*\)\.toHaveCount\((\d+)\)/,
+  );
+  assert.ok(legend, 'single-stage E2E must assert the legend button count');
+  const expected = Number(legend[1]);
   assert.equal(expected, counts[0], 'single-stage E2E must agree with rendered NETWORK legend');
 });
 
@@ -60,7 +65,7 @@ test('map readout E2E selects a geographic shape instead of the synthetic seed p
   assert.ok(!boundary.features.some((f) => f.properties.name === '本地演示省'));
   const spec = readFileSync('e2e/dashboard.spec.ts', 'utf8');
   assert.ok(
-    spec.includes("locator('.dashboard-map-province').filter({ hasText: '北京市' }).hover()"),
+    spec.includes("getByRole('button', { name: '北京市', exact: true }).hover()"),
     'readout selection must have a matching geographic shape',
   );
 });

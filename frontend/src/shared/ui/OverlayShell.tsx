@@ -1,3 +1,4 @@
+import { OverlayTestIds, actionIds, shellPrefix } from './shellTestIds';
 import { SelectPlaceholder } from './Select';
 import { createPortal } from 'react-dom';
 import './overlay.css';
@@ -67,6 +68,7 @@ export function OverlayActions({
   busy: boolean;
   onCancel?: () => void;
 }) {
+  const ids = useContext(OverlayTestIds);
   const context = useContext(FooterContext);
   const register = context?.register;
   const latest = useRef(onCancel);
@@ -93,10 +95,10 @@ export function OverlayActions({
   useLayoutEffect(() => () => register?.(null), [register]);
   const actions = (
     <Flex gap={8} justify="end" align="center" wrap>
-      <Button disabled={busy} onClick={context?.cancel ?? onCancel}>
+      <Button data-testid={ids?.cancel} disabled={busy} onClick={context?.cancel ?? onCancel}>
         取消
       </Button>
-      {children}
+      {actionIds(children, ids)}
     </Flex>
   );
   return context ? context.host && createPortal(actions, context.host) : actions;
@@ -143,67 +145,99 @@ function useOverlay(open: boolean, busy: boolean, leave: () => void, values?: un
   return { cancel, wrap, active: !!editor, footer: <div ref={setHost} /> };
 }
 
-export function DetailDrawerShell(
-  props: Omit<DetailDrawerProps, 'onClose'> & { onClose?: () => void },
-) {
+export function DetailDrawerShell({
+  testIdPrefix,
+  ...props
+}: Omit<DetailDrawerProps, 'onClose'> & { testIdPrefix?: string; onClose?: () => void }) {
   const { token } = theme.useToken();
   const shell = useOverlay(props.open, false, () => props.onClose?.());
+  const prefix = shellPrefix(testIdPrefix, 'drawer');
+  const ids = {
+    edit: prefix + '-edit-btn',
+    submit: prefix + '-save-btn',
+    cancel: prefix + '-cancel-btn',
+  };
   return (
-    <DetailDrawer
-      {...props}
-      className="ndi-overlay"
-      onClose={shell.cancel}
-      footer={
-        props.footer ?? (
-          <>
-            {!shell.active && <Button onClick={shell.cancel}>关闭</Button>}
-            {shell.footer}
-          </>
-        )
-      }
-      maskClosable={false}
-      styles={{
-        header: { borderColor: token.colorBorderSecondary },
-        body: {
-          padding: '12px 24px 24px',
-          overscrollBehavior: 'contain',
-          overflowWrap: 'anywhere',
-        },
-        footer: { borderColor: token.colorBorderSecondary },
-      }}
-    >
-      {shell.wrap(props.children)}
-    </DetailDrawer>
+    <OverlayTestIds.Provider value={ids}>
+      <DetailDrawer
+        {...props}
+        data-testid={props['data-testid'] ?? shellPrefix(testIdPrefix, 'detail') + '-drawer'}
+        extra={actionIds(props.extra, ids)}
+        className="ndi-overlay"
+        onClose={shell.cancel}
+        footer={
+          actionIds(props.footer, ids) ?? (
+            <>
+              {!shell.active && (
+                <Button data-testid={ids.cancel} onClick={shell.cancel}>
+                  关闭
+                </Button>
+              )}
+              {shell.footer}
+            </>
+          )
+        }
+        maskClosable={false}
+        styles={{
+          header: { borderColor: token.colorBorderSecondary },
+          body: {
+            padding: '12px 24px 24px',
+            overscrollBehavior: 'contain',
+            overflowWrap: 'anywhere',
+          },
+          footer: { borderColor: token.colorBorderSecondary },
+        }}
+      >
+        {shell.wrap(props.children)}
+      </DetailDrawer>
+    </OverlayTestIds.Provider>
   );
 }
 export function FormModalShell({
+  testIdPrefix,
   values,
   ...props
-}: Omit<AppModalProps, 'onCancel'> & { values?: unknown; onCancel?: () => void }) {
+}: Omit<AppModalProps, 'onCancel'> & {
+  testIdPrefix?: string;
+  values?: unknown;
+  onCancel?: () => void;
+}) {
   const { token } = theme.useToken();
   const shell = useOverlay(props.open, !!props.submitting, () => props.onCancel?.(), values);
   const border = '1px solid ' + token.colorBorderSecondary;
+  const prefix = shellPrefix(testIdPrefix, 'modal');
+  const ids = { submit: prefix + '-submit-btn', cancel: prefix + '-cancel-btn' };
   return (
-    <AppModal
-      width={680}
-      {...props}
-      className={['ndi-overlay', props.className].filter(Boolean).join(' ')}
-      onCancel={shell.cancel}
-      footer={props.footer === null ? shell.footer : props.footer}
-      maskClosable={false}
-      styles={{
-        header: { borderBottom: border, paddingBottom: 12, marginBottom: 12 },
-        body: {
-          maxHeight: 'calc(100dvh - 184px)',
-          overscrollBehavior: 'contain',
-          paddingInline: 8,
-          marginInline: -8,
-        },
-        footer: { borderTop: border, paddingTop: 12, marginTop: 12 },
-      }}
-    >
-      {shell.wrap(props.children)}
-    </AppModal>
+    <OverlayTestIds.Provider value={ids}>
+      <AppModal
+        width={680}
+        {...props}
+        data-testid={props['data-testid'] ?? shellPrefix(testIdPrefix, 'form') + '-modal'}
+        actionTestIds={ids}
+        className={['ndi-overlay', props.className].filter(Boolean).join(' ')}
+        onCancel={shell.cancel}
+        footer={
+          props.footer === null
+            ? shell.footer
+            : typeof props.footer === 'function'
+              ? props.footer
+              : actionIds(props.footer, ids)
+        }
+        maskClosable={false}
+        styles={{
+          header: { borderBottom: border, paddingBottom: 12, marginBottom: 12 },
+          body: {
+            maxHeight: 'calc(100dvh - 184px)',
+            overscrollBehavior: 'contain',
+            paddingInline: 8,
+            marginInline: -8,
+          },
+          footer: { borderTop: border, paddingTop: 12, marginTop: 12 },
+        }}
+      >
+        {shell.wrap(props.children)}
+      </AppModal>
+    </OverlayTestIds.Provider>
   );
 }
 export function FormFooter({
@@ -221,13 +255,15 @@ export function FormFooter({
   cancel?: string;
   disabled?: boolean;
 }) {
+  const ids = useContext(OverlayTestIds);
   return (
     <Flex justify="end" gap={8}>
-      <Button disabled={busy} onClick={onCancel}>
+      <Button data-testid={ids?.cancel} disabled={busy} onClick={onCancel}>
         {cancel}
       </Button>
       <Button
         type="primary"
+        data-testid={ids?.submit}
         form={form}
         htmlType="submit"
         loading={busy}

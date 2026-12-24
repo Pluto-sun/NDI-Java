@@ -1,3 +1,4 @@
+import { LedgerPrefix, shellPrefix } from './shellTestIds';
 import { ledgerTheme } from '../../app/antdTheme';
 import { ConfigProvider, Alert, Button, theme, Space, Typography } from 'antd';
 import type { ReactNode } from 'react';
@@ -12,6 +13,7 @@ export interface LedgerSelectionAlert {
 }
 
 export interface LedgerPageShellProps {
+  testIdPrefix?: string;
   compact?: boolean;
   title?: ReactNode;
   subtitle?: ReactNode;
@@ -30,6 +32,7 @@ export interface LedgerPageShellProps {
 }
 
 export function LedgerPageShell({
+  testIdPrefix,
   title,
   subtitle,
   headerExtra,
@@ -188,8 +191,15 @@ export function LedgerPageShell({
               {toolbar}
             </div>
           )}
-          <div style={{ minWidth: 0 }}>{children}</div>
-          {pagination}
+          <LedgerPrefix.Provider value={testIdPrefix}>
+            <div
+              data-testid={shellPrefix(testIdPrefix, 'ledger') + '-table'}
+              style={{ minWidth: 0 }}
+            >
+              {children}
+            </div>
+            {pagination}
+          </LedgerPrefix.Provider>
         </div>
 
         {overlays}
