@@ -16,7 +16,7 @@ export function StageDistributionOverview({
           三化分类分布{stageLabel}
         </div>
         <DashboardDonut
-          label="总项目数"
+          label="总商机数"
           total={summary.projectCount}
           unit="个"
           items={dashboardCategories.map(({ label, key }) => ({

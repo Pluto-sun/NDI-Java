@@ -47,7 +47,7 @@ class RevenueIT extends ApplicationMySqlIT {
     @Autowired RevenueService service;
     @Autowired RevenueMapper mapper;
     @Autowired RevenueAccessService revenueAccess;
-    @Autowired com.pluto.ndi.projects.GewuContractReport gewuContracts;
+    @Autowired com.pluto.ndi.formal.service.FormalGewuReport gewuContracts;
     @Autowired com.pluto.ndi.organization.service.RegionAdcodeCatalog regionAdcodes;
     @Autowired SchedulingOverviewService schedulingOverview;
     @Autowired ProductionPlanService plans;
@@ -170,7 +170,7 @@ class RevenueIT extends ApplicationMySqlIT {
     }
 
     Recognition value(String amount) {
-        return new Recognition(new BigDecimal(amount), "通报项目名称", "实施中", null);
+        return new Recognition(new BigDecimal(amount), "通报项目名称", "实施中", province);
     }
 
     Entry entry() {
@@ -191,11 +191,12 @@ class RevenueIT extends ApplicationMySqlIT {
         String other = "ANNUAL-" + UUID.randomUUID();
         var jiangsu = jdbc.queryForObject("SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code='320000'",
                 (row, index) -> UUID.fromString(row.getString(1)));
-        addAnnualProject(matched, fee, "COLLECTION", "GEWU", "10");
-        addAnnualProject(other, fee, "COLLECTION", "GEWU", "0");
-        addAnnualProject("OTHER-" + matched, fee, "SOLUTION_EXCHANGE", "GEWU", "99");
-        addAnnualProject("PRODUCT-" + matched, fee, "COLLECTION", "NETWORK", "99");
-        addAnnualProject("YEAR-" + matched, (year - 1) + "-02", "COLLECTION", "GEWU", "99");
+        addAnnualProject("LEGACY-" + matched, fee, "COLLECTION", "GEWU", "99");
+        addFormalProject(matched, year, 10);
+        addFormalProject(other, year, 0);
+        addFormalProject("YEAR-" + matched, year - 1, 99);
+        addFormalProject("DELETED-" + matched, year, 99);
+        jdbc.update("UPDATE formal_project SET deleted_at=UTC_TIMESTAMP() WHERE ref_no=?", "DELETED-" + matched);
 
         var first = annualEntry(matched, fee);
         var approved = approve(reviewer, first, new Recognition(new BigDecimal("120000"), "共同通报名称", "实施中", jiangsu));
@@ -216,14 +217,14 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThat(result.months().get(1).money().total()).isEqualByComparingTo("16");
         assertThat(result.months().get(2).money().total()).isEqualByComparingTo("3");
         assertThat(result.coveredProvinces()).isEqualTo(1);
-        assertThat(result.gewu().signedCount()).isEqualTo(2);
+        assertThat(result.gewu().signedCount()).isEqualTo(1);
         assertThat(result.gewu().recognizedCount()).isEqualTo(1);
         assertThat(result.gewu().signedAmount()).isEqualByComparingTo("10");
         assertThat(result.gewu().recognizedAmount()).isEqualByComparingTo("15");
         assertThat(result.gewu().amountGap()).isEqualByComparingTo("-5");
         assertThat(result.gewu().amountGapRate()).isEqualByComparingTo("-50");
         var js = result.regions().stream().filter(row -> row.key().equals(jiangsu.toString())).findFirst().orElseThrow();
-        assertThat(js.gewu().signedCount()).isEqualTo(1);
+        assertThat(js.gewu().signedCount()).isZero();
         assertThat(js.adcode()).isEqualTo("320000");
         assertThat(result.regions().stream().filter(row -> row.organization())).hasSize(2).allSatisfy(row -> {
             assertThat(row.gewu()).isNull();
@@ -231,7 +232,7 @@ class RevenueIT extends ApplicationMySqlIT {
         });
         var primary = result.regions().stream().filter(row -> row.key().equals(province.toString())).findFirst().orElseThrow();
         assertThat(primary.gewu().signedCount()).isEqualTo(1);
-        assertThat(primary.gewu().amountGapRate()).isNull();
+        assertThat(primary.gewu()).isEqualTo(result.gewu());
         assertThat(annualOverview.load(cityReporter).gewu().recognizedCount()).isEqualTo(1);
         var out = annualOverview.load(outsider);
         assertThat(out.total().total()).isZero();
@@ -239,19 +240,62 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThat(annualOverview.load(reviewer).projectScope()).isEqualTo("PROVINCE");
 
         approve(reviewer, annualEntry(matched, year + "-06"),
-                new Recognition(new BigDecimal("20000"), "共同通报名称", "实施中", otherProvince));
+                new Recognition(new BigDecimal("20000.123456789012345"), "共同通报名称", "实施中", otherProvince));
         var conflict = annualOverview.load(admin);
         assertThat(conflict.conflicts()).hasSize(1);
         assertThat(conflict.conflicts().getFirst().contract()).isEqualTo(matched);
         assertThat(conflict.gewu().recognizedCount()).isEqualTo(1);
-        assertThat(conflict.gewu().recognizedAmount()).isEqualByComparingTo("17");
+        assertThat(conflict.gewu().recognizedAmount()).isEqualByComparingTo("17.0000123456789012345");
+        assertThat(conflict.gewu().amountGap()).isEqualByComparingTo("-7.0000123456789012345");
+        assertThat(conflict.conflicts().getFirst().regions()).containsExactlyInAnyOrder("江苏省",
+                jdbc.queryForObject("SELECT province_name FROM organization_province WHERE id=UUID_TO_BIN(?)",
+                        String.class, otherProvince.toString()));
+        assertThat(annualOverview.load(outsider).conflicts()).isEmpty();
+        assertThat(annualOverview.load(cityReporter).gewu()).isEqualTo(conflict.gewu());
         assertThat(conflict.regions().stream().mapToLong(row -> row.gewu() == null ? 0 : row.gewu().signedCount()).sum())
-                .isEqualTo(2);
+                .isEqualTo(1);
+    }
+
+    @Test
+    void annualEndpointsReturnSyncedGewuAcrossFeeYearsWithoutOtherDigitalProducts() throws Exception {
+        int year = java.time.Year.now(java.time.ZoneId.of("Asia/Shanghai")).getValue();
+        var ref = "SYNC-" + UUID.randomUUID();
+        addFormalProject(ref, year, 1);
+        approve(reviewer, annualEntry(ref, (year - 1) + "-11"),
+                new Recognition(new BigDecimal("1234.123456789012345"), "格物", "实施中", province));
+        var digital = source();
+        digital.put("合同编号", ref);
+        digital.put("费用账期", year + "-02");
+        approve(reviewer, service.create(admin, digital),
+                new Recognition(new BigDecimal("10000"), "大数据", "实施中", otherProvince));
+        for (var root : List.of("entries", "cockpit")) {
+            var response = http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .get("/api/v1/revenue/" + root + "/annual-overview")
+                            .header("X-NDI-Actor-Id", cityReporter.toString()))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                    .andReturn().getResponse();
+            var data = json.readTree(response.getContentAsByteArray()).path("data");
+            assertThat(data.at("/gewu/recognizedAmount").textValue()).isEqualTo("0.1234123456789012345");
+            assertThat(data.at("/gewu/amountGap").textValue()).isEqualTo("0.8765876543210987655");
+            assertThat(data.at("/conflicts/0/contract").textValue()).isEqualTo(ref);
+            assertThat(data.path("nationalProvinces").size()).isEqualTo(31);
+        }
+    }
+
+    private void addFormalProject(String ref, int year, int gewu) {
+        jdbc.update("""
+                INSERT INTO formal_project(id,ref_type,ref_no,source_org,source_province,province_id,city_id,
+                    unified_name,sign_date,contract_amount,net5g,gewu,big_data,wangwu,created_by,created_at,updated_by,updated_at)
+                VALUES(UUID_TO_BIN(UUID()),'CONTRACT',?,'测试',?,UUID_TO_BIN(?),UUID_TO_BIN(?),
+                    ?,?,100,1,?,0,0,UUID_TO_BIN(?),UTC_TIMESTAMP(),UUID_TO_BIN(?),UTC_TIMESTAMP())
+                """, ref, provinceName, province.toString(), city.toString(), ref, year + "-01-01", gewu,
+                admin.toString(), admin.toString());
     }
 
     private Entry annualEntry(String contract, String fee) {
         var fields = source();
         fields.put("合同编号", contract);
+        fields.put("产品名称", "格物验收产品");
         fields.put("月账期", fee.substring(0, 4) + "-12");
         fields.put("费用账期", fee);
         return service.create(admin, fields);
@@ -300,21 +344,21 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThat(plan.bigDataAmount()).isEqualByComparingTo("1.5");
 
         var first = cockpitRecognition("2090-01", provinceName, "30000", sameName);
-        var applied = approve(reviewer, first, new Recognition(new BigDecimal("30000"), sameName, "实施中", null));
+        var applied = approve(reviewer, first, new Recognition(new BigDecimal("30000"), sameName, "实施中", province));
         service.recognize(reviewer, first.id(), applied.version(), value("100000000"), group);
 
         String otherName = jdbc.queryForObject("SELECT province_name FROM organization_province WHERE id=UUID_TO_BIN(?)",
                 String.class, otherProvince.toString());
         approve(otherReviewer, cockpitRecognition("2090-02", otherName, "60000", sameName),
-                new Recognition(new BigDecimal("60000"), sameName, "实施中", null));
+                new Recognition(new BigDecimal("60000"), sameName, "实施中", otherProvince));
         var noFee = approve(reviewer, cockpitRecognition("2090-01", provinceName, "100000", "历史空费用账期"),
-                new Recognition(new BigDecimal("100000"), "历史空费用账期", "实施中", null));
+                new Recognition(new BigDecimal("100000"), "历史空费用账期", "实施中", province));
         jdbc.update("""
                 UPDATE revenue_entry SET source_fields=JSON_REMOVE(source_fields,'$."费用账期"')
                 WHERE id=UUID_TO_BIN(?)
                 """, noFee.id().toString());
         approve(reviewer, cockpitRecognition("2090-02", "具体组织", "10000", sameName),
-                new Recognition(new BigDecimal("10000"), sameName, "实施中", null));
+                new Recognition(new BigDecimal("10000"), sameName, "实施中", province));
 
         var result = schedulingOverview.load(admin, "2090-01", "2090-02");
         assertThat(result.plannedProjects()).isEqualTo(1);
@@ -402,7 +446,7 @@ class RevenueIT extends ApplicationMySqlIT {
     void networkImportAndCategorySummaryEnforceTheSameRules() throws Exception {
         var network = source();
         network.put("三化分类", "网络化");
-        assertThatThrownBy(() -> service.create(admin, network)).hasMessageContaining("仅允许系统管理员或集团通过 Excel");
+        assertThatThrownBy(() -> service.create(admin, network)).hasMessageContaining("网络化条目须填写认定金额");
         assertThatThrownBy(() -> service.validateImport(admin, network)).hasMessageContaining("非零");
         var imported = new LinkedHashMap<>(network);
         imported.put("认定金额", "33");
@@ -1413,8 +1457,11 @@ class RevenueIT extends ApplicationMySqlIT {
         var recognized=approve(reviewer,e,value("12"));
         change=new LinkedHashMap<>(recognized.source());change.put("项目名称","地市修改待审批");
         change.put("地市/组织名称","本省其他地市");
+        change.put("合同编号", "EDIT-" + e.contractNo());
         var pending=sourceChanges.update(cityReporter,e.id(),recognized.version(),change,group);
         assertThat(pending.source()).containsEntry("项目名称","省分直接维护");
+        assertThat(jdbc.queryForObject("SELECT ref_no FROM formal_project WHERE active_key=1 AND ref_no IN (?, ?)",
+                String.class, e.contractNo(), change.get("合同编号"))).isEqualTo(e.contractNo());
         assertThat(pending.recognition().amount()).isEqualByComparingTo("12");
         var request=service.requests(group,e.id()).stream().filter(r->r.status().equals("PENDING")).findFirst().orElseThrow();
         assertThat(request.requestType()).isEqualTo("SOURCE_CHANGE");
@@ -1423,6 +1470,8 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThatThrownBy(()->service.decide(reviewer,request.id(),pending.version(),request.version(),"APPROVED","")).isInstanceOf(BusinessException.class);
         var approved=service.decide(group,request.id(),pending.version(),request.version(),"APPROVED","");
         assertThat(approved.source()).containsEntry("项目名称","地市修改待审批");
+        assertThat(jdbc.queryForObject("SELECT ref_no FROM formal_project WHERE active_key=1 AND ref_no IN (?, ?)",
+                String.class, e.contractNo(), change.get("合同编号"))).isEqualTo(change.get("合同编号"));
         assertThat(approved.recognition()).isEqualTo(recognized.recognition());
     }
 
@@ -1617,5 +1666,157 @@ class RevenueIT extends ApplicationMySqlIT {
         var summary = service.list(reporter, filter("")).summary();
         assertThat(summary.recognizedAmount()).isEqualByComparingTo("24.246913578024690");
         assertThat(json.writeValueAsString(summary)).contains("\"recognizedAmount\":\"24.24691357802469\"");
+    }
+
+    @Nested
+    class FormalSync {
+        private static final String BIZ = "业务号码/项目编号";
+
+        private void project(String type, String no, String total, String status, int count) {
+            var row = jdbc.queryForMap("""
+                    SELECT revenue_total, revenue_status, revenue_entry_count, BIN_TO_UUID(province_id) province, city_id
+                    FROM formal_project WHERE active_key=1 AND ref_type=? AND ref_no=?
+                    """, type, no);
+            assertThat((BigDecimal) row.get("revenue_total")).isEqualByComparingTo(total);
+            assertThat(row).containsEntry("revenue_status", status).containsEntry("revenue_entry_count", count)
+                    .containsEntry("province", province.toString()).containsEntry("city_id", null);
+        }
+
+        private void absent(String no) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM formal_project WHERE active_key=1 AND ref_no=?",
+                    Integer.class, no)).isZero();
+        }
+
+        @Test
+        void networkNumberAndAttributionAreRequiredAcrossWritePaths() {
+            var row = source();
+            row.put("三化分类", " 网络化 ");
+            row.put(BIZ, "　 ");
+            var e = entry();
+            assertThatThrownBy(() -> service.create(admin, row, value("1"), null)).hasMessageContaining(BIZ + "必填");
+            assertThatThrownBy(() -> sourceChanges.update(admin, e.id(), e.version(), row, null))
+                    .hasMessageContaining(BIZ + "必填");
+            row.put(RevenueImport.PROVINCE, provinceName);
+            row.put(RevenueImport.AMOUNT, "1");
+            assertThatThrownBy(() -> service.validateImport(admin, row)).hasMessageContaining(BIZ + "必填");
+            assertThatThrownBy(() -> service.importEntry(admin, row)).hasMessageContaining(BIZ + "必填");
+            var missing = new Recognition(BigDecimal.ONE, "缺省分", "实施中", null);
+            assertThatThrownBy(() -> service.recognize(reviewer, e.id(), e.version(), missing, group))
+                    .hasMessageContaining("对应省分（集成）必填");
+            row.put(BIZ, "  001 ");
+            row.put("省份名称", "具体组织");
+            row.put(RevenueImport.PROVINCE, "数智");
+            assertThatThrownBy(() -> service.validateImport(admin, row)).hasMessageContaining("归属省分必填");
+        }
+
+        @Test
+        void directRecognitionMovesBetweenKeysAndKeepsAllFifteenPlaces() {
+            var row = source();
+            String no = row.get("合同编号");
+            row.put("合同编号", "  " + no + "  ");
+            var e = service.create(admin, row, value("123.123456789012345"), null);
+            String exact = "0.0123123456789012345";
+            project("CONTRACT", no, exact, "已计收（无签约额）", 1);
+            row.put("合同编号", "NEW-" + no);
+            row.put("三化分类", "智能化");
+            e = sourceChanges.update(admin, e.id(), e.version(), row, null);
+            absent(no);
+            assertThat(jdbc.queryForObject("SELECT revenue_wangwu FROM formal_project WHERE active_key=1 AND ref_no=?",
+                    BigDecimal.class, "NEW-" + no)).isEqualByComparingTo(exact);
+            row.put("三化分类", "网络化");
+            row.put(BIZ, "  0033 ");
+            e = sourceChanges.update(admin, e.id(), e.version(), row, null);
+            absent("NEW-" + no);
+            project("BIZ", "0033", exact, "已计收（无签约额）", 1);
+            service.delete(admin, e.id(), e.version());
+            absent("0033");
+        }
+
+        @Test
+        void approvalOnlyChangesEffectiveAmountsAndRejectionCreatesNothing() {
+            var e = entry();
+            absent(e.contractNo());
+            var pending = service.recognize(reviewer, e.id(), e.version(), value("10"), group);
+            absent(e.contractNo());
+            var request = service.requests(group, e.id()).getFirst();
+            var rejected = service.decide(group, request.id(), pending.version(), request.version(), "REJECTED", "重填");
+            absent(e.contractNo());
+            var approved = approve(reviewer, rejected, value("10"));
+            project("CONTRACT", e.contractNo(), "0.001", "已计收（无签约额）", 1);
+            approve(reviewer, approved, value("11"));
+            project("CONTRACT", e.contractNo(), "0.0011", "已计收（无签约额）", 1);
+        }
+
+        @Test
+        void offsetsRemainUntilLastBatchDeletion() throws Exception {
+            var row = source();
+            row.put("三化分类", "网络化");
+            row.put(BIZ, "  0099 ");
+            var first = service.create(admin, row, value("10"), null);
+            row.put(RevenueImport.AMOUNT, "-10");
+            row.put(RevenueImport.PROVINCE, provinceName);
+            var second = service.importEntry(admin, row);
+            project("BIZ", "0099", "0", "未计收", 2);
+            service.delete(admin, first.id(), first.version());
+            project("BIZ", "0099", "-0.001", "计收异常", 1);
+            var third = service.importEntry(admin, row);
+            var records = List.of(new Selected(second.id(), second.version()), new Selected(third.id(), third.version()));
+            http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/record-deletions/REVENUE")
+                    .header("X-NDI-Actor-Id", admin.toString()).contentType("application/json")
+                    .content(json.writeValueAsBytes(Map.of("records", records))))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+            absent("0099");
+        }
+
+        @Test
+        void organizationReassignmentRecomputesFallbackProvince() {
+            var row = source();
+            row.put("省份名称", "具体组织");
+            row.put("地市/组织名称", "组织-" + UUID.randomUUID());
+            var entry = service.create(admin, row);
+            var key = organizationAssignments.list(admin).stream()
+                    .filter(a -> a.name().equals(row.get("地市/组织名称"))).findFirst().orElseThrow().key();
+            organizationAssignments.update(admin, key, otherProvince);
+            approve(otherReviewer, entry, new Recognition(BigDecimal.ONE, "归属调整", "实施中", null, "数科"));
+            assertThat(jdbc.queryForObject("SELECT BIN_TO_UUID(province_id) FROM formal_project WHERE active_key=1 AND ref_no=?",
+                    String.class, entry.contractNo())).isEqualTo(otherProvince.toString());
+            organizationAssignments.update(admin, key, province);
+            project("CONTRACT", entry.contractNo(), "0.0001", "已计收（无签约额）", 1);
+        }
+
+        @Test
+        void zeroImportDoesNotCreateAndTransactionRollbackRestoresBothLedgers(
+                @Autowired org.springframework.transaction.PlatformTransactionManager manager) {
+            var row = source();
+            row.put(RevenueImport.AMOUNT, "0");
+            var e = service.importEntry(admin, row);
+            absent(e.contractNo());
+            new TransactionTemplate(manager).executeWithoutResult(tx -> {
+                approve(reviewer, e, value("1"));
+                project("CONTRACT", e.contractNo(), "0.0001", "已计收（无签约额）", 1);
+                tx.setRollbackOnly();
+            });
+            absent(e.contractNo());
+            assertThat(service.detail(admin, e.id()).recognition()).isNull();
+        }
+
+        @Test
+        void filteredPurgeRecalculatesEveryLockedKeyAndLeavesOtherYear() throws Exception {
+            var row = source();
+            var first = service.create(admin, row, value("10"), null);
+            var second = service.create(admin, source(), value("20"), null);
+            row.put("费用账期", "202701");
+            row.put("月账期", "202701");
+            service.create(admin, row, value("30"), null);
+            project("CONTRACT", first.contractNo(), "0.004", "已计收（无签约额）", 2);
+            String query = "feeMonth=202609&province=" + province;
+            var preview = deletion(admin, "preview", query, Map.of(), 200);
+            deletion(admin, "filtered", query,
+                    Map.of("token", preview.path("token").asText(), "confirmation", "确认删除"), 200);
+            project("CONTRACT", first.contractNo(), "0.003", "已计收（无签约额）", 1);
+            assertThat(jdbc.queryForObject("SELECT revenue_years FROM formal_project WHERE active_key=1 AND ref_no=?",
+                    String.class, first.contractNo())).isEqualTo("[2027]");
+            absent(second.contractNo());
+        }
     }
 }

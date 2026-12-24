@@ -1,3 +1,5 @@
+import { formatWan, formatSmartMoney } from '../src/shared/cockpit/moneyFormat.ts';
+import { OPPORTUNITY_COCKPIT_TABS } from '../src/shared/projects/stageMeta.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -39,12 +41,12 @@ test('区域筛选保留区间、阶段和终止口径，不传空类别', () =>
       from: '2020-01',
       to: '2020-02',
       includeTerminated: false,
-      stage: 'SIGNED',
+      stage: 'CONVERTED',
       part: 'REGIONS',
       category: '',
       product: 'GEWU',
     }).toString(),
-    'from=2020-01&to=2020-02&includeTerminated=false&stage=SIGNED&part=REGIONS&product=GEWU',
+    'from=2020-01&to=2020-02&includeTerminated=false&stage=CONVERTED&part=REGIONS&product=GEWU',
   );
 });
 test('双主题全国地图保留全部边界与 34 个省级名称，缩放可复位', () => {
@@ -86,4 +88,22 @@ test('双主题全国地图保留全部边界与 34 个省级名称，缩放可�
       chart.dispose();
     }
   }
+});
+
+test('商机驾驶舱阶段含已终止，保留旧签约', () => {
+  assert.deepEqual(
+    OPPORTUNITY_COCKPIT_TABS.map(({ label }) => label),
+    ['全部', '方案交流', '招投标', '已转签约', '已签约（旧）', '已终止'],
+  );
+});
+test('驾驶舱万元固定两位，跨万进位、负值与零均不换单位', () => {
+  assert.equal(formatWan(1234.5), '1,234.50');
+  assert.equal(formatWan('9999.995'), '10,000.00');
+  assert.equal(formatWan('-0.0049'), '0.00');
+  assert.equal(formatWan('-0.005'), '-0.01');
+  assert.deepEqual(formatSmartMoney('10000'), {
+    value: '10,000.00',
+    unit: '万元',
+    wanText: '10,000.00 万元',
+  });
 });

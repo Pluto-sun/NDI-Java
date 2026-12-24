@@ -63,8 +63,8 @@ export function DashboardFilters({
           value={metric}
           onChange={(event) => onMetricChange(event.target.value as 'amount' | 'count')}
         >
-          <option value="amount">项目金额（万元）</option>
-          <option value="count">项目数（个）</option>
+          <option value="amount">商机金额（万元）</option>
+          <option value="count">商机数（个）</option>
         </Select>
       </label>
     </div>

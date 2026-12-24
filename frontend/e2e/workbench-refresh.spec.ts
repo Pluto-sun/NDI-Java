@@ -42,20 +42,20 @@ test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面�
   const count = page.getByTestId('dashboard-kpi').first().getByTestId('reading').first();
   await expect(count).toBeVisible();
   expect(historyRequests).toBe(0);
-  const before = Number(await count.textContent());
+  const before = Number((await count.innerText()).replaceAll(',', '').replace('个', ''));
   const name = `自动刷新-${randomUUID()}`;
   await createProject(request, name);
   await page.clock.fastForward(30_000);
-  await expect(count).toHaveText(String(before + 1));
+  await expect(count).toHaveText((before + 1).toLocaleString('zh-CN') + '个');
   const activities = page.getByTestId('dashboard-activities');
   await expect(
-    activities.getByRole('heading', { name: '近期项目变动情况', exact: true }),
+    activities.getByRole('heading', { name: '近期商机变动情况', exact: true }),
   ).toBeVisible();
   await expect(activities.getByRole('link', { name, exact: true })).toBeVisible();
   fail = true;
   await page.clock.fastForward(30_000);
   await expect(page.getByRole('alert')).toContainText('当前保留上次成功数据');
-  await expect(count).toHaveText(String(before + 1));
+  await expect(count).toHaveText((before + 1).toLocaleString('zh-CN') + '个');
   fail = false;
   await refresh.click();
   await expect(page.getByRole('alert')).toHaveCount(0);

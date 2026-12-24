@@ -83,6 +83,8 @@ class ProjectAttributionIT extends ApplicationMySqlIT {
         assertThat(projects.findDetail(reporter, first).attributionMonth()).isEqualTo(LocalDate.of(2026, 7, 1));
         assertThat(view(reporter, "2026-06", "2026-06", false).projectCount()).isZero();
         var combined = view(reporter, "2026-06", "2026-08", false);
+        assertThat(combined.trend()).extracting(ProjectStageTrendPoint::stageCode)
+                .containsOnly("SOLUTION_EXCHANGE", "BIDDING", "CONVERTED", "LEGACY_SIGNED");
         assertThat(combined.projectCount()).isEqualTo(2);
         assertThat(combined.totalExpectedAmount()).isEqualByComparingTo("200");
         assertThat(combined.categoryTotals().network()).isEqualByComparingTo("120");
@@ -172,6 +174,8 @@ class ProjectAttributionIT extends ApplicationMySqlIT {
         var filter = new com.pluto.ndi.projects.domain.ProjectDashboardFilter(YearMonth.of(2026, 10), YearMonth.of(2026, 10), null, "", "", false);
         var result = dashboard.view(reporter, filter);
         assertThat(result.current().projectCount()).isEqualTo(1);
+        assertThat(result.stages()).extracting(stage -> stage.stageCode())
+                .containsExactly("SOLUTION_EXCHANGE", "BIDDING", "CONVERTED", "LEGACY_SIGNED");
         assertThat(result.current().digital().count()).isEqualTo(1);
         assertThat(result.current().gewu().count()).isEqualTo(1);
         assertThat(result.current().bigData().count()).isEqualTo(1);
@@ -201,7 +205,11 @@ class ProjectAttributionIT extends ApplicationMySqlIT {
         jdbc.update("UPDATE project_project SET current_stage_code='TERMINATED' WHERE id=UUID_TO_BIN(?)", first.toString());
         assertThat(dashboard.view(reporter, filter).current().projectCount()).isZero();
         assertThat(dashboard.activities(reporter, filter)).isEmpty();
-        assertThat(dashboard.view(reporter, new com.pluto.ndi.projects.domain.ProjectDashboardFilter(filter.from(), filter.to(), null, "", "", true)).current().projectCount()).isEqualTo(1);
+        var all = dashboard.view(reporter, new com.pluto.ndi.projects.domain.ProjectDashboardFilter(
+                filter.from(), filter.to(), null, "", "", true));
+        assertThat(all.current().projectCount()).isEqualTo(1);
+        assertThat(all.stages()).extracting(stage -> stage.stageCode())
+                .containsExactly("SOLUTION_EXCHANGE", "BIDDING", "CONVERTED", "LEGACY_SIGNED", "TERMINATED");
     }
 
     private ProjectAttributionWorkbench view(UUID actor, String from, String to, boolean terminated) {

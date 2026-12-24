@@ -13,12 +13,13 @@ import { KpiStrip, type KpiMetricItem } from '../../shared/ui/KpiStrip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
-import { StatusTag } from '../../shared/ui/OverlayShell';
+import { ConflictTag, RevenueTag } from './FormalRevenue';
+import { completion, decimal, signedTotal } from './amounts';
 import type { LedgerRules } from '../../shared/ui/ledgerState';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { amount } from '../../shared/ui/format';
 import {
-  sumFourProducts,
+  revenueStatuses,
   type FormalProjectFilter,
   type FormalProjectItem,
   type FormalProjectNationalKpi,
@@ -26,17 +27,12 @@ import {
 } from './types';
 import { formalApi } from './api';
 
-const REVENUE_STATUS_TONE: Record<RevenueStatus, 'warning' | 'processing' | 'success'> = {
-  未计收: 'warning',
-  计收中: 'processing',
-  已完成: 'success',
-};
-
 const year = String(new Date().getFullYear());
 const years = Array.from({ length: 30 }, (_, index) => String(Number(year) + 1 - index));
 const LEDGER_RULES: LedgerRules = {
   keyword: 'text',
-  revenueStatus: ['未计收', '计收中', '已完成'],
+  revenueStatus: revenueStatuses,
+  attributionConflict: ['true', 'false'],
   signYear: years,
   revenueYear: years,
   province: 'text',
@@ -85,7 +81,10 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const filter = useMemo<FormalProjectFilter>(
     () => ({
       keyword: searchParams.get('keyword') ?? '',
-      revenueStatus: searchParams.get('revenueStatus') ?? '',
+      revenueStatus: revenueStatuses.find((status) => status === searchParams.get('revenueStatus')),
+      attributionConflict: (['true', 'false'] as const).find(
+        (value) => value === searchParams.get('attributionConflict'),
+      ),
       signYear: searchParams.get('signYear') ?? '',
       revenueYear: searchParams.get('revenueYear') ?? '',
       province: searchParams.get('province') ?? '',
@@ -155,7 +154,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         label: '当年累计计收 / 完成率',
         value: amount(kpi.revenueTotal),
         unit: `万元 (${kpi.completionRate == null ? '—' : (100 * kpi.completionRate).toFixed(1) + '%'})`,
-        breakdown: '分母为四类产品签约总额 · 包2接实时联动',
+        breakdown: '分母为四类产品签约总额',
       },
     ];
   }, [kpi]);
@@ -173,10 +172,18 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         label: '计收状态',
         type: 'select',
         placeholder: '全部状态',
+        'data-testid': 'formal-project-revenue-status-filter',
+        options: revenueStatuses.map((value) => ({ value, label: value })),
+      },
+      {
+        name: 'attributionConflict',
+        label: '归属冲突',
+        type: 'select',
+        'data-testid': 'formal-project-conflict-filter',
+        placeholder: '全部',
         options: [
-          { value: '未计收', label: '未计收' },
-          { value: '计收中', label: '计收中' },
-          { value: '已完成', label: '已完成' },
+          { value: 'true', label: '有冲突' },
+          { value: 'false', label: '无冲突' },
         ],
       },
       {
@@ -334,8 +341,12 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         titleText: '归属省分/地市',
         title: '归属省分/地市',
         width: 125,
-        render: (_: unknown, r: FormalProjectItem) =>
-          [r.province, r.city].filter(Boolean).join(' / '),
+        render: (_: unknown, r: FormalProjectItem) => (
+          <Space wrap>
+            {[r.province, r.city].filter(Boolean).join(' / ')}
+            <ConflictTag conflict={r.attributionConflict} />
+          </Space>
+        ),
       },
       {
         key: 'sourceOrg',
@@ -367,7 +378,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         dataIndex: 'contractAmount',
         width: 110,
         align: 'right' as const,
-        render: (v: number) => <span className="tabular-nums">{amount(v)}</span>,
+        render: (v: number | null) => <span className="tabular-nums">{amount(v)}</span>,
       },
       {
         key: 'fourProducts',
@@ -376,7 +387,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         width: 110,
         align: 'right' as const,
         render: (_: unknown, r: FormalProjectItem) => (
-          <span className="tabular-nums">{amount(sumFourProducts(r.products))}</span>
+          <span className="tabular-nums">{signedTotal(r.products)}</span>
         ),
       },
       {
@@ -384,19 +395,31 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         titleText: '累计计收(万)',
         title: '累计计收(万)',
         dataIndex: 'revenueTotal',
-        width: 105,
         align: 'right' as const,
-        render: (v: number) => <span className="tabular-nums">{amount(v)}</span>,
+        render: (v: string) => <span className="tabular-nums">{decimal(v)}</span>,
+      },
+      {
+        key: 'pendingRevenue',
+        titleText: '待计收额(万)',
+        title: '待计收额(万)',
+        dataIndex: 'pendingRevenue',
+        align: 'right' as const,
+        render: (v: number | null) => <span className="tabular-nums">{amount(v)}</span>,
+      },
+      {
+        key: 'completionRate',
+        titleText: '完成率',
+        title: '完成率',
+        dataIndex: 'completionRate',
+        align: 'right' as const,
+        render: (v: number | null) => <span className="tabular-nums">{completion(v)}</span>,
       },
       {
         key: 'revenueStatus',
         titleText: '计收状态',
         title: '计收状态',
         dataIndex: 'revenueStatus',
-        width: 86,
-        render: (status: RevenueStatus) => (
-          <StatusTag tone={REVENUE_STATUS_TONE[status]}>{status}</StatusTag>
-        ),
+        render: (status: RevenueStatus) => <RevenueTag status={status} />,
       },
       {
         key: 'benchmark',
@@ -509,6 +532,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
 
   return (
     <LedgerPageShell
+      data-testid="formal-projects-page"
       title="项目列表"
       subtitle="正式项目台账 · 登录后默认首页 · 双归属与防双算"
       headerExtra={headerExtra}
@@ -592,7 +616,8 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         dataSource={rows}
         columns={visibleColumns}
         pagination={false}
-        scroll={{ x: 1580 }}
+        data-testid="formal-project-table"
+        scroll={{ x: 'max-content' }}
         rowSelection={
           canDelete
             ? {
@@ -600,7 +625,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
                 onChange: (keys) => setSelectedKeys(keys.map(String)),
                 getCheckboxProps: (record) => ({
                   disabled:
-                    !canSubmit || record.pendingApproval || record.revenueStatus === '已完成',
+                    !canSubmit || record.pendingApproval || record.revenueStatus === '计收完成',
                 }),
               }
             : undefined

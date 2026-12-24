@@ -143,6 +143,7 @@ async function seedRevenue(
         approverId: approver,
         recognition: {
           amount: amount.toString(),
+          integratedProvinceId: provinceId,
           reportedProjectName: '认定去重验收项目',
           projectStatus: '实施中',
         },
@@ -236,9 +237,13 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   const board = page.getByTestId('scheduling-board');
   const metrics = page.getByRole('region', { name: '累计指标' });
   await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(6);
-  await expect(metrics.getByTestId('reading').filter({ hasText: /^12\.89亿元$/ })).toBeVisible();
+  await expect(
+    metrics.getByTestId('reading').filter({ hasText: /^128,880\.00万元$/ }),
+  ).toBeVisible();
   await expect(metrics.getByTestId('reading').filter({ hasText: /^1个$/ })).toHaveCount(2);
-  await expect(metrics.getByTestId('reading').filter({ hasText: /^11\.48亿元$/ })).toBeVisible();
+  await expect(
+    metrics.getByTestId('reading').filter({ hasText: /^114,750\.00万元$/ }),
+  ).toBeVisible();
   await expect(page.getByRole('group', { name: '全国省分排产计收地图' })).toBeVisible();
   const first = page.getByRole('region', { name: '三化排产／计收概览' });
   const second = page.getByRole('region', { name: '省分排产计收 TOP 10' });
@@ -297,10 +302,10 @@ test('真实年度排产汇总驱动六张卡、地图、TOP10与31省双柱图'
   const graphItem = third.getByTestId('chart-category').filter({ hasText: '广东省' });
   await graphItem.focus();
   await expect(third.locator('[aria-live=polite]')).toContainText('广东省');
-  expect(formatMoney('150')).toBe('0.02');
-  expect(formatMoney('150.125', '万')).toBe('150.13');
-  expect(formatMoney('-0.001', '万')).toBe('0');
-  await expect(third.locator('[aria-live=polite]')).toContainText('亿元');
+  expect(formatMoney('150')).toBe('150.00');
+  expect(formatMoney('150.125')).toBe('150.13');
+  expect(formatMoney('-0.001')).toBe('0.00');
+  await expect(third.locator('[aria-live=polite]')).toContainText('万元');
   await chooseYear(page, String(new Date().getFullYear() - 1));
   await expect(page).toHaveURL(/year=\d{4}/);
   await expect(

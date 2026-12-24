@@ -1,5 +1,6 @@
 import { requestAt } from '../../shared/api/http';
-import { formatCockpitMoney } from '../../shared/ui/format';
+import { formatWan as formatMoney } from '../../shared/cockpit/moneyFormat';
+export { formatMoney };
 
 export interface Amounts {
   planned: string;
@@ -44,10 +45,6 @@ export function fetchOverview(from: string, to: string, signal: AbortSignal) {
   });
 }
 
-export function formatMoney(value: string, unit: '万' | '亿' = '亿') {
-  return unit === '万' ? formatCockpitMoney(value) : formatCockpitMoney(value, 4, 2);
-}
-
 export function formatRate(value: string | null) {
   return value === null
     ? '—'
@@ -61,6 +58,6 @@ export function monthLabel(month: string, showYear: boolean) {
   return showYear ? month : Number(month.slice(5)) + '月';
 }
 
-export function amountDescription(amounts: Amounts) {
-  return `排产 ${formatMoney(amounts.planned, '万')} 万元 · 计收 ${formatMoney(amounts.recognized, '万')} 万元 · 兑现率 ${formatRate(amounts.rate)}`;
+export function amountDescription(amounts: Omit<Amounts, 'gap'>) {
+  return `排产 ${formatMoney(amounts.planned)} 万元 · 计收 ${formatMoney(amounts.recognized)} 万元 · 兑现率 ${formatRate(amounts.rate)}`;
 }

@@ -1,5 +1,7 @@
 package com.pluto.ndi.formal.mapper;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.*;
 import com.pluto.ndi.formal.dto.FormalData.*;
 
@@ -12,7 +14,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class FormalMapper {
     private final NamedParameterJdbcTemplate jdbc;
-    public FormalMapper(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final ObjectMapper json;
+    public FormalMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
 
     public void assignBenchmark(UUID actor, UUID id, long version, boolean value) {
         int changed = jdbc.update("""
@@ -46,6 +52,7 @@ public class FormalMapper {
         AND (:province IS NULL OR p.province_id=UUID_TO_BIN(:province))
         AND (:industry IS NULL OR p.industry_code=:industry)
         AND (:benchmark IS NULL OR p.benchmark=:benchmark)
+        AND (:conflict IS NULL OR p.attribution_conflict=:conflict)
         AND (:status IS NULL OR p.revenue_status=:status)
         AND (:signed IS NULL OR YEAR(p.sign_date)=:signed)
         AND (:year IS NULL OR JSON_CONTAINS(p.revenue_years, CAST(:year AS JSON)))
@@ -53,14 +60,43 @@ public class FormalMapper {
         """;
 
     private MapSqlParameterSource params(Filter f, Scope scope) {
+        return scopeParams(scope)
+                .addValue("province", str(f.provinceId())).addValue("industry", f.industryCode())
+                .addValue("conflict", f.attributionConflict())
+                .addValue("benchmark", f.benchmark()).addValue("status", f.revenueStatus())
+                .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword());
+    }
+
+    public List<FormalGewuRow> gewu(int year, Scope scope) {
+        var start = java.time.LocalDate.of(year, 1, 1);
+        return jdbc.query("""
+                SELECT DISTINCT BIN_TO_UUID(p.id) pid, p.ref_no, BIN_TO_UUID(p.province_id) province_id,
+                       v.province_name, p.gewu, p.revenue_gewu, p.attribution_conflict,
+                       COALESCE(ip.province_name, sp.province_name) conflict_province
+                FROM formal_project p
+                JOIN organization_province v ON v.id=p.province_id
+                LEFT JOIN revenue_entry e ON p.attribution_conflict AND e.sync_ref_type=p.ref_type
+                     AND e.sync_ref_no=p.ref_no AND e.active_key=1
+                     AND e.recognition IS NOT NULL AND e.recognized_amount<>0
+                LEFT JOIN revenue_organization_province rop ON e.specific_organization
+                     AND rop.organization_key=e.source_organization_key
+                LEFT JOIN organization_province ip ON BIN_TO_UUID(ip.id)=JSON_VALUE(e.recognition,'$.integratedProvinceId')
+                LEFT JOIN organization_province sp ON sp.id=IF(e.specific_organization,rop.province_id,e.province_id)
+                WHERE p.active_key=1 AND p.sign_date>=:start AND p.sign_date<:end AND p.gewu>0
+                  AND (:national OR BIN_TO_UUID(p.province_id) IN (:provinces) OR p.city_id=UUID_TO_BIN(:city))
+                """, scopeParams(scope).addValue("start", start).addValue("end", start.plusYears(1)),
+                (rs, index) -> new FormalGewuRow(rs.getString("pid"), rs.getString("ref_no"),
+                        rs.getString("province_id"), rs.getString("province_name"), rs.getBigDecimal("gewu"),
+                        rs.getBigDecimal("revenue_gewu"), rs.getBoolean("attribution_conflict"),
+                        rs.getString("conflict_province")));
+    }
+
+    private MapSqlParameterSource scopeParams(Scope scope) {
         var provinces = new ArrayList<>(scope.provinceIds().stream().map(UUID::toString).toList());
         if (provinces.isEmpty()) provinces.add("");
         var city = scope.city();
         return new MapSqlParameterSource("national", scope.national())
-                .addValue("provinces", provinces).addValue("city", str(city))
-                .addValue("province", str(f.provinceId())).addValue("industry", f.industryCode())
-                .addValue("benchmark", f.benchmark()).addValue("status", f.revenueStatus())
-                .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword());
+                .addValue("provinces", provinces).addValue("city", str(city));
     }
 
     public long count(Filter f, Scope scope) {
@@ -122,11 +158,25 @@ public class FormalMapper {
         }
         out.put("signDate",r.getDate("sign_date")==null ? null : r.getDate("sign_date").toLocalDate());
         out.put("contractAmount",r.getBigDecimal("contract_amount"));
-        out.put("products",products(r,""));
+        var signed = products(r,"");
+        var total = signed.total();
+        var revenue = r.getBigDecimal("revenue_total");
+        out.put("products", total == null ? null : signed);
+        out.put("pendingRevenue", total == null ? null : total.subtract(revenue));
+        try {
+            String years = r.getString("revenue_years");
+            out.put("revenueYears", years == null ? List.of() : List.of(json.readValue(years, Integer[].class)));
+        } catch (JsonProcessingException ex) {
+            throw new SQLException("Invalid formal project revenue years", ex);
+        }
         out.put("revenueProducts",products(r,"revenue_"));
-        out.put("revenueTotal",r.getBigDecimal("revenue_total"));
+        out.put("revenueTotal",revenue);
         out.put("completionRate",r.getBigDecimal("completion_rate"));
         out.put("benchmark",r.getBoolean("benchmark"));
+        out.put("autoCreated",r.getBoolean("auto_created"));
+        out.put("manuallyEdited",r.getBoolean("manually_edited"));
+        out.put("attributionConflict",r.getBoolean("attribution_conflict"));
+        out.put("revenueEntryCount",r.getInt("revenue_entry_count"));
         out.put("pendingApproval",r.getBoolean("pending"));
         out.put("nameLocked",r.getBoolean("name_locked"));
         return out;
@@ -139,9 +189,11 @@ public class FormalMapper {
 
     public Kpi kpi(int year) {
         return jdbc.queryForObject("""
-            SELECT COUNT(*) n, COALESCE(SUM(contract_amount),0) amount, SUM(net5g) net5g, SUM(gewu) gewu,
-                SUM(big_data) big_data,SUM(wangwu) wangwu,COALESCE(SUM(revenue_total),0) revenue
-            FROM formal_project WHERE active_key=1 AND YEAR(sign_date)=:year
+            SELECT COUNT(*) n, COALESCE(SUM(contract_amount),0) amount, COALESCE(SUM(net5g),0) net5g,
+                COALESCE(SUM(gewu),0) gewu,
+                COALESCE(SUM(big_data),0) big_data,
+                COALESCE(SUM(wangwu),0) wangwu,COALESCE(SUM(revenue_total),0) revenue
+            FROM formal_project WHERE active_key=1 AND contract_amount IS NOT NULL AND YEAR(sign_date)=:year
             """,Map.of("year",year),(r,i)->{
                 var products = products(r,"");
                 var revenue = r.getBigDecimal("revenue");
@@ -156,7 +208,7 @@ public class FormalMapper {
             if (jdbc.update("""
                 UPDATE formal_project SET deleted_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),
                     updated_by=UUID_TO_BIN(:actor),version_no=version_no+1
-                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version AND revenue_status<>'已完成'
+                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version AND revenue_status<>'计收完成'
                 """,Map.of("actor",str(actor),"id",str(change.projectId()),"version",change.baseVersion()))!=1)
                 throw FormalError.CONFLICT.error();
             return change.projectId();
@@ -176,7 +228,7 @@ public class FormalMapper {
         int changed = jdbc.update(change.projectId()==null ? """
             INSERT INTO formal_project SET id=UUID_TO_BIN(:id),created_by=UUID_TO_BIN(:actor),created_at=UTC_TIMESTAMP(6),
             """ + FIELDS : "UPDATE formal_project SET " + FIELDS + """
-            ,version_no=version_no+1 WHERE id=UUID_TO_BIN(:id) AND version_no=:base AND active_key=1
+            ,manually_edited=TRUE,version_no=version_no+1 WHERE id=UUID_TO_BIN(:id) AND version_no=:base AND active_key=1
             """,args);
         if (changed!=1) throw FormalError.CONFLICT.error();
         return id;

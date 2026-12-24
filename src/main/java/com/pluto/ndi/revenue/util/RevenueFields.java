@@ -102,6 +102,8 @@ public class RevenueFields {
         var category = values.get(Revenue.CATEGORY_FIELD);
         if (!category.isBlank() && !Revenue.CATEGORIES.contains(category)) errors.add("三化分类", "须为网络化、数字化或智能化");
         if (Revenue.REVIEWED_CATEGORIES.contains(category) && values.get("合同编号").isBlank()) errors.add("合同编号", "必填");
+        if (Revenue.NETWORK.equals(category) && values.get("业务号码/项目编号").isBlank())
+            errors.add("业务号码/项目编号", "必填（网络化）");
         String month = values.get("月账期").isBlank() ? null : errors.get("月账期", () -> month(values.get("月账期")));
         if (month != null) values.put("月账期", month);
         if (!values.get("费用账期").isBlank()) {
@@ -173,6 +175,8 @@ public class RevenueFields {
         if (!status.isBlank() && !Revenue.PROJECT_STATUSES.contains(status))
             throw invalid("项目状态须为实施中、已交付或已上线");
         String organization = Objects.toString(value.integratedOrganization(), "").strip();
+        if (organization.isEmpty() && value.integratedProvinceId() == null)
+            throw invalid("对应省分（集成）必填");
         if (!organization.isEmpty() && (!Revenue.INTEGRATED_ORGANIZATIONS.contains(organization)
                 || value.integratedProvinceId() != null))
             throw invalid("对应省分（集成）须选择一个启用的省份、数科或数智");

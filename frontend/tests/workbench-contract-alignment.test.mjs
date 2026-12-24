@@ -11,7 +11,7 @@ test('selected stage and all-stage trend legends preserve their distinct contrac
       contents: `import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {StageTrendChart} from './src/features/workbench/StageTrendChart';
-const stages=['SOLUTION_EXCHANGE','BIDDING','SIGNED','COLLECTION'];
+const stages=['SOLUTION_EXCHANGE','BIDDING','CONVERTED','LEGACY_SIGNED','TERMINATED'];
 const points=stages.map(stageCode=>({month:'2026-12',stageCode,projectCount:1,totalExpectedAmount:100,categoryTotals:{network:100,gewu:0,bigData:0,wangwu:0}}));
 for(const selected of [stages.slice(0,1),stages]) {
  const html=renderToStaticMarkup(<StageTrendChart points={points} stages={selected} stageName={s=>s} metric='network' metricLabel='专网' interactive/>);
@@ -34,7 +34,7 @@ for(const selected of [stages.slice(0,1),stages]) {
     .trim()
     .split('\n')
     .map(Number);
-  assert.deepEqual(counts, [1, 4]);
+  assert.deepEqual(counts, [1, 5]);
   const spec = readFileSync('e2e/attribution-workbench.spec.ts', 'utf8');
   const legend = spec.match(
     /getByTestId\('stage-trend-legend'\)\.getByRole\('button'\),?\s*\)\.toHaveCount\((\d+)\)/,

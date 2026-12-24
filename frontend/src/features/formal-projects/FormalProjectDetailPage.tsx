@@ -2,11 +2,10 @@ import { LockOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Descriptions, Input, Space, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { DetailDrawer } from '../../shared/ui/DetailDrawer';
+import { ConflictTag, FormalRevenue } from './FormalRevenue';
 import { FormSection } from '../../shared/ui/FormSection';
-import { StatusTag } from '../../shared/ui/OverlayShell';
-import { amount } from '../../shared/ui/format';
-import { sumFourProducts, type FormalProjectItem } from './types';
+import { DetailDrawerShell, StatusTag } from '../../shared/ui/OverlayShell';
+import type { FormalProjectDetail } from './types';
 import { formalApi } from './api';
 
 export function FormalProjectDetailPage() {
@@ -15,7 +14,7 @@ export function FormalProjectDetailPage() {
   const location = useLocation();
   const { message } = App.useApp();
 
-  const [item, setItem] = useState<FormalProjectItem | null>(null);
+  const [item, setItem] = useState<FormalProjectDetail | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [editingName, setEditingName] = useState(false);
@@ -63,21 +62,18 @@ export function FormalProjectDetailPage() {
     }
   };
 
-  const fourSum = item ? sumFourProducts(item.products) : 0;
-  const rate = item && fourSum > 0 ? ((item.revenueTotal / fourSum) * 100).toFixed(1) : '0.0';
-
   const descStyle = { tableLayout: 'fixed' as const, width: '100%' };
   const descStyles = { label: { width: 112 }, content: { wordBreak: 'break-word' as const } };
 
   return (
-    <DetailDrawer
+    <DetailDrawerShell
+      testIdPrefix="formal-project"
       data-testid="formal-project-detail-drawer"
       open
       size={720}
       loading={loading}
       title={item ? `正式项目详情 · ${item.unifiedName}` : '正式项目详情'}
       onClose={handleClose}
-      footer={<Button onClick={handleClose}>关闭</Button>}
     >
       {error && <Alert type="error" showIcon title={error} />}
       {item && (
@@ -144,6 +140,8 @@ export function FormalProjectDetailPage() {
                   >
                     {item.opportunityName} ({item.opportunityId})
                   </Button>
+                ) : item.autoCreated ? (
+                  <StatusTag tone="processing">计收自动建项</StatusTag>
                 ) : (
                   <Typography.Text type="secondary">直接建项（无关联商机）</Typography.Text>
                 )}
@@ -168,7 +166,10 @@ export function FormalProjectDetailPage() {
               <Descriptions.Item label="签约项目来源组织">{item.sourceOrg}</Descriptions.Item>
               <Descriptions.Item label="签约项目来源省分">{item.sourceProvince}</Descriptions.Item>
               <Descriptions.Item label="签约计收归属省分">
-                {[item.province, item.city].filter(Boolean).join(' / ')}
+                <Space wrap>
+                  {[item.province, item.city].filter(Boolean).join(' / ')}
+                  <ConflictTag conflict={item.attributionConflict} />
+                </Space>
               </Descriptions.Item>
               <Descriptions.Item label="客户名称">{item.customerName}</Descriptions.Item>
               <Descriptions.Item label="客户所属行业">{item.industry}</Descriptions.Item>
@@ -193,46 +194,9 @@ export function FormalProjectDetailPage() {
             </Descriptions>
           </FormSection>
 
-          <FormSection title="签约金额与计收汇总底座（万元）">
-            <Descriptions bordered size="small" column={2} style={descStyle} styles={descStyles}>
-              <Descriptions.Item label="合同签约总金额">
-                <strong className="tabular-nums">{amount(item.contractAmount)} 万元</strong>
-              </Descriptions.Item>
-              <Descriptions.Item label="四类产品签约合计">
-                <strong className="tabular-nums">{amount(fourSum)} 万元</strong>
-              </Descriptions.Item>
-              <Descriptions.Item label="5G工业专网">
-                {amount(item.products.net5g)} 万元
-              </Descriptions.Item>
-              <Descriptions.Item label="格物工业互联网平台">
-                {amount(item.products.gewu)} 万元
-              </Descriptions.Item>
-              <Descriptions.Item label="工业大数据平台">
-                {amount(item.products.bigData)} 万元
-              </Descriptions.Item>
-              <Descriptions.Item label="万悟工业智能体平台">
-                {amount(item.products.wangwu)} 万元
-              </Descriptions.Item>
-              <Descriptions.Item label="累计计收 / 完成率">
-                {amount(item.revenueTotal)} 万元（{rate}%）
-              </Descriptions.Item>
-              <Descriptions.Item label="计收状态">
-                <StatusTag
-                  tone={
-                    item.revenueStatus === '已完成'
-                      ? 'success'
-                      : item.revenueStatus === '计收中'
-                        ? 'processing'
-                        : 'warning'
-                  }
-                >
-                  {item.revenueStatus}
-                </StatusTag>
-              </Descriptions.Item>
-            </Descriptions>
-          </FormSection>
+          <FormalRevenue item={item} />
         </Space>
       )}
-    </DetailDrawer>
+    </DetailDrawerShell>
   );
 }

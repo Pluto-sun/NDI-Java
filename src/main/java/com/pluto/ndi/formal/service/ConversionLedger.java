@@ -20,14 +20,17 @@ public class ConversionLedger {
     private final FormalApprovalMapper locks;
     private final IdentityDirectory identity;
     private final AuditWriter audit;
+    private final FormalRevenueSyncService revenueSync;
 
     public ConversionLedger(FormalService formal, FormalMapper rows, FormalApprovalMapper locks,
-                            IdentityDirectory identity, AuditWriter audit) {
+                            IdentityDirectory identity, AuditWriter audit,
+                            FormalRevenueSyncService revenueSync) {
         this.formal = formal;
         this.rows = rows;
         this.locks = locks;
         this.identity = identity;
         this.audit = audit;
+        this.revenueSync = revenueSync;
     }
 
     public List<Map<String,Object>> linked(UUID actor, UUID opportunity) {
@@ -37,19 +40,26 @@ public class ConversionLedger {
                 .filter(row -> scope.get().contains((UUID)row.get("provinceId"), (UUID)row.get("cityId"))).toList();
     }
 
-    private Change proposal(Conversion c, Conversion.Source source, LocalDate date) {
+    private Change proposal(Conversion c, Conversion.Source source, LocalDate date, Map<String, Object> existingRow) {
         c.validateSigning();
         var write = new FormalWrite(c.refType(), c.refNo(), c.sourceOrg(), c.sourceProvince(),
                 source.province(), source.city(), source.name(), false, null, source.customer(), null,
                 source.industry(), source.scenario(), null, date, c.contractAmount(), c.products(), null, null, null);
-        return new Change(null,null,null,formal.proposal(write,null));
+        if (existingRow == null) {
+            return new Change(null, null, null, formal.proposal(write, null));
+        }
+        return new Change((UUID) existingRow.get("id"), (Long) existingRow.get("version"),
+                formal.before(existingRow), formal.proposal(write, existingRow));
     }
 
     public void reserve(UUID request, Conversion c, Conversion.Source source, LocalDate date) {
-        proposal(c, source, date);
+        proposal(c, source, date, null);
         try {
             locks.claim(request,c.refType(),c.refNo());
-            if (rows.existing(c.refType(),c.refNo()).isPresent()) throw FormalError.CONFLICT.error();
+            var existingId = rows.existing(c.refType(),c.refNo());
+            if (existingId.isPresent() && !FormalService.isMergeableAutoCreated(rows.detail(existingId.get(), false))) {
+                throw FormalError.CONFLICT.error();
+            }
         } catch (DuplicateKeyException | PessimisticLockingFailureException e) {
             throw FormalError.CONFLICT.error();
         }
@@ -58,13 +68,21 @@ public class ConversionLedger {
     public void release(UUID request) { locks.release(request); }
 
     public void apply(UUID actor, UUID request, Conversion c, Conversion.Source source, LocalDate date) {
-        var change = proposal(c,source,date);
         try {
-            if (rows.existing(c.refType(),c.refNo()).isPresent()) throw FormalError.CONFLICT.error();
-            var id = rows.apply(actor,change);
-            rows.link(id,source);
-            audit.record(actor,"FORMAL_PROJECT",id,"CREATE",
-                    Map.of("change",change,"conversionRequestId",request,"source",source));
+            var existingId = rows.existing(c.refType(),c.refNo());
+            Map<String, Object> existingRow = null;
+            if (existingId.isPresent()) {
+                existingRow = rows.detail(existingId.get(), true);
+                if (!FormalService.isMergeableAutoCreated(existingRow)) {
+                    throw FormalError.CONFLICT.error();
+                }
+            }
+            var change = proposal(c, source, date, existingRow);
+            var id = rows.apply(actor, change);
+            rows.link(id, source);
+            revenueSync.syncByRef(actor, c.refType(), c.refNo());
+            audit.record(actor, "FORMAL_PROJECT", id, existingRow == null ? "CREATE" : "CONVERSION_MERGE",
+                    Map.of("change", change, "conversionRequestId", request, "source", source));
         } catch (DuplicateKeyException | PessimisticLockingFailureException e) {
             throw FormalError.CONFLICT.error();
         }

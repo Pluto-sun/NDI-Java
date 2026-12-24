@@ -56,14 +56,14 @@ try {
     await expect(page.locator(`#${id} svg`).first()).toBeVisible();
     await page.locator(`#${id}`).getByRole('button', { name: '广东省', exact: true }).focus();
   }
-  await expect(page.locator('#revenue [aria-live=polite]')).toHaveText('广东省 · -20 万元');
+  await expect(page.locator('#revenue [aria-live=polite]')).toHaveText('广东省 · -20.00 万元');
   await expect(page.locator('#scheduling [aria-live=polite]')).toContainText(
-    '计收 -0.20 亿元（-2,000 万元）',
+    '计收 -2,000.00 万元',
   );
   const revenue = await page.evaluate(() => window.negativeBar('全国各省计收金额柱状图', 0));
   const scheduling = await page.evaluate(() => window.negativeBar('各省排产与计收双柱折线图', 1));
   assert.equal(revenue.value, -20, 'Revenue adjustments must retain their sign');
-  assert.equal(scheduling.value, -0.2, 'Negative recognition retains its billion-yuan value');
+  assert.equal(scheduling.value, -2000, 'Negative recognition retains its wan-yuan value');
   for (const bar of [revenue, scheduling]) {
     assert.ok(Math.abs(bar.height) > 0, 'Negative amount has a rendered bar');
     assert.ok(Math.max(bar.y, bar.y + bar.height) > bar.zero, 'Negative bar extends below zero');

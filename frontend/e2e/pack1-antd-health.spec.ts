@@ -17,7 +17,8 @@ const DESKTOP_VIEWPORTS = [
 ] as const;
 
 const PACK1_ROUTES = [
-  { path: '/projects', testId: 'projects-page', filterTestId: 'projects-filter-form' },
+  { path: '/projects', testId: 'formal-projects-page', filterTestId: null },
+  { path: '/opportunities', testId: 'projects-page', filterTestId: 'projects-filter-form' },
   { path: '/revenue', testId: 'revenue-page', filterTestId: 'revenue-filter-form' },
   { path: '/revenue/organizations', testId: 'revenue-organizations-page', filterTestId: null },
   { path: '/scheduling', testId: 'production-page', filterTestId: 'production-filter-form' },
@@ -53,8 +54,8 @@ test('Pack 1 三视口布局健康、抽屉/弹窗/弹层交互正常且零 Antd
       await expect(page.locator('.ant-table').first()).toBeVisible();
       await assertDesktopLayoutHealth(page);
 
-      // Verify Antd Select & DatePicker popup interactivity on /projects at 1280x720
-      if (vp.name === '1280x720' && route.path === '/projects' && route.filterTestId) {
+      // Verify Antd Select & DatePicker popup interactivity on /opportunities at 1280x720
+      if (vp.name === '1280x720' && route.path === '/opportunities' && route.filterTestId) {
         const filters = page.getByTestId(route.filterTestId);
         await selectAntdMultiOptions(page, '当前阶段', ['方案交流'], { scope: filters });
         await filters.getByRole('button', { name: '展开', exact: true }).click();
@@ -74,8 +75,8 @@ test('Pack 1 三视口布局健康、抽屉/弹窗/弹层交互正常且零 Antd
         await closeAllOverlays(page);
       }
 
-      // Verify DetailDrawer opens cleanly and footer/content stays healthy on /projects at 1440x850
-      if (vp.name === '1440x850' && route.path === '/projects') {
+      // Verify DetailDrawer opens cleanly and footer/content stays healthy on /opportunities at 1440x850
+      if (vp.name === '1440x850' && route.path === '/opportunities') {
         const firstRow = getAntdTableRows(getLedgerTable(page)).first();
         if ((await firstRow.count()) > 0) {
           await firstRow.getByRole('button', { name: '详情', exact: true }).click();
@@ -117,7 +118,7 @@ test('Pack 2/3 未迁移代表页面过渡兼容冒烟正常且零页面报错',
   const legacyRoutes: Array<{ path: string; heading: string; interact?: () => Promise<void> }> = [
     {
       path: '/workbench',
-      heading: '项目管理驾驶舱',
+      heading: '商机驾驶舱',
       interact: async () => {
         const refresh = page.getByRole('button', { name: '刷新驾驶舱', exact: true });
         await expect(refresh).toBeEnabled();

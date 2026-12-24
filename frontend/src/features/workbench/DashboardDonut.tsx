@@ -1,4 +1,5 @@
-import { amount } from '../../shared/ui/format';
+import { formatWan } from '../../shared/cockpit/moneyFormat';
+import { amount as count } from '../../shared/ui/format';
 import { percent } from './dashboardApi';
 import { Chart } from '../../shared/cockpit/Chart';
 import { DARK_TOOLTIP_STYLE } from '../../shared/cockpit/CockpitShell';
@@ -16,6 +17,7 @@ export function DashboardDonut({
   total: number;
   unit: string;
 }) {
+  const amount = unit === '万元' ? formatWan : count;
   const sum = items.reduce((value, item) => value + item.value, 0);
   const totalText = amount(total);
   const valFontSize = totalText.length >= 9 ? 16 : totalText.length >= 7 ? 18 : 21;

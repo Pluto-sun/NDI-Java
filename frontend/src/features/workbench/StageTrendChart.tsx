@@ -1,3 +1,5 @@
+import { STAGE_CHART_COLORS } from '../../shared/projects/stageMeta';
+import { formatWan } from '../../shared/cockpit/moneyFormat';
 import { Empty } from 'antd';
 import { Chart } from '../../shared/cockpit/Chart';
 import { useState } from 'react';
@@ -12,8 +14,6 @@ function value(point: StageTrendPoint, metric: StageTrendMetric) {
   if (metric === 'totalExpectedAmount') return point.totalExpectedAmount;
   return point.categoryTotals[metric];
 }
-
-const NEON_COLORS = ['#00E5FF', '#38BDF8', '#A78BFA', '#2DD4BF', '#F59E0B'];
 
 export function StageTrendChart({
   points,
@@ -52,8 +52,8 @@ export function StageTrendChart({
         data-testid="stage-trend-legend"
         style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}
       >
-        {stages.map((stage, i) => {
-          const color = NEON_COLORS[i % NEON_COLORS.length];
+        {stages.map((stage) => {
+          const color = STAGE_CHART_COLORS[stage];
           const active = visible.includes(stage);
           return interactive ? (
             <button
@@ -106,6 +106,12 @@ export function StageTrendChart({
             trigger: 'axis',
             confine: true,
             ...DARK_TOOLTIP_STYLE,
+            valueFormatter: (v) =>
+              typeof v !== 'number'
+                ? '—'
+                : metric === 'projectCount'
+                  ? v + ' 个'
+                  : formatWan(v) + ' 万元',
           },
           grid: { top: 24, left: 48, right: 16, bottom: 24 },
           xAxis: {
@@ -122,7 +128,7 @@ export function StageTrendChart({
             ...DARK_AXIS_COMMON,
           },
           series: visible.map((stage) => {
-            const color = NEON_COLORS[stages.indexOf(stage) % NEON_COLORS.length];
+            const color = STAGE_CHART_COLORS[stage];
             return {
               name: stageName(stage),
               type: 'line',

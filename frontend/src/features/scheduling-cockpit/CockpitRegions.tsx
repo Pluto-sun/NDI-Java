@@ -14,13 +14,13 @@ export function CockpitMap({
   return (
     <AmountMap
       onSelectName={drill}
-      unit="亿元"
+      unit="万元"
       label={(nationwide ? '全国' : '可见范围') + '省分排产计收地图'}
       rows={provinces.map((r) => ({
         id: r.key,
         name: r.name,
         adcode: r.adcode,
-        value: Number(r.total.recognized) / 10000,
+        value: Number(r.total.recognized),
         detail: amountDescription(r.total),
       }))}
     />
@@ -75,29 +75,21 @@ export function ProvinceRanking({ provinces }: { provinces: OverviewProvince[] }
               <span role="cell" className="ndi-ck-top10-prov" title={r.name}>
                 {r.name}
               </span>
-              <span
-                role="cell"
-                className="is-right"
-                title={formatMoney(r.total.planned, '万') + ' 万元'}
-              >
+              <span role="cell" className="is-right" title={formatMoney(r.total.planned) + ' 万元'}>
                 {formatMoney(r.total.planned)}
               </span>
               <span
                 role="cell"
                 className="is-right"
                 style={{ color: '#7DD3FC', fontWeight: 600 }}
-                title={formatMoney(r.total.recognized, '万') + ' 万元'}
+                title={formatMoney(r.total.recognized) + ' 万元'}
               >
                 {formatMoney(r.total.recognized)}
               </span>
               <span role="cell" className="is-right" style={{ color: rateColor, fontWeight: 600 }}>
                 {formatRate(r.total.rate)}
               </span>
-              <span
-                role="cell"
-                className="is-right"
-                title={formatMoney(r.total.gap, '万') + ' 万元'}
-              >
+              <span role="cell" className="is-right" title={formatMoney(r.total.gap) + ' 万元'}>
                 {formatMoney(r.total.gap)}
               </span>
             </div>

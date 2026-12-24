@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { RegionMap, canonical } from '../../shared/cockpit/RegionMap';
 import { NON_INTERACTIVE_ADCODES } from '../../shared/cockpit/mapGeometry';
 import { Chart, provinceAxis } from '../../shared/cockpit/Chart';
+import { formatWan } from '../../shared/cockpit/moneyFormat';
 import { amount } from '../../shared/ui/format';
 import type { Dashboard, DashboardRegion } from './dashboardApi';
 import { RegionTable } from './RegionTable';
@@ -46,7 +47,7 @@ export function DashboardRegionPanel({
         )}
         <RegionMap key={code} code={code} rows={rows} unit={unit} onSelect={select} />
         <span>
-          项目{metric === 'amount' ? '金额（万元）' : '数（个）'} ·
+          商机{metric === 'amount' ? '金额（万元）' : '数（个）'} ·
           颜色越深数值越高，灰色表示无数据或无权限。
         </span>
         {rows.length > 0 && (
@@ -58,8 +59,16 @@ export function DashboardRegionPanel({
               yAxis: { type: 'value', name: unit, axisLabel: { formatter: (v) => amount(v) } },
               series: [
                 {
-                  name: metric === 'amount' ? '项目金额（万元）' : '项目数（个）',
+                  name: metric === 'amount' ? '商机金额（万元）' : '商机数（个）',
                   type: 'bar',
+                  tooltip: {
+                    valueFormatter: (_, index) =>
+                      (metric === 'amount'
+                        ? formatWan(rows[index].value)
+                        : amount(rows[index].value)) +
+                      ' ' +
+                      unit,
+                  },
                   data: rows.map((r) => r.value),
                   barMaxWidth: 38,
                 },

@@ -1,0 +1,375 @@
+openapi: 3.0.3
+info:
+  title: NDI-Java 计收联动与驾驶舱切源增量契约（2026-12-project-revenue-sync）
+  version: 1.0.0
+  description: 仅记录本次新增与变更的 Endpoint 及 DTO，沿用统一 ApiResponse 包装与现有鉴权体系。
+
+paths:
+  /api/v1/formal-projects:
+    get:
+      operationId: listFormalProjects
+      summary: 正式项目列表（增量返回自动建项/归属冲突/计收状态与无签约额空值契约）
+      parameters:
+        - name: attributionConflict
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: revenueStatus
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FormalRevenueStatus'
+      responses:
+        '200':
+          description: 分页正式项目列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormalProjectPageResponse'
+
+  /api/v1/formal-projects/{id}:
+    get:
+      operationId: getFormalProjectDetail
+      summary: 正式项目详情（新增关联有效计收明细汇总、冲销标识与归属冲突明细）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 正式项目详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormalProjectDetail'
+
+  /api/v1/admin/formal-projects/revenue-backfill:
+    post:
+      operationId: triggerFormalRevenueBackfill
+      summary: 历史计收同步回填幂等重跑（仅 SYSTEM_ADMIN）
+      description: 扫描全部已生效且认定金额非零的未删除计收，幂等补建/挂接正式项目并全量重算汇总；异常历史脏数据安全跳过并输出清查清单。
+      responses:
+        '200':
+          description: 回填执行报告与清查清单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevenueBackfillReport'
+        '403':
+          description: 非 SYSTEM_ADMIN 拒绝访问
+        '409':
+          description: 存在正在执行的回填任务
+
+  /api/v1/admin/formal-projects/revenue-backfill/latest:
+    get:
+      operationId: getLatestFormalRevenueBackfill
+      summary: 查询最近一次历史计收回填报告与清查清单（仅 SYSTEM_ADMIN）
+      responses:
+        '200':
+          description: 最近一次回填报告（无记录时返回 null）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevenueBackfillReport'
+
+  /api/v1/revenue/entries:
+    post:
+      operationId: createRevenueEntry
+      summary: 新增计收（增量校验网络化业务号码必填；直接认定时同事务触发正式项目同步）
+      responses:
+        '400':
+          description: 参数校验失败（含网络化缺少业务号码/项目编号、认定缺少归属省分）
+
+  /api/v1/revenue/entries/{id}/source:
+    put:
+      operationId: updateRevenueSource
+      summary: 修改计收来源字段（增量校验网络化业务号码必填；生效后同事务双边重算新旧正式项目）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '400':
+          description: 参数校验失败（含网络化缺少业务号码/项目编号）
+
+  /api/v1/revenue/entries/delete-filtered:
+    post:
+      operationId: deleteFilteredRevenueEntries
+      summary: 管理员筛选批量物理删除计收（增量在同一事务内重算受影响正式项目及清理无明细纯自动建项）
+      responses:
+        '200':
+          description: 物理删除及正式项目联动完成
+
+  /api/v1/revenue/entries/annual-overview:
+    get:
+      operationId: getRevenueAnnualOverview
+      summary: 计收驾驶舱年度总览（增量将 gewu 签约与计收差距切源至 formal_project 当年签约且格物签约额>0）
+      description: 同步适用于 /api/v1/revenue/cockpit/annual-overview；金额均为万元普通十进制字符串，前端展示层统一四舍五入保留 2 位小数+千分位+万元。
+      responses:
+        '200':
+          description: 年度计收总览（含 formal_project 口径格物差距与归属冲突清单）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevenueAnnualOverviewGewuDelta'
+
+components:
+  schemas:
+    FormalRevenueStatus:
+      type: string
+      enum:
+        - 未计收
+        - 部分计收
+        - 计收完成
+        - 已计收（无签约额）
+        - 计收异常
+
+    ProductAmounts:
+      type: object
+      properties:
+        net5g:
+          type: string
+          description: 5G工业专网金额（万元，普通十进制字符串）
+        gewu:
+          type: string
+          description: 格物工业互联网平台金额（万元）
+        bigData:
+          type: string
+          description: 工业大数据平台金额（万元）
+        wangwu:
+          type: string
+          description: 万悟工业智能体平台金额（万元）
+
+    FormalProjectItem:
+      type: object
+      required:
+        - id
+        - refType
+        - refNo
+        - provinceId
+        - unifiedName
+        - revenueTotal
+        - revenueStatus
+        - autoCreated
+        - manuallyEdited
+        - attributionConflict
+        - revenueEntryCount
+      properties:
+        id:
+          type: string
+          format: uuid
+        refType:
+          type: string
+          enum: [CONTRACT, BIZ]
+        refNo:
+          type: string
+        provinceId:
+          type: string
+          format: uuid
+        cityId:
+          type: string
+          format: uuid
+          nullable: true
+        unifiedName:
+          type: string
+        nameLocked:
+          type: boolean
+        contractAmount:
+          type: number
+          nullable: true
+          description: 合同总额（万元）；纯计收自动建项为 null
+        products:
+          $ref: '#/components/schemas/ProductAmounts'
+          nullable: true
+          description: 四类产品签约额（万元）；纯计收自动建项为 null
+        revenueTotal:
+          type: string
+          description: 累计有效计收总额（万元，DECIMAL(35,19) 无损字符串）
+        revenueProducts:
+          $ref: '#/components/schemas/ProductAmounts'
+        revenueStatus:
+          $ref: '#/components/schemas/FormalRevenueStatus'
+        revenueYears:
+          type: array
+          items:
+            type: integer
+        completionRate:
+          type: number
+          nullable: true
+          description: 完成率（允许 >1）；无签约额时为 null，前端展示 —
+        autoCreated:
+          type: boolean
+        manuallyEdited:
+          type: boolean
+        attributionConflict:
+          type: boolean
+        revenueEntryCount:
+          type: integer
+
+    FormalProjectPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormalProjectItem'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    LinkedRevenueEntryItem:
+      type: object
+      properties:
+        entryId:
+          type: string
+          format: uuid
+        feeMonth:
+          type: string
+          example: '2026-08'
+        category:
+          type: string
+          enum: [网络化, 数字化, 智能化]
+        productName:
+          type: string
+        mappedPlatform:
+          type: string
+        attributionProvinceName:
+          type: string
+        recognizedAmountYuan:
+          type: string
+          description: 认定金额（元，15位精度十进制字符串，可为负值冲销）
+        recognizedAt:
+          type: string
+          format: date-time
+
+    LinkedRevenueSummary:
+      type: object
+      properties:
+        effectiveEntryCount:
+          type: integer
+        hasNegativeOffset:
+          type: boolean
+        distinctProvinces:
+          type: array
+          items:
+            type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkedRevenueEntryItem'
+
+    FormalProjectDetail:
+      allOf:
+        - $ref: '#/components/schemas/FormalProjectItem'
+        - type: object
+          properties:
+            linkedRevenueSummary:
+              $ref: '#/components/schemas/LinkedRevenueSummary'
+
+    BackfillSkippedItem:
+      type: object
+      properties:
+        entryId:
+          type: string
+          format: uuid
+        feeMonth:
+          type: string
+        category:
+          type: string
+        contractNo:
+          type: string
+          nullable: true
+        businessNo:
+          type: string
+          nullable: true
+        reasonCode:
+          type: string
+          enum:
+            - EMPTY_NETWORK_BIZ_NO
+            - MISSING_ATTRIBUTION_PROVINCE
+            - REF_NO_TOO_LONG
+        reasonMessage:
+          type: string
+
+    RevenueBackfillReport:
+      type: object
+      properties:
+        runId:
+          type: string
+          format: uuid
+        triggerMode:
+          type: string
+          enum: [STARTUP, MANUAL]
+        status:
+          type: string
+          enum: [RUNNING, SUCCEEDED, FAILED]
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        scannedCount:
+          type: integer
+        syncedProjectCount:
+          type: integer
+        createdProjectCount:
+          type: integer
+        updatedProjectCount:
+          type: integer
+        skippedCount:
+          type: integer
+        skippedItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/BackfillSkippedItem'
+
+    RevenueAnnualOverviewGewuDelta:
+      type: object
+      description: 保留既有 RevenueAnnualOverview 结构，gewu 与 conflicts 切源至 formal_project。
+      properties:
+        gewu:
+          type: object
+          properties:
+            signedCount:
+              type: integer
+            recognizedCount:
+              type: integer
+            countGap:
+              type: integer
+            signedAmount:
+              type: string
+            recognizedAmount:
+              type: string
+            amountGap:
+              type: string
+            countGapRate:
+              type: string
+              nullable: true
+            amountGapRate:
+              type: string
+              nullable: true
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              contract:
+                type: string
+              regions:
+                type: array
+                items:
+                  type: string

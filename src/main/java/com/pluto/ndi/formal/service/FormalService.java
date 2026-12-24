@@ -22,17 +22,28 @@ public class FormalService {
     private static final String START = "approval.formal_project:initiate";
     private static final String REVIEW = "approval.formal_project:approve";
     private final FormalMapper rows;
+    private final FormalRevenueSyncMapper revenueRows;
     private final FormalApprovalMapper approvals;
     private final IdentityDirectory identity;
     private final OrganizationDirectory org;
     private final AuditWriter audit;
     private final ObjectMapper json;
     private final Clock clock;
+    private final FormalRevenueSyncService revenueSync;
 
     public FormalService(FormalMapper rows, FormalApprovalMapper approvals, IdentityDirectory identity,
-                         OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock) {
+                         OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock,
+                         FormalRevenueSyncService revenueSync, FormalRevenueSyncMapper revenueRows) {
+        this.revenueRows = revenueRows;
         this.rows=rows; this.approvals=approvals; this.identity=identity; this.org=org;
-        this.audit=audit; this.json=json; this.clock=clock;
+        this.audit=audit; this.json=json; this.clock=clock; this.revenueSync=revenueSync;
+    }
+
+    static boolean isMergeableAutoCreated(Map<String,Object> row) {
+        return row != null
+                && Boolean.TRUE.equals(row.get("autoCreated"))
+                && !Boolean.TRUE.equals(row.get("manuallyEdited"))
+                && row.get("contractAmount") == null;
     }
 
     void require(UUID actor, String key) {
@@ -48,7 +59,7 @@ public class FormalService {
         return sqlScope(scope(actor,key));
     }
 
-    private Scope sqlScope(ProjectDataScope s) {
+    Scope sqlScope(ProjectDataScope s) {
         return new Scope(s.level()==ProjectDataScope.Level.NATIONAL,s.provinceIds(),
                 s.level()==ProjectDataScope.Level.CITY ? s.organizationId() : s.additionalCity());
     }
@@ -67,7 +78,7 @@ public class FormalService {
         var scope=filterScope(actor,"projects:view");
         var total=rows.count(filter,scope);
         var items=rows.list(filter,scope,(long)page*size,size);
-        items.forEach(editAccess(actor));
+        items.forEach(editAccess(actor).andThen(this::formatAmounts));
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
 
@@ -94,7 +105,39 @@ public class FormalService {
         var item=rows.detail(id,false);
         if (!contains(s,item)) throw DENIED.error();
         editAccess(actor).accept(item);
+        formatAmounts(item);
+        item.put("linkedRevenueSummary", linkedRevenue((String)item.get("refType"), (String)item.get("refNo")));
         return item;
+    }
+
+    private void formatAmounts(Map<String,Object> item) {
+        item.put("revenueTotal", ((java.math.BigDecimal)item.get("revenueTotal")).toPlainString());
+        item.put("products", ProductAmounts.from((Products)item.get("products")));
+        item.put("revenueProducts", ProductAmounts.from((Products)item.get("revenueProducts")));
+    }
+
+    private LinkedRevenueSummary linkedRevenue(String type, String number) {
+        var sources = revenueRows.findEffectiveRevenueByRef(type, number);
+        if (sources.isEmpty()) return new LinkedRevenueSummary(0, false, List.of(), List.of());
+        var mappings = revenueRows.findEnabledDigitalMappings();
+        var entries = new ArrayList<LinkedRevenueEntryItem>();
+        var provinces = new LinkedHashSet<String>();
+        boolean negative = false;
+        for (var row : sources) {
+            var platform = switch (FormalRevenueSyncCalculator.resolveProductBucket(
+                    row.category(), row.productName(), mappings)) {
+                case NET5G -> "5G工业专网";
+                case GEWU -> FormalRevenueSyncCalculator.PLATFORM_GEWU;
+                case BIG_DATA -> FormalRevenueSyncCalculator.PLATFORM_BIG_DATA;
+                case WANGWU -> "万悟工业智能体平台";
+            };
+            if (row.attributionProvinceName() != null) provinces.add(row.attributionProvinceName());
+            negative |= row.recognizedAmountYuan().signum() < 0;
+            entries.add(new LinkedRevenueEntryItem(row.entryId(), row.feeMonth(), row.category(),
+                    row.productName(), platform, row.attributionProvinceName(),
+                    row.recognizedAmountYuan().toPlainString(), row.recognizedAt()));
+        }
+        return new LinkedRevenueSummary(entries.size(), negative, List.copyOf(provinces), entries);
     }
 
     public Map<String,Object> conflict(UUID actor, NumberCheck ref) {
@@ -120,18 +163,31 @@ public class FormalService {
     }
 
     private void authorize(UUID actor, Change change, boolean pending,String kind) {
-        var action=change.projectId()==null ? "projects:create" : "projects:edit";
+        boolean mergeAutoCreate = "CREATE".equals(kind) && change.projectId() != null
+                && change.before() != null && change.before().data().contractAmount() == null;
+        var action=(change.projectId()==null || mergeAutoCreate) ? "projects:create" : "projects:edit";
         if ("DELETE".equals(kind)) action="projects:delete";
         if ("IMPORT".equals(kind)) {
-            if (change.projectId()!=null && !covers(scope(actor,"projects:edit"),change)) throw DENIED.error();
+            boolean importMergeAuto = change.projectId() != null
+                    && change.before() != null && change.before().data().contractAmount() == null;
+            if (change.projectId()!=null && !importMergeAuto && !covers(scope(actor,"projects:edit"),change))
+                throw DENIED.error();
             action="projects:import";
         }
-        if (!covers(scope(actor,action),change)) throw DENIED.error();
+        if (mergeAutoCreate) {
+            if (!covers(scope(actor,action),change.after())) throw DENIED.error();
+        } else if (!covers(scope(actor,action),change)) {
+            throw DENIED.error();
+        }
         if (change.after()!=null && "OVERWRITE".equals(change.after().data().action())
                 && !covers(scope(actor,"projects:create"),change)) throw DENIED.error();
         if (pending) {
             require(actor,"approvals:view");
-            if (!covers(scope(actor,START),change)) throw DENIED.error();
+            if (mergeAutoCreate) {
+                if (!covers(scope(actor,START),change.after())) throw DENIED.error();
+            } else if (!covers(scope(actor,START),change)) {
+                throw DENIED.error();
+            }
         }
     }
 
@@ -159,9 +215,16 @@ public class FormalService {
         String name=w.unifiedName();
         if (!w.confirmName()) {
             if (locked) name=(String)old.get("unifiedName");
-            else for (Object candidate:new Object[]{old.get("reportName"),old.get("revenueName"),contract,
-                    old.get("opportunityName"),old.get("unifiedName")}) {
-                if (candidate instanceof String text && !text.isBlank()) { name=text; break; }
+            else if (isMergeableAutoCreated(old)) {
+                for (Object candidate:new Object[]{contract,old.get("opportunityName"),w.unifiedName(),
+                        old.get("revenueName"),old.get("unifiedName")}) {
+                    if (candidate instanceof String text && !text.isBlank()) { name=text; break; }
+                }
+            } else {
+                for (Object candidate:new Object[]{old.get("reportName"),contract,
+                        old.get("opportunityName"),old.get("revenueName"),old.get("unifiedName")}) {
+                    if (candidate instanceof String text && !text.isBlank()) { name=text; break; }
+                }
             }
         }
         return new Snapshot(w.normalized(source,name,contract,locked || w.confirmName()),
@@ -200,6 +263,16 @@ public class FormalService {
             return submit(actor,key.id(),row,w);
         }
         if (!"CREATE".equals(w.action()) || w.existing()!=null) throw INVALID.error();
+        var existingId = rows.existing(w.refType(), w.refNo());
+        if (existingId.isPresent()) {
+            var existingRow = rows.detail(existingId.get(), true);
+            if (isMergeableAutoCreated(existingRow)) {
+                if (Boolean.TRUE.equals(existingRow.get("pendingApproval"))) throw CONFLICT.error();
+                var change = new Change(existingId.get(), (Long) existingRow.get("version"),
+                        before(existingRow), proposal(w, existingRow));
+                return submitAll(actor, "CREATE", List.of(change), 0);
+            }
+        }
         return submit(actor,null,null,w);
     }
 
@@ -242,6 +315,16 @@ public class FormalService {
     private UUID apply(UUID actor, Change c) {
         var id=rows.apply(actor,c);
         audit.record(actor,"FORMAL_PROJECT",id,c.after()==null ? "DELETE" : c.projectId()==null ? "CREATE" : "EDIT",Map.of("change",c));
+        if (c.after() != null) {
+            var d = c.after().data();
+            revenueSync.syncByRef(actor, d.refType(), d.refNo());
+            if (c.before() != null) {
+                var prev = c.before().data();
+                if (!Objects.equals(prev.refType(), d.refType()) || !Objects.equals(prev.refNo(), d.refNo())) {
+                    revenueSync.syncByRef(actor, prev.refType(), prev.refNo());
+                }
+            }
+        }
         return id;
     }
 

@@ -5,5 +5,5 @@ public final class RevenueDeletion {
 
     public record Preview(String token, int total, long digital, long intelligent, long network) {}
     public record Result(int deleted) {}
-    public record Match(String id, long version, String category, String pending) {}
+    public record Match(String id, long version, String category, String pending, RevenueSyncRef ref) {}
 }

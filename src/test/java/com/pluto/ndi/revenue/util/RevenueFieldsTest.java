@@ -41,6 +41,19 @@ class RevenueFieldsTest {
     }
 
     @Test
+    void networkRequiresNormalizedBusinessNumberForBothInputs() {
+        var input = source();
+        input.put("三化分类", " 网络化 ");
+        for (String blank : new String[] {"", " 　", "--", "N/A"}) {
+            input.put("业务号码/项目编号", blank);
+            assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("业务号码/项目编号必填");
+            assertThatThrownBy(() -> fields.normalizeImport(input)).hasMessageContaining("业务号码/项目编号必填");
+        }
+        input.put("业务号码/项目编号", "  00042　");
+        assertThat(fields.normalize(input).fields()).containsEntry("业务号码/项目编号", "00042");
+    }
+
+    @Test
     void normalizesMissingAndPlaceholderClauseNumbersToEmpty() {
         var input = source();
         input.put("条款编号", "  --  ");

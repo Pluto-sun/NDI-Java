@@ -5,7 +5,8 @@ import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { amount, dateTime } from '../../shared/ui/format';
+import { formatWan as amount } from '../../shared/cockpit/moneyFormat';
+import { dateTime } from '../../shared/ui/format';
 import { TechPanel } from '../../shared/cockpit/CockpitShell';
 import {
   dashboardApi,
@@ -79,7 +80,7 @@ export function DashboardActivities({
 
   return (
     <TechPanel
-      title={`近期项目变动情况${stageLabel}`}
+      title={`近期商机变动情况${stageLabel}`}
       icon={<ThunderboltOutlined />}
       testId="dashboard-activities"
       note={`共 ${rows.length} 条`}
@@ -90,7 +91,7 @@ export function DashboardActivities({
       ) : rows.length === 0 ? (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="所选月份及阶段暂无已生效变动" />
       ) : (
-        <div className="ndi-ck-activity-list" role="list" aria-label="近期项目变动">
+        <div className="ndi-ck-activity-list" role="list" aria-label="近期商机变动">
           {rows.slice(0, 50).map((row) => {
             const badgeStage = row.afterStage ?? row.beforeStage;
             const badgeText = badgeStage
@@ -109,14 +110,14 @@ export function DashboardActivities({
                   className="ndi-ck-stage-badge"
                   style={{ color: badgeColor, background: `${badgeColor}1A` }}
                 >
-                  {badgeText.slice(0, 4)}
+                  {badgeText}
                 </span>
                 <div style={{ minWidth: 0 }}>
                   <div className="ndi-ck-activity-name" title={row.projectName}>
                     {row.projectName}
                   </div>
                   <div className="ndi-ck-activity-meta">
-                    {row.province} · {eventLabels[row.eventType] ?? '项目变更'} ·{' '}
+                    {row.province} · {eventLabels[row.eventType] ?? '商机变更'} ·{' '}
                     {dateTime(row.occurredAt).slice(5, 16)}
                   </div>
                 </div>
@@ -130,13 +131,13 @@ export function DashboardActivities({
       <Drawer
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
-        title={selected?.projectName ?? '项目变动详情'}
+        title={selected?.projectName ?? '商机变动详情'}
         size={460}
         extra={
           selected && (
             <Link to={`/opportunities/${selected.projectId}`}>
               <Button type="primary" size="small">
-                查看项目台账
+                查看商机台账
               </Button>
             </Link>
           )
@@ -145,12 +146,12 @@ export function DashboardActivities({
         {selected && (
           <Descriptions column={1} size="small" bordered>
             <Descriptions.Item label="变动类型">
-              <Tag color="cyan">{eventLabels[selected.eventType] ?? '项目变更'}</Tag>
+              <Tag color="cyan">{eventLabels[selected.eventType] ?? '商机变更'}</Tag>
             </Descriptions.Item>
             <Descriptions.Item label="变动时间">{dateTime(selected.occurredAt)}</Descriptions.Item>
             <Descriptions.Item label="所属省份">{selected.province || '—'}</Descriptions.Item>
             <Descriptions.Item label="所属行业">{selected.industry || '—'}</Descriptions.Item>
-            <Descriptions.Item label="项目负责人">{selected.leaderName || '—'}</Descriptions.Item>
+            <Descriptions.Item label="商机负责人">{selected.leaderName || '—'}</Descriptions.Item>
             <Descriptions.Item label="变动前状态">
               {stageName(selected.beforeStage)}
               {selected.beforeAmount === null ? '' : ` / ${amount(selected.beforeAmount)} 万元`}

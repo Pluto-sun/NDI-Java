@@ -75,7 +75,7 @@ export function HistoricalSnapshotWizard({
                   : undefined,
         backTo: route,
         backLabel: '返回历史快照',
-        entryHint: '补充缺少真实快照的历史月份，仅用于项目管理驾驶舱趋势。',
+        entryHint: '补充缺少真实快照的历史月份，仅用于商机驾驶舱趋势。',
         selectionError: wholeMonthSelectionError,
         confirmationMessage:
           '所选月份将以本次文件中的全部明细重新计算，整体替换这些月份的有效补录指标。未选月份不变；旧版本保留审计。每行计一个项目，重复行分别计数。',

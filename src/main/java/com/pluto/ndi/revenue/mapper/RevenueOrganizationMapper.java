@@ -1,5 +1,6 @@
 package com.pluto.ndi.revenue.mapper;
 
+import com.pluto.ndi.revenue.dto.RevenueSyncRef;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -32,6 +33,14 @@ public class RevenueOrganizationMapper {
                 GROUP BY e.source_organization_key, m.province_id
                 ORDER BY organization_name, organization_key
                 """, (row, index) -> assignment(row));
+    }
+
+    public List<RevenueSyncRef> effectiveRefs(String key) {
+        return jdbc.query("""
+                SELECT DISTINCT sync_ref_type, sync_ref_no FROM revenue_entry
+                WHERE active_key=1 AND source_organization_key=? AND recognition IS NOT NULL
+                  AND recognized_amount<>0 AND JSON_VALUE(recognition, '$.integratedProvinceId') IS NULL
+                """, (row, index) -> new RevenueSyncRef(row.getString(1), row.getString(2)), bytes(key));
     }
 
     public String name(String key) {

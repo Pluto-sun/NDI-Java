@@ -1,3 +1,4 @@
+import { formatWan } from './moneyFormat';
 import { nationalLabels } from './mapLabels';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { App, Alert, Button, Spin } from 'antd';
@@ -67,6 +68,7 @@ function filterChinaMainland(boundary: Boundary): Boundary {
 }
 
 function describe(row: RegionValue, unit: string) {
+  if (!row.detail && unit === '万元') return formatWan(row.value) + ' 万元';
   return row.detail ?? row.value.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' ' + unit;
 }
 
@@ -439,7 +441,7 @@ function MapView({
         ref={ref}
         className="ndi-ck-map-canvas"
         role="group"
-        aria-label={label ?? (isNational ? '省分项目分布地图' : '地市项目分布地图')}
+        aria-label={label ?? (isNational ? '省分商机分布地图' : '地市商机分布地图')}
       />
 
       {isNational && <NanhaiInsetBox />}

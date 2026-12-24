@@ -2,6 +2,7 @@ package com.pluto.ndi.formal.service;
 
 import com.pluto.ndi.formal.dto.Products;
 import java.io.*;
+import java.math.BigDecimal;
 import java.util.*;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
@@ -23,11 +24,15 @@ final class FormalExport {
                 var values=new Object[]{m.get("unifiedName"),biz?"":m.get("refNo"),biz?m.get("refNo"):"",
                     m.get("sourceOrg"),m.get("sourceProvince"),m.get("province"),m.get("city"),m.get("customerName"),
                     m.get("industry"),m.get("owner"),m.get("scenario"),m.get("signEntity"),m.get("signDate"),
-                    m.get("contractAmount"),p.net5g(),p.gewu(),p.bigData(),p.wangwu(),m.get("revenueTotal"),
+                    m.get("contractAmount"),p==null?null:p.net5g(),p==null?null:p.gewu(),
+                    p==null?null:p.bigData(),p==null?null:p.wangwu(),m.get("revenueTotal"),
                     m.get("revenueStatus"),Boolean.TRUE.equals(m.get("benchmark"))?"是":"否"};
                 for (int i=0;i<values.length;i++) {
                     var cell=r.createCell(i);
-                    if (values[i] instanceof Number amount) cell.setCellValue(amount.doubleValue());
+                    // Excel 数值仅可靠保留 15 位有效数字，超出时按原始十进制文本导出。
+                    if (values[i] instanceof BigDecimal decimal && decimal.stripTrailingZeros().precision() > 15)
+                        cell.setCellValue(decimal.toPlainString());
+                    else if (values[i] instanceof Number amount) cell.setCellValue(amount.doubleValue());
                     else cell.setCellValue(Objects.toString(values[i],""));
                 }
             }

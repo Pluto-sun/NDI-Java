@@ -2,7 +2,7 @@ import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
 import { CategoryChart, provinceAxis } from '../../shared/cockpit/Chart';
 import { DARK_AXIS_COMMON, DARK_TOOLTIP_STYLE } from '../../shared/cockpit/CockpitShell';
 import { canonical } from '../../shared/cockpit/provinces';
-import { formatMoney, formatRate } from './overview';
+import { amountDescription } from './overview';
 
 type Point = { name: string; planned: string; recognized: string; rate: number | null };
 
@@ -11,17 +11,7 @@ export function CockpitChart({ rows }: { rows: Point[] }) {
   const shortNames = rows.map((r) => canonical(r.name));
   const items = rows.map((r) => ({
     name: r.name,
-    detail:
-      '排产 ' +
-      formatMoney(r.planned) +
-      ' 亿元（' +
-      formatMoney(r.planned, '万') +
-      ' 万元） · 计收 ' +
-      formatMoney(r.recognized) +
-      ' 亿元（' +
-      formatMoney(r.recognized, '万') +
-      ' 万元） · 兑现率 ' +
-      formatRate(r.rate === null ? null : String(r.rate)),
+    detail: amountDescription({ ...r, rate: r.rate === null ? null : String(r.rate) }),
   }));
 
   return (
@@ -60,7 +50,7 @@ export function CockpitChart({ rows }: { rows: Point[] }) {
         yAxis: [
           {
             type: 'value',
-            name: '亿元',
+            name: '万元',
             nameTextStyle: { color: '#94A3B8', fontSize: 11.5 },
             ...DARK_AXIS_COMMON,
           },
@@ -93,7 +83,7 @@ export function CockpitChart({ rows }: { rows: Point[] }) {
                 ],
               },
             },
-            data: rows.map((r) => Number(r.planned) / 10000),
+            data: rows.map((r) => Number(r.planned)),
           },
           {
             name: '计收',
@@ -113,7 +103,7 @@ export function CockpitChart({ rows }: { rows: Point[] }) {
                 ],
               },
             },
-            data: rows.map((r) => Number(r.recognized) / 10000),
+            data: rows.map((r) => Number(r.recognized)),
           },
           {
             name: '兑现率',

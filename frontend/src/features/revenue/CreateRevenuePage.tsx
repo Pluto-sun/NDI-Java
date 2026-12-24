@@ -9,7 +9,7 @@ import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { revenueApi, type Reference } from './api';
 import { CreationApproverField } from './components/CreationApproverField';
 import { RevenueFieldsForm } from './RevenueFieldsForm';
-import { revenueProjectStatuses } from './sourceOptions';
+import { networkBusinessNumberError, revenueProjectStatuses } from './sourceOptions';
 
 const errorMessage = (cause: unknown) =>
   cause instanceof Error ? cause.message : '操作失败，请稍后重试';
@@ -46,9 +46,12 @@ export function CreateRevenuePage() {
   }, []);
 
   const hasRecognitionAmount = Boolean(recognition['认定金额']?.trim());
+  const network = values['三化分类'] === '网络化';
+  const recognitionRequired = network || hasRecognitionAmount;
   const showApprover = !canRecognizeDirectly && hasRecognitionAmount;
 
   async function submit() {
+    if (networkBusinessNumberError(values)) return;
     const invalid = precisionError({ ...values, ...recognition });
     if (invalid) {
       setError(invalid);
@@ -118,9 +121,10 @@ export function CreateRevenuePage() {
         >
           <FormSection
             title="来源信息"
-            description="支持新增数字化、智能化计收。网络化仅管理员和集团可导入，不参与重复校验。条款编号可留空，纯数字编号会去除前导零。"
+            description="数字化、智能化必填合同编号。条款编号可留空，纯数字条款编号会去除前导零。"
           >
             <RevenueFieldsForm
+              allowNetwork={canRecognizeDirectly}
               reference={reference}
               values={values}
               onChange={(key, val) => setValues((old) => ({ ...old, [key]: val }))}
@@ -129,13 +133,18 @@ export function CreateRevenuePage() {
 
           <FormSection
             title="认定信息"
-            description="认定金额留空时保存为未认定。填写金额后，请补齐其余认定信息。"
+            description={
+              network
+                ? '网络化须填写正数认定金额、通报项目名称和对应省分（集成）。'
+                : '认定金额留空时保存为未认定。填写金额后，请补齐其余认定信息。'
+            }
           >
             <Row gutter={16}>
               <Col span={12}>
-                <Form.Item label="认定金额">
+                <Form.Item label="认定金额" required={network}>
                   <Input
                     aria-label="认定金额"
+                    required={network}
                     inputMode="decimal"
                     value={recognition['认定金额'] ?? ''}
                     placeholder="最多15位小数"
@@ -146,11 +155,11 @@ export function CreateRevenuePage() {
                 </Form.Item>
               </Col>
               <Col span={12}>
-                <Form.Item label="通报项目名称" required={hasRecognitionAmount}>
+                <Form.Item label="通报项目名称" required={recognitionRequired}>
                   <Input
                     aria-label="通报项目名称"
                     placeholder="请输入通报项目名称"
-                    required={hasRecognitionAmount}
+                    required={recognitionRequired}
                     value={recognition['通报项目名称'] ?? ''}
                     onChange={(event) =>
                       setRecognition((old) => ({ ...old, 通报项目名称: event.target.value }))
@@ -159,7 +168,7 @@ export function CreateRevenuePage() {
                 </Form.Item>
               </Col>
               <Col span={showApprover ? 8 : 12}>
-                <Form.Item label="项目状态" required={hasRecognitionAmount}>
+                <Form.Item label="项目状态" required={!network && hasRecognitionAmount}>
                   <Select
                     aria-label="项目状态"
                     allowClear
@@ -174,7 +183,7 @@ export function CreateRevenuePage() {
                 </Form.Item>
               </Col>
               <Col span={showApprover ? 8 : 12}>
-                <Form.Item label="对应省分（集成）" required={hasRecognitionAmount}>
+                <Form.Item label="对应省分（集成）" required={recognitionRequired}>
                   <Select
                     aria-label="对应省分（集成）"
                     showSearch
@@ -212,6 +221,7 @@ export function CreateRevenuePage() {
             <Button
               type="primary"
               form="create-revenue-page"
+              data-testid="revenue-create-submit"
               htmlType="submit"
               loading={busy}
               disabled={busy}

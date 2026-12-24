@@ -132,7 +132,7 @@ export default function RevenueCockpit() {
           <>
             <span>
               按费用账期与生效认定统计 · 计收范围 {data.nationalRevenue ? '全国' : '当前可见范围'} ·
-              格物项目范围 {scope[data.projectScope]}
+              格物差距按当年签约且格物签约额大于零的正式项目统计 · {scope[data.projectScope]}
             </span>
             {error && <Alert type="warning" title={error} />}
           </>
@@ -205,7 +205,9 @@ export default function RevenueCockpit() {
                   label: '集成归属冲突 ' + data.conflicts.length + ' 个合同',
                   children: (
                     <div style={{ fontSize: 12, color: '#CBD5E1' }}>
-                      <p style={{ margin: '0 0 6px' }}>冲突合同的签约数据在主归属省分统计一次。</p>
+                      <p style={{ margin: '0 0 6px' }}>
+                        冲突合同的签约和有效认定计收数据仅在正式项目主归属省分统计一次。
+                      </p>
                       {data.conflicts.map((item) => (
                         <div key={item.contract}>
                           {item.contract} · {item.regions.join('、')}

@@ -1,5 +1,7 @@
 package com.pluto.ndi.revenue.service;
 
+import com.pluto.ndi.formal.service.FormalRevenueSyncService;
+
 import static com.pluto.ndi.revenue.util.RevenueFields.invalid;
 import com.pluto.ndi.revenue.domain.Revenue.*;
 import com.pluto.ndi.revenue.domain.RevenueError;
@@ -24,8 +26,10 @@ public class RevenueSourceService {
   private final IdentityDirectory identities;
   private final AuditWriter audit;
   private final Clock clock;
+  private final FormalRevenueSyncService sync;
   public RevenueSourceService(RevenueMapper entries, RevenueSourceMapper sources, RevenueAccessService access,
-      RevenueFields fields, IdentityDirectory identities, AuditWriter audit, Clock clock) {
+      RevenueFields fields, IdentityDirectory identities, AuditWriter audit, Clock clock, FormalRevenueSyncService sync) {
+    this.sync = sync;
     this.entries=entries;this.sources=sources;this.access=access;this.fields=fields;this.identities=identities;this.audit=audit;this.clock=clock;
   }
   private Entry find(UUID actor,UUID id,boolean lock) {
@@ -41,6 +45,12 @@ public class RevenueSourceService {
     return rights.local() && (!source.organization() || rights.readsAssignedOrganizations())
         && sources.assignedProvince(source).filter(p->p.equals(rights.user().provinceId())).isPresent();
   }
+  @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
+  public void requireAttribution(RevenueFields.Source source, Recognition recognition) {
+    if (recognition.integratedProvinceId() == null && sources.assignedProvince(source).isEmpty())
+      throw invalid("归属省分必填，请选择对应省分（集成）或先配置组织归属");
+  }
+
   private void targetScope(UUID actor,RevenueFields.Source source) {
     var rights=access.action(actor, "revenue:edit");
     if(rights.national() || rights.reviewer() && entries.canCreateInScope(rights,source))return;
@@ -66,6 +76,7 @@ public class RevenueSourceService {
     if(!allowed(actor,e))throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     if(e.version()!=version || e.pendingRequestId()!=null)throw new BusinessException(CommonErrorCode.CONFLICT);
     var source=fields.normalizeImport(proposed);targetScope(actor,source);
+    if (e.recognition() != null) requireAttribution(source, e.recognition());
     if(sources.duplicate(id,source))throw invalid("费用账期、合同、条款、业务号码、自然客户和产品编码组合已存在");
     if(e.source().equals(source.fields()))return e;
     var at=clock.instant();
@@ -105,8 +116,12 @@ public class RevenueSourceService {
     apply(reviewer,e,proposed,request.id());
   }
   private void apply(UUID actor,Entry before,RevenueFields.Source source,UUID request) {
+    if (before.recognition() != null) requireAttribution(source, before.recognition());
+    var oldRef = entries.syncRef(before.id());
     try { sources.update(before.id(),source,clock.instant()); }
     catch(DataIntegrityViolationException failure) { throw new BusinessException(CommonErrorCode.CONFLICT); }
+    if (before.recognition() != null) sync.syncByRefs(actor, List.of(RevenueService.syncKey(oldRef),
+        RevenueService.syncKey(entries.syncRef(before.id()))));
     var detail=new LinkedHashMap<String,Object>();detail.put("before",before.source());detail.put("after",source.fields());if(request!=null)detail.put("requestId",request);
     audit.record(actor,"REVENUE_ENTRY",before.id(),"REVENUE_SOURCE_UPDATED",detail);
   }

@@ -1,5 +1,7 @@
 package com.pluto.ndi.revenue.mapper;
 
+import com.pluto.ndi.revenue.dto.RevenueSyncRef;
+
 import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.shared.reporting.SchedulingOverviewSource;
 import com.pluto.ndi.shared.reporting.DashboardSummary.Metric;
@@ -314,15 +316,23 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
         return new Where(sql.toString(), args);
     }
 
+    // V92 generates both columns from the persisted category and identifiers.
+    public RevenueSyncRef syncRef(UUID id) {
+        return jdbc.queryForObject("""
+                SELECT sync_ref_type, sync_ref_no FROM revenue_entry WHERE id=UUID_TO_BIN(:id)
+                """, Map.of("id", id.toString()), (rs, n) -> new RevenueSyncRef(rs.getString(1), rs.getString(2)));
+    }
+
     public List<Match> deletionMatches(Access access, Filter filter, boolean lock) {
         var w = where(access, filter);
         return jdbc.query("""
                 SELECT BIN_TO_UUID(e.id), e.version_no, JSON_VALUE(e.source_fields,'$."三化分类"'),
                     (SELECT BIN_TO_UUID(r.id) FROM revenue_recognition_request r
-                     WHERE r.entry_id=e.id AND r.status='PENDING')
+                     WHERE r.entry_id=e.id AND r.status='PENDING'), e.sync_ref_type, e.sync_ref_no
                 FROM revenue_entry e
                 """ + w.sql() + (lock ? " ORDER BY e.id FOR UPDATE" : " ORDER BY e.id"),
-                w.args(), (rs, n) -> new Match(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getString(4)));
+                w.args(), (rs, n) -> new Match(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getString(4),
+                        new RevenueSyncRef(rs.getString(5), rs.getString(6))));
     }
 
     // Only the locked primary keys are eligible. Never re-run a broad predicate during cleanup.

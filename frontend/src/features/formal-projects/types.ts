@@ -1,11 +1,31 @@
 export type RefType = 'CONTRACT' | 'BIZ';
-export type RevenueStatus = '未计收' | '计收中' | '已完成';
+export const revenueStatuses = [
+  '未计收',
+  '部分计收',
+  '计收完成',
+  '已计收（无签约额）',
+  '计收异常',
+] as const;
+export type RevenueStatus = (typeof revenueStatuses)[number];
+export type ProductAmounts<T = string> = Record<'net5g' | 'gewu' | 'bigData' | 'wangwu', T>;
 
-export interface ProductSignedAmounts {
-  net5g: number;
-  gewu: number;
-  bigData: number;
-  wangwu: number;
+export interface LinkedRevenueEntry {
+  entryId: string;
+  feeMonth: string;
+  category: '网络化' | '数字化' | '智能化';
+  productName: string | null;
+  mappedPlatform: string;
+  attributionProvinceName: string | null;
+  recognizedAmountYuan: string;
+  recognizedAt: string;
+}
+export interface FormalProjectDetail extends FormalProjectItem {
+  linkedRevenueSummary: {
+    effectiveEntryCount: number;
+    hasNegativeOffset: boolean;
+    distinctProvinces: string[];
+    entries: LinkedRevenueEntry[];
+  };
 }
 
 export interface FormalProjectItem {
@@ -13,7 +33,7 @@ export interface FormalProjectItem {
   version: number;
   canEdit: boolean;
   provinceId: string;
-  cityId?: string;
+  cityId?: string | null;
   industryCode?: string;
   unifiedName: string;
   nameLocked: boolean;
@@ -34,9 +54,17 @@ export interface FormalProjectItem {
   revenueName: string;
   opportunityName: string;
   opportunityId: string;
-  contractAmount: number;
-  products: ProductSignedAmounts;
-  revenueTotal: number;
+  contractAmount: number | null;
+  products: ProductAmounts | null;
+  revenueTotal: string;
+  revenueProducts: ProductAmounts;
+  pendingRevenue: number | null;
+  completionRate: number | null;
+  revenueYears: number[];
+  autoCreated: boolean;
+  manuallyEdited: boolean;
+  attributionConflict: boolean;
+  revenueEntryCount: number;
   revenueStatus: RevenueStatus;
   benchmark: boolean;
   pendingApproval: boolean;
@@ -47,21 +75,18 @@ export interface FormalProjectNationalKpi {
   projectCount: number;
   contractTotal: number;
   fourProductTotal: number;
-  productBreakdown: ProductSignedAmounts;
+  productBreakdown: ProductAmounts<number>;
   revenueTotal: number;
   completionRate: number | null;
 }
 
 export interface FormalProjectFilter {
   keyword?: string;
-  revenueStatus?: string;
+  revenueStatus?: RevenueStatus;
+  attributionConflict?: 'true' | 'false';
   signYear?: string;
   revenueYear?: string;
   province?: string;
   industry?: string;
   benchmark?: string;
-}
-
-export function sumFourProducts(p: ProductSignedAmounts): number {
-  return Number((p.net5g + p.gewu + p.bigData + p.wangwu).toFixed(2));
 }

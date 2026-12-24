@@ -33,11 +33,11 @@ export function RevenueRanking({ regions }: { regions: Region[] }) {
 }
 
 const metrics = [
-  ['签约数', 'signedCount'],
-  ['计收数', 'recognizedCount'],
+  ['签约项目数', 'signedCount'],
+  ['已计收项目数', 'recognizedCount'],
   ['数量差距', 'countGap'],
   ['签约金额', 'signedAmount'],
-  ['计收金额', 'recognizedAmount'],
+  ['有效认定计收额', 'recognizedAmount'],
   ['金额差距', 'amountGap'],
 ] as const;
 

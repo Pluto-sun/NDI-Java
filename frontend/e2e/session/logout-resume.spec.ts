@@ -66,7 +66,7 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
   await page.goto('/workbench');
   await expect(
-    page.getByRole('region', { name: '全国与三化项目核心指标', exact: true }),
+    page.getByRole('region', { name: '全国与三化商机核心指标', exact: true }),
   ).toBeVisible();
   await expect(page.getByTestId('dashboard-kpi')).toHaveCount(4);
   await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();

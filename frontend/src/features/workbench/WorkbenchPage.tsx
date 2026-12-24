@@ -1,4 +1,4 @@
-import { projectStageLabel } from '../../shared/projects/stageMeta';
+import { projectStageLabel, OPPORTUNITY_COCKPIT_TABS } from '../../shared/projects/stageMeta';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -18,8 +18,9 @@ import {
 import type { ReferenceData } from '../../shared/types';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
-import { amount, businessDate, dateTime } from '../../shared/ui/format';
-import { PROJECT_STAGE_TABS } from '../../shared/ui/ProjectStageTabs';
+import { formatWan as amount } from '../../shared/cockpit/moneyFormat';
+import { businessDate, dateTime } from '../../shared/ui/format';
+
 import {
   CockpitScreen,
   CockpitSelect,
@@ -46,16 +47,16 @@ import { StageTables } from './StageTables';
 
 export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const stage = PROJECT_STAGE_TABS.some((item) => item.code === searchParams.get('stage'))
+  const stage = OPPORTUNITY_COCKPIT_TABS.some((item) => item.code === searchParams.get('stage'))
     ? searchParams.get('stage')!
     : '';
   const stageLabel = stage
-    ? `（${PROJECT_STAGE_TABS.find((item) => item.code === stage)?.label}阶段）`
+    ? `（${OPPORTUNITY_COCKPIT_TABS.find((item) => item.code === stage)?.label}阶段）`
     : '';
 
   useEffect(() => {
     const prev = document.title;
-    document.title = '项目管理驾驶舱 · 联通格物';
+    document.title = '商机驾驶舱 · 联通格物';
     return () => {
       document.title = prev;
     };
@@ -65,7 +66,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const [from, setFrom] = useState(`${currentMonth.slice(0, 4)}-01`);
   const [to, setTo] = useState(currentMonth);
   const [range, setRange] = useState({ from, to });
-  const [includeTerminated, setIncludeTerminated] = useState(false);
+  const [includeTerminatedPreference, setIncludeTerminatedPreference] = useState(false);
+  const includeTerminated = stage === 'TERMINATED' || includeTerminatedPreference;
   const [dateOpen, setDateOpen] = useState(false);
 
   const [regionFilter, setRegionFilter] = useState<ClassificationFilter>({
@@ -77,7 +79,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const [regionMetric, setRegionMetric] = useState<'amount' | 'count'>('amount');
   const [trendMetric, setTrendMetric] = useState<'amount' | 'count'>('amount');
 
-  // 整屏统一受顶栏时间筛选器控制（含经营总览、区域分布、趋势分析与近期项目变动）
+  // 整屏统一受顶栏时间筛选器控制（含经营总览、区域分布、趋势分析与近期商机变动）
   const filter = useMemo<DashboardFilter>(
     () => ({ ...range, stage, includeTerminated }),
     [range, stage, includeTerminated],
@@ -138,7 +140,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const kpiItems: KpiItem[] = data
     ? [
         {
-          label: '全国项目数及总金额',
+          label: '全国商机数及总金额',
           value: data.current.projectCount.toLocaleString('zh-CN'),
           unit: '个',
           secondaryValue: amount(data.current.totalAmount),
@@ -154,7 +156,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
               ? percent(itemData.amount, data.current.totalAmount)
               : percent(itemData.count, data.current.projectCount);
           return {
-            label: `${item.label}项目数及总金额`,
+            label: `${item.label}商机数及总金额`,
             badge: `占比 ${share}`,
             value: itemData.count.toLocaleString('zh-CN'),
             unit: '个',
@@ -170,7 +172,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
 
   const trendStages = stage
     ? [stage]
-    : PROJECT_STAGE_TABS.filter((item) => item.code).map((item) => item.code);
+    : OPPORTUNITY_COCKPIT_TABS.filter((item) => item.code).map((item) => item.code);
 
   const monthSources = Object.fromEntries(
     (trend.data?.trend ?? []).map((month) => [
@@ -228,10 +230,12 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
         <MonthPicker aria-label="所属月份结束" value={to} min={from} required onChange={setTo} />
       </div>
       <Checkbox
+        data-testid="opportunity-include-terminated"
+        disabled={stage === 'TERMINATED'}
         checked={includeTerminated}
-        onChange={(event) => setIncludeTerminated(event.target.checked)}
+        onChange={(event) => setIncludeTerminatedPreference(event.target.checked)}
       >
-        含已终止项目
+        含已终止商机
       </Checkbox>
       <Button htmlType="submit" type="primary" size="small" disabled={main.busy}>
         应用月份范围
@@ -241,10 +245,11 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
 
   const headerControls = (
     <>
-      <div className="ndi-ck-pill-group" role="tablist" aria-label="项目阶段切换">
-        {PROJECT_STAGE_TABS.map((tab) => (
+      <div className="ndi-ck-pill-group" role="tablist" aria-label="商机阶段切换">
+        {OPPORTUNITY_COCKPIT_TABS.map((tab) => (
           <button
             key={tab.code || 'ALL'}
+            data-testid={`opportunity-stage-${tab.code.toLowerCase().replaceAll('_', '-') || 'all'}`}
             type="button"
             role="tab"
             aria-selected={stage === tab.code}
@@ -289,13 +294,13 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   return (
     <CockpitScreen
       id="project-dashboard"
-      title={`项目管理驾驶舱${stageLabel}`}
-      subtitle="PROJECT MANAGEMENT COCKPIT"
+      title={`商机驾驶舱${stageLabel}`}
+      subtitle="OPPORTUNITY COCKPIT"
       controls={headerControls}
       footer={
         <>
           <span>
-            统计区间 {range.from} 至 {range.to} · 项目唯一所属月份不重复累计 · 每 30 秒自动刷新
+            统计区间 {range.from} 至 {range.to} · 商机唯一所属月份不重复累计 · 每 30 秒自动刷新
           </span>
           <span>{main.updatedAt ? `更新于 ${dateTime(main.updatedAt)}` : ''}</span>
         </>
@@ -313,19 +318,19 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
           )}
 
           {data ? (
-            <KpiGrid items={kpiItems} ariaLabel="全国与三化项目核心指标" />
+            <KpiGrid items={kpiItems} ariaLabel="全国与三化商机核心指标" />
           ) : (
             !main.error && <Loading />
           )}
 
           {/* 主体左 6 : 中 12 : 右 6 */}
           <div className="ndi-ck-grid-workbench">
-            {/* 左列：上 46% 阶段分布概览 + 下 54% 近期项目变动 */}
+            {/* 左列：上 46% 阶段分布概览 + 下 54% 近期商机变动 */}
             <div className="ndi-ck-workbench-left">
               <TechPanel
                 title={`阶段分布概览${stageLabel}`}
                 icon={<PieChartOutlined />}
-                note={stage ? '单阶段分布' : '项目数 / 金额'}
+                note={stage ? '单阶段分布' : '商机数 / 金额'}
               >
                 {!data ? (
                   <Loading />
@@ -377,8 +382,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                       style={{ width: 98 }}
                       onChange={(value) => setRegionMetric(value)}
                       options={[
-                        { value: 'amount', label: '金额(万元)' },
-                        { value: 'count', label: '项目数(个)' },
+                        { value: 'amount', label: '商机金额(万元)' },
+                        { value: 'count', label: '商机数(个)' },
                       ]}
                     />
                   </>
@@ -414,8 +419,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                       style={{ width: 92 }}
                       onChange={(value) => setTrendMetric(value)}
                       options={[
-                        { value: 'amount', label: '项目金额' },
-                        { value: 'count', label: '项目数量' },
+                        { value: 'amount', label: '商机金额' },
+                        { value: 'count', label: '商机数量' },
                       ]}
                     />
                   </>
@@ -444,7 +449,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
             {/* 右列：省分分布排行（全量展示全部省分） */}
             <TechPanel title="省分分布排行" icon={<TrophyOutlined />} note="全部省分">
               <RankBarList
-                emptyText="此筛选条件下暂无区域项目"
+                emptyText="此筛选条件下暂无区域商机"
                 items={regionRows.map((r) => ({
                   id: r.id,
                   name: canonical(r.name),
@@ -456,7 +461,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                   subText:
                     regionMetric === 'amount'
                       ? `${r.summary.projectCount}个`
-                      : `${amount(r.summary.totalAmount)}万`,
+                      : `${amount(r.summary.totalAmount)}万元`,
                   hint: `${r.name}：${r.summary.projectCount} 个 / ${amount(r.summary.totalAmount)} 万元`,
                 }))}
               />

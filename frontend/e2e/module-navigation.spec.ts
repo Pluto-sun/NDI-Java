@@ -93,7 +93,7 @@ test('六个模块与顶栏消息、多级菜单、占位页及个人中心可�
   await expect(opened).toHaveCount(4);
   await expandSidebarGroup(page, '驾驶舱');
   const opening = page.waitForEvent('popup');
-  await nav.getByRole('link', { name: '项目管理驾驶舱', exact: true }).click();
+  await nav.getByRole('link', { name: '商机驾驶舱', exact: true }).click();
   const cockpit = await opening;
   const cockpitGuard = attachAntdConsoleGuard(cockpit);
   await expect(cockpit.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeEnabled();

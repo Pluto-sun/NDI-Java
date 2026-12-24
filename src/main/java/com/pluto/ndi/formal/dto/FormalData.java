@@ -15,7 +15,19 @@ public final class FormalData {
                               @NotBlank @Size(max=100) String refNo) {}
     public record Rename(@NotNull Long version, @NotBlank @Size(max=200) String unifiedName) {}
     public record Filter(String keyword, String revenueStatus, Integer signYear, Integer revenueYear,
-                         UUID provinceId, String industryCode, Boolean benchmark) {}
+                         UUID provinceId, String industryCode, Boolean benchmark, Boolean attributionConflict) {}
+    public record ProductAmounts(String net5g, String gewu, String bigData, String wangwu) {
+        public static ProductAmounts from(Products p) {
+            if (p == null || p.total() == null) return null;
+            return new ProductAmounts(p.net5g().toPlainString(), p.gewu().toPlainString(),
+                    p.bigData().toPlainString(), p.wangwu().toPlainString());
+        }
+    }
+    public record LinkedRevenueEntryItem(UUID entryId, String feeMonth, String category, String productName,
+                                         String mappedPlatform, String attributionProvinceName,
+                                         String recognizedAmountYuan, Instant recognizedAt) {}
+    public record LinkedRevenueSummary(int effectiveEntryCount, boolean hasNegativeOffset,
+                                       List<String> distinctProvinces, List<LinkedRevenueEntryItem> entries) {}
     public record Kpi(int year, long projectCount, BigDecimal contractTotal, BigDecimal fourProductTotal,
                       Products productBreakdown, BigDecimal revenueTotal, BigDecimal completionRate) {}
     public record Snapshot(FormalWrite data, String province, String city) {}

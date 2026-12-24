@@ -1,5 +1,6 @@
 package com.pluto.ndi.revenue.service;
 
+import com.pluto.ndi.formal.service.FormalRevenueSyncService;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.revenue.mapper.RevenueOrganizationMapper;
 import com.pluto.ndi.revenue.mapper.RevenueOrganizationMapper.Assignment;
@@ -21,9 +22,11 @@ public class RevenueOrganizationService {
     private final OrganizationDirectory organizations;
     private final AuditWriter audit;
     private final Clock clock;
+    private final FormalRevenueSyncService sync;
 
     public RevenueOrganizationService(RevenueAccessService access, RevenueOrganizationMapper mapper,
-            OrganizationDirectory organizations, AuditWriter audit, Clock clock) {
+            OrganizationDirectory organizations, AuditWriter audit, Clock clock, FormalRevenueSyncService sync) {
+        this.sync = sync;
         this.access = access;
         this.mapper = mapper;
         this.organizations = organizations;
@@ -49,6 +52,7 @@ public class RevenueOrganizationService {
         var previous = mapper.lock(key);
         if (!Objects.equals(previous, provinceId)) {
             mapper.update(key, actor, provinceId, Instant.now(clock));
+            sync.syncByRefs(actor, mapper.effectiveRefs(key).stream().map(RevenueService::syncKey).toList());
             var detail = new LinkedHashMap<String, Object>();
             detail.put("organizationKey", key);
             detail.put("organizationName", name);
