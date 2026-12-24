@@ -84,7 +84,9 @@ public class FormalRevenueSyncMapper {
     public Optional<FormalProjectSyncRow> findFormalProjectForUpdate(String refType, String refNo) {
         return jdbc.query("""
                 SELECT BIN_TO_UUID(id) AS id, ref_type, ref_no, version_no,
-                       auto_created, manually_edited, name_locked,
+                       auto_created, (manually_edited OR EXISTS (
+                           SELECT 1 FROM formal_project_merge m WHERE m.target_id=formal_project.id AND m.active_key=1
+                       )) AS manually_edited, name_locked,
                        unified_name, contract_name, opportunity_name, revenue_name,
                        BIN_TO_UUID(province_id) AS province_id, source_province, source_org,
                        contract_amount, net5g, gewu, big_data, wangwu,
@@ -101,7 +103,7 @@ public class FormalRevenueSyncMapper {
         return jdbc.query(
                 EFFECTIVE_REVENUE_SELECT + """
                         AND e.sync_ref_type = :refType
-                        AND e.sync_ref_no = :refNo
+                        AND e.sync_ref_no COLLATE utf8mb4_0900_ai_ci = :refNo
                         ORDER BY COALESCE(e.recognized_at, e.updated_at, e.created_at) ASC, e.id ASC
                         """,
                 Map.of("refType", refType, "refNo", refNo),
@@ -121,7 +123,7 @@ public class FormalRevenueSyncMapper {
                 )
                 """ + EFFECTIVE_REVENUE_SELECT + """
                 AND EXISTS (SELECT 1 FROM refs r WHERE e.sync_ref_type=r.ref_type
-                            AND e.sync_ref_no=r.ref_no COLLATE utf8mb4_bin)
+                            AND e.sync_ref_no COLLATE utf8mb4_0900_ai_ci=r.ref_no)
                 ORDER BY effective_at, e.id
                 """, Map.of("target", target.toString(), "source", source.toString()), this::mapRevenueRow);
     }

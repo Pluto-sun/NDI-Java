@@ -5,6 +5,7 @@ import com.pluto.ndi.formal.dto.FormalData.Change;
 import com.pluto.ndi.formal.mapper.*;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.formal.dto.FormalMerge.Ref;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.dao.*;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.*;
 public class ConversionLedger {
     private final FormalService formal;
     private final FormalMapper rows;
+    private final FormalReferenceMapper refs;
     private final FormalApprovalMapper locks;
     private final IdentityDirectory identity;
     private final AuditWriter audit;
@@ -24,7 +26,8 @@ public class ConversionLedger {
 
     public ConversionLedger(FormalService formal, FormalMapper rows, FormalApprovalMapper locks,
                             IdentityDirectory identity, AuditWriter audit,
-                            FormalRevenueSyncService revenueSync) {
+                            FormalRevenueSyncService revenueSync, FormalReferenceMapper refs) {
+        this.refs=refs;
         this.formal = formal;
         this.rows = rows;
         this.locks = locks;
@@ -55,6 +58,9 @@ public class ConversionLedger {
     public void reserve(UUID request, Conversion c, Conversion.Source source, LocalDate date) {
         proposal(c, source, date, null);
         try {
+            var ref = new Ref(c.refType(),c.refNo());
+            refs.lock(List.of(ref));
+            refs.rejectAlias(ref);
             locks.claim(request,c.refType(),c.refNo());
             var existingId = rows.existing(c.refType(),c.refNo());
             if (existingId.isPresent() && !FormalService.isMergeableAutoCreated(rows.detail(existingId.get(), false))) {
@@ -69,6 +75,9 @@ public class ConversionLedger {
 
     public void apply(UUID actor, UUID request, Conversion c, Conversion.Source source, LocalDate date) {
         try {
+            var ref = new Ref(c.refType(),c.refNo());
+            refs.lock(List.of(ref));
+            refs.rejectAlias(ref);
             var existingId = rows.existing(c.refType(),c.refNo());
             Map<String, Object> existingRow = null;
             if (existingId.isPresent()) {

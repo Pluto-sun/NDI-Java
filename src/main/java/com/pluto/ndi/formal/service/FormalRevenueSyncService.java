@@ -10,6 +10,9 @@ import com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.ExistingProjectS
 import com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.RevenueItem;
 import com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.SyncResult;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.formal.dto.FormalMerge.Ref;
+import com.pluto.ndi.formal.mapper.FormalReferenceMapper;
+import org.springframework.transaction.annotation.Isolation;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -42,10 +45,12 @@ public class FormalRevenueSyncService {
     private static final String PLACEHOLDER = "--";
 
     private final FormalRevenueSyncMapper mapper;
+    private final FormalReferenceMapper refs;
     private final AuditWriter audit;
     private final ObjectMapper json;
 
-    public FormalRevenueSyncService(FormalRevenueSyncMapper mapper, AuditWriter audit, ObjectMapper json) {
+    public FormalRevenueSyncService(FormalRevenueSyncMapper mapper, AuditWriter audit, ObjectMapper json, FormalReferenceMapper refs) {
+        this.refs = refs;
         this.mapper = mapper;
         this.audit = audit;
         this.json = json;
@@ -67,12 +72,12 @@ public class FormalRevenueSyncService {
 
     public record SyncExecution(SyncOutcome outcome, UUID projectId) {}
 
-    @Transactional
+    @Transactional(isolation=Isolation.READ_COMMITTED)
     public SyncExecution syncByRef(UUID actorId, String refType, String refNo) {
         return syncByRefInternal(actorId, refType, refNo, mapper.findEnabledDigitalMappings());
     }
 
-    @Transactional
+    @Transactional(isolation=Isolation.READ_COMMITTED)
     public void syncByRefs(UUID actorId, Collection<SyncRefKey> targets) {
         if (targets == null || targets.isEmpty()) {
             return;
@@ -89,6 +94,8 @@ public class FormalRevenueSyncService {
                 distinct.add(new SyncRefKey(normalizedType, normalizedNo));
             }
         }
+        refs.lock(distinct.stream().filter(k -> k.refNo().length() <= MAX_REF_NO_LENGTH)
+                .map(k -> new Ref(k.refType(),k.refNo())).toList());
         for (SyncRefKey target : distinct) {
             syncByRefInternal(actorId, target.refType(), target.refNo(), mappings);
         }
@@ -109,8 +116,13 @@ public class FormalRevenueSyncService {
             return new SyncExecution(SyncOutcome.SKIPPED_REF_NO_TOO_LONG, null);
         }
 
+        var routed = refs.route(new Ref(refType,refNo));
+        refType = routed.type();
+        refNo = routed.number();
         Optional<FormalProjectSyncRow> existingOpt = mapper.findFormalProjectForUpdate(refType, refNo);
-        List<RevenueSyncSourceRow> sourceRows = mapper.findEffectiveRevenueByRef(refType, refNo);
+        List<RevenueSyncSourceRow> sourceRows = existingOpt.isPresent()
+                ? mapper.findMergeRevenue(existingOpt.get().id(), existingOpt.get().id())
+                : mapper.findEffectiveRevenueByRef(refType, refNo);
         List<RevenueItem> items = sourceRows.stream().map(FormalRevenueSyncService::toRevenueItem).toList();
         ExistingProjectState existingState = existingOpt.map(this::toExistingState).orElse(ExistingProjectState.absent());
 
@@ -126,6 +138,7 @@ public class FormalRevenueSyncService {
             if (result.provinceId() == null) {
                 return new SyncExecution(SyncOutcome.SKIPPED_MISSING_PROVINCE, null);
             }
+            if (refs.occupied(routed)) throw com.pluto.ndi.formal.dto.FormalError.CONFLICT.error();
             return createOrRetryUpdate(actorId, effectiveActor, refType, refNo, sourceRows, result, enabledDigitalMappings);
         }
 

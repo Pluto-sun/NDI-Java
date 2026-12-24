@@ -32,6 +32,7 @@ public abstract class ApplicationMySqlIT extends SharedMySqlIT {
     private static GenericContainer<?> startStorage() {
         var storage = new GenericContainer<>("netiedge/minio:RELEASE.2025-01-20T14-49-07Z")
                 .withTmpFs(Map.of("/data", "rw,size=256m"))
+                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withAutoRemove(true))
                 .withEnv("MINIO_ROOT_USER", "ndi_test_admin").withEnv("MINIO_ROOT_PASSWORD", "ndi_test_password")
                 .withCommand("server /data").withExposedPorts(9000)
                 .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));

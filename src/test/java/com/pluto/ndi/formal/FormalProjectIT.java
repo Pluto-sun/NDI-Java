@@ -46,8 +46,202 @@ class FormalProjectIT extends ApplicationMySqlIT {
     @Autowired WebApplicationContext webContext;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    private UUID opportunity(UUID admin, UUID province) {
+        UUID opportunityId = UUID.randomUUID();
+        var city = service.reference(admin).cities().stream()
+                .filter(c -> c.provinceId().equals(province)).findFirst().orElseThrow();
+        jdbc.update("""
+                INSERT INTO project_project (
+                    id, project_code, province_id, city_id, project_name, customer_name, customer_need,
+                    total_amount, current_stage_code, city_account_manager_name, version_no,
+                    created_by, created_at, updated_by, updated_at, attribution_month,
+                    contract_no, construction_content_raw
+                ) VALUES (
+                    UUID_TO_BIN(?), ?, UUID_TO_BIN(?), UUID_TO_BIN(?), '商机转签项目名', '测试客户', '客户需求',
+                    10, 'SCHEME', '经理', 0,
+                    UUID_TO_BIN(?), UTC_TIMESTAMP(), UUID_TO_BIN(?), UTC_TIMESTAMP(), '2026-06-01',
+                    'MERGE-CONV-01', '场景'
+                )
+                """, opportunityId.toString(), "OPP-" + opportunityId,
+                province.toString(), city.id().toString(), admin.toString(), admin.toString());
+
+        return opportunityId;
+    }
+
     @Nested
     class MergePreview {
+        private org.springframework.test.web.servlet.ResultActions submit(UUID actor, UUID target, UUID source)
+                throws Exception {
+            return MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(post("/api/v1/formal-projects/merges")
+                            .header("X-NDI-Actor-Id", actor).contentType("application/json")
+                            .content("""
+                                {"targetId":"%s","sourceId":"%s","adoptSourceName":false,"mergeReason":"同一项目"}
+                                """.formatted(target, source)));
+        }
+
+        @Test void routesChainAndProtectsAlias() throws Exception {
+            var admin = user("SYSTEM_ADMIN",null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var a = automatic(admin,province,"AA");
+            var b = automatic(admin,province,"BB");
+            insertEffectiveRevenue(admin,"2026-04",province,false,"CC","C1","网络化","BC","专网",
+                    "网络","测试省","公司",new BigDecimal("10000"),province,Instant.now());
+            var c = revenueSync.syncByRef(admin,"BIZ","BC").projectId();
+            submit(admin,b,a).andExpect(status().isOk());
+            submit(admin,c,b).andExpect(status().isOk());
+            insertEffectiveRevenue(admin,"2026-03",province,false,"AA","C2","数字化",null,"格物平台",
+                    "补收","测试省","公司",new BigDecimal("-20000"),province,Instant.now());
+            assertEquals(c,revenueSync.syncByRef(admin,"CONTRACT","AA").projectId());
+            var report = backfillService.runStartupIfNeeded().orElseThrow();
+            assertEquals(1,report.syncedProjectCount());
+            var detail = service.detail(admin,c);
+            assertEquals("-0.9999999999999999998",detail.get("revenueTotal"));
+            assertEquals(4,detail.get("revenueEntryCount"));
+            assertEquals("计收异常",detail.get("revenueStatus"));
+            assertEquals(4,((FormalData.LinkedRevenueSummary)detail.get("linkedRevenueSummary")).entries().size());
+            assertThrows(BusinessException.class,() -> service.conflict(admin,new FormalData.NumberCheck("CONTRACT","aa")));
+            jdbc.update("DELETE FROM revenue_entry WHERE contract_no IN ('AA','BB','CC')");
+            assertEquals(c,revenueSync.syncByRef(admin,"CONTRACT","AA").projectId());
+            assertEquals(0,service.detail(admin,c).get("revenueEntryCount"));
+        }
+
+        @Test void serializesCompetingTargets() throws Exception {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor,province,"AA");
+            var b = automatic(actor,province,"BB");
+            var c = automatic(actor,province,"CC");
+            var barrier = new java.util.concurrent.CyclicBarrier(2);
+            try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var results = List.of(b,c).stream().map(target -> pool.submit(() -> {
+                    barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                    return submit(actor,target,a).andReturn().getResponse().getStatus();
+                })).toList();
+                var statuses = List.of(results.getFirst().get(),results.getLast().get());
+                assertEquals(1,statuses.stream().filter(code -> code==200).count(),statuses.toString());
+                assertTrue(statuses.contains(404) || statuses.contains(409));
+            }
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot",Integer.class));
+        }
+
+        @Test void rollsBackEvenAfterWritingSnapshot() throws Exception {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor,province,"AA");
+            var b = automatic(actor,province,"BB");
+            submit(user("PROVINCE_REPORTER",province),b,a).andExpect(status().isForbidden());
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                try { submit(actor,b,a).andExpect(status().isOk()); }
+                catch (Exception ex) { throw new AssertionError(ex); }
+                assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot",Integer.class));
+                tx.setRollbackOnly();
+            });
+            assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM formal_project_merge",Integer.class));
+            assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot",Integer.class));
+            assertEquals(1,service.detail(actor,b).get("revenueEntryCount"));
+            assertEquals(a,revenueSync.syncByRef(actor,"CONTRACT","AA").projectId());
+        }
+
+        @Test void migratesNonEmptyOpportunityAndChecksItsScope() throws Exception {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor,province,"AA");
+            var b = automatic(actor,province,"BB");
+            var c = automatic(actor,province,"CC");
+            var opportunity = opportunity(actor,province);
+            jdbc.update("UPDATE formal_project SET opportunity_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                    opportunity.toString(),a.toString());
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='opportunities:view'
+                    """);
+            submit(actor,b,a).andExpect(status().isForbidden());
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='opportunities:view'
+                    """);
+            submit(actor,b,a).andExpect(status().isOk());
+            submit(actor,c,b).andExpect(status().isOk());
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                    assertEquals(c,conversionLedger.linked(actor,opportunity).getFirst().get("id")));
+            assertEquals(List.of(new FormalMerge.Opportunity(opportunity,"商机转签项目名",c)),
+                    service.detail(actor,c).get("linkedOpportunities"));
+            assertEquals(a.toString(),jdbc.queryForObject("SELECT BIN_TO_UUID(origin_id) FROM formal_merge_opportunity",
+                    String.class));
+        }
+
+        @Test void pendingNumberBlocksAutomaticCreation() {
+            var actor = user("SYSTEM_ADMIN",null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            jdbc.update("INSERT INTO formal_pending_reference VALUES('CONTRACT','RESERVED',UUID_TO_BIN(UUID()))");
+            assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,
+                    () -> automatic(actor,province,"RESERVED")).errorCode());
+        }
+
+        @Test void oldNumberCannotBeCreatedConvertedOrImported() throws Exception {
+            var actor = user("GROUP_REVIEWER",null);
+            var province = service.reference(actor).provinces().getFirst();
+            var a = automatic(actor,province.id(),"AA");
+            var b = automatic(actor,province.id(),"BB");
+            byte[] file;
+            try (var book = new XSSFWorkbook(new ByteArrayInputStream(batchService.template(actor)))) {
+                var row = book.getSheetAt(0).createRow(1);
+                String[] cells = {"导入正式名","AA","","导入组织",province.name(),province.name(),
+                        "","","","","","","","8","","8"};
+                for (int i=0;i<cells.length;i++) row.createCell(i).setCellValue(cells[i]);
+                var out = new ByteArrayOutputStream();
+                book.write(out);
+                file = out.toByteArray();
+            }
+            var draft = batchService.preview(actor,file);
+            assertTrue(draft.rows().getFirst().errors().isEmpty());
+            submit(actor,b,a).andExpect(status().isOk());
+            assertThrows(BusinessException.class,() -> batchService.confirm(actor,draft.id(),new Confirm(0L,List.of())));
+            assertFalse(batchService.preview(actor,file).rows().getFirst().errors().isEmpty());
+            var write = draft.rows().getFirst().incoming();
+            assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,
+                    () -> service.save(actor,null,write)).errorCode());
+            var conversion = new Conversion(0L,actor,null,null,"CONTRACT","AA","组织",province.name(),
+                    write.contractAmount(),write.products());
+            var source = new Conversion.Source(UUID.randomUUID(),province.id(),null,"转签","客户","需求",null,null,false);
+            assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,
+                    () -> new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                            conversionLedger.reserve(UUID.randomUUID(),conversion,source,LocalDate.now()))).errorCode());
+        }
+
+        @Test void appliesImmutableMerge() throws Exception {
+            var actor = user("SYSTEM_ADMIN", null);
+            var province = service.reference(actor).provinces().getFirst().id();
+            var a = automatic(actor, province, "AA");
+            var b = automatic(actor, province, "BB");
+            submit(actor, b, a).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("APPLIED"))
+                    .andExpect(jsonPath("$.data.mergeNo").isNotEmpty());
+            assertThrows(BusinessException.class, () -> service.detail(actor,a));
+            assertEquals("0.0000000000000000002",service.detail(actor,b).get("revenueTotal"));
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot", Integer.class));
+            assertEquals(2,jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event WHERE resource_type='FORMAL_PROJECT_MERGE'
+                    AND event_type IN ('SUBMIT','APPLY')
+                    """,Integer.class));
+            var snapshot = jdbc.queryForMap("""
+                    SELECT before_json->>'$.source.id' oldId, after_json->>'$.target.revenue_total' total,
+                           metadata_json->>'$.operatorId' actorId FROM formal_merge_snapshot
+                    """);
+            assertEquals(a.toString(),snapshot.get("oldId"));
+            assertEquals(2,jdbc.queryForObject("""
+                    SELECT JSON_LENGTH(JSON_EXTRACT(before_json,'$.revenues[*].entryId')) FROM formal_merge_snapshot
+                    """,Integer.class));
+            assertEquals("0.0000000000000000002",snapshot.get("total"));
+            assertEquals(actor.toString(),snapshot.get("actorId"));
+            assertThrows(org.springframework.dao.DataAccessException.class,
+                    () -> jdbc.update("UPDATE formal_merge_snapshot SET before_json=JSON_OBJECT()"));
+            assertThrows(org.springframework.dao.DataAccessException.class,
+                    () -> jdbc.update("DELETE FROM formal_merge_snapshot"));
+        }
+
         @Test void includesOldBusinessAliasButHidesEntriesAfterReadRevocation() throws Exception {
             var admin = user("SYSTEM_ADMIN", null);
             var province = service.reference(admin).provinces().getFirst().id();
@@ -576,23 +770,9 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var autoConv = revenueSync.syncByRef(admin, "CONTRACT", "MERGE-CONV-01");
             assertEquals(SyncOutcome.CREATED, autoConv.outcome());
 
-            UUID opportunityId = UUID.randomUUID();
             var city = service.reference(admin).cities().stream()
                     .filter(c -> c.provinceId().equals(provA.id())).findFirst().orElseThrow();
-            jdbc.update("""
-                    INSERT INTO project_project (
-                        id, project_code, province_id, city_id, project_name, customer_name, customer_need,
-                        total_amount, current_stage_code, city_account_manager_name, version_no,
-                        created_by, created_at, updated_by, updated_at, attribution_month,
-                        contract_no, construction_content_raw
-                    ) VALUES (
-                        UUID_TO_BIN(?), ?, UUID_TO_BIN(?), UUID_TO_BIN(?), '商机转签项目名', '测试客户', '客户需求',
-                        10, 'SCHEME', '经理', 0,
-                        UUID_TO_BIN(?), UTC_TIMESTAMP(), UUID_TO_BIN(?), UTC_TIMESTAMP(), '2026-06-01',
-                        'MERGE-CONV-01', '场景'
-                    )
-                    """, opportunityId.toString(), "OPP-" + opportunityId,
-                    provA.id().toString(), city.id().toString(), admin.toString(), admin.toString());
+            var opportunityId = opportunity(admin,provA.id());
 
             UUID conversionReqId = UUID.randomUUID();
             var conversion = new Conversion(

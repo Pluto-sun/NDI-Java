@@ -69,6 +69,7 @@ public class FormalRevenueBackfillService {
         this.json = json;
         this.clock = clock;
         this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.requiresNewTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
@@ -178,6 +179,7 @@ public class FormalRevenueBackfillService {
                     groupedByRef.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
                 }
 
+                var seenProjects = new java.util.HashSet<UUID>();
                 int syncedProjectCount = 0;
                 int createdProjectCount = 0;
                 int updatedProjectCount = 0;
@@ -186,6 +188,7 @@ public class FormalRevenueBackfillService {
                     SyncRefKey key = entry.getKey();
                     SyncExecution execution = syncService.syncByRefWithMappings(
                             actorId, key.refType(), key.refNo(), mappings);
+                    if (execution.projectId()!=null && !seenProjects.add(execution.projectId())) continue;
                     SyncOutcome outcome = execution.outcome();
                     if (outcome == SyncOutcome.CREATED) {
                         syncedProjectCount++;

@@ -1710,6 +1710,47 @@ class RevenueIT extends ApplicationMySqlIT {
         }
 
         @Test
+        void mergedBusinessNumberRoutesCreationImportSourceChangeAndPhysicalPurge() throws Exception {
+            var root = service.create(admin,source(),value("20"),null);
+            var row = source();
+            row.put("三化分类","网络化");
+            row.put(BIZ,"ALIAS-01");
+            service.create(admin,row,value("10"),null);
+            var target = jdbc.queryForObject("SELECT BIN_TO_UUID(id) FROM formal_project WHERE ref_no=?",
+                    String.class,root.contractNo());
+            var old = jdbc.queryForObject("SELECT BIN_TO_UUID(id) FROM formal_project WHERE ref_no='ALIAS-01'",String.class);
+            http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/formal-projects/merges")
+                    .header("X-NDI-Actor-Id",admin.toString()).contentType("application/json")
+                    .content(json.writeValueAsBytes(Map.of("targetId",target,"sourceId",old,
+                            "adoptSourceName",false,"mergeReason","同一合同"))))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+            var extra = service.create(admin,row,value("5"),null);
+            row.put(RevenueImport.AMOUNT,"-40");
+            row.put(RevenueImport.PROVINCE,provinceName);
+            service.importEntry(admin,row);
+            absent("ALIAS-01");
+            project("CONTRACT",root.contractNo(),"-0.0005","计收异常",4);
+            row.remove(RevenueImport.AMOUNT);
+            row.remove(RevenueImport.PROVINCE);
+            row.put(BIZ,"OUT-02");
+            var moved = sourceChanges.update(admin,extra.id(),extra.version(),row,null);
+            project("CONTRACT",root.contractNo(),"-0.001","计收异常",3);
+            project("BIZ","OUT-02","0.0005","已计收（无签约额）",1);
+            row.put(BIZ,"ALIAS-01");
+            sourceChanges.update(admin,moved.id(),moved.version(),row,null);
+            absent("OUT-02");
+            project("CONTRACT",root.contractNo(),"-0.0005","计收异常",4);
+            String query = "feeMonth=202609&province=" + province;
+            var preview = deletion(admin,"preview",query,Map.of(),200);
+            deletion(admin,"filtered",query,
+                    Map.of("token",preview.path("token").asText(),"confirmation","确认删除"),200);
+            project("CONTRACT",root.contractNo(),"0","未计收",0);
+            absent("ALIAS-01");
+            assertThat(jdbc.queryForObject("SELECT JSON_LENGTH(before_json,'$.revenues') FROM formal_merge_snapshot",
+                    Integer.class)).isEqualTo(2);
+        }
+
+        @Test
         void directRecognitionMovesBetweenKeysAndKeepsAllFifteenPlaces() {
             var row = source();
             String no = row.get("合同编号");

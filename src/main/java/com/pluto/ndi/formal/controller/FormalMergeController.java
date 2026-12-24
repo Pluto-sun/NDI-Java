@@ -19,6 +19,11 @@ public class FormalMergeController {
         this.api = api;
     }
 
+    @PostMapping
+    public ApiResponse<Submitted> submit(@AuthenticationPrincipal ActorPrincipal actor, @Valid @RequestBody Submit request) {
+        return api.success(service.submit(actor.userId(), request));
+    }
+
     @PostMapping("/preview")
     public ApiResponse<Preview> preview(@AuthenticationPrincipal ActorPrincipal actor, @Valid @RequestBody Pair pair) {
         return api.success(service.preview(actor.userId(), pair));

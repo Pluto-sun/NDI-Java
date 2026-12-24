@@ -26,7 +26,7 @@ import java.time.*;
 import java.util.*;
 
 @Service
-@Transactional
+@Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisibility {
     static final String INITIATE_RECOGNITION = "approval.revenue_recognition:initiate";
     static final String APPROVE_RECOGNITION = "approval.revenue_recognition:approve";

@@ -14,10 +14,12 @@ import static com.pluto.ndi.formal.dto.FormalError.*;
 public class FormalBatchService {
     private final FormalService formal;
     private final FormalMapper rows;
+    private final FormalReferenceMapper refs;
     private final FormalPreviewMapper previews;
     private final Validator validator;
 
-    public FormalBatchService(FormalService formal,FormalMapper rows,FormalPreviewMapper previews,Validator validator) {
+    public FormalBatchService(FormalService formal,FormalMapper rows,FormalPreviewMapper previews,Validator validator, FormalReferenceMapper refs) {
+        this.refs=refs;
         this.formal=formal;
         this.rows=rows;
         this.previews=previews;
@@ -47,6 +49,7 @@ public class FormalBatchService {
                 errors.add("请检查名称、来源组织、来源省分和字段长度");
             if (!scope.contains(w.provinceId(),w.cityId())) errors.add("归属超出导入范围");
             if (duplicates.contains(row.rowNo())) errors.add("文件内编号重复");
+            if (errors.isEmpty() && refs.occupied(new FormalMerge.Ref(w.refType(),w.refNo()))) errors.add("编号冲突");
             if (errors.isEmpty()) {
                 var match=rows.existing(w.refType(),w.refNo());
                 if (match.isPresent()) {
@@ -93,6 +96,10 @@ public class FormalBatchService {
             selected.add(row);
         }
         if (!choices.isEmpty()) throw INVALID.error();
+        var numbers=selected.stream().map(PreviewRow::incoming)
+                .map(w -> new FormalMerge.Ref(w.refType(),w.refNo())).toList();
+        refs.lock(numbers);
+        numbers.forEach(refs::rejectAlias);
         var locked=new HashMap<UUID,Map<String,Object>>();
         selected.stream().filter(r->r.existing()!=null).sorted(Comparator.comparing(this::targetId))
                 .forEach(r->locked.put(targetId(r),lock(targetId(r),((Number)r.existing().get("version")).longValue())));
@@ -116,6 +123,7 @@ public class FormalBatchService {
         if (selection.isEmpty() || selection.stream().map(FormalWrite.Target::id).distinct().count()!=selection.size())
             throw INVALID.error();
         var changes=new ArrayList<Change>();
+        refs.lock(selection.stream().map(t -> FormalMerge.Ref.of(rows.detail(t.id(),false))).toList());
         for (var target:selection.stream().sorted(Comparator.comparing(FormalWrite.Target::id)).toList()) {
             var old=lock(target.id(),target.version());
             if (!scope.contains((UUID)old.get("provinceId"),(UUID)old.get("cityId"))) throw DENIED.error();

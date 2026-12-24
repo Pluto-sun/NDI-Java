@@ -113,7 +113,7 @@ public class RevenueDeletionService {
         throw new BusinessException(RevenueError.invalid("请预检并输入确认删除"));
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Result delete(UUID actor, MultiValueMap<String, String> query, byte[] body) {
         var rights = authorize(actor);
         var filter = filter(query);
