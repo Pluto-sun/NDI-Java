@@ -73,7 +73,7 @@ class ScopedImportTemplateTest {
                     .isEqualTo(empty ? List.of("数科", "数智") : List.of("吉林省", "数科", "数智"));
             assertThat(guide(book)).contains("三化分类", "审签日期", "--", "元", "下拉").doesNotContain("请用文本保存");
             checkHeaders(book, RevenueImport.fields(), RevenueImport.REQUIRED,
-                    Set.of("合同编号", "地市/组织名称", "认定金额", "通报项目名称", "项目状态", "对应省分（集成）"));
+                    Set.of("业务号码/项目编号", "合同编号", "地市/组织名称", "认定金额", "通报项目名称", "项目状态", "对应省分（集成）"));
         }
     }
 

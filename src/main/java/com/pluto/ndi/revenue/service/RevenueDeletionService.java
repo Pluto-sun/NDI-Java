@@ -1,5 +1,7 @@
 package com.pluto.ndi.revenue.service;
 
+import com.pluto.ndi.formal.service.FormalRevenueSyncService;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.revenue.domain.RevenueError;
 import com.pluto.ndi.revenue.dto.RevenueDeletion.*;
@@ -25,12 +27,14 @@ public class RevenueDeletionService {
     private final ObjectMapper json;
     private final AuditWriter audit;
     private final Clock clock;
+    private final FormalRevenueSyncService sync;
 
     private record Ticket(UUID actor, Filter filter, Instant expires, byte[] digest) {}
     private final Map<String, Ticket> tickets = new LinkedHashMap<>();
 
     public RevenueDeletionService(RevenueAccessService access, RevenueMapper mapper,
-            ObjectMapper json, AuditWriter audit, Clock clock) {
+            ObjectMapper json, AuditWriter audit, Clock clock, FormalRevenueSyncService sync) {
+        this.sync = sync;
         this.access = access;
         this.mapper = mapper;
         this.json = json;
@@ -127,8 +131,10 @@ public class RevenueDeletionService {
     private Result execute(UUID actor, RevenueAccessService.Access rights, Filter filter, Ticket ticket) {
         var rows = mapper.deletionMatches(rights, filter, true);
         if (rows.isEmpty() || !Arrays.equals(ticket.digest(), digest(rows))) throw stale();
+        var refs = rows.stream().map(Match::ref).distinct().map(RevenueService::syncKey).toList();
         int deleted = mapper.purgeMatches(rows);
         if (deleted != rows.size()) throw stale();
+        sync.syncByRefs(actor, refs);
         audit.record(actor, "REVENUE_ENTRY", UUID.randomUUID(), "REVENUE_FILTERED_DELETED",
                 Map.of("filter", filter, "deleted", deleted));
         return new Result(deleted);

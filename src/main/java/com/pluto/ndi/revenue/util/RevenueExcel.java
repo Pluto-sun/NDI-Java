@@ -59,6 +59,7 @@ public final class RevenueExcel {
     private static String header(String field) {
         return switch (field) {
             case "地市/组织名称" -> ExcelHeader.conditional(field, "选择具体组织时必填全称", "示例制造有限公司");
+            case "业务号码/项目编号" -> ExcelHeader.conditional(field, "网络化时必填", "000042");
             case "合同编号" -> ExcelHeader.conditional(field, "数字化或智能化时必填", "HT-2026-001");
             case RevenueImport.AMOUNT -> ExcelHeader.conditional(field, "网络化时必填且非零", "12800.50");
             case RevenueImport.PROJECT, RevenueImport.STATUS -> ExcelHeader.conditional(field,
@@ -115,7 +116,7 @@ public final class RevenueExcel {
                 "条款编号选填；留空或--统一为空，仅纯数字条款编号去除前导零（002与2均保存为2），混合编号保留。",
                 "网络化不参与重复校验；数字化、智能化按费用账期＋合同编号＋条款编号＋业务号码/项目编号＋自然客户名称＋产品编码六字段组合唯一；条款编号、自然客户名称和产品编码留空或--时按空字符串参与判重。",
                 "合同编号：网络化可留空，数字化和智能化必填。空合同编号按空字符串参与判重。",
-                "网络化须有该来源的直接认定权限，填写非零的认定金额及对应省分（集成）。",
+                "网络化必填业务号码/项目编号，须有该来源的直接认定权限，填写非零的认定金额及对应省分（集成）。",
                 "数字化、智能化未填认定金额或为零时按未认定导入。非零时须填写通报项目名称、项目状态、对应省分（集成）。",
                 "对该来源有直接认定权限时认定直接生效，否则须有发起认定权限并指定有权审核该来源的审核人。",
                 ImportCellValues.IDENTIFIER_HINT));

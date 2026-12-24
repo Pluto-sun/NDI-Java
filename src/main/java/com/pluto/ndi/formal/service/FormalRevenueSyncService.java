@@ -51,6 +51,7 @@ public class FormalRevenueSyncService {
         this.json = json;
     }
 
+    @NamedInterface("revenue-sync")
     public record SyncRefKey(String refType, String refNo) {}
 
     public enum SyncOutcome {

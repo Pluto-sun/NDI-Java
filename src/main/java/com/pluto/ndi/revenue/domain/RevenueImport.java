@@ -6,7 +6,7 @@ import java.util.*;
 public final class RevenueImport extends com.pluto.ndi.shared.imports.ImportModels {
     private RevenueImport() {}
 
-    private static final Set<String> CONDITIONAL = Set.of("合同编号", "地市/组织名称");
+    private static final Set<String> CONDITIONAL = Set.of("业务号码/项目编号", "合同编号", "地市/组织名称");
 
     public static final List<String> REQUIRED =
             com.pluto.ndi.revenue.util.RevenueFields.FIELDS.stream()
@@ -34,6 +34,7 @@ public final class RevenueImport extends com.pluto.ndi.shared.imports.ImportMode
                                         REQUIRED.contains(field) ? "REQUIRED" : CONDITIONAL.contains(field) ? "CONDITIONAL" : "OPTIONAL",
                                         switch (field) {
                                             case "省份名称" -> "必填；标准省份、具体组织或数科；旧模板的 -- 按具体组织处理";
+                                            case "业务号码/项目编号" -> "网络化必填，去除首尾空白";
                                             case "合同编号" -> "网络化可留空，数字化、智能化必填";
                                             case "条款编号" -> "选填；留空或--统一为空，纯数字整数去除前导零（002→2）";
                                             case "地市/组织名称" -> "标准省份选填；具体组织须填全称，数科自动补齐";

@@ -1,5 +1,8 @@
 package com.pluto.ndi.revenue.service;
 
+import com.pluto.ndi.formal.service.FormalRevenueSyncService;
+import com.pluto.ndi.revenue.dto.RevenueSyncRef;
+
 import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.revenue.RevenueRecordDeletion;
 
@@ -33,6 +36,7 @@ public class RevenueService implements RevenueRecordDeletion {
     private final IdentityDirectory identities;
     private final AuditWriter audit;
     private final Clock clock;
+    private final FormalRevenueSyncService sync;
     private final RevenueSourceService sourceChanges;
 
     public RevenueService(
@@ -42,7 +46,8 @@ public class RevenueService implements RevenueRecordDeletion {
             OrganizationDirectory organizations,
             IdentityDirectory identities,
             AuditWriter audit,
-            Clock clock, RevenueSourceService sourceChanges) {
+            Clock clock, RevenueSourceService sourceChanges, FormalRevenueSyncService sync) {
+        this.sync = sync;
         this.mapper = mapper;
         this.access = access;
         this.fields = fields;
@@ -160,11 +165,7 @@ public class RevenueService implements RevenueRecordDeletion {
     }
 
     public Entry create(UUID actor, Map<String, String> values) {
-        var source = validate(actor, values);
-        if (Revenue.NETWORK.equals(source.fields().get(Revenue.CATEGORY_FIELD)))
-            throw invalid("网络化条目仅允许系统管理员或集团通过 Excel 导入");
-        if (duplicate(source)) throw conflict();
-        return create(actor, source, null);
+        return create(actor, values, null, null);
     }
 
     public record ValidatedImport(RevenueFields.Source source, Recognition recognition) {}
@@ -178,10 +179,12 @@ public class RevenueService implements RevenueRecordDeletion {
         var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
         var source = errors.get("来源字段", () -> fields.normalizeImport(sourceValues));
         if (source != null) errors.get("导入权限", () -> { requireSourceScope(rights, source); return true; });
-        var network = Revenue.NETWORK.equals(values.get(Revenue.CATEGORY_FIELD));
-        if (network && (source == null || !directRecognition(actor, source)))
+        var network = Revenue.NETWORK.equals(Objects.toString(values.get(Revenue.CATEGORY_FIELD), "").strip());
+        if (network && source != null && !directRecognition(actor, source))
             errors.add("导入权限", "网络化条目仅允许系统管理员或集团导入");
         var recognition = errors.get("认定信息", () -> importRecognition(values, network));
+        if (source != null && recognition != null)
+            errors.get("归属省分", () -> { sourceChanges.requireAttribution(source, recognition); return true; });
         if (network && recognition == null)
             errors.add("认定信息", "网络化条目须填写有效的非零认定金额和对应省分（集成）");
         errors.throwIfAny(RevenueFields::invalid);
@@ -248,6 +251,10 @@ public class RevenueService implements RevenueRecordDeletion {
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     }
 
+    static FormalRevenueSyncService.SyncRefKey syncKey(RevenueSyncRef ref) {
+        return new FormalRevenueSyncService.SyncRefKey(ref.type(), ref.number());
+    }
+
     static RevenueFields.Source sourceOf(Entry entry) {
         return new RevenueFields.Source(entry.source(), entry.month(), entry.provinceId(),
                 entry.specificOrganization(), entry.contractNo(), entry.clauseNo(), entry.clauseAmount(), entry.sourceAmount());
@@ -255,16 +262,19 @@ public class RevenueService implements RevenueRecordDeletion {
 
     public Entry create(UUID actor, Map<String, String> values, Recognition recognition, UUID approver) {
         var source = validate(actor, values);
-        if (Revenue.NETWORK.equals(source.fields().get(Revenue.CATEGORY_FIELD))) throw invalid("网络化不允许手工创建");
+        boolean network = Revenue.NETWORK.equals(source.fields().get(Revenue.CATEGORY_FIELD));
+        if (network && !directRecognition(actor, source)) throw RevenueAccessService.forbidden();
         if (duplicate(source)) throw conflict();
         var normalized = recognition == null || recognition.amount() == null ? null : fields.recognition(recognition);
-        if (normalized != null) requireCompleteRecognition(normalized, false);
+        if (network && normalized == null) throw invalid("网络化条目须填写认定金额和对应省分（集成）");
+        if (normalized != null && !network && normalized.projectStatus().isBlank()) throw invalid("项目状态必填");
         return createWithRecognition(actor, source, normalized, approver, false);
     }
 
     private Entry createWithRecognition(UUID actor, RevenueFields.Source source, Recognition value, UUID approver, boolean imported) {
         boolean direct = directRecognition(actor, source);
         if (value != null && !direct) {
+            sourceChanges.requireAttribution(source, value);
             requireRecognitionInitiator(actor, source);
             verifyApprover(actor, approver, source);
         }
@@ -283,12 +293,6 @@ public class RevenueService implements RevenueRecordDeletion {
             return require(actor, entry.id(), false);
         }
         return entry;
-    }
-
-    private void requireCompleteRecognition(Recognition value, boolean network) {
-        if (value.integratedProvinceId() == null && (value.integratedOrganization() == null || value.integratedOrganization().isBlank()))
-            throw invalid("对应省分（集成）必填");
-        if (!network && (value.projectStatus() == null || value.projectStatus().isBlank())) throw invalid("项目状态必填");
     }
 
     private Recognition importRecognition(Map<String, String> values, boolean network) {
@@ -372,6 +376,7 @@ public class RevenueService implements RevenueRecordDeletion {
 
     private void deleteChecked(UUID actor, Entry entry) {
         mapper.delete(entry.id(), Instant.now(clock));
+        if (entry.recognition() != null) sync.syncByRefs(actor, List.of(syncKey(mapper.syncRef(entry.id()))));
         audit.record(actor, "REVENUE_ENTRY", entry.id(), "REVENUE_ENTRY_DELETED", Map.of("version", entry.version()));
     }
 
@@ -406,6 +411,7 @@ public class RevenueService implements RevenueRecordDeletion {
             throw conflict();
         verifyApprover(actor, approver, sourceOf(e));
         var value = fields.recognition(input);
+        sourceChanges.requireAttribution(sourceOf(e), value);
         var at = Instant.now(clock);
         UUID request = UUID.randomUUID();
         mapper.submit(request, e, actor, approver, value, at);
@@ -417,7 +423,9 @@ public class RevenueService implements RevenueRecordDeletion {
     }
 
     private void apply(UUID actor, Entry e, Recognition value, UUID request, Instant at) {
+        sourceChanges.requireAttribution(sourceOf(e), value);
         mapper.recognize(e, value, actor, request, at);
+        sync.syncByRefs(actor, List.of(syncKey(mapper.syncRef(e.id()))));
         var change = new LinkedHashMap<String, Object>();
         change.put("before", e.recognition());
         change.put("after", value);
