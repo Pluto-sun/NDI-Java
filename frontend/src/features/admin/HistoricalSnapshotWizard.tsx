@@ -158,10 +158,17 @@ export function HistoricalSnapshotWizard({
             />
           );
         },
+        confirmPayload: (batch, selected) => {
+          const hitConflicts = selectedRealConflicts(batch, selected);
+          if (!hitConflicts.length || !overwriteAcknowledged) return {};
+          return {
+            overwriteConfirmed: true,
+            overwriteMonths: hitConflicts.map((item) => item.month),
+          };
+        },
         strongConfirmation: (batch, selected) => {
           const hitConflicts = selectedRealConflicts(batch, selected);
           if (!hitConflicts.length) return null;
-          // TODO(DEV): 确认提交时向 confirmImport 透传 overwriteConfirmed=true 及 overwriteMonths[]
           return {
             title: '二次强确认：覆盖现网真实快照',
             danger: true,

@@ -85,8 +85,7 @@ export function ImportTemplateConfigTab() {
   }, [revision]);
 
   const currentTemplate = useMemo(
-    () =>
-      templates?.find((item) => item.templateKey === selectedKey) ?? templates?.[0] ?? null,
+    () => templates?.find((item) => item.templateKey === selectedKey) ?? templates?.[0] ?? null,
     [templates, selectedKey],
   );
 

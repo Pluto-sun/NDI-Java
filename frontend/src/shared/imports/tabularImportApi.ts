@@ -44,11 +44,11 @@ export function tabularImportApi(
         signal,
         ...jsonBody({ expectedRevision, changes }),
       }),
-    confirmImport: (id, selectedRowNumbers, signal) =>
+    confirmImport: (id, selectedRowNumbers, signal, extraBody) =>
       request<ImportBatch>(`/imports/${id}/confirm`, {
         method: 'POST',
         signal,
-        ...jsonBody({ selectedRowNumbers, ...confirmation() }),
+        ...jsonBody({ selectedRowNumbers, ...confirmation(), ...extraBody }),
       }),
     importTemplate: () => requestBlobAt(root, '/imports/template'),
     originalFailedImportRows: (id) => requestBlobAt(root, `/imports/${id}/failed-rows/original`),

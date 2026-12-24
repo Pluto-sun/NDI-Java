@@ -195,11 +195,14 @@ export function useImportTask() {
   }
   async function confirm() {
     if (!current.current?.batch) return;
+    const activeBatch = current.current.batch;
+    const extraBody = config.confirmPayload?.(activeBatch, selectedRef.current);
     await action(async (signal) => {
       const result = await projectsApi.confirmImport(
-        current.current!.batch!.batchId,
+        activeBatch.batchId,
         Array.from(selectedRef.current),
         signal,
+        extraBody,
       );
       if (result.status === 'COMPLETED') {
         setCompleted(result);

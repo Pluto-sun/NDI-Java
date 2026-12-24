@@ -7,6 +7,8 @@ import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.projects.domain.*;
 import com.pluto.ndi.projects.repository.ProjectMonthlySnapshotRepository;
 import com.pluto.ndi.projects.mapper.ProjectTrendImportMapper;
+import com.pluto.ndi.shared.imports.ImportModels.Batch;
+import com.pluto.ndi.shared.imports.ImportModels.RealSnapshotConflict;
 import com.pluto.ndi.shared.imports.ImportModels.Row;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.excel.ExcelHeader;
@@ -23,8 +25,10 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.*;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -82,7 +86,7 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
     protected List<Rule> rules() {
         return fields().stream().map(field -> new Rule(field,
                 REQUIRED.contains(field) ? "REQUIRED" : "OPTIONAL",
-                field.equals(MONTH) ? "整月全量替换；已有真实快照的月份禁止补录" : "")).toList();
+                field.equals(MONTH) ? "整月全量替换；若命中已有真实快照月份，须经系统管理员二次强确认覆盖" : "")).toList();
     }
 
     @Override
@@ -100,7 +104,7 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
         var config = templates == null ? null : templates.activeTemplate(ImportTemplateKey.HISTORICAL_SNAPSHOTS);
         var columns = ExcelTemplateStyles.resolveColumns(fields(), config, this::templateHeader);
         var instructions = List.of(
-                "仅系统管理员可补录已结束的月份。快照月份按 YYYY-MM 填写，已有真实快照或已完成真实月末计算的月份禁止补录。",
+                "仅系统管理员可补录已结束的月份。快照月份按 YYYY-MM 填写；若命中已有真实快照的月份，须在预检页确认红色覆盖预警并通过二次强确认后方可替换。",
                 "每行计一个项目，不去重。同月须全量填写并全部选中，确认后整月替换该月旧补录，其他月份不变。",
                 "月末阶段、月末归属省分、地市必填，月末客户所属行业选填。请从启用的下拉选项选择，修改省分后重新选择地市。",
                 "月末项目总金额和四项产品月末金额均必填，单位为万元，非负且最多两位小数。未使用的产品填 0，产品合计不得超过总金额。");
@@ -138,20 +142,17 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
 
     @Override
     protected Detail validate(UUID actor, Map<String, String> cells) {
-        return validateCells(cells, new HashMap<>());
+        return validateCells(cells);
     }
 
     @Override
     protected java.util.function.Function<Map<String, String>, Detail> batchValidator(UUID actor) {
-        var protectedMonths = new HashMap<YearMonth, Boolean>();
-        return cells -> validateCells(cells, protectedMonths);
+        return this::validateCells;
     }
 
-    private Detail validateCells(Map<String, String> cells, Map<YearMonth, Boolean> protectedMonths) {
+    private Detail validateCells(Map<String, String> cells) {
         var errors = new ValidationErrors();
         var month = errors.get(MONTH, () -> closedMonth(text(cells, MONTH)));
-        if (month != null && protectedMonths.computeIfAbsent(month, m -> snapshots.protectsRealMonth(m, false)))
-            errors.add(MONTH, "该月已有真实快照或已完成真实月末计算，不允许文件补录");
         var stage = errors.get(STAGE, () -> Arrays.stream(ProjectStage.values())
                 .filter(item -> item.matchesHistoricalValue(text(cells, STAGE))).findFirst().orElseThrow(() -> invalid("月末阶段无效")));
         var location = organizations.findEnabledLocationByNames(text(cells, PROVINCE), text(cells, CITY)).orElse(null);
@@ -204,7 +205,38 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
     }
 
     @Override
-    protected void beforeConfirm(UUID actor, UUID batch, List<Row> rows, Set<Integer> selected) {
+    protected Batch enrichPreviewBatch(UUID actor, Batch batch) {
+        var months = new TreeSet<YearMonth>();
+        var currentMonth = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
+        for (var row : batch.rows()) {
+            String raw = text(cells(row), MONTH);
+            if (!raw.matches("[0-9]{4}-[0-9]{2}")) continue;
+            try {
+                var parsed = YearMonth.parse(raw);
+                if (parsed.getYear() >= 1000 && parsed.isBefore(currentMonth)) {
+                    months.add(parsed);
+                }
+            } catch (DateTimeException ignored) {
+                // 非法月份由行级校验报错，此处仅采集有效已结束月份。
+            }
+        }
+        var conflicts = new ArrayList<RealSnapshotConflict>();
+        for (var month : months) {
+            if (snapshots.protectsRealMonth(month, false)) {
+                var summary = snapshots.monthSummary(month, false);
+                conflicts.add(new RealSnapshotConflict(
+                        month.toString(),
+                        summary.recordCount(),
+                        summary.totalAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()));
+            }
+        }
+        return batch.withRealSnapshotConflicts(conflicts);
+    }
+
+    @Override
+    protected Object beforeConfirm(
+            UUID actor, UUID batch, List<Row> rows, Set<Integer> selected, ConfirmOptions options) {
+        authorize(actor);
         var months = selectedMonths(rows, selected);
         for (var row : rows) {
             // 无法识别月份的行必须先修正，避免把它遗漏在整月替换之外。
@@ -213,11 +245,38 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
                 throw invalid(month + " 须修正全部失败行并选中该月全部记录，不能部分覆盖");
         }
         snapshots.lockControl();
+        var protectedHits = new ArrayList<YearMonth>();
         for (var month : months) {
-            if (snapshots.protectsRealMonth(month, true))
-                throw invalid(month + " 已有真实快照或已完成真实月末计算，请重新预检");
+            if (snapshots.protectsRealMonth(month, true)) {
+                protectedHits.add(month);
+            }
+        }
+        var overwrittenBefore = new LinkedHashMap<YearMonth, ProjectMonthlySnapshotRepository.MonthSummary>();
+        if (!protectedHits.isEmpty()) {
+            var requestedMonths = options.overwriteMonths() == null
+                    ? Set.<String>of()
+                    : options.overwriteMonths().stream()
+                            .filter(Objects::nonNull)
+                            .map(String::strip)
+                            .filter(s -> !s.isEmpty())
+                            .collect(Collectors.toSet());
+            var unconfirmed = protectedHits.stream()
+                    .map(YearMonth::toString)
+                    .filter(m -> !options.overwriteConfirmed() || !requestedMonths.contains(m))
+                    .toList();
+            if (!unconfirmed.isEmpty()) {
+                throw invalid(String.join("、", unconfirmed)
+                        + " 已有真实快照或已完成真实月末计算，须显式确认覆盖并指定待覆盖月份后方可替换");
+            }
+            for (var month : protectedHits) {
+                overwrittenBefore.put(month, snapshots.monthSummary(month, true));
+                snapshots.deleteMonthSnapshots(month);
+            }
+        }
+        for (var month : months) {
             supplements.begin(batch, month, actor, Instant.now(clock));
         }
+        return overwrittenBefore;
     }
 
     @Override
@@ -227,10 +286,30 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
     }
 
     @Override
-    protected void afterConfirm(UUID actor, UUID batch, List<Row> rows, Set<Integer> selected) {
-        for (var month : selectedMonths(rows, selected))
+    protected void afterConfirm(
+            UUID actor,
+            UUID batch,
+            List<Row> rows,
+            Set<Integer> selected,
+            ConfirmOptions options,
+            Object confirmContext) {
+        @SuppressWarnings("unchecked")
+        var overwritten = confirmContext instanceof Map<?, ?> map
+                ? (Map<YearMonth, ProjectMonthlySnapshotRepository.MonthSummary>) map
+                : Map.<YearMonth, ProjectMonthlySnapshotRepository.MonthSummary>of();
+        for (var month : selectedMonths(rows, selected)) {
+            var payload = new LinkedHashMap<>(supplements.activate(batch, month));
+            var before = overwritten.get(month);
+            if (before != null) {
+                payload.put("overwriteRealSnapshot", true);
+                payload.put("beforeRecordCount", before.recordCount());
+                payload.put("beforeTotalAmount", before.totalAmount().setScale(2, RoundingMode.HALF_UP).toPlainString());
+            } else {
+                payload.put("overwriteRealSnapshot", false);
+            }
             audit.record(actor, "PROJECT_TREND_IMPORT", ProjectTrendImportMapper.datasetId(batch, month),
-                    "HISTORICAL_TREND_MONTH_REPLACED", supplements.activate(batch, month));
+                    "HISTORICAL_TREND_MONTH_REPLACED", payload);
+        }
     }
 
     public List<Map<String, Object>> importedMonths(UUID actor) {

@@ -114,11 +114,30 @@ public abstract class ImportControllerBase {
                 imports(actor(auth)).revise(actor(auth), id, row, body.expectedRevision(), body.changes()));
     }
 
-    public record Confirm(@NotEmpty List<Integer> selectedRowNumbers, UUID approverId) {}
+    public record Confirm(
+            @NotEmpty List<Integer> selectedRowNumbers,
+            UUID approverId,
+            Boolean overwriteConfirmed,
+            List<String> overwriteMonths) {
+        public Confirm(List<Integer> selectedRowNumbers, UUID approverId) {
+            this(selectedRowNumbers, approverId, null, null);
+        }
+    }
 
     @PostMapping("/imports/{id}/confirm")
     public ApiResponse<Batch> confirm(
             Authentication auth, @PathVariable UUID id, @Valid @RequestBody Confirm body) {
-        return responses.success(imports(actor(auth)).confirm(actor(auth), id, body.selectedRowNumbers(), body.approverId()));
+        return responses.success(
+                imports(actor(auth))
+                        .confirm(
+                                actor(auth),
+                                id,
+                                body.selectedRowNumbers(),
+                                new TabularImportEngine.ConfirmOptions(
+                                        body.approverId(),
+                                        Boolean.TRUE.equals(body.overwriteConfirmed()),
+                                        body.overwriteMonths() == null
+                                                ? List.of()
+                                                : body.overwriteMonths())));
     }
 }

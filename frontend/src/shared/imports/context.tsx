@@ -20,7 +20,12 @@ export interface ImportWizardApi {
     signal?: AbortSignal,
   ) => Promise<ImportTask>;
   discardImportTask: (version: number, id: string) => Promise<unknown>;
-  confirmImport: (id: string, selected: number[], signal?: AbortSignal) => Promise<ImportBatch>;
+  confirmImport: (
+    id: string,
+    selected: number[],
+    signal?: AbortSignal,
+    extraBody?: Record<string, unknown>,
+  ) => Promise<ImportBatch>;
   importTemplate: () => Promise<Blob>;
   importBatch: (id: string) => Promise<ImportBatch>;
   reviseImportRow: (
@@ -71,6 +76,7 @@ export interface ImportWizardConfig {
     batch: ImportBatch,
     selected: ReadonlySet<number>,
   ) => StrongConfirmationSpec | null;
+  confirmPayload?: (batch: ImportBatch, selected: ReadonlySet<number>) => Record<string, unknown>;
   templateKey?: ImportTemplateKey;
   templateFieldNotes?: ImportTemplateFieldNote[];
   uploadBanner?: ReactNode;

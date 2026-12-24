@@ -65,8 +65,17 @@ public class ProjectTrendImportMapper {
                 INSERT INTO project_trend_import_month(month_start,dataset_id) VALUES(?,UUID_TO_BIN(?))
                 ON DUPLICATE KEY UPDATE dataset_id=VALUES(dataset_id)
                 """, Date.valueOf(month.atDay(1)), id);
-        return Map.of("month", month.toString(), "previousDataset", previous.isEmpty() ? "" : previous.getFirst(),
-                "dataset", id, "source", "IMPORTED_SUPPLEMENT");
+        var summary = jdbc.queryForMap(
+                "SELECT row_count, total_amount FROM project_trend_import_dataset WHERE id=UUID_TO_BIN(?)", id);
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("month", month.toString());
+        payload.put("previousDataset", previous.isEmpty() ? "" : previous.getFirst());
+        payload.put("dataset", id);
+        payload.put("source", "IMPORTED_SUPPLEMENT");
+        payload.put("afterRecordCount", ((Number) summary.get("row_count")).longValue());
+        payload.put("afterTotalAmount", ((BigDecimal) summary.get("total_amount"))
+                .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+        return payload;
     }
 
     public boolean isComplete(YearMonth month) {

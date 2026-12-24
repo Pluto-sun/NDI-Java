@@ -127,11 +127,13 @@ public class ProjectDashboardService {
             var currentMonth = java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Shanghai")));
             var trend = new ArrayList<ProjectDashboard.Month>();
             for (var month = filter.from(); !month.isAfter(filter.to()); month = month.plusMonths(1)) {
-                boolean complete = month.isBefore(currentMonth) && snapshots.isComplete(month);
                 boolean live = month.equals(currentMonth);
-                boolean real = snapshots.protectsRealMonth(month, false);
-                boolean imported = month.isBefore(currentMonth) && !real && supplements.isComplete(month);
-                String source = complete ? "SNAPSHOT" : live ? "LIVE" : real ? "PARTIAL" : imported ? "IMPORTED" : "MISSING";
+                boolean hasRealRows = month.isBefore(currentMonth) && snapshots.hasSnapshots(month);
+                boolean realComplete = month.isBefore(currentMonth) && snapshots.isComplete(month);
+                boolean imported = month.isBefore(currentMonth) && !hasRealRows && supplements.isComplete(month);
+                boolean complete = hasRealRows ? realComplete : (realComplete && !imported);
+                boolean partial = hasRealRows && !realComplete;
+                String source = complete ? "SNAPSHOT" : live ? "LIVE" : partial ? "PARTIAL" : imported ? "IMPORTED" : "MISSING";
                 trend.add(new ProjectDashboard.Month(month, summarize(List.of()), List.of(), source,
                         complete || live ? snapshots.productTrend(month, live, scope, filter)
                                 : imported ? supplements.productTrend(month, scope, filter) : List.of()));
