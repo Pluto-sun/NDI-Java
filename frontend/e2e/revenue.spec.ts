@@ -210,7 +210,7 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await expectImportRules(
     page,
     'upload',
-    '金额以元填写，最多15位小数，超过15位有效数字请用文本单元格，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化仅管理员和集团可导入。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
+    '金额以元填写，最多15位小数，超过15位有效数字请用文本单元格，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化须有直接认定权限，并填写业务号码/项目编号、非零认定金额和对应省分（集成）。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
   );
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '计收.xlsx',
@@ -566,7 +566,6 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
     expect(invalid.status()).toBe(400);
     expect(await invalid.text()).toContain(field + '必填');
   }
-  // 既有规则：手工新增仅支持数字化/智能化且合同编号必填；网络化不允许手工创建（仅管理员/集团导入）。
   const scope = page.getByTestId('create-revenue-page');
   const categorySelect = scope.getByRole('combobox', { name: '三化分类', exact: true });
   await expect(
@@ -577,7 +576,7 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
   await categorySelect.click();
   await expect(
     page.locator('.ant-select-dropdown:visible .ant-select-item-option-content'),
-  ).toHaveText(['数字化', '智能化']);
+  ).toHaveText(['网络化', '数字化', '智能化']);
   await categorySelect.press('Escape');
   for (const category of ['数字化', '智能化']) {
     await selectAntdOption(page, '三化分类', category, { scope });
@@ -601,18 +600,27 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
     expect(response.status()).toBe(400);
     expect(await response.text()).toContain('合同编号必填');
   }
+  await selectAntdOption(page, '三化分类', '网络化', { scope });
+  const number = scope.getByTestId('revenue-business-number-input');
+  await expect(number).toHaveAttribute('required', '');
+  await expect(scope.getByLabel('合同编号', { exact: true })).not.toHaveAttribute('required', '');
+  await number.fill('   ');
+  await expect(scope.getByText('业务号码/项目编号必填（网络化）')).toBeVisible();
+  await number.fill('000042');
+  await expect(number).not.toHaveAttribute('aria-invalid', 'true');
   const networkManual = await request.post(root, {
     headers: { 'X-NDI-Actor-Id': ids.admin },
     data: {
       source: {
         ...source(contract),
         三化分类: '网络化',
+        '业务号码/项目编号': '   ',
         合同编号: '',
       },
     },
   });
   expect(networkManual.status()).toBe(400);
-  expect(await networkManual.text()).toContain('网络化不允许手工创建');
+  expect(await networkManual.text()).toContain('业务号码/项目编号必填（网络化）');
   await page.goto('/revenue/import');
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '必填来源字段.xlsx',
@@ -761,6 +769,7 @@ test('网络化导入允许取消合同编号映射，其他分类预检报错',
     importSelection(page.getByRole('combobox', { name: '映射：通报项目名称', exact: true })),
   ).toHaveAttribute('data-import-value', '');
   const contract = page.getByRole('combobox', { name: '映射：合同编号', exact: true });
+  await expect(page.getByText('网络化必填，去除首尾空白')).toBeVisible();
   await expect(page.getByText('网络化可留空，数字化、智能化必填')).toBeVisible();
   await chooseImportOption(page, contract, '不映射');
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();

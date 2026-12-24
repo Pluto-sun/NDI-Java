@@ -2,7 +2,12 @@ import type { ReactNode } from 'react';
 import { Col, Collapse, Form, Input, Row, Select } from 'antd';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import type { Reference } from './api';
-import { changeSourceField, sourceFieldOptions } from './sourceOptions';
+import {
+  businessNumberField,
+  networkBusinessNumberError,
+  changeSourceField,
+  sourceFieldOptions,
+} from './sourceOptions';
 
 const longFields = new Set(['项目名称', '合同名称', '产品名称', '客户名称', '自然客户名称']);
 const monthFields = new Set(['月账期', '费用账期']);
@@ -22,6 +27,7 @@ export function RevenueFieldsForm({
   values: Record<string, string>;
   onChange: (field: string, value: string) => void;
 }) {
+  const network = values['三化分类']?.trim() === '网络化';
   const primary = new Set([
     ...reference.required,
     '费用账期',
@@ -29,7 +35,7 @@ export function RevenueFieldsForm({
     '合同编号',
     '条款编号',
     '地市/组织名称',
-    '业务号码/项目编号',
+    businessNumberField,
     '项目名称',
     '客户名称',
     '自然客户名称',
@@ -40,9 +46,12 @@ export function RevenueFieldsForm({
       field === '三化分类'
         ? ['', ...(allowNetwork ? ['网络化'] : []), '数字化', '智能化']
         : sourceFieldOptions(field, values, reference);
+    const businessNumber = field === businessNumberField;
+    const error = businessNumber ? networkBusinessNumberError(values) : undefined;
     const isRequired =
       reference.required.includes(field) ||
-      (field === '合同编号' && values['三化分类'] !== '网络化') ||
+      (businessNumber && network) ||
+      (field === '合同编号' && !network) ||
       (field === '地市/组织名称' && values['省份名称'] === '具体组织');
 
     const handleSelectChange = (selected: string) => {
@@ -56,9 +65,15 @@ export function RevenueFieldsForm({
 
     return (
       <Col key={field} span={span}>
-        <Form.Item label={field} required={isRequired}>
+        <Form.Item
+          label={field}
+          required={isRequired}
+          validateStatus={error ? 'error' : undefined}
+          help={error && <span role="alert">{error}</span>}
+        >
           {options ? (
             <Select
+              data-testid={field === '三化分类' ? 'revenue-category-select' : undefined}
               aria-label={field}
               showSearch
               allowClear={!isRequired}
@@ -79,6 +94,8 @@ export function RevenueFieldsForm({
             />
           ) : (
             <Input
+              data-testid={businessNumber ? 'revenue-business-number-input' : undefined}
+              aria-invalid={error ? true : undefined}
               aria-label={field}
               value={values[field] ?? ''}
               required={isRequired}

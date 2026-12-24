@@ -1,3 +1,4 @@
+import { networkBusinessNumberError } from './sourceOptions';
 import { precisionError } from '../../shared/revenue/format';
 import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Alert, Button, Form, Select, Table, Typography } from 'antd';
@@ -40,6 +41,7 @@ export function RevenueSourceForm({
   const inFlight = useRef(false);
 
   async function submit() {
+    if (networkBusinessNumberError(values)) return;
     if (permissions.approvalRequired && !approver) {
       setError('请选择审核人');
       return;
@@ -109,6 +111,7 @@ export function RevenueSourceForm({
         <Button
           type="primary"
           form="revenue-source-form"
+          data-testid="revenue-source-submit"
           htmlType="submit"
           loading={busy}
           disabled={busy || (permissions.approvalRequired && !permissions.approvers.length)}

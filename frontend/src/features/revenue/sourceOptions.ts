@@ -1,5 +1,14 @@
 import type { Recognition, Reference } from './api';
 
+export const businessNumberField = '业务号码/项目编号';
+
+export function networkBusinessNumberError(values: Record<string, string>) {
+  if (values['三化分类']?.trim() !== '网络化') return;
+  const number = values[businessNumberField]?.trim();
+  if (!number || /^[-–—－]+$/.test(number) || number.toUpperCase() === 'N/A')
+    return '业务号码/项目编号必填（网络化）';
+}
+
 export const revenueProjectStatuses = ['实施中', '已交付', '已上线'] as const;
 
 /** 固定组织选项来自后端字典，创建与导入行修正使用同一规则。 */
