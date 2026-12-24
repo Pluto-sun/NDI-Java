@@ -155,6 +155,12 @@ public class AgentReviewAccess {
         && policies.canApprove(actor, AGENT_REVIEW, policies.fromJson(json), province, null, submitter);
   }
 
+  public List<UUID> workflowPending(UUID actor) {
+    var args = new ArrayList<Object>();
+    return pendingIds(actor, " WHERE " + pendingPredicate(actor, args), args).stream()
+        .map(UUID::fromString).toList();
+  }
+
   String pendingPredicate(UUID actor, List<Object> args) {
     if (!messagePermission(actor, "approvals")) throw RolePermissionService.forbidden();
     args.add(actor.toString());

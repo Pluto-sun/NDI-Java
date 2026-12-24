@@ -41,6 +41,11 @@ public class ApprovalPolicyService {
     private static final Map<String, AccountRole> ROLE_BY_CODE = Arrays.stream(AccountRole.values())
             .collect(java.util.stream.Collectors.toUnmodifiableMap(AccountRole::name, role -> role));
 
+    public static String roleLabel(String code) {
+        var role = ROLE_BY_CODE.get(code);
+        return role == null ? code : role.label();
+    }
+
     private final ApprovalPolicyMapper mapper;
     private final IdentityDirectory identities;
     private final AuditWriter audit;

@@ -479,6 +479,11 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         audit.record(actor, "REVENUE_ENTRY", e.id(), "REVENUE_RECOGNIZED", change);
     }
 
+    public void decideWorkflow(UUID actor, UUID id, String decision, String opinion) {
+        var current = request(id, false);
+        decide(actor, id, current.baseVersion(), current.version(), decision, opinion);
+    }
+
     public Entry decide(
             UUID actor,
             UUID requestId,
@@ -640,6 +645,14 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
     }
 
     @Transactional(readOnly = true)
+    public WorkflowCounts workflowCounts(UUID actor) {
+        var counts = counts(actor);
+        return new WorkflowCounts(counts.unread(), counts.pending());
+    }
+
+    public record WorkflowCounts(long unread, long pending) {}
+
+    @Transactional(readOnly = true)
     public RevenueMapper.Counts counts(UUID actor) {
         long unread = access.optional(actor, "notifications:view")
                 .map(mapper::unreadCount).orElse(0L);
@@ -649,6 +662,12 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
                         .count())
                 .orElse(0L);
         return new RevenueMapper.Counts(unread, pending);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Notice> workflowNotices(UUID actor, UUID notice) {
+        return access.optional(actor, "notifications:view")
+                .map(rights -> mapper.notices(rights, Integer.MAX_VALUE, notice)).orElse(List.of());
     }
 
     public void read(UUID actor, UUID notice) {

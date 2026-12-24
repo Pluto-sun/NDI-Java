@@ -647,7 +647,7 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
  LEFT JOIN revenue_organization_province m
    ON e.specific_organization AND m.organization_key=e.source_organization_key
  WHERE r.status='PENDING' AND e.active_key=1
- ORDER BY r.created_at,r.id LIMIT 1000
+ ORDER BY r.created_at,r.id
 """,
                 Map.of(),
                 (r, n) -> new PendingRow(
@@ -795,12 +795,18 @@ FROM revenue_recognition_history h JOIN identity_user_account a ON a.id=h.actor_
     }
 
     public List<Notice> notices(Access access) {
+        return notices(access, 500, null);
+    }
+
+    public List<Notice> notices(Access access, int limit, UUID notice) {
         var args = new MapSqlParameterSource("actor", str(access.user().id()));
         return jdbc.query("""
                 SELECT n.*,BIN_TO_UUID(n.id) nid,BIN_TO_UUID(n.entry_id) entry,BIN_TO_UUID(n.request_id) request
                 FROM revenue_notification n JOIN revenue_entry e ON e.id=n.entry_id
-                WHERE n.recipient_id=UUID_TO_BIN(:actor) AND e.active_key=1 AND
-                """ + readScope(access, args) + " ORDER BY n.created_at DESC,n.id LIMIT 500", args,
+                WHERE n.recipient_id=UUID_TO_BIN(:actor) AND e.active_key=1
+                    AND (:notice IS NULL OR n.id=UUID_TO_BIN(:notice)) AND
+                """ + readScope(access, args) + " ORDER BY n.created_at DESC,n.id LIMIT :limit",
+                args.addValue("notice", notice == null ? null : notice.toString()).addValue("limit", limit),
                 (r, n) -> new Notice(uuid(r.getString("nid")), uuid(r.getString("entry")),
                         uuid(r.getString("request")), r.getString("kind"), r.getString("message"),
                         r.getTimestamp("created_at").toInstant(), instant(r, "read_at")));

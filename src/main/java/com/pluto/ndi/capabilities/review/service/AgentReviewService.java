@@ -229,10 +229,14 @@ public class AgentReviewService {
   }
 
   public Map<String, String> validateResult(Conclusion body, Map<String, String> app) {
+    return validateResult(body, app, false);
+  }
+
+  private Map<String, String> validateResult(Conclusion body, Map<String, String> app, boolean unified) {
     if (body == null) throw invalid("请填写评审结果");
     var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
     if (!List.of("是","否").contains(Objects.toString(body.passed(),""))) errors.add("是否通过评阅","须为是或否");
-    if (!List.of("待开发","开发中","已上线").contains(Objects.toString(body.agentStatus(),""))) errors.add("智能体状态","选项无效");
+    if (!unified && !List.of("待开发","开发中","已上线").contains(Objects.toString(body.agentStatus(),""))) errors.add("智能体状态","选项无效");
     String explanation=Objects.toString(body.explanation(),"").strip();
     if(explanation.length()>2000) errors.add("评审说明","最多2000字");
     String value=Objects.toString(body.amount(),"").strip();
@@ -426,11 +430,28 @@ public class AgentReviewService {
     return detail(actor, id);
   }
 
+  // The unified decision has no status or amount override. Like direct review, accept the
+  // requested amount without asserting a development milestone on the applicant's behalf.
+  public void decideWorkflow(UUID actor, UUID id, boolean approved, String opinion) {
+    var entry = store.find(id, false).orElseThrow(() -> missing());
+    if (!reviewable(actor, entry)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    if (!approved) {
+      returnToApplicant(actor, id, entry.version(), opinion);
+      return;
+    }
+    var amount = money(entry.fields().get("申请认定金额（万元）"), "申请认定金额");
+    finishLocked(actor, id, entry.version(), new Conclusion("是", "", opinion, amount.toPlainString()), true);
+  }
+
   public View finish(UUID actor, UUID id, long version, Conclusion body) {
+    return finishLocked(actor, id, version, body, false);
+  }
+
+  private View finishLocked(UUID actor, UUID id, long version, Conclusion body, boolean unified) {
     var e = store.find(id, true).orElseThrow(() -> missing());
     if (e.version() != version) throw conflict();
     if (!reviewable(actor, e)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-    var result = validateResult(body, e.fields());
+    var result = validateResult(body, e.fields(), unified);
     store
         .jdbc()
         .update(

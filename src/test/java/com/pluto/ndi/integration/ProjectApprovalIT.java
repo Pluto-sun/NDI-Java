@@ -335,8 +335,10 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
         var groupApprover = UUID.randomUUID();
         var otherProvince = UUID.randomUUID();
         var otherCity = UUID.randomUUID();
-        var crossScopeAccount1 = UUID.randomUUID();
-        var crossScopeAccount2 = UUID.randomUUID();
+        // ApprovalPolicyMapper orders target_account_id as BINARY(16). Keep the second signer distinct
+        // from the first snapshot account regardless of random UUID order.
+        var crossScopeAccount1 = UUID.fromString("31110000-0000-4000-8000-000000000001");
+        var crossScopeAccount2 = UUID.fromString("31110000-0000-4000-8000-000000000002");
         addUserInProvince(admin, null, null, "SYSTEM_ADMIN");
         addUserInProvince(groupApprover, null, null, "GROUP_REVIEWER");
         jdbc.update("INSERT INTO organization_province (id, province_code, province_name, enabled) VALUES (UUID_TO_BIN(?), ?, ?, true)",

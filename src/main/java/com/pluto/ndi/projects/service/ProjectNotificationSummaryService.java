@@ -4,7 +4,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 三类数量在同一只读事务内查询，不创建补偿通知，也不把失败当作零。 */
+/** 商机域小计。待审批与商机收件箱共用在途资格，跨域总数由 workflow 聚合。 */
 @Service
 public class ProjectNotificationSummaryService {
     private final ProjectApprovalNotificationService notifications;

@@ -14,6 +14,8 @@ public record ApprovalNotificationSummary(
         Instant createdAt,
         Instant readAt
 ) {
+    public String eventKind() { return kind.name(); }
+
     public static ApprovalNotificationSummary from(ProjectApprovalNotificationEntity notification) {
         return new ApprovalNotificationSummary(
                 notification.id(), notification.requestId(), notification.kind(),

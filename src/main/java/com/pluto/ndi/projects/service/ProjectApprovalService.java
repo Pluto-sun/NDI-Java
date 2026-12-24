@@ -229,9 +229,24 @@ public class ProjectApprovalService {
 
     @Transactional
     public ApprovalSummary decide(UUID actorId, UUID requestId, boolean approved, String opinion) {
+        return decideWorkflow(actorId, requestId, approved, opinion, null);
+    }
+
+    @Transactional
+    public ApprovalSummary decideWorkflow(UUID actorId, UUID requestId, boolean approved, String opinion,
+            ApprovalOperationType source) {
         var locked = pendingRequestAfterProjectLock(requestId);
         var request = locked.request();
         var project = locked.project();
+        if (source != null) {
+            var snapshot = approvalPolicies.fromJson(request.approverPolicyJson());
+            boolean legacy = snapshot == null || snapshot.isEmpty();
+            if (source != ProjectApprovalPermissions.operationType(request.requestType(), request.initiatorLevel())
+                    || legacy && identityDirectory.findPermissionScope(actorId, "approvals:view")
+                            .filter(scope -> scope.contains(project.provinceId(), project.cityId())).isEmpty()) {
+                throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+            }
+        }
         if (!canDecide(actorId, project, request)) {
             if (actorId.equals(request.approverId())) {
                 throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
