@@ -22,24 +22,21 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FormSection } from '../../shared/ui/FormSection';
 import { DetailDrawerShell, StatusTag, useDirtyFormGuard } from '../../shared/ui/OverlayShell';
-import { amount } from '../../shared/ui/format';
-import { decimal, signedTotal } from './amounts';
+import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
+import { decimal, signedTotal, signedAmount as amount } from './amounts';
 import { RevenueTag } from './FormalRevenue';
-import {
-  mergeGovernanceMockApi,
-  type MergePreviewResponse,
-  type MergeProjectSnapshot,
-} from './mergeGovernanceMockApi';
-import type { FormalProjectItem, LinkedRevenueEntry } from './types';
-
+import { mergeApi } from './mergeApi';
+import { formalApi } from './api';
+import type { MergeEntry, MergePreview } from '../../shared/types/formalMerge';
+import type { FormalProjectItem } from './types';
 export interface FormalProjectMergeDrawerProps {
   open: boolean;
   isBypass: boolean;
-  initialTarget: FormalProjectItem | MergeProjectSnapshot | null;
-  initialSource?: FormalProjectItem | MergeProjectSnapshot | null;
+  initialTarget: FormalProjectItem | null;
+  initialSource?: FormalProjectItem | null;
   onClose: () => void;
   onSubmitted?: () => void;
 }
@@ -60,22 +57,21 @@ export function FormalProjectMergeDrawer({
   onSubmitted,
 }: FormalProjectMergeDrawerProps) {
   const { message } = App.useApp();
-  const [target, setTarget] = useState<FormalProjectItem | MergeProjectSnapshot | null>(
-    initialTarget,
-  );
-  const [source, setSource] = useState<FormalProjectItem | MergeProjectSnapshot | null>(
-    initialSource,
-  );
-  const [candidates, setCandidates] = useState<MergeProjectSnapshot[]>([]);
+  const [target, setTarget] = useState<FormalProjectItem | null>(initialTarget);
+  const [source, setSource] = useState<FormalProjectItem | null>(initialSource);
+  const [keyword, setKeyword] = useState('');
+  const [candidates, setCandidates] = useState<FormalProjectItem[]>([]);
   const [adoptSourceName, setAdoptSourceName] = useState(false);
   const [mergeReason, setMergeReason] = useState('');
-  const [preview, setPreview] = useState<MergePreviewResponse | null>(null);
+  const [preview, setPreview] = useState<MergePreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
+    setKeyword('');
+    setCandidates([]);
     setTarget(initialTarget);
     setSource(initialSource);
     setAdoptSourceName(false);
@@ -86,36 +82,53 @@ export function FormalProjectMergeDrawer({
   useEffect(() => {
     if (!open || !target || source) return;
     let active = true;
-    void mergeGovernanceMockApi.searchCandidateProjects(target.id).then((list) => {
-      if (active) setCandidates(list);
-    });
+    setCandidates([]);
+    const timer = window.setTimeout(() => {
+      void formalApi
+        .list({ keyword: keyword.trim() }, 0, 50)
+        .then(({ items }) => {
+          if (active) {
+            setCandidates(
+              items.filter((c) => c.id !== target.id && c.canEdit && !c.pendingApproval),
+            );
+            setError('');
+          }
+        })
+        .catch((e: Error) => {
+          if (active) setError(e.message);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [open, target, source, keyword]);
+  useEffect(() => {
+    setPreview(null);
+    if (!open || !target || !source) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setError('');
+    void mergeApi
+      .previewMerge({ targetId: target.id, sourceId: source.id, adoptSourceName })
+      .then((result) => {
+        if (active) setPreview(result);
+      })
+      .catch((e: Error) => {
+        if (active) setError(e.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, [open, target, source]);
-
-  const loadPreview = useCallback(async () => {
-    if (!open || !target || !source) {
-      setPreview(null);
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const res = await mergeGovernanceMockApi.previewMerge(target, source, adoptSourceName);
-      setPreview(res);
-    } catch (e) {
-      setError((e as Error).message);
-      setPreview(null);
-    } finally {
-      setLoading(false);
-    }
   }, [open, target, source, adoptSourceName]);
-
-  useEffect(() => {
-    void loadPreview();
-  }, [loadPreview]);
-
+  const merged = preview?.mergedPreview;
+  const canSubmit = !!merged && !preview?.blockingErrors.length && !loading && !submitting;
   const dirty = Boolean(mergeReason.trim() || adoptSourceName);
   const guardedClose = useDirtyFormGuard(dirty, submitting, onClose, false);
 
@@ -127,7 +140,7 @@ export function FormalProjectMergeDrawer({
   };
 
   const handleSubmit = async () => {
-    if (!preview || !preview.canSubmit) return;
+    if (!preview || !canSubmit) return;
     if (!mergeReason.trim()) {
       setError('请填写合并原因（必填，≤500 字）');
       return;
@@ -135,16 +148,17 @@ export function FormalProjectMergeDrawer({
     setSubmitting(true);
     setError('');
     try {
-      // TODO(DEV): 对接真实合并提交接口并刷新列表与审批角标
-      const res = await mergeGovernanceMockApi.submitMerge({
-        preview,
+      const res = await mergeApi.submitMerge({
+        targetId: preview.target.id,
+        sourceId: preview.source.id,
+        adoptSourceName,
         mergeReason: mergeReason.trim(),
-        isBypass,
       });
+      refreshNotificationCounts();
       message.success(
         res.status === 'APPLIED'
           ? `合并已生效（${res.mergeNo}），已建立旧编号别号路由并持久化快照`
-          : `已提交第 6 组正式项目合并审批（${res.mergeNo}），待审期间双方项目已锁定`,
+          : `已提交第 6 组正式项目合并审批（${res.approvalId}），待审期间双方项目已锁定`,
       );
       setMergeReason('');
       setAdoptSourceName(false);
@@ -158,7 +172,7 @@ export function FormalProjectMergeDrawer({
   };
 
   const baseCompareRows = useMemo(() => {
-    if (!preview) return [];
+    if (!preview?.mergedPreview) return [];
     const { target: t, source: s, mergedPreview: m } = preview;
     return [
       {
@@ -204,12 +218,17 @@ export function FormalProjectMergeDrawer({
     ];
   }, [preview]);
 
-  const revenueColumns: ColumnsType<LinkedRevenueEntry> = [
+  const revenueColumns: ColumnsType<MergeEntry> = [
     { title: '计收单号', dataIndex: 'entryId', width: 145 },
     { title: '账期', dataIndex: 'feeMonth', width: 90 },
     { title: '三化分类', dataIndex: 'category', width: 85 },
-    { title: '映射平台', dataIndex: 'mappedPlatform', width: 150, ellipsis: true },
-    { title: '归属省分', dataIndex: 'attributionProvinceName', width: 90 },
+    {
+      title: '合同 / 业务编号',
+      render: (_, r) => r.businessNo || r.contractNo || '—',
+      width: 150,
+      ellipsis: true,
+    },
+    { title: '归属省分', dataIndex: 'province', width: 90 },
     {
       title: '认定金额（元）',
       dataIndex: 'recognizedAmountYuan',
@@ -243,7 +262,7 @@ export function FormalProjectMergeDrawer({
               type="primary"
               data-testid="formal-merge-submit-btn"
               loading={submitting}
-              disabled={!preview || !preview.canSubmit || !mergeReason.trim()}
+              disabled={!preview || !canSubmit || !mergeReason.trim()}
               onClick={() => void handleSubmit()}
             >
               {isBypass ? '确认合并（免审直通）' : '提交第 6 组审批'}
@@ -286,7 +305,7 @@ export function FormalProjectMergeDrawer({
             <Button
               data-testid="formal-merge-swap-btn"
               icon={<SwapOutlined />}
-              disabled={!target || !source}
+              disabled={!target || !source || submitting}
               onClick={handleSwap}
             >
               一键互换
@@ -318,7 +337,7 @@ export function FormalProjectMergeDrawer({
                   </>
                 ) : (
                   <Select
-                    showSearch
+                    showSearch={{ filterOption: false, onSearch: setKeyword }}
                     allowClear
                     style={{ width: '100%' }}
                     placeholder="检索并选择要合并的另一正式项目（名称 / 编号）"
@@ -345,13 +364,13 @@ export function FormalProjectMergeDrawer({
           <Alert key={msg} type="warning" showIcon icon={<WarningOutlined />} title={msg} />
         ))}
 
-        {preview && (
+        {preview && merged && (
           <>
             <Alert
               type="info"
               showIcon
               icon={<NodeIndexOutlined />}
-              title={`生效别号自动路由预览：(${preview.mergedPreview.aliasRoute.sourceRefType === 'CONTRACT' ? '合同编号' : '业务编号'} ${preview.mergedPreview.aliasRoute.sourceRefNo}) → 主项目「${preview.mergedPreview.aliasRoute.targetProjectName}」`}
+              title={`生效别号自动路由预览：(${merged.aliasRoute.refType === 'CONTRACT' ? '合同编号' : '业务编号'} ${merged.aliasRoute.refNo}) → 主项目「${merged.unifiedName}」`}
               description="合并生效后，后续导入/新增/修改命中该旧编号的有效计收将自动归并至主保留项目并实时重算，绝不重复自动建项；撤销合并后该别号路由自动失效。"
             />
 
@@ -360,6 +379,7 @@ export function FormalProjectMergeDrawer({
               extra={
                 preview.canAdoptSourceName ? (
                   <Checkbox
+                    disabled={submitting}
                     checked={adoptSourceName}
                     onChange={(e) => setAdoptSourceName(e.target.checked)}
                     data-testid="formal-merge-adopt-source-name"
@@ -402,18 +422,18 @@ export function FormalProjectMergeDrawer({
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     五态变化：
                   </Typography.Text>
-                  <RevenueTag status={preview.mergedPreview.revenueStatusBefore} />
+                  <RevenueTag status={preview.target.revenueStatus} />
                   <span>→</span>
-                  <RevenueTag status={preview.mergedPreview.revenueStatusAfter} />
-                  {preview.mergedPreview.attributionConflictAfter && (
+                  <RevenueTag status={merged.revenueStatus} />
+                  {merged.attributionConflict && (
                     <StatusTag tone="warning">预计存在跨省归属冲突</StatusTag>
                   )}
                 </Space>
               }
               description={
-                preview.mergedPreview.contractAmountRule === 'INHERIT_SOURCE'
+                merged.contractAmountRule === 'INHERIT_SOURCE'
                   ? '主项目为自动建项（无签约额），合并后自动继承被合并方合同签约额与四类产品金额。'
-                  : preview.mergedPreview.contractAmountRule === 'BOTH_HAVE_KEEP_TARGET'
+                  : preview.target.contractAmount != null && preview.source.contractAmount != null
                     ? '防双算规则：双方均有签约额时仅保留主项目签约额与四类产品金额（不自动相加），计收按无损 DECIMAL(35,19) 合并重算。'
                     : '防双算规则：保留主项目合同签约额与四类产品金额，合并汇总双方有效已生效计收。'
               }
@@ -428,18 +448,18 @@ export function FormalProjectMergeDrawer({
                     label: '合同签约总金额',
                     targetSigned: amount(preview.target.contractAmount),
                     sourceSigned: amount(preview.source.contractAmount),
-                    mergedSigned: amount(preview.mergedPreview.contractAmount),
-                    mergedRevenue: decimal(preview.mergedPreview.revenueTotal),
-                    exactRevenue: preview.mergedPreview.revenueTotal,
+                    mergedSigned: amount(merged.contractAmount),
+                    mergedRevenue: decimal(merged.revenueTotal),
+                    exactRevenue: merged.revenueTotal,
                   },
                   {
                     key: 'fourProducts',
                     label: '四类产品签约合计',
                     targetSigned: signedTotal(preview.target.products),
                     sourceSigned: signedTotal(preview.source.products),
-                    mergedSigned: signedTotal(preview.mergedPreview.products),
-                    mergedRevenue: decimal(preview.mergedPreview.revenueTotal),
-                    exactRevenue: preview.mergedPreview.revenueTotal,
+                    mergedSigned: signedTotal(merged.products),
+                    mergedRevenue: decimal(merged.revenueTotal),
+                    exactRevenue: merged.revenueTotal,
                   },
                   ...PRODUCT_ROWS.map(([key, name]) => ({
                     key,
@@ -450,11 +470,9 @@ export function FormalProjectMergeDrawer({
                     sourceSigned: preview.source.products
                       ? decimal(preview.source.products[key])
                       : '—',
-                    mergedSigned: preview.mergedPreview.products
-                      ? decimal(preview.mergedPreview.products[key])
-                      : '—',
-                    mergedRevenue: decimal(preview.mergedPreview.revenueProducts[key]),
-                    exactRevenue: preview.mergedPreview.revenueProducts[key],
+                    mergedSigned: merged.products ? decimal(merged.products[key]) : '—',
+                    mergedRevenue: decimal(merged.revenueProducts[key]),
+                    exactRevenue: merged.revenueProducts[key],
                   })),
                 ]}
                 columns={[
@@ -486,9 +504,7 @@ export function FormalProjectMergeDrawer({
                     render: (v: string, r) => (
                       <Tooltip title={`DECIMAL(35,19) 无损精确值：${r.exactRevenue} 万元`}>
                         <Typography.Text strong style={{ color: '#D61F26', cursor: 'help' }}>
-                          {Number.isFinite(Number(r.exactRevenue))
-                            ? Number(r.exactRevenue).toFixed(2)
-                            : v}
+                          {v}
                         </Typography.Text>
                       </Tooltip>
                     ),
@@ -503,20 +519,17 @@ export function FormalProjectMergeDrawer({
               <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                 <Table
                   size="small"
-                  rowKey="id"
+                  rowKey="opportunityId"
                   pagination={false}
                   dataSource={preview.migratedOpportunities}
                   columns={[
-                    { title: '商机编号', dataIndex: 'id', width: 140 },
+                    { title: '商机编号', dataIndex: 'opportunityId', width: 140 },
                     { title: '商机名称（将迁移至主保留项目）', dataIndex: 'name', ellipsis: true },
-                    { title: '当前阶段', dataIndex: 'stage', width: 120 },
-                    { title: '负责人', dataIndex: 'owner', width: 90 },
                     {
-                      title: '预计金额(万)',
-                      dataIndex: 'estimatedAmount',
-                      width: 110,
-                      align: 'right',
-                      render: (v: number) => <span className="tabular-nums">{amount(v)}</span>,
+                      title: '原项目编号',
+                      dataIndex: 'projectId',
+                      render: (id: string) =>
+                        id === preview.source.id ? preview.source.refNo : preview.target.refNo,
                     },
                   ]}
                 />

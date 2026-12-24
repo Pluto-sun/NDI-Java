@@ -1,3 +1,4 @@
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { LockOutlined, MergeCellsOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Descriptions, Input, Space, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
@@ -10,6 +11,11 @@ import type { FormalProjectDetail } from './types';
 import { formalApi } from './api';
 
 export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boolean }) {
+  const { hasPermission } = usePermissions();
+  const canMerge =
+    hasPermission('projects:edit') &&
+    (isBypass ||
+      (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate')));
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -77,7 +83,7 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
       title={item ? `正式项目详情 · ${item.unifiedName}` : '正式项目详情'}
       onClose={handleClose}
       extra={
-        item ? (
+        item && canMerge ? (
           <Button
             size="small"
             icon={<MergeCellsOutlined />}
@@ -216,6 +222,7 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
         open={mergeOpen}
         isBypass={isBypass}
         initialTarget={item}
+        onSubmitted={handleClose}
         onClose={() => setMergeOpen(false)}
       />
     </DetailDrawerShell>

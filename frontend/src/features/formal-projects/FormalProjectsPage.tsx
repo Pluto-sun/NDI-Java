@@ -590,7 +590,10 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
                       kind="create"
                       size="small"
                       icon={<MergeCellsOutlined />}
-                      disabled={selectedRows.length !== 2}
+                      disabled={
+                        selectedRows.length !== 2 ||
+                        selectedRows.some((r) => !r.canEdit || r.pendingApproval)
+                      }
                       data-testid="formal-projects-merge-btn"
                       onClick={() => setMergeOpen(true)}
                     >

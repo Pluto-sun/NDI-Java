@@ -254,7 +254,7 @@ export function AppRoutes({
         path="/projects/governance"
         element={guard(
           can('projects:view'),
-          <RevenueGovernancePage userId={me.id} isAdmin={isAdmin} />,
+          <RevenueGovernancePage isBypass={isBypass} userId={me.id} isAdmin={isAdmin} />,
         )}
       />
       <Route

@@ -15,7 +15,7 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { ActionButton } from '../../shared/ui/ActionButton';
@@ -25,17 +25,17 @@ import { KpiStrip, type KpiMetricItem } from '../../shared/ui/KpiStrip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { DetailDrawerShell, StatusTag } from '../../shared/ui/OverlayShell';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
-import { amount } from '../../shared/ui/format';
-import { decimal } from './amounts';
+
+import { decimal, signedAmount as amount } from './amounts';
 import {
-  mergeGovernanceMockApi,
+  governanceApi,
   type AttributionConflictItem,
   type GovernanceCategory,
   type GovernanceOverviewResponse,
   type InvalidBizNoItem,
   type MissingProvinceItem,
   type NegativeNetItem,
-} from './mergeGovernanceMockApi';
+} from './governanceApi';
 import { useFormalReference } from './useFormalReference';
 
 type ActiveItem =
@@ -65,7 +65,15 @@ function ClearedEmptyState({ label }: { label: string }) {
   );
 }
 
-export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
+export function RevenueGovernancePage({
+  userId,
+  isAdmin,
+  isBypass,
+}: {
+  userId: string;
+  isAdmin: boolean;
+  isBypass: boolean;
+}) {
   void userId;
   const reference = useFormalReference();
   const navigate = useNavigate();
@@ -73,8 +81,8 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
   const { hasPermission } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const canFixRevenue = isAdmin || hasPermission('revenue:edit');
-  const canResolveConflict = isAdmin || hasPermission('projects:edit');
+  const canFixRevenue = hasPermission('revenue:edit');
+  const canResolveConflict = isBypass || hasPermission('projects:edit');
 
   const activeTab: GovernanceCategory =
     TAB_KEYS.find((k) => k === searchParams.get('tab')) ?? 'INVALID_BIZ_NO';
@@ -87,6 +95,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
   );
 
   const [overview, setOverview] = useState<GovernanceOverviewResponse | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [backfilling, setBackfilling] = useState(false);
   const [active, setActive] = useState<ActiveItem | null>(null);
@@ -95,20 +104,30 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
   const [drawerBusy, setDrawerBusy] = useState(false);
   const [drawerError, setDrawerError] = useState('');
 
+  const generation = useRef(0);
   const loadData = useCallback(async () => {
+    const seq = ++generation.current;
     setLoading(true);
     try {
-      const res = await mergeGovernanceMockApi.getGovernanceOverview(filter);
+      const res = await governanceApi.getGovernanceOverview(filter);
+      if (seq !== generation.current) return;
+      setLoadError('');
       setOverview(res);
     } catch (e) {
+      if (seq !== generation.current) return;
+      setOverview(null);
+      setLoadError((e as Error).message);
       message.error((e as Error).message);
     } finally {
-      setLoading(false);
+      if (seq === generation.current) setLoading(false);
     }
   }, [filter, message]);
 
   useEffect(() => {
     void loadData();
+    return () => {
+      generation.current++;
+    };
   }, [loadData]);
 
   const setTab = (tab: GovernanceCategory) => {
@@ -133,11 +152,12 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
   };
 
   const handleFullBackfill = async () => {
+    if (!isAdmin || backfilling || drawerBusy) return;
     setBackfilling(true);
     try {
-      // TODO(DEV): 对接真实 SYSTEM_ADMIN 全量回填重算任务接口
-      const status = await mergeGovernanceMockApi.triggerFullBackfill();
-      message.success(`全量回填重算完成：${status.summary}`);
+      const status = await governanceApi.triggerFullBackfill();
+      if (status.status === 'SUCCEEDED') message.success(`全量回填重算完成：${status.summary}`);
+      else message.warning(`回填任务状态：${status.status}，${status.summary}`);
       await loadData();
     } catch (e) {
       message.error((e as Error).message);
@@ -150,7 +170,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
     setActive(item);
     setDrawerError('');
     if (item.kind === 'INVALID_BIZ_NO') {
-      setBizNoInput(item.data.rawBizNo.slice(0, 100));
+      setBizNoInput(item.data.rawBizNo);
     } else if (item.kind === 'MISSING_PROVINCE') {
       setProvinceInput(undefined);
     } else if (item.kind === 'ATTRIBUTION_CONFLICT') {
@@ -159,27 +179,25 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
   };
 
   const handleSubmitDrawer = async () => {
-    if (!active) return;
+    if (!active || drawerBusy || backfilling) return;
     setDrawerBusy(true);
     setDrawerError('');
     try {
-      // TODO(DEV): 对接各异常分类真实治理与幂等重算接口
-      if (active.kind === 'INVALID_BIZ_NO') {
-        await mergeGovernanceMockApi.fixInvalidBizNo(active.data.id, bizNoInput);
-        message.success('已补录网络化业务号并触发幂等同步，该项已消警');
-      } else if (active.kind === 'MISSING_PROVINCE') {
-        await mergeGovernanceMockApi.fixMissingProvince(active.data.id, provinceInput ?? '');
-        message.success('已补录归属省分并触发回填建项/挂接同步，该项已消警');
-      } else if (active.kind === 'ATTRIBUTION_CONFLICT') {
-        await mergeGovernanceMockApi.resolveAttributionConflict(
-          active.data.id,
-          provinceInput ?? '',
-        );
-        message.success('已人工确认归属省分并解除跨省归属冲突标记');
-      } else {
-        await mergeGovernanceMockApi.recalculateNegativeNet(active.data.id);
-        message.success('已触发幂等重算，项目净额恢复 ≥ 0 并退出「计收异常」');
-      }
+      if (
+        (active.kind === 'MISSING_PROVINCE' || active.kind === 'ATTRIBUTION_CONFLICT') &&
+        !provinceInput
+      )
+        throw new Error('请选择归属省分');
+      const id = active.data.id;
+      const result = await (active.kind === 'INVALID_BIZ_NO'
+        ? governanceApi.fixInvalidBizNo(id, bizNoInput)
+        : active.kind === 'MISSING_PROVINCE'
+          ? governanceApi.fixMissingProvince(id, provinceInput ?? '')
+          : active.kind === 'ATTRIBUTION_CONFLICT'
+            ? governanceApi.resolveAttributionConflict(id, provinceInput ?? '')
+            : governanceApi.recalculateNegativeNet(id));
+      if (result.cleared) message.success('处理完成，该项已消警');
+      else message.warning('已完成同步，异常仍存在，请继续核查');
       setActive(null);
       await loadData();
     } catch (e) {
@@ -232,16 +250,18 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
     () => [
       {
         name: 'keyword',
+        'data-testid': 'governance-keyword-filter',
         label: '关键词',
         type: 'input',
         placeholder: '项目名称 / 编号 / 计收单号 / 来源组织',
       },
       {
         name: 'province',
+        'data-testid': 'governance-province-filter',
         label: '归属省分',
         type: 'select',
         placeholder: '全部省分',
-        options: reference.provinces.map((p) => ({ value: p.name, label: p.name })),
+        options: reference.provinces.map((p) => ({ value: p.id, label: p.name })),
       },
     ],
     [reference],
@@ -250,8 +270,8 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
   const invalidBizColumns: ColumnsType<InvalidBizNoItem> = [
     { title: '计收单号', dataIndex: 'revenueEntryId', width: 145 },
     { title: '账期', dataIndex: 'feeMonth', width: 88 },
-    { title: '项目名称', dataIndex: 'projectName', width: 220, ellipsis: true },
-    { title: '产品名称', dataIndex: 'productName', width: 165, ellipsis: true },
+    { title: '三化分类', dataIndex: 'category', width: 220, ellipsis: true },
+    { title: '合同编号', dataIndex: 'contractNo', width: 165, ellipsis: true },
     {
       title: '当前业务号',
       dataIndex: 'rawBizNo',
@@ -291,12 +311,15 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             {
               key: 'fix',
               label: '补录同步',
+              'data-testid': 'governance-business-btn',
               disabled: !canFixRevenue,
               onClick: () => openDrawer({ kind: 'INVALID_BIZ_NO', data: r }),
             },
             {
               key: 'view',
               label: '原计收',
+              'data-testid': 'governance-revenue-detail-btn',
+              disabled: !hasPermission('revenue:view'),
               onClick: () => navigate(`/revenue/${r.revenueEntryId}`),
             },
           ]}
@@ -310,8 +333,8 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
     { title: '账期', dataIndex: 'feeMonth', width: 88 },
     { title: '三化分类', dataIndex: 'category', width: 85 },
     { title: '编号', dataIndex: 'refNo', width: 155 },
-    { title: '项目名称', dataIndex: 'projectName', width: 220, ellipsis: true },
-    { title: '来源组织', dataIndex: 'sourceOrg', width: 200, ellipsis: true },
+    { title: '异常原因', dataIndex: 'reasonMessage', width: 220, ellipsis: true },
+    { title: '原归属省分', dataIndex: 'province', width: 200, ellipsis: true },
     {
       title: '认定金额(元)',
       dataIndex: 'recognizedAmountYuan',
@@ -330,12 +353,15 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             {
               key: 'fix',
               label: '补录省分',
+              'data-testid': 'governance-province-btn',
               disabled: !canFixRevenue,
               onClick: () => openDrawer({ kind: 'MISSING_PROVINCE', data: r }),
             },
             {
               key: 'view',
               label: '原计收',
+              'data-testid': 'governance-revenue-detail-btn',
+              disabled: !hasPermission('revenue:view'),
               onClick: () => navigate(`/revenue/${r.revenueEntryId}`),
             },
           ]}
@@ -381,12 +407,14 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             {
               key: 'resolve',
               label: '确认归属',
+              'data-testid': 'governance-attribution-btn',
               disabled: !canResolveConflict,
               onClick: () => openDrawer({ kind: 'ATTRIBUTION_CONFLICT', data: r }),
             },
             {
               key: 'detail',
               label: '项目详情',
+              'data-testid': 'governance-project-detail-btn',
               onClick: () => navigate(`/projects/${r.projectId}`),
             },
           ]}
@@ -404,7 +432,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
       dataIndex: 'contractAmount',
       width: 115,
       align: 'right',
-      render: (v: number | null) => <span className="tabular-nums">{amount(v)}</span>,
+      render: (v: string | undefined) => <span className="tabular-nums">{amount(v)}</span>,
     },
     {
       title: '当前净计收(万)',
@@ -429,11 +457,14 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             {
               key: 'recalc',
               label: '核查重算',
+              'data-testid': 'governance-recalculate-btn',
+              disabled: !hasPermission('projects:edit'),
               onClick: () => openDrawer({ kind: 'NEGATIVE_NET', data: r }),
             },
             {
               key: 'detail',
               label: '项目详情',
+              'data-testid': 'governance-project-detail-btn',
               onClick: () => navigate(`/projects/${r.projectId}`),
             },
           ]}
@@ -470,6 +501,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
               kind="create"
               icon={<SyncOutlined spin={backfilling} />}
               loading={backfilling}
+              disabled={drawerBusy}
               data-testid="governance-full-backfill-btn"
               onClick={() => void handleFullBackfill()}
             >
@@ -481,6 +513,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
       kpis={<KpiStrip ariaLabel="四类异常待治理计数" items={kpiItems} />}
       filters={
         <FilterForm
+          testIdPrefix="governance"
           items={filterItems}
           initialValues={filter}
           onSearch={handleSearch}
@@ -495,11 +528,14 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               当前待治理合计 <strong className="tabular-nums">{totalPending}</strong> 项
             </Typography.Text>
-            {overview?.lastBackfill && (
+            {isAdmin && overview?.lastBackfill && (
               <Tooltip title={overview.lastBackfill.summary}>
                 <Tag color="blue" style={{ marginInlineEnd: 0, cursor: 'help' }}>
                   最近全量回填：{overview.lastBackfill.executedAt}（
-                  {overview.lastBackfill.status === 'SUCCESS' ? '成功' : '进行中'}）
+                  {overview.lastBackfill.status === 'SUCCEEDED'
+                    ? '成功'
+                    : overview.lastBackfill.status}
+                  ）
                 </Tag>
               </Tooltip>
             )}
@@ -520,6 +556,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             label: `网络化空/超长业务号 (${overview?.counts.INVALID_BIZ_NO ?? 0})`,
             children: (
               <Table<InvalidBizNoItem>
+                data-testid="governance-business-table"
                 rowKey="id"
                 size="small"
                 loading={loading}
@@ -527,7 +564,11 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                 columns={invalidBizColumns}
                 pagination={false}
                 scroll={{ x: 'max-content' }}
-                locale={{ emptyText: <ClearedEmptyState label="网络化空/超长业务号异常" /> }}
+                locale={{
+                  emptyText: loadError || (loading ? '加载中' : null) || (
+                    <ClearedEmptyState label="网络化空/超长业务号异常" />
+                  ),
+                }}
               />
             ),
           },
@@ -536,6 +577,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             label: `缺失归属省分跳过项 (${overview?.counts.MISSING_PROVINCE ?? 0})`,
             children: (
               <Table<MissingProvinceItem>
+                data-testid="governance-province-table"
                 rowKey="id"
                 size="small"
                 loading={loading}
@@ -543,7 +585,11 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                 columns={missingProvColumns}
                 pagination={false}
                 scroll={{ x: 'max-content' }}
-                locale={{ emptyText: <ClearedEmptyState label="缺失归属省分跳过项" /> }}
+                locale={{
+                  emptyText: loadError || (loading ? '加载中' : null) || (
+                    <ClearedEmptyState label="缺失归属省分跳过项" />
+                  ),
+                }}
               />
             ),
           },
@@ -552,6 +598,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             label: `跨省归属冲突项目 (${overview?.counts.ATTRIBUTION_CONFLICT ?? 0})`,
             children: (
               <Table<AttributionConflictItem>
+                data-testid="governance-attribution-table"
                 rowKey="id"
                 size="small"
                 loading={loading}
@@ -559,7 +606,11 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                 columns={conflictColumns}
                 pagination={false}
                 scroll={{ x: 'max-content' }}
-                locale={{ emptyText: <ClearedEmptyState label="跨省归属冲突项目" /> }}
+                locale={{
+                  emptyText: loadError || (loading ? '加载中' : null) || (
+                    <ClearedEmptyState label="跨省归属冲突项目" />
+                  ),
+                }}
               />
             ),
           },
@@ -568,6 +619,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
             label: `计收异常（负净额） (${overview?.counts.NEGATIVE_NET ?? 0})`,
             children: (
               <Table<NegativeNetItem>
+                data-testid="governance-negative-table"
                 rowKey="id"
                 size="small"
                 loading={loading}
@@ -575,7 +627,11 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                 columns={negativeColumns}
                 pagination={false}
                 scroll={{ x: 'max-content' }}
-                locale={{ emptyText: <ClearedEmptyState label="计收异常（负净额）项目" /> }}
+                locale={{
+                  emptyText: loadError || (loading ? '加载中' : null) || (
+                    <ClearedEmptyState label="计收异常（负净额）项目" />
+                  ),
+                }}
               />
             ),
           },
@@ -596,7 +652,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                 ? '人工确认跨省归属省分'
                 : '计收异常（负净额）核查与重算'
         }
-        onClose={() => setActive(null)}
+        onClose={() => !drawerBusy && setActive(null)}
         footer={
           <Space>
             <Button onClick={() => setActive(null)} disabled={drawerBusy}>
@@ -607,6 +663,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
               icon={<ToolOutlined />}
               data-testid="governance-drawer-submit-btn"
               loading={drawerBusy}
+              disabled={backfilling}
               onClick={() => void handleSubmitDrawer()}
             >
               {active?.kind === 'INVALID_BIZ_NO'
@@ -629,15 +686,15 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                 <Alert
                   type="info"
                   showIcon
-                  title="修正网络化计收记录的业务号码（≤100字符）后，同事务调用 FormalRevenueSyncService.syncByRef 幂等同步正式项目并自动消警。"
+                  title="修正网络化计收记录的业务号码（≤100字符）后，系统会同步正式项目并复查异常。"
                 />
                 <Descriptions bordered size="small" column={2}>
                   <Descriptions.Item label="计收单号">
                     {active.data.revenueEntryId}
                   </Descriptions.Item>
                   <Descriptions.Item label="账期">{active.data.feeMonth}</Descriptions.Item>
-                  <Descriptions.Item label="项目名称" span={2}>
-                    {active.data.projectName}
+                  <Descriptions.Item label="三化分类" span={2}>
+                    {active.data.category}
                   </Descriptions.Item>
                   <Descriptions.Item label="当前异常">{active.data.issueReason}</Descriptions.Item>
                   <Descriptions.Item label="认定金额(元)">
@@ -663,18 +720,18 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                   type="info"
                   showIcon
                   title={active.data.skippedReason}
-                  description="补录归属省分后一键触发回填重算，将自动建项或挂接至对应正式项目并从待治理清单消警。"
+                  description="补录归属省分后一键触发回填重算，系统将复查该项是否仍需处理。"
                 />
                 <Descriptions bordered size="small" column={2}>
                   <Descriptions.Item label="计收单号">
                     {active.data.revenueEntryId}
                   </Descriptions.Item>
                   <Descriptions.Item label="编号">{active.data.refNo}</Descriptions.Item>
-                  <Descriptions.Item label="项目名称" span={2}>
-                    {active.data.projectName}
+                  <Descriptions.Item label="三化分类" span={2}>
+                    {active.data.category}
                   </Descriptions.Item>
-                  <Descriptions.Item label="来源组织" span={2}>
-                    {active.data.sourceOrg}
+                  <Descriptions.Item label="原归属省分" span={2}>
+                    {active.data.province ?? '—'}
                   </Descriptions.Item>
                 </Descriptions>
                 <FormSection title="选择补录归属省分（守住 province_id NOT NULL）">
@@ -718,8 +775,8 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                     columns={[
                       { title: '计收单号', dataIndex: 'entryId', width: 140 },
                       { title: '账期', dataIndex: 'feeMonth', width: 85 },
-                      { title: '计收归属省分', dataIndex: 'provinceName', width: 105 },
-                      { title: '产品', dataIndex: 'productName', ellipsis: true },
+                      { title: '计收归属省分', dataIndex: 'province', width: 105 },
+                      { title: '三化分类', dataIndex: 'category', ellipsis: true },
                       {
                         title: '认定金额(元)',
                         dataIndex: 'recognizedAmountYuan',
@@ -774,6 +831,8 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                             type="link"
                             size="small"
                             style={{ paddingInline: 0 }}
+                            disabled={!hasPermission('revenue:view')}
+                            data-testid="governance-revenue-detail-btn"
                             onClick={() => navigate(`/revenue/${id}`)}
                           >
                             {id}
@@ -782,7 +841,7 @@ export function RevenueGovernancePage({ userId, isAdmin }: { userId: string; isA
                       },
                       { title: '账期', dataIndex: 'feeMonth', width: 85 },
                       { title: '三化分类', dataIndex: 'category', width: 85 },
-                      { title: '产品名称', dataIndex: 'productName', ellipsis: true },
+                      { title: '合同编号', dataIndex: 'contractNo', ellipsis: true },
                       {
                         title: '认定金额(元)',
                         dataIndex: 'recognizedAmountYuan',

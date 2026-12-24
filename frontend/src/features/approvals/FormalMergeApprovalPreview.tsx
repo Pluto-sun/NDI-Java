@@ -1,67 +1,6 @@
 import { NodeIndexOutlined } from '@ant-design/icons';
 import { Alert, Card, Col, Descriptions, Row, Space, Table, Tag, Typography } from 'antd';
-import type { Group6ApprovalItem, Group6MergeApprovalPreview } from './formalProjectApprovalsApi';
-
-// TODO(API): 后端第 6 组 MERGE 审批单落库后，正式审批单直接返回 mergePreview 字段，移除此预览样例
-export const SAMPLE_GROUP6_MERGE_APPROVAL_ITEM: Group6ApprovalItem = {
-  id: 'FA-MERGE-PREVIEW-001',
-  version: 1,
-  canDecide: false,
-  type: '项目合并',
-  title: '广东联通某汽车集团5G全连接工厂项目 ← 汽车集团5G专网一期（计收自动建项）',
-  refLabel: 'MRG-20261224-PENDING',
-  province: '广东省',
-  applicant: '林浩（广东省分经办）',
-  submittedAt: '2026-12-24 11:20:00',
-  status: 'PENDING',
-  summary:
-    '非免审角色发起第 6 组正式项目合并审批：待审期间主、被合并双方项目已锁定，通过后单事务生效并建立旧编号别号路由，驳回后自动解锁。',
-  isBatch: false,
-  mergePreview: {
-    mergeNo: 'MRG-20261224-PENDING',
-    targetName: '广东联通某汽车集团5G全连接工厂项目',
-    targetRef: '合同编号 HT-2026-GD-0102',
-    sourceName: '汽车集团5G专网一期（计收自动建项）',
-    sourceRef: '业务编号 BIZ-GD-2026-8841',
-    province: '广东省',
-    mergeReason: '同一汽车集团5G专网合同，合并先计收自动建项记录至主正式项目，统一计收完成率口径。',
-    aliasRouteDesc:
-      '生效别号 (BIZ, BIZ-GD-2026-8841) → 主项目 HT-2026-GD-0102，后续导入新计收自动归并重算，不重复建项',
-    contractRuleDesc:
-      '主项目已有签约额 680.00 万，被合并方为自动建项（无签约额），按防双算规则保留主项目签约额 680.00 万',
-    revenueBefore: '主 215.48 万 + 源 84.52 万',
-    revenueAfter: '300.00 万（无损精确值 300.000000 万）',
-    statusTransition: '部分计收 → 部分计收（完成率 31.7% → 44.1%）',
-    migratedOpportunityCount: 1,
-    linkedRevenueCount: 9,
-    fieldDiffs: [
-      {
-        field: '统一项目名称',
-        targetVal: '广东联通某汽车集团5G全连接工厂项目（已锁）',
-        sourceVal: '汽车集团5G专网一期（计收自动建项）',
-        mergedVal: '广东联通某汽车集团5G全连接工厂项目（已锁）',
-      },
-      {
-        field: '归属省分 / 地市',
-        targetVal: '广东省 / 广州市',
-        sourceVal: '广东省 / —',
-        mergedVal: '广东省 / 广州市',
-      },
-      {
-        field: '合同签约总额（万元）',
-        targetVal: '680.00',
-        sourceVal: '—（自动建项）',
-        mergedVal: '680.00（防双算保留主项目）',
-      },
-      {
-        field: '标杆项目属性',
-        targetVal: '是（标杆）',
-        sourceVal: '否',
-        mergedVal: '是（逻辑或保留）',
-      },
-    ],
-  },
-};
+import type { Group6MergeApprovalPreview } from './formalProjectApprovalsApi';
 
 export function FormalMergeApprovalPreview({ preview }: { preview: Group6MergeApprovalPreview }) {
   return (
@@ -122,7 +61,7 @@ export function FormalMergeApprovalPreview({ preview }: { preview: Group6MergeAp
       />
 
       <Descriptions bordered size="small" column={2}>
-        <Descriptions.Item label="合并单号">{preview.mergeNo}</Descriptions.Item>
+        <Descriptions.Item label="审批单号">{preview.approvalId}</Descriptions.Item>
         <Descriptions.Item label="归属省分">{preview.province}</Descriptions.Item>
         <Descriptions.Item label="合并前计收">{preview.revenueBefore}</Descriptions.Item>
         <Descriptions.Item label="预计合并后计收">

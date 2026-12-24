@@ -19,7 +19,7 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
@@ -29,15 +29,15 @@ import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { DetailDrawerShell, EmptyState, StatusTag } from '../../shared/ui/OverlayShell';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { confirmDanger } from '../../shared/ui/feedbackService';
-import { amount } from '../../shared/ui/format';
-import { decimal } from './amounts';
+
+import { decimal, signedAmount as amount } from './amounts';
 import { RevenueTag } from './FormalRevenue';
 import {
-  mergeGovernanceMockApi,
+  mergeApi,
   type FormalProjectMergeRecord,
   type MergeListFilter,
   type MergeStatus,
-} from './mergeGovernanceMockApi';
+} from './mergeApi';
 import { useFormalReference } from './useFormalReference';
 
 export function FormalProjectMergesPage({
@@ -79,27 +79,37 @@ export function FormalProjectMergesPage({
   const [rollbackError, setRollbackError] = useState('');
   const [rollingBack, setRollingBack] = useState(false);
 
+  const generation = useRef(0);
   const loadData = useCallback(async () => {
+    const seq = ++generation.current;
     setLoading(true);
     try {
-      const res = await mergeGovernanceMockApi.listMerges(filter, page, size);
+      const res = await mergeApi.listMerges(filter, page, size);
+      if (seq !== generation.current) return;
       setRows(res.items);
       setTotal(res.totalElements);
     } catch (e) {
+      if (seq !== generation.current) return;
+      setRows([]);
+      setTotal(0);
       message.error((e as Error).message);
     } finally {
-      setLoading(false);
+      if (seq === generation.current) setLoading(false);
     }
   }, [filter, page, size, message]);
 
   useEffect(() => {
     void loadData();
+    return () => {
+      generation.current++;
+    };
   }, [loadData]);
 
   const filterItems = useMemo<FilterFieldItem[]>(
     () => [
       {
         name: 'keyword',
+        'data-testid': 'formal-merges-keyword-filter',
         label: '关键词',
         type: 'input',
         placeholder: '合并单号 / 主或被合并项目名称 / 编号',
@@ -117,13 +127,15 @@ export function FormalProjectMergesPage({
       },
       {
         name: 'province',
+        'data-testid': 'formal-merges-province-filter',
         label: '归属省分',
         type: 'select',
         placeholder: '全部省分',
-        options: reference.provinces.map((p) => ({ value: p.name, label: p.name })),
+        options: reference.provinces.map((p) => ({ value: p.id, label: p.name })),
       },
       {
         name: 'rollbackable',
+        'data-testid': 'formal-merges-rollbackable-filter',
         label: '撤销边界',
         type: 'select',
         placeholder: '全部',
@@ -146,14 +158,30 @@ export function FormalProjectMergesPage({
 
   const handleReset = () => setSearchParams(new URLSearchParams());
 
-  const openRollbackModal = (record: FormalProjectMergeRecord) => {
-    setRollbackTarget(record);
-    setRollbackReason('');
-    setRollbackError(record.rollbackBlockReason ?? '');
+  const checking = useRef(false);
+  const openRollbackModal = async (item: FormalProjectMergeRecord) => {
+    if (checking.current || rollingBack || !isBypass) return;
+    checking.current = true;
+    const seq = generation.current;
+    try {
+      const record = await mergeApi.currentMerge(item.id, item.mergeNo);
+      if (seq !== generation.current) return;
+      setRows((previous) => previous.map((r) => (r.id === record.id ? record : r)));
+      if (activeSnapshot) setActiveSnapshot((prev) => (prev?.id === record.id ? record : prev));
+
+      setRollbackTarget(record);
+      setRollbackReason('');
+      setRollbackError(record.rollbackBlockReason ?? '');
+    } catch (e) {
+      message.error((e as Error).message);
+      void loadData();
+    } finally {
+      checking.current = false;
+    }
   };
 
   const handleConfirmRollback = async () => {
-    if (!rollbackTarget) return;
+    if (!rollbackTarget || rollingBack || !isBypass) return;
     if (rollbackTarget.rollbackBlockReason) {
       setRollbackError(rollbackTarget.rollbackBlockReason);
       return;
@@ -165,8 +193,7 @@ export function FormalProjectMergesPage({
     setRollingBack(true);
     setRollbackError('');
     try {
-      // TODO(DEV): 对接真实撤销合并接口并刷新主/源项目计收重算结果
-      await mergeGovernanceMockApi.rollbackMerge(rollbackTarget.id, rollbackReason.trim());
+      await mergeApi.rollbackMerge(rollbackTarget.id, rollbackReason.trim());
       message.success(`已撤销合并单 ${rollbackTarget.mergeNo}，原被合并项目与双方计收已单事务恢复`);
       setRollbackTarget(null);
       setRollbackReason('');
@@ -322,6 +349,7 @@ export function FormalProjectMergesPage({
             {
               key: 'snapshot',
               label: '查看快照',
+              'data-testid': 'formal-merge-snapshot-btn',
               onClick: () => setActiveSnapshot(r),
             },
             ...(isBypass
@@ -329,6 +357,7 @@ export function FormalProjectMergesPage({
                   {
                     key: 'rollback',
                     label: '撤销合并',
+                    'data-testid': 'formal-merge-rollback-btn',
                     danger: true,
                     disabled: r.status !== 'MERGED',
                     onClick: () => openRollbackModal(r),
@@ -368,6 +397,7 @@ export function FormalProjectMergesPage({
       }
       filters={
         <FilterForm
+          testIdPrefix="formal-merges"
           items={filterItems}
           initialValues={filter as Record<string, unknown>}
           onSearch={handleSearch}
@@ -565,7 +595,7 @@ export function FormalProjectMergesPage({
                 <Descriptions.Item label="迁移商机 ID">
                   {activeSnapshot.snapshot.migratedOpportunities.length > 0
                     ? activeSnapshot.snapshot.migratedOpportunities
-                        .map((o) => `${o.id}（${o.name}）`)
+                        .map((o) => `${o.opportunityId}（${o.name}）`)
                         .join('；')
                     : '无迁移商机'}
                 </Descriptions.Item>
@@ -584,6 +614,7 @@ export function FormalProjectMergesPage({
         width={520}
         maskClosable={false}
         onCancel={() => {
+          if (rollingBack) return;
           setRollbackTarget(null);
           setRollbackError('');
         }}
@@ -643,7 +674,7 @@ export function FormalProjectMergesPage({
               <Alert
                 type="warning"
                 showIcon
-                title="撤销后将在单事务内失效旧编号别号路由并释放锁定、恢复被软删的源项目、还原双方字段与商机，并无损重算双方计收与五态。"
+                title="旧编号新增路由计收 0 笔。撤销后将在单事务内失效旧编号别号路由并释放锁定、恢复被软删的源项目、还原双方字段与商机，并无损重算双方计收与五态。"
               />
             )}
 
