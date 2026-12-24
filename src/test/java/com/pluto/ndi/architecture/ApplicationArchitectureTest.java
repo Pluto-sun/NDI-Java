@@ -11,10 +11,16 @@ import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
 
 class ApplicationArchitectureTest {
 
@@ -92,6 +98,23 @@ class ApplicationArchitectureTest {
     @Test
     void verifiesApplicationModuleBoundaries() {
         modules.verify();
+    }
+
+    @Test
+    void productionMigrationsMustNotCreateTriggers() throws IOException {
+        Path migrations = Path.of("src/main/resources/db/migration");
+        Pattern createTrigger = Pattern.compile(
+                "\\bCREATE\\s+(?:DEFINER\\s*=\\s*[^;]+?\\s+)?TRIGGER\\b", Pattern.CASE_INSENSITIVE);
+        try (var paths = Files.walk(migrations)) {
+            var scripts = paths.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".sql"))
+                    .toList();
+            assertThat(scripts).as("SQL migrations under %s", migrations).isNotEmpty();
+            for (Path script : scripts) {
+                assertThat(createTrigger.matcher(Files.readString(script)).find())
+                        .as("CREATE TRIGGER is forbidden in %s", script).isFalse();
+            }
+        }
     }
 
     @Test

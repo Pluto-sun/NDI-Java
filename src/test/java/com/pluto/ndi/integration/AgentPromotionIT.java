@@ -99,7 +99,7 @@ class AgentPromotionIT extends ApplicationMySqlIT {
         promote(0).andExpect(status().isOk());
     }
     @Test void auditDatabaseFailureRollsBackBothRecords() throws Exception {
-        jdbc.execute("CREATE TRIGGER promotion_audit_failure BEFORE INSERT ON system_audit_event FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='promotion audit test failure'");
+        MYSQL.createAuditFailureTrigger("CREATE DEFINER = 'ndi'@'%' TRIGGER promotion_audit_failure BEFORE INSERT ON system_audit_event FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='promotion audit test failure'");
         try { promote(0).andExpect(status().is5xxServerError()); unchanged(); }
         finally { jdbc.execute("DROP TRIGGER promotion_audit_failure"); }
     }
