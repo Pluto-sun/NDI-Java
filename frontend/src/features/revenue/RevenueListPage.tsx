@@ -68,7 +68,6 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   const canExport = hasPermission('revenue:export');
   const canImport = hasPermission('revenue:import');
   const canCreate = hasPermission('revenue:create');
-  const canInitiate = hasPermission('approval.revenue_recognition:initiate');
 
   const [params, setParams] = useSearchParams();
   const rawQuery = params.toString();
@@ -292,7 +291,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
           scrollRef={listScroll.table}
           selection={admin ? batch : undefined}
           columns={columns}
-          actionWidth={canInitiate && data?.items.some((item) => item.canRecognize) ? 116 : 72}
+          actionWidth={data?.items.some((item) => item.canRecognize) ? 116 : 72}
           actions={(entry) => (
             <TableActionCell
               data-testid={`revenue-actions-${entry.id}`}
@@ -312,7 +311,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
                 {
                   key: 'recognize',
                   label: '认定',
-                  hidden: !(canInitiate && entry.canRecognize),
+                  hidden: !entry.canRecognize,
                   disabled: loading || !reference,
                   'data-testid': `revenue-recognize-${entry.id}`,
                   onClick: () => {

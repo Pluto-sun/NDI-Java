@@ -135,13 +135,6 @@ export function ApprovalDetailPage({
     }
   }
 
-  const rule =
-    item?.requestType === 'STAGE_ADVANCEMENT' || String(item?.requestType) === 'CONVERSION'
-      ? 'approval.project_stage'
-      : item?.initiatorLevel === 'CITY'
-        ? 'approval.project_city_change'
-        : 'approval.project_province_change';
-
   return (
     <DetailDrawerShell open title="审批详情" size={860} onClose={close ?? undefined}>
       {error && <Feedback tone="error">{error}</Feedback>}
@@ -218,41 +211,44 @@ export function ApprovalDetailPage({
               />
             </div>
           )}
-          {item.status === 'PENDING' &&
-            item.canReview &&
-            item.approverId === me.id &&
-            hasPermission(`${rule}:approve`) && (
-              <form
-                id="approval-detail-page"
-                className="request-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void decide(true);
-                }}
-              >
-                <ApprovalOpinionField
-                  label="审核意见（通过时可选，驳回时必填）"
-                  value={opinion}
-                  onChange={setOpinion}
-                />
-                <OverlayActions values={opinion} busy={busy}>
-                  <Button htmlType="button" disabled={busy} onClick={() => void decide(false)}>
-                    驳回申请
-                  </Button>
-                  <Button
-                    form="approval-detail-page"
-                    htmlType="submit"
-                    type="primary"
-                    disabled={retiredStage || busy || (!!item.evidenceDocumentId && !evidence)}
-                  >
-                    {busy ? '处理中…' : '审批通过'}
-                  </Button>
-                </OverlayActions>
-              </form>
-            )}
+          {item.status === 'PENDING' && item.canReview && (
+            <form
+              id="approval-detail-page"
+              className="request-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void decide(true);
+              }}
+            >
+              <ApprovalOpinionField
+                label="审核意见（通过时可选，驳回时必填）"
+                value={opinion}
+                onChange={setOpinion}
+              />
+              <OverlayActions values={opinion} busy={busy}>
+                <Button
+                  data-testid="approval-detail-reject-btn"
+                  htmlType="button"
+                  disabled={busy}
+                  onClick={() => void decide(false)}
+                >
+                  驳回申请
+                </Button>
+                <Button
+                  data-testid="approval-detail-approve-btn"
+                  form="approval-detail-page"
+                  htmlType="submit"
+                  type="primary"
+                  disabled={retiredStage || busy || (!!item.evidenceDocumentId && !evidence)}
+                >
+                  {busy ? '处理中…' : '审批通过'}
+                </Button>
+              </OverlayActions>
+            </form>
+          )}
           {item.status === 'PENDING' &&
             item.initiatorId === me.id &&
-            hasPermission(`${rule}:initiate`) && (
+            hasPermission('opportunities:edit') && (
               <div
                 style={{
                   display: 'flex',
@@ -262,7 +258,12 @@ export function ApprovalDetailPage({
                   marginBlock: 12,
                 }}
               >
-                <Button htmlType="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>
+                <Button
+                  data-testid="approval-detail-withdraw-btn"
+                  htmlType="button"
+                  disabled={busy}
+                  onClick={() => setWithdrawOpen(true)}
+                >
                   撤销申请
                 </Button>
               </div>

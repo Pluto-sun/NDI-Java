@@ -57,6 +57,7 @@ class SecurityConfig {
                         .requestMatchers("/api/v1/benchmarks", "/api/v1/benchmarks/**").authenticated()
                         .requestMatchers("/api/v1/formal-projects", "/api/v1/formal-projects/**",
                                 "/api/v1/approvals/formal-projects", "/api/v1/approvals/formal-projects/**").authenticated()
+                        .requestMatchers("/api/v1/notifications/unified/**", "/api/v1/approvals/unified/**").authenticated()
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers("/api/v1/admin/**", "/api/v1/list-columns/**", "/api/v1/record-deletions/**").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET,

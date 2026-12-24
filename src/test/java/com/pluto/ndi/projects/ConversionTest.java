@@ -16,7 +16,7 @@ class ConversionTest {
     @Test
     void conversionKeepsStageApprovalEvenForCityInitiators() {
         for (var level : ProjectInitiatorLevel.values()) {
-            assertThat(ProjectApprovalPermissions.rule("CONVERSION", level)).isEqualTo("approval.project_stage");
+            assertThat(ProjectApprovalPermissions.operationType("CONVERSION", level)).isEqualTo(com.pluto.ndi.identity.dto.ApprovalOperationType.PROJECT_STAGE);
         }
     }
 

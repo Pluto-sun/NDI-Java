@@ -1,5 +1,6 @@
 import './rolePermissions.css';
-import { Button, Empty, Input, theme, Skeleton } from 'antd';
+import { Link } from 'react-router-dom';
+import { Alert, Button, Empty, Input, theme, Skeleton } from 'antd';
 import { Feedback } from '../../shared/ui/Feedback';
 import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
@@ -33,7 +34,6 @@ export function RolePermissionsPage() {
     records,
     handleSelectRole,
     hasAnyBusinessPage,
-    hasApprovalWithoutInbox,
     confirmReset,
     handleConfirmReset,
     pendingSwitchRole,
@@ -57,7 +57,7 @@ export function RolePermissionsPage() {
           }}
         >
           <InfoTooltip
-            content="按角色配置页面访问、业务操作与审批流转权限；多角色账号按并集生效，数据范围自动继承角色固有组织范围。"
+            content="按角色配置页面访问与业务操作权限；多角色账号按并集生效，数据范围自动继承角色固有组织范围。审批规则与计收免审直通已统一收口至「审批规则配置」。"
             label="角色权限生效规则"
             align="right"
           />
@@ -188,7 +188,7 @@ export function RolePermissionsPage() {
           {!selectedRole ? (
             <section className="panel role-empty-workspace">
               <h2>请选择角色</h2>
-              <p>从左侧选择系统角色以查看并配置其页面访问、操作及审批权限。</p>
+              <p>从左侧选择系统角色以查看并配置其页面访问与业务操作权限。</p>
             </section>
           ) : (
             <>
@@ -222,18 +222,26 @@ export function RolePermissionsPage() {
                 </dl>
               </section>
               {!hasAnyBusinessPage && (
-                <div style={{ background: '#fffbe6', padding: 10, marginBlock: 10 }} role="alert">
-                  <strong>落地页提醒：</strong>
-                  当前角色未勾选任何业务页面访问权；若仅拥有此角色，用户登录后将自动跳转至「个人设置」（/account）。
-                </div>
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginBlock: 10 }}
+                  title="落地页提醒"
+                  description="当前角色未勾选任何业务页面访问权；若仅拥有此角色，用户登录后将自动跳转至「个人设置」（/account）。"
+                />
               )}
-              {hasApprovalWithoutInbox && (
-                <div style={{ background: '#fffbe6', padding: 10, marginBlock: 10 }} role="alert">
-                  <strong>配置校验提示：</strong>
-                  已为当前角色勾选审批处理权限，但未开启「消息与审批 -
-                  审批待办」页面访问权，建议同时勾选以便从顶栏消息入口进入待办箱处理。
-                </div>
-              )}
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 10 }}
+                data-testid="role-permissions-policy-hint"
+                title={
+                  <span>
+                    全站审批流转规则与计收免审直通（原直接认定）已统一收口至{' '}
+                    <Link to="/admin/approval-policies">审批规则配置</Link> 面板管理。
+                  </span>
+                }
+              />
               <PermissionMatrix model={model} />
             </>
           )}
@@ -251,7 +259,7 @@ export function RolePermissionsPage() {
           {error && <Feedback tone="error">{error}</Feedback>}
           <h2 tabIndex={-1}>将「{selectedRole.label}」恢复为系统初始默认权限？</h2>
           <p>
-            恢复后将覆盖该角色当前的页面访问、操作及审批流转配置，并记录系统审计日志。在线用户重新登录后更新菜单，后端接口校验即时生效。
+            恢复后将覆盖该角色当前的页面访问与业务操作权限配置，并记录系统审计日志。在线用户重新登录后更新菜单，后端接口校验即时生效。
           </p>
         </AppModal>
       )}

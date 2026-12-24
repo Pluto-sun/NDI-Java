@@ -320,6 +320,43 @@ class GewuDevicesAndAgentReviewsIT extends ApplicationMySqlIT {
   }
 
   @Test
+  @org.springframework.transaction.annotation.Transactional
+  void reviewPolicyFreezesAccountsAndExemptsOnlyNewRequests() {
+    UUID outside = user("CITY_REPORTER", otherProvince, otherCity);
+    jdbc.update("UPDATE approval_policy_rule SET target_type='ACCOUNT' WHERE operation_type='AGENT_REVIEW' AND initiator_role_code='INTERFACE_REVIEWER'");
+    jdbc.update("DELETE FROM approval_policy_target WHERE operation_type='AGENT_REVIEW' AND initiator_role_code='INTERFACE_REVIEWER'");
+    for (var account : List.of(inter, outside, ds))
+      jdbc.update("INSERT INTO approval_policy_target VALUES(UUID_TO_BIN(UUID()),'AGENT_REVIEW','INTERFACE_REVIEWER','ACCOUNT',NULL,UUID_TO_BIN(?))", account.toString());
+    var draft = reviews.save(inter, null, null, application(UUID.randomUUID().toString())).entry();
+    var pending = reviews.submit(inter, draft.id(), draft.version()).entry();
+    jdbc.update("UPDATE approval_policy_rule SET mode='EXEMPT',target_type=NULL WHERE operation_type='AGENT_REVIEW' AND initiator_role_code='INTERFACE_REVIEWER'");
+    var next = reviews.save(inter, null, null, application(UUID.randomUUID().toString())).entry();
+    var direct = reviews.submit(inter, next.id(), next.version()).entry();
+    assertThat(direct.status()).isEqualTo("REVIEWED");
+    assertThat(direct.result()).containsEntry("是否通过评阅", "是");
+    assertThat(access.canApprove(inter, pending)).isFalse();
+    assertThat(access.canApprove(ds, pending)).isTrue();
+    assertThat(reviews.counts(outside).get("pending")).isEqualTo(1L);
+    assertThat(reviews.detail(outside, pending.id()).canReview()).isTrue();
+    assertThat(reviews.list(outside, "PENDING_REVIEW", null, "", 0, 20).items()).contains(pending);
+    assertThat(reviews.list(inter, "PENDING_REVIEW", null, "", 0, 20).items()).isEmpty();
+    reviews.returnToApplicant(outside, pending.id(), pending.version(), "补充材料");
+  }
+
+  @Test
+  void legacyReviewUsesCurrentRoleAndProvince() {
+    var outside = user("PROVINCE_REPORTER", otherProvince, null);
+    var draft = reviews.save(inter, null, null, application(UUID.randomUUID().toString())).entry();
+    var pending = reviews.submit(inter, draft.id(), draft.version()).entry();
+    jdbc.update("UPDATE capability_agent_review SET approver_policy_json=NULL WHERE id=UUID_TO_BIN(?)", pending.id().toString());
+    jdbc.update("UPDATE approval_policy_target SET target_role_code='PROVINCE_REPORTER' WHERE operation_type='AGENT_REVIEW' AND initiator_role_code='INTERFACE_REVIEWER'");
+    assertThat(reviews.counts(ds).get("pending")).isZero();
+    assertThat(reviews.counts(outside).get("pending")).isZero();
+    assertThat(reviews.counts(leader).get("pending")).isEqualTo(1L);
+    reviews.finish(leader, pending.id(), pending.version(), new Conclusion("是", "开发中", "", "1"));
+  }
+
+  @Test
   void reviewDraftSubmissionReturnAndFinalRejection() {
     var draft = reviews.save(inter, null, null, new Input(null, Map.of()));
     assertThat(draft.entry().status()).isEqualTo("DRAFT");
@@ -597,7 +634,7 @@ class GewuDevicesAndAgentReviewsIT extends ApplicationMySqlIT {
     var pending = reviews.submit(inter, draft.entry().id(), draft.entry().version());
     var role = rolePermissions.get(admin, "DS_INTELLIGENCE");
     var keys = new ArrayList<>(role.permissions());
-    keys.remove("approval.agent_review:approve");
+    keys.remove("approvals:view");
     var revoked = rolePermissions.replace(admin, role.roleCode(),
         new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), keys));
     try {

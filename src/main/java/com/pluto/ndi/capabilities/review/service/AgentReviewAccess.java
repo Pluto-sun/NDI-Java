@@ -1,5 +1,6 @@
 package com.pluto.ndi.capabilities.review.service;
 
+import static com.pluto.ndi.identity.dto.ApprovalOperationType.AGENT_REVIEW;
 import static com.pluto.ndi.capabilities.util.CapabilityErrors.*;
 
 import com.pluto.ndi.capabilities.review.mapper.AgentReviewMapper.Entry;
@@ -11,11 +12,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class AgentReviewAccess {
   private final IdentityDirectory identities;
+  private final ApprovalPolicyService policies;
   private final JdbcTemplate jdbc;
   private static final Set<String> PROVINCE =
       Set.of("PROVINCE_REPORTER", "PROVINCE_DIGITAL_LEADER", "PROVINCE_INTELLIGENT_LEADER");
 
-  public AgentReviewAccess(IdentityDirectory identities, JdbcTemplate jdbc) {
+  public AgentReviewAccess(IdentityDirectory identities, JdbcTemplate jdbc, ApprovalPolicyService policies) {
+    this.policies = policies;
     this.identities = identities;
     this.jdbc = jdbc;
   }
@@ -91,10 +94,10 @@ public class AgentReviewAccess {
   }
 
   public void read(UUID actor, Entry entry) {
+    if (canApprove(actor, entry)) return;
     require(actor);
     var roles = identities.grantingRoleCodes(actor, key("view"));
     if (national(roles)) return;
-    if (entry.status().equals("PENDING_REVIEW") && canApprove(actor, entry)) return;
     if (roles.contains("INTERFACE_REVIEWER")
         && (responsible(actor, entry.provinceId())
             || entry.provinceId() == null && entry.createdBy().equals(actor))) return;
@@ -139,28 +142,40 @@ public class AgentReviewAccess {
 
   public boolean canInitiate(UUID actor, Entry entry) {
     return (entry.status().equals("DRAFT") || entry.status().equals("RETURNED"))
-        && identities.findPermissionScope(actor, "approval.agent_review:initiate")
-            .filter(scope -> entry.provinceId() == null
-                ? actor.equals(entry.createdBy()) : permitsProvince(actor, scope, entry.provinceId())).isPresent();
+        && coversRecord(actor, entry, "edit");
   }
 
   public boolean canApprove(UUID actor, Entry entry) {
-    return entry.status().equals("PENDING_REVIEW") && !actor.equals(entry.submittedBy())
-        && identities.findPermissionScope(actor, "approval.agent_review:approve")
-            .filter(scope -> entry.provinceId() != null && permitsProvince(actor, scope, entry.provinceId())).isPresent();
+    return "PENDING_REVIEW".equals(entry.status()) && messagePermission(actor, "approvals")
+        && eligible(actor, entry.policyJson(), entry.provinceId(), entry.submittedBy());
   }
 
-  private boolean permitsProvince(UUID actor, ProjectDataScope scope, UUID province) {
-    return scope.level() == ProjectDataScope.Level.NATIONAL || scope.provinceIds().contains(province)
-        || province.equals(scope.additionalCityProvince()) || scope.level() == ProjectDataScope.Level.CITY
-            && identities.findProjectUser(actor).filter(user -> province.equals(user.provinceId())).isPresent();
+  private boolean eligible(UUID actor, String json, UUID province, UUID submitter) {
+    return submitter != null && !actor.equals(submitter)
+        && policies.canApprove(actor, AGENT_REVIEW, policies.fromJson(json), province, null, submitter);
   }
 
-  public String pendingPredicate(UUID actor, List<Object> args) {
+  public List<UUID> workflowPending(UUID actor) {
+    var args = new ArrayList<Object>();
+    return pendingIds(actor, " WHERE " + pendingPredicate(actor, args), args).stream()
+        .map(UUID::fromString).toList();
+  }
+
+  String pendingPredicate(UUID actor, List<Object> args) {
+    if (!messagePermission(actor, "approvals")) throw RolePermissionService.forbidden();
     args.add(actor.toString());
-    return "deleted_at IS NULL AND status='PENDING_REVIEW' AND submitted_by<>UUID_TO_BIN(?)"
-        + " AND " + provincePredicate(actor, "approval.agent_review:approve", args)
-        + " AND " + provincePredicate(actor, "approvals:view", args);
+    return "deleted_at IS NULL AND status='PENDING_REVIEW' AND submitted_by<>UUID_TO_BIN(?)";
+  }
+
+  List<String> pendingIds(UUID actor, String where, List<Object> args) {
+    var reviewer = policies.reviewer(actor, AGENT_REVIEW);
+    return jdbc.query("""
+        SELECT BIN_TO_UUID(id),approver_policy_json,BIN_TO_UUID(province_id),BIN_TO_UUID(submitted_by)
+        FROM capability_agent_review
+        """ + where + " ORDER BY updated_at DESC,id", (rs, n) ->
+            reviewer.canApprove(policies.fromJson(rs.getString(2)), UUID.fromString(rs.getString(3)),
+                null, UUID.fromString(rs.getString(4))) ? rs.getString(1) : null, args.toArray())
+        .stream().filter(Objects::nonNull).toList();
   }
 
   public String provincePredicate(UUID actor, String key, List<Object> args) {
@@ -180,11 +195,4 @@ public class AgentReviewAccess {
     return identities.hasPermission(actor, dimension + ":view");
   }
 
-  public List<ProjectUser> reviewers(Entry entry, UUID submitter) {
-    return identities.findEnabledProjectUsers().stream()
-        .filter(user -> !user.id().equals(submitter) && has(user.id(), "view"))
-        .filter(user -> identities.findPermissionScope(user.id(), "approval.agent_review:approve")
-            .filter(scope -> entry.provinceId() != null && permitsProvince(user.id(), scope, entry.provinceId())).isPresent())
-        .toList();
-  }
 }

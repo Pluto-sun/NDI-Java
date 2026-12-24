@@ -42,7 +42,28 @@ public class ProjectApprovalNotificationService {
     }
 
     public void submitted(ProjectApprovalRequestEntity request, Instant at) {
-        record(request.id(), request.approverId(), ApprovalNotificationKind.SUBMITTED, at);
+        submitted(request, java.util.List.of(request.approverId()), at);
+    }
+
+    public void submitted(ProjectApprovalRequestEntity request, java.util.Collection<UUID> recipients, Instant at) {
+        var notified = new java.util.LinkedHashSet<UUID>();
+        if (recipients != null) {
+            for (UUID recipient : recipients) {
+                if (recipient != null) notified.add(recipient);
+            }
+        }
+        if (notified.isEmpty() && request.approverId() != null) {
+            notified.add(request.approverId());
+        }
+        boolean multi = notified.size() > 1;
+        for (UUID recipient : notified) {
+            if (multi) {
+                repository.save(ProjectApprovalNotificationEntity.createForRecipient(
+                        request.id(), recipient, ApprovalNotificationKind.SUBMITTED, at));
+            } else {
+                record(request.id(), recipient, ApprovalNotificationKind.SUBMITTED, at);
+            }
+        }
     }
 
     public void finished(ProjectApprovalRequestEntity request, ApprovalNotificationKind kind, Instant at) {

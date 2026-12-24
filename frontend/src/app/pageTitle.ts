@@ -43,6 +43,7 @@ const pageTitles: Record<string, string> = {
   '/account': '个人设置',
   '/admin/accounts': '账号与组织',
   '/admin/permissions': '角色权限配置',
+  '/admin/approval-policies': '审批规则配置',
   '/admin/list-columns': '列表列配置',
   '/admin/backups': '备份管理',
   '/admin/inactivity': '督办管理',

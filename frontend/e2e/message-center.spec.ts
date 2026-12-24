@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { expectRule } from './support/ledgerLayout';
+import { selectAntdOption } from './antd-helpers';
 import { chooseActor, createProject, ids, post } from './support/projects';
 
-test('审批与消息按业务切换，当前分类刷新保留且没有多个列表堆叠', async ({
+test('审批与消息统一列表按来源筛选，当前来源刷新保留且没有多个列表堆叠', async ({
   page,
   request,
 }, testInfo) => {
@@ -18,40 +18,21 @@ test('审批与消息按业务切换，当前分类刷新保留且没有多个�
   });
   await page.goto('/approvals');
   await chooseActor(page, ids.leader);
-  await expectRule(page, '项目审批说明', '查看申请记录不授予审批权限');
-  const approvalTabs = page.getByRole('group', { name: '审批业务分类', exact: true });
   await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('project-approvals.png'), fullPage: true });
-  await approvalTabs.getByRole('tab', { name: '计收审核', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '计收审核待办', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: '项目审批列表', exact: true })).toHaveCount(0);
-  await page.reload();
-  await expect(approvalTabs.getByRole('tab', { name: '计收审核', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await page.goto('/notifications');
-  await expectRule(page, '审批通知说明', '标记已读不代表审批已完成');
-  const tabs = page.getByRole('group', { name: '消息分类', exact: true });
-  await expect(page.getByRole('region', { name: '审批通知列表', exact: true })).toBeVisible();
-  const row = page.locator('.message-item').first();
-  await expect(row.locator('.message-state')).toHaveText('未读');
-  await expect(row.locator('time')).toBeVisible();
-  await page.screenshot({
-    path: testInfo.outputPath('approval-notifications.png'),
-    fullPage: true,
-  });
-  await tabs.getByRole('tab', { name: '项目督办', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '项目超时督办', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: '审批通知列表', exact: true })).toHaveCount(0);
-  await tabs.getByRole('tab', { name: '计收通知', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '计收通知', exact: true })).toBeVisible();
-  await page.reload();
-  await expect(tabs.getByRole('tab', { name: '计收通知', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  for (const [domain, label, key, value] of [
+    ['approvals', '计收认定（含来源变更）', 'sourceType', 'REVENUE_RECOGNITION'],
+    ['notifications', '计收通知', 'source', 'REVENUE'],
+  ]) {
+    await page.goto('/' + domain);
+    const source = page.getByTestId(domain + '-filter-source');
+    await selectAntdOption(page, source, label);
+    await page.getByTestId(domain + '-query-btn').click();
+    await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
+    await page.reload();
+    await expect(source).toContainText(label);
+    await expect(page.getByTestId(domain + '-page').getByRole('table')).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath(domain + '.png'), fullPage: true });
+  }
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();

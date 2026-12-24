@@ -37,6 +37,12 @@ import com.pluto.ndi.documents.service.DownloadIntent;
 import com.pluto.ndi.documents.service.UploadCommand;
 import com.pluto.ndi.documents.service.UploadIntent;
 import com.pluto.ndi.documents.domain.DocumentStatus;
+import com.pluto.ndi.identity.dto.ApprovalMode;
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import com.pluto.ndi.identity.dto.ApprovalPolicySaveRequest;
+import com.pluto.ndi.identity.dto.ApprovalPolicySnapshot;
+import com.pluto.ndi.identity.dto.ApproverTargetType;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.ProjectInitiatorLevel;
 import com.pluto.ndi.projects.domain.ApprovalStatus;
 import com.pluto.ndi.projects.domain.ApprovalNotificationKind;
@@ -100,6 +106,7 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
     @Autowired private ObjectMapper json;
     @Autowired private ProjectService projectService;
     @Autowired private ProjectApprovalService approvalService;
+    @Autowired private ApprovalPolicyService approvalPolicyService;
     @Autowired private ProjectRepository projectRepository;
     @Autowired private ProjectApprovalRequestRepository approvalRepository;
     @Autowired private ProjectStageService stageService;
@@ -148,15 +155,13 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
     void selfApprovalRequiresLiveGrantAndCompletesThroughHttp(String kind) throws Exception {
         var admin = UUID.randomUUID();
         addUser(admin, "SYSTEM_ADMIN", false);
-        var path = "/api/v1/admin/role-permissions/CITY_REPORTER";
-        var record = permissionRecord(admin, path);
-        var keys = permissionKeys(record);
-        var rule = kind.equals("STAGE") ? "approval.project_stage" : kind.equals("CITY")
-                ? "approval.project_city_change" : "approval.project_province_change";
-        keys.add(rule + ":approve");
-        keys.add(rule + ":initiate");
+        var opType = kind.equals("STAGE") ? ApprovalOperationType.PROJECT_STAGE
+                : kind.equals("CITY") ? ApprovalOperationType.PROJECT_CITY_CHANGE
+                : ApprovalOperationType.PROJECT_PROVINCE_CHANGE;
+        var originalPolicy = approvalPolicyService.getSnapshot(admin);
         try {
-            saveRolePermissions(admin, path, record.path("version").asLong(), keys);
+            updatePolicyRule(admin, opType, "CITY_REPORTER", ApprovalMode.REQUIRED,
+                    ApproverTargetType.ROLE, List.of("CITY_REPORTER"), List.of());
             mockMvc.perform(get(kind.equals("STAGE") ? "/api/v1/projects/stage-approvers" : "/api/v1/projects/major-change-approvers")
                             .header("X-NDI-Actor-Id", cityUserId.toString())
                             .param("provinceId", provinceId.toString()).param("cityId", cityId.toString())
@@ -164,16 +169,6 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data[?(@.id == '%s')]".formatted(cityUserId)).isNotEmpty());
             var project = createProject();
-            for (var suffix : List.of(":initiate", ":approve")) {
-                var current = permissionRecord(admin, path);
-                var missing = new java.util.HashSet<>(keys);
-                missing.remove(rule + suffix);
-                saveRolePermissions(admin, path, current.path("version").asLong(), missing);
-                mockMvc.perform(selfApprovalSubmission(kind, project))
-                        .andExpect(suffix.equals(":initiate") ? status().isForbidden() : status().isBadRequest());
-                current = permissionRecord(admin, path);
-                saveRolePermissions(admin, path, current.path("version").asLong(), keys);
-            }
             var response = mockMvc.perform(selfApprovalSubmission(kind, project))
                     .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
             var request = UUID.fromString(json.readTree(response).path("data").path("id").asText());
@@ -206,18 +201,10 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                             .content("{\"approved\":true}")).andExpect(status().isForbidden());
             jdbc.update("UPDATE identity_user_account SET city_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
                     cityId.toString(), cityUserId.toString());
-            // Revocation is effective for this already signed-in actor on the next request.
-            var current = permissionRecord(admin, path);
-            var revoked = permissionKeys(current);
-            revoked.remove(rule + ":approve");
-            saveRolePermissions(admin, path, current.path("version").asLong(), revoked);
-            assertThat(inboxService.findPending(cityUserId, PageRequest.of(0, 20))).isEmpty();
-            mockMvc.perform(post("/api/v1/projects/approvals/{id}/decision", pendingRequest)
-                            .header("X-NDI-Actor-Id", cityUserId.toString()).contentType("application/json")
-                            .content("{\"approved\":true}"))
-                    .andExpect(status().isForbidden());
+            assertThat(inboxService.findPending(cityUserId, PageRequest.of(0, 20)).getContent())
+                    .extracting(task -> task.requestId()).containsExactly(pendingRequest);
         } finally {
-            resetRolePermissions(admin, path);
+            restorePolicy(admin, originalPolicy);
         }
     }
 
@@ -343,85 +330,138 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
     }
 
     @Test
-    void stageRevocationHandsOffOnlyTheStageAndLeavesProvinceChangeAssigned() throws Exception {
+    void policyChangesAffectNewRequestsWithoutBreakingInFlightAndSupportExemptAndMultiAccountOrSign() throws Exception {
         var admin = UUID.randomUUID();
-        var successor = UUID.randomUUID();
+        var groupApprover = UUID.randomUUID();
+        var otherProvince = UUID.randomUUID();
+        var otherCity = UUID.randomUUID();
+        // ApprovalPolicyMapper orders target_account_id as BINARY(16). Keep the second signer distinct
+        // from the first snapshot account regardless of random UUID order.
+        var crossScopeAccount1 = UUID.fromString("31110000-0000-4000-8000-000000000001");
+        var crossScopeAccount2 = UUID.fromString("31110000-0000-4000-8000-000000000002");
         addUserInProvince(admin, null, null, "SYSTEM_ADMIN");
-        addUserInProvince(successor, null, null, "GROUP_REVIEWER");
-        jdbc.update("UPDATE identity_user_account SET display_name='000阶段审批接替' WHERE id=UUID_TO_BIN(?)",
-                successor.toString());
-        var stageProject = createProject();
-        var changeProject = createProject();
-        var stage = stageService.submit(cityUserId, stageProject, new StageAdvanceCommand(
-                ProjectInitiatorLevel.CITY, ProjectStage.BIDDING, interfaceUserId,
-                LocalDate.now(ZoneId.of("Asia/Shanghai")), null, null, null,
-                "方案已确认", "安排招投标", "2026-01"));
-        var provinceChange = approvalService.submitMajorChange(provinceUserId, changeProject, new MajorChangeCommand(
-                MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.PROVINCE, interfaceUserId,
-                "省分变更", "需要核对的项目名称", null, null));
-        String groupConfig = "/api/v1/admin/role-permissions/GROUP_REVIEWER";
-        String reviewerConfig = "/api/v1/admin/role-permissions/INTERFACE_REVIEWER";
-        var group = permissionRecord(admin, groupConfig);
-        var reviewer = permissionRecord(admin, reviewerConfig);
-        var successorKeys = permissionKeys(group);
-        var reviewerKeys = permissionKeys(reviewer);
-        String stageKey = "approval.project_stage:approve";
-        successorKeys.add(stageKey);
-        reviewerKeys.remove(stageKey);
-        try {
-            saveRolePermissions(admin, groupConfig, group.path("version").asLong(), successorKeys);
-            saveRolePermissions(admin, reviewerConfig, reviewer.path("version").asLong(), reviewerKeys);
+        addUserInProvince(groupApprover, null, null, "GROUP_REVIEWER");
+        jdbc.update("INSERT INTO organization_province (id, province_code, province_name, enabled) VALUES (UUID_TO_BIN(?), ?, ?, true)",
+                otherProvince.toString(), otherProvince.toString().replace("-", ""), "外省分");
+        jdbc.update("INSERT INTO organization_city (id, province_id, city_code, city_name, enabled) VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, true)",
+                otherCity.toString(), otherProvince.toString(), otherCity.toString().replace("-", ""), "外地市");
+        addUserInProvince(crossScopeAccount1, otherProvince, null, "PROVINCE_REPORTER");
+        addUserInProvince(crossScopeAccount2, otherProvince, otherCity, "CITY_REPORTER");
 
-            assertThat(approvalService.findApproval(successor, stage.id()).approverId()).isEqualTo(successor);
-            assertThat(approvalService.findApproval(interfaceUserId, provinceChange.id()).approverId())
-                    .isEqualTo(interfaceUserId);
-            assertThat(inboxService.findPending(interfaceUserId, PageRequest.of(0, 20)).getContent())
-                    .extracting(task -> task.requestId()).containsExactly(provinceChange.id());
-            assertThat(catchThrowable(() -> approvalService.decide(interfaceUserId, stage.id(), true, null)))
-                    .isInstanceOf(BusinessException.class);
-            var path = "/api/v1/projects/stage-approvers";
-            var result = mockMvc.perform(get(path).param("provinceId", provinceId.toString())
-                            .param("cityId", cityId.toString()).header("X-NDI-Actor-Id", cityUserId.toString()))
+        var originalPolicy = approvalPolicyService.getSnapshot(admin);
+        try {
+            // 1. 发起在途旧单（冻结 ROLE: [INTERFACE_REVIEWER]），随后变更规则为 ROLE: [GROUP_REVIEWER]
+            var stageProject = createProject();
+            var inFlightStage = stageService.submit(cityUserId, stageProject, new StageAdvanceCommand(
+                    ProjectInitiatorLevel.CITY, ProjectStage.BIDDING, interfaceUserId,
+                    LocalDate.now(ZoneId.of("Asia/Shanghai")), null, null, null,
+                    "方案已确认", "安排招投标", "2026-01"));
+            assertThat(inFlightStage.status()).isEqualTo(ApprovalStatus.PENDING);
+
+            updatePolicyRule(admin, ApprovalOperationType.PROJECT_STAGE, "CITY_REPORTER",
+                    ApprovalMode.REQUIRED, ApproverTargetType.ROLE, List.of("GROUP_REVIEWER"), List.of());
+
+            // 新单候选审批人即时切换为 GROUP_REVIEWER，不含原 INTERFACE_REVIEWER
+            var candidatesJson = mockMvc.perform(get("/api/v1/projects/stage-approvers")
+                            .param("provinceId", provinceId.toString())
+                            .param("cityId", cityId.toString())
+                            .header("X-NDI-Actor-Id", cityUserId.toString()))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertThat(result).contains(successor.toString()).doesNotContain(interfaceUserId.toString());
-            assertThat(approvalService.decide(successor, stage.id(), false, "重新确认招标安排").status())
-                    .isEqualTo(ApprovalStatus.REJECTED);
-            assertThat(approvalService.decide(interfaceUserId, provinceChange.id(), true, null).status())
+            assertThat(candidatesJson).contains(groupApprover.toString()).doesNotContain(interfaceUserId.toString());
+
+            // 在途旧单不受规则修改影响，原 interfaceUserId 仍可见且可审批
+            assertThat(inboxService.findPending(interfaceUserId, PageRequest.of(0, 20)).getContent())
+                    .extracting(task -> task.requestId()).contains(inFlightStage.id());
+            assertThat(approvalService.decide(interfaceUserId, inFlightStage.id(), true, null).status())
                     .isEqualTo(ApprovalStatus.APPROVED);
+
+            // 2. 存量在途单（approver_policy_json IS NULL）沿用原 approver_id 审批
+            var legacyProject = createProject();
+            var legacyReq = approvalService.submitMajorChange(cityUserId, legacyProject, new MajorChangeCommand(
+                    MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.CITY, provinceUserId,
+                    "存量在途单", "存量变更生效", null, null));
+            jdbc.update("UPDATE project_approval_request SET approver_policy_json = NULL WHERE id = UUID_TO_BIN(?)",
+                    legacyReq.id().toString());
+            assertThat(approvalService.decide(provinceUserId, legacyReq.id(), true, null).status())
+                    .isEqualTo(ApprovalStatus.APPROVED);
+            assertThat(projectService.findDetail(cityUserId, legacyProject).projectName()).isEqualTo("存量变更生效");
+
+            // 3. 免审直通：配置 CITY_REPORTER 在 PROJECT_STAGE 与 PROJECT_CITY_CHANGE 为 EXEMPT
+            updatePolicyRule(admin, ApprovalOperationType.PROJECT_STAGE, "CITY_REPORTER",
+                    ApprovalMode.EXEMPT, null, List.of(), List.of());
+            updatePolicyRule(admin, ApprovalOperationType.PROJECT_CITY_CHANGE, "CITY_REPORTER",
+                    ApprovalMode.EXEMPT, null, List.of(), List.of());
+            var exemptProject = createProject();
+            var exemptStage = stageService.submit(cityUserId, exemptProject, new StageAdvanceCommand(
+                    ProjectInitiatorLevel.CITY, ProjectStage.BIDDING, null,
+                    LocalDate.now(ZoneId.of("Asia/Shanghai")), null, null, null,
+                    "免审推进", "直接生效", "2026-06"));
+            assertThat(exemptStage.status()).isEqualTo(ApprovalStatus.APPROVED);
+            assertThat(projectService.findDetail(cityUserId, exemptProject).currentStageCode()).isEqualTo("BIDDING");
+
+            var exemptChange = approvalService.submitMajorChange(cityUserId, exemptProject, new MajorChangeCommand(
+                    MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.CITY, null,
+                    "免审直通改名", "免审改名生效", null, null));
+            assertThat(exemptChange.status()).isEqualTo(ApprovalStatus.APPROVED);
+            assertThat(projectService.findDetail(cityUserId, exemptProject).projectName()).isEqualTo("免审改名生效");
+
+            // 4. 多账号或签 + 跨组织 Scope 审批（ACCOUNT 模式）
+            updatePolicyRule(admin, ApprovalOperationType.PROJECT_PROVINCE_CHANGE, "PROVINCE_REPORTER",
+                    ApprovalMode.REQUIRED, ApproverTargetType.ACCOUNT, List.of(),
+                    List.of(crossScopeAccount1, crossScopeAccount2));
+            var accountCandidates = mockMvc.perform(get("/api/v1/projects/major-change-approvers")
+                            .param("provinceId", provinceId.toString())
+                            .param("initiatorLevel", "PROVINCE")
+                            .header("X-NDI-Actor-Id", provinceUserId.toString()))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(accountCandidates).contains(crossScopeAccount1.toString(), crossScopeAccount2.toString());
+
+            var orSignProject = createProject();
+            var orSignReq = approvalService.submitMajorChange(provinceUserId, orSignProject, new MajorChangeCommand(
+                    MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.PROVINCE, null,
+                    "跨省多账号或签", "或签通过生效", null, null));
+            assertThat(orSignReq.status()).isEqualTo(ApprovalStatus.PENDING);
+            assertThat(orSignReq.approverId()).isEqualTo(crossScopeAccount1);
+            // 两个跨省账号均可见待审任务及详情
+            assertThat(inboxService.findPending(crossScopeAccount1, PageRequest.of(0, 20)).getContent())
+                    .extracting(task -> task.requestId()).contains(orSignReq.id());
+            assertThat(inboxService.findPending(crossScopeAccount2, PageRequest.of(0, 20)).getContent())
+                    .extracting(task -> task.requestId()).contains(orSignReq.id());
+            assertThat(approvalService.findApproval(crossScopeAccount2, orSignReq.id()).canReview()).isTrue();
+            // 第二个跨省账号通过即结单，并更新 approverId 为实际审批人
+            var decided = approvalService.decide(crossScopeAccount2, orSignReq.id(), true, "跨省或签通过");
+            assertThat(decided.status()).isEqualTo(ApprovalStatus.APPROVED);
+            assertThat(decided.approverId()).isEqualTo(crossScopeAccount2);
+            assertThat(projectService.findDetail(provinceUserId, orSignProject).projectName()).isEqualTo("或签通过生效");
+            assertThat(inboxService.findPending(crossScopeAccount1, PageRequest.of(0, 20)).getContent())
+                    .extracting(task -> task.requestId()).doesNotContain(orSignReq.id());
+            assertThat(catchThrowable(() -> approvalService.decide(crossScopeAccount1, orSignReq.id(), true, null)))
+                    .isInstanceOf(BusinessException.class);
         } finally {
-            resetRolePermissions(admin, reviewerConfig);
-            resetRolePermissions(admin, groupConfig);
+            restorePolicy(admin, originalPolicy);
         }
     }
 
-    @Test
-    void cityApprovalGrantControlsCandidatesAndPendingDecisionsInPlace() throws Exception {
-        var admin = UUID.randomUUID();
-        addUserInProvince(admin, null, null, "SYSTEM_ADMIN");
-        var project = createProject();
-        var request = approvalService.submitMajorChange(cityUserId, project, new MajorChangeCommand(
-                MajorChangeType.PROJECT_NAME, ProjectInitiatorLevel.CITY, provinceUserId,
-                "地市变更", "确认后生效", null, null));
-        String config = "/api/v1/admin/role-permissions/PROVINCE_REPORTER";
-        var record = permissionRecord(admin, config);
-        var keys = permissionKeys(record);
-        keys.remove("approval.project_city_change:approve");
-        try {
-            saveRolePermissions(admin, config, record.path("version").asLong(), keys);
-            assertThat(inboxService.findPending(provinceUserId, PageRequest.of(0, 20))).isEmpty();
-            mockMvc.perform(get("/api/v1/projects/major-change-approvers")
-                            .param("provinceId", provinceId.toString()).param("cityId", cityId.toString())
-                            .param("initiatorLevel", "CITY").header("X-NDI-Actor-Id", cityUserId.toString()))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
-            var denial = catchThrowable(() -> approvalService.decide(provinceUserId, request.id(), true, null));
-            assertThat(denial).isInstanceOfSatisfying(BusinessException.class, failure ->
-                    assertThat(failure.errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN"));
-            assertThat(approvalService.findApproval(cityUserId, request.id()).status()).isEqualTo(ApprovalStatus.PENDING);
-        } finally {
-            resetRolePermissions(admin, config);
-        }
-        assertThat(approvalService.decide(provinceUserId, request.id(), true, null).status())
-                .isEqualTo(ApprovalStatus.APPROVED);
+    private void updatePolicyRule(
+            UUID admin, ApprovalOperationType opType, String initiatorRole,
+            ApprovalMode mode, ApproverTargetType targetType, List<String> roleCodes, List<UUID> accountIds) {
+        var current = approvalPolicyService.getSnapshot(admin);
+        var rules = current.rules().stream()
+                .map(r -> r.operationType() == opType && r.initiatorRoleCode().equals(initiatorRole)
+                        ? new ApprovalPolicySaveRequest.RuleInput(opType, initiatorRole, mode, targetType, roleCodes, accountIds)
+                        : new ApprovalPolicySaveRequest.RuleInput(r.operationType(), r.initiatorRoleCode(), r.mode(),
+                                r.targetType(), r.targetRoleCodes(), r.targetAccountIds()))
+                .toList();
+        approvalPolicyService.savePolicies(admin, new ApprovalPolicySaveRequest(current.version(), rules));
+    }
+
+    private void restorePolicy(UUID admin, ApprovalPolicySnapshot snapshot) {
+        var current = approvalPolicyService.getSnapshot(admin);
+        var rules = snapshot.rules().stream()
+                .map(r -> new ApprovalPolicySaveRequest.RuleInput(r.operationType(), r.initiatorRoleCode(), r.mode(),
+                        r.targetType(), r.targetRoleCodes(), r.targetAccountIds()))
+                .toList();
+        approvalPolicyService.savePolicies(admin, new ApprovalPolicySaveRequest(current.version(), rules));
     }
 
     private com.fasterxml.jackson.databind.JsonNode permissionRecord(UUID admin, String path) throws Exception {

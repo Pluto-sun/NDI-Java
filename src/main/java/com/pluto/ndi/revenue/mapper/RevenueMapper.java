@@ -410,6 +410,13 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
                         args, (r, n) -> entry(r)).stream().findFirst();
     }
 
+    public Optional<Entry> findUnscoped(UUID id, boolean lock) {
+        var args = new MapSqlParameterSource("id", str(id));
+        var sql = SELECT.formatted("FALSE", "TRUE");
+        return jdbc.query(sql + " WHERE e.id=UUID_TO_BIN(:id) AND e.active_key=1" + (lock ? " FOR UPDATE" : ""),
+                        args, (r, n) -> entry(r)).stream().findFirst();
+    }
+
     private Entry entry(ResultSet r) throws SQLException {
         if (!r.getBoolean("row_readable")) throw RevenueAccessService.forbidden();
         var province = uuid(r.getString("province"));
@@ -606,6 +613,51 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
                 .orElseThrow(() -> new NoSuchElementException("计收审批不存在"));
     }
 
+    public String requestPolicyJson(UUID id) {
+        var rows = jdbc.query(
+                "SELECT approver_policy_json FROM revenue_recognition_request WHERE id=UUID_TO_BIN(:id)",
+                Map.of("id", str(id)),
+                (r, n) -> r.getString(1));
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    public record PendingRow(
+            Request request,
+            UUID entryProvinceId,
+            boolean specificOrganization,
+            UUID mappedProvinceId,
+            String approverPolicyJson) {
+        public UUID effectiveProvinceId() {
+            return specificOrganization ? mappedProvinceId : entryProvinceId;
+        }
+    }
+
+    public List<PendingRow> allPendingRequests() {
+        return jdbc.query(
+                """
+SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
+ BIN_TO_UUID(r.initiator_id) initiator,BIN_TO_UUID(r.approver_id) approver,
+ i.display_name initiator_name,a.display_name approver_name,
+ BIN_TO_UUID(e.province_id) entry_province,e.specific_organization,
+ BIN_TO_UUID(m.province_id) mapped_province,r.approver_policy_json
+ FROM revenue_recognition_request r
+ JOIN revenue_entry e ON e.id=r.entry_id
+ JOIN identity_user_account i ON i.id=r.initiator_id
+ JOIN identity_user_account a ON a.id=r.approver_id
+ LEFT JOIN revenue_organization_province m
+   ON e.specific_organization AND m.organization_key=e.source_organization_key
+ WHERE r.status='PENDING' AND e.active_key=1
+ ORDER BY r.created_at,r.id
+""",
+                Map.of(),
+                (r, n) -> new PendingRow(
+                        request(r),
+                        uuid(r.getString("entry_province")),
+                        r.getBoolean("specific_organization"),
+                        uuid(r.getString("mapped_province")),
+                        r.getString("approver_policy_json")));
+    }
+
     private Request request(ResultSet r) throws SQLException {
         return new Request(
                 uuid(r.getString("rid")),
@@ -671,35 +723,40 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
     }
 
     public void submit(UUID id, Entry e, UUID actor, UUID approver, Recognition value, Instant at) {
+        submit(id, e, actor, approver, value, null, at);
+    }
+
+    public void submit(
+            UUID id, Entry e, UUID actor, UUID approver, Recognition value, String approverPolicyJson, Instant at) {
         jdbc.update(
                 """
-INSERT INTO revenue_recognition_request(id,entry_id,initiator_id,approver_id,base_version,status,proposed,created_at)
-VALUES(UUID_TO_BIN(:id),UUID_TO_BIN(:entry),UUID_TO_BIN(:actor),UUID_TO_BIN(:approver),:base,'PENDING',CAST(:value AS JSON),:at)
+INSERT INTO revenue_recognition_request(id,entry_id,initiator_id,approver_id,base_version,status,proposed,approver_policy_json,created_at)
+VALUES(UUID_TO_BIN(:id),UUID_TO_BIN(:entry),UUID_TO_BIN(:actor),UUID_TO_BIN(:approver),:base,'PENDING',CAST(:value AS JSON),CAST(:policy AS JSON),:at)
 """,
-                Map.of(
-                        "id",
-                        str(id),
-                        "entry",
-                        str(e.id()),
-                        "actor",
-                        str(actor),
-                        "approver",
-                        str(approver),
-                        "base",
-                        e.version() + 1,
-                        "value",
-                        encode(value),
-                        "at",
-                        Timestamp.from(at)));
+                new MapSqlParameterSource("id", str(id))
+                        .addValue("entry", str(e.id()))
+                        .addValue("actor", str(actor))
+                        .addValue("approver", str(approver))
+                        .addValue("base", e.version() + 1)
+                        .addValue("value", encode(value))
+                        .addValue("policy", approverPolicyJson)
+                        .addValue("at", Timestamp.from(at)));
     }
 
     public void finish(UUID request, String state, String opinion, Instant at) {
+        finish(request, state, null, opinion, at);
+    }
+
+    public void finish(UUID request, String state, UUID decider, String opinion, Instant at) {
         jdbc.update(
                 "UPDATE revenue_recognition_request SET"
-                    + " status=:state,opinion=:opinion,version_no=version_no+1,decided_at=:at WHERE"
+                    + " status=:state,opinion=:opinion,"
+                    + " approver_id=COALESCE(UUID_TO_BIN(:decider),approver_id),"
+                    + " version_no=version_no+1,decided_at=:at WHERE"
                     + " id=UUID_TO_BIN(:id)",
                 new MapSqlParameterSource("id", str(request))
                         .addValue("state", state)
+                        .addValue("decider", str(decider))
                         .addValue("opinion", opinion)
                         .addValue("at", Timestamp.from(at)));
     }
@@ -738,12 +795,18 @@ FROM revenue_recognition_history h JOIN identity_user_account a ON a.id=h.actor_
     }
 
     public List<Notice> notices(Access access) {
+        return notices(access, 500, null);
+    }
+
+    public List<Notice> notices(Access access, int limit, UUID notice) {
         var args = new MapSqlParameterSource("actor", str(access.user().id()));
         return jdbc.query("""
                 SELECT n.*,BIN_TO_UUID(n.id) nid,BIN_TO_UUID(n.entry_id) entry,BIN_TO_UUID(n.request_id) request
                 FROM revenue_notification n JOIN revenue_entry e ON e.id=n.entry_id
-                WHERE n.recipient_id=UUID_TO_BIN(:actor) AND e.active_key=1 AND
-                """ + readScope(access, args) + " ORDER BY n.created_at DESC,n.id LIMIT 500", args,
+                WHERE n.recipient_id=UUID_TO_BIN(:actor) AND e.active_key=1
+                    AND (:notice IS NULL OR n.id=UUID_TO_BIN(:notice)) AND
+                """ + readScope(access, args) + " ORDER BY n.created_at DESC,n.id LIMIT :limit",
+                args.addValue("notice", notice == null ? null : notice.toString()).addValue("limit", limit),
                 (r, n) -> new Notice(uuid(r.getString("nid")), uuid(r.getString("entry")),
                         uuid(r.getString("request")), r.getString("kind"), r.getString("message"),
                         r.getTimestamp("created_at").toInstant(), instant(r, "read_at")));

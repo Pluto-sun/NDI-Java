@@ -33,7 +33,11 @@ public final class FormalData {
     public record Snapshot(FormalWrite data, String province, String city) {}
     public record Change(UUID projectId, Long baseVersion, Snapshot before, Snapshot after) {}
     public record Ticket(UUID id, String type, String status, UUID applicantId, String applicant,
-                         Instant submittedAt, long version, List<Change> changes, FormalMerge.Payload merge) {}
+                         Instant submittedAt, long version, List<Change> changes, FormalMerge.Payload merge,
+                         String policyJson) {}
+    public record ApprovalScope(String kind, UUID applicant, String policyJson,
+                                boolean hasBefore, UUID beforeProvince, UUID beforeCity,
+                                boolean hasAfter, UUID afterProvince, UUID afterCity) {}
     public record Diff(String field, String before, String after) {}
     public record BatchItem(String ref,String name,String action,BigDecimal amount) {}
     public record Approval(UUID id, long version, String type, String title, String refLabel, String province,

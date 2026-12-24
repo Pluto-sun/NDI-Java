@@ -158,6 +158,11 @@ export const RolePermissionsPage = lazy(() =>
     default: m.RolePermissionsPage,
   })),
 );
+export const ApprovalPoliciesPage = lazy(() =>
+  import('../features/admin/ApprovalPoliciesPage').then((m) => ({
+    default: m.ApprovalPoliciesPage,
+  })),
+);
 export const BackupsPage = lazy(() =>
   import('../features/admin/BackupsPage').then((m) => ({
     default: m.BackupsPage,

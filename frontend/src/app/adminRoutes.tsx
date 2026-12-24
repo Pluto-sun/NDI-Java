@@ -9,6 +9,7 @@ import { projectsApi } from '../shared/projects/api';
 import type { CurrentProjectUser } from '../shared/types';
 import {
   AccountsPage,
+  ApprovalPoliciesPage,
   BackupsPage,
   InactivityAdministrationPage,
   ListColumnAdministrationPage,
@@ -90,6 +91,11 @@ export function renderAdminAndAccountRoutes({
       key="admin-permissions"
       path="/admin/permissions"
       element={guard(isAdmin, <RolePermissionsPage />)}
+    />,
+    <Route
+      key="admin-approval-policies"
+      path="/admin/approval-policies"
+      element={guard(isAdmin, <ApprovalPoliciesPage />)}
     />,
     <Route
       key="admin-accounts"

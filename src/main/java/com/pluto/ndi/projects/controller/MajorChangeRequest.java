@@ -21,7 +21,7 @@ import jakarta.validation.constraints.Size;
 public record MajorChangeRequest(
         @NotNull MajorChangeType changeType,
         @NotNull ProjectInitiatorLevel initiatorLevel,
-        @NotNull UUID approverId,
+        UUID approverId,
         @NotBlank @Size(max = 2000) String reason,
         @Size(max = 200) String projectName,
         @DecimalMin("0") @Digits(integer = 16, fraction = 2) BigDecimal totalAmount,

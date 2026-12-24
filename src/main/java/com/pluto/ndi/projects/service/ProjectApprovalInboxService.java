@@ -2,8 +2,14 @@ package com.pluto.ndi.projects.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import com.pluto.ndi.identity.dto.ApproverTargetType;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectActor;
 import com.pluto.ndi.identity.service.ProjectApprovalPermissions;
@@ -11,14 +17,14 @@ import com.pluto.ndi.identity.service.ProjectDataScope;
 import com.pluto.ndi.identity.service.RolePermissionService;
 import com.pluto.ndi.projects.domain.entity.ProjectApprovalRequestEntity;
 import com.pluto.ndi.projects.domain.entity.ProjectEntity;
-import com.pluto.ndi.projects.mapper.ProjectScopeCriteria;
-import org.springframework.data.jpa.domain.Specification;
 import com.pluto.ndi.projects.domain.ApprovalStatus;
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
 import com.pluto.ndi.projects.repository.ProjectApprovalRequestRepository;
+import com.pluto.ndi.projects.repository.ProjectRepository;
 import com.pluto.ndi.projects.mapper.ProjectApprovalSpecifications;
 import com.pluto.ndi.shared.web.BusinessException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,14 +34,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProjectApprovalInboxService {
 
     private final IdentityDirectory identityDirectory;
+    private final ApprovalPolicyService approvalPolicies;
     private final ProjectApprovalRequestRepository repository;
+    private final ProjectRepository projectRepository;
     private final Clock clock;
 
     public ProjectApprovalInboxService(
-            IdentityDirectory identityDirectory, ProjectApprovalRequestRepository repository, Clock clock
+            IdentityDirectory identityDirectory,
+            ApprovalPolicyService approvalPolicies,
+            ProjectApprovalRequestRepository repository,
+            ProjectRepository projectRepository,
+            Clock clock
     ) {
         this.identityDirectory = identityDirectory;
+        this.approvalPolicies = approvalPolicies;
         this.repository = repository;
+        this.projectRepository = projectRepository;
         this.clock = clock;
     }
 
@@ -44,11 +58,13 @@ public class ProjectApprovalInboxService {
         requireInbox(actorId);
         requireEnabled(actorId);
         var now = Instant.now(clock);
-        var scopes = scopes(actorId);
-        if (scopes.empty()) return Page.empty(pageable);
-        return repository.findAll(pending(actorId, scopes, null), org.springframework.data.domain.PageRequest.of(
-                        pageable.getPageNumber(), pageable.getPageSize(), org.springframework.data.domain.Sort.by("dueAt", "id")))
-                .map(request -> ApprovalTaskSummary.from(request, now));
+        var eligible = eligiblePending(actorId);
+        int start = (int) Math.min(pageable.getOffset(), eligible.size());
+        int end = (int) Math.min((long) start + pageable.getPageSize(), eligible.size());
+        var pageItems = eligible.subList(start, end).stream()
+                .map(request -> ApprovalTaskSummary.from(request, now))
+                .toList();
+        return new PageImpl<>(pageItems, pageable, eligible.size());
     }
 
     @Transactional(readOnly = true)
@@ -84,50 +100,45 @@ public class ProjectApprovalInboxService {
         requireEnabled(actorId);
         var now = Instant.now(clock);
         if (!identityDirectory.hasPermission(actorId, "approvals:view")) return new ApprovalInboxCounts(0, 0);
-        var scopes = scopes(actorId);
-        if (scopes.empty()) return new ApprovalInboxCounts(0, 0);
-        return new ApprovalInboxCounts(
-                repository.count(pending(actorId, scopes, null)),
-                repository.count(pending(actorId, scopes, now)));
+        var eligible = eligiblePending(actorId);
+        long overdue = eligible.stream().filter(request -> !request.dueAt().isAfter(now)).count();
+        return new ApprovalInboxCounts(eligible.size(), overdue);
     }
 
     private void requireInbox(UUID actor) {
         if (!identityDirectory.hasPermission(actor, "approvals:view")) throw RolePermissionService.forbidden();
     }
 
-    private record Scopes(ProjectDataScope stage, ProjectDataScope province, ProjectDataScope city, ProjectDataScope inbox) {
-        boolean empty() { return inbox == null || stage == null && province == null && city == null; }
-    }
-
-    private Scopes scopes(UUID actor) {
-        return new Scopes(approvalScope(actor, ProjectApprovalPermissions.STAGE),
-                approvalScope(actor, ProjectApprovalPermissions.PROVINCE_CHANGE),
-                approvalScope(actor, ProjectApprovalPermissions.CITY_CHANGE),
-                identityDirectory.findPermissionScope(actor, "approvals:view").orElse(null));
-    }
-
-    private ProjectDataScope approvalScope(UUID actor, String rule) {
-        return identityDirectory.findPermissionScope(actor, rule + ":approve").orElse(null);
-    }
-
-    private Specification<ProjectApprovalRequestEntity> pending(UUID actor, Scopes scopes, Instant dueAt) {
-        return (request, query, builder) -> {
-            var project = query.from(ProjectEntity.class);
-            var stage = scopes.stage() == null ? builder.disjunction() : ProjectScopeCriteria.predicate(scopes.stage(), project, builder);
-            var province = scopes.province() == null ? builder.disjunction() : ProjectScopeCriteria.predicate(scopes.province(), project, builder);
-            var city = scopes.city() == null ? builder.disjunction() : ProjectScopeCriteria.predicate(scopes.city(), project, builder);
-            var eligible = builder.or(
-                    builder.and(request.get("requestType").in("STAGE_ADVANCEMENT","CONVERSION"), stage),
-                    builder.and(builder.equal(request.get("requestType"), "MAJOR_CHANGE"),
-                            builder.equal(request.get("initiatorLevel"), com.pluto.ndi.identity.service.ProjectInitiatorLevel.PROVINCE), province),
-                    builder.and(builder.equal(request.get("requestType"), "MAJOR_CHANGE"),
-                            builder.equal(request.get("initiatorLevel"), com.pluto.ndi.identity.service.ProjectInitiatorLevel.CITY), city));
-            var base = builder.and(builder.equal(project.get("id"), request.get("projectId")),
-                    builder.equal(request.get("approverId"), actor),
-                    builder.equal(request.get("status"), ApprovalStatus.PENDING), eligible,
-                    ProjectScopeCriteria.predicate(scopes.inbox(), project, builder));
-            return dueAt == null ? base : builder.and(base, builder.lessThanOrEqualTo(request.get("dueAt"), dueAt));
-        };
+    private List<ProjectApprovalRequestEntity> eligiblePending(UUID actorId) {
+        var pending = repository.findByStatusOrderByDueAtAscIdAsc(ApprovalStatus.PENDING);
+        if (pending.isEmpty()) return List.of();
+        var projectIds = pending.stream().map(ProjectApprovalRequestEntity::projectId).distinct().toList();
+        Map<UUID, ProjectEntity> projects = projectRepository.findAllById(projectIds).stream()
+                .collect(Collectors.toMap(ProjectEntity::id, Function.identity()));
+        var inboxScope = identityDirectory.findPermissionScope(actorId, "approvals:view").orElse(null);
+        return pending.stream()
+                .filter(request -> {
+                    var project = projects.get(request.projectId());
+                    if (project == null) return false;
+                    var snapshot = approvalPolicies.fromJson(request.approverPolicyJson());
+                    if (snapshot == null || snapshot.isEmpty()) {
+                        return actorId.equals(request.approverId())
+                                && inboxScope != null
+                                && inboxScope.contains(project.provinceId(), project.cityId());
+                    }
+                    var opType = ProjectApprovalPermissions.operationType(
+                            request.requestType(), request.initiatorLevel());
+                    if (snapshot.targetType() == ApproverTargetType.ACCOUNT) {
+                        return approvalPolicies.canApprove(
+                                actorId, opType, snapshot, project.provinceId(), project.cityId(),
+                                request.initiatorId());
+                    }
+                    return actorId.equals(request.approverId())
+                            && approvalPolicies.canApprove(
+                                    actorId, opType, snapshot, project.provinceId(), project.cityId(),
+                                    request.initiatorId());
+                })
+                .toList();
     }
 
     private ProjectActor requireEnabled(UUID actorId) {

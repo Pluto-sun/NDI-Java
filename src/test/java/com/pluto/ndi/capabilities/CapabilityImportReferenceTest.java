@@ -49,7 +49,7 @@ class CapabilityImportReferenceTest {
 
         var devices = new GewuDeviceLedgerService(null, identities, organizations, null, null, null);
         var deployments = new GewuDeploymentService(identities, organizations, null, null, null, null);
-        var review = new AgentReviewService(null, new AgentReviewAccess(identities, null),
+        var review = new AgentReviewService(null, new AgentReviewAccess(identities, null, null), null,
                 organizations, null, null, null);
         var device = devices.importReference(actor);
         assertThat(device.get("cities")).isEqualTo(List.of(city));

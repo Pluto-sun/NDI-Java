@@ -21,8 +21,9 @@ class RevenueImportReferenceTest {
         var managed = new CityOption(UUID.randomUUID(), assigned.id(), "负责市");
         var identities = mock(IdentityDirectory.class);
         var organizations = mock(OrganizationDirectory.class);
+        var approvalPolicies = mock(ApprovalPolicyService.class);
         var service = new RevenueService(null, new RevenueAccessService(identities), null,
-                organizations, identities, null, null, null, null);
+                organizations, identities, approvalPolicies, null, null, null, null);
         when(organizations.findEnabledProvinces()).thenReturn(List.of(home, assigned, other));
         when(organizations.findEnabledCities()).thenReturn(List.of(city, adjacent, managed));
         var roles = List.of("GROUP_REVIEWER", "CITY_REPORTER", "INTERFACE_REVIEWER", "PROVINCE_REPORTER");

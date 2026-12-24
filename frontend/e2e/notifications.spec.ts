@@ -91,15 +91,12 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   }
   await openCounts(2, 1);
   await closeCounts();
-  await page.getByRole('button', { name: '标记已读', exact: true }).click();
+  const notice = page.getByRole('row').filter({ hasText: '商机审批通知' });
+  await notice.getByRole('button', { name: '标记已读' }).click();
   await openCounts(1, 1);
   await closeCounts();
-  await expect(page.getByText('暂无通知', { exact: true })).toBeVisible();
-  const unreadOnly = page.getByRole('checkbox', { name: '仅看未读审批通知' });
-  await expect(unreadOnly).toBeChecked();
-  await unreadOnly.click();
-  await expect(unreadOnly).not.toBeChecked();
-  await page.getByRole('link', { name: '有新的审批申请', exact: true }).click();
+  await expect(notice.getByText('已读', { exact: true })).toBeVisible();
+  await notice.getByRole('button', { name: '查看详情' }).click();
   await page.getByRole('button', { name: '审批通过', exact: true }).click();
   await expect(page.getByText('审批已通过，项目正式数据已更新。', { exact: true })).toBeVisible();
   if (/^\/approvals\/[^/]+$/.test(new URL(page.url()).pathname)) {
@@ -114,7 +111,7 @@ test('未读消息与审批待办独立计数，审批后督办闭环并支持�
   await openCounts(1, 0);
   await menu.getByRole('menuitem', { name: /消息通知/ }).click();
   await expect(menu).toBeHidden();
-  await page.getByRole('link', { name: '申请已通过', exact: true }).click();
+  await notice.getByRole('button', { name: '查看详情' }).click();
   await expect(page.getByRole('dialog', { name: '审批详情', exact: true })).toBeVisible();
   await closeOpenDialogs(page);
   await openCounts(0, 0);

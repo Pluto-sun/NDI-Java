@@ -6,6 +6,12 @@ import com.pluto.ndi.administration.dto.RegisterDeletion.Selected;
 import static org.assertj.core.api.Assertions.*;
 
 import com.pluto.ndi.NdiApplication;
+import com.pluto.ndi.identity.dto.ApprovalMode;
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import com.pluto.ndi.identity.dto.ApprovalPolicySaveRequest;
+import com.pluto.ndi.identity.dto.ApprovalPolicySnapshot;
+import com.pluto.ndi.identity.dto.ApproverTargetType;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.ReviewerScopeChanged;
 import com.pluto.ndi.production.domain.ProductionPlan;
 import com.pluto.ndi.production.domain.SchedulingOverview;
@@ -56,6 +62,7 @@ class RevenueIT extends ApplicationMySqlIT {
     @Autowired com.pluto.ndi.production.service.ProductionImportService productionImports;
     @Autowired JdbcTemplate jdbc;
     @Autowired RevenueSourceService sourceChanges;
+    @Autowired ApprovalPolicyService approvalPolicyService;
     UUID province,
             otherProvince,
             city,
@@ -661,10 +668,12 @@ class RevenueIT extends ApplicationMySqlIT {
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.detail(outsider, e.id()))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.recognize(admin, e.id(), e.version(), value("1"), group))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.recognize(group, e.id(), e.version(), value("1"), group))
-                .isInstanceOf(BusinessException.class);
+        assertThat(service.directRecognition(admin)).isTrue();
+        assertThat(service.directRecognition(group)).isTrue();
+        assertThat(service.directRecognition(reviewer)).isFalse();
+        var exemptApplied = service.recognize(admin, e.id(), e.version(), value("1"), null);
+        assertThat(exemptApplied.state()).isEqualTo("RECOGNIZED");
+        assertThat(exemptApplied.recognition().amount()).isEqualByComparingTo("1");
     }
 
     @Test
@@ -762,30 +771,98 @@ class RevenueIT extends ApplicationMySqlIT {
     }
 
     @Test
-    void configuredApproverRevocationStopsPendingDecisionButKeepsUnreadNotice() {
-        var entry = entry();
-        var pending = service.recognize(reviewer, entry.id(), entry.version(), value("20"), group);
-        var request = service.pending(group).stream().filter(item -> item.id().equals(pending.pendingRequestId()))
-                .findFirst().orElseThrow();
-        var role = rolePermissions.get(admin, "GROUP_REVIEWER");
-        var keys = new java.util.ArrayList<>(role.permissions());
-        keys.remove("approval.revenue_recognition:approve");
-        var revoked = rolePermissions.replace(admin, role.roleCode(),
-                new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), keys));
+    void policyChangesIsolateInFlightAndSwitchDirectRecognitionAndMultiAccountOrSign() throws Exception {
+        var originalPolicy = approvalPolicyService.getSnapshot(admin);
+        var crossProvinceApprover1 = user("PROVINCE_REPORTER", otherProvince, null);
+        var crossProvinceApprover2 = user("CITY_REPORTER", otherProvince, otherCity);
         try {
-            assertThat(service.pending(group)).isEmpty();
-            assertThat(service.counts(group).pending()).isZero();
-            assertThat(service.counts(group).unread()).isGreaterThan(0);
-            assertThatThrownBy(() -> service.decide(group, request.id(), pending.version(),
-                    request.version(), "APPROVED", ""))
-                    .isInstanceOfSatisfying(BusinessException.class, failure ->
-                            assertThat(failure.errorCode().code()).isEqualTo("ROLE_PERMISSION_FORBIDDEN"));
+            // 1. 发起在途旧单（冻结 ROLE: [GROUP_REVIEWER]），再修改策略不影响旧单审批
+            var inFlightEntry = entry();
+            var inFlightPending = service.recognize(reviewer, inFlightEntry.id(), inFlightEntry.version(), value("20"), group);
+            var inFlightRequest = service.pending(group).stream()
+                    .filter(item -> item.id().equals(inFlightPending.pendingRequestId()))
+                    .findFirst().orElseThrow();
+
+            // 切换 INTERFACE_REVIEWER 为 EXEMPT：Reference.directRecognition 立即为 true，新操作免审直通
+            updatePolicyRule(ApprovalOperationType.REVENUE_RECOGNITION, "INTERFACE_REVIEWER",
+                    ApprovalMode.EXEMPT, null, List.of(), List.of());
+            http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/revenue/entries/reference-data")
+                            .header("X-NDI-Actor-Id", reviewer.toString()))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.directRecognition").value(true));
+            var exemptEntry = entry();
+            var exemptRecognized = service.recognize(reviewer, exemptEntry.id(), exemptEntry.version(), value("33"), null);
+            assertThat(exemptRecognized.state()).isEqualTo("RECOGNIZED");
+            assertThat(exemptRecognized.recognition().amount()).isEqualByComparingTo("33");
+            assertThat(sourceChanges.permissions(reviewer, exemptEntry.id()).approvalRequired()).isFalse();
+
+            // 在途旧单不受新策略影响，原 group 仍可审批通过
+            assertThat(service.pending(group)).anyMatch(r -> r.id().equals(inFlightRequest.id()));
+            assertThat(service.decide(group, inFlightRequest.id(), inFlightPending.version(),
+                    inFlightRequest.version(), "APPROVED", "").recognition().amount())
+                    .isEqualByComparingTo("20");
+
+            // 2. 切回 REQUIRED / ACCOUNT 多账号或签 + 跨组织 Scope
+            updatePolicyRule(ApprovalOperationType.REVENUE_RECOGNITION, "INTERFACE_REVIEWER",
+                    ApprovalMode.REQUIRED, ApproverTargetType.ACCOUNT, List.of(),
+                    List.of(crossProvinceApprover1, crossProvinceApprover2));
+            http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/revenue/entries/reference-data")
+                            .header("X-NDI-Actor-Id", reviewer.toString()))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.directRecognition").value(false));
+
+            var orSignEntry = entry();
+            var orSignPending = service.recognize(reviewer, orSignEntry.id(), orSignEntry.version(), value("45"), null);
+            var req1 = service.pending(crossProvinceApprover1).stream()
+                    .filter(r -> r.entryId().equals(orSignEntry.id())).findFirst().orElseThrow();
+            var req2 = service.pending(crossProvinceApprover2).stream()
+                    .filter(r -> r.entryId().equals(orSignEntry.id())).findFirst().orElseThrow();
+            assertThat(req1.id()).isEqualTo(req2.id());
+            assertThat(service.counts(crossProvinceApprover2).pending()).isGreaterThanOrEqualTo(1);
+            // 第二个跨省账号直接审批通过，更新 approverId 为实际审批人
+            var decided = service.decide(crossProvinceApprover2, req2.id(), orSignPending.version(),
+                    req2.version(), "APPROVED", "跨省或签通过");
+            assertThat(decided.recognition().amount()).isEqualByComparingTo("45");
+            assertThat(service.requests(reviewer, orSignEntry.id()).getFirst().approverId())
+                    .isEqualTo(crossProvinceApprover2);
+            assertThat(service.pending(crossProvinceApprover1)).noneMatch(r -> r.id().equals(req1.id()));
+
+            // 3. 存量在途单（approver_policy_json IS NULL）沿用原 approver_id
+            var legacyEntry = entry();
+            var legacyPending = service.recognize(reviewer, legacyEntry.id(), legacyEntry.version(), value("12"), crossProvinceApprover1);
+            var legacyReq = service.pending(crossProvinceApprover1).stream()
+                    .filter(r -> r.entryId().equals(legacyEntry.id())).findFirst().orElseThrow();
+            jdbc.update("UPDATE revenue_recognition_request SET approver_policy_json = NULL WHERE id = UUID_TO_BIN(?)",
+                    legacyReq.id().toString());
+            assertThat(service.pending(crossProvinceApprover2)).noneMatch(r -> r.id().equals(legacyReq.id()));
+            assertThat(service.decide(crossProvinceApprover1, legacyReq.id(), legacyPending.version(),
+                    legacyReq.version(), "APPROVED", "").recognition().amount())
+                    .isEqualByComparingTo("12");
         } finally {
-            rolePermissions.reset(admin, role.roleCode(),
-                    new com.pluto.ndi.identity.dto.RolePermissionChange.Reset(revoked.version()));
+            restorePolicy(originalPolicy);
         }
-        assertThat(service.decide(group, request.id(), pending.version(), request.version(), "APPROVED", "")
-                .recognition().amount()).isEqualByComparingTo("20");
+    }
+
+    private void updatePolicyRule(
+            ApprovalOperationType opType, String initiatorRole, ApprovalMode mode,
+            ApproverTargetType targetType, List<String> roleCodes, List<UUID> accountIds) {
+        var current = approvalPolicyService.getSnapshot(admin);
+        var rules = current.rules().stream()
+                .map(r -> r.operationType() == opType && r.initiatorRoleCode().equals(initiatorRole)
+                        ? new ApprovalPolicySaveRequest.RuleInput(opType, initiatorRole, mode, targetType, roleCodes, accountIds)
+                        : new ApprovalPolicySaveRequest.RuleInput(r.operationType(), r.initiatorRoleCode(), r.mode(),
+                                r.targetType(), r.targetRoleCodes(), r.targetAccountIds()))
+                .toList();
+        approvalPolicyService.savePolicies(admin, new ApprovalPolicySaveRequest(current.version(), rules));
+    }
+
+    private void restorePolicy(ApprovalPolicySnapshot snapshot) {
+        var current = approvalPolicyService.getSnapshot(admin);
+        var rules = snapshot.rules().stream()
+                .map(r -> new ApprovalPolicySaveRequest.RuleInput(r.operationType(), r.initiatorRoleCode(), r.mode(),
+                        r.targetType(), r.targetRoleCodes(), r.targetAccountIds()))
+                .toList();
+        approvalPolicyService.savePolicies(admin, new ApprovalPolicySaveRequest(current.version(), rules));
     }
 
     private Entry approve(UUID actor, Entry entry, Recognition value) {
@@ -798,11 +875,13 @@ class RevenueIT extends ApplicationMySqlIT {
     @Test
     void approvalKeepsOldResultAndRejectWithdrawDoNotChangeTotals() {
         var e = entry();
-        for (var actor : List.of(reporter, cityReporter, otherReviewer, admin, group)) {
+        for (var actor : List.of(reporter, cityReporter, otherReviewer)) {
             assertThatThrownBy(() -> service.approvers(actor, e.id())).isInstanceOf(BusinessException.class);
             assertThatThrownBy(() -> service.recognize(actor, e.id(), e.version(), value("180"), group))
                     .isInstanceOf(BusinessException.class);
         }
+        assertThat(service.approvers(admin, e.id())).isEmpty();
+        assertThat(service.approvers(group, e.id())).isEmpty();
         var unassignedGroup = user("GROUP_REVIEWER", null, null);
         var pending = service.recognize(reviewer, e.id(), 0, value("180"), group);
         assertThat(pending.state()).isEqualTo("PENDING");
@@ -959,7 +1038,7 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThatThrownBy(() -> service.history(reviewer, orgEntry.id())).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.requests(reviewer, orgEntry.id())).isInstanceOf(BusinessException.class);
 
-        jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'GROUP_REVIEWER')", reviewer.toString());
+        jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'DS_INTELLIGENCE')", reviewer.toString());
         assertThat(service.detail(reviewer, orgEntry.id()).canRecognize()).isFalse();
         assertThat(service.detail(reviewer, foreignEntry.id()).canRecognize()).isFalse();
         organizationAssignments.update(admin, key, null);
@@ -968,12 +1047,10 @@ class RevenueIT extends ApplicationMySqlIT {
 
     @Test
     void sameRoleRevenueSelfApprovalThroughHttpKeepsLiveScopeAndPermissionChecks() throws Exception {
-        var role = rolePermissions.get(admin, "INTERFACE_REVIEWER");
-        var keys = new ArrayList<>(role.permissions());
-        keys.add("approval.revenue_recognition:approve");
-        var saved = rolePermissions.replace(admin, role.roleCode(),
-                new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), keys));
+        var originalPolicy = approvalPolicyService.getSnapshot(admin);
         try {
+            updatePolicyRule(ApprovalOperationType.REVENUE_RECOGNITION, "INTERFACE_REVIEWER",
+                    ApprovalMode.REQUIRED, ApproverTargetType.ROLE, List.of("INTERFACE_REVIEWER"), List.of());
             var e = entry();
             var root = "/api/v1/revenue/entries";
             http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root + "/{id}/recognition-approvers", e.id())
@@ -994,15 +1071,6 @@ class RevenueIT extends ApplicationMySqlIT {
             assertThatThrownBy(() -> service.decide(reviewer, request.id(), pending.path("version").asLong(),
                     request.version(), "APPROVED", "")).isInstanceOf(BusinessException.class);
             scope(reviewer, province);
-            var currentRole = rolePermissions.get(admin, role.roleCode());
-            rolePermissions.replace(admin, role.roleCode(),
-                    new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(currentRole.version(), role.permissions()));
-            assertThat(service.pending(reviewer)).isEmpty();
-            assertThatThrownBy(() -> service.decide(reviewer, request.id(), pending.path("version").asLong(),
-                    request.version(), "APPROVED", "")).isInstanceOf(BusinessException.class);
-            currentRole = rolePermissions.get(admin, role.roleCode());
-            rolePermissions.replace(admin, role.roleCode(),
-                    new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(currentRole.version(), keys));
             http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(root + "/requests/{id}/decision", request.id())
                             .header("X-NDI-Actor-Id", reviewer.toString()).contentType("application/json")
                             .content(json.writeValueAsString(Map.of("entryVersion", pending.path("version").asLong(),
@@ -1024,35 +1092,40 @@ class RevenueIT extends ApplicationMySqlIT {
             assertThat(sourceApproved.source()).containsEntry("项目名称", "本人审核来源修改");
             assertThat(sourceApproved.recognition()).isEqualTo(recognized.recognition());
         } finally {
-            rolePermissions.reset(admin, role.roleCode(),
-                    new com.pluto.ndi.identity.dto.RolePermissionChange.Reset(rolePermissions.get(admin, role.roleCode()).version()));
+            restorePolicy(originalPolicy);
         }
     }
 
     @Test
     void disabledApproverIsIneligibleAndSelfApprovalRequiresLivePermission() {
-        var entry = entry();
-        jdbc.update("UPDATE identity_user_account SET enabled=FALSE WHERE id=UUID_TO_BIN(?)", group.toString());
-        assertThat(service.approvers(reviewer, entry.id())).noneMatch(item -> item.id().equals(group));
-        assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), 0, value("1"), group))
-                .hasMessageContaining("具备审批权限");
-        jdbc.update("UPDATE identity_user_account SET enabled=TRUE WHERE id=UUID_TO_BIN(?)", group.toString());
-        jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'GROUP_REVIEWER')", reviewer.toString());
-        assertThat(service.approvers(reviewer, entry.id())).anyMatch(item -> item.id().equals(reviewer));
-        var selfPending = service.recognize(reviewer, entry.id(), 0, value("1"), reviewer);
-        var selfRequest = service.pending(reviewer).stream().filter(item -> item.entryId().equals(entry.id()))
-                .findFirst().orElseThrow();
-        service.decide(reviewer, selfRequest.id(), selfPending.version(), selfRequest.version(), "APPROVED", "");
-        assertThat(service.pending(reviewer)).noneMatch(item -> item.id().equals(selfRequest.id()));
-        assertThat(service.detail(reviewer, entry.id()).recognition().amount()).isEqualByComparingTo("1");
-        var nextEntry = entry();
-        assertThat(service.approvers(reviewer, entry.id())).anyMatch(item -> item.id().equals(group));
-        var pending = service.recognize(reviewer, nextEntry.id(), 0, value("1"), group);
-        var request = service.pending(group).stream().filter(item -> item.entryId().equals(nextEntry.id())).findFirst().orElseThrow();
-        jdbc.update("DELETE FROM identity_user_role WHERE user_id=UUID_TO_BIN(?) AND role_code='GROUP_REVIEWER'",
-                group.toString());
-        assertThatThrownBy(() -> service.decide(group, request.id(), pending.version(), request.version(), "APPROVED", ""))
-                .isInstanceOf(BusinessException.class);
+        var originalPolicy = approvalPolicyService.getSnapshot(admin);
+        try {
+            var entry = entry();
+            jdbc.update("UPDATE identity_user_account SET enabled=FALSE WHERE id=UUID_TO_BIN(?)", group.toString());
+            assertThat(service.approvers(reviewer, entry.id())).noneMatch(item -> item.id().equals(group));
+            assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), 0, value("1"), group))
+                    .hasMessageContaining("具备审批权限");
+            jdbc.update("UPDATE identity_user_account SET enabled=TRUE WHERE id=UUID_TO_BIN(?)", group.toString());
+            updatePolicyRule(ApprovalOperationType.REVENUE_RECOGNITION, "INTERFACE_REVIEWER",
+                    ApprovalMode.REQUIRED, ApproverTargetType.ROLE, List.of("GROUP_REVIEWER", "INTERFACE_REVIEWER"), List.of());
+            assertThat(service.approvers(reviewer, entry.id())).anyMatch(item -> item.id().equals(reviewer));
+            var selfPending = service.recognize(reviewer, entry.id(), 0, value("1"), reviewer);
+            var selfRequest = service.pending(reviewer).stream().filter(item -> item.entryId().equals(entry.id()))
+                    .findFirst().orElseThrow();
+            service.decide(reviewer, selfRequest.id(), selfPending.version(), selfRequest.version(), "APPROVED", "");
+            assertThat(service.pending(reviewer)).noneMatch(item -> item.id().equals(selfRequest.id()));
+            assertThat(service.detail(reviewer, entry.id()).recognition().amount()).isEqualByComparingTo("1");
+            var nextEntry = entry();
+            assertThat(service.approvers(reviewer, entry.id())).anyMatch(item -> item.id().equals(group));
+            var pending = service.recognize(reviewer, nextEntry.id(), 0, value("1"), group);
+            var request = service.pending(group).stream().filter(item -> item.entryId().equals(nextEntry.id())).findFirst().orElseThrow();
+            jdbc.update("DELETE FROM identity_user_role WHERE user_id=UUID_TO_BIN(?) AND role_code='GROUP_REVIEWER'",
+                    group.toString());
+            assertThatThrownBy(() -> service.decide(group, request.id(), pending.version(), request.version(), "APPROVED", ""))
+                    .isInstanceOf(BusinessException.class);
+        } finally {
+            restorePolicy(originalPolicy);
+        }
     }
 
     @Test

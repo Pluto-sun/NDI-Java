@@ -14,18 +14,6 @@ public final class RolePermissionKey {
             "digital_mappings:create",
             "digital_mappings:edit",
             "digital_mappings:delete",
-            "approval.formal_project:initiate",
-            "approval.formal_project:approve",
-            "approval.agent_review:approve",
-            "approval.agent_review:initiate",
-            "approval.project_city_change:approve",
-            "approval.project_city_change:initiate",
-            "approval.project_province_change:approve",
-            "approval.project_province_change:initiate",
-            "approval.project_stage:approve",
-            "approval.project_stage:initiate",
-            "approval.revenue_recognition:approve",
-            "approval.revenue_recognition:initiate",
             "approvals:view",
             "capability.agent_reviews:create",
             "capability.agent_reviews:delete",
@@ -88,7 +76,6 @@ public final class RolePermissionKey {
             "opportunities:view",
             "revenue:create",
             "revenue:delete",
-            "revenue:direct_recognize",
             "revenue:edit",
             "revenue:export",
             "revenue:import",
@@ -104,7 +91,7 @@ public final class RolePermissionKey {
             }
         }
         for (String key : keys) {
-            if (key.startsWith("approval.") || key.endsWith(":view")) continue;
+            if (key.endsWith(":view")) continue;
             var view = key.substring(0, key.indexOf(':')) + ":view";
             if (!keys.contains(view)) throw new BusinessException(RolePermissionError.VIEW_REQUIRED);
         }

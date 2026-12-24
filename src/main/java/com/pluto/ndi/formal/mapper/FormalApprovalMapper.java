@@ -39,10 +39,6 @@ public class FormalApprovalMapper {
         jdbc.update("DELETE FROM formal_pending_reference WHERE approval_id=UUID_TO_BIN(?)", id.toString());
     }
 
-    public UUID reserve(UUID actor, String type, List<Change> changes, boolean direct) {
-        return reserve(actor,type,changes,direct,null);
-    }
-
     public long revision(UUID project) {
         return jdbc.queryForObject("SELECT manual_revision FROM formal_project WHERE id=UUID_TO_BIN(?)",
                 Long.class,project.toString());
@@ -59,12 +55,12 @@ public class FormalApprovalMapper {
                 """,Boolean.class,approval.toString(),project.toString()));
     }
 
-    public UUID reserve(UUID actor,String type,List<Change> changes,boolean direct,FormalMerge.Payload payload) {
+    public UUID reserve(UUID actor,String type,List<Change> changes,boolean direct,FormalMerge.Payload payload, String policyJson) {
         var id = UUID.randomUUID();
         jdbc.update("""
-            INSERT INTO formal_approval(id,kind,status,applicant_id,submitted_at,merge_payload)
-            VALUES(UUID_TO_BIN(?),?,?,UUID_TO_BIN(?),UTC_TIMESTAMP(6),?)
-            """,id.toString(),type,direct ? "DIRECT" : "PENDING",actor.toString(),encode(payload));
+            INSERT INTO formal_approval(id,kind,status,applicant_id,submitted_at,merge_payload,approver_policy_json)
+            VALUES(UUID_TO_BIN(?),?,?,UUID_TO_BIN(?),UTC_TIMESTAMP(6),?,?)
+            """,id.toString(),type,direct ? "DIRECT" : "PENDING",actor.toString(),encode(payload),policyJson);
         int index = 0;
         for (var change : changes) {
             var next = (change.after()==null ? change.before() : change.after()).data();
@@ -92,32 +88,38 @@ public class FormalApprovalMapper {
                 id.toString());
     }
 
-    // Scope must cover both sides of every change before limiting the page of approval heads.
-    private static final String VISIBLE = """
-            FROM formal_approval a WHERE a.status<>'DIRECT'
-              AND (:kind IS NULL OR a.kind=:kind)
+    // Filter both sides of every item before paging, loading full snapshots only for the page.
+    public PageResponse<Ticket> page(UUID actor,String view,String type,
+                                     java.util.function.Predicate<ApprovalScope> visible,int page,int size) {
+        var args=new MapSqlParameterSource("actor",actor.toString()).addValue("view",view).addValue("kind",type);
+        var allowed=new LinkedHashMap<UUID,Boolean>();
+        new NamedParameterJdbcTemplate(jdbc).query("""
+            SELECT BIN_TO_UUID(a.id),BIN_TO_UUID(a.applicant_id),a.approver_policy_json,
+                   i.before_json->>'$.data.provinceId',i.before_json->>'$.data.cityId',
+                   i.after_json->>'$.data.provinceId',i.after_json->>'$.data.cityId',
+                   a.kind,i.before_json IS NOT NULL,i.after_json IS NOT NULL
+            FROM formal_approval a JOIN formal_approval_item i ON i.approval_id=a.id
+            WHERE a.status<>'DIRECT' AND (:kind IS NULL OR a.kind=:kind)
               AND ((:view='inbox' AND a.status='PENDING')
                 OR (:view='submitted' AND a.applicant_id=UUID_TO_BIN(:actor))
                 OR (:view='records' AND a.status IN ('APPROVED','REJECTED')))
-              AND ((:view='submitted' AND a.kind<>'MERGE') OR :national OR NOT EXISTS (
-                SELECT 1 FROM formal_approval_item f WHERE f.approval_id=a.id AND (
-                  (f.before_json IS NOT NULL AND NOT COALESCE(
-                    f.before_json->>'$.data.provinceId' IN (:provinces) OR f.before_json->>'$.data.cityId'=:city,FALSE))
-                  OR (f.after_json IS NOT NULL AND NOT COALESCE(
-                    f.after_json->>'$.data.provinceId' IN (:provinces) OR f.after_json->>'$.data.cityId'=:city,FALSE))
-                )))
-            """;
+            ORDER BY a.submitted_at DESC,a.id
+            """,args,r -> {
+                UUID id=UUID.fromString(r.getString(1));
+                if (Boolean.FALSE.equals(allowed.get(id))) return;
+                allowed.put(id,visible.test(new ApprovalScope(r.getString(8),UUID.fromString(r.getString(2)),
+                        r.getString(3),r.getBoolean(9),uuid(r.getString(4)),uuid(r.getString(5)),
+                        r.getBoolean(10),uuid(r.getString(6)),uuid(r.getString(7)))));
+            });
+        var ids=allowed.entrySet().stream().filter(Map.Entry::getValue).map(e->e.getKey().toString()).toList();
+        var selected=ids.stream().skip((long)page*size).limit(size).toList();
+        var tickets=selected.isEmpty() ? List.<Ticket>of() : read(
+                "SELECT * FROM formal_approval WHERE BIN_TO_UUID(id) IN (:ids)",args.addValue("ids",selected));
+        return new PageResponse<>(tickets,page,size,ids.size(),Math.ceilDiv(ids.size(), size));
+    }
 
-    public PageResponse<Ticket> page(UUID actor,String view,String type,Scope scope,int page,int size) {
-        var provinces=scope.provinceIds().stream().map(UUID::toString).toList();
-        var args=new MapSqlParameterSource("actor",actor.toString()).addValue("view",view).addValue("kind",type)
-                .addValue("national",scope.national()).addValue("city",Objects.toString(scope.city(),null))
-                .addValue("provinces",provinces.isEmpty()?List.of(""):provinces)
-                .addValue("size",size).addValue("offset",(long)page*size);
-        var sql=new NamedParameterJdbcTemplate(jdbc);
-        long total=sql.queryForObject("SELECT COUNT(*) "+VISIBLE,args,Long.class);
-        var tickets=read("SELECT a.* "+VISIBLE+" ORDER BY a.submitted_at DESC,a.id LIMIT :size OFFSET :offset",args);
-        return new PageResponse<>(tickets,page,size,total,(int)((total+size-1)/size));
+    private static UUID uuid(String value) {
+        return value==null || "null".equals(value) ? null : UUID.fromString(value);
     }
 
     public Ticket ticket(UUID id,boolean lock) {
@@ -129,7 +131,7 @@ public class FormalApprovalMapper {
     private List<Ticket> read(String heads,MapSqlParameterSource args) {
         Map<UUID,Ticket> tickets = new LinkedHashMap<>();
         new NamedParameterJdbcTemplate(jdbc).query("""
-            SELECT BIN_TO_UUID(a.id) aid,a.kind,a.merge_payload,a.status,a.version_no,a.submitted_at,
+            SELECT BIN_TO_UUID(a.id) aid,a.kind,a.merge_payload,a.approver_policy_json,a.status,a.version_no,a.submitted_at,
                    BIN_TO_UUID(a.applicant_id) applicant,u.display_name,BIN_TO_UUID(i.project_id) pid,
                    i.base_version,i.before_json,i.after_json
             FROM (
@@ -142,7 +144,7 @@ public class FormalApprovalMapper {
                 if (!tickets.containsKey(aid)) tickets.put(aid,new Ticket(aid,r.getString("kind"),r.getString("status"),
                         UUID.fromString(r.getString("applicant")),r.getString("display_name"),
                         r.getTimestamp("submitted_at").toInstant(),r.getLong("version_no"),new ArrayList<>(),
-                        decode(r.getString("merge_payload"),FormalMerge.Payload.class)));
+                        decode(r.getString("merge_payload"),FormalMerge.Payload.class),r.getString("approver_policy_json")));
                 var pid = r.getString("pid");
                 tickets.get(aid).changes().add(new Change(pid==null ? null : UUID.fromString(pid),
                         r.getObject("base_version",Long.class),decode(r.getString("before_json"),Snapshot.class),decode(r.getString("after_json"),Snapshot.class)));

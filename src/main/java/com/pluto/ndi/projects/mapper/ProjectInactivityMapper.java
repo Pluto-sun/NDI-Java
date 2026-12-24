@@ -336,7 +336,7 @@ public class ProjectInactivityMapper {
 
     private ProjectInactivityCase mapCase(ResultSet row, int number) throws SQLException {
         return new ProjectInactivityCase(uuid(row, "id"), uuid(row, "project_id"), row.getString("project_code"),
-                row.getString("project_name"), uuid(row, "province_id"), uuid(row, "city_id"),
+                row.getString("project_name"), uuid(row, "province_id"), row.getString("city_id") == null ? null : uuid(row, "city_id"),
                 row.getLong("activity_revision"), instant(row, "last_activity_at"), row.getString("status"),
                 instant(row, "province_sent_at"), instant(row, "interface_sent_at"), instant(row, "group_sent_at"),
                 instant(row, "created_at"), instant(row, "closed_at"), row.getBoolean("pending"));

@@ -35,18 +35,15 @@ public class ProjectApprovalInboxController {
     private final ProjectApprovalInboxService inboxService;
     private final ProjectApprovalNotificationService notificationService;
     private final ApiResponseFactory responseFactory;
-    private final com.pluto.ndi.projects.service.ProjectNotificationSummaryService notificationCounts;
 
     public ProjectApprovalInboxController(
             ProjectApprovalInboxService inboxService,
             ProjectApprovalNotificationService notificationService,
-            ApiResponseFactory responseFactory,
-            com.pluto.ndi.projects.service.ProjectNotificationSummaryService notificationCounts
+            ApiResponseFactory responseFactory
     ) {
         this.inboxService = inboxService;
         this.notificationService = notificationService;
         this.responseFactory = responseFactory;
-        this.notificationCounts = notificationCounts;
     }
 
     @GetMapping("/approvals/inbox")
@@ -87,12 +84,6 @@ public class ProjectApprovalInboxController {
     ) {
         return responseFactory.success(PageResponse.from(
                 notificationService.findMine(actorId(authentication), PageRequest.of(page, size), unreadOnly)));
-    }
-
-    @GetMapping("/notification-counts")
-    public ApiResponse<com.pluto.ndi.projects.service.ProjectNotificationCounts> notificationCounts(Authentication authentication, jakarta.servlet.http.HttpServletResponse response) {
-        response.setHeader("Cache-Control", "no-store");
-        return responseFactory.success(notificationCounts.counts(actorId(authentication)));
     }
 
     @PostMapping("/approval-notifications/{notificationId}/read")

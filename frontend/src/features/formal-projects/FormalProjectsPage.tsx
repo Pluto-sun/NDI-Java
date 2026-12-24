@@ -62,9 +62,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     : 20;
   const [total, setTotal] = useState(0);
   const generation = useRef(0);
-  const canSubmit =
-    isBypass ||
-    (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate'));
+  const canSubmit = isBypass || hasPermission('approvals:view');
   const canCreate = canSubmit && hasPermission('projects:create');
   const canImport = canSubmit && hasPermission('projects:import');
   const canMerge = canSubmit && hasPermission('projects:edit');

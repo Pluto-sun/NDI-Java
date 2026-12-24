@@ -121,11 +121,11 @@ for (const [width, height] of [
       await assertDesktopLayoutHealth(page);
     }
     for (const [path, title] of [
-      ['/approvals', '项目审批'],
-      ['/notifications', '审批通知'],
+      ['/approvals', '审批待办'],
+      ['/notifications', '消息通知'],
     ]) {
       await page.goto(path);
-      await expect(page.getByRole('heading', { name: title, level: 2 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
       await assertDesktopLayoutHealth(page);
     }
     for (const path of imports) {

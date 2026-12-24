@@ -249,6 +249,28 @@ class FormalProjectIT extends ApplicationMySqlIT {
                                 """.formatted(target, source)));
         }
 
+        @Test void mergeUsesFrozenCrossProvinceAccountAndLaterExemption() throws Exception {
+            var admin = user("SYSTEM_ADMIN",null);
+            var provinces = service.reference(admin).provinces();
+            var home = provinces.getFirst().id();
+            var actor = user("PROVINCE_REPORTER",home);
+            var outside = user("PROVINCE_REPORTER",provinces.getLast().id());
+            var a = automatic(admin,home,"A");
+            var b = automatic(admin,home,"B");
+            jdbc.update("DELETE FROM approval_policy_target WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+            jdbc.update("UPDATE approval_policy_rule SET target_type='ACCOUNT' WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+            for (var account : List.of(actor,outside))
+                jdbc.update("INSERT INTO approval_policy_target VALUES(UUID_TO_BIN(UUID()),'FORMAL_PROJECT','PROVINCE_REPORTER','ACCOUNT',NULL,UUID_TO_BIN(?))",account.toString());
+            submit(actor,b,a).andExpect(status().isOk());
+            var id = service.tickets(actor,"inbox",0,20).items().getFirst().id();
+            jdbc.update("UPDATE approval_policy_rule SET mode='EXEMPT',target_type=NULL WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+            assertTrue(service.approval(outside,id).canDecide());
+            assertThrows(BusinessException.class,()->service.approval(admin,id));
+            service.decide(outside,id,new Decision(0L,"REJECTED","退回"));
+            submit(actor,b,a).andExpect(status().isOk());
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_project_merge",Integer.class));
+        }
+
         @Test void pendingMergeLifecycle() throws Exception {
             var admin = user("SYSTEM_ADMIN",null);
             var province = service.reference(admin).provinces().getFirst().id();
@@ -303,6 +325,8 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
                      WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:edit'
                     """);
+            assertEquals(0,service.tickets(actor,"submitted",0,20).totalElements());
+            assertThrows(BusinessException.class,()->service.approval(actor,id));
             assertThrows(BusinessException.class,()->service.decide(admin,id,decision));
             assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM formal_project_merge",Integer.class));
             assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM formal_pending_reference",Integer.class));
@@ -677,6 +701,31 @@ class FormalProjectIT extends ApplicationMySqlIT {
             """,Integer.class,result.projectId().toString()));
     }
 
+    @Test void singleEditUsesFrozenRoleAndLegacyFallback() throws Exception {
+        var reviewer = user("GROUP_REVIEWER",null);
+        var home = service.reference(reviewer).provinces().getFirst();
+        var actor = user("PROVINCE_REPORTER",home.id());
+        var write = json.readValue("""
+            {"action":"CREATE","refType":"BIZ","refNo":"S1","unifiedName":"正式",
+            "sourceOrg":"原始组织","sourceProvince":"%s","provinceId":"%s",
+            "contractAmount":10,"products":{"gewu":8},"signDate":"%s-01-01"}
+            """.formatted(home.name(),home.id(),java.time.Year.now()),FormalWrite.class);
+        var ticket = service.save(actor,null,write).approvalId();
+        jdbc.update("DELETE FROM approval_policy_target WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+        jdbc.update("INSERT INTO approval_policy_target VALUES(UUID_TO_BIN(UUID()),'FORMAL_PROJECT','PROVINCE_REPORTER','ROLE','PROVINCE_REPORTER',NULL)");
+        assertFalse(service.approval(actor,ticket).canDecide());
+        var approve = new Decision(0L,"APPROVED",null);
+        var id = service.decide(reviewer,ticket,approve).projectId();
+        var edit = service.rename(actor,id,new FormalData.Rename(0L,"更新")).approvalId();
+        assertTrue(service.approval(actor,edit).canDecide());
+        jdbc.update("UPDATE formal_approval SET approver_policy_json=NULL WHERE id=UUID_TO_BIN(?)",edit.toString());
+        jdbc.update("UPDATE approval_policy_target SET target_role_code='GROUP_REVIEWER' WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+        assertFalse(service.approval(actor,edit).canDecide());
+        service.decide(reviewer,edit,approve);
+        jdbc.update("UPDATE approval_policy_rule SET mode='EXEMPT',target_type=NULL WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
+        assertEquals("APPLIED",service.rename(actor,id,new FormalData.Rename(1L,"直通")).status());
+    }
+
     @Test void approvalLocksAndScope() throws Exception {
         var reviewer = user("GROUP_REVIEWER", null);
         var provinces = service.reference(reviewer).provinces();
@@ -699,12 +748,12 @@ class FormalProjectIT extends ApplicationMySqlIT {
         var decision = new Decision(0L,"APPROVED",null);
         jdbc.update("""
             UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
-            WHERE role_code='PROVINCE_REPORTER' AND permission_key='approval.formal_project:initiate'
+            WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:create'
             """);
         assertThrows(BusinessException.class, () -> service.decide(reviewer,ticket.approvalId(),decision));
         jdbc.update("""
             UPDATE identity_role_permission_grant SET deleted_at=NULL
-            WHERE role_code='PROVINCE_REPORTER' AND permission_key='approval.formal_project:initiate'
+            WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:create'
             """);
         var id = service.decide(reviewer, ticket.approvalId(), decision).projectId();
         assertThrows(BusinessException.class, () -> service.decide(reviewer, ticket.approvalId(), decision));
@@ -738,7 +787,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
         assertEquals(false,service.detail(actor,id).get("pendingApproval"));
         jdbc.update("""
             UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
-            WHERE role_code='PROVINCE_REPORTER' AND permission_key='approval.formal_project:initiate'
+            WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:edit'
             """);
         assertEquals(false,service.detail(actor,id).get("canEdit"));
         assertEquals("已确认",service.detail(actor,id).get("unifiedName"));

@@ -1,5 +1,4 @@
-export type PermissionAction =
-  'view' | 'create' | 'edit' | 'delete' | 'import' | 'export' | 'direct_recognize';
+export type PermissionAction = 'view' | 'create' | 'edit' | 'delete' | 'import' | 'export';
 
 export interface PermissionPageItem {
   id: string;
@@ -48,7 +47,6 @@ export const PERMISSION_ACTION_COLUMNS: { key: PermissionAction; label: string }
   { key: 'delete', label: '删除' },
   { key: 'import', label: '导入' },
   { key: 'export', label: '导出' },
-  { key: 'direct_recognize', label: '直接认定' },
 ];
 
 export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
@@ -171,7 +169,7 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
   {
     id: 'revenue',
     title: '计收管理',
-    description: '计收列表/详情维护，单列「直接认定」开关控制免审批直接认定能力。',
+    description: '计收列表与详情维护；免审直通（原直接认定）规则已收口至「审批规则配置」统一管理。',
     items: [
       {
         id: 'revenue-ledger',
@@ -184,9 +182,8 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
           delete: 'revenue:delete',
           import: 'revenue:import',
           export: 'revenue:export',
-          direct_recognize: 'revenue:direct_recognize',
         },
-        note: '关闭页面访问时同步禁用直接认定等全部操作',
+        note: '关闭页面访问时同步禁用该页下属全部操作',
       },
     ],
   },
@@ -321,6 +318,7 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
 export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '账号与组织', route: '/admin/accounts' },
   { label: '角色权限配置', route: '/admin/permissions' },
+  { label: '审批规则配置', route: '/admin/approval-policies' },
   { label: '列表列配置', route: '/admin/list-columns' },
   { label: '接口人范围', route: '/admin/reviewer-provinces' },
   { label: '督办管理', route: '/admin/inactivity' },
@@ -329,59 +327,6 @@ export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '历史快照导入', route: '/admin/historical-snapshots' },
   { label: '组织归属省份', route: '/revenue/organizations' },
 ];
-
-const approvalRules: ApprovalRuleItem[] = [
-  {
-    id: 'project-stage',
-    module: '项目管理',
-    label: '商机管理 - 阶段推进',
-    initiateKey: 'approval.project_stage:initiate',
-    approveKey: 'approval.project_stage:approve',
-    scopeHint: '叠加授予审批权限的角色组织范围，具备权限时可选本人',
-  },
-  {
-    id: 'project-city-change',
-    module: '项目管理',
-    label: '商机管理 - 地市级重大变更',
-    initiateKey: 'approval.project_city_change:initiate',
-    approveKey: 'approval.project_city_change:approve',
-    scopeHint: '地市级发起后由组织范围覆盖项目且具备审批权限的账号处理',
-  },
-  {
-    id: 'project-province-change',
-    module: '项目管理',
-    label: '商机管理 - 省分级重大变更',
-    initiateKey: 'approval.project_province_change:initiate',
-    approveKey: 'approval.project_province_change:approve',
-    scopeHint: '省分级发起后由组织范围覆盖项目且具备审批权限的账号处理',
-  },
-  {
-    id: 'revenue-recognition',
-    module: '计收管理',
-    label: '计收管理 - 计收认定',
-    initiateKey: 'approval.revenue_recognition:initiate',
-    approveKey: 'approval.revenue_recognition:approve',
-    scopeHint: '提交计收认定申请及审核通过/退回',
-  },
-  {
-    id: 'agent-review',
-    module: '能力指标',
-    label: '能力指标 - 智能体评审',
-    initiateKey: 'approval.agent_review:initiate',
-    approveKey: 'approval.agent_review:approve',
-    scopeHint: '提交智能体评审申请及评审结论认定',
-  },
-  {
-    id: 'formal-project-approval',
-    module: '正式项目',
-    label: '正式项目审批（第 6 组）',
-    initiateKey: 'approval.formal_project:initiate',
-    approveKey: 'approval.formal_project:approve',
-    scopeHint: '覆盖单条新增/编辑及批量导入/批量软删批次审批单；集团审核员与管理员免审直通',
-  },
-];
-
-export const APPROVAL_RULE_ITEMS = approvalRules;
 
 export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
   { key: 'projects:view', route: '/projects' },
@@ -409,7 +354,6 @@ export const ALL_CONFIGURABLE_PERMISSION_KEYS: string[] = [
   ...PERMISSION_MODULE_GROUPS.flatMap((group) =>
     group.items.flatMap((item) => Object.values(item.actions).filter((v): v is string => !!v)),
   ),
-  ...APPROVAL_RULE_ITEMS.flatMap((rule) => [rule.initiateKey, rule.approveKey]),
 ];
 
 /**

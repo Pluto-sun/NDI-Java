@@ -12,10 +12,7 @@ import { formalApi } from './api';
 
 export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boolean }) {
   const { hasPermission } = usePermissions();
-  const canMerge =
-    hasPermission('projects:edit') &&
-    (isBypass ||
-      (hasPermission('approvals:view') && hasPermission('approval.formal_project:initiate')));
+  const canMerge = hasPermission('projects:edit') && (isBypass || hasPermission('approvals:view'));
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();

@@ -185,13 +185,17 @@ class ReviewerProvinceScopeIT extends ApplicationMySqlIT {
                                     region.province(),
                                     region.city(),
                                     ProjectInitiatorLevel.PROVINCE))
-                    .isFalse();
+                    .isTrue();
             assertThat(identities.isEligibleStageApprover(reviewer.id(), region.province()))
                     .isTrue();
             assertThat(identities.findEligibleStageApprovers(region.province()))
                     .extracting(ProjectUser::id)
                     .contains(reviewer.id());
         }
+        assertThat(
+                        identities.canInitiateMajorChange(
+                                actor, c.province(), c.city(), ProjectInitiatorLevel.PROVINCE))
+                .isFalse();
         assertThat(identities.canCreateProject(actor, c.province(), c.city())).isFalse();
         assertThat(identities.canImportProject(actor, c.province(), c.city())).isFalse();
         assertThat(identities.canUploadProjectDocument(actor, c.province(), c.city())).isFalse();

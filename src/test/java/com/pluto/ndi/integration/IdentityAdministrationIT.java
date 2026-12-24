@@ -33,6 +33,7 @@ import org.testcontainers.junit.jupiter.*;
 class IdentityAdministrationIT extends ApplicationMySqlIT {
 
     @Autowired IdentityAdministrationService admin;
+    @Autowired ApprovalPolicyService approvalPolicies;
     @Autowired IdentitySessionService sessions;
     @Autowired IdentityProfileService profiles;
     @Autowired JdbcTemplate jdbc;
@@ -388,6 +389,125 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         }
         assertThat(admin.configuration(administrator).cities()).noneMatch(item -> item.name().equals(name));
         assertCode(() -> admin.createCity(administrator, UUID.randomUUID(), "无效市"), "ORGANIZATION_CATALOG_READ_ONLY");
+    }
+
+    @Test void approvalPolicyMigrationAndAdminApiWorkEndToEnd() throws Exception {
+        var enabledApprover = admin.create(administrator, command(phone, "GROUP_REVIEWER", null, null), password);
+        String disabledPhone = "137" + String.format("%08d", ThreadLocalRandom.current().nextInt(100000000));
+        var disabledApprover = admin.create(administrator, command(disabledPhone, "PROVINCE_REPORTER", province, null), password);
+        admin.setEnabled(administrator, disabledApprover.id(), disabledApprover.version(), false);
+
+        var nonAdminCookie = loginCookie(phone, password);
+        var adminCookie = loginCookie("admin-test", "admin-test-password");
+
+        // 1. V94 deprecated keys cleaned from grant & default tables and rejected by role-permissions API
+        Integer deprecatedGrantCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM identity_role_permission_grant
+                WHERE permission_key LIKE 'approval.%' OR permission_key = 'revenue:direct_recognize'
+                """, Integer.class);
+        Integer deprecatedDefaultCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM identity_role_permission_default
+                WHERE permission_key LIKE 'approval.%' OR permission_key = 'revenue:direct_recognize'
+                """, Integer.class);
+        assertThat(deprecatedGrantCount).isZero();
+        assertThat(deprecatedDefaultCount).isZero();
+
+        for (String deprecatedKey : List.of("approval.project_stage:approve", "revenue:direct_recognize")) {
+            long roleVersion = json.readTree(mvc.perform(get("/api/v1/admin/role-permissions/GROUP_REVIEWER").cookie(adminCookie))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("version").asLong();
+            mvc.perform(csrf(put("/api/v1/admin/role-permissions/GROUP_REVIEWER")).cookie(adminCookie)
+                            .contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("version", roleVersion, "permissions", List.of("revenue:view", deprecatedKey)))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ROLE_PERMISSION_INVALID_KEY"));
+        }
+
+        // 2. Non-admin forbidden
+        mvc.perform(get("/api/v1/admin/approval-policies").cookie(nonAdminCookie))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("APPROVAL_POLICY_FORBIDDEN"));
+
+        // 3. Admin GET returns 10 roles, 60 rules, lossless defaults
+        String snapshotJson = mvc.perform(get("/api/v1/admin/approval-policies").cookie(adminCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roles.length()").value(10))
+                .andExpect(jsonPath("$.data.rules.length()").value(60))
+                .andReturn().getResponse().getContentAsString();
+        var data = json.readTree(snapshotJson).path("data");
+        long version = data.path("version").asLong();
+        var rulesNode = data.path("rules");
+
+        boolean formalGroupExempt = false;
+        boolean revenueGroupExempt = false;
+        for (var rule : rulesNode) {
+            if ("SYSTEM_ADMIN".equals(rule.path("initiatorRoleCode").asText())) {
+                assertThat(rule.path("mode").asText()).isEqualTo("EXEMPT");
+            }
+            if ("FORMAL_PROJECT".equals(rule.path("operationType").asText())
+                    && "GROUP_REVIEWER".equals(rule.path("initiatorRoleCode").asText())) {
+                formalGroupExempt = "EXEMPT".equals(rule.path("mode").asText());
+            }
+            if ("REVENUE_RECOGNITION".equals(rule.path("operationType").asText())
+                    && "GROUP_REVIEWER".equals(rule.path("initiatorRoleCode").asText())) {
+                revenueGroupExempt = "EXEMPT".equals(rule.path("mode").asText());
+            }
+        }
+        assertThat(formalGroupExempt).isTrue();
+        assertThat(revenueGroupExempt).isTrue();
+
+        // 4. Reject disabled account with 400 APPROVAL_POLICY_ACCOUNT_DISABLED
+        List<Map<String, Object>> withDisabled = json.convertValue(rulesNode, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+        for (var r : withDisabled) {
+            if ("AGENT_REVIEW".equals(r.get("operationType")) && "PROVINCE_REPORTER".equals(r.get("initiatorRoleCode"))) {
+                r.put("mode", "REQUIRED");
+                r.put("targetType", "ACCOUNT");
+                r.put("targetRoleCodes", List.of());
+                r.put("targetAccountIds", List.of(disabledApprover.id().toString()));
+            }
+        }
+        mvc.perform(csrf(put("/api/v1/admin/approval-policies")).cookie(adminCookie)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version, "rules", withDisabled))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("APPROVAL_POLICY_ACCOUNT_DISABLED"));
+
+        // 5. Reject stale version with 409 VERSION_CONFLICT
+        List<Map<String, Object>> validUpdate = json.convertValue(rulesNode, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+        for (var r : validUpdate) {
+            if ("AGENT_REVIEW".equals(r.get("operationType")) && "PROVINCE_REPORTER".equals(r.get("initiatorRoleCode"))) {
+                r.put("mode", "REQUIRED");
+                r.put("targetType", "ACCOUNT");
+                r.put("targetRoleCodes", List.of());
+                r.put("targetAccountIds", List.of(enabledApprover.id().toString()));
+            }
+        }
+        mvc.perform(csrf(put("/api/v1/admin/approval-policies")).cookie(adminCookie)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version + 99, "rules", validUpdate))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+
+        // 6. Save succeeds, increments version, writes system_audit_event, and takes effect immediately
+        int auditBefore = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM system_audit_event WHERE resource_type = 'APPROVAL_POLICY_CONFIG'", Integer.class);
+        mvc.perform(csrf(put("/api/v1/admin/approval-policies")).cookie(adminCookie)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version, "rules", validUpdate))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(version + 1));
+
+        int auditAfter = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM system_audit_event WHERE resource_type = 'APPROVAL_POLICY_CONFIG'", Integer.class);
+        assertThat(auditAfter).isEqualTo(auditBefore + 1);
+
+        var snapshot = approvalPolicies.resolvePolicySnapshot(
+                admin.create(administrator, command("136" + String.format("%08d", ThreadLocalRandom.current().nextInt(100000000)), "PROVINCE_REPORTER", province, null), password).id(),
+                com.pluto.ndi.identity.dto.ApprovalOperationType.AGENT_REVIEW);
+        assertThat(snapshot.targetType()).isEqualTo(com.pluto.ndi.identity.dto.ApproverTargetType.ACCOUNT);
+        assertThat(snapshot.accountIds()).containsExactly(enabledApprover.id());
+        assertThat(approvalPolicies.canApprove(
+                enabledApprover.id(), com.pluto.ndi.identity.dto.ApprovalOperationType.AGENT_REVIEW,
+                snapshot, province, null, administrator)).isTrue();
     }
 
     private String outcome(CountDownLatch start, AdminAccountView actor, AdminAccountView target) throws Exception {

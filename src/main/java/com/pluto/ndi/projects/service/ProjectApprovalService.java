@@ -10,8 +10,13 @@ import java.util.List;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import com.pluto.ndi.identity.dto.ApproverPolicySnapshot;
+import com.pluto.ndi.identity.dto.ApproverTargetType;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectActor;
+import com.pluto.ndi.identity.service.ProjectApprovalPermissions;
 import com.pluto.ndi.projects.domain.ApprovalStatus;
 import com.pluto.ndi.projects.domain.ApprovalNotificationKind;
 import com.pluto.ndi.projects.domain.MajorChangeType;
@@ -41,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProjectApprovalService {
 
     private final IdentityDirectory identityDirectory;
+    private final ApprovalPolicyService approvalPolicies;
     private final ProjectRepository projectRepository;
     private final ProjectCategoryAmountRepository categoryAmountRepository;
     private final ProjectApprovalRequestRepository approvalRepository;
@@ -60,7 +66,8 @@ public class ProjectApprovalService {
     private final ProjectAccessService projectAccess;
 
     public ProjectApprovalService(
-            IdentityDirectory identityDirectory, ProjectRepository projectRepository,
+            IdentityDirectory identityDirectory, ApprovalPolicyService approvalPolicies,
+            ProjectRepository projectRepository,
             ProjectCategoryAmountRepository categoryAmountRepository,
             ProjectApprovalRequestRepository approvalRepository,
             ProjectApprovalActionRepository actionRepository,
@@ -73,6 +80,7 @@ public class ProjectApprovalService {
             ProjectMajorChangeFields fieldChanges, EntityManager entityManager, ProjectAccessService projectAccess
     ) {
         this.identityDirectory = identityDirectory;
+        this.approvalPolicies = approvalPolicies;
         this.projectRepository = projectRepository;
         this.categoryAmountRepository = categoryAmountRepository;
         this.approvalRepository = approvalRepository;
@@ -104,12 +112,6 @@ public class ProjectApprovalService {
         if (ProjectStage.TERMINATED.name().equals(project.currentStageCode())) {
             throw new BusinessException(ProjectErrorCode.INVALID_MAJOR_CHANGE);
         }
-        if (command.approverId() == null
-                || !identityDirectory.canApproveProject(command.approverId(),
-                        com.pluto.ndi.identity.service.ProjectApprovalPermissions.majorChange(command.initiatorLevel()),
-                        project.provinceId(), project.cityId())) {
-            throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
-        }
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireNoPending(
                 approvalRepository.existsByProjectIdAndStatus(projectId, ApprovalStatus.PENDING),
                 () -> new BusinessException(ProjectErrorCode.PENDING_APPROVAL_EXISTS));
@@ -118,19 +120,78 @@ public class ProjectApprovalService {
                 ? fieldChanges.validate(project, command.items()) : List.<ProjectApprovalFieldChange>of();
         validateChange(project, command);
         var at = Instant.now(clock);
-        var request = command.changeType() == MajorChangeType.FIELD_CHANGES
-                ? ProjectApprovalRequestEntity.majorChangeFields(command.initiatorLevel(), actorId, command.approverId(),
-                        project, changes, reason, at)
-                : ProjectApprovalRequestEntity.majorChange(
-                command.changeType(), command.initiatorLevel(), actorId, command.approverId(),
-                project,
-                command.targetStage() == null ? null : command.targetStage().name(),
-                command.projectName() == null ? null : command.projectName().trim(), command.totalAmount(), reason, at
-        );
+        var opType = ProjectApprovalPermissions.majorChangeOperationType(command.initiatorLevel());
+        if (approvalPolicies.isExempt(actorId, opType)) {
+            var request = buildMajorChangeRequest(actorId, actorId, project, command, changes, reason, at);
+            if (request.proposedProjectName() != null) {
+                cityWriteLock.lock(project.cityId());
+                if ("STRONG_DUPLICATE".equals(duplicates.candidates(project.cityId(),
+                        request.proposedProjectName(), project.id()).status())) {
+                    throw new BusinessException(ProjectErrorCode.APPROVAL_VERSION_CONFLICT);
+                }
+            }
+            monthlySnapshots.ensureBaseline(project);
+            var before = projectSnapshot(project);
+            applyChange(project, request, actorId, at);
+            project.recordOpportunityDate(at);
+            projectRepository.saveAndFlush(project);
+            if (request.changeType() == MajorChangeType.FIELD_CHANGES && project.versionNo() == request.baseVersion()) {
+                entityManager.lock(project, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            }
+            request.finish(ApprovalStatus.APPROVED, actorId, null, at);
+            approvalRepository.save(request);
+            eventRepository.save(approvedEvent(project, request, before, actorId, at));
+            monthlySnapshots.recordApproved(project, request, at);
+            inactivity.resolveAfterActivity(project, actorId, at);
+            actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
+            actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "APPROVED", actorId, at, null));
+            return ApprovalSummary.from(request);
+        }
+        var snapshot = approvalPolicies.resolvePolicySnapshot(actorId, opType);
+        var approverId = resolveApproverId(actorId, opType, command.approverId(), snapshot, project);
+        var request = buildMajorChangeRequest(actorId, approverId, project, command, changes, reason, at);
+        request.freezeApproverPolicy(approvalPolicies.toJson(snapshot));
         approvalRepository.save(request);
         actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
-        notificationService.submitted(request, at);
+        if (snapshot.targetType() == ApproverTargetType.ACCOUNT && !snapshot.accountIds().isEmpty()) {
+            notificationService.submitted(request, snapshot.accountIds(), at);
+        } else {
+            notificationService.submitted(request, at);
+        }
         return ApprovalSummary.from(request);
+    }
+
+    private ProjectApprovalRequestEntity buildMajorChangeRequest(
+            UUID actorId, UUID approverId, ProjectEntity project, MajorChangeCommand command,
+            List<ProjectApprovalFieldChange> changes, String reason, Instant at) {
+        return command.changeType() == MajorChangeType.FIELD_CHANGES
+                ? ProjectApprovalRequestEntity.majorChangeFields(command.initiatorLevel(), actorId, approverId,
+                        project, changes, reason, at)
+                : ProjectApprovalRequestEntity.majorChange(
+                        command.changeType(), command.initiatorLevel(), actorId, approverId,
+                        project,
+                        command.targetStage() == null ? null : command.targetStage().name(),
+                        command.projectName() == null ? null : command.projectName().trim(), command.totalAmount(), reason, at
+                );
+    }
+
+    private UUID resolveApproverId(
+            UUID actorId, ApprovalOperationType opType, UUID requestedApproverId,
+            ApproverPolicySnapshot snapshot, ProjectEntity project) {
+        if (snapshot == null || snapshot.isEmpty()) {
+            throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
+        }
+        if (requestedApproverId != null) {
+            if (!approvalPolicies.canApprove(
+                    requestedApproverId, opType, snapshot, project.provinceId(), project.cityId(), actorId)) {
+                throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
+            }
+            return requestedApproverId;
+        }
+        if (snapshot.targetType() == ApproverTargetType.ACCOUNT && !snapshot.accountIds().isEmpty()) {
+            return snapshot.accountIds().getFirst();
+        }
+        throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
     }
 
     @Transactional(readOnly = true)
@@ -141,11 +202,12 @@ public class ProjectApprovalService {
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.APPROVAL_NOT_FOUND));
         var project = projectRepository.findById(request.projectId())
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
-        if (identityDirectory.findPermissionScope(actorId, "approvals:view")
-                .filter(scope -> scope.contains(project.provinceId(), project.cityId())).isEmpty())
+        boolean canReview = request.status() == ApprovalStatus.PENDING && canDecide(actorId, project, request);
+        boolean readable = canReview || identityDirectory.findPermissionScope(actorId, "approvals:view")
+                .filter(scope -> scope.contains(project.provinceId(), project.cityId())).isPresent();
+        if (!readable)
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-        return ApprovalSummary.from(request, request.status() == ApprovalStatus.PENDING
-                && actorId.equals(request.approverId()) && isEligibleApprover(actorId, project, request));
+        return ApprovalSummary.from(request, canReview);
     }
 
     @Transactional
@@ -154,10 +216,8 @@ public class ProjectApprovalService {
         if (!actorId.equals(request.initiatorId())) {
             throw new BusinessException(ProjectErrorCode.APPROVAL_FORBIDDEN);
         }
-        var rule = com.pluto.ndi.identity.service.ProjectApprovalPermissions.rule(
-                request.requestType(), request.initiatorLevel());
         // The initiator may cancel their own request after reassignment, without recovering project reads.
-        if (!identityDirectory.hasPermission(actorId, rule + ":initiate"))
+        if (!identityDirectory.hasPermission(actorId, "opportunities:edit"))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         var at = Instant.now(clock);
         stageService.releaseConversion(request);
@@ -169,12 +229,30 @@ public class ProjectApprovalService {
 
     @Transactional
     public ApprovalSummary decide(UUID actorId, UUID requestId, boolean approved, String opinion) {
+        return decideWorkflow(actorId, requestId, approved, opinion, null);
+    }
+
+    @Transactional
+    public ApprovalSummary decideWorkflow(UUID actorId, UUID requestId, boolean approved, String opinion,
+            ApprovalOperationType source) {
         var locked = pendingRequestAfterProjectLock(requestId);
         var request = locked.request();
         var project = locked.project();
-        if (!actorId.equals(request.approverId())) throw new BusinessException(ProjectErrorCode.APPROVAL_FORBIDDEN);
-        if (!isEligibleApprover(actorId, project, request))
-            throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+        if (source != null) {
+            var snapshot = approvalPolicies.fromJson(request.approverPolicyJson());
+            boolean legacy = snapshot == null || snapshot.isEmpty();
+            if (source != ProjectApprovalPermissions.operationType(request.requestType(), request.initiatorLevel())
+                    || legacy && identityDirectory.findPermissionScope(actorId, "approvals:view")
+                            .filter(scope -> scope.contains(project.provinceId(), project.cityId())).isEmpty()) {
+                throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+            }
+        }
+        if (!canDecide(actorId, project, request)) {
+            if (actorId.equals(request.approverId())) {
+                throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+            }
+            throw new BusinessException(ProjectErrorCode.APPROVAL_FORBIDDEN);
+        }
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireOpinion(approved, opinion,
                 () -> new BusinessException(ProjectErrorCode.INVALID_MAJOR_CHANGE));
         var at = Instant.now(clock);
@@ -224,7 +302,7 @@ public class ProjectApprovalService {
         }
         stageService.releaseConversion(request);
         var status = approved ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED;
-        request.finish(status, opinion == null ? null : opinion.trim(), at);
+        request.finish(status, actorId, opinion == null ? null : opinion.trim(), at);
         actionRepository.save(ProjectApprovalActionEntity.create(requestId, status.name(), actorId, at, request.reviewOpinion()));
         notificationService.finished(request,
                 approved ? ApprovalNotificationKind.APPROVED : ApprovalNotificationKind.REJECTED, at);
@@ -247,10 +325,20 @@ public class ProjectApprovalService {
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
     }
 
-    private boolean isEligibleApprover(UUID actorId, ProjectEntity project, ProjectApprovalRequestEntity request) {
-        return identityDirectory.canApproveProject(
-                actorId, com.pluto.ndi.identity.service.ProjectApprovalPermissions.rule(
-                        request.requestType(), request.initiatorLevel()), project.provinceId(), project.cityId());
+    private boolean canDecide(UUID actorId, ProjectEntity project, ProjectApprovalRequestEntity request) {
+        var snapshot = approvalPolicies.fromJson(request.approverPolicyJson());
+        if (snapshot == null || snapshot.isEmpty()) {
+            return actorId.equals(request.approverId())
+                    && identityDirectory.findProjectUser(actorId).isPresent();
+        }
+        var opType = ProjectApprovalPermissions.operationType(request.requestType(), request.initiatorLevel());
+        if (snapshot.targetType() == ApproverTargetType.ACCOUNT) {
+            return approvalPolicies.canApprove(
+                    actorId, opType, snapshot, project.provinceId(), project.cityId(), request.initiatorId());
+        }
+        return actorId.equals(request.approverId())
+                && approvalPolicies.canApprove(
+                        actorId, opType, snapshot, project.provinceId(), project.cityId(), request.initiatorId());
     }
 
     private ProjectActor enabledActor(UUID actorId) {

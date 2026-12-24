@@ -7,12 +7,6 @@ async function zeroCounts(page: Page) {
   await page.route('**/api/v1/projects/notification-counts', (route) =>
     route.fulfill({ json: { code: 'OK', data: { count: 0, pendingApprovalCount: 0 } } }),
   );
-  await page.route('**/api/v1/revenue/entries/counts', (route) =>
-    route.fulfill({ json: { code: 'OK', data: { unread: 0, pending: 0 } } }),
-  );
-  await page.route('**/api/v1/capability/agent-reviews/counts', (route) =>
-    route.fulfill({ json: { code: 'OK', data: { unread: 0, pending: 0 } } }),
-  );
 }
 async function signIn(page: Page, account: string) {
   await page.goto('/account');

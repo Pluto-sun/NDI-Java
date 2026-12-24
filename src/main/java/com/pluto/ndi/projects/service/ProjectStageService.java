@@ -1,8 +1,13 @@
 package com.pluto.ndi.projects.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.Conversion;
 import com.pluto.ndi.formal.service.ConversionLedger;
-import com.pluto.ndi.identity.service.ProjectApprovalPermissions;
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import com.pluto.ndi.identity.dto.ApproverPolicySnapshot;
+import com.pluto.ndi.identity.dto.ApproverTargetType;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.ProjectInitiatorLevel;
 import com.pluto.ndi.projects.domain.ProjectApplicationScenario;
 import java.math.BigDecimal;
@@ -10,6 +15,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import com.pluto.ndi.documents.service.DocumentDirectory;
@@ -21,11 +28,13 @@ import com.pluto.ndi.projects.domain.ProjectErrorCode;
 import com.pluto.ndi.projects.domain.ProjectStage;
 import com.pluto.ndi.projects.domain.entity.ProjectApprovalActionEntity;
 import com.pluto.ndi.projects.domain.entity.ProjectApprovalRequestEntity;
+import com.pluto.ndi.projects.domain.entity.ProjectChangeEventEntity;
 import com.pluto.ndi.projects.domain.entity.ProjectEntity;
 import com.pluto.ndi.projects.domain.entity.ProjectProgressEntity;
 import com.pluto.ndi.projects.domain.entity.ProjectStageMilestoneEntity;
 import com.pluto.ndi.projects.repository.ProjectApprovalActionRepository;
 import com.pluto.ndi.projects.repository.ProjectApprovalRequestRepository;
+import com.pluto.ndi.projects.repository.ProjectChangeEventRepository;
 import com.pluto.ndi.projects.repository.ProjectProgressRepository;
 import com.pluto.ndi.projects.repository.ProjectRepository;
 import com.pluto.ndi.projects.repository.ProjectStageMilestoneRepository;
@@ -40,32 +49,54 @@ public class ProjectStageService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
 
     private final IdentityDirectory identityDirectory;
+    private final ApprovalPolicyService approvalPolicies;
     private final DocumentDirectory documentDirectory;
     private final ProjectRepository projectRepository;
     private final ProjectApprovalRequestRepository approvalRepository;
     private final ProjectApprovalActionRepository actionRepository;
     private final ProjectStageMilestoneRepository milestoneRepository;
     private final ProjectProgressRepository progressRepository;
+    private final ProjectChangeEventRepository eventRepository;
     private final ProjectApprovalNotificationService notificationService;
+    private final ProjectMonthlySnapshotService monthlySnapshots;
+    private final ProjectInactivityService inactivity;
+    private final ProjectMajorChangeFields fieldChanges;
+    private final ObjectMapper objectMapper;
     private final Clock clock;
     private final ConversionLedger ledger;
 
     public ProjectStageService(
-            IdentityDirectory identityDirectory, DocumentDirectory documentDirectory,
-            ProjectRepository projectRepository, ProjectApprovalRequestRepository approvalRepository,
+            IdentityDirectory identityDirectory,
+            ApprovalPolicyService approvalPolicies,
+            DocumentDirectory documentDirectory,
+            ProjectRepository projectRepository,
+            ProjectApprovalRequestRepository approvalRepository,
             ProjectApprovalActionRepository actionRepository,
-            ProjectStageMilestoneRepository milestoneRepository, ProjectProgressRepository progressRepository,
+            ProjectStageMilestoneRepository milestoneRepository,
+            ProjectProgressRepository progressRepository,
+            ProjectChangeEventRepository eventRepository,
             ProjectApprovalNotificationService notificationService,
-            ConversionLedger ledger, Clock clock
+            ProjectMonthlySnapshotService monthlySnapshots,
+            ProjectInactivityService inactivity,
+            ProjectMajorChangeFields fieldChanges,
+            ObjectMapper objectMapper,
+            ConversionLedger ledger,
+            Clock clock
     ) {
         this.identityDirectory = identityDirectory;
+        this.approvalPolicies = approvalPolicies;
         this.documentDirectory = documentDirectory;
         this.projectRepository = projectRepository;
         this.approvalRepository = approvalRepository;
         this.actionRepository = actionRepository;
         this.milestoneRepository = milestoneRepository;
         this.progressRepository = progressRepository;
+        this.eventRepository = eventRepository;
         this.notificationService = notificationService;
+        this.monthlySnapshots = monthlySnapshots;
+        this.inactivity = inactivity;
+        this.fieldChanges = fieldChanges;
+        this.objectMapper = objectMapper;
         this.clock = clock;
         this.ledger = ledger;
     }
@@ -81,11 +112,6 @@ public class ProjectStageService {
                 actor, project.provinceId(), project.cityId(), command.initiatorLevel())) {
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
         }
-        if (command.approverId() == null
-                || !identityDirectory.canApproveProject(command.approverId(),
-                        com.pluto.ndi.identity.service.ProjectApprovalPermissions.STAGE, project.provinceId(), project.cityId())) {
-            throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
-        }
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireNoPending(
                 approvalRepository.existsByProjectIdAndStatus(projectId, ApprovalStatus.PENDING),
                 () -> new BusinessException(ProjectErrorCode.PENDING_APPROVAL_EXISTS));
@@ -93,14 +119,37 @@ public class ProjectStageService {
         var plannedBidMonth = bidMonth(project, command.plannedBidMonth());
         var at = Instant.now(clock);
         var stageOccurredAt = command.stageOccurredOn().atStartOfDay(BUSINESS_ZONE).toInstant();
+        if (approvalPolicies.isExempt(actorId, ApprovalOperationType.PROJECT_STAGE)) {
+            var request = ProjectApprovalRequestEntity.stageAdvancement(
+                    project, command.initiatorLevel(), actorId, actorId, command.targetStage().name(),
+                    command.evidenceDocumentId(), stageOccurredAt, null, null,
+                    normalized(command.progressContent()), normalized(command.nextAction()), plannedBidMonth, at
+            );
+            monthlySnapshots.ensureBaseline(project);
+            var before = projectSnapshot(project);
+            applyApproved(project, request, actorId, at);
+            project.recordOpportunityDate(at);
+            projectRepository.saveAndFlush(project);
+            request.finish(ApprovalStatus.APPROVED, actorId, null, at);
+            approvalRepository.save(request);
+            eventRepository.save(approvedEvent(project, request, before, actorId, at));
+            monthlySnapshots.recordApproved(project, request, at);
+            inactivity.resolveAfterActivity(project, actorId, at);
+            actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
+            actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "APPROVED", actorId, at, null));
+            return ApprovalSummary.from(request);
+        }
+        var snapshot = approvalPolicies.resolvePolicySnapshot(actorId, ApprovalOperationType.PROJECT_STAGE);
+        var approverId = resolveApproverId(actorId, command.approverId(), snapshot, project);
         var request = ProjectApprovalRequestEntity.stageAdvancement(
-                project, command.initiatorLevel(), actorId, command.approverId(), command.targetStage().name(),
+                project, command.initiatorLevel(), actorId, approverId, command.targetStage().name(),
                 command.evidenceDocumentId(), stageOccurredAt, null, null,
                 normalized(command.progressContent()), normalized(command.nextAction()), plannedBidMonth, at
         );
+        request.freezeApproverPolicy(approvalPolicies.toJson(snapshot));
         approvalRepository.save(request);
         actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
-        notificationService.submitted(request, at);
+        notifySubmitted(request, snapshot, at);
         return ApprovalSummary.from(request);
     }
 
@@ -111,16 +160,97 @@ public class ProjectStageService {
         var at = clock.instant();
         var occurred = c.stageOccurredAt() == null ? at : c.stageOccurredAt();
         var level = validateConversion(actorId, project, c, occurred);
-        if (!identityDirectory.canApproveProject(c.approverId(), ProjectApprovalPermissions.STAGE,
-                project.provinceId(), project.cityId())) throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
         if (approvalRepository.existsByProjectIdAndStatus(id, ApprovalStatus.PENDING))
             throw new BusinessException(ProjectErrorCode.PENDING_APPROVAL_EXISTS);
-        var request = ProjectApprovalRequestEntity.conversion(project, level, actorId, c, occurred, at);
+        if (approvalPolicies.isExempt(actorId, ApprovalOperationType.PROJECT_STAGE)) {
+            var request = ProjectApprovalRequestEntity.conversion(project, level, actorId, actorId, c, occurred, at);
+            monthlySnapshots.ensureBaseline(project);
+            var before = projectSnapshot(project);
+            ledger.reserve(request.id(), c, source(project), occurred.atZone(BUSINESS_ZONE).toLocalDate());
+            applyConversion(project, request, actorId, at);
+            project.recordOpportunityDate(at);
+            projectRepository.saveAndFlush(project);
+            releaseConversion(request);
+            request.finish(ApprovalStatus.APPROVED, actorId, null, at);
+            approvalRepository.save(request);
+            eventRepository.save(approvedEvent(project, request, before, actorId, at));
+            monthlySnapshots.recordApproved(project, request, at);
+            inactivity.resolveAfterActivity(project, actorId, at);
+            actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
+            actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "APPROVED", actorId, at, null));
+            return new Conversion.Result("APPROVED", request.id());
+        }
+        var snapshot = approvalPolicies.resolvePolicySnapshot(actorId, ApprovalOperationType.PROJECT_STAGE);
+        var approverId = resolveApproverId(actorId, c.approverId(), snapshot, project);
+        var request = ProjectApprovalRequestEntity.conversion(project, level, actorId, approverId, c, occurred, at);
+        request.freezeApproverPolicy(approvalPolicies.toJson(snapshot));
         ledger.reserve(request.id(), c, source(project), occurred.atZone(BUSINESS_ZONE).toLocalDate());
         approvalRepository.save(request);
         actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
-        notificationService.submitted(request, at);
+        notifySubmitted(request, snapshot, at);
         return new Conversion.Result("PENDING", request.id());
+    }
+
+    private UUID resolveApproverId(
+            UUID actorId, UUID requestedApproverId, ApproverPolicySnapshot snapshot, ProjectEntity project) {
+        if (snapshot == null || snapshot.isEmpty()) {
+            throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
+        }
+        if (requestedApproverId != null) {
+            if (!approvalPolicies.canApprove(
+                    requestedApproverId, ApprovalOperationType.PROJECT_STAGE, snapshot,
+                    project.provinceId(), project.cityId(), actorId)) {
+                throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
+            }
+            return requestedApproverId;
+        }
+        if (snapshot.targetType() == ApproverTargetType.ACCOUNT && !snapshot.accountIds().isEmpty()) {
+            return snapshot.accountIds().getFirst();
+        }
+        throw new BusinessException(ProjectErrorCode.APPROVER_INVALID);
+    }
+
+    private void notifySubmitted(ProjectApprovalRequestEntity request, ApproverPolicySnapshot snapshot, Instant at) {
+        if (snapshot != null && snapshot.targetType() == ApproverTargetType.ACCOUNT && !snapshot.accountIds().isEmpty()) {
+            notificationService.submitted(request, snapshot.accountIds(), at);
+        } else {
+            notificationService.submitted(request, at);
+        }
+    }
+
+    private ProjectChangeEventEntity approvedEvent(
+            ProjectEntity project, ProjectApprovalRequestEntity request, Map<String, Object> before,
+            UUID actorId, Instant at) {
+        try {
+            var event = new LinkedHashMap<String, Object>();
+            event.put("approvalRequestId", request.id().toString());
+            event.put("requestType", request.requestType());
+            event.put("changeType", request.changeType() == null ? null : request.changeType().name());
+            if (request.isConversion()) event.put("conversion", request.conversionPayload());
+            event.put("reason", request.changeReason());
+            event.put("evidenceDocumentId", request.evidenceDocumentId());
+            event.put("stageOccurredAt", request.stageOccurredAt());
+            event.put("before", before);
+            event.put("after", projectSnapshot(project));
+            return ProjectChangeEventEntity.approvedChange(
+                    project.id(), project.versionNo(), request.requestType() + "_APPROVED",
+                    objectMapper.writeValueAsString(event), actorId, at);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("项目审批事件无法序列化", exception);
+        }
+    }
+
+    private Map<String, Object> projectSnapshot(ProjectEntity project) {
+        var snapshot = new LinkedHashMap<String, Object>();
+        snapshot.put("projectName", project.projectName());
+        snapshot.put("totalAmount", project.totalAmount());
+        snapshot.put("stageCode", project.currentStageCode());
+        snapshot.put("plannedBidMonth", project.plannedBidMonth());
+        snapshot.put("attributionMonth", project.attributionMonth());
+        snapshot.put("contractNo", project.contractNo());
+        snapshot.put("signedAmount", project.signedAmount());
+        snapshot.put("categoryAmounts", fieldChanges.amounts(project.id()));
+        return snapshot;
     }
 
     private ProjectInitiatorLevel validateConversion(UUID actorId, ProjectEntity project, Conversion c, Instant occurred) {

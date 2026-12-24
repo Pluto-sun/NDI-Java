@@ -34,6 +34,8 @@ public interface ProjectApprovalRequestRepository extends JpaRepository<ProjectA
     Page<ProjectApprovalRequestEntity> findByApproverIdAndStatusOrderByDueAtAsc(
             UUID approverId, ApprovalStatus status, Pageable pageable);
 
+    List<ProjectApprovalRequestEntity> findByStatusOrderByDueAtAscIdAsc(ApprovalStatus status);
+
     Page<ProjectApprovalRequestEntity> findByInitiatorIdOrderBySubmittedAtDescIdDesc(
             UUID initiatorId, Pageable pageable);
 

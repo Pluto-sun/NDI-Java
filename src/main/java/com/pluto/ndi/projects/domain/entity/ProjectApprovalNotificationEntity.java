@@ -53,6 +53,14 @@ public class ProjectApprovalNotificationEntity {
         return entity;
     }
 
+    public static ProjectApprovalNotificationEntity createForRecipient(
+            UUID requestId, UUID recipientId, ApprovalNotificationKind kind, Instant at
+    ) {
+        var entity = create(requestId, recipientId, kind, at);
+        entity.eventKey = requestId + ":" + kind.name() + ":" + recipientId;
+        return entity;
+    }
+
     public static ProjectApprovalNotificationEntity handover(UUID requestId, UUID recipientId, Instant at) {
         var entity = create(requestId, recipientId, ApprovalNotificationKind.REASSIGNED, at);
         entity.eventKey += ":" + UUID.randomUUID();
