@@ -296,6 +296,13 @@ public class GewuDeviceLedgerService {
         devices.canMaintain(actor, device.deploymentId()), devices.canDelete(actor, device.deploymentId()));
   }
 
+  private com.pluto.ndi.shared.imports.ImportTemplateProvider templates;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setTemplateProvider(com.pluto.ndi.shared.imports.ImportTemplateProvider templates) {
+    this.templates = templates;
+  }
+
   public byte[] template(UUID actor) throws java.io.IOException {
     authorizeImport(actor);
     var ref = importReference(actor);
@@ -316,7 +323,11 @@ public class GewuDeviceLedgerService {
     var headers = CapabilityHeaders.titles(FIELDS,
         field -> field.equals("统计月份") || MATCH.contains(field) || DeviceFields.REQUIRED.contains(field),
         names, names.isEmpty() ? List.of() : regions.get(names.getFirst()));
-    return ExcelWorkbook.guidedTemplate(headers, List.of(
+    var headerByField = new LinkedHashMap<String, String>();
+    for (int i = 0; i < FIELDS.size(); i++) headerByField.put(FIELDS.get(i), headers.get(i));
+    var config = templates == null ? null : templates.activeTemplate(com.pluto.ndi.shared.imports.ImportTemplateKey.GEWU_DEVICES);
+    var columns = com.pluto.ndi.shared.excel.ExcelTemplateStyles.resolveColumns(FIELDS, config, headerByField::get);
+    return ExcelWorkbook.guidedTemplate(columns, Set.of(), List.of(
         "数据列为常规格式。统计月份填写年月，例如 2026-05。最多 2000 条数据行。",
         "先选所属省分再选所属地市，修改省分后请重新选择地市。设备是否可直接连网请从下拉列表选择。",
         "所属省分、所属地市、客户名称、项目名称须精确匹配已有部署项目。接口人和所属行业如填写须与项目一致。",

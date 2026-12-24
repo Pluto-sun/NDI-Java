@@ -4,8 +4,11 @@ import com.pluto.ndi.formal.dto.*;
 import com.pluto.ndi.formal.dto.FormalBatch.*;
 import com.pluto.ndi.formal.dto.FormalData.*;
 import com.pluto.ndi.formal.mapper.*;
+import com.pluto.ndi.shared.imports.ImportTemplateKey;
+import com.pluto.ndi.shared.imports.ImportTemplateProvider;
 import jakarta.validation.Validator;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import static com.pluto.ndi.formal.dto.FormalError.*;
@@ -17,6 +20,7 @@ public class FormalBatchService {
     private final FormalReferenceMapper refs;
     private final FormalPreviewMapper previews;
     private final Validator validator;
+    private ImportTemplateProvider templates;
 
     public FormalBatchService(FormalService formal,FormalMapper rows,FormalPreviewMapper previews,Validator validator, FormalReferenceMapper refs) {
         this.refs=refs;
@@ -26,10 +30,16 @@ public class FormalBatchService {
         this.validator=validator;
     }
 
+    @Autowired(required = false)
+    void setTemplateProvider(ImportTemplateProvider templates) {
+        this.templates = templates;
+    }
+
     @Transactional(readOnly=true)
     public byte[] template(UUID actor) {
         formal.require(actor,"projects:import");
-        return FormalWorkbook.template();
+        var config = templates == null ? null : templates.activeTemplate(ImportTemplateKey.FORMAL_PROJECTS);
+        return FormalWorkbook.template(config);
     }
 
     @Transactional

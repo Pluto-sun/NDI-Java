@@ -24,11 +24,14 @@ import com.pluto.ndi.projects.util.ProjectNameMatcher;
 import com.pluto.ndi.projects.util.ProjectNarrativeText;
 import com.pluto.ndi.projects.util.ProjectPlanningFields;
 import com.pluto.ndi.shared.excel.ImportCellValues;
+import com.pluto.ndi.shared.imports.ImportTemplateKey;
+import com.pluto.ndi.shared.imports.ImportTemplateProvider;
 import com.pluto.ndi.shared.imports.ImportWorkflow;
 import com.pluto.ndi.shared.web.BusinessException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -270,12 +273,20 @@ public class ProjectImportService {
                 .map(ImportBatchListItem::from);
     }
 
+    private ImportTemplateProvider templates;
+
+    @Autowired(required = false)
+    void setTemplateProvider(ImportTemplateProvider templates) {
+        this.templates = templates;
+    }
+
     public byte[] template(UUID actorId) {
         requireImport(actorId);
         identity.findProjectActor(actorId)
                 .filter(ProjectActor::enabled)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        return workbookWriter.template(context.importReferenceData(actorId));
+        var config = templates == null ? null : templates.activeTemplate(ImportTemplateKey.OPPORTUNITIES);
+        return workbookWriter.template(context.importReferenceData(actorId), config);
     }
 
     @Transactional(readOnly = true)

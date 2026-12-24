@@ -125,6 +125,13 @@ public class GewuDeploymentController extends ImportControllerBase {
         return principal.userId();
     }
 
+    private com.pluto.ndi.shared.imports.ImportTemplateProvider templates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTemplateProvider(com.pluto.ndi.shared.imports.ImportTemplateProvider templates) {
+        this.templates = templates;
+    }
+
     @Override
     protected byte[] templateBytes(UUID actor) throws IOException {
         var reference = deployments.reference(actor, "capability.gewu:import");
@@ -138,7 +145,11 @@ public class GewuDeploymentController extends ImportControllerBase {
         var provinces = List.copyOf(citiesByProvinceName.keySet());
         var headers = CapabilityHeaders.titles(FIELDS, REQUIRED::contains, provinces,
                 provinces.isEmpty() ? List.of() : citiesByProvinceName.get(provinces.getFirst()));
-        return ExcelWorkbook.guidedTemplate(headers, List.of(
+        var headerByField = new LinkedHashMap<String, String>();
+        for (int i = 0; i < FIELDS.size(); i++) headerByField.put(FIELDS.get(i), headers.get(i));
+        var config = templates == null ? null : templates.activeTemplate(com.pluto.ndi.shared.imports.ImportTemplateKey.GEWU_DEPLOYMENTS);
+        var columns = com.pluto.ndi.shared.excel.ExcelTemplateStyles.resolveColumns(FIELDS, config, headerByField::get);
+        return ExcelWorkbook.guidedTemplate(columns, java.util.Set.of(), List.of(
                 "数据列为常规格式。先选省份再选地市，修改省份后请重新选择地市。",
                 "上一周期是否已接设备、是否最新工具包、是否可升级工具包请从下拉列表选择。",
                 "物模型总数、接入设备总数量、协议数量、日均上报数据量须为非负整数。",

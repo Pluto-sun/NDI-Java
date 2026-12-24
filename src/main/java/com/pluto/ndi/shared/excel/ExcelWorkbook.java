@@ -58,7 +58,7 @@ public final class ExcelWorkbook {
                 var headers = new ArrayList<Header>();
                 for (int i = 0; i <= Math.min(100, sheet.getLastRowNum()); i++) {
                     var row = sheet.getRow(i);
-                    if (row == null || row.getLastCellNum() > 128) continue;
+                    if (row == null || row.getLastCellNum() > 128 || ExcelTemplateStyles.isNoteRow(row)) continue;
                     try {
                         var names = headers(row, includeHeader, distinguishDuplicateHeaders);
                         if (!names.isEmpty())
@@ -132,6 +132,7 @@ public final class ExcelWorkbook {
             for (int i = rowNo; i <= sheet.getLastRowNum(); i++) {
                 var dataRow = sheet.getRow(i);
                 if (!hasData(dataRow)) continue;
+                if (i == rowNo && ExcelTemplateStyles.isNoteRow(dataRow)) continue;
                 var cells = new LinkedHashMap<String, String>();
                 for (var field : fields) {
                     var column = source.get(mapping.getOrDefault(field, ""));
@@ -195,10 +196,38 @@ public final class ExcelWorkbook {
         return template(fields, textFields, configureDropdowns, List.of());
     }
 
-    /** 规范表头模板使用常规数据列，附加业务填写说明。 */
+    /** 规范表头模板使用常规数据列，附加三色表头、第 2 行冻结说明行与业务填写说明。 */
     public static byte[] guidedTemplate(List<String> headers, List<String> instructions,
             Consumer<ExcelDropdowns> configureDropdowns) throws IOException {
-        return template(headers, Set.of(), configureDropdowns, instructions);
+        return guidedTemplate(ExcelTemplateStyles.fromHeaders(headers), Set.of(), instructions, configureDropdowns);
+    }
+
+    /** 基于管理员生效导入模板配置生成三色表头、第 2 行冻结自定义备注行及色标图例工作簿。 */
+    public static byte[] guidedTemplate(
+            List<ExcelTemplateStyles.ColumnSpec> columns,
+            Set<String> textFields,
+            List<String> instructions,
+            Consumer<ExcelDropdowns> configureDropdowns) throws IOException {
+        try (var wb = new XSSFWorkbook();
+                var out = new ByteArrayOutputStream()) {
+            var sheet = wb.createSheet("导入数据");
+            ExcelTemplateStyles.writeHeaderAndNotes(wb, sheet, columns, textFields, 0);
+            if (configureDropdowns != null) {
+                var headers = columns.stream().map(ExcelTemplateStyles.ColumnSpec::header).toList();
+                configureDropdowns.accept(new ExcelDropdowns(wb, sheet, headers, 2));
+            }
+            var guide = wb.createSheet("填写说明");
+            guide.createRow(0).createCell(0).setCellValue("Excel 文件最大 20 MB。请从“导入数据”工作表第 3 行开始填写（第 2 行为填写说明行）。");
+            ExcelTemplateStyles.appendColorLegend(wb, guide);
+            int width = 58 * 256;
+            for (String instruction : instructions) {
+                guide.createRow(guide.getLastRowNum() + 1).createCell(0).setCellValue(instruction);
+                width = Math.max(width, ExcelHeader.width(instruction));
+            }
+            guide.setColumnWidth(0, width);
+            wb.write(out);
+            return out.toByteArray();
+        }
     }
 
     private static byte[] template(List<String> fields, Set<String> textFields,

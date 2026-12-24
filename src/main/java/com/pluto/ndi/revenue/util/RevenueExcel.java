@@ -39,8 +39,13 @@ public final class RevenueExcel {
     }
 
     public static byte[] template(Reference reference) throws IOException {
-        var headers = RevenueImport.fields().stream().map(RevenueExcel::header).toList();
-        return ExcelWorkbook.guidedTemplate(headers, instructions(reference), dropdowns -> {
+        return template(reference, null);
+    }
+
+    public static byte[] template(Reference reference, com.pluto.ndi.shared.imports.ImportTemplateConfig config) throws IOException {
+        var columns = ExcelTemplateStyles.resolveColumns(
+                RevenueImport.fields(), config, RevenueExcel::header);
+        return ExcelWorkbook.guidedTemplate(columns, Set.of(), instructions(reference), dropdowns -> {
             var provinces = reference.provinces().stream().map(p -> p.name()).toList();
             var sources = new ArrayList<>(provinces);
             if (reference.specialSources()) sources.add("具体组织");

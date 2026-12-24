@@ -98,9 +98,17 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
         return responses.success(null);
     }
 
+    private com.pluto.ndi.shared.imports.ImportTemplateProvider templates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTemplateProvider(com.pluto.ndi.shared.imports.ImportTemplateProvider templates) {
+        this.templates = templates;
+    }
+
     protected byte[] templateBytes(UUID actor) throws java.io.IOException {
         imports.requireImport(actor);
-        return ProductionExcel.template(plans.importReference(actor));
+        var config = templates == null ? null : templates.activeTemplate(com.pluto.ndi.shared.imports.ImportTemplateKey.PRODUCTION);
+        return ProductionExcel.template(plans.importReference(actor), config);
     }
 
     protected UUID actor(Authentication auth) {

@@ -59,7 +59,7 @@ class SecurityConfig {
                                 "/api/v1/approvals/formal-projects", "/api/v1/approvals/formal-projects/**").authenticated()
                         .requestMatchers("/api/v1/notifications/unified/**", "/api/v1/approvals/unified/**").authenticated()
                         .requestMatchers("/api/v1/auth/**").authenticated()
-                        .requestMatchers("/api/v1/admin/**", "/api/v1/list-columns/**", "/api/v1/record-deletions/**").authenticated()
+                        .requestMatchers("/api/v1/admin/**", "/api/v1/list-columns/**", "/api/v1/import-templates/**", "/api/v1/record-deletions/**").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET,
                                 "/api/v1/opportunities", "/api/v1/opportunities/{id:[0-9a-fA-F-]+}",
                                 "/api/v1/opportunities/national-summary", "/api/v1/opportunities/imports/template").authenticated()

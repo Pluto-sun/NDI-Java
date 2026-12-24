@@ -3,6 +3,10 @@ package com.pluto.ndi.formal.service;
 import com.pluto.ndi.formal.dto.*;
 import com.pluto.ndi.formal.dto.FormalBatch.PreviewRow;
 import com.pluto.ndi.formal.dto.FormalData.Reference;
+import com.pluto.ndi.shared.excel.ExcelHeader;
+import com.pluto.ndi.shared.excel.ExcelTemplateStyles;
+import com.pluto.ndi.shared.excel.ImportTemplateFieldRequirement;
+import com.pluto.ndi.shared.imports.ImportTemplateConfig;
 import com.pluto.ndi.shared.web.BusinessException;
 import java.io.*;
 import java.math.BigDecimal;
@@ -17,40 +21,74 @@ final class FormalWorkbook {
             "签约项目来源省分","签约计收归属省分","归属地市","客户名称","客户所属行业","负责人","应用场景",
             "签约主体","签约日期","合同总额（万元）","5G（万元）","格物（万元）","工业大数据（万元）",
             "万悟（万元）","合同名称","确认修改统一项目名称（是/否）");
+    private static final Set<String> REQUIRED_HEADERS = Set.of(
+            "统一项目名称", "签约项目来源组织", "签约项目来源省分", "签约计收归属省分", "客户名称", "合同总额（万元）");
+    private static final Set<String> CONDITIONAL_HEADERS = Set.of(
+            "合同编号", "业务编号", "归属地市", "5G（万元）", "格物（万元）", "工业大数据（万元）", "万悟（万元）");
 
     static byte[] template() {
+        return template(null);
+    }
+
+    static byte[] template(ImportTemplateConfig config) {
         try (var book=new XSSFWorkbook(); var out=new ByteArrayOutputStream()) {
             var sheet=book.createSheet("正式项目");
-            sheet.createFreezePane(1,1);
-            var header=sheet.createRow(0);
-            var text=book.createCellStyle();
-            text.setDataFormat(book.createDataFormat().getFormat("@"));
-            for (int i=0;i<HEADERS.size();i++) {
-                header.createCell(i).setCellValue(HEADERS.get(i));
-                sheet.setColumnWidth(i,Math.max(20,HEADERS.get(i).length()*2+4)*256);
-                if (i==1 || i==2) sheet.setDefaultColumnStyle(i,text);
-            }
+            var columns = config != null
+                    ? ExcelTemplateStyles.resolveColumns(HEADERS, config, field -> field)
+                    : HEADERS.stream().map(field -> new ExcelTemplateStyles.ColumnSpec(
+                            field, field, defaultRequirement(field), "")).toList();
+            ExcelTemplateStyles.writeHeaderAndNotes(book, sheet, columns, Set.of("合同编号", "业务编号"), 1);
+            var guide = book.createSheet("填写说明");
+            guide.createRow(0).createCell(0).setCellValue("Excel 文件最大 20 MB。请从“正式项目”工作表第 3 行开始填写（第 2 行为填写说明行）。");
+            ExcelTemplateStyles.appendColorLegend(book, guide);
+            guide.setColumnWidth(0, 62 * 256);
             book.write(out);
             return out.toByteArray();
         } catch (IOException ex) { throw new UncheckedIOException(ex); }
     }
 
+    private static ImportTemplateFieldRequirement defaultRequirement(String field) {
+        if (REQUIRED_HEADERS.contains(field)) return ImportTemplateFieldRequirement.REQUIRED;
+        if (CONDITIONAL_HEADERS.contains(field)) return ImportTemplateFieldRequirement.CONDITIONAL;
+        return ImportTemplateFieldRequirement.OPTIONAL;
+    }
+
     static List<PreviewRow> read(byte[] file, Reference ref) {
         try (var book=new XSSFWorkbook(new ByteArrayInputStream(file))) {
-            if (book.getNumberOfSheets()!=1 || book.isMacroEnabled()) throw INVALID.error();
-            var sheet=book.getSheetAt(0);
+            if (book.isMacroEnabled()) throw INVALID.error();
+            Sheet sheet = null;
+            for (int idx = 0; idx < book.getNumberOfSheets(); idx++) {
+                if (book.isSheetHidden(idx) || book.isSheetVeryHidden(idx)) continue;
+                var candidate = book.getSheetAt(idx);
+                if ("填写说明".equals(candidate.getSheetName())) continue;
+                if (sheet != null) throw INVALID.error();
+                sheet = candidate;
+            }
+            if (sheet == null) throw INVALID.error();
             var header=sheet.getRow(0);
-            if (header==null || header.getLastCellNum()!=HEADERS.size()) throw INVALID.error();
-            for (int i=0;i<HEADERS.size();i++)
-                if (!HEADERS.get(i).equals(text(header,i))) throw INVALID.error();
+            if (header==null || header.getLastCellNum()<=0 || header.getLastCellNum()>HEADERS.size()) throw INVALID.error();
+            int headerWidth = header.getLastCellNum();
+            var columnToCanonical = new LinkedHashMap<Integer, Integer>();
+            var seenCanonical = new HashSet<Integer>();
+            for (int i=0;i<headerWidth;i++) {
+                var raw = text(header, i, false);
+                if (raw == null) throw INVALID.error();
+                int canonical = HEADERS.indexOf(ExcelHeader.title(raw));
+                if (canonical < 0 || !seenCanonical.add(canonical)) throw INVALID.error();
+                columnToCanonical.put(i, canonical);
+            }
             var rows=new ArrayList<PreviewRow>();
             for (var row:sheet) {
                 if (row.getRowNum()==0) continue;
+                if (row.getRowNum()==1 && ExcelTemplateStyles.isNoteRow(row)) continue;
                 int n=row.getRowNum()+1;
                 try {
-                    if (row.getLastCellNum()>HEADERS.size()) throw INVALID.error();
+                    if (row.getLastCellNum()>headerWidth) throw INVALID.error();
                     var values=new String[HEADERS.size()];
-                    for (int i=0;i<values.length;i++) values[i]=text(row,i);
+                    for (var entry : columnToCanonical.entrySet()) {
+                        int canonical = entry.getValue();
+                        values[canonical] = text(row, entry.getKey(), canonical == 12);
+                    }
                     if (Arrays.stream(values).allMatch(Objects::isNull)) continue;
                     rows.add(new PreviewRow(n,parse(values,ref),null,List.of()));
                 } catch (BusinessException | IllegalArgumentException | java.time.DateTimeException ex) {
@@ -62,11 +100,11 @@ final class FormalWorkbook {
         } catch (IOException | RuntimeException ex) { throw INVALID.error(); }
     }
 
-    private static String text(Row row,int i) {
+    private static String text(Row row,int i, boolean dateColumn) {
         var cell=row.getCell(i);
         if (cell==null || cell.getCellType()==CellType.BLANK) return null;
         if (cell.getCellType()==CellType.NUMERIC) {
-            if (i==12 && DateUtil.isCellDateFormatted(cell)) return cell.getLocalDateTimeCellValue().toLocalDate().toString();
+            if (dateColumn && DateUtil.isCellDateFormatted(cell)) return cell.getLocalDateTimeCellValue().toLocalDate().toString();
             return BigDecimal.valueOf(cell.getNumericCellValue()).stripTrailingZeros().toPlainString();
         }
         if (cell.getCellType()!=CellType.STRING) throw INVALID.error();

@@ -42,14 +42,23 @@ public class AgentReviewController extends ImportControllerBase {
     return access.role(actor, "SYSTEM_ADMIN") ? administrator : applicant;
   }
 
+  private ImportTemplateProvider templates;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setTemplateProvider(ImportTemplateProvider templates) {
+    this.templates = templates;
+  }
+
   @SuppressWarnings("unchecked")
   protected byte[] templateBytes(UUID actor) throws java.io.IOException {
     access.importAccess(actor);
+    var config = templates == null ? null : templates.activeTemplate(ImportTemplateKey.AGENT_REVIEWS);
     return com.pluto.ndi.capabilities.review.util.AgentReviewTemplate.build(
         access.role(actor, "SYSTEM_ADMIN"),
         ((List<com.pluto.ndi.organization.service.ProvinceOption>)
                 service.reference(actor, "import").get("provinces"))
-            .stream().map(p -> p.name()).toList());
+            .stream().map(p -> p.name()).toList(),
+        config);
   }
 
   @GetMapping("/reference-data")

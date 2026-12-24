@@ -590,6 +590,97 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                 snapshot, province, null, administrator)).isTrue();
     }
 
+    @Test void importTemplateConfigurationEnforcesPermissionsLocksAuditAndExcelExport() throws Exception {
+        admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+        var reporter = loginCookie(phone, password);
+        var manager = loginCookie("admin-test", "admin-test-password");
+
+        // 1. 非管理员无法访问后台模板配置接口
+        mvc.perform(get("/api/v1/admin/import-templates").cookie(reporter)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/import-templates/FORMAL_PROJECTS").cookie(reporter)).andExpect(status().isForbidden());
+
+        // 2. 管理员读取全部 11 套模板配置
+        var listResp = mvc.perform(get("/api/v1/admin/import-templates").cookie(manager))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(11))
+                .andReturn();
+        assertThat(listResp.getResponse().getContentAsString()).contains("FORMAL_PROJECTS", "AGENT_REVIEWS");
+
+        // 3. 普通用户按导入权读取生效模板：历史快照仅管理员可读返回 403，有权限的正式项目可读返回 200
+        mvc.perform(get("/api/v1/import-templates/HISTORICAL_SNAPSHOTS").cookie(reporter)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/import-templates/HISTORICAL_SNAPSHOTS").cookie(manager)).andExpect(status().isOk());
+
+        // 4. 读取正式项目模板配置，校验锁定必填不可隐藏、409 乐观锁及合法保存写审计
+        var getResp = mvc.perform(get("/api/v1/admin/import-templates/FORMAL_PROJECTS").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn();
+        var data = json.readTree(getResp.getResponse().getContentAsString()).path("data");
+        long version = data.path("version").asLong();
+        var fields = new java.util.ArrayList<Map<String, Object>>();
+        for (var node : data.path("fields")) {
+            fields.add(new java.util.LinkedHashMap<>(Map.of(
+                    "fieldKey", node.path("fieldKey").asText(),
+                    "enabled", node.path("enabled").asBoolean(),
+                    "customNote", node.path("customNote").asText())));
+        }
+
+        // 隐藏锁定必填列返回 400
+        var hideLocked = new java.util.ArrayList<>(fields);
+        hideLocked.set(0, Map.of("fieldKey", "统一项目名称", "enabled", false, "customNote", "不可隐藏"));
+        mvc.perform(csrf(put("/api/v1/admin/import-templates/FORMAL_PROJECTS")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version, "fields", hideLocked))))
+                .andExpect(status().isBadRequest());
+
+        // 过期版本返回 409
+        mvc.perform(csrf(put("/api/v1/admin/import-templates/FORMAL_PROJECTS")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version + 99, "fields", fields))))
+                .andExpect(status().isConflict());
+
+        // 合法修改：隐藏选填列“合同名称”并写入自定义备注
+        var updatedFields = new java.util.ArrayList<Map<String, Object>>();
+        for (var item : fields) {
+            if ("合同名称".equals(item.get("fieldKey"))) {
+                updatedFields.add(Map.of("fieldKey", "合同名称", "enabled", false, "customNote", "已隐藏"));
+            } else if ("统一项目名称".equals(item.get("fieldKey"))) {
+                updatedFields.add(Map.of("fieldKey", "统一项目名称", "enabled", true, "customNote", "自定义项目名称说明"));
+            } else {
+                updatedFields.add(item);
+            }
+        }
+        int auditBefore = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM system_audit_event WHERE resource_type = 'IMPORT_TEMPLATE_CONFIGURATION'", Integer.class);
+        mvc.perform(csrf(put("/api/v1/admin/import-templates/FORMAL_PROJECTS")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version, "fields", updatedFields))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(version + 1));
+
+        // 5. 下载正式项目 Excel 模板，验证隐藏列不出现、自定义备注落第 2 行、三色表头与色标图例生效
+        byte[] xlsx = mvc.perform(get("/api/v1/formal-projects/imports/template").cookie(manager))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
+            var sheet = book.getSheet("正式项目");
+            assertThat((int) sheet.getRow(0).getLastCellNum()).isEqualTo(fields.size() - 1);
+            assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo("【填写说明】自定义项目名称说明");
+            assertThat(sheet.getRow(0).getCell(0).getCellStyle().getFillForegroundXSSFColor().getARGBHex()).endsWith("FFF1F0");
+            assertThat(book.getSheet("填写说明")).isNotNull();
+        }
+
+        // 6. 一键恢复默认并验证审计记录增长 2 条
+        mvc.perform(csrf(post("/api/v1/admin/import-templates/FORMAL_PROJECTS/reset-default")).cookie(manager)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("version", version + 1))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(version + 2));
+
+        int auditAfter = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM system_audit_event WHERE resource_type = 'IMPORT_TEMPLATE_CONFIGURATION'", Integer.class);
+        assertThat(auditAfter).isEqualTo(auditBefore + 2);
+    }
+
     private String outcome(CountDownLatch start, AdminAccountView actor, AdminAccountView target) throws Exception {
         start.await();
         try { admin.setEnabled(actor.id(), target.id(), target.version(), false); return "OK"; }

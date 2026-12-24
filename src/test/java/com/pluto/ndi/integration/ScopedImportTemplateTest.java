@@ -38,11 +38,11 @@ class ScopedImportTemplateTest {
         var bytes = controller.template(new TestingAuthenticationToken(new ActorPrincipal(actor), null)).getBody();
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             var formulas = validations(book);
-            assertThat(formulas).containsOnlyKeys("C2:C1048576", "D2:D1048576");
-            assertThat(options(book, formulas.get("C2:C1048576")))
+            assertThat(formulas).containsOnlyKeys("C3:C1048576", "D3:D1048576");
+            assertThat(options(book, formulas.get("C3:C1048576")))
                     .isEqualTo(empty ? List.of() : List.of("吉林省", "海南省"));
-            assertThat(formulas.get("D2:D1048576")).isEqualTo(
-                    "INDIRECT(IFERROR(VLOOKUP($C2,_ndi_mapping_2,2,FALSE),\"_ndi_options_1\"))");
+            assertThat(formulas.get("D3:D1048576")).isEqualTo(
+                    "INDIRECT(IFERROR(VLOOKUP($C3,_ndi_mapping_2,2,FALSE),\"_ndi_options_1\"))");
             if (!empty) {
                 assertThat(options(book, "_ndi_mapping_2")).containsExactly("吉林省", "_ndi_options_4", "海南省", "_ndi_options_5");
                 assertThat(options(book, "_ndi_options_4")).containsExactly("长春市");
@@ -65,11 +65,11 @@ class ScopedImportTemplateTest {
         var bytes = RevenueExcel.template(reference);
         try (var book = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             var formulas = validations(book);
-            assertThat(formulas).containsOnlyKeys("C2:C1048576", "V2:V1048576", "AJ2:AJ1048576", "AK2:AK1048576");
-            assertThat(options(book, formulas.get("C2:C1048576"))).isEqualTo(empty ? List.of() : List.of("吉林省"));
-            assertThat(options(book, formulas.get("V2:V1048576"))).containsExactlyInAnyOrder("网络化", "数字化", "智能化");
-            assertThat(options(book, formulas.get("AJ2:AJ1048576"))).containsExactly("实施中", "已交付", "已上线");
-            assertThat(options(book, formulas.get("AK2:AK1048576")))
+            assertThat(formulas).containsOnlyKeys("C3:C1048576", "V3:V1048576", "AJ3:AJ1048576", "AK3:AK1048576");
+            assertThat(options(book, formulas.get("C3:C1048576"))).isEqualTo(empty ? List.of() : List.of("吉林省"));
+            assertThat(options(book, formulas.get("V3:V1048576"))).containsExactlyInAnyOrder("网络化", "数字化", "智能化");
+            assertThat(options(book, formulas.get("AJ3:AJ1048576"))).containsExactly("实施中", "已交付", "已上线");
+            assertThat(options(book, formulas.get("AK3:AK1048576")))
                     .isEqualTo(empty ? List.of("数科", "数智") : List.of("吉林省", "数科", "数智"));
             assertThat(guide(book)).contains("三化分类", "审签日期", "--", "元", "下拉").doesNotContain("请用文本保存");
             checkHeaders(book, RevenueImport.fields(), RevenueImport.REQUIRED,

@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.projects.domain.entity.ProjectImportRowEntity;
 import com.pluto.ndi.projects.service.ProjectReferenceData;
 import com.pluto.ndi.shared.excel.ExcelDropdowns;
+import com.pluto.ndi.shared.excel.ExcelTemplateStyles;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.excel.ExcelHeader;
 import com.pluto.ndi.shared.excel.ImportCellValues;
+import com.pluto.ndi.shared.imports.ImportTemplateConfig;
 
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.IndexedColors;
@@ -57,11 +59,17 @@ public class ProjectImportWorkbookWriter {
     }
 
     public byte[] template(ProjectReferenceData reference) {
-        var headers = ProjectExcelReader.mappableHeaders().stream().map(ProjectImportWorkbookWriter::templateHeader).toList();
+        return template(reference, null);
+    }
+
+    public byte[] template(ProjectReferenceData reference, ImportTemplateConfig config) {
+        var columns = ExcelTemplateStyles.resolveColumns(
+                ProjectExcelReader.mappableHeaders(), config, ProjectImportWorkbookWriter::templateHeader);
+        var headers = columns.stream().map(ExcelTemplateStyles.ColumnSpec::header).toList();
         try (var book = new XSSFWorkbook()) {
             var sheet = book.createSheet("导入数据");
-            writeHeader(book, sheet, headers, true);
-            var dropdowns = new ExcelDropdowns(book, sheet, headers);
+            ExcelTemplateStyles.writeHeaderAndNotes(book, sheet, columns, java.util.Set.of(), 0);
+            var dropdowns = new ExcelDropdowns(book, sheet, headers, 2);
             var regions = new java.util.LinkedHashMap<String, List<String>>();
             for (var province : reference.provinces()) {
                 regions.put(province.name(), reference.cities().stream()
@@ -102,6 +110,7 @@ public class ProjectImportWorkbookWriter {
                 cell.setCellValue(notes.get(index));
                 cell.setCellStyle(style);
             }
+            ExcelTemplateStyles.appendColorLegend(book, instructions);
             instructions.setColumnWidth(0, notes.stream().mapToInt(ExcelHeader::width).max().orElse(110 * 256));
             return bytes(book);
         } catch (IOException exception) {

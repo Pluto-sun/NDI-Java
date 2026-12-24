@@ -97,9 +97,21 @@ public abstract class IntelligenceController extends ImportControllerBase {
                 service.save(actor(auth), kind, id, input.version(), input.entry()));
     }
 
+    private com.pluto.ndi.shared.imports.ImportTemplateProvider templates;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTemplateProvider(com.pluto.ndi.shared.imports.ImportTemplateProvider templates) {
+        this.templates = templates;
+    }
+
     protected byte[] templateBytes(UUID actor) throws IOException {
         var provinces = service.provinces(actor, kind, "import").stream().map(p -> p.name()).toList();
         var headers = CapabilityHeaders.titles(kind.fields, kind.required::contains, provinces, List.of());
+        var headerByField = new LinkedHashMap<String, String>();
+        for (int i = 0; i < kind.fields.size(); i++) headerByField.put(kind.fields.get(i), headers.get(i));
+        var templateKey = com.pluto.ndi.shared.imports.ImportTemplateKey.valueOf(kind.name());
+        var config = templates == null ? null : templates.activeTemplate(templateKey);
+        var columns = com.pluto.ndi.shared.excel.ExcelTemplateStyles.resolveColumns(kind.fields, config, headerByField::get);
         var notes = new ArrayList<String>();
         notes.add("数据列为常规格式。省分请从当前账号可导入的省分中选择。");
         switch (kind) {
@@ -116,7 +128,7 @@ public abstract class IntelligenceController extends ImportControllerBase {
                 notes.add("智能体开发开始时间、计收月份填写年月，例如 2026-05。");
             }
         }
-        return ExcelWorkbook.guidedTemplate(headers, notes, dropdowns -> {
+        return ExcelWorkbook.guidedTemplate(columns, Set.of(), notes, dropdowns -> {
             dropdowns.list("省分", provinces);
             for (var field : kind.fields) {
                 var options = IntelligenceKind.OPTIONS.get(field);

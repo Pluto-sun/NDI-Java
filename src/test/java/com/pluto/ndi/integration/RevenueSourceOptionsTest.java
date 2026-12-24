@@ -100,9 +100,9 @@ class RevenueSourceOptionsTest {
                                                             .getStringCellValue()))
                     .contains("数科", "具体组织");
             assertThat(validations.get(1).getValidationConstraint().getFormula1())
-                    .isEqualTo("IF($C2=\"数科\",_ndi_options_1,$D2)");
+                    .isEqualTo("IF($C3=\"数科\",_ndi_options_1,$D3)");
             assertThat(validations.get(1).getRegions().getCellRangeAddress(0).formatAsString())
-                    .isEqualTo("D2:D1048576");
+                    .isEqualTo("D3:D1048576");
             assertThat(book.getSheet("导入选项").getRow(1).getCell(1).getStringCellValue())
                     .isEqualTo("联通数字科技有限公司本部");
             var row = sheet.createRow(1);

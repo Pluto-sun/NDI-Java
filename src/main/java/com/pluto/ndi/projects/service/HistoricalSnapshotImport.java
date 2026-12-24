@@ -10,11 +10,13 @@ import com.pluto.ndi.projects.mapper.ProjectTrendImportMapper;
 import com.pluto.ndi.shared.imports.ImportModels.Row;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.excel.ExcelHeader;
+import com.pluto.ndi.shared.excel.ExcelTemplateStyles;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.imports.*;
 import com.pluto.ndi.shared.imports.ImportModels.Rule;
 import com.pluto.ndi.shared.web.BusinessException;
 import com.pluto.ndi.shared.web.ErrorCode;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -44,6 +46,12 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
     public record Detail(YearMonth month, UUID province, UUID city, String stage,
                          BigDecimal total, Map<String, BigDecimal> products) {}
     private final AuditWriter audit;
+    private ImportTemplateProvider templates;
+
+    @Autowired(required = false)
+    void setTemplateProvider(ImportTemplateProvider templates) {
+        this.templates = templates;
+    }
 
     public HistoricalSnapshotImport(NamedParameterJdbcTemplate named, JdbcTemplate jdbc,
             ImportWorkbookDirectory files, ObjectMapper json, Clock clock, AuditWriter audit,
@@ -89,13 +97,14 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
                 cities.stream().filter(city -> city.provinceId().equals(province.id())).map(city -> city.name()).toList()));
         var industries = jdbc.query("SELECT industry_name FROM project_industry_reference WHERE enabled = TRUE ORDER BY industry_code",
                 (row, index) -> row.getString(1));
-        var headers = fields().stream().map(this::templateHeader).toList();
+        var config = templates == null ? null : templates.activeTemplate(ImportTemplateKey.HISTORICAL_SNAPSHOTS);
+        var columns = ExcelTemplateStyles.resolveColumns(fields(), config, this::templateHeader);
         var instructions = List.of(
                 "仅系统管理员可补录已结束的月份。快照月份按 YYYY-MM 填写，已有真实快照或已完成真实月末计算的月份禁止补录。",
                 "每行计一个项目，不去重。同月须全量填写并全部选中，确认后整月替换该月旧补录，其他月份不变。",
                 "月末阶段、月末归属省分、地市必填，月末客户所属行业选填。请从启用的下拉选项选择，修改省分后重新选择地市。",
                 "月末项目总金额和四项产品月末金额均必填，单位为万元，非负且最多两位小数。未使用的产品填 0，产品合计不得超过总金额。");
-        return ExcelWorkbook.guidedTemplate(headers, instructions, dropdowns -> {
+        return ExcelWorkbook.guidedTemplate(columns, Set.of(), instructions, dropdowns -> {
             dropdowns.list(STAGE, Arrays.stream(ProjectStage.values()).filter(stage -> stage != ProjectStage.CONVERTED && stage != ProjectStage.LEGACY_SIGNED).map(ProjectStage::label).toList());
             dropdowns.dependent(PROVINCE, CITY, groups);
             dropdowns.list(INDUSTRY, industries);
