@@ -1,8 +1,10 @@
+import type { OverlayIds } from './shellTestIds';
 import { Modal } from 'antd';
 import type { ModalProps } from 'antd';
 import type { ReactNode } from 'react';
 
 export interface AppModalProps {
+  actionTestIds?: OverlayIds;
   open: boolean;
   closeLabel?: string;
   title?: ReactNode;
@@ -25,6 +27,7 @@ export interface AppModalProps {
 }
 
 export function AppModal({
+  actionTestIds,
   open,
   title,
   closeLabel,
@@ -66,8 +69,15 @@ export function AppModal({
       okText={okText}
       cancelText={cancelText}
       confirmLoading={submitting}
-      okButtonProps={{ danger: okDanger, disabled: submitting || okDisabled }}
-      cancelButtonProps={{ disabled: submitting }}
+      okButtonProps={{
+        ...(actionTestIds && { 'data-testid': actionTestIds.submit }),
+        danger: okDanger,
+        disabled: submitting || okDisabled,
+      }}
+      cancelButtonProps={{
+        ...(actionTestIds && { 'data-testid': actionTestIds.cancel }),
+        disabled: submitting,
+      }}
       closable={submitting ? false : closeLabel ? { 'aria-label': closeLabel } : true}
       mask={{ closable: !submitting && maskClosable }}
       keyboard={!submitting}

@@ -31,7 +31,7 @@ const result = await build({
         [ProjectInactivityNotices, '项目超时督办'],
       ]) {
         test(title, () => {
-          const html = renderToStaticMarkup(<Component />);
+          const html = renderToStaticMarkup(<MemoryRouter><Component /></MemoryRouter>);
           assert.match(html, new RegExp('<h2[^>]*aria-label="' + title + '"'));
           assert.ok(html.includes('aria-label="' + title + '说明"'));
         });

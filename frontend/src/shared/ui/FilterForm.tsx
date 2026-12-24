@@ -1,3 +1,4 @@
+import { shellPrefix } from './shellTestIds';
 import { DownOutlined, UpOutlined } from '@ant-design/icons';
 import { ActionButton } from './ActionButton';
 import { Col, DatePicker, Form, Input, Row, Select, Space } from 'antd';
@@ -27,6 +28,7 @@ export interface FilterFieldItem {
 export interface FilterFormProps<
   TValues extends Record<string, unknown> = Record<string, unknown>,
 > {
+  testIdPrefix?: string;
   items: FilterFieldItem[];
   form?: FormInstance<TValues>;
   initialValues?: Partial<TValues>;
@@ -114,6 +116,7 @@ function renderControl(item: FilterFieldItem): ReactNode {
 }
 
 export function FilterForm<TValues extends Record<string, unknown> = Record<string, unknown>>({
+  testIdPrefix,
   items,
   form: externalForm,
   initialValues,
@@ -129,6 +132,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
   'data-testid': testId,
   'aria-label': ariaLabel,
 }: FilterFormProps<TValues>) {
+  const prefix = shellPrefix(testIdPrefix, 'filter');
   const [internalForm] = Form.useForm<TValues>();
   const form = externalForm ?? internalForm;
   const [expanded, setExpanded] = useState(false);
@@ -194,13 +198,20 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
         ))}
         <Col flex="auto" style={{ textAlign: 'right', marginBottom: 8, minWidth: 0 }}>
           <Space orientation="horizontal" size={8} wrap={false}>
-            <ActionButton kind="query" htmlType="submit" loading={loading} aria-label={searchText}>
+            <ActionButton
+              data-testid={prefix + '-query-btn'}
+              kind="query"
+              htmlType="submit"
+              loading={loading}
+              aria-label={searchText}
+            >
               {searchText}
             </ActionButton>
             <ActionButton
               kind="secondary"
               htmlType="button"
               disabled={loading}
+              data-testid={prefix + '-reset-btn'}
               onClick={handleReset}
             >
               {resetText}
@@ -214,6 +225,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
                 icon={
                   expanded ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />
                 }
+                data-testid={prefix + '-toggle-btn'}
                 iconPlacement="end"
                 onClick={() => setExpanded((prev) => !prev)}
                 style={{ paddingInline: 4 }}

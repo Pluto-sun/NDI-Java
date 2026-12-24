@@ -1,6 +1,10 @@
+import { LedgerPrefix, shellPrefix } from './shellTestIds';
+import { useContext } from 'react';
 import { Pagination, Select, Typography } from 'antd';
 
 interface LedgerPaginationProps {
+  testIdPrefix?: string;
+  'data-testid'?: string;
   label: string;
   page: number;
   pageSize: number;
@@ -11,6 +15,8 @@ interface LedgerPaginationProps {
 }
 
 export function LedgerPagination({
+  testIdPrefix,
+  'data-testid': testId,
   label,
   page,
   pageSize,
@@ -19,8 +25,13 @@ export function LedgerPagination({
   onPageChange,
   onSizeChange,
 }: LedgerPaginationProps) {
+  const inherited = useContext(LedgerPrefix);
   return (
-    <nav className="ndi-antd-scope ndi-ledger-pagination" aria-label={label + '分页'}>
+    <nav
+      data-testid={testId ?? shellPrefix(testIdPrefix ?? inherited, 'ledger') + '-pagination'}
+      className="ndi-antd-scope ndi-ledger-pagination"
+      aria-label={label + '分页'}
+    >
       <Typography.Text type="secondary" className="tabular-nums">
         共 {totalElements} 条
       </Typography.Text>
