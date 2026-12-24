@@ -1,5 +1,7 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import com.pluto.ndi.identity.dto.ApproverPolicySnapshot;
 import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.projects.domain.ApprovalStatus;
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
@@ -21,6 +23,7 @@ import java.util.*;
 @Service
 public class ProjectReviewerHandoverService {
     private final IdentityDirectory identities;
+    private final ApprovalPolicyService approvalPolicies;
     private final NamedParameterJdbcTemplate jdbc;
     private final ProjectRepository projects;
     private final ProjectApprovalRequestRepository requests;
@@ -31,6 +34,7 @@ public class ProjectReviewerHandoverService {
 
     public ProjectReviewerHandoverService(
             IdentityDirectory identities,
+            ApprovalPolicyService approvalPolicies,
             NamedParameterJdbcTemplate jdbc,
             ProjectRepository projects,
             ProjectApprovalRequestRepository requests,
@@ -39,6 +43,7 @@ public class ProjectReviewerHandoverService {
             AuditWriter audit,
             Clock clock) {
         this.identities = identities;
+        this.approvalPolicies = approvalPolicies;
         this.jdbc = jdbc;
         this.projects = projects;
         this.requests = requests;
@@ -50,7 +55,8 @@ public class ProjectReviewerHandoverService {
 
     public record Pending(UUID requestId, UUID projectId, UUID provinceId, UUID approverId) {}
 
-    private record Assignment(Pending pending, UUID cityId, String rule) {}
+    private record Assignment(
+            Pending pending, UUID cityId, UUID initiatorId, ApprovalOperationType opType, String policyJson) {}
 
     private List<Assignment> pending(Set<UUID> provinces) {
         if (provinces != null && provinces.isEmpty()) return List.of();
@@ -71,7 +77,8 @@ public class ProjectReviewerHandoverService {
                 """
 SELECT BIN_TO_UUID(r.id) request_id,BIN_TO_UUID(r.project_id) project_id,
        BIN_TO_UUID(p.province_id) province_id,BIN_TO_UUID(r.approver_id) approver_id,
-       BIN_TO_UUID(p.city_id) city_id,r.request_type,r.initiator_level
+       BIN_TO_UUID(p.city_id) city_id,BIN_TO_UUID(r.initiator_id) initiator_id,
+       r.request_type,r.initiator_level,r.approver_policy_json
 FROM project_approval_request r JOIN project_project p ON p.id=r.project_id
 WHERE r.status='PENDING' AND (r.request_type IN ('STAGE_ADVANCEMENT','CONVERSION') OR r.initiator_level='PROVINCE')
 """
@@ -85,23 +92,16 @@ WHERE r.status='PENDING' AND (r.request_type IN ('STAGE_ADVANCEMENT','CONVERSION
                                 UUID.fromString(rs.getString("province_id")),
                                 UUID.fromString(rs.getString("approver_id"))),
                                 rs.getString("city_id") == null ? null : UUID.fromString(rs.getString("city_id")),
-                                ProjectApprovalPermissions.rule(rs.getString("request_type"),
-                                        ProjectInitiatorLevel.valueOf(rs.getString("initiator_level")))));
+                                UUID.fromString(rs.getString("initiator_id")),
+                                ProjectApprovalPermissions.operationType(rs.getString("request_type"),
+                                        ProjectInitiatorLevel.valueOf(rs.getString("initiator_level"))),
+                                rs.getString("approver_policy_json")));
     }
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void changed(ReviewerScopeChanged event) {
         handover(event.actorId(), pending(event.provinceIds()));
-    }
-
-    @EventListener
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void changed(RolePermissionChanged event) {
-        if (!event.changedKeys().contains(ProjectApprovalPermissions.STAGE + ":approve")
-                && !event.changedKeys().contains(ProjectApprovalPermissions.PROVINCE_CHANGE + ":approve")) return;
-        handover(event.actorId(), pending(null).stream()
-                .filter(item -> event.changedKeys().contains(item.rule() + ":approve")).toList());
     }
 
     private void handover(UUID actor, List<Assignment> assignments) {
@@ -111,10 +111,13 @@ WHERE r.status='PENDING' AND (r.request_type IN ('STAGE_ADVANCEMENT','CONVERSION
             if (eligible(assignment)) continue;
             var project = projects.findLockedById(item.projectId()).orElseThrow();
             var request = requests.findLockedById(item.requestId()).orElseThrow();
-            if (request.status() != ApprovalStatus.PENDING || identities.canApproveProject(
-                    request.approverId(), assignment.rule(), project.provinceId(), project.cityId())) continue;
-            var target = identities.findApprovalCandidates(assignment.rule(), project.provinceId(), project.cityId())
-                    .stream().map(ProjectUser::id).filter(id -> !id.equals(request.initiatorId())).findFirst().orElse(null);
+            var snapshot = approvalPolicies.fromJson(request.approverPolicyJson());
+            if (request.status() != ApprovalStatus.PENDING
+                    || approvalPolicies.canApprove(
+                            request.approverId(), assignment.opType(), snapshot,
+                            project.provinceId(), project.cityId(), request.initiatorId())) continue;
+            var target = findReplacement(assignment.opType(), snapshot, project.provinceId(), project.cityId(),
+                    request.initiatorId());
             if (target == null) continue;
             var previous = request.approverId();
             request.reassign(target);
@@ -137,6 +140,18 @@ WHERE r.status='PENDING' AND (r.request_type IN ('STAGE_ADVANCEMENT','CONVERSION
         }
     }
 
+    private UUID findReplacement(
+            ApprovalOperationType opType, ApproverPolicySnapshot snapshot,
+            UUID provinceId, UUID cityId, UUID initiatorId) {
+        return identities.findEnabledProjectUsers().stream()
+                .filter(user -> !user.id().equals(initiatorId))
+                .filter(user -> approvalPolicies.canApprove(
+                        user.id(), opType, snapshot, provinceId, cityId, initiatorId))
+                .map(ProjectUser::id)
+                .findFirst()
+                .orElse(null);
+    }
+
     @Transactional(readOnly = true)
     public List<Pending> unassigned(UUID actorId) {
         if (!identities.isSystemAdministrator(actorId))
@@ -145,7 +160,9 @@ WHERE r.status='PENDING' AND (r.request_type IN ('STAGE_ADVANCEMENT','CONVERSION
     }
 
     private boolean eligible(Assignment item) {
-        return identities.canApproveProject(item.pending().approverId(), item.rule(),
-                item.pending().provinceId(), item.cityId());
+        var snapshot = approvalPolicies.fromJson(item.policyJson());
+        return approvalPolicies.canApprove(
+                item.pending().approverId(), item.opType(), snapshot,
+                item.pending().provinceId(), item.cityId(), item.initiatorId());
     }
 }

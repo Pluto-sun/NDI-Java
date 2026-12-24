@@ -36,8 +36,13 @@ public class ProjectApprovalRequestEntity {
 
     public static ProjectApprovalRequestEntity conversion(ProjectEntity project, ProjectInitiatorLevel level,
             UUID actor, Conversion payload, Instant occurred, Instant submitted) {
-        var request = stageAdvancement(project,level,actor,payload.approverId(),"CONVERTED",
-                payload.evidenceDocumentId(),occurred,null,null,null,null,null,submitted);
+        return conversion(project, level, actor, payload.approverId(), payload, occurred, submitted);
+    }
+
+    public static ProjectApprovalRequestEntity conversion(ProjectEntity project, ProjectInitiatorLevel level,
+            UUID actor, UUID approverId, Conversion payload, Instant occurred, Instant submitted) {
+        var request = stageAdvancement(project, level, actor, approverId, "CONVERTED",
+                payload.evidenceDocumentId(), occurred, null, null, null, null, null, submitted);
         request.requestType = "CONVERSION";
         request.conversionPayload = payload;
         return request;
@@ -69,6 +74,10 @@ public class ProjectApprovalRequestEntity {
 
     @Column(name = "approver_id", nullable = false)
     private UUID approverId;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "approver_policy_json", columnDefinition = "json")
+    private String approverPolicyJson;
 
     @Column(name = "base_version", nullable = false)
     private long baseVersion;
@@ -223,12 +232,23 @@ public class ProjectApprovalRequestEntity {
     }
 
     public void finish(ApprovalStatus newStatus, String opinion, Instant at) {
+        finish(newStatus, null, opinion, at);
+    }
+
+    public void finish(ApprovalStatus newStatus, UUID decidedBy, String opinion, Instant at) {
         if (status != ApprovalStatus.PENDING || newStatus == ApprovalStatus.PENDING) {
             throw new IllegalStateException("审批申请状态不可重复变更");
+        }
+        if (decidedBy != null && (newStatus == ApprovalStatus.APPROVED || newStatus == ApprovalStatus.REJECTED)) {
+            approverId = decidedBy;
         }
         status = newStatus;
         reviewOpinion = opinion;
         decidedAt = at;
+    }
+
+    public void freezeApproverPolicy(String policyJson) {
+        this.approverPolicyJson = policyJson;
     }
 
     /** 交接只改变待审接收人，原版本、期限和材料保持不变。 */
@@ -245,6 +265,7 @@ public class ProjectApprovalRequestEntity {
     public ProjectInitiatorLevel initiatorLevel() { return initiatorLevel; }
     public UUID initiatorId() { return initiatorId; }
     public UUID approverId() { return approverId; }
+    public String approverPolicyJson() { return approverPolicyJson; }
     public long baseVersion() { return baseVersion; }
     public String fromStageCode() { return fromStageCode; }
     public String originalProjectName() { return originalProjectName; }

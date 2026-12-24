@@ -15,10 +15,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectActor;
 import com.pluto.ndi.projects.domain.entity.ProjectApprovalRequestEntity;
 import com.pluto.ndi.projects.repository.ProjectApprovalRequestRepository;
+import com.pluto.ndi.projects.repository.ProjectRepository;
 import com.pluto.ndi.shared.web.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
@@ -34,7 +36,8 @@ class ProjectApprovalInboxServiceTest {
         var repository = mock(ProjectApprovalRequestRepository.class);
         when(identities.hasPermission(actor, "approvals:view")).thenReturn(true);
         when(identities.findProjectActor(actor)).thenReturn(Optional.of(new ProjectActor(actor, null, null, true)));
-        var service = new ProjectApprovalInboxService(identities, repository, Clock.systemUTC());
+        var service = new ProjectApprovalInboxService(
+                identities, mock(ApprovalPolicyService.class), repository, mock(ProjectRepository.class), Clock.systemUTC());
         assertThat(service.findSubmitted(actor, PageRequest.of(0, 20))).isEmpty();
         assertThat(service.findRecords(actor, null, PageRequest.of(0, 20))).isEmpty();
         verify(repository, never()).findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class));
@@ -54,8 +57,8 @@ class ProjectApprovalInboxServiceTest {
                 new com.pluto.ndi.identity.service.ProjectDataScope(com.pluto.ndi.identity.service.ProjectDataScope.Level.NATIONAL, null)));
         when(requests.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(new PageImpl<ProjectApprovalRequestEntity>(List.of()));
-        var service = new ProjectApprovalInboxService(identity, requests,
-                Clock.fixed(Instant.parse("2026-10-20T00:00:00Z"), ZoneOffset.UTC));
+        var service = new ProjectApprovalInboxService(identity, mock(ApprovalPolicyService.class), requests,
+                mock(ProjectRepository.class), Clock.fixed(Instant.parse("2026-10-20T00:00:00Z"), ZoneOffset.UTC));
 
         assertThat(service.findSubmitted(actorId, page).getContent()).isEmpty();
         verify(requests).findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class));
@@ -69,7 +72,8 @@ class ProjectApprovalInboxServiceTest {
         var requests = mock(ProjectApprovalRequestRepository.class);
         when(identity.findProjectActor(actorId)).thenReturn(Optional.of(
                 new ProjectActor(actorId, UUID.randomUUID(), null, false)));
-        var service = new ProjectApprovalInboxService(identity, requests, Clock.systemUTC());
+        var service = new ProjectApprovalInboxService(
+                identity, mock(ApprovalPolicyService.class), requests, mock(ProjectRepository.class), Clock.systemUTC());
 
         var failure = catchThrowable(() -> service.findSubmitted(actorId, page));
 

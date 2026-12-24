@@ -6,7 +6,7 @@ import java.util.UUID;
 import jakarta.validation.constraints.*;
 
 @org.springframework.modulith.NamedInterface("conversion")
-public record Conversion(@NotNull Long version, @NotNull UUID approverId, UUID evidenceDocumentId,
+public record Conversion(@NotNull Long version, UUID approverId, UUID evidenceDocumentId,
                          Instant stageOccurredAt, @NotNull @Pattern(regexp="CONTRACT|BIZ") String refType,
                          @NotBlank @Size(max=100) String refNo, @NotBlank @Size(max=200) String sourceOrg,
                          @NotBlank @Size(max=100) String sourceProvince, @NotNull BigDecimal contractAmount,

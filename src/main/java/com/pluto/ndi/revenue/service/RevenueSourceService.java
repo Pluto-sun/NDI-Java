@@ -7,6 +7,10 @@ import com.pluto.ndi.revenue.domain.Revenue.*;
 import com.pluto.ndi.revenue.domain.RevenueError;
 import com.pluto.ndi.revenue.mapper.*;
 import com.pluto.ndi.revenue.util.RevenueFields;
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import com.pluto.ndi.identity.dto.ApproverPolicySnapshot;
+import com.pluto.ndi.identity.dto.ApproverTargetType;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.web.*;
@@ -42,18 +46,25 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
   private final RevenueAccessService access;
   private final RevenueFields fields;
   private final IdentityDirectory identities;
+  private final ApprovalPolicyService approvalPolicies;
   private final AuditWriter audit;
   private final Clock clock;
   private final FormalRevenueSyncService sync;
   public RevenueSourceService(RevenueMapper entries, RevenueSourceMapper sources, RevenueAccessService access,
-      RevenueFields fields, IdentityDirectory identities, AuditWriter audit, Clock clock, FormalRevenueSyncService sync) {
+      RevenueFields fields, IdentityDirectory identities, ApprovalPolicyService approvalPolicies,
+      AuditWriter audit, Clock clock, FormalRevenueSyncService sync) {
     this.sync = sync;
-    this.entries=entries;this.sources=sources;this.access=access;this.fields=fields;this.identities=identities;this.audit=audit;this.clock=clock;
+    this.entries=entries;this.sources=sources;this.access=access;this.fields=fields;
+    this.identities=identities;this.approvalPolicies=approvalPolicies;this.audit=audit;this.clock=clock;
   }
   private Entry find(UUID actor,UUID id,boolean lock) {
     return entries.find(id,access.require(actor),lock).orElseThrow(()->new BusinessException(RevenueError.notFound()));
   }
-  private boolean direct(RevenueAccessService.Access rights) { return rights.administrator() || rights.groupApprover(); }
+  @Transactional(readOnly = true)
+  public Optional<UUID> assignedProvince(RevenueFields.Source source) {
+    return sources.assignedProvince(source);
+  }
+  private boolean direct(UUID actor) { return approvalPolicies.isExempt(actor, ApprovalOperationType.REVENUE_RECOGNITION); }
   private boolean allowed(UUID actor, Entry entry) {
     var rights=access.optional(actor, "revenue:edit").orElse(null);
     if (rights == null) return false;
@@ -80,12 +91,11 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
   @Transactional(readOnly=true)
   public Permissions permissions(UUID actor,UUID id) {
     var e=find(actor,id,false);boolean can=allowed(actor,e) && e.pendingRequestId()==null;
-    boolean approval=e.recognition()!=null && !direct(access.require(actor));
-    if (approval) can = can && access.optional(actor, RevenueService.INITIATE_RECOGNITION)
-        .filter(rights -> entries.canWriteSource(rights, RevenueService.sourceOf(e))).isPresent();
-    var candidates = can && approval ? identities.findEnabledProjectUsers().stream()
-        .filter(user -> canApproveSource(user.id(), RevenueService.sourceOf(e)))
-        .map(user -> new RevenueService.Approver(user.id(), user.displayName())).toList()
+    boolean approval=e.recognition()!=null && !direct(actor);
+    var targetProvince = sources.assignedProvince(RevenueService.sourceOf(e)).orElse(null);
+    var candidates = can && approval
+        ? approvalPolicies.listCandidateApprovers(ApprovalOperationType.REVENUE_RECOGNITION, actor, targetProvince, null)
+            .stream().map(user -> new RevenueService.Approver(user.id(), user.displayName())).toList()
         : List.<RevenueService.Approver>of();
     return new Permissions(can,approval,candidates);
   }
@@ -98,38 +108,74 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
     if(sources.duplicate(id,source))throw invalid("费用账期、合同、条款、业务号码、自然客户和产品编码组合已存在");
     if(e.source().equals(source.fields()))return e;
     var at=clock.instant();
-    if(e.recognition()!=null && !direct(access.require(actor))) {
-      var initiation = access.action(actor, RevenueService.INITIATE_RECOGNITION);
-      if (!entries.canWriteSource(initiation, RevenueService.sourceOf(e)) || !entries.canWriteSource(initiation, source))
-        throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-      if (approver == null || !canApproveSource(approver, RevenueService.sourceOf(e))
-          || !canApproveSource(approver, source))
-        throw invalid("请选择覆盖来源范围且具备审批权限的账号");
+    if(e.recognition()!=null && !direct(actor)) {
+      var snapshot = approvalPolicies.resolvePolicySnapshot(actor, ApprovalOperationType.REVENUE_RECOGNITION);
+      var beforeProvince = sources.assignedProvince(RevenueService.sourceOf(e)).orElse(null);
+      var afterProvince = sources.assignedProvince(source).orElse(null);
+      var effectiveApprover = resolveApprover(actor, approver, snapshot, beforeProvince, afterProvince);
       var request=UUID.randomUUID();
-      entries.submit(request,e,actor,approver,e.recognition(),at);
+      entries.submit(request,e,actor,effectiveApprover,e.recognition(),approvalPolicies.toJson(snapshot),at);
       sources.markRequest(request,e.source(),source);
-      entries.notify(approver,id,request,"SUBMITTED","计收来源信息修改待审核",at);
-      audit.record(actor,"REVENUE_REQUEST",request,"REVENUE_SOURCE_SUBMITTED",Map.of("entryId",id,"before",e.source(),"after",source.fields(),"approverId",approver));
+      notifySubmitted(effectiveApprover, snapshot, id, request, at);
+      audit.record(actor,"REVENUE_REQUEST",request,"REVENUE_SOURCE_SUBMITTED",Map.of("entryId",id,"before",e.source(),"after",source.fields(),"approverId",effectiveApprover));
     } else apply(actor,e,source,null);
     entries.bump(id,at);
     return find(actor,id,false);
   }
-  private boolean canApproveSource(UUID actor, RevenueFields.Source source) {
-    return access.optional(actor, RevenueService.APPROVE_RECOGNITION)
-        .filter(rights -> entries.canWriteSource(rights, source)).isPresent();
+
+  private UUID resolveApprover(UUID actor, UUID requested, ApproverPolicySnapshot snapshot,
+      UUID beforeProvince, UUID afterProvince) {
+    if (snapshot == null || snapshot.isEmpty()) {
+      throw invalid("请选择覆盖来源范围且具备审批权限的账号");
+    }
+    if (requested != null) {
+      boolean okBefore = approvalPolicies.canApprove(
+          requested, ApprovalOperationType.REVENUE_RECOGNITION, snapshot, beforeProvince, null, actor);
+      boolean okAfter = approvalPolicies.canApprove(
+          requested, ApprovalOperationType.REVENUE_RECOGNITION, snapshot, afterProvince, null, actor);
+      if (!okBefore || !okAfter) {
+        throw invalid("请选择覆盖来源范围且具备审批权限的账号");
+      }
+      return requested;
+    }
+    if (snapshot.targetType() == ApproverTargetType.ACCOUNT && !snapshot.accountIds().isEmpty()) {
+      return snapshot.accountIds().getFirst();
+    }
+    throw invalid("请选择覆盖来源范围且具备审批权限的账号");
+  }
+
+  private void notifySubmitted(UUID approver, ApproverPolicySnapshot snapshot, UUID entryId, UUID requestId, Instant at) {
+    if (snapshot != null && snapshot.targetType() == ApproverTargetType.ACCOUNT && !snapshot.accountIds().isEmpty()) {
+      for (UUID accountId : new LinkedHashSet<>(snapshot.accountIds())) {
+        entries.notify(accountId, entryId, requestId, "SUBMITTED", "计收来源信息修改待审核", at);
+      }
+    } else {
+      entries.notify(approver, entryId, requestId, "SUBMITTED", "计收来源信息修改待审核", at);
+    }
   }
 
   public void approve(UUID reviewer,Entry e,Request request) {
-    if (!reviewer.equals(request.approverId()))
-      throw RevenueAccessService.forbidden();
     var original=find(request.initiatorId(),e.id(),false);
     if(!allowed(request.initiatorId(),original))throw RevenueAccessService.forbidden();
     var proposed=fields.normalizeImport(request.proposedSource());
     targetScope(request.initiatorId(),proposed);
-    var initiation = access.action(request.initiatorId(), RevenueService.INITIATE_RECOGNITION);
-    if (!entries.canWriteSource(initiation, RevenueService.sourceOf(original)) || !entries.canWriteSource(initiation, proposed)
-        || !canApproveSource(reviewer, RevenueService.sourceOf(original)) || !canApproveSource(reviewer, proposed))
-      throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    var snapshot = approvalPolicies.fromJson(entries.requestPolicyJson(request.id()));
+    var beforeProvince = sources.assignedProvince(RevenueService.sourceOf(original)).orElse(null);
+    var afterProvince = sources.assignedProvince(proposed).orElse(null);
+    boolean canApprove;
+    if (snapshot == null || snapshot.isEmpty()) {
+      canApprove = reviewer.equals(request.approverId()) && identities.findProjectUser(reviewer).isPresent();
+    } else if (snapshot.targetType() == ApproverTargetType.ACCOUNT) {
+      canApprove = approvalPolicies.canApprove(
+          reviewer, ApprovalOperationType.REVENUE_RECOGNITION, snapshot, afterProvince, null, request.initiatorId());
+    } else {
+      canApprove = reviewer.equals(request.approverId())
+          && approvalPolicies.canApprove(
+              reviewer, ApprovalOperationType.REVENUE_RECOGNITION, snapshot, beforeProvince, null, request.initiatorId())
+          && approvalPolicies.canApprove(
+              reviewer, ApprovalOperationType.REVENUE_RECOGNITION, snapshot, afterProvince, null, request.initiatorId());
+    }
+    if (!canApprove) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     if(sources.duplicate(e.id(),proposed))throw invalid("修改后的六字段组合已存在，请撤销申请并修正");
     apply(reviewer,e,proposed,request.id());
   }

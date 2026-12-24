@@ -5,6 +5,7 @@ import com.pluto.ndi.identity.repository.UserAccountRepository;
 import com.pluto.ndi.identity.repository.UserRoleAssignment;
 import com.pluto.ndi.identity.repository.UserRoleRepository;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -26,15 +27,19 @@ class IdentityPermissionService implements IdentityDirectory {
     private final UserAccountRepository userAccountRepository;
     private final UserRoleRepository userRoleRepository;
     private final com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers;
+    private final ObjectProvider<ApprovalPolicyService> approvalPolicies;
 
     IdentityPermissionService(
             UserAccountRepository userAccountRepository,
             UserRoleRepository userRoleRepository,
-            com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers, RolePermissionService permissions) {
+            com.pluto.ndi.identity.mapper.ReviewerProvinceMapper reviewers,
+            RolePermissionService permissions,
+            ObjectProvider<ApprovalPolicyService> approvalPolicies) {
         this.permissions = permissions;
         this.userAccountRepository = userAccountRepository;
         this.userRoleRepository = userRoleRepository;
         this.reviewers = reviewers;
+        this.approvalPolicies = approvalPolicies;
     }
 
     @Override
@@ -131,12 +136,10 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public boolean canApproveProject(UUID actor, String rule, UUID province, UUID city) {
-        var scope = findPermissionScope(actor, rule + ":approve").orElse(null);
-        if (scope == null) return false;
-        if (city != null || scope.level() != ProjectDataScope.Level.CITY) {
-            return scope.contains(province, city);
-        }
-        return findProjectUser(actor).filter(user -> province.equals(user.provinceId())).isPresent();
+        var policyService = approvalPolicies.getIfAvailable();
+        if (policyService == null) return false;
+        return policyService.canApprove(
+                actor, ProjectApprovalPermissions.fromRule(rule), null, province, city, null);
     }
 
     private List<ProjectUser> provinceUsers(UUID provinceId) {
@@ -197,18 +200,7 @@ class IdentityPermissionService implements IdentityDirectory {
 
     @Override
     public Optional<ProjectDataScope> findPermissionScope(UUID actor, String key) {
-        var scope = permissions.scope(actor, key);
-        if (key.equals(ProjectApprovalPermissions.CITY_CHANGE + ":approve")) {
-            var user = findProjectUser(actor).orElse(null);
-            if (user == null) return Optional.empty();
-            var provinces = new java.util.HashSet<>(user.reviewerProvinceIds());
-            if (user.provinceId() != null) provinces.add(user.provinceId());
-            if (scope.national()) return provinces.isEmpty() ? Optional.empty()
-                    : Optional.of(ProjectDataScope.provinces(provinces));
-            provinces.retainAll(scope.provinces());
-            return new RolePermissionService.Scope(false, provinces, scope.cityProvince(), scope.city()).projectScope();
-        }
-        return scope.projectScope();
+        return permissions.scope(actor, key).projectScope();
     }
 
     @Override
@@ -279,8 +271,7 @@ class IdentityPermissionService implements IdentityDirectory {
     @Override
     public boolean canInitiateMajorChange(ProjectActor actor, UUID province, UUID city, ProjectInitiatorLevel level) {
         return actor.enabled() && level != null && (level != ProjectInitiatorLevel.CITY || city != null)
-                && permissions.scope(actor.id(), ProjectApprovalPermissions.majorChange(level) + ":initiate")
-                        .contains(province, city);
+                && permissions.scope(actor.id(), "opportunities:edit").contains(province, city);
     }
 
     @Override
@@ -291,7 +282,7 @@ class IdentityPermissionService implements IdentityDirectory {
     @Override
     public boolean canAdvanceProjectStage(ProjectActor actor, UUID province, UUID city, ProjectInitiatorLevel level) {
         return actor.enabled() && level != null && (level != ProjectInitiatorLevel.CITY || city != null)
-                && permissions.scope(actor.id(), ProjectApprovalPermissions.STAGE + ":initiate").contains(province, city);
+                && permissions.scope(actor.id(), "opportunities:edit").contains(province, city);
     }
 
     @Override

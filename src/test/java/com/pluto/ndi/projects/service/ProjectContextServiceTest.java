@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectUser;
 import com.pluto.ndi.identity.service.ProjectDataScope;
@@ -28,6 +30,7 @@ class ProjectContextServiceTest {
     private final UUID provinceId = UUID.randomUUID();
     private final UUID cityId = UUID.randomUUID();
     private IdentityDirectory identities;
+    private ApprovalPolicyService approvalPolicies;
     private OrganizationDirectory organizations;
     private ProjectIndustryReferenceRepository industries;
     private ProjectContextService service;
@@ -35,9 +38,10 @@ class ProjectContextServiceTest {
     @BeforeEach
     void setUp() {
         identities = mock(IdentityDirectory.class);
+        approvalPolicies = mock(ApprovalPolicyService.class);
         organizations = mock(OrganizationDirectory.class);
         industries = mock(ProjectIndustryReferenceRepository.class);
-        service = new ProjectContextService(identities, organizations, industries);
+        service = new ProjectContextService(identities, approvalPolicies, organizations, industries);
         when(identities.findProjectUser(actorId)).thenReturn(Optional.of(new ProjectUser(
                 actorId, "省分负责人", provinceId, null, List.of("PROVINCE_REPORTER"))));
         when(identities.findReadableProjectScope(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(
@@ -116,11 +120,11 @@ class ProjectContextServiceTest {
     void includesCurrentActorWhenEligibleForStageApproval() {
         var reviewer = new ProjectUser(UUID.randomUUID(), "接口人", provinceId, null,
                 List.of("INTERFACE_REVIEWER"));
-        var rule = com.pluto.ndi.identity.service.ProjectApprovalPermissions.STAGE;
-        when(identities.findPermissionScope(actorId, rule + ":initiate")).thenReturn(Optional.of(
+        when(identities.findPermissionScope(actorId, "opportunities:edit")).thenReturn(Optional.of(
                 com.pluto.ndi.identity.service.ProjectDataScope.provinces(java.util.Set.of(provinceId))));
         var self = new ProjectUser(actorId, "本人", provinceId, null, List.of("INTERFACE_REVIEWER"));
-        when(identities.findApprovalCandidates(rule, provinceId, null)).thenReturn(List.of(reviewer, self));
+        when(approvalPolicies.listCandidateApprovers(ApprovalOperationType.PROJECT_STAGE, actorId, provinceId, null))
+                .thenReturn(List.of(reviewer, self));
 
         assertThat(service.stageApprovers(actorId, provinceId, null)).containsExactly(reviewer, self);
     }
@@ -129,10 +133,10 @@ class ProjectContextServiceTest {
     void findsMajorChangeApproversByInitiatorLevel() {
         var reviewer = new ProjectUser(UUID.randomUUID(), "接口人", provinceId, null,
                 List.of("INTERFACE_REVIEWER"));
-        var rule = com.pluto.ndi.identity.service.ProjectApprovalPermissions.PROVINCE_CHANGE;
-        when(identities.findPermissionScope(actorId, rule + ":initiate")).thenReturn(Optional.of(
+        when(identities.findPermissionScope(actorId, "opportunities:edit")).thenReturn(Optional.of(
                 com.pluto.ndi.identity.service.ProjectDataScope.provinces(java.util.Set.of(provinceId))));
-        when(identities.findApprovalCandidates(rule, provinceId, null)).thenReturn(List.of(reviewer));
+        when(approvalPolicies.listCandidateApprovers(ApprovalOperationType.PROJECT_PROVINCE_CHANGE, actorId, provinceId, null))
+                .thenReturn(List.of(reviewer));
 
         assertThat(service.majorChangeApprovers(actorId, provinceId, null,
                 com.pluto.ndi.identity.service.ProjectInitiatorLevel.PROVINCE)).containsExactly(reviewer);

@@ -4,7 +4,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import com.pluto.ndi.identity.service.ApprovalPolicyService;
 import com.pluto.ndi.identity.service.IdentityDirectory;
+import com.pluto.ndi.identity.service.ProjectApprovalPermissions;
 import com.pluto.ndi.identity.service.ProjectUser;
 import com.pluto.ndi.identity.service.ProjectInitiatorLevel;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
@@ -25,12 +28,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProjectContextService {
 
     private final IdentityDirectory identities;
+    private final ApprovalPolicyService approvalPolicies;
     private final OrganizationDirectory organizations;
     private final ProjectIndustryReferenceRepository industries;
 
-    public ProjectContextService(IdentityDirectory identities, OrganizationDirectory organizations,
-            ProjectIndustryReferenceRepository industries) {
+    public ProjectContextService(IdentityDirectory identities, ApprovalPolicyService approvalPolicies,
+            OrganizationDirectory organizations, ProjectIndustryReferenceRepository industries) {
         this.identities = identities;
+        this.approvalPolicies = approvalPolicies;
         this.organizations = organizations;
         this.industries = industries;
     }
@@ -119,23 +124,23 @@ public class ProjectContextService {
 
     @Transactional(readOnly = true)
     public List<ProjectUser> stageApprovers(UUID actor, UUID provinceId, UUID cityId) {
-        return approvalCandidates(actor, provinceId, cityId, com.pluto.ndi.identity.service.ProjectApprovalPermissions.STAGE);
+        return approvalCandidates(actor, provinceId, cityId, ApprovalOperationType.PROJECT_STAGE);
     }
 
     @Transactional(readOnly = true)
     public List<ProjectUser> majorChangeApprovers(UUID actor, UUID provinceId, UUID cityId, ProjectInitiatorLevel level) {
         return approvalCandidates(actor, provinceId, cityId,
-                com.pluto.ndi.identity.service.ProjectApprovalPermissions.majorChange(level));
+                ProjectApprovalPermissions.majorChangeOperationType(level));
     }
 
-    private List<ProjectUser> approvalCandidates(UUID actor, UUID province, UUID city, String rule) {
-        var scope = identities.findPermissionScope(actor, rule + ":initiate")
+    private List<ProjectUser> approvalCandidates(UUID actor, UUID province, UUID city, ApprovalOperationType operationType) {
+        var scope = identities.findPermissionScope(actor, "opportunities:edit")
                 .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
         boolean allowed = scope.contains(province, city)
                 || city == null && scope.level() == com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY
                    && province.equals(currentUser(actor).provinceId());
         if (!allowed) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-        return identities.findApprovalCandidates(rule, province, city);
+        return approvalPolicies.listCandidateApprovers(operationType, actor, province, city);
     }
 
     @Transactional(readOnly = true)
