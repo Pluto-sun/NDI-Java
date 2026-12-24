@@ -10,12 +10,12 @@ import com.pluto.ndi.projects.service.*;
 import com.pluto.ndi.revenue.domain.Revenue.Request;
 import com.pluto.ndi.revenue.service.RevenueService;
 import com.pluto.ndi.shared.approval.ApprovalWorkflow;
+import com.pluto.ndi.shared.web.PageResponse;
 import com.pluto.ndi.workflow.dto.*;
 import com.pluto.ndi.workflow.dto.UnifiedApproval.*;
 import com.pluto.ndi.workflow.mapper.UnifiedApprovalMapper;
 import java.util.*;
 import java.util.stream.Collectors;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,7 +69,8 @@ public class UnifiedApprovalService {
 
     private void projectRows(UUID actor, View view, List<UnifiedApproval> rows, Map<UUID,String> names) {
         var scope = identity.findPermissionScope(actor,"approvals:view");
-        var pending = view == View.inbox ? inbox.findPending(actor, PageRequest.of(0,Integer.MAX_VALUE))
+        var pending = view == View.inbox ? WorkflowPage.loadAll(
+                request -> PageResponse.from(inbox.findPending(actor, request)))
                 .stream().map(ApprovalTaskSummary::requestId).toList() : List.<UUID>of();
         for (var p : mapper.projects(actor, view, pending)) {
             if (view != View.inbox && scope.filter(s -> s.contains(p.provinceId(),p.cityId())).isEmpty()) continue;
@@ -140,7 +141,9 @@ public class UnifiedApprovalService {
     }
 
     private void formalRows(UUID actor, View view, List<UnifiedApproval> rows, Map<UUID,String> names) {
-        var tickets = formal.tickets(actor,view == View.processed ? "records" : view.name(),0,Integer.MAX_VALUE).items();
+        var formalView = view == View.processed ? "records" : view.name();
+        var tickets = WorkflowPage.loadAll(request ->
+                formal.tickets(actor, formalView, request.getPageNumber(), request.getPageSize()));
         var metadata = mapper.metadata(tickets.stream().map(Approval::id).toList(),true);
         for (var a : tickets) {
             var m = metadata.get(a.id());

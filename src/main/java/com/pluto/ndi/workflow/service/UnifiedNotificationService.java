@@ -5,11 +5,11 @@ import com.pluto.ndi.formal.service.FormalService;
 import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.projects.service.*;
 import com.pluto.ndi.revenue.service.RevenueService;
+import com.pluto.ndi.shared.web.PageResponse;
 import com.pluto.ndi.workflow.dto.*;
 import com.pluto.ndi.workflow.dto.UnifiedNotification.Source;
 import com.pluto.ndi.workflow.mapper.UnifiedNotificationMapper;
 import java.util.*;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,7 +56,7 @@ public class UnifiedNotificationService {
         require(actor);
         var rows = new ArrayList<UnifiedNotification>();
         if (source == null || source == Source.APPROVAL) {
-            approvals.findMine(actor, PageRequest.of(0, Integer.MAX_VALUE)).forEach(n ->
+            WorkflowPage.loadAll(request -> PageResponse.from(approvals.findMine(actor, request))).forEach(n ->
                     rows.add(new UnifiedNotification(n.id(), Source.APPROVAL, "商机审批通知",
                             UnifiedNotificationMapper.event(n.eventKind()), "/approvals/" + n.requestId(),
                             n.readAt(), n.createdAt())));

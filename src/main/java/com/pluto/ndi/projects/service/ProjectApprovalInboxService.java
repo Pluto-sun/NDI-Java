@@ -60,7 +60,7 @@ public class ProjectApprovalInboxService {
         var now = Instant.now(clock);
         var eligible = eligiblePending(actorId);
         int start = (int) Math.min(pageable.getOffset(), eligible.size());
-        int end = Math.min(start + pageable.getPageSize(), eligible.size());
+        int end = (int) Math.min((long) start + pageable.getPageSize(), eligible.size());
         var pageItems = eligible.subList(start, end).stream()
                 .map(request -> ApprovalTaskSummary.from(request, now))
                 .toList();

@@ -169,6 +169,24 @@ class UnifiedWorkflowIT extends ApplicationMySqlIT {
                 .content(json.writeValueAsBytes(java.util.Map.of("sourceType",source,"decision",decision,"opinion",opinion))));
     }
 
+    @Test void unifiedInboxReturnsBothFormalApprovals() throws Exception {
+        var ids = new java.util.ArrayList<String>();
+        for (int i = 1; i <= 2; i++) {
+            revenue("MASTER" + i);
+            revenue("ALIAS" + i);
+            var target = sync.syncByRef(reviewer, "CONTRACT", "MASTER" + i).projectId();
+            var source = sync.syncByRef(reviewer, "CONTRACT", "ALIAS" + i).projectId();
+            ids.add(merges.submit(applicant, new com.pluto.ndi.formal.dto.FormalMerge.Submit(
+                    target, source, false, "重复项目")).approvalId().toString());
+        }
+        mvc.perform(get(TASKS).header(ACTOR, reviewer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.items[*].id",
+                        org.hamcrest.Matchers.containsInAnyOrder(ids.getFirst(), ids.getLast())));
+        org.assertj.core.api.Assertions.assertThat(formal.tickets(reviewer, "inbox", 0, Integer.MAX_VALUE)
+                .totalPages()).isEqualTo(1);
+    }
+
     @Test void sixSourcesWithMergePreviewAndDomainDecisions() throws Exception {
         var stage = project("STAGE_ADVANCEMENT","CITY");
         var cityChange = project("MAJOR_CHANGE","CITY");

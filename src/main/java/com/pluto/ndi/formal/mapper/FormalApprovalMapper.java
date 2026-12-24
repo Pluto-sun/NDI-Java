@@ -115,7 +115,7 @@ public class FormalApprovalMapper {
         var selected=ids.stream().skip((long)page*size).limit(size).toList();
         var tickets=selected.isEmpty() ? List.<Ticket>of() : read(
                 "SELECT * FROM formal_approval WHERE BIN_TO_UUID(id) IN (:ids)",args.addValue("ids",selected));
-        return new PageResponse<>(tickets,page,size,ids.size(),(ids.size()+size-1)/size);
+        return new PageResponse<>(tickets,page,size,ids.size(),Math.ceilDiv(ids.size(), size));
     }
 
     private static UUID uuid(String value) {
