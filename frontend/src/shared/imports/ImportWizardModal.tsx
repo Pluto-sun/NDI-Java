@@ -8,10 +8,18 @@ type Props = Omit<AppModalProps, 'width' | 'styles' | 'maskClosable' | 'classNam
   mapping?: boolean;
 };
 
-export function ImportWizardModal({ step, completed, mapping, children, ...props }: Props) {
+export function ImportWizardModal({
+  step,
+  completed,
+  mapping,
+  children,
+  'data-testid': testId = 'import-wizard',
+  ...props
+}: Props) {
   return (
     <AppModal
       {...props}
+      data-testid={testId}
       width={960}
       maskClosable={false}
       className="ndi-import-modal"

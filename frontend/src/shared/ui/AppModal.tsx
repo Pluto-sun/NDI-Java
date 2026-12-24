@@ -91,8 +91,9 @@ export function AppModal({
       }}
       styles={mergedStyles}
       rootClassName={['ndi-antd-scope', className].filter(Boolean).join(' ')}
+      modalRender={testId ? (node) => <div data-testid={testId}>{node}</div> : undefined}
     >
-      <div className="ndi-antd-scope" data-testid={testId} style={{ minWidth: 0 }}>
+      <div className="ndi-antd-scope" style={{ minWidth: 0 }}>
         {children}
       </div>
     </Modal>

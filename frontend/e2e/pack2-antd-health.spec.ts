@@ -133,11 +133,11 @@ for (const [width, height] of [
       const wizard = page.getByTestId('import-wizard');
       await expect(wizard).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(1);
-      await expect(wizard.locator('.ant-steps-item-title')).toHaveText([
-        '上传文件',
-        '字段映射',
-        '预检与导入',
-      ]);
+      await expect(wizard.locator('.ant-steps-item-title')).toHaveText(
+        path === '/projects'
+          ? ['上传文件', '校验修正', '导入结果']
+          : ['上传文件', '字段映射', '预检与导入'],
+      );
       await expect(wizard.getByTestId('import-upload-prompt')).toBeVisible();
       await assertDesktopLayoutHealth(page);
       await page.getByRole('button', { name: /^关闭Excel / }).click();
@@ -161,12 +161,12 @@ test('包 2 过渡期间四个驾驶舱可用', async ({ page }) => {
 
 test('1280×720 新建项目校验后底栏完整可操作', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
-  await page.getByTestId('projects-create-link').click();
-  const dialog = page.getByRole('dialog', { name: /^新建项目/ });
-  const submit = dialog.getByRole('button', { name: '创建项目', exact: true });
-  await dialog.getByPlaceholder('请输入项目名称（至少 2 个字符）').fill('短');
+  await page.getByTestId('opportunities-create-link').click();
+  const dialog = page.getByRole('dialog', { name: /^新建商机/ });
+  const submit = dialog.getByRole('button', { name: '创建商机', exact: true });
+  await dialog.getByPlaceholder('请输入商机名称（至少 2 个字符）').fill('短');
   await submit.click();
   await expect(
     dialog.getByRole('alert').filter({ hasText: '项目名称至少需要 2 个字符。' }),
