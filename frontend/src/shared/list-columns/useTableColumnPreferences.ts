@@ -1,41 +1,56 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { Field, ListId } from './api';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from '../api/useLiveQuery';
+import { listColumnsApi, type Field, type Fixed, type ListId } from './api';
 import { loginOrderKey, orderChanged } from './loginOrder';
-import { orderedIds, readPreferences, type Preferences } from './preferences';
+import {
+  readPreferences,
+  resetStoredPreferences,
+  resolveColumnState,
+  writePreferences,
+  type Preferences,
+} from './preferences';
 
 export interface TableColumnPreferencesOptions {
   list: ListId;
   accountId: string;
   fields: Field[];
-  /** 管理员全局固定列（初始基线，默认显示在左侧且不可取消） */
-  fixedFields?: string[];
-  /** 管理员全局隐藏列（硬约束，普通用户不可见且不可重新勾选） */
-  hiddenFields?: string[];
-  /** 管理员默认列序 */
-  defaultOrder?: string[];
+  /** 可选：若外部已加载服务端配置可直接传入；未传入时自动读取 GET /api/v1/list-columns/{list} */
+  config?: Fixed | null;
 }
 
 /**
- * 与 PersonalizedTable 同源的列偏好状态管理，供直接使用 Ant Table 的台账页（如正式项目、标杆项目分配）
- * 统一复用公共 ColumnSettingsPopover，并无缝承接「全局配置 + 个人偏好」两层解耦规则。
+ * 全站 11 张台账共用的列偏好状态管理 Hook：
+ * 自动读取服务端 list-columns 配置（fixedFields / hiddenFields / lockedFields / defaultOrder / version），
+ * 严格落实「全局硬约束 + 个人偏好 + 版本递增回退最新全局基线」两层解耦规则。
  */
 export function useTableColumnPreferences({
   list,
   accountId,
   fields,
-  fixedFields = [],
-  hiddenFields = [],
-  defaultOrder: serverDefaultOrder = [],
+  config,
 }: TableColumnPreferencesOptions) {
   const storageKey = `ndi.list-columns:${accountId}:${list}`;
   const [preferences, setPreferences] = useState<Preferences>(() => readPreferences(storageKey));
+  const [storageError, setStorageError] = useState('');
+
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      config !== undefined ? Promise.resolve(config) : listColumnsApi.read(list, signal),
+    [list, config],
+  );
+  const { data: loadedConfig, error, refresh } = useLiveQuery(load, '无法加载固定列配置');
+  const data = config !== undefined ? config : loadedConfig;
 
   useEffect(() => {
     setPreferences(readPreferences(storageKey));
     const update = () => setPreferences(readPreferences(storageKey));
     window.addEventListener(orderChanged, update);
     const storage = (event: StorageEvent) => {
-      if (event.key === 'ndi.column-order-login' || event.key === loginOrderKey(storageKey)) {
+      if (
+        event.key === 'ndi.column-order-login' ||
+        event.key === storageKey ||
+        event.key === loginOrderKey(storageKey)
+      ) {
         update();
       }
     };
@@ -48,59 +63,70 @@ export function useTableColumnPreferences({
 
   const ids = useMemo(() => fields.map(({ id }) => id), [fields]);
   const lookup = useMemo(() => new Map(fields.map((col) => [col.id, col])), [fields]);
-  const adminHidden = useMemo(() => new Set(hiddenFields), [hiddenFields]);
-  const allowedIds = useMemo(() => ids.filter((id) => !adminHidden.has(id)), [ids, adminHidden]);
-  const fixed = useMemo(
-    () => fixedFields.filter((id) => allowedIds.includes(id)),
-    [fixedFields, allowedIds],
-  );
-  const defaultOrder = useMemo(
+  const serverVersion = data?.version;
+
+  const resolved = useMemo(
     () =>
-      serverDefaultOrder.length
-        ? serverDefaultOrder.filter((id) => allowedIds.includes(id))
-        : allowedIds,
-    [serverDefaultOrder, allowedIds],
+      resolveColumnState({
+        ids,
+        fixedFields: data?.fixedFields,
+        hiddenFields: data?.hiddenFields,
+        lockedFields: data?.lockedFields,
+        defaultOrder: data?.defaultOrder,
+        version: serverVersion,
+        preferences,
+      }),
+    [
+      ids,
+      data?.fixedFields,
+      data?.hiddenFields,
+      data?.lockedFields,
+      data?.defaultOrder,
+      serverVersion,
+      preferences,
+    ],
   );
 
-  const movable = useMemo(
-    () =>
-      orderedIds(allowedIds, {
-        ...preferences,
-        order: preferences.order.length ? preferences.order : defaultOrder,
-      }).filter((id) => !fixed.includes(id)),
-    [allowedIds, preferences, defaultOrder, fixed],
-  );
-
-  const shown = fixed.length > 0 || movable.some((id) => !preferences.hidden.includes(id));
-
-  const visibleIds = useMemo(() => {
-    const visibleMovable = movable.filter(
-      (id, index) => !preferences.hidden.includes(id) || (!shown && index === 0),
-    );
-    return [...fixed, ...visibleMovable];
-  }, [fixed, movable, preferences.hidden, shown]);
-
-  function save(next: Preferences) {
-    setPreferences(next);
+  useEffect(() => {
+    if (!resolved.versionStale || serverVersion === undefined) return;
     try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({ hidden: next.hidden, widths: next.widths }),
-      );
-      localStorage.setItem(loginOrderKey(storageKey), JSON.stringify(next.order));
+      const reset = resetStoredPreferences(storageKey, serverVersion);
+      setPreferences(reset);
+      setStorageError('');
     } catch {
-      // 忽略浏览器隐私模式存储限制
+      setPreferences(resolved.effectivePreferences);
     }
-  }
+  }, [resolved.versionStale, resolved.effectivePreferences, storageKey, serverVersion]);
+
+  const save = useCallback(
+    (next: Preferences) => {
+      try {
+        const saved = writePreferences(storageKey, next, serverVersion);
+        setPreferences(saved);
+        setStorageError('');
+      } catch {
+        setPreferences(serverVersion === undefined ? next : { ...next, version: serverVersion });
+        setStorageError('浏览器无法保存列设置。本次设置在离开页面后可能丢失。');
+      }
+    },
+    [storageKey, serverVersion],
+  );
 
   return {
-    ids: allowedIds,
-    fixed,
-    movable,
-    defaultOrder,
-    shown,
-    visibleIds,
-    preferences,
+    data,
+    ready: Boolean(data),
+    error,
+    refresh,
+    storageError,
+    ids: resolved.allowedIds,
+    fixed: resolved.fixed,
+    locked: resolved.locked,
+    adminHidden: resolved.adminHidden,
+    movable: resolved.movable,
+    defaultOrder: resolved.defaultOrder,
+    shown: resolved.shown,
+    visibleIds: resolved.visibleIds,
+    preferences: resolved.effectivePreferences,
     lookup,
     save,
   };

@@ -1,10 +1,16 @@
 import { loginOrderKey } from './loginOrder';
+import { defaultPreferences, maxWidth, minWidth, type Preferences } from './columnState';
 
-export type Preferences = { order: string[]; hidden: string[]; widths: Record<string, number> };
-
-export const defaultPreferences: Preferences = { order: [], hidden: [], widths: {} };
-export const minWidth = 72;
-export const maxWidth = 520;
+export {
+  defaultPreferences,
+  maxWidth,
+  minWidth,
+  orderedIds,
+  resolveColumnState,
+  type Preferences,
+  type ResolveColumnStateInput,
+  type ResolvedColumnState,
+} from './columnState';
 
 function stringIds(value: unknown): string[] {
   return Array.isArray(value)
@@ -25,13 +31,33 @@ export function readPreferences(key: string): Preferences {
           : [],
       ),
     );
-    return { order: stringIds(temporary), hidden: stringIds(data.hidden), widths };
+    const version =
+      typeof data.version === 'number' && Number.isFinite(data.version) ? data.version : undefined;
+    return { order: stringIds(temporary), hidden: stringIds(data.hidden), widths, version };
   } catch {
     return defaultPreferences;
   }
 }
 
-export function orderedIds(ids: string[], preferences: Preferences): string[] {
-  const existing = preferences.order.filter((id) => ids.includes(id));
-  return [...existing, ...ids.filter((id) => !existing.includes(id))];
+export function writePreferences(key: string, next: Preferences, version?: number): Preferences {
+  const persistedVersion = version ?? next.version;
+  const saved: Preferences =
+    persistedVersion === undefined ? next : { ...next, version: persistedVersion };
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      hidden: saved.hidden,
+      widths: saved.widths,
+      ...(persistedVersion === undefined ? {} : { version: persistedVersion }),
+    }),
+  );
+  localStorage.setItem(loginOrderKey(key), JSON.stringify(saved.order));
+  return saved;
+}
+
+export function resetStoredPreferences(key: string, version: number): Preferences {
+  const reset: Preferences = { ...defaultPreferences, version };
+  localStorage.setItem(key, JSON.stringify({ hidden: [], widths: {}, version }));
+  localStorage.removeItem(loginOrderKey(key));
+  return reset;
 }

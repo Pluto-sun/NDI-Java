@@ -20,6 +20,7 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
+import { ApiError } from '../../shared/api/http';
 import { moveColumn } from '../../shared/list-columns/ColumnChoices';
 import {
   listColumnsApi,
@@ -33,11 +34,17 @@ import { InfoTooltip } from '../../shared/ui/InfoTooltip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import '../../shared/ui/managementLedger.css';
 import { ImportTemplateConfigTab } from './ImportTemplateConfigTab';
-import {
-  defaultFieldsOrder,
-  isLocalSupplementalList,
-  mergeFullListCatalog,
-} from './listColumnMockAdapter';
+
+function defaultFieldsOrder(fields: Field[]): string[] {
+  return fields.map((f) => f.id);
+}
+
+function formatAdminError(cause: unknown, actionLabel: string): string {
+  if (cause instanceof ApiError && cause.status === 409) {
+    return `配置已被其他管理员更新（版本冲突 409），请点击「刷新列表」获取最新配置后再${actionLabel}。`;
+  }
+  return cause instanceof Error ? cause.message : `${actionLabel}失败，请重试。`;
+}
 
 type ColumnRow = Field & {
   locked: boolean;
@@ -52,7 +59,6 @@ export default function ListColumnAdministrationPage() {
   const [activeTab, setActiveTab] = useState<'lists' | 'templates'>('lists');
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [serverIds, setServerIds] = useState<Set<ListId>>(() => new Set());
   const [listId, setListId] = useState<ListId>('FORMAL_PROJECTS');
   const [draftFixed, setDraftFixed] = useState<string[]>([]);
   const [draftHidden, setDraftHidden] = useState<string[]>([]);
@@ -67,11 +73,8 @@ export default function ListColumnAdministrationPage() {
       .manage()
       .then((result) => {
         if (!active) return;
-        const merged = mergeFullListCatalog(result);
-        setCatalog(merged.catalog);
-        setServerIds(merged.serverIds);
-        const target =
-          merged.catalog.lists.find(({ id }) => id === listId) ?? merged.catalog.lists[0];
+        setCatalog(result);
+        const target = result.lists.find(({ id }) => id === listId) ?? result.lists[0];
         if (target) {
           setListId(target.id);
           setDraftFixed(target.fixedFields ?? []);
@@ -79,6 +82,7 @@ export default function ListColumnAdministrationPage() {
         }
         setDraftOrder(null);
         setDraftSortable(null);
+        setError('');
       })
       .catch((cause) => {
         if (active) setError((cause as Error).message);
@@ -156,13 +160,31 @@ export default function ListColumnAdministrationPage() {
     setError('');
   }
 
-  function resetDefault() {
+  async function resetDefault() {
     if (!list) return;
-    setDraftHidden([]);
-    setDraftOrder(defaultFieldsOrder(list.fields));
-    setDraftFixed(list.lockedFields?.slice(0, 1) ?? []);
-    setDraftSortable(list.sortCandidates ?? []);
+    setBusy(true);
     setError('');
+    try {
+      const result = await listColumnsApi.resetDefault(listId, list.version ?? 0);
+      setCatalog(
+        (current) =>
+          current && {
+            ...current,
+            lists: current.lists.map((item) =>
+              item.id === listId ? { ...item, ...result } : item,
+            ),
+          },
+      );
+      setDraftFixed(result.fixedFields ?? []);
+      setDraftHidden(result.hiddenFields ?? []);
+      setDraftOrder(null);
+      setDraftSortable(null);
+      success(`${list.title}的列配置已恢复默认。`);
+    } catch (cause) {
+      setError(formatAdminError(cause, '恢复默认'));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit() {
@@ -173,37 +195,9 @@ export default function ListColumnAdministrationPage() {
     const nextOrder = [...orderedFixed, ...currentOrder.filter((id) => !orderedFixed.includes(id))];
 
     try {
-      if (isLocalSupplementalList(listId, serverIds)) {
-        // TODO(DEV): 后端补齐 FORMAL_PROJECTS / BENCHMARKS 列表列配置接口及 hiddenFields 字段持久化
-        setCatalog(
-          (current) =>
-            current && {
-              ...current,
-              lists: current.lists.map((item) =>
-                item.id === listId
-                  ? {
-                      ...item,
-                      fixedFields: orderedFixed,
-                      hiddenFields: draftHidden,
-                      defaultOrder: nextOrder,
-                      sortableFields: currentSortable,
-                      version: (item.version ?? 0) + 1,
-                    }
-                  : item,
-              ),
-            },
-        );
-        setDraftFixed(orderedFixed);
-        setDraftOrder(null);
-        setDraftSortable(null);
-        success(`${list.title}的列配置已更新（演示态占位，待接入后端持久化）。`);
-        return;
-      }
-
       const result = await listColumnsApi.save(listId, orderedFixed, {
         defaultOrder: nextOrder,
         sortableFields: currentSortable,
-        // TODO(DEV): 后端 list-columns PUT 接口接收 hiddenFields 并递增全局 version
         hiddenFields: draftHidden,
         version: list.version ?? 0,
       });
@@ -212,19 +206,17 @@ export default function ListColumnAdministrationPage() {
           current && {
             ...current,
             lists: current.lists.map((item) =>
-              item.id === listId
-                ? { ...item, ...result, hiddenFields: result.hiddenFields ?? draftHidden }
-                : item,
+              item.id === listId ? { ...item, ...result } : item,
             ),
           },
       );
       setDraftFixed(result.fixedFields);
-      setDraftHidden(result.hiddenFields ?? draftHidden);
+      setDraftHidden(result.hiddenFields ?? []);
       setDraftOrder(null);
       setDraftSortable(null);
       success(`${list.title}的列配置已保存。`);
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(formatAdminError(cause, '保存'));
     } finally {
       setBusy(false);
     }
@@ -357,6 +349,7 @@ export default function ListColumnAdministrationPage() {
             checked={record.sortable}
             disabled={busy || record.hidden}
             aria-label={`允许排序 ${record.label}`}
+            data-testid={`list-column-sortable-${record.id}`}
             onChange={(checked) =>
               setDraftSortable(
                 checked
@@ -401,7 +394,9 @@ export default function ListColumnAdministrationPage() {
               label: item.title,
             }))}
           />
-          <Tag style={{ marginInlineEnd: 0 }}>版本 v{list.version ?? 0}</Tag>
+          <Tag data-testid="list-columns-version-tag" style={{ marginInlineEnd: 0 }}>
+            版本 v{list.version ?? 0}
+          </Tag>
           {listId === 'BENCHMARKS' && (
             <Tag color="default" style={{ marginInlineEnd: 0 }}>
               配置页（无导入/导出）
@@ -412,7 +407,7 @@ export default function ListColumnAdministrationPage() {
           icon={<RollbackOutlined />}
           disabled={busy}
           data-testid="list-columns-reset-default-btn"
-          onClick={resetDefault}
+          onClick={() => void resetDefault()}
         >
           一键恢复默认
         </Button>
@@ -445,7 +440,11 @@ export default function ListColumnAdministrationPage() {
           {error && <Feedback tone="error">{error}</Feedback>}
         </div>
         <Space size={8}>
-          <Button disabled={!changed || busy} onClick={() => selectList(listId)}>
+          <Button
+            disabled={!changed || busy}
+            data-testid="list-columns-discard-btn"
+            onClick={() => selectList(listId)}
+          >
             放弃修改
           </Button>
           <Button
@@ -468,7 +467,9 @@ export default function ListColumnAdministrationPage() {
       subtitle="统一维护全站 11 张业务台账列配置与 11 套导入模板字段及三色表头规范（仅系统管理员可见）"
       headerExtra={
         activeTab === 'lists' ? (
-          <Button onClick={() => setRevision((v) => v + 1)}>刷新列表</Button>
+          <Button data-testid="list-columns-refresh-btn" onClick={() => setRevision((v) => v + 1)}>
+            刷新列表
+          </Button>
         ) : undefined
       }
       compact

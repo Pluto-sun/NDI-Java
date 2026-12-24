@@ -9,6 +9,7 @@ interface ColumnSettingsPopoverProps {
   disabled: boolean;
   ids: string[];
   fixed: string[];
+  locked?: string[];
   movable: string[];
   defaultOrder: string[];
   shown: boolean;
@@ -21,6 +22,7 @@ export function ColumnSettingsPopover({
   disabled,
   ids,
   fixed,
+  locked = [],
   movable,
   defaultOrder,
   shown,
@@ -44,6 +46,7 @@ export function ColumnSettingsPopover({
     setDraft(null);
   };
 
+  const lockedSet = new Set(locked);
   const draftOrder = draft
     ? orderedIds(ids, {
         ...draft,
@@ -51,7 +54,10 @@ export function ColumnSettingsPopover({
       })
     : [];
   const draftMovable = draftOrder.filter((id) => !fixed.includes(id));
-  const canApply = fixed.length > 0 || draftMovable.some((id) => !draft?.hidden.includes(id));
+  const canApply =
+    fixed.length > 0 ||
+    locked.some((id) => ids.includes(id)) ||
+    draftMovable.some((id) => !draft?.hidden.includes(id));
   const resolveFields = (keys: string[]) => keys.flatMap((key) => lookup.get(key) ?? []);
 
   const content = draft ? (
@@ -80,14 +86,16 @@ export function ColumnSettingsPopover({
             <ColumnChoices
               fields={resolveFields(draftMovable)}
               selected={(id) => !draft.hidden.includes(id)}
-              toggle={(id) =>
+              isLocked={(id) => lockedSet.has(id)}
+              toggle={(id) => {
+                if (lockedSet.has(id)) return;
                 setDraft({
                   ...draft,
                   hidden: draft.hidden.includes(id)
                     ? draft.hidden.filter((field) => field !== id)
                     : [...draft.hidden, id],
-                })
-              }
+                });
+              }}
               move={(from, to) => {
                 const next = moveColumn(draftMovable, from, to);
                 let index = 0;

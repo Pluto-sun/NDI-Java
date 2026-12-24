@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { openColumnSettingsPopover } from './antd-helpers';
+import { openColumnSettingsPopover, selectAntdOption } from './antd-helpers';
 import { chooseActor, ids } from './support/projects';
 import { requiredRevenueFields } from './support/revenue';
 
@@ -8,16 +8,18 @@ const api = 'http://127.0.0.1:18080/api/v1';
 const admin = { 'X-NDI-Actor-Id': ids.admin };
 const reader = { 'X-NDI-Actor-Id': ids.reporter };
 const paths = {
-  AGENT_REVIEWS: '/capability/agent-reviews',
+  FORMAL_PROJECTS: '/projects',
+  PROJECTS: '/opportunities',
   REVENUE: '/revenue',
-  PROJECTS: '/projects',
   PRODUCTION: '/scheduling',
+  BENCHMARKS: '/benchmarks',
   GEWU_DEVICE: '/capability/gewu-devices',
   GEWU: '/capability/gewu',
   WANGWU: '/capability/wangwu',
   AGENTS_LIVE: '/capability/agents-live',
   AGENTS_DEVELOPMENT: '/capability/agents-development',
-};
+  AGENT_REVIEWS: '/capability/agent-reviews',
+} as const;
 
 function columns(table: Locator) {
   return table
@@ -25,7 +27,7 @@ function columns(table: Locator) {
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-column-id')));
 }
 
-test('计收列个性化与管理员固定列跨账号生效，横向滚动保持详情入口', async ({
+test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横向滚动保持详情入口', async ({
   page,
   context,
   request,
@@ -56,7 +58,9 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
 
   let panel = await openColumnSettingsPopover(page);
   const check = (name: string) => panel.getByRole('checkbox', { name, exact: true });
-  await check('来源项目').uncheck();
+  await expect(check('来源项目')).toBeChecked();
+  await expect(check('来源项目')).toBeDisabled();
+  await check('三化分类').uncheck();
   await panel.getByRole('button', { name: '省份上移', exact: true }).click();
   await panel.getByRole('button', { name: '应用', exact: true }).click();
   await expect
@@ -65,7 +69,7 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
       'province',
       'fee-month',
       'city',
-      'category',
+      'source-project',
       'customer',
       'contract',
       'clause',
@@ -80,19 +84,19 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
   panel = await openColumnSettingsPopover(page);
   await panel.getByRole('button', { name: '恢复默认', exact: true }).click();
   await panel.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(table.locator('th[data-column-id="source-project"]')).toHaveCount(0);
+  await expect(table.locator('th[data-column-id="category"]')).toHaveCount(0);
 
   const management = await context.newPage();
   try {
     await management.goto('/admin/list-columns');
     await chooseActor(management, ids.admin);
-    const options = management.getByRole('region', { name: '可固定的业务列' });
-    const fixedOrder = management.getByRole('region', { name: '固定列顺序' });
-    const save = management.getByRole('button', { name: '保存当前列表', exact: true });
-    await options.getByRole('checkbox', { name: '费用账期', exact: true }).click();
-    await expect(fixedOrder.getByRole('checkbox', { name: '费用账期', exact: true })).toBeChecked();
-    await options.getByRole('checkbox', { name: '来源项目', exact: true }).click();
-    await expect(fixedOrder.getByRole('checkbox', { name: '来源项目', exact: true })).toBeChecked();
+    await selectAntdOption(management, management.getByTestId('list-columns-select'), '计收列表');
+    const save = management.getByTestId('list-columns-save-btn');
+    await expect(management.getByTestId('list-column-visible-source-project')).toBeChecked();
+    await expect(management.getByTestId('list-column-visible-source-project')).toBeDisabled();
+    await management.getByTestId('list-column-fixed-fee-month').click();
+    await management.getByTestId('list-column-fixed-source-project').click();
+    await management.getByTestId('list-column-visible-category').click();
     await save.click();
     await expect(management.getByText(/的列配置已保存/)).toBeVisible();
     await management.screenshot({ path: info.outputPath('list-columns-admin.png') });
@@ -104,12 +108,14 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
       'data-column-id',
       'fee-month',
     );
+    await expect(adminTable.locator('thead th[data-column-id="category"]')).toHaveCount(0);
 
     await page.reload();
     panel = await openColumnSettingsPopover(page);
     await expect(check('费用账期')).toBeDisabled();
     await expect(check('来源项目')).toBeChecked();
     await expect(check('来源项目')).toBeDisabled();
+    await expect(check('三化分类')).toHaveCount(0);
     await expect(panel.getByRole('button', { name: '来源项目上移', exact: true })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('list-columns-personal.png') });
     await panel.getByRole('button', { name: '取消', exact: true }).click();
@@ -128,9 +134,8 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
     await expect(table.locator('th[data-column-id="fee-month"]')).toBeVisible();
 
     await management.goto('/admin/list-columns');
-    const listItems = fixedOrder.getByRole('listitem');
-    await listItems.first().locator('.column-drag').dragTo(listItems.nth(1));
-    await expect(listItems.first()).toContainText('来源项目');
+    await selectAntdOption(management, management.getByTestId('list-columns-select'), '计收列表');
+    await management.getByTestId('list-column-move-up-source-project').click();
     await save.click();
     await expect(management.getByText(/的列配置已保存/)).toBeVisible();
     await page.reload();
@@ -138,18 +143,11 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
       .poll(async () => (await columns(table)).slice(0, 2))
       .toEqual(['source-project', 'fee-month']);
 
-    await fixedOrder.getByRole('checkbox', { name: '来源项目', exact: true }).click();
-    await fixedOrder.getByRole('checkbox', { name: '费用账期', exact: true }).click();
-    await expect(fixedOrder.getByRole('checkbox')).toHaveCount(0);
-    await save.click();
-    await expect(management.getByText(/的列配置已保存/)).toBeVisible();
+    await management.getByTestId('list-columns-reset-default-btn').click();
+    await expect(management.getByText(/的列配置已恢复默认/)).toBeVisible();
     await page.reload();
     await expect(settings).toBeEnabled();
-    await expect(table.locator('th[data-column-id="source-project"]')).toHaveCount(0);
-
-    panel = await openColumnSettingsPopover(page);
-    await panel.getByRole('button', { name: '恢复默认', exact: true }).click();
-    await panel.getByRole('button', { name: '应用', exact: true }).click();
+    await expect(table.locator('th[data-column-id="category"]')).toBeVisible();
     await expect(table.locator('th[data-column-id="source-project"]')).toBeVisible();
 
     const forbidden = await request.put(api + '/admin/list-columns/REVENUE', {
@@ -158,32 +156,26 @@ test('计收列个性化与管理员固定列跨账号生效，横向滚动保�
     });
     expect(forbidden.status()).toBe(403);
   } finally {
-    const latest = (
-      await (await request.get(api + '/admin/list-columns', { headers: admin })).json()
-    ).data.lists.find((item: { id: string }) => item.id === 'REVENUE');
-    await request.put(api + '/admin/list-columns/REVENUE', {
+    await request.post(api + '/admin/list-columns/REVENUE/reset-default', {
       headers: admin,
-      data: {
-        ...latest,
-        fixedFields: [],
-        defaultOrder: latest.fields.map((field: { id: string }) => field.id),
-      },
+      data: {},
     });
   }
 });
 
-test('八张表使用独立的列偏好，已有偏好容忍失效字段并显示新增列', async ({ page, request }) => {
+test('十一张表使用独立的列偏好，已有偏好容忍失效字段并显示新增列', async ({ page, request }) => {
   test.setTimeout(90_000);
   const response = await request.get(api + '/admin/list-columns', { headers: admin });
   expect(response.ok(), await response.text()).toBe(true);
   const { lists } = (await response.json()).data as {
     lists: { id: keyof typeof paths; fields: { id: string; label: string }[] }[];
   };
+  expect(lists).toHaveLength(11);
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
   for (const { id, fields } of lists) {
     await page.goto(paths[id]);
-    const table = page.locator('.personalized-table-wrap .ant-table').first();
+    const table = page.locator('.ant-table').first();
     const settings = page.getByRole('button', { name: '列设置', exact: true });
     await expect(settings).toBeEnabled();
     await expect.poll(() => columns(table)).toEqual(fields.map((field) => field.id));
@@ -194,7 +186,7 @@ test('八张表使用独立的列偏好，已有偏好容忍失效字段并显�
         'ndi.list-columns:' + account + ':REVENUE',
         JSON.stringify({
           order: ['old-column', 'contract', 'contract'],
-          hidden: ['old-column', 'source-project'],
+          hidden: ['old-column', 'category'],
           widths: { 'old-column': 400, contract: 240, 'fee-month': 'bad' },
         }),
       );
@@ -208,7 +200,8 @@ test('八张表使用独立的列偏好，已有偏好容忍失效字段并显�
     'data-column-id',
     'fee-month',
   );
-  await expect(table.locator('th[data-column-id="source-project"]')).toHaveCount(0);
+  await expect(table.locator('th[data-column-id="category"]')).toHaveCount(0);
+  await expect(table.locator('th[data-column-id="source-project"]')).toBeVisible();
   await expect(table.locator('th[data-column-id="fee-month"]')).toBeVisible();
   await page.goto('/scheduling');
   await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeEnabled();
@@ -230,6 +223,7 @@ test('较窄 PC 窗口有四列固定时保留滚动区域及两侧功能列', a
     data: {
       ...previous,
       fixedFields: fields,
+      hiddenFields: [],
       defaultOrder: [
         ...fields,
         ...previous.defaultOrder.filter((id: string) => !fields.includes(id)),
@@ -253,16 +247,9 @@ test('较窄 PC 窗口有四列固定时保留滚动区域及两侧功能列', a
     );
     await page.screenshot({ path: info.outputPath('list-columns-1280px.png') });
   } finally {
-    const latest = (
-      await (await request.get(api + '/admin/list-columns', { headers: admin })).json()
-    ).data.lists.find((item: { id: string }) => item.id === 'REVENUE');
-    await request.put(url, {
+    await request.post(api + '/admin/list-columns/REVENUE/reset-default', {
       headers: admin,
-      data: {
-        ...latest,
-        fixedFields: [],
-        defaultOrder: latest.fields.map((field: { id: string }) => field.id),
-      },
+      data: {},
     });
   }
 });

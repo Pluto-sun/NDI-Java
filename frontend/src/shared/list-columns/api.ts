@@ -38,4 +38,9 @@ export const listColumnsApi = {
       method: 'PUT',
       ...jsonBody({ fixedFields, ...settings }),
     }),
+  resetDefault: (list: ListId, version?: number) =>
+    requestAt<Fixed>('/api/v1/admin/list-columns', '/' + list + '/reset-default', {
+      method: 'POST',
+      ...jsonBody(version === undefined ? {} : { version }),
+    }),
 };

@@ -88,7 +88,7 @@ for (const [width, height] of [
       ['inactivity', page.getByRole('form', { name: '查询督办项目' })],
       ['reminder-recipients', page.getByRole('heading', { name: /集团督办人/ })],
       ['reviewer-provinces', page.getByLabel('账号或姓名', { exact: true })],
-      ['list-columns', page.getByRole('heading', { name: '可固定的业务列' })],
+      ['list-columns', page.getByTestId('list-columns-config-table')],
       ['historical-snapshots', page.getByRole('heading', { name: '旧规则修订排查' })],
     ] as const) {
       await page.goto('/admin/' + route);

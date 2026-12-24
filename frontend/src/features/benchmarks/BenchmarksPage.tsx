@@ -18,7 +18,7 @@ import { benchmarksApi } from './api';
 import type { BenchmarkAuditLog, BenchmarkEntityType, BenchmarkRow } from './types';
 
 const rowKey = (row: BenchmarkRow) => row.entityType + ':' + row.id;
-export function BenchmarksPage() {
+export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }) {
   const [form] = Form.useForm();
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('benchmarks:edit');
@@ -179,12 +179,10 @@ export function BenchmarksPage() {
       allColumns.filter((c) => c.key !== 'actions').map((c) => ({ id: c.key, label: c.titleText })),
     [allColumns],
   );
-  // TODO(DEV): 后端 list-columns 接口补齐 BENCHMARKS 后，改为读取服务端 fixedFields/hiddenFields/defaultOrder
   const colPrefs = useTableColumnPreferences({
     list: 'BENCHMARKS',
-    accountId: 'current',
+    accountId,
     fields: columnFields,
-    fixedFields: ['name'],
   });
 
   const columns = useMemo<ColumnsType<BenchmarkRow>>(() => {
@@ -192,7 +190,17 @@ export function BenchmarksPage() {
     const ordered: ColumnsType<BenchmarkRow> = colPrefs.visibleIds.flatMap((id) => {
       const col = map.get(id);
       if (!col) return [];
-      return [{ ...col, fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined }];
+      return [
+        {
+          ...col,
+          fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
+          onHeaderCell: () =>
+            ({
+              'data-column-id': id,
+              'aria-label': col.titleText,
+            }) as React.ThHTMLAttributes<HTMLTableCellElement>,
+        },
+      ];
     });
     const actionCol = map.get('actions');
     if (actionCol) ordered.push(actionCol);
@@ -268,9 +276,10 @@ export function BenchmarksPage() {
               共 <strong className="tabular-nums">{pagination.totalElements}</strong> 条记录
             </Typography.Text>
             <ColumnSettingsPopover
-              disabled={false}
+              disabled={!colPrefs.ready}
               ids={colPrefs.ids}
               fixed={colPrefs.fixed}
+              locked={colPrefs.locked}
               movable={colPrefs.movable}
               defaultOrder={colPrefs.defaultOrder}
               shown={colPrefs.shown}

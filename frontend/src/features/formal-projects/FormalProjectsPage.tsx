@@ -483,12 +483,10 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     () => businessColumns.map((c) => ({ id: c.key, label: c.titleText })),
     [businessColumns],
   );
-  // TODO(DEV): 后端 list-columns 接口补齐 FORMAL_PROJECTS 后，改为读取服务端 fixedFields/hiddenFields/defaultOrder
   const colPrefs = useTableColumnPreferences({
     list: 'FORMAL_PROJECTS',
     accountId: userId,
     fields: columnFields,
-    fixedFields: ['unifiedName'],
   });
 
   const visibleColumns = useMemo(() => {
@@ -497,7 +495,17 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       colPrefs.visibleIds.flatMap((id) => {
         const col = map.get(id);
         if (!col) return [];
-        return [{ ...col, fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined }];
+        return [
+          {
+            ...col,
+            fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
+            onHeaderCell: () =>
+              ({
+                'data-column-id': id,
+                'aria-label': col.titleText,
+              }) as React.ThHTMLAttributes<HTMLTableCellElement>,
+          },
+        ];
       });
     const actionCol = map.get('actions');
     if (actionCol) ordered.push(actionCol);
@@ -630,9 +638,10 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
             />
           </Space>
           <ColumnSettingsPopover
-            disabled={false}
+            disabled={!colPrefs.ready}
             ids={colPrefs.ids}
             fixed={colPrefs.fixed}
+            locked={colPrefs.locked}
             movable={colPrefs.movable}
             defaultOrder={colPrefs.defaultOrder}
             shown={colPrefs.shown}
@@ -699,7 +708,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         title="导出配置 · 正式项目"
         formatLabel="Excel (.xlsx)"
         columns={allColumns
-          .filter((col) => col.key !== 'actions')
+          .filter((col) => col.key !== 'actions' && colPrefs.ids.includes(col.key))
           .map((col) => ({ id: col.key, label: col.titleText }))}
         visibleColumnIds={visibleColumns
           .filter((col) => col.key !== 'actions')
