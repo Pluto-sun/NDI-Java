@@ -23,7 +23,8 @@ final class FormalExport {
                 var values=new Object[]{m.get("unifiedName"),biz?"":m.get("refNo"),biz?m.get("refNo"):"",
                     m.get("sourceOrg"),m.get("sourceProvince"),m.get("province"),m.get("city"),m.get("customerName"),
                     m.get("industry"),m.get("owner"),m.get("scenario"),m.get("signEntity"),m.get("signDate"),
-                    m.get("contractAmount"),p.net5g(),p.gewu(),p.bigData(),p.wangwu(),m.get("revenueTotal"),
+                    m.get("contractAmount"),p==null?null:p.net5g(),p==null?null:p.gewu(),
+                    p==null?null:p.bigData(),p==null?null:p.wangwu(),m.get("revenueTotal"),
                     m.get("revenueStatus"),Boolean.TRUE.equals(m.get("benchmark"))?"是":"否"};
                 for (int i=0;i<values.length;i++) {
                     var cell=r.createCell(i);

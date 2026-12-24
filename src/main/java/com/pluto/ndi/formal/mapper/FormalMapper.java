@@ -122,11 +122,15 @@ public class FormalMapper {
         }
         out.put("signDate",r.getDate("sign_date")==null ? null : r.getDate("sign_date").toLocalDate());
         out.put("contractAmount",r.getBigDecimal("contract_amount"));
-        out.put("products",products(r,""));
+        out.put("products",r.getBigDecimal("contract_amount")==null ? null : products(r,""));
         out.put("revenueProducts",products(r,"revenue_"));
         out.put("revenueTotal",r.getBigDecimal("revenue_total"));
         out.put("completionRate",r.getBigDecimal("completion_rate"));
         out.put("benchmark",r.getBoolean("benchmark"));
+        out.put("autoCreated",r.getBoolean("auto_created"));
+        out.put("manuallyEdited",r.getBoolean("manually_edited"));
+        out.put("attributionConflict",r.getBoolean("attribution_conflict"));
+        out.put("revenueEntryCount",r.getInt("revenue_entry_count"));
         out.put("pendingApproval",r.getBoolean("pending"));
         out.put("nameLocked",r.getBoolean("name_locked"));
         return out;
@@ -156,7 +160,7 @@ public class FormalMapper {
             if (jdbc.update("""
                 UPDATE formal_project SET deleted_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),
                     updated_by=UUID_TO_BIN(:actor),version_no=version_no+1
-                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version AND revenue_status<>'已完成'
+                WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version AND revenue_status<>'计收完成'
                 """,Map.of("actor",str(actor),"id",str(change.projectId()),"version",change.baseVersion()))!=1)
                 throw FormalError.CONFLICT.error();
             return change.projectId();
@@ -176,7 +180,7 @@ public class FormalMapper {
         int changed = jdbc.update(change.projectId()==null ? """
             INSERT INTO formal_project SET id=UUID_TO_BIN(:id),created_by=UUID_TO_BIN(:actor),created_at=UTC_TIMESTAMP(6),
             """ + FIELDS : "UPDATE formal_project SET " + FIELDS + """
-            ,version_no=version_no+1 WHERE id=UUID_TO_BIN(:id) AND version_no=:base AND active_key=1
+            ,manually_edited=TRUE,version_no=version_no+1 WHERE id=UUID_TO_BIN(:id) AND version_no=:base AND active_key=1
             """,args);
         if (changed!=1) throw FormalError.CONFLICT.error();
         return id;

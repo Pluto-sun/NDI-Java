@@ -13,7 +13,7 @@ final class FormalDiff {
                 var snapshot=change.after()==null?change.before():change.after();
                 var data=snapshot.data();
                 provinces.add(snapshot.province());
-                total=total.add(data.contractAmount());
+                if (data.contractAmount() != null) total=total.add(data.contractAmount());
                 if (detail) items.add(new BatchItem(("BIZ".equals(data.refType())?"业务编号 ":"合同编号 ")+data.refNo(),
                         data.unifiedName(),change.after()==null?"软删":change.before()==null?"新增":"覆盖",data.contractAmount()));
             }
@@ -58,10 +58,11 @@ final class FormalDiff {
         out.put("签约主体",d.signEntity());
         out.put("签约日期",d.signDate());
         out.put("合同总额（万元）",d.contractAmount());
-        out.put("5G（万元）",d.products().net5g());
-        out.put("格物（万元）",d.products().gewu());
-        out.put("工业大数据（万元）",d.products().bigData());
-        out.put("万悟（万元）",d.products().wangwu());
+        var p = d.products();
+        out.put("5G（万元）",p==null ? null : p.net5g());
+        out.put("格物（万元）",p==null ? null : p.gewu());
+        out.put("工业大数据（万元）",p==null ? null : p.bigData());
+        out.put("万悟（万元）",p==null ? null : p.wangwu());
         return out;
     }
 }

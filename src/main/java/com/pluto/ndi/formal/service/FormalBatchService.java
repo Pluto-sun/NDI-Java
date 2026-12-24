@@ -53,8 +53,12 @@ public class FormalBatchService {
                     var old=rows.detail(match.get(),false);
                     var province=(UUID)old.get("provinceId");
                     var city=(UUID)old.get("cityId");
-                    if (!view.contains(province,city) || !scope.contains(province,city)) errors.add("编号冲突");
-                    else existing=old;
+                    if (!FormalService.isMergeableAutoCreated(old)
+                            && (!view.contains(province,city) || !scope.contains(province,city))) {
+                        errors.add("编号冲突");
+                    } else {
+                        existing=old;
+                    }
                 }
             }
             result.add(new PreviewRow(row.rowNo(),w,existing,errors));
@@ -80,8 +84,11 @@ public class FormalBatchService {
             if (!row.errors().isEmpty()) throw INVALID.error();
             if (row.existing()!=null) {
                 String action=choices.remove(row.rowNo());
-                if (action==null) throw INVALID.error();
-                if ("SKIP".equals(action)) continue;
+                if (action==null) {
+                    if (!FormalService.isMergeableAutoCreated(row.existing())) throw INVALID.error();
+                } else if ("SKIP".equals(action)) {
+                    continue;
+                }
             }
             selected.add(row);
         }
@@ -112,7 +119,7 @@ public class FormalBatchService {
         for (var target:selection.stream().sorted(Comparator.comparing(FormalWrite.Target::id)).toList()) {
             var old=lock(target.id(),target.version());
             if (!scope.contains((UUID)old.get("provinceId"),(UUID)old.get("cityId"))) throw DENIED.error();
-            if ("已完成".equals(old.get("revenueStatus"))) throw CONFLICT.error();
+            if ("计收完成".equals(old.get("revenueStatus"))) throw CONFLICT.error();
             changes.add(new Change(target.id(),target.version(),formal.before(old),null));
         }
         return formal.submitAll(actor,"DELETE",changes,0);

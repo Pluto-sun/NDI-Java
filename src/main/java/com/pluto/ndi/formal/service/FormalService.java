@@ -28,11 +28,20 @@ public class FormalService {
     private final AuditWriter audit;
     private final ObjectMapper json;
     private final Clock clock;
+    private final FormalRevenueSyncService revenueSync;
 
     public FormalService(FormalMapper rows, FormalApprovalMapper approvals, IdentityDirectory identity,
-                         OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock) {
+                         OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock,
+                         FormalRevenueSyncService revenueSync) {
         this.rows=rows; this.approvals=approvals; this.identity=identity; this.org=org;
-        this.audit=audit; this.json=json; this.clock=clock;
+        this.audit=audit; this.json=json; this.clock=clock; this.revenueSync=revenueSync;
+    }
+
+    static boolean isMergeableAutoCreated(Map<String,Object> row) {
+        return row != null
+                && Boolean.TRUE.equals(row.get("autoCreated"))
+                && !Boolean.TRUE.equals(row.get("manuallyEdited"))
+                && row.get("contractAmount") == null;
     }
 
     void require(UUID actor, String key) {
@@ -120,18 +129,31 @@ public class FormalService {
     }
 
     private void authorize(UUID actor, Change change, boolean pending,String kind) {
-        var action=change.projectId()==null ? "projects:create" : "projects:edit";
+        boolean mergeAutoCreate = "CREATE".equals(kind) && change.projectId() != null
+                && change.before() != null && change.before().data().contractAmount() == null;
+        var action=(change.projectId()==null || mergeAutoCreate) ? "projects:create" : "projects:edit";
         if ("DELETE".equals(kind)) action="projects:delete";
         if ("IMPORT".equals(kind)) {
-            if (change.projectId()!=null && !covers(scope(actor,"projects:edit"),change)) throw DENIED.error();
+            boolean importMergeAuto = change.projectId() != null
+                    && change.before() != null && change.before().data().contractAmount() == null;
+            if (change.projectId()!=null && !importMergeAuto && !covers(scope(actor,"projects:edit"),change))
+                throw DENIED.error();
             action="projects:import";
         }
-        if (!covers(scope(actor,action),change)) throw DENIED.error();
+        if (mergeAutoCreate) {
+            if (!covers(scope(actor,action),change.after())) throw DENIED.error();
+        } else if (!covers(scope(actor,action),change)) {
+            throw DENIED.error();
+        }
         if (change.after()!=null && "OVERWRITE".equals(change.after().data().action())
                 && !covers(scope(actor,"projects:create"),change)) throw DENIED.error();
         if (pending) {
             require(actor,"approvals:view");
-            if (!covers(scope(actor,START),change)) throw DENIED.error();
+            if (mergeAutoCreate) {
+                if (!covers(scope(actor,START),change.after())) throw DENIED.error();
+            } else if (!covers(scope(actor,START),change)) {
+                throw DENIED.error();
+            }
         }
     }
 
@@ -159,9 +181,16 @@ public class FormalService {
         String name=w.unifiedName();
         if (!w.confirmName()) {
             if (locked) name=(String)old.get("unifiedName");
-            else for (Object candidate:new Object[]{old.get("reportName"),old.get("revenueName"),contract,
-                    old.get("opportunityName"),old.get("unifiedName")}) {
-                if (candidate instanceof String text && !text.isBlank()) { name=text; break; }
+            else if (isMergeableAutoCreated(old)) {
+                for (Object candidate:new Object[]{contract,old.get("opportunityName"),w.unifiedName(),
+                        old.get("revenueName"),old.get("unifiedName")}) {
+                    if (candidate instanceof String text && !text.isBlank()) { name=text; break; }
+                }
+            } else {
+                for (Object candidate:new Object[]{old.get("reportName"),contract,
+                        old.get("opportunityName"),old.get("revenueName"),old.get("unifiedName")}) {
+                    if (candidate instanceof String text && !text.isBlank()) { name=text; break; }
+                }
             }
         }
         return new Snapshot(w.normalized(source,name,contract,locked || w.confirmName()),
@@ -200,6 +229,16 @@ public class FormalService {
             return submit(actor,key.id(),row,w);
         }
         if (!"CREATE".equals(w.action()) || w.existing()!=null) throw INVALID.error();
+        var existingId = rows.existing(w.refType(), w.refNo());
+        if (existingId.isPresent()) {
+            var existingRow = rows.detail(existingId.get(), true);
+            if (isMergeableAutoCreated(existingRow)) {
+                if (Boolean.TRUE.equals(existingRow.get("pendingApproval"))) throw CONFLICT.error();
+                var change = new Change(existingId.get(), (Long) existingRow.get("version"),
+                        before(existingRow), proposal(w, existingRow));
+                return submitAll(actor, "CREATE", List.of(change), 0);
+            }
+        }
         return submit(actor,null,null,w);
     }
 
@@ -242,6 +281,16 @@ public class FormalService {
     private UUID apply(UUID actor, Change c) {
         var id=rows.apply(actor,c);
         audit.record(actor,"FORMAL_PROJECT",id,c.after()==null ? "DELETE" : c.projectId()==null ? "CREATE" : "EDIT",Map.of("change",c));
+        if (c.after() != null) {
+            var d = c.after().data();
+            revenueSync.syncByRef(actor, d.refType(), d.refNo());
+            if (c.before() != null) {
+                var prev = c.before().data();
+                if (!Objects.equals(prev.refType(), d.refType()) || !Objects.equals(prev.refNo(), d.refNo())) {
+                    revenueSync.syncByRef(actor, prev.refType(), prev.refNo());
+                }
+            }
+        }
         return id;
     }
 

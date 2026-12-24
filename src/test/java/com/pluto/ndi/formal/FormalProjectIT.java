@@ -3,18 +3,47 @@ package com.pluto.ndi.formal;
 import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.*;
+import com.pluto.ndi.formal.dto.FormalBatch.Confirm;
+import com.pluto.ndi.formal.service.ConversionLedger;
+import com.pluto.ndi.formal.service.FormalBatchService;
+import com.pluto.ndi.formal.service.FormalRevenueBackfillService;
+import com.pluto.ndi.formal.service.FormalRevenueSyncService;
+import com.pluto.ndi.formal.service.FormalRevenueSyncService.SyncOutcome;
 import com.pluto.ndi.formal.service.FormalService;
 import com.pluto.ndi.shared.web.BusinessException;
 import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.WebApplicationContext;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 class FormalProjectIT extends ApplicationMySqlIT {
     @Autowired FormalService service;
+    @Autowired FormalBatchService batchService;
+    @Autowired ConversionLedger conversionLedger;
+    @Autowired FormalRevenueSyncService revenueSync;
+    @Autowired FormalRevenueBackfillService backfillService;
+    @Autowired PlatformTransactionManager transactionManager;
+    @Autowired WebApplicationContext webContext;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
 
@@ -122,5 +151,377 @@ class FormalProjectIT extends ApplicationMySqlIT {
             """);
         assertEquals(false,service.detail(actor,id).get("canEdit"));
         assertEquals("已确认",service.detail(actor,id).get("unifiedName"));
+    }
+
+    private UUID insertEffectiveRevenue(
+            UUID actor,
+            String accountMonth,
+            UUID provinceId,
+            boolean specificOrg,
+            String contractNo,
+            String clauseNo,
+            String category,
+            String bizNo,
+            String productName,
+            String projectName,
+            String sourceProvince,
+            String sourceOrg,
+            BigDecimal recognizedAmountYuan,
+            UUID integratedProvinceId,
+            Instant recognizedAt) {
+        UUID id = UUID.randomUUID();
+        String sourceFields = """
+                {"三化分类":"%s","产品名称":"%s","项目名称":"%s","省份名称":"%s","地市/组织名称":"%s","业务号码/项目编号":%s}
+                """.formatted(
+                category,
+                productName,
+                projectName == null ? "" : projectName,
+                sourceProvince == null ? "" : sourceProvince,
+                sourceOrg == null ? "" : sourceOrg,
+                bizNo == null ? "null" : "\"" + bizNo + "\"");
+        String recognition = integratedProvinceId == null
+                ? """
+                  {"reportedProjectName":"%s","projectStatus":"已验收"}
+                  """.formatted(projectName == null ? "" : projectName)
+                : """
+                  {"reportedProjectName":"%s","projectStatus":"已验收","integratedProvinceId":"%s"}
+                  """.formatted(projectName == null ? "" : projectName, integratedProvinceId);
+        jdbc.update("""
+                INSERT INTO revenue_entry (
+                    id, account_month, province_id, specific_organization, contract_no, clause_no,
+                    clause_amount, source_amount, source_fields, recognition,
+                    recognized_amount, recognized_by, recognized_at,
+                    created_by, created_at, updated_at
+                ) VALUES (
+                    UUID_TO_BIN(?), ?, UUID_TO_BIN(?), ?, ?, ?,
+                    ?, ?, CAST(? AS JSON), CAST(? AS JSON),
+                    ?, UUID_TO_BIN(?), ?,
+                    UUID_TO_BIN(?), ?, ?
+                )
+                """,
+                id.toString(),
+                accountMonth + "-01",
+                provinceId == null ? null : provinceId.toString(),
+                specificOrg,
+                contractNo,
+                clauseNo,
+                recognizedAmountYuan.abs(),
+                recognizedAmountYuan.abs(),
+                sourceFields,
+                recognition,
+                recognizedAmountYuan,
+                actor.toString(),
+                Timestamp.from(recognizedAt),
+                actor.toString(),
+                Timestamp.from(recognizedAt),
+                Timestamp.from(recognizedAt));
+        return id;
+    }
+
+    @Nested
+    class RevenueSyncAndBackfill {
+
+        @Test
+        void autoCreatePrecisionMappingOffsetAndAutoSoftDelete() {
+            var admin = user("SYSTEM_ADMIN", null);
+            var provinces = service.reference(admin).provinces();
+            var province = provinces.getFirst();
+
+            jdbc.update("""
+                    INSERT INTO digital_product_mapping (
+                        id, product_name, target_platform, enabled, remark,
+                        created_by, created_at, updated_by, updated_at
+                    ) VALUES (
+                        UUID_TO_BIN(?), '定制工业平台X', '格物工业互联网平台', TRUE, 'SLICE-01b test',
+                        UUID_TO_BIN(?), UTC_TIMESTAMP(6), UUID_TO_BIN(?), UTC_TIMESTAMP(6)
+                    )
+                    """, UUID.randomUUID().toString(), admin.toString(), admin.toString());
+
+            BigDecimal amountYuan = new BigDecimal("12345.123456789012345");
+            UUID e1 = insertEffectiveRevenue(
+                    admin, "2026-05", province.id(), false,
+                    "SYNC-HT-001", "C1", "数字化", null,
+                    "定制工业平台X", "高精度自动建项测试", province.name(), "测试分公司",
+                    amountYuan, province.id(), Instant.parse("2026-05-10T08:00:00Z"));
+
+            var created = revenueSync.syncByRef(admin, "CONTRACT", "SYNC-HT-001");
+            assertEquals(SyncOutcome.CREATED, created.outcome());
+            assertNotNull(created.projectId());
+
+            var detail = service.detail(admin, created.projectId());
+            assertEquals(true, detail.get("autoCreated"));
+            assertEquals(false, detail.get("manuallyEdited"));
+            assertNull(detail.get("contractAmount"));
+            assertNull(detail.get("products"));
+            assertNull(detail.get("cityId"));
+            assertNull(detail.get("completionRate"));
+            assertEquals(province.id(), detail.get("provinceId"));
+            assertEquals("已计收（无签约额）", detail.get("revenueStatus"));
+            assertEquals(1, detail.get("revenueEntryCount"));
+            assertEquals(false, detail.get("attributionConflict"));
+            assertEquals(0, new BigDecimal("1.2345123456789012345")
+                    .compareTo((BigDecimal) detail.get("revenueTotal")));
+            var revProducts = (Products) detail.get("revenueProducts");
+            assertEquals(0, new BigDecimal("1.2345123456789012345").compareTo(revProducts.gewu()));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM project_project", Integer.class));
+            assertEquals(1, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event
+                    WHERE resource_type = 'FORMAL_PROJECT' AND resource_id = UUID_TO_BIN(?)
+                      AND event_type = 'REVENUE_SYNC_CREATE'
+                    """, Integer.class, created.projectId().toString()));
+
+            // 正负冲销净额 = 0：保留纯自动建项项目并置「未计收」
+            UUID e2 = insertEffectiveRevenue(
+                    admin, "2026-06", province.id(), false,
+                    "SYNC-HT-001", "C2", "数字化", null,
+                    "定制工业平台X", "高精度自动建项测试", province.name(), "测试分公司",
+                    amountYuan.negate(), province.id(), Instant.parse("2026-06-10T08:00:00Z"));
+            assertEquals(SyncOutcome.UPDATED, revenueSync.syncByRef(admin, "CONTRACT", "SYNC-HT-001").outcome());
+            var netZeroDetail = service.detail(admin, created.projectId());
+            assertEquals("未计收", netZeroDetail.get("revenueStatus"));
+            assertEquals(2, netZeroDetail.get("revenueEntryCount"));
+
+            // 净额 < 0：保留并置「计收异常」
+            UUID e3 = insertEffectiveRevenue(
+                    admin, "2026-07", province.id(), false,
+                    "SYNC-HT-001", "C3", "数字化", null,
+                    "定制工业平台X", "高精度自动建项测试", province.name(), "测试分公司",
+                    new BigDecimal("-100.00"), province.id(), Instant.parse("2026-07-10T08:00:00Z"));
+            assertEquals(SyncOutcome.UPDATED, revenueSync.syncByRef(admin, "CONTRACT", "SYNC-HT-001").outcome());
+            assertEquals("计收异常", service.detail(admin, created.projectId()).get("revenueStatus"));
+
+            // 全部有效计收软删（条数归 0）：纯自动建项自动软删
+            jdbc.update("""
+                    UPDATE revenue_entry SET deleted_at = UTC_TIMESTAMP(6)
+                    WHERE id IN (UUID_TO_BIN(?), UUID_TO_BIN(?), UUID_TO_BIN(?))
+                    """, e1.toString(), e2.toString(), e3.toString());
+            assertEquals(SyncOutcome.SOFT_DELETED, revenueSync.syncByRef(admin, "CONTRACT", "SYNC-HT-001").outcome());
+            assertEquals(0, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM formal_project WHERE id = UUID_TO_BIN(?) AND active_key = 1
+                    """, Integer.class, created.projectId().toString()));
+            assertEquals(1, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event
+                    WHERE resource_type = 'FORMAL_PROJECT' AND resource_id = UUID_TO_BIN(?)
+                      AND event_type = 'REVENUE_SYNC_SOFT_DELETE'
+                    """, Integer.class, created.projectId().toString()));
+        }
+
+        @Test
+        void mergeAutoCreatedByManualImportAndOpportunityConversionWithNameLockAndConflict() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var provinces = service.reference(admin).provinces();
+            var provA = provinces.getFirst();
+            var provB = provinces.getLast();
+
+            // 1) 人工新建合并补全纯自动建项 + 归属冲突打标与消除 + name_locked 保护
+            UUID conflictEntryA = insertEffectiveRevenue(
+                    admin, "2026-03", provA.id(), false,
+                    "MERGE-MANUAL-01", "C1", "数字化", null,
+                    "格物平台", "计收原始名称", provA.name(), "A省组织",
+                    new BigDecimal("40000"), provA.id(), Instant.parse("2026-03-01T08:00:00Z"));
+            var auto1 = revenueSync.syncByRef(admin, "CONTRACT", "MERGE-MANUAL-01");
+            assertEquals(SyncOutcome.CREATED, auto1.outcome());
+
+            // 增加第二省分有效计收 -> 归属冲突 = true，纯自动建项归属切至最新 B 省
+            insertEffectiveRevenue(
+                    admin, "2026-04", provB.id(), false,
+                    "MERGE-MANUAL-01", "C2", "数字化", null,
+                    "格物平台", "计收更新名称", provB.name(), "B省组织",
+                    new BigDecimal("20000"), provB.id(), Instant.parse("2026-04-01T08:00:00Z"));
+            revenueSync.syncByRef(admin, "CONTRACT", "MERGE-MANUAL-01");
+            var conflictDetail = service.detail(admin, auto1.projectId());
+            assertEquals(true, conflictDetail.get("attributionConflict"));
+            assertEquals(provB.id(), conflictDetail.get("provinceId"));
+
+            // 人工新建同编号：合并补全签约额 10 万元（累计计收 6 万元 -> 部分计收，完成率 0.6），归属确认 A 省
+            var manualWrite = json.readValue("""
+                    {"action":"CREATE","refType":"CONTRACT","refNo":"MERGE-MANUAL-01",
+                     "unifiedName":"人工正式名称","contractName":"人工正式合同名",
+                     "sourceOrg":"人工组织","sourceProvince":"%s","provinceId":"%s",
+                     "contractAmount":10,"products":{"gewu":10}}
+                    """.formatted(provA.name(), provA.id()), FormalWrite.class);
+            var manualMerged = service.save(admin, null, manualWrite);
+            assertEquals("APPLIED", manualMerged.status());
+            assertEquals(auto1.projectId(), manualMerged.projectId());
+
+            var afterManual = service.detail(admin, auto1.projectId());
+            assertEquals(true, afterManual.get("manuallyEdited"));
+            assertEquals("部分计收", afterManual.get("revenueStatus"));
+            assertEquals(0, new BigDecimal("0.6").compareTo((BigDecimal) afterManual.get("completionRate")));
+            assertEquals(provA.id(), afterManual.get("provinceId"));
+            assertEquals("人工正式合同名", afterManual.get("unifiedName"));
+
+            // 锁定名称后，后续新计收不覆盖 unified_name，且不覆盖已确认归属 A 省
+            service.rename(admin, auto1.projectId(),
+                    new FormalData.Rename((Long) afterManual.get("version"), "人工锁定终名"));
+            jdbc.update("UPDATE revenue_entry SET deleted_at = UTC_TIMESTAMP(6) WHERE id = UUID_TO_BIN(?)",
+                    conflictEntryA.toString());
+            revenueSync.syncByRef(admin, "CONTRACT", "MERGE-MANUAL-01");
+            var afterLockAndConflictClear = service.detail(admin, auto1.projectId());
+            assertEquals(false, afterLockAndConflictClear.get("attributionConflict"));
+            assertEquals("人工锁定终名", afterLockAndConflictClear.get("unifiedName"));
+            assertEquals(provA.id(), afterLockAndConflictClear.get("provinceId"));
+
+            // 2) 批量导入合并补全纯自动建项
+            insertEffectiveRevenue(
+                    admin, "2026-05", provA.id(), false,
+                    "MERGE-IMP-01", "C1", "数字化", null,
+                    "格物平台", "导入前自动建项", provA.name(), "A省组织",
+                    new BigDecimal("100000"), provA.id(), Instant.parse("2026-05-01T08:00:00Z"));
+            var autoImp = revenueSync.syncByRef(admin, "CONTRACT", "MERGE-IMP-01");
+            assertEquals(SyncOutcome.CREATED, autoImp.outcome());
+
+            byte[] workbookBytes;
+            try (var book = new XSSFWorkbook(new ByteArrayInputStream(batchService.template(admin)))) {
+                var row = book.getSheetAt(0).createRow(1);
+                String[] cells = {"导入正式名", "MERGE-IMP-01", "", "导入组织", provA.name(), provA.name(),
+                        "", "", "", "", "", "", "", "8", "", "8"};
+                for (int i = 0; i < cells.length; i++) {
+                    row.createCell(i).setCellValue(cells[i]);
+                }
+                var out = new ByteArrayOutputStream();
+                book.write(out);
+                workbookBytes = out.toByteArray();
+            }
+            var preview = batchService.preview(admin, workbookBytes);
+            assertTrue(preview.rows().getFirst().errors().isEmpty());
+            var confirmResult = batchService.confirm(admin, preview.id(), new Confirm(0L, List.of()));
+            assertEquals("APPLIED", confirmResult.status());
+            var afterImport = service.detail(admin, autoImp.projectId());
+            assertEquals(true, afterImport.get("manuallyEdited"));
+            assertEquals("计收完成", afterImport.get("revenueStatus"));
+            assertEquals(0, new BigDecimal("1.25").compareTo((BigDecimal) afterImport.get("completionRate")));
+
+            // 3) 商机转签合并补全纯自动建项
+            insertEffectiveRevenue(
+                    admin, "2026-06", provA.id(), false,
+                    "MERGE-CONV-01", "C1", "数字化", null,
+                    "格物平台", "商机前自动建项", provA.name(), "A省组织",
+                    new BigDecimal("50000"), provA.id(), Instant.parse("2026-06-01T08:00:00Z"));
+            var autoConv = revenueSync.syncByRef(admin, "CONTRACT", "MERGE-CONV-01");
+            assertEquals(SyncOutcome.CREATED, autoConv.outcome());
+
+            UUID opportunityId = UUID.randomUUID();
+            var city = service.reference(admin).cities().stream()
+                    .filter(c -> c.provinceId().equals(provA.id())).findFirst().orElseThrow();
+            jdbc.update("""
+                    INSERT INTO project_project (
+                        id, project_code, province_id, city_id, project_name, customer_name, customer_need,
+                        total_amount, current_stage_code, city_account_manager_name, version_no,
+                        created_by, created_at, updated_by, updated_at, attribution_month,
+                        contract_no, construction_content_raw
+                    ) VALUES (
+                        UUID_TO_BIN(?), ?, UUID_TO_BIN(?), UUID_TO_BIN(?), '商机转签项目名', '测试客户', '客户需求',
+                        10, 'SCHEME', '经理', 0,
+                        UUID_TO_BIN(?), UTC_TIMESTAMP(), UUID_TO_BIN(?), UTC_TIMESTAMP(), '2026-06-01',
+                        'MERGE-CONV-01', '场景'
+                    )
+                    """, opportunityId.toString(), "OPP-" + opportunityId,
+                    provA.id().toString(), city.id().toString(), admin.toString(), admin.toString());
+
+            UUID conversionReqId = UUID.randomUUID();
+            var conversion = new Conversion(
+                    0L, provA.id(), city.id(), null, "CONTRACT", "MERGE-CONV-01",
+                    "商机来源组织", provA.name(), new BigDecimal("10"),
+                    new Products(BigDecimal.ZERO, new BigDecimal("10"), BigDecimal.ZERO, BigDecimal.ZERO));
+            var source = new Conversion.Source(
+                    opportunityId, provA.id(), city.id(), "商机转签项目名", "测试客户", "客户需求",
+                    null, "场景", false);
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                conversionLedger.reserve(conversionReqId, conversion, source, LocalDate.of(2026, 6, 15));
+                conversionLedger.apply(admin, conversionReqId, conversion, source, LocalDate.of(2026, 6, 15));
+            });
+
+            var afterConv = service.detail(admin, autoConv.projectId());
+            assertEquals(true, afterConv.get("manuallyEdited"));
+            assertEquals(opportunityId.toString(), afterConv.get("opportunityId"));
+            assertEquals("商机转签项目名", afterConv.get("unifiedName"));
+            assertEquals("部分计收", afterConv.get("revenueStatus"));
+            assertEquals(0, new BigDecimal("0.5").compareTo((BigDecimal) afterConv.get("completionRate")));
+        }
+
+        @Test
+        void startupIdempotentBackfillAdminRerunAndDirtyDataSkipReport() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var provinces = service.reference(admin).provinces();
+            var province = provinces.getFirst();
+            var reporter = user("PROVINCE_REPORTER", province.id());
+
+            // 1) 正常有效计收
+            insertEffectiveRevenue(
+                    admin, "2026-02", province.id(), false,
+                    "BF-OK-001", "C1", "数字化", null,
+                    "格物工业互联网平台", "历史回填项目", province.name(), "省公司",
+                    new BigDecimal("25000"), province.id(), Instant.parse("2026-02-15T08:00:00Z"));
+            // 2) 历史脏数据：网络化空业务号码
+            UUID emptyBizEntry = insertEffectiveRevenue(
+                    admin, "2026-02", province.id(), false,
+                    "BF-NET-EMPTY", "C2", "网络化", null,
+                    "5G专网产品", "空业务号网络化", province.name(), "省公司",
+                    new BigDecimal("10000"), null, Instant.parse("2026-02-16T08:00:00Z"));
+            // 3) 历史脏数据：缺失归属省分（specific_organization=TRUE 且无映射表记录、无 integratedProvinceId）
+            UUID missingProvEntry = insertEffectiveRevenue(
+                    admin, "2026-02", null, true,
+                    "BF-NOPROV-001", "C3", "数字化", null,
+                    "格物工业互联网平台", "缺省分脏数据", "具体组织", "未知组织",
+                    new BigDecimal("15000"), null, Instant.parse("2026-02-17T08:00:00Z"));
+
+            // 启动一次性幂等回填
+            var firstStartup = backfillService.runStartupIfNeeded();
+            assertTrue(firstStartup.isPresent());
+            var report1 = firstStartup.get();
+            assertEquals("STARTUP", report1.triggerMode());
+            assertEquals("SUCCEEDED", report1.status());
+            assertEquals(3, report1.scannedCount());
+            assertEquals(1, report1.createdProjectCount());
+            assertEquals(2, report1.skippedCount());
+            assertTrue(report1.skippedItems().stream().anyMatch(
+                    i -> i.entryId().equals(emptyBizEntry) && "EMPTY_NETWORK_BIZ_NO".equals(i.reasonCode())));
+            assertTrue(report1.skippedItems().stream().anyMatch(
+                    i -> i.entryId().equals(missingProvEntry) && "MISSING_ATTRIBUTION_PROVINCE".equals(i.reasonCode())));
+            assertEquals(1, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM formal_project WHERE active_key = 1", Integer.class));
+
+            // 再次调用启动回填：幂等跳过
+            assertTrue(backfillService.runStartupIfNeeded().isEmpty());
+
+            // MockMvc 验证 SYSTEM_ADMIN 鉴权与幂等重跑
+            var mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class))
+                    .build();
+            String actorHeader = "X-NDI-Actor-Id";
+
+            mvc.perform(post("/api/v1/admin/formal-projects/revenue-backfill")
+                            .header(actorHeader, reporter.toString()))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/admin/formal-projects/revenue-backfill/latest")
+                            .header(actorHeader, reporter.toString()))
+                    .andExpect(status().isForbidden());
+
+            mvc.perform(post("/api/v1/admin/formal-projects/revenue-backfill")
+                            .header(actorHeader, admin.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.triggerMode").value("MANUAL"))
+                    .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+                    .andExpect(jsonPath("$.data.scannedCount").value(3))
+                    .andExpect(jsonPath("$.data.createdProjectCount").value(0))
+                    .andExpect(jsonPath("$.data.updatedProjectCount").value(0))
+                    .andExpect(jsonPath("$.data.skippedCount").value(2));
+
+            // 重跑后不产生重复项目，金额不翻倍
+            assertEquals(1, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM formal_project WHERE active_key = 1", Integer.class));
+            BigDecimal revenueTotal = jdbc.queryForObject("""
+                    SELECT revenue_total FROM formal_project
+                    WHERE active_key = 1 AND ref_type = 'CONTRACT' AND ref_no = 'BF-OK-001'
+                    """, BigDecimal.class);
+            assertEquals(0, new BigDecimal("2.5").compareTo(revenueTotal));
+
+            mvc.perform(get("/api/v1/admin/formal-projects/revenue-backfill/latest")
+                            .header(actorHeader, admin.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.triggerMode").value("MANUAL"))
+                    .andExpect(jsonPath("$.data.skippedItems.length()").value(2));
+        }
     }
 }
