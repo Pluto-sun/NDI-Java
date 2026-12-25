@@ -10,6 +10,7 @@ interface ColumnSettingsPopoverProps {
   ids: string[];
   fixed: string[];
   locked?: string[];
+  defaultHidden?: string[];
   movable: string[];
   defaultOrder: string[];
   shown: boolean;
@@ -23,6 +24,7 @@ export function ColumnSettingsPopover({
   ids,
   fixed,
   locked = [],
+  defaultHidden = [],
   movable,
   defaultOrder,
   shown,
@@ -34,9 +36,12 @@ export function ColumnSettingsPopover({
   const [draft, setDraft] = useState<Preferences | null>(null);
 
   const openPopover = () => {
+    const effectiveHidden = preferences.hiddenCustomized
+      ? preferences.hidden
+      : [...new Set([...preferences.hidden, ...defaultHidden])];
     setDraft({
       ...preferences,
-      hidden: shown ? preferences.hidden : preferences.hidden.filter((id) => id !== movable[0]),
+      hidden: shown ? effectiveHidden : effectiveHidden.filter((id) => id !== movable[0]),
     });
     setOpen(true);
   };
@@ -67,7 +72,7 @@ export function ColumnSettingsPopover({
       style={{ width: 340, maxWidth: '80vw', display: 'flex', flexDirection: 'column', gap: 10 }}
     >
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        调整顺序仅在本次登录有效。恢复默认会按管理员默认顺序显示全部字段，并重置列宽。
+        调整顺序仅在本次登录有效。恢复默认会按管理员默认顺序恢复默认显示列，并重置列宽。
       </Typography.Text>
       <div style={{ maxHeight: 340, overflowY: 'auto', paddingRight: 2 }}>
         {fixed.length > 0 && (
@@ -91,6 +96,7 @@ export function ColumnSettingsPopover({
                 if (lockedSet.has(id)) return;
                 setDraft({
                   ...draft,
+                  hiddenCustomized: true,
                   hidden: draft.hidden.includes(id)
                     ? draft.hidden.filter((field) => field !== id)
                     : [...draft.hidden, id],
@@ -118,7 +124,17 @@ export function ColumnSettingsPopover({
           borderTop: '1px solid #EAECEF',
         }}
       >
-        <Button type="link" size="small" onClick={() => setDraft(defaultPreferences)}>
+        <Button
+          type="link"
+          size="small"
+          onClick={() =>
+            setDraft({
+              ...defaultPreferences,
+              hidden: [...defaultHidden],
+              hiddenCustomized: false,
+            })
+          }
+        >
           恢复默认
         </Button>
         <Space orientation="horizontal" size={8}>
@@ -130,7 +146,11 @@ export function ColumnSettingsPopover({
             size="small"
             disabled={!canApply}
             onClick={() => {
-              onSave(draft);
+              onSave(
+                draft.hiddenCustomized === false
+                  ? { ...defaultPreferences }
+                  : { ...draft, hiddenCustomized: true },
+              );
               closePopover();
             }}
           >

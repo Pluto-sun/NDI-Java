@@ -33,7 +33,14 @@ export function readPreferences(key: string): Preferences {
     );
     const version =
       typeof data.version === 'number' && Number.isFinite(data.version) ? data.version : undefined;
-    return { order: stringIds(temporary), hidden: stringIds(data.hidden), widths, version };
+    const hiddenCustomized = data.hiddenCustomized === true ? true : undefined;
+    return {
+      order: stringIds(temporary),
+      hidden: stringIds(data.hidden),
+      widths,
+      version,
+      ...(hiddenCustomized ? { hiddenCustomized } : {}),
+    };
   } catch {
     return defaultPreferences;
   }
@@ -48,6 +55,7 @@ export function writePreferences(key: string, next: Preferences, version?: numbe
     JSON.stringify({
       hidden: saved.hidden,
       widths: saved.widths,
+      ...(saved.hiddenCustomized ? { hiddenCustomized: true } : {}),
       ...(persistedVersion === undefined ? {} : { version: persistedVersion }),
     }),
   );

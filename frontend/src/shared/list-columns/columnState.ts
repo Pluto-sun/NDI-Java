@@ -3,6 +3,8 @@ export type Preferences = {
   hidden: string[];
   widths: Record<string, number>;
   version?: number;
+  /** 标记用户是否已显式保存过个人列可见性；未标记时自动折叠目录层的 defaultHiddenFields */
+  hiddenCustomized?: boolean;
 };
 
 export const defaultPreferences: Preferences = { order: [], hidden: [], widths: {} };
@@ -18,6 +20,7 @@ export interface ResolveColumnStateInput {
   ids: string[];
   fixedFields?: string[];
   hiddenFields?: string[];
+  defaultHiddenFields?: string[];
   lockedFields?: string[];
   defaultOrder?: string[];
   version?: number;
@@ -29,6 +32,7 @@ export interface ResolvedColumnState {
   effectivePreferences: Preferences;
   locked: string[];
   adminHidden: string[];
+  defaultHidden: string[];
   allowedIds: string[];
   fixed: string[];
   defaultOrder: string[];
@@ -41,12 +45,14 @@ export interface ResolvedColumnState {
  * 计算两层解耦后的有效列状态：
  * 1. 管理员全局隐藏为硬约束（锁定列不可隐藏）；
  * 2. 全局配置版本递增时，个人偏好自动回退至最新全局基线；
- * 3. 在允许可见列内，个人偏好优先于全局默认顺序，锁定列始终可见。
+ * 3. 在允许可见列内，个人偏好优先于全局默认顺序，锁定列始终可见；
+ * 4. 首次访问、版本重置或旧缓存无 hiddenCustomized 标记时，自动折叠目录层 defaultHiddenFields。
  */
 export function resolveColumnState({
   ids,
   fixedFields = [],
   hiddenFields = [],
+  defaultHiddenFields = [],
   lockedFields = [],
   defaultOrder: serverDefaultOrder = [],
   version,
@@ -69,6 +75,10 @@ export function resolveColumnState({
   const fixed = fixedFields.filter((id) => allowedSet.has(id));
   const fixedSet = new Set(fixed);
 
+  const defaultHidden = defaultHiddenFields.filter(
+    (id) => allowedSet.has(id) && !lockedSet.has(id) && !fixedSet.has(id),
+  );
+
   const filteredServerOrder = serverDefaultOrder.filter((id) => allowedSet.has(id));
   const serverOrderSet = new Set(filteredServerOrder);
   const defaultOrder = filteredServerOrder.length
@@ -80,7 +90,10 @@ export function resolveColumnState({
     order: effectivePreferences.order.length ? effectivePreferences.order : defaultOrder,
   }).filter((id) => !fixedSet.has(id));
 
-  const personalHidden = new Set(effectivePreferences.hidden.filter((id) => !lockedSet.has(id)));
+  const baseHidden = effectivePreferences.hiddenCustomized
+    ? effectivePreferences.hidden
+    : [...effectivePreferences.hidden, ...defaultHidden];
+  const personalHidden = new Set(baseHidden.filter((id) => !lockedSet.has(id)));
   const shown =
     fixed.length > 0 ||
     locked.some((id) => allowedSet.has(id)) ||
@@ -95,6 +108,7 @@ export function resolveColumnState({
     effectivePreferences,
     locked,
     adminHidden,
+    defaultHidden,
     allowedIds,
     fixed,
     defaultOrder,

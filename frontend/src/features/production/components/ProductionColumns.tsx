@@ -1,4 +1,4 @@
-import { groupedAmount } from '../../../shared/ui/format';
+import { dateTime, groupedAmount } from '../../../shared/ui/format';
 import { Space, Tag, Typography } from 'antd';
 import { useMemo } from 'react';
 import type { BusinessColumn } from '../../../shared/list-columns/PersonalizedTable';
@@ -104,6 +104,16 @@ export function useProductionColumns(): BusinessColumn<Plan>[] {
         label: '备注',
         width: 200,
         cell: (plan) => <EllipsisCell text={plan.remark || '-'} />,
+      },
+      {
+        id: 'updatedAt',
+        label: '更新时间',
+        width: 164,
+        cell: (plan) => (
+          <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+            {dateTime(plan.updatedAt, 'Asia/Shanghai')}
+          </span>
+        ),
       },
     ],
     [],

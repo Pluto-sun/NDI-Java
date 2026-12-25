@@ -102,6 +102,7 @@ function ColumnTable<Row extends { id: string }>({
     fixed,
     locked,
     adminHidden,
+    defaultHidden,
     movable,
     defaultOrder,
     shown,
@@ -196,6 +197,7 @@ function ColumnTable<Row extends { id: string }>({
             ids={allowedIds}
             fixed={fixed}
             locked={locked}
+            defaultHidden={defaultHidden}
             movable={movable}
             defaultOrder={defaultOrder}
             shown={shown}

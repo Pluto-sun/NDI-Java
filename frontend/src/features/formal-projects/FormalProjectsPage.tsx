@@ -4,12 +4,10 @@ import { useFormalReference } from './useFormalReference';
 import {
   ExportOutlined,
   HistoryOutlined,
-  LockOutlined,
   MergeCellsOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import { App, Space, Table, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { App, Space, Table, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
@@ -24,18 +22,15 @@ import { KpiStrip, type KpiMetricItem } from '../../shared/ui/KpiStrip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
-import { ConflictTag, RevenueTag } from './FormalRevenue';
 import { FormalProjectMergeDrawer } from './FormalProjectMergeDrawer';
-import { completion, decimal, signedTotal } from './amounts';
+import { useFormalProjectColumns, type FormalColumn } from './FormalProjectColumns';
 import type { LedgerRules } from '../../shared/ui/ledgerState';
-import { TableActionCell } from '../../shared/ui/TableActionCell';
-import { amount, formatWan } from '../../shared/ui/format';
+import { formatWan } from '../../shared/ui/format';
 import {
   revenueStatuses,
   type FormalProjectFilter,
   type FormalProjectItem,
   type FormalProjectNationalKpi,
-  type RevenueStatus,
 } from './types';
 import { stripNumber } from '../../shared/contractNumber';
 import { formalApi } from './api';
@@ -294,195 +289,25 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     });
   };
 
-  const allColumns: (ColumnsType<FormalProjectItem>[number] & {
-    key: string;
-    titleText: string;
-  })[] = useMemo(
-    () => [
-      {
-        key: 'unifiedName',
-        titleText: '统一项目名称',
-        title: '统一项目名称',
-        dataIndex: 'unifiedName',
-        width: 260,
-        ellipsis: true,
-        render: (_: unknown, record: FormalProjectItem) => (
-          <Space size={6} style={{ maxWidth: '100%' }}>
-            <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: 195 }}>
-              {record.unifiedName}
-            </Typography.Text>
-            {record.nameLocked && (
-              <Tag
-                color="gold"
-                style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', paddingInline: 4 }}
-                icon={<LockOutlined />}
-              >
-                已锁
-              </Tag>
-            )}
-            {record.pendingApproval && (
-              <Tag
-                color="orange"
-                style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', paddingInline: 4 }}
-              >
-                待审
-              </Tag>
-            )}
-          </Space>
-        ),
-      },
-      {
-        key: 'contractNo',
-        titleText: '合同编号',
-        title: '合同编号',
-        width: 230,
-        render: (_: unknown, r: FormalProjectItem) => (
-          <Space wrap size={4}>
-            <Typography.Text copyable={{ text: r.refNo }} style={{ overflowWrap: 'anywhere' }}>
-              {r.refNo}
-            </Typography.Text>
-            {r.bizNoFallback && (
-              <Tag color="orange" data-testid="formal-number-fallback-tag">
-                业务编号兜底
-              </Tag>
-            )}
-          </Space>
-        ),
-      },
-      {
-        key: 'provinceCity',
-        titleText: '归属省分/地市',
-        title: '归属省分/地市',
-        width: 125,
-        render: (_: unknown, r: FormalProjectItem) => (
-          <Space wrap>
-            {[r.province, r.city].filter(Boolean).join(' / ')}
-            <ConflictTag conflict={r.attributionConflict} />
-          </Space>
-        ),
-      },
-      {
-        key: 'sourceOrg',
-        titleText: '签约项目来源组织',
-        title: '签约项目来源组织',
-        dataIndex: 'sourceOrg',
-        width: 155,
-        ellipsis: true,
-      },
-      {
-        key: 'sourceProvince',
-        titleText: '签约项目来源省分',
-        title: '签约项目来源省分',
-        dataIndex: 'sourceProvince',
-        width: 120,
-      },
-      {
-        key: 'customerName',
-        titleText: '客户名称',
-        title: '客户名称',
-        dataIndex: 'customerName',
-        width: 165,
-        ellipsis: true,
-      },
-      {
-        key: 'contractAmount',
-        titleText: '合同总额(万)',
-        title: '合同总额(万)',
-        dataIndex: 'contractAmount',
-        width: 110,
-        align: 'right' as const,
-        render: (v: number | null) => <span className="tabular-nums">{amount(v)}</span>,
-      },
-      {
-        key: 'fourProducts',
-        titleText: '四类产品(万)',
-        title: '四类产品(万)',
-        width: 110,
-        align: 'right' as const,
-        render: (_: unknown, r: FormalProjectItem) => (
-          <span className="tabular-nums">{signedTotal(r.products)}</span>
-        ),
-      },
-      {
-        key: 'revenueTotal',
-        titleText: '累计计收(万)',
-        title: '累计计收(万)',
-        dataIndex: 'revenueTotal',
-        align: 'right' as const,
-        render: (v: string) => <span className="tabular-nums">{decimal(v)}</span>,
-      },
-      {
-        key: 'pendingRevenue',
-        titleText: '待计收额(万)',
-        title: '待计收额(万)',
-        dataIndex: 'pendingRevenue',
-        align: 'right' as const,
-        render: (v: number | null) => <span className="tabular-nums">{amount(v)}</span>,
-      },
-      {
-        key: 'completionRate',
-        titleText: '完成率',
-        title: '完成率',
-        dataIndex: 'completionRate',
-        align: 'right' as const,
-        render: (v: number | null) => <span className="tabular-nums">{completion(v)}</span>,
-      },
-      {
-        key: 'revenueStatus',
-        titleText: '计收状态',
-        title: '计收状态',
-        dataIndex: 'revenueStatus',
-        render: (status: RevenueStatus) => <RevenueTag status={status} />,
-      },
-      {
-        key: 'benchmark',
-        titleText: '标杆项目',
-        title: '标杆项目',
-        dataIndex: 'benchmark',
-        width: 82,
-        render: (val: boolean) =>
-          val ? (
-            <Tag color="red" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
-              标杆
-            </Tag>
-          ) : (
-            <Tag color="default" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
-              否
-            </Tag>
-          ),
-      },
-      {
-        key: 'actions',
-        titleText: '操作',
-        title: '操作',
-        width: 116,
-        fixed: 'right' as const,
-        render: (_: unknown, record: FormalProjectItem) => (
-          <TableActionCell
-            items={[
-              {
-                key: 'detail',
-                label: '详情',
-                onClick: () =>
-                  navigate({ pathname: `/projects/${record.id}`, search: location.search }),
-              },
-              {
-                key: 'edit',
-                label: '编辑',
-                disabled: !canSubmit || !record.canEdit || record.pendingApproval,
-                onClick: () =>
-                  navigate({
-                    pathname: '/projects/new',
-                    search: `${location.search}${location.search ? '&' : '?'}edit=${record.id}`,
-                  }),
-              },
-            ]}
-          />
-        ),
-      },
-    ],
-    [location.search, navigate, canSubmit],
+  const handleDetail = useCallback(
+    (record: FormalProjectItem) =>
+      navigate({ pathname: `/projects/${record.id}`, search: location.search }),
+    [navigate, location.search],
   );
+  const handleEdit = useCallback(
+    (record: FormalProjectItem) =>
+      navigate({
+        pathname: '/projects/new',
+        search: `${location.search}${location.search ? '&' : '?'}edit=${record.id}`,
+      }),
+    [navigate, location.search],
+  );
+
+  const allColumns = useFormalProjectColumns({
+    canSubmit,
+    onDetail: handleDetail,
+    onEdit: handleEdit,
+  });
 
   const businessColumns = useMemo(
     () => allColumns.filter((c) => c.key !== 'actions'),
@@ -500,22 +325,21 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
 
   const visibleColumns = useMemo(() => {
     const map = new Map(allColumns.map((c) => [c.key, c]));
-    const ordered: (ColumnsType<FormalProjectItem>[number] & { key: string; titleText: string })[] =
-      colPrefs.visibleIds.flatMap((id) => {
-        const col = map.get(id);
-        if (!col) return [];
-        return [
-          {
-            ...col,
-            fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
-            onHeaderCell: () =>
-              ({
-                'data-column-id': id,
-                'aria-label': col.titleText,
-              }) as React.ThHTMLAttributes<HTMLTableCellElement>,
-          },
-        ];
-      });
+    const ordered: FormalColumn[] = colPrefs.visibleIds.flatMap((id) => {
+      const col = map.get(id);
+      if (!col) return [];
+      return [
+        {
+          ...col,
+          fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
+          onHeaderCell: () =>
+            ({
+              'data-column-id': id,
+              'aria-label': col.titleText,
+            }) as React.ThHTMLAttributes<HTMLTableCellElement>,
+        },
+      ];
+    });
     const actionCol = map.get('actions');
     if (actionCol) ordered.push(actionCol);
     return ordered;
@@ -657,6 +481,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
             ids={colPrefs.ids}
             fixed={colPrefs.fixed}
             locked={colPrefs.locked}
+            defaultHidden={colPrefs.defaultHidden}
             movable={colPrefs.movable}
             defaultOrder={colPrefs.defaultOrder}
             shown={colPrefs.shown}

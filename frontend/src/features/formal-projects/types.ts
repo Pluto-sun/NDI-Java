@@ -70,6 +70,7 @@ export interface FormalProjectItem {
   revenueStatus: RevenueStatus;
   benchmark: boolean;
   pendingApproval: boolean;
+  updatedAt?: string | null;
 }
 
 export interface FormalProjectNationalKpi {

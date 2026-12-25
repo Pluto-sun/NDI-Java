@@ -20,6 +20,8 @@ export type Fixed = {
   sortableFields?: string[];
   /** 管理员全局隐藏列（硬约束，普通用户不可见且不可在列设置重新勾选） */
   hiddenFields?: string[];
+  /** 目录层默认折叠列（首屏默认不展示，用户可在个人列设置自行勾选开启，默认保留导出可选） */
+  defaultHiddenFields?: string[];
   /** 主键与操作列等系统必显锁定列，管理员与普通用户均不可隐藏 */
   lockedFields?: string[];
   version?: number;

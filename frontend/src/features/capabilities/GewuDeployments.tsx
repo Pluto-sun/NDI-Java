@@ -173,20 +173,29 @@ export function GewuDeploymentsPage({ admin, accountId }: { admin: boolean; acco
               scrollLabel="格物部署明细横向滚动区域"
               rows={data.items}
               selection={admin ? batch : undefined}
-              columns={columns.map<BusinessColumn<Deployment>>((field) => ({
-                id: field,
-                label: field,
-                width:
-                  field === '项目名称'
-                    ? 220
-                    : field === '客户名称' || field === '备注'
-                      ? 190
-                      : field === '省份' || field === '地市' || field === '接口人'
-                        ? 100
-                        : 150,
-                className: counters.includes(field) ? 'tabular-nums' : undefined,
-                cell: (item) => <TruncatedText twoLines text={item.fields[field] || '—'} />,
-              }))}
+              columns={[
+                ...columns.map<BusinessColumn<Deployment>>((field) => ({
+                  id: field,
+                  label: field,
+                  width:
+                    field === '项目名称'
+                      ? 220
+                      : field === '客户名称' || field === '备注'
+                        ? 190
+                        : field === '省份' || field === '地市' || field === '接口人'
+                          ? 100
+                          : 150,
+                  className: counters.includes(field) ? 'tabular-nums' : undefined,
+                  cell: (item) => <TruncatedText twoLines text={item.fields[field] || '—'} />,
+                })),
+                {
+                  id: 'updated-at',
+                  label: '更新时间',
+                  width: 170,
+                  className: 'tabular-nums',
+                  cell: (item) => <TruncatedText twoLines text={item.fields['更新时间'] || '—'} />,
+                },
+              ]}
               actionWidth={
                 data.items.some((item) => item.canMaintainDevices)
                   ? admin

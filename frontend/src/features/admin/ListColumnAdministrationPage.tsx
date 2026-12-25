@@ -49,6 +49,7 @@ function formatAdminError(cause: unknown, actionLabel: string): string {
 type ColumnRow = Field & {
   locked: boolean;
   hidden: boolean;
+  defaultHidden: boolean;
   fixed: boolean;
   canSort: boolean;
   sortable: boolean;
@@ -98,6 +99,10 @@ export default function ListColumnAdministrationPage() {
   );
 
   const lockedSet = useMemo(() => new Set(list?.lockedFields ?? []), [list?.lockedFields]);
+  const defaultHiddenSet = useMemo(
+    () => new Set(list?.defaultHiddenFields ?? []),
+    [list?.defaultHiddenFields],
+  );
   const sortCandidateSet = useMemo(
     () => new Set(list?.sortCandidates ?? []),
     [list?.sortCandidates],
@@ -126,13 +131,23 @@ export default function ListColumnAdministrationPage() {
           ...field,
           locked: lockedSet.has(id),
           hidden: draftHidden.includes(id),
+          defaultHidden: defaultHiddenSet.has(id),
           fixed: draftFixed.includes(id),
           canSort: sortCandidateSet.has(id),
           sortable: currentSortable.includes(id),
         },
       ];
     });
-  }, [list, currentOrder, lockedSet, draftHidden, draftFixed, sortCandidateSet, currentSortable]);
+  }, [
+    list,
+    currentOrder,
+    lockedSet,
+    defaultHiddenSet,
+    draftHidden,
+    draftFixed,
+    sortCandidateSet,
+    currentSortable,
+  ]);
 
   if (!catalog) {
     return error ? (
@@ -274,7 +289,27 @@ export default function ListColumnAdministrationPage() {
               默认固定
             </Tag>
           )}
-          {record.hidden && <Tag style={{ marginInlineEnd: 0 }}>全局隐藏</Tag>}
+          {record.defaultHidden && !record.hidden && (
+            <Tooltip title="默认折叠：首屏不默认展示，用户可在表格「列设置」自行勾选开启，默认保留导出可选">
+              <Tag
+                color="gold"
+                data-testid={`list-column-default-hidden-${record.id}`}
+                style={{ marginInlineEnd: 0 }}
+              >
+                默认折叠
+              </Tag>
+            </Tooltip>
+          )}
+          {record.hidden && (
+            <Tooltip title="全局隐藏：管理员禁用，全员列表不可见且导出强制剔除">
+              <Tag
+                data-testid={`list-column-global-hidden-${record.id}`}
+                style={{ marginInlineEnd: 0 }}
+              >
+                全局隐藏
+              </Tag>
+            </Tooltip>
+          )}
         </Space>
       ),
     },
@@ -421,8 +456,8 @@ export default function ListColumnAdministrationPage() {
       <Alert
         type="info"
         showIcon
-        title="列配置两层解耦优先级（已锁定规范）"
-        description="管理员「全局隐藏」与主键/操作列必显锁定为硬约束（普通用户不可见且不可在个人列设置重新勾选）；默认顺序与默认固定列作为初始基线，个人在允许可见列内的调整优先，点击个人「恢复默认」或全局配置版本递增时回退最新全局基线。"
+        title="列配置两层解耦优先级与折叠/隐藏语义（已锁定规范）"
+        description="「默认折叠」列首屏不默认展示，但用户可在表格「列设置」自行勾选开启，且默认保留导出可选；管理员「全局隐藏」为硬约束（全员列表不可见、不可在个人列设置勾选，且导出强制剔除）；主键/操作列锁定必显。默认顺序与默认固定列作为初始基线，全局配置版本递增时个人偏好自动回退最新基线。"
       />
 
       <Table<ColumnRow>
@@ -439,7 +474,8 @@ export default function ListColumnAdministrationPage() {
         <div className="column-admin-save-context">
           <strong>当前列表：{list.title}</strong>
           <span>
-            共 {rows.length} 列 · 全局显示 {rows.length - draftHidden.length} 列 · 默认固定{' '}
+            共 {rows.length} 列 · 全局显示 {rows.length - draftHidden.length} 列 · 默认折叠{' '}
+            {rows.filter((r) => r.defaultHidden && !r.hidden).length} 列 · 默认固定{' '}
             {draftFixed.length}/{catalog.maxFixed} 列 · 操作列系统锁定必显。
           </span>
           {error && <Feedback tone="error">{error}</Feedback>}

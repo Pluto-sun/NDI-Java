@@ -12,6 +12,7 @@ import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { StatusTabs } from '../../shared/ui/StatusTabs';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
+import { dateTime } from '../../shared/ui/format';
 import { usePagedList } from '../../shared/api/usePagedList';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { benchmarksApi } from './api';
@@ -151,6 +152,18 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
             ),
         },
         {
+          key: 'updatedAt',
+          titleText: '更新时间',
+          title: '更新时间',
+          dataIndex: 'updatedAt',
+          width: 164,
+          render: (val: string | null | undefined) => (
+            <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+              {dateTime(val, 'Asia/Shanghai')}
+            </span>
+          ),
+        },
+        {
           key: 'actions',
           titleText: '操作',
           title: '操作',
@@ -280,6 +293,7 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
               ids={colPrefs.ids}
               fixed={colPrefs.fixed}
               locked={colPrefs.locked}
+              defaultHidden={colPrefs.defaultHidden}
               movable={colPrefs.movable}
               defaultOrder={colPrefs.defaultOrder}
               shown={colPrefs.shown}

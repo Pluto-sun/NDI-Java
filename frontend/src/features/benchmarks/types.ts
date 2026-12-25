@@ -16,6 +16,7 @@ export interface BenchmarkRow extends BenchmarkTarget {
   province: string;
   customerName: string;
   benchmark: boolean;
+  updatedAt?: string | null;
 }
 export interface BenchmarkAuditLog {
   id: string;

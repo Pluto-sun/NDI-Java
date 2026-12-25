@@ -3,7 +3,7 @@ import { projectStageLabel } from '../../../shared/projects/stageMeta';
 import { Tag, Typography } from 'antd';
 import { useMemo } from 'react';
 import type { BusinessColumn } from '../../../shared/list-columns/PersonalizedTable';
-import { amount } from '../../../shared/ui/format';
+import { amount, dateTime } from '../../../shared/ui/format';
 import { resolveIndustryLabel } from '../projectIndustryOptions';
 import type { ProjectSummary, ReferenceData } from '../../../shared/projects/types';
 
@@ -20,6 +20,11 @@ function EllipsisCell({ text }: { text: string }) {
       {text}
     </Typography.Text>
   );
+}
+
+function categoryAmountValue(project: ProjectSummary, code: string): number | null {
+  const found = project.categoryAmounts.find((item) => item.categoryCode === code);
+  return found ? found.expectedAmount : null;
 }
 
 export function useProjectColumns(reference: ReferenceData): BusinessColumn<ProjectSummary>[] {
@@ -47,6 +52,20 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
               </Typography.Text>
             )}
           </div>
+        ),
+      },
+      {
+        id: 'projectCode',
+        label: '项目编号',
+        width: 150,
+        cell: (project) => (
+          <Typography.Text
+            copyable={project.projectCode ? { text: project.projectCode } : false}
+            ellipsis={{ tooltip: true }}
+            style={{ maxWidth: '100%' }}
+          >
+            {project.projectCode || '—'}
+          </Typography.Text>
         ),
       },
       {
@@ -115,8 +134,56 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
         ),
       },
       {
+        id: 'networkAmount',
+        label: '5G工业专网金额',
+        width: 144,
+        className: 'numeric',
+        align: 'right',
+        cell: (project) => (
+          <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+            {amount(categoryAmountValue(project, 'NETWORK'))}
+          </span>
+        ),
+      },
+      {
+        id: 'gewuAmount',
+        label: '格物工业互联网平台金额',
+        width: 176,
+        className: 'numeric',
+        align: 'right',
+        cell: (project) => (
+          <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+            {amount(categoryAmountValue(project, 'GEWU'))}
+          </span>
+        ),
+      },
+      {
+        id: 'bigDataAmount',
+        label: '工业大数据平台金额',
+        width: 160,
+        className: 'numeric',
+        align: 'right',
+        cell: (project) => (
+          <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+            {amount(categoryAmountValue(project, 'BIG_DATA'))}
+          </span>
+        ),
+      },
+      {
+        id: 'wangwuAmount',
+        label: '万悟工业智能体平台金额',
+        width: 176,
+        className: 'numeric',
+        align: 'right',
+        cell: (project) => (
+          <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+            {amount(categoryAmountValue(project, 'WANGWU'))}
+          </span>
+        ),
+      },
+      {
         id: 'owners',
-        label: '商机负责人',
+        label: '项目负责人',
         width: 175,
         cell: (project) => (
           <EllipsisCell
@@ -125,8 +192,28 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
         ),
       },
       {
+        id: 'provinceLeader',
+        label: '省分负责人',
+        width: 120,
+        cell: (project) => <EllipsisCell text={project.provinceLeaderName || '—'} />,
+      },
+      {
+        id: 'cityAccountManager',
+        label: '地市客户经理',
+        width: 130,
+        cell: (project) => <EllipsisCell text={project.cityAccountManagerName || '—'} />,
+      },
+      {
+        id: 'supportExperts',
+        label: '产品单位支撑专家',
+        width: 175,
+        cell: (project) => (
+          <EllipsisCell text={project.productSupportExpertNames?.join('；') || '—'} />
+        ),
+      },
+      {
         id: 'month',
-        label: '所属月份',
+        label: '项目所属月份',
         width: 120,
         cell: (project) => (
           <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
@@ -156,6 +243,26 @@ export function useProjectColumns(reference: ReferenceData): BusinessColumn<Proj
           <Tag color={project.coCreationBenchmark ? 'red' : undefined}>
             {project.coCreationBenchmark ? '是' : '否'}
           </Tag>
+        ),
+      },
+      {
+        id: 'createdAt',
+        label: '创建时间',
+        width: 164,
+        cell: (project) => (
+          <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+            {dateTime(project.createdAt, 'Asia/Shanghai')}
+          </span>
+        ),
+      },
+      {
+        id: 'updatedAt',
+        label: '更新时间',
+        width: 164,
+        cell: (project) => (
+          <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+            {dateTime(project.updatedAt, 'Asia/Shanghai')}
+          </span>
         ),
       },
     ];

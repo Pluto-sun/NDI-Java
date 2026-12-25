@@ -35,6 +35,9 @@ export interface ProjectSummary {
   currentStageCode: string;
   categoryAmounts: CategoryAmount[];
   createdAt: string;
+  updatedAt?: string | null;
+  cityAccountManagerName?: string | null;
+  productSupportExpertNames?: string[];
   opportunityDate: string | null;
 }
 

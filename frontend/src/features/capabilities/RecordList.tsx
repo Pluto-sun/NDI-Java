@@ -82,7 +82,7 @@ export function RecordList({
     if (data?.page) setParams(filterPage(params, 0));
     else await listing.refresh();
   });
-  const listFields = reference.fields.filter((field) => field !== '智能体功能简述');
+  const listFields = reference.fields;
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
   const permPrefix =
@@ -183,7 +183,13 @@ export function RecordList({
                 ...listFields.map<BusinessColumn<Entry>>((field) => ({
                   id: field,
                   label: field,
-                  width: ['具体名称', '智能体名称', '应用项目名称', '最终客户名称'].includes(field)
+                  width: [
+                    '具体名称',
+                    '智能体名称',
+                    '应用项目名称',
+                    '最终客户名称',
+                    '智能体功能简述',
+                  ].includes(field)
                     ? 220
                     : field.length > 8
                       ? 180
