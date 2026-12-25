@@ -138,17 +138,22 @@ public abstract class IntelligenceController extends ImportControllerBase {
     }
     private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
 
+    public static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec exportSpec(IntelligenceKind kind) {
+      var fields = new ArrayList<>(kind.fields);
+      fields.add("更新时间");
+      return com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
+          .alias("updated-at", "更新时间")
+          .build();
+    }
+
     @GetMapping("/export.csv")
     public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
-      var fields = new ArrayList<>(kind.fields); fields.add("更新时间");
-      var spec = com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
-          .alias("updated-at", "更新时间")
-          .build();
+      var spec = exportSpec(kind);
       return csv.download(actor(auth), kind.name(), kind.name(), spec, q, page -> service.exportRows(actor(auth), kind, ListFilters.ids(q.get("provinceId")), Objects.toString(q.getFirst("reviewer"), ""),
               Objects.toString(q.getFirst("place"), ""), q.get("progress"), page, 100, q.getFirst("sortField"), q.getFirst("sortDirection")).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.fields());
-        row.put("更新时间", e.updatedAt().atZone(java.time.ZoneId.of("Asia/Shanghai")).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        row.put("更新时间", e.updatedAt() == null ? "" : e.updatedAt().atZone(java.time.ZoneId.of("Asia/Shanghai")).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         return (Map<String,String>)row;
       }).toList());
     }

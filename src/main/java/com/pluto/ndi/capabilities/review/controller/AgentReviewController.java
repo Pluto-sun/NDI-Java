@@ -168,7 +168,7 @@ public class AgentReviewController extends ImportControllerBase {
   }
   private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
 
-    private static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
+    public static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
 
     private static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec createExportSpec() {
       var fields = new ArrayList<>(com.pluto.ndi.capabilities.review.domain.AgentReviewFields.ALL);

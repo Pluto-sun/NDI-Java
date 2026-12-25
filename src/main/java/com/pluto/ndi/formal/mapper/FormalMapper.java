@@ -208,6 +208,8 @@ public class FormalMapper {
         out.put("revenueEntryCount",r.getInt("revenue_entry_count"));
         out.put("pendingApproval",r.getBoolean("pending"));
         out.put("nameLocked",r.getBoolean("name_locked"));
+        var updatedAt = r.getTimestamp("updated_at");
+        out.put("updatedAt", updatedAt == null ? null : updatedAt.toInstant());
         return out;
     }
 

@@ -13,7 +13,12 @@ public final class Allocation {
     public record Target(@NotNull Kind entityType, @NotNull UUID id, @NotNull Long version) {}
     public record Assign(@NotEmpty List<@NotNull @Valid Target> targets, @NotNull Boolean benchmark) {}
     public record Row(Kind entityType, UUID id, long version, String name, String refOrStage,
-                      String province, String customerName, boolean benchmark) {}
+                      String province, String customerName, boolean benchmark, Instant updatedAt) {
+        public Row(Kind entityType, UUID id, long version, String name, String refOrStage,
+                   String province, String customerName, boolean benchmark) {
+            this(entityType, id, version, name, refOrStage, province, customerName, benchmark, null);
+        }
+    }
     public record BenchmarkProvince(UUID id, String name) {}
     public record BenchmarkPage(List<Row> items, int page, int size, long totalElements, int totalPages,
                                 List<BenchmarkProvince> provinces) {}

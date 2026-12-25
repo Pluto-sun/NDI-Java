@@ -15,11 +15,11 @@ public class BenchmarkMapper {
     private static final String LEDGERS = """
             FROM (
                 SELECT 'FORMAL' kind,'FORMAL_PROJECT' resource_type,id,version_no,province_id,city_id,
-                       unified_name title,ref_no ref,ref_no code,customer_name,benchmark
+                       unified_name title,ref_no ref,ref_no code,customer_name,benchmark,updated_at
                 FROM formal_project WHERE active_key=1
                 UNION ALL
                 SELECT 'OPPORTUNITY','PROJECT',id,version_no,province_id,city_id,project_name,
-                       current_stage_code,project_code,customer_name,co_creation_benchmark
+                       current_stage_code,project_code,customer_name,co_creation_benchmark,updated_at
                 FROM project_project WHERE deleted_at IS NULL
             ) b
             """;
@@ -36,9 +36,13 @@ public class BenchmarkMapper {
                   AND (:word IS NULL OR LOCATE(:word,CONCAT_WS(' ',b.title,b.code,b.customer_name))>0)
                 """;
         return query(scope,params,page,size,"SELECT b.*,BIN_TO_UUID(b.id) uid,v.province_name ",source,
-                " ORDER BY b.kind,b.id ",(r,n) -> new Row(Kind.valueOf(r.getString("kind")),
-                        UUID.fromString(r.getString("uid")),r.getLong("version_no"),r.getString("title"),
-                        r.getString("ref"),r.getString("province_name"),r.getString("customer_name"),r.getBoolean("benchmark")));
+                " ORDER BY b.kind,b.id ",(r,n) -> {
+                    var updatedAt = r.getTimestamp("updated_at");
+                    return new Row(Kind.valueOf(r.getString("kind")),
+                            UUID.fromString(r.getString("uid")),r.getLong("version_no"),r.getString("title"),
+                            r.getString("ref"),r.getString("province_name"),r.getString("customer_name"),
+                            r.getBoolean("benchmark"), updatedAt == null ? null : updatedAt.toInstant());
+                });
     }
 
     public PageResponse<Audit> audit(Scope scope, int page, int size) {

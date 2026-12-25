@@ -107,7 +107,24 @@ public class GewuDeviceLedgerService {
       String projectName,
       String reviewerName,
       String industry,
-      Map<String, String> fields) {}
+      Map<String, String> fields,
+      java.time.Instant updatedAt) {
+    public Row(
+        UUID id,
+        long version,
+        UUID deploymentId,
+        String month,
+        String provinceName,
+        String cityName,
+        String customerName,
+        String projectName,
+        String reviewerName,
+        String industry,
+        Map<String, String> fields) {
+      this(id, version, deploymentId, month, provinceName, cityName, customerName, projectName,
+          reviewerName, industry, fields, null);
+    }
+  }
 
   public record Listing(
       List<Row> items,
@@ -183,7 +200,7 @@ public class GewuDeviceLedgerService {
     var items =
         jdbc.query(
             "SELECT BIN_TO_UUID(d.id) id,BIN_TO_UUID(p.id)"
-                + " parent,d.version_no,d.metric_month,d.fields,v.province_name,c.city_name,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
+                + " parent,d.version_no,d.metric_month,d.fields,d.updated_at,v.province_name,c.city_name,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
                 + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project,"
                 + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"接口人\"')) reviewer,"
                 + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"所属行业\"')) industry"
@@ -193,6 +210,7 @@ public class GewuDeviceLedgerService {
             args,
             (rs, n) -> {
               try {
+                var updatedAt = rs.getTimestamp("updated_at");
                 return new Row(
                     UUID.fromString(rs.getString("id")),
                     rs.getLong("version_no"),
@@ -207,7 +225,8 @@ public class GewuDeviceLedgerService {
                     json.readValue(
                         rs.getString("fields"),
                         new com.fasterxml.jackson.core.type.TypeReference<
-                            Map<String, String>>() {}));
+                            Map<String, String>>() {}),
+                    updatedAt == null ? null : updatedAt.toInstant());
               } catch (java.io.IOException failure) {
                 throw new IllegalStateException(failure);
               }

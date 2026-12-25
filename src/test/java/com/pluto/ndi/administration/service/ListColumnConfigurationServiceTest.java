@@ -49,13 +49,38 @@ class ListColumnConfigurationServiceTest {
     }
 
     @Test
-    void catalogIncludesElevenListsWithValidLockedFields() {
+    void catalogIncludesElevenListsWithValidLockedAndDefaultHiddenFields() {
         assertThat(ListColumnCatalog.values()).hasSize(11);
         assertThat(ListColumnCatalog.values()).contains(ListColumnCatalog.FORMAL_PROJECTS, ListColumnCatalog.BENCHMARKS);
         for (var catalog : ListColumnCatalog.values()) {
             assertThat(catalog.lockedFields()).isNotEmpty();
             assertThat(catalog.lockedFields()).allMatch(catalog::contains);
+            assertThat(catalog.defaultHiddenFields()).allMatch(catalog::contains);
+            assertThat(catalog.defaultHiddenFields()).doesNotContainAnyElementsOf(catalog.lockedFields());
+            assertThat(catalog.fields().stream().map(ListColumnCatalog.Field::id).toList()).doesNotHaveDuplicates();
+            assertThat(catalog.defaultHiddenFields()).doesNotHaveDuplicates();
         }
+        assertThat(ListColumnCatalog.FORMAL_PROJECTS.defaultHiddenFields()).containsExactly(
+                "bizNoFallback", "industry", "owner", "scenario", "signEntity", "signDate",
+                "net5g", "gewu", "bigData", "wangwu", "attributionConflict", "autoCreated", "updatedAt");
+        assertThat(ListColumnCatalog.PROJECTS.defaultHiddenFields()).containsExactly(
+                "projectCode", "networkAmount", "gewuAmount", "bigDataAmount", "wangwuAmount",
+                "provinceLeader", "cityAccountManager", "supportExperts", "createdAt", "updatedAt");
+        assertThat(ListColumnCatalog.REVENUE.defaultHiddenFields()).hasSize(24)
+                .contains("month", "system-category", "business-no", "product-line", "product-line-name",
+                        "manager-id", "manager-name", "contract-name", "signature-date",
+                        "natural-customer-id", "natural-customer-name", "product-code", "product-name",
+                        "industry-l1-code", "industry-l1-name", "industry-l2-code", "industry-l2-name",
+                        "industry-l3-code", "industry-l3-name", "industry-l4-code", "industry-l4-name",
+                        "is-industrial", "tax-rate", "recognized-project-status");
+        assertThat(ListColumnCatalog.PRODUCTION.defaultHiddenFields()).containsExactly("updatedAt");
+        assertThat(ListColumnCatalog.BENCHMARKS.defaultHiddenFields()).containsExactly("updatedAt");
+        assertThat(ListColumnCatalog.GEWU.defaultHiddenFields()).containsExactly("updated-at");
+        assertThat(ListColumnCatalog.GEWU_DEVICE.defaultHiddenFields()).containsExactly("updated-at");
+        assertThat(ListColumnCatalog.AGENTS_LIVE.defaultHiddenFields()).containsExactly("智能体功能简述");
+        assertThat(ListColumnCatalog.AGENTS_DEVELOPMENT.defaultHiddenFields()).containsExactly("智能体功能简述");
+        assertThat(ListColumnCatalog.WANGWU.defaultHiddenFields()).isEmpty();
+        assertThat(ListColumnCatalog.AGENT_REVIEWS.defaultHiddenFields()).isEmpty();
     }
 
     @Test
@@ -68,15 +93,34 @@ class ListColumnConfigurationServiceTest {
 
         var formal = service.read(userId, ListColumnCatalog.FORMAL_PROJECTS);
         assertThat(formal.hiddenFields()).containsExactly("contractNo");
+        assertThat(formal.defaultHiddenFields()).isEqualTo(ListColumnCatalog.FORMAL_PROJECTS.defaultHiddenFields());
         assertThat(formal.defaultOrder()).startsWith("contractNo","sourceOrg").doesNotContain("bizNo");
         assertThat(formal.lockedFields()).containsExactly("unifiedName");
         assertThat(formal.fixedFields()).containsExactly("unifiedName");
         assertThat(formal.version()).isEqualTo(2);
 
+        // 导出仅剔除管理员 hiddenFields，不包含 defaultHiddenFields
+        assertThat(service.hiddenFields("FORMAL_PROJECTS")).containsExactly("contractNo");
+
         assertThatThrownBy(() -> service.read(userId, ListColumnCatalog.BENCHMARKS))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).errorCode().code())
                 .isEqualTo("ROLE_PERMISSION_FORBIDDEN");
+    }
+
+    @Test
+    void manageReturnsStaticDefaultHiddenFieldsForAllLists() {
+        for (var list : ListColumnCatalog.values()) {
+            when(mapper.settings(list))
+                    .thenReturn(new ListColumnConfigurationMapper.Settings(list.defaultOrder(), List.of(), List.of(), 0));
+            when(mapper.read(list)).thenReturn(List.of());
+        }
+        var catalog = service.manage(adminId);
+        assertThat(catalog.lists()).hasSize(11);
+        for (var config : catalog.lists()) {
+            assertThat(config.defaultHiddenFields()).isEqualTo(config.id().defaultHiddenFields());
+            assertThat(config.hiddenFields()).isEmpty();
+        }
     }
 
     @Test

@@ -4,31 +4,50 @@ import com.pluto.ndi.formal.dto.Products;
 import com.pluto.ndi.shared.excel.ExportColumnSelector;
 import java.io.*;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
-final class FormalExport {
+public final class FormalExport {
+    private static final DateTimeFormatter SHANGHAI_TIME =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.of("Asia/Shanghai"));
+
     static final List<String> DEFAULT_LABELS = List.of(
             "统一项目名称", "合同编号", "编号状态", "签约项目来源组织", "签约项目来源省分",
             "签约计收归属省分", "归属地市", "客户名称", "客户所属行业", "负责人", "应用场景", "签约主体", "签约日期",
             "合同总额（万元）", "5G（万元）", "格物（万元）", "工业大数据（万元）", "万悟（万元）",
             "累计计收（万元）", "计收状态", "是否标杆项目");
 
-    static final ExportColumnSelector.Spec SPEC = ExportColumnSelector.Spec.builder(DEFAULT_LABELS)
-            .allowExtra("待计收额（万元）", "完成率")
+    public static final ExportColumnSelector.Spec SPEC = ExportColumnSelector.Spec.builder(DEFAULT_LABELS)
+            .allowExtra("待计收额（万元）", "完成率", "归属冲突", "自动建项", "更新时间")
             .alias("unifiedName", "统一项目名称")
-            .alias("contractNo", "合同编号", "编号状态")
+            .alias("contractNo", "合同编号")
+            .alias("bizNoFallback", "编号状态")
             .alias("provinceCity", "签约计收归属省分", "归属地市")
             .alias("sourceOrg", "签约项目来源组织")
             .alias("sourceProvince", "签约项目来源省分")
             .alias("customerName", "客户名称")
+            .alias("industry", "客户所属行业")
+            .alias("owner", "负责人")
+            .alias("scenario", "应用场景")
+            .alias("signEntity", "签约主体")
+            .alias("signDate", "签约日期")
             .alias("contractAmount", "合同总额（万元）")
             .alias("fourProducts", "5G（万元）", "格物（万元）", "工业大数据（万元）", "万悟（万元）")
+            .alias("net5g", "5G（万元）")
+            .alias("gewu", "格物（万元）")
+            .alias("bigData", "工业大数据（万元）")
+            .alias("wangwu", "万悟（万元）")
             .alias("revenueTotal", "累计计收（万元）")
             .alias("pendingRevenue", "待计收额（万元）")
             .alias("completionRate", "完成率")
             .alias("revenueStatus", "计收状态")
             .alias("benchmark", "是否标杆项目")
+            .alias("attributionConflict", "归属冲突")
+            .alias("autoCreated", "自动建项")
+            .alias("updatedAt", "更新时间")
             .build();
 
     private FormalExport() {}
@@ -104,6 +123,11 @@ final class FormalExport {
             case "完成率" -> m.get("completionRate");
             case "计收状态" -> m.get("revenueStatus");
             case "是否标杆项目" -> Boolean.TRUE.equals(m.get("benchmark")) ? "是" : "否";
+            case "归属冲突" -> Boolean.TRUE.equals(m.get("attributionConflict")) ? "是" : "否";
+            case "自动建项" -> Boolean.TRUE.equals(m.get("autoCreated")) ? "是" : "否";
+            case "更新时间" -> m.get("updatedAt") instanceof Instant instant
+                    ? SHANGHAI_TIME.format(instant)
+                    : Objects.toString(m.get("updatedAt"), "");
             default -> "";
         };
     }

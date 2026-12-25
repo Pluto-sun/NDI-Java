@@ -160,12 +160,20 @@ public class GewuDeploymentController extends ImportControllerBase {
     }
   private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
 
+    public static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
+
+    private static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec createExportSpec() {
+      var fields = new java.util.ArrayList<>(FIELDS);
+      fields.add("更新时间");
+      return com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
+          .alias("updated-at", "更新时间")
+          .build();
+    }
+
     @GetMapping("/export.csv")
     public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
-      var fields = new java.util.ArrayList<>(FIELDS); fields.add("更新时间");
-      var spec = com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.of(fields);
-      return csv.download(actor(auth),"GEWU_DEPLOYMENT","GEWU",spec,q,page -> deployments.exportRows(actor(auth),ListFilters.ids(q.get("provinceId")),ListFilters.ids(q.get("cityId")),java.util.Objects.toString(q.getFirst("search"),""),java.util.Objects.toString(q.getFirst("deploymentVersion"),""),q.get("connected"),page,100,q.getFirst("sortField"),q.getFirst("sortDirection")).items().stream().map(e -> e.fields()).toList());
+      return csv.download(actor(auth),"GEWU_DEPLOYMENT","GEWU",EXPORT_SPEC,q,page -> deployments.exportRows(actor(auth),ListFilters.ids(q.get("provinceId")),ListFilters.ids(q.get("cityId")),java.util.Objects.toString(q.getFirst("search"),""),java.util.Objects.toString(q.getFirst("deploymentVersion"),""),q.get("connected"),page,100,q.getFirst("sortField"),q.getFirst("sortDirection")).items().stream().map(e -> e.fields()).toList());
     }
 
 }
