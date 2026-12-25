@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 async function load(path) {
   const result = await build({
-    entryPoints: ['src/features/' + path + '.ts'],
+    entryPoints: [fileURLToPath(new URL('../src/features/' + path + '.ts', import.meta.url))],
     bundle: true,
     platform: 'node',
     format: 'esm',

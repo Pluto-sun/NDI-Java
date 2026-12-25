@@ -107,6 +107,26 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
         },
         note: '登录后默认首选首页；含多来源名称锁定、防双算覆盖与批量软删',
       },
+      {
+        id: 'formal-projects-merges',
+        label: '合并记录',
+        route: '/projects/merges',
+        actions: {
+          view: 'projects.merges:view',
+          edit: 'projects.merges:edit',
+        },
+        note: '查看合并批次与快照；编辑/维护控制发起项目合并与撤销合并',
+      },
+      {
+        id: 'formal-projects-governance',
+        label: '异常计收治理',
+        route: '/projects/governance',
+        actions: {
+          view: 'projects.governance:view',
+          edit: 'projects.governance:edit',
+        },
+        note: '查看四类异常明细；编辑/维护控制补录、归属确认与负净额重算（全量回填仅限系统管理员）',
+      },
     ],
   },
   {
@@ -330,6 +350,8 @@ export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
 
 export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
   { key: 'projects:view', route: '/projects' },
+  { key: 'projects.merges:view', route: '/projects/merges' },
+  { key: 'projects.governance:view', route: '/projects/governance' },
   { key: 'opportunities:view', route: '/opportunities' },
   { key: 'benchmarks:view', route: '/benchmarks' },
   { key: 'digital_mappings:view', route: '/admin/digital-product-mappings' },

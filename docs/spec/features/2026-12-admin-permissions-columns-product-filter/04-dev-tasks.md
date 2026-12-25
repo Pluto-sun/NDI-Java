@@ -14,7 +14,7 @@
 
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 拆层建议 | 状态 |
 | :--- | :--- | :--- | :--- | :---: |
-| `SLICE-01` | 无 | `AC-01`, `AC-02`, `AC-03`; `listFormalMerges`, `previewFormalMerge`, `submitFormalMerge`, `rollbackFormalMerge`, `getGovernanceOverview`, `governanceMutations` | **重切片**：拆「后端层 → 前端层」2 个串行短 Worker | `[ ]` |
+| `SLICE-01` | 无 | `AC-01`, `AC-02`, `AC-03`; `listFormalMerges`, `previewFormalMerge`, `submitFormalMerge`, `rollbackFormalMerge`, `getGovernanceOverview`, `governanceMutations` | **重切片**：拆「后端层 → 前端层」2 个串行短 Worker | `[v]` |
 | `SLICE-02` | 无 | `AC-04`; `readListColumns`, `manageListColumns`, 10 台账导出接口 | **重切片**：拆「后端层 → 前端层」2 个串行短 Worker | `[ ]` |
 | `SLICE-03` | `SLICE-02` | `AC-05`; `listFormalProjects`, `listBenchmarks`, `listAgentReviews`, `listGewuDevices` 及余下 7 表列表排序 | **重切片**：拆「后端层 → 前端层」2 个串行短 Worker | `[ ]` |
 | `SLICE-04` | `SLICE-02` | `AC-06`; `listFormalProjects`, `exportFormalProjects` | **轻量切片**：单全栈短 Worker 闭环 | `[ ]` |

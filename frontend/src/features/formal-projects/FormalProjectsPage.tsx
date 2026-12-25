@@ -71,7 +71,9 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const canSubmit = isBypass || hasPermission('approvals:view');
   const canCreate = canSubmit && hasPermission('projects:create');
   const canImport = canSubmit && hasPermission('projects:import');
-  const canMerge = canSubmit && hasPermission('projects:edit');
+  const canMerge = canSubmit && hasPermission('projects.merges:edit');
+  const canViewMerges = hasPermission('projects.merges:view');
+  const canViewGovernance = hasPermission('projects.governance:view');
   const canExport = hasPermission('projects:export');
   const canDelete = hasPermission('projects:delete');
 
@@ -527,22 +529,26 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   // 严格遵循全站按钮主次规范：导出/快捷跳转灰描边，导入/新建红描边，严禁把新建做成实心红
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
-      <ActionButton
-        kind="secondary"
-        icon={<HistoryOutlined aria-hidden="true" />}
-        data-testid="formal-projects-merges-link"
-        onClick={() => navigate('/projects/merges')}
-      >
-        合并记录
-      </ActionButton>
-      <ActionButton
-        kind="secondary"
-        icon={<ToolOutlined aria-hidden="true" />}
-        data-testid="formal-projects-governance-link"
-        onClick={() => navigate('/projects/governance')}
-      >
-        异常计收治理
-      </ActionButton>
+      {canViewMerges && (
+        <ActionButton
+          kind="secondary"
+          icon={<HistoryOutlined aria-hidden="true" />}
+          data-testid="formal-projects-merges-link"
+          onClick={() => navigate('/projects/merges')}
+        >
+          合并记录
+        </ActionButton>
+      )}
+      {canViewGovernance && (
+        <ActionButton
+          kind="secondary"
+          icon={<ToolOutlined aria-hidden="true" />}
+          data-testid="formal-projects-governance-link"
+          onClick={() => navigate('/projects/governance')}
+        >
+          异常计收治理
+        </ActionButton>
+      )}
       {canExport && (
         <ActionButton
           kind="export"
