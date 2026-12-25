@@ -62,7 +62,7 @@ export function renderAdminAndAccountRoutes({
     <Route
       key="admin-reminder-recipients"
       path="/admin/reminder-recipients"
-      element={guard(isAdmin, <ReminderRecipientsPage accountId={me.id} />, '/workbench')}
+      element={guard(isAdmin, <ReminderRecipientsPage accountId={me.id} />)}
     />,
     <Route
       key="admin-list-columns"

@@ -26,7 +26,11 @@ const empty = await benchmarksApi.list(new URLSearchParams(), signal);
 assert.deepEqual(empty.provinceOptions, [{ value: 'gd-id', label: '广东' }]);
 provinces = [];
 const filtered = await benchmarksApi.list(
-  new URLSearchParams({ provinceId: empty.provinceOptions[0].value }),
+  new URLSearchParams({
+    provinceId: empty.provinceOptions[0].value,
+    sortField: 'updatedAt',
+    sortDirection: 'ASC',
+  }),
   signal,
 );
 assert.deepEqual(filtered.provinceOptions, []);
@@ -35,6 +39,8 @@ assert.deepEqual(
   ['/api/v1/benchmarks', '/api/v1/benchmarks'],
 );
 assert.equal(calls[1].searchParams.get('provinceId'), 'gd-id');
+assert.equal(calls[1].searchParams.get('sortField'), 'updatedAt');
+assert.equal(calls[1].searchParams.get('sortDirection'), 'ASC');
 globalThis.fetch = async () =>
   Response.json({ code: 'FORBIDDEN', message: '无权查看标杆' }, { status: 403 });
 await assert.rejects(benchmarksApi.list(new URLSearchParams(), signal), /无权查看标杆/);

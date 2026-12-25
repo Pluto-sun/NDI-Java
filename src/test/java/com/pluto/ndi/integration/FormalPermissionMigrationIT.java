@@ -3,8 +3,10 @@ package com.pluto.ndi.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pluto.ndi.testsupport.SharedMySqlIT;
+import java.util.ArrayList;
 import java.util.List;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -83,9 +85,118 @@ class FormalPermissionMigrationIT extends SharedMySqlIT {
     }
 
     private int auditCount(JdbcTemplate jdbc) {
+        return auditCount(jdbc, "V91");
+    }
+
+    private int auditCount(JdbcTemplate jdbc, String migration) {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM system_audit_event WHERE resource_type='ROLE_PERMISSION_CONFIG'
-                AND event_type='MIGRATED' AND detail->>'$.migration'='V91'
-                """, Integer.class);
+                AND event_type='MIGRATED' AND detail->>'$.migration'=?
+                """, Integer.class, migration);
+    }
+
+    @Nested
+    class FormalSubpagePermissionsV99 {
+        @Test
+        void backfillsDefaultsAndGrantsIdempotentlyWithAudit() {
+            var source = source("formal_v99_default_upgrade");
+            var jdbc = new JdbcTemplate(source);
+            migrate(source, "98");
+
+            var viewDefaultRoles = jdbc.queryForList("""
+                    SELECT DISTINCT role_code FROM identity_role_permission_default
+                    WHERE permission_key='projects:view'
+                    """, String.class);
+            var editDefaultRoles = jdbc.queryForList("""
+                    SELECT DISTINCT role_code FROM identity_role_permission_default
+                    WHERE permission_key='projects:edit'
+                    """, String.class);
+            var viewGrantRoles = jdbc.queryForList("""
+                    SELECT DISTINCT role_code FROM identity_role_permission_grant
+                    WHERE permission_key='projects:view' AND deleted_at IS NULL
+                    """, String.class);
+            var editGrantRoles = jdbc.queryForList("""
+                    SELECT DISTINCT role_code FROM identity_role_permission_grant
+                    WHERE permission_key='projects:edit' AND deleted_at IS NULL
+                    """, String.class);
+
+            var expectedDefaults = new ArrayList<>(defaults(jdbc));
+            for (String role : viewDefaultRoles) {
+                expectedDefaults.add(role + "/projects.merges:view");
+                expectedDefaults.add(role + "/projects.governance:view");
+            }
+            for (String role : editDefaultRoles) {
+                expectedDefaults.add(role + "/projects.merges:edit");
+                expectedDefaults.add(role + "/projects.governance:edit");
+            }
+
+            var expectedGrants = new ArrayList<>(grants(jdbc));
+            for (String role : viewGrantRoles) {
+                expectedGrants.add(role + "/projects.merges:view");
+                expectedGrants.add(role + "/projects.governance:view");
+            }
+            for (String role : editGrantRoles) {
+                if (viewGrantRoles.contains(role)) {
+                    expectedGrants.add(role + "/projects.merges:edit");
+                    expectedGrants.add(role + "/projects.governance:edit");
+                }
+            }
+
+            migrate(source, "99");
+            replayV99(source);
+
+            assertThat(defaults(jdbc)).containsExactlyInAnyOrderElementsOf(expectedDefaults);
+            assertThat(grants(jdbc)).containsExactlyInAnyOrderElementsOf(expectedGrants);
+            assertThat(auditCount(jdbc, "V99")).isEqualTo(viewGrantRoles.size());
+        }
+
+        @Test
+        void preservesExplicitRevocationsAndSkipsRolesWithoutFormalView() {
+            var source = source("formal_v99_revoked_upgrade");
+            var jdbc = new JdbcTemplate(source);
+            migrate(source, "98");
+
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='CITY_REPORTER' AND permission_key='projects:view'
+                    """);
+            jdbc.update("""
+                    INSERT INTO identity_role_permission_grant (role_code, permission_key, deleted_at)
+                    VALUES
+                        ('PROVINCE_REPORTER', 'projects.merges:edit', UTC_TIMESTAMP(6)),
+                        ('GROUP_REVIEWER', 'projects.governance:view', UTC_TIMESTAMP(6))
+                    """);
+
+            migrate(source, "99");
+            replayV99(source);
+
+            assertThat(jdbc.queryForList("""
+                    SELECT permission_key FROM identity_role_permission_grant
+                    WHERE role_code='CITY_REPORTER'
+                      AND (permission_key LIKE 'projects.merges:%' OR permission_key LIKE 'projects.governance:%')
+                    """, String.class)).isEmpty();
+
+            assertThat(jdbc.queryForList("""
+                    SELECT permission_key FROM identity_role_permission_grant
+                    WHERE role_code='PROVINCE_REPORTER' AND deleted_at IS NULL
+                      AND (permission_key LIKE 'projects.merges:%' OR permission_key LIKE 'projects.governance:%')
+                    """, String.class)).containsExactlyInAnyOrder(
+                    "projects.merges:view",
+                    "projects.governance:view",
+                    "projects.governance:edit");
+
+            assertThat(jdbc.queryForList("""
+                    SELECT permission_key FROM identity_role_permission_grant
+                    WHERE role_code='GROUP_REVIEWER' AND deleted_at IS NULL
+                      AND (permission_key LIKE 'projects.merges:%' OR permission_key LIKE 'projects.governance:%')
+                    """, String.class)).containsExactlyInAnyOrder(
+                    "projects.merges:view",
+                    "projects.merges:edit");
+        }
+
+        private void replayV99(DriverManagerDataSource source) {
+            new ResourceDatabasePopulator(new ClassPathResource(
+                    "db/migration/V99__formal_merges_and_governance_permissions.sql")).execute(source);
+        }
     }
 }

@@ -14,11 +14,21 @@ public class ListSorting {
     public ListSorting(JdbcTemplate jdbc, ObjectMapper json) { this.jdbc = jdbc; this.json = json; }
     public String expression(String list, String field, String direction) {
         if (field == null || field.isBlank()) {
-            if (direction != null && !direction.isBlank()) throw ListFilters.invalid();
+            if (direction != null && !direction.isBlank()) {
+                throw ListFilters.invalid();
+            }
             return null;
         }
+        if (direction == null || !List.of("ASC", "DESC").contains(direction)) {
+            throw ListFilters.invalid();
+        }
         var expression = ListSortFields.fields(list).get(field);
-        if (expression == null || direction == null || !List.of("ASC", "DESC").contains(direction)) throw ListFilters.invalid();
+        if (expression == null) {
+            if (ListSortFields.unsortableFields(list).contains(field)) {
+                return null;
+            }
+            throw ListFilters.invalid();
+        }
         var stored = jdbc.query("SELECT sortable_fields FROM list_column_configuration WHERE list_id=?",
                 (rs, row) -> rs.getString(1) == null ? "[]" : rs.getString(1), list);
         try {

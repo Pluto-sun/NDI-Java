@@ -11,6 +11,7 @@ export type Row = {
   reviewerName: string;
   industry: string;
   fields: Record<string, string>;
+  updatedAt?: string | null;
 };
 export type Device = {
   id: string;

@@ -62,6 +62,7 @@ test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横�
   await expect(check('来源项目')).toBeDisabled();
   await check('三化分类').uncheck();
   await panel.getByRole('button', { name: '省份上移', exact: true }).click();
+  await panel.getByRole('button', { name: '省份上移', exact: true }).click();
   await panel.getByRole('button', { name: '应用', exact: true }).click();
   await expect
     .poll(() => columns(table))
@@ -168,17 +169,25 @@ test('十一张表使用独立的列偏好，已有偏好容忍失效字段并�
   const response = await request.get(api + '/admin/list-columns', { headers: admin });
   expect(response.ok(), await response.text()).toBe(true);
   const { lists } = (await response.json()).data as {
-    lists: { id: keyof typeof paths; fields: { id: string; label: string }[] }[];
+    lists: {
+      id: keyof typeof paths;
+      fields: { id: string; label: string }[];
+      defaultHiddenFields?: string[];
+    }[];
   };
   expect(lists).toHaveLength(11);
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
-  for (const { id, fields } of lists) {
+  for (const { id, fields, defaultHiddenFields = [] } of lists) {
     await page.goto(paths[id]);
     const table = page.locator('.ant-table').first();
     const settings = page.getByRole('button', { name: '列设置', exact: true });
     await expect(settings).toBeEnabled();
-    await expect.poll(() => columns(table)).toEqual(fields.map((field) => field.id));
+    await expect
+      .poll(() => columns(table))
+      .toEqual(
+        fields.map((field) => field.id).filter((fieldId) => !defaultHiddenFields.includes(fieldId)),
+      );
   }
   await page.evaluate(
     ({ account }) => {

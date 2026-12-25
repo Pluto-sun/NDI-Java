@@ -232,7 +232,7 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
             <fieldset
               aria-label="可选账号"
               className="reminder-candidates"
-              style={{ border: 0, padding: 0 }}
+              style={{ border: 0, padding: 0, height: 160, overflowY: 'auto' }}
               disabled={loading || busy}
             >
               {candidates.map((user) => (

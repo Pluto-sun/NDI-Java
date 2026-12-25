@@ -56,7 +56,7 @@ public class FormalMergeService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Submitted submit(UUID actor, Submit request) {
-        identity.findPermissionScope(actor,"projects:edit").orElseThrow(DENIED::error);
+        identity.findPermissionScope(actor,"projects.merges:edit").orElseThrow(DENIED::error);
         var sources=sources(request);
         try {
             var locked = lock(request,null);
@@ -128,7 +128,7 @@ public class FormalMergeService {
     }
 
     private void authorize(UUID actor,Map<UUID,Map<String,Object>> locked,boolean pending) {
-        checkScope(actor,"projects:edit",locked.values());
+        checkScope(actor,"projects.merges:edit",locked.values());
         if (pending) {
             if (!identity.hasPermission(actor,"approvals:view")) throw DENIED.error();
         }
@@ -245,13 +245,13 @@ public class FormalMergeService {
     }
 
     public Preview preview(UUID actor, Pair pair) {
-        var edit = identity.findPermissionScope(actor, "projects:edit").orElseThrow(DENIED::error);
+        var scope = identity.findPermissionScope(actor, "projects.merges:view").orElseThrow(DENIED::error);
         var ids=FormalMergeRules.selection(pair.targetId(),pair.sourceId(),pair.sourceIds(),pair.adoptSourceName());
         var rows=new LinkedHashMap<UUID,Map<String,Object>>();
         rows.put(pair.targetId(),projects.detail(pair.targetId(),false));
         for (var id:ids) rows.put(id,projects.detail(id,false));
         for (var row : rows.values()) {
-            if (!edit.contains((UUID)row.get("provinceId"), (UUID)row.get("cityId"))) throw DENIED.error();
+            if (!scope.contains((UUID)row.get("provinceId"), (UUID)row.get("cityId"))) throw DENIED.error();
             if (refs.occupied(Ref.of(row))) throw CONFLICT.error();
         }
         return preview(actor,pair,rows,false);

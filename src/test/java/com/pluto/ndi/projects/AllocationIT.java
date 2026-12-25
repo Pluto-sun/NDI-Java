@@ -13,6 +13,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
@@ -141,5 +142,76 @@ class AllocationIT extends ApplicationMySqlIT {
         assertNotEquals(id,mappings.create(actor,input).id());
         assertEquals(4,jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?)",
                 Integer.class,id.toString()));
+    }
+
+    @Test void benchmarksAndProjectsSupportWhitelistSortingAndSafeFallback(
+            @Autowired ProjectService projectService,
+            @Autowired com.pluto.ndi.projects.repository.ProjectCategoryAmountRepository categoryAmounts) {
+        var admin = user("SYSTEM_ADMIN", null);
+        var ref = service.reference(admin);
+        var province = ref.provinces().getFirst();
+        var city = ref.cities().stream().filter(c -> c.provinceId().equals(province.id())).findFirst().orElseThrow();
+        var now = java.time.Instant.now();
+
+        var p1 = com.pluto.ndi.projects.domain.entity.ProjectEntity.create(
+                UUID.randomUUID(), "SORT-OPP-001", province.id(), city.id(),
+                "商机排序-B", "客户B", null, "需求", new java.math.BigDecimal("50"),
+                admin, "经理B", "DS_SIGN", admin, now);
+        var p2 = com.pluto.ndi.projects.domain.entity.ProjectEntity.create(
+                UUID.randomUUID(), "SORT-OPP-002", province.id(), city.id(),
+                "商机排序-A", "客户A", null, "需求", new java.math.BigDecimal("10"),
+                admin, "经理A", "DS_SIGN", admin, now);
+        var p3 = com.pluto.ndi.projects.domain.entity.ProjectEntity.create(
+                UUID.randomUUID(), "SORT-OPP-003", province.id(), city.id(),
+                "商机排序-C", "客户C", null, "需求", new java.math.BigDecimal("80"),
+                admin, "经理C", "DS_SIGN", admin, now);
+        projects.saveAll(List.of(p1, p2, p3));
+        categoryAmounts.save(com.pluto.ndi.projects.domain.entity.ProjectCategoryAmountEntity.create(
+                p1.id(), "NETWORK", new java.math.BigDecimal("15.00")));
+        categoryAmounts.save(com.pluto.ndi.projects.domain.entity.ProjectCategoryAmountEntity.create(
+                p2.id(), "NETWORK", new java.math.BigDecimal("40.00")));
+        // p3 无 NETWORK 金额（NULL），排序时应排最后
+
+        jdbc.update("""
+                INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+                VALUES ('PROJECTS', JSON_ARRAY(), CAST('["networkAmount","projectCode","location"]' AS JSON))
+                ON DUPLICATE KEY UPDATE sortable_fields = CAST('["networkAmount","projectCode","location"]' AS JSON)
+                """);
+        jdbc.update("""
+                INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+                VALUES ('BENCHMARKS', JSON_ARRAY(), CAST('["name","updatedAt"]' AS JSON))
+                ON DUPLICATE KEY UPDATE sortable_fields = CAST('["name","updatedAt"]' AS JSON)
+                """);
+
+        var query = new ProjectQuery(null, null, null, null, null, null, true, null, null, null, null,
+                "SORT-OPP-", null, null, null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                null, null, null, null);
+        var netAsc = projectService.findProjects(admin, query.sorted("networkAmount", "ASC"),
+                org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
+        assertEquals(List.of(p1.id(), p2.id(), p3.id()), netAsc.stream().map(ProjectSummary::id).toList());
+
+        var netDesc = projectService.findProjects(admin, query.sorted("networkAmount", "DESC"),
+                org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
+        assertEquals(List.of(p2.id(), p1.id(), p3.id()), netDesc.stream().map(ProjectSummary::id).toList());
+
+        // 非法/不可排序字段安全降级不抛异常
+        var fallback = projectService.findProjects(admin, query.sorted("category", "ASC"),
+                org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
+        assertEquals(3, fallback.size());
+
+        // BENCHMARKS 白名单排序与非法字段降级
+        var benchFilter = new Filter(Kind.OPPORTUNITY, "SORT-OPP-", null, null);
+        var benchAsc = benchmarks.list(admin, benchFilter, 0, 10, "name", "ASC").items();
+        assertEquals(List.of("商机排序-A", "商机排序-B", "商机排序-C"),
+                benchAsc.stream().map(Row::name).toList());
+        var benchDesc = benchmarks.list(admin, benchFilter, 0, 10, "name", "DESC").items();
+        assertEquals(List.of("商机排序-C", "商机排序-B", "商机排序-A"),
+                benchDesc.stream().map(Row::name).toList());
+        var benchDefault = benchmarks.list(admin, benchFilter, 0, 10).items().stream().map(Row::id).toList();
+        assertEquals(benchDefault,
+                benchmarks.list(admin, benchFilter, 0, 10, "updatedAt", "ASC").items().stream().map(Row::id).toList());
+        var invalidSort = assertThrows(BusinessException.class,
+                () -> benchmarks.list(admin, benchFilter, 0, 10, "invalid; DROP TABLE x", "ASC"));
+        assertEquals(HttpStatus.BAD_REQUEST, invalidSort.errorCode().status());
     }
 }

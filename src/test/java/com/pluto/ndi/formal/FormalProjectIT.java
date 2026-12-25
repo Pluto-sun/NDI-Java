@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -422,7 +423,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             }
             jdbc.update("""
                     UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
-                     WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:edit'
+                     WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects.merges:edit'
                     """);
             assertEquals(0,service.tickets(actor,"submitted",0,20).totalElements());
             assertThrows(BusinessException.class,()->service.approval(actor,id));
@@ -781,6 +782,54 @@ class FormalProjectIT extends ApplicationMySqlIT {
             preview(reporter, a, b).andExpect(status().isForbidden());
             preview(reporter, b, a).andExpect(status().isForbidden());
         }
+
+        @Test void enforcesDedicatedMergePermissionsSeparatelyFromProjects() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var reporter = user("PROVINCE_REPORTER", province);
+            var a = automatic(admin, province, "MP-A");
+            var b = automatic(admin, province, "MP-B");
+            var c = automatic(admin, province, "MP-C");
+            var d = automatic(admin, province, "MP-D");
+
+            // Revoke both merge permissions while keeping projects:view and projects:edit.
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key IN ('projects.merges:view','projects.merges:edit')
+                    """);
+            history(reporter, "").andExpect(status().isForbidden());
+            preview(reporter, a, b).andExpect(status().isForbidden());
+            submit(reporter, a, b).andExpect(status().isForbidden());
+
+            // Read-only: projects.merges:view without projects.merges:edit allows read/preview but rejects submit.
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects.merges:view'
+                    """);
+            history(reporter, "").andExpect(status().isOk());
+            preview(reporter, a, b).andExpect(status().isOk());
+            submit(reporter, a, b).andExpect(status().isForbidden());
+
+            // Submit succeeds with projects.merges:edit even when projects:edit is revoked (verifies ApprovalPolicyService cutover).
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects.merges:edit'
+                    """);
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:edit'
+                    """);
+            submit(reporter, a, b).andExpect(status().isOk());
+
+            // Rollback requires projects.merges:edit even for SYSTEM_ADMIN with projects.merges:view.
+            submit(admin, c, d).andExpect(status().isOk());
+            var mergeId = latest(admin);
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='projects.merges:edit'
+                    """);
+            undo(admin, mergeId).andExpect(status().isForbidden());
+        }
     }
 
     UUID user(String role, UUID province) {
@@ -1133,6 +1182,63 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     "格物工业互联网平台","项目","省","公司",BigDecimal.ONE,other,Instant.now());
             revenueSync.syncByRef(admin,"CONTRACT","GOV-A");
             assertEquals(true,service.detail(admin,id).get("attributionConflict"));
+        }
+
+        @Test void enforcesDedicatedGovernancePermissionsWithoutViewFallback() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var reviewer=user("GROUP_REVIEWER",null);
+            var provinces=service.reference(admin).provinces();
+            UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
+
+            var badEntry=insertEffectiveRevenue(admin,"2026-02",home,false,"","A","网络化","X".repeat(101),
+                    "5G","项目","省","公司",new BigDecimal("-5"),home,Instant.now());
+            var missingEntry=insertEffectiveRevenue(admin,"2026-02",null,true,"GOV-P","B","数字化",null,
+                    "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
+            for (var province : List.of(home,other)) {
+                insertEffectiveRevenue(admin,"2026-02",province,false,"GOV-C",province.equals(home)?"C1":"C2",
+                        "数字化",null,"格物工业互联网平台","项目","省","公司",BigDecimal.TEN,province,Instant.now());
+            }
+            var conflictId=revenueSync.syncByRef(admin,"CONTRACT","GOV-C").projectId();
+            insertEffectiveRevenue(admin,"2026-02",home,false,"GOV-NEG","N1","数字化",null,
+                    "格物工业互联网平台","项目","省","公司",new BigDecimal("-2"),home,Instant.now());
+            var negId=revenueSync.syncByRef(admin,"CONTRACT","GOV-NEG").projectId();
+
+            // Revoke projects.governance:view and :edit while keeping projects:view and :edit -> overview returns 403.
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key IN ('projects.governance:view','projects.governance:edit')
+                    """);
+            mvc.perform(get(url+"overview").header(header,admin)).andExpect(status().isForbidden());
+
+            // Restore only :view (no :edit) for both SYSTEM_ADMIN and GROUP_REVIEWER -> read 200, all mutations 403.
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='projects.governance:view'
+                    """);
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='GROUP_REVIEWER' AND permission_key='projects.governance:edit'
+                    """);
+            for (UUID actor : List.of(admin, reviewer)) {
+                mvc.perform(get(url+"overview").header(header,actor)).andExpect(status().isOk());
+                mvc.perform(post(url+"attribution-conflict/"+conflictId+"/resolve").header(header,actor)
+                        .contentType("application/json").content("{\"provinceId\":\""+home+"\"}"))
+                        .andExpect(status().isForbidden());
+                mvc.perform(post(url+"negative-net/"+negId+"/recalculate").header(header,actor))
+                        .andExpect(status().isForbidden());
+                mvc.perform(post(url+"invalid-biz-no/"+badEntry+"/fix").header(header,actor)
+                        .contentType("application/json").content("{\"businessNo\":\"GOV-FIXED\"}"))
+                        .andExpect(status().isForbidden());
+                mvc.perform(post(url+"missing-province/"+missingEntry+"/fix").header(header,actor)
+                        .contentType("application/json").content("{\"provinceId\":\""+home+"\"}"))
+                        .andExpect(status().isForbidden());
+            }
+
+            // Backfill remains SYSTEM_ADMIN exclusive regardless of governance:edit.
+            mvc.perform(post(url+"backfill").header(header,admin)).andExpect(status().isOk());
+            mvc.perform(post(url+"backfill").header(header,reviewer)).andExpect(status().isForbidden());
         }
     }
 
@@ -1613,6 +1719,190 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.triggerMode").value("MANUAL"))
                     .andExpect(jsonPath("$.data.skippedItems.length()").value(2));
+        }
+    }
+
+    @Nested
+    class Sorting {
+        @Test
+        void formalProjectsSortWhitelistNullsLastAndDegradeSafely() {
+            var admin = user("SYSTEM_ADMIN", null);
+            var ref = service.reference(admin);
+            var province = ref.provinces().getFirst();
+            var city = ref.cities().stream().filter(c -> c.provinceId().equals(province.id())).findFirst().orElseThrow();
+
+            var a = service.save(admin, null, new FormalWrite(
+                    "CONTRACT", "SORT-FP-001", "组织A", province.name(), province.id(), city.id(),
+                    "排序项目A", true, null, "客户A", "负责人A", null, "场景A", "联通数科",
+                    LocalDate.of(2026, 3, 1), new BigDecimal("100"),
+                    new Products(new BigDecimal("100"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO),
+                    "CREATE", null, null, false)).projectId();
+            var b = service.save(admin, null, new FormalWrite(
+                    "CONTRACT", "SORT-FP-002", "组织B", province.name(), province.id(), city.id(),
+                    "排序项目B", true, null, "客户B", "负责人B", null, "场景B", "联通数科",
+                    LocalDate.of(2026, 4, 1), new BigDecimal("20"),
+                    new Products(new BigDecimal("20"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO),
+                    "CREATE", null, null, false)).projectId();
+            // 自动建项无签约额（contract_amount / net5g / pendingRevenue 为 NULL，应始终排在最后）
+            var c = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO formal_project (
+                        id, ref_type, ref_no, biz_no_fallback, source_org, source_province,
+                        province_id, city_id, unified_name, customer_name, revenue_total,
+                        revenue_net5g, revenue_gewu, revenue_big_data, revenue_wangwu,
+                        revenue_status, auto_created, manually_edited, version_no,
+                        created_by, created_at, updated_by, updated_at
+                    ) VALUES (
+                        UUID_TO_BIN(?), 'CONTRACT', 'SORT-FP-003', FALSE, '自动建项', ?,
+                        UUID_TO_BIN(?), UUID_TO_BIN(?), '排序项目C-空金额', '客户C', 5,
+                        5, 0, 0, 0, '计收中', TRUE, FALSE, 0,
+                        UUID_TO_BIN(?), UTC_TIMESTAMP(6), UUID_TO_BIN(?), UTC_TIMESTAMP(6)
+                    )
+                    """, c.toString(), province.name(), province.id().toString(), city.id().toString(),
+                    admin.toString(), admin.toString());
+
+            jdbc.update("""
+                    INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+                    VALUES ('FORMAL_PROJECTS', JSON_ARRAY(), CAST('["contractAmount","pendingRevenue","net5g"]' AS JSON))
+                    ON DUPLICATE KEY UPDATE sortable_fields = CAST('["contractAmount","pendingRevenue","net5g"]' AS JSON)
+                    """);
+
+            var filter = new FormalData.Filter("SORT-FP-", null, null, null, null, null, null, null, null);
+            var asc = service.list(admin, filter, 0, 10, "contractAmount", "ASC").items();
+            assertEquals(List.of(b, a, c), asc.stream().map(row -> row.get("id")).toList());
+
+            var desc = service.list(admin, filter, 0, 10, "pendingRevenue", "DESC").items();
+            assertEquals(List.of(a, b, c), desc.stream().map(row -> row.get("id")).toList());
+
+            // 未放开字段与 4A 不可排序例外列安全降级为默认排序，不在目录中的疑似注入表达式 400 拒绝
+            var defaultOrder = service.list(admin, filter, 0, 10).items().stream().map(row -> row.get("id")).toList();
+            assertEquals(defaultOrder,
+                    service.list(admin, filter, 0, 10, "unifiedName", "ASC").items().stream().map(row -> row.get("id")).toList());
+            assertEquals(defaultOrder,
+                    service.list(admin, filter, 0, 10, "scenario", "ASC").items().stream().map(row -> row.get("id")).toList());
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(BusinessException.class,
+                    () -> service.list(admin, filter, 0, 10, "p.id; DROP TABLE formal_project", "DESC")).errorCode().status());
+        }
+    }
+
+    @Nested
+    class ProductFilterTests {
+        @Test void filtersByFourProductsOrSemanticsWithPaginationExportAndRejectsInvalid400() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var ref = service.reference(admin);
+            var province = ref.provinces().getFirst();
+            var city = ref.cities().stream().filter(c -> c.provinceId().equals(province.id())).findFirst().orElseThrow();
+            var mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+
+            // 1) 仅专网签约 > 0
+            var net5gId = service.save(admin, null, new FormalWrite(
+                    "CONTRACT", "PROD-FP-001", "组织1", province.name(), province.id(), city.id(),
+                    "产品筛选-专网", true, null, "客户1", "负责人1", null, "场景1", "联通数科",
+                    LocalDate.of(2026, 3, 1), new BigDecimal("50"),
+                    new Products(new BigDecimal("50"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO),
+                    "CREATE", null, null, false)).projectId();
+            // 2) 仅格物签约 > 0
+            var gewuId = service.save(admin, null, new FormalWrite(
+                    "CONTRACT", "PROD-FP-002", "组织2", province.name(), province.id(), city.id(),
+                    "产品筛选-格物", true, null, "客户2", "负责人2", null, "场景2", "联通数科",
+                    LocalDate.of(2026, 3, 2), new BigDecimal("30"),
+                    new Products(BigDecimal.ZERO, new BigDecimal("30"), BigDecimal.ZERO, BigDecimal.ZERO),
+                    "CREATE", null, null, false)).projectId();
+            // 3) 自动建项无签约额，仅万悟净计收 > 0（同时大数据净计收为负，不应命中 BIG_DATA）
+            var wangwuRevId = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO formal_project (
+                        id, ref_type, ref_no, biz_no_fallback, source_org, source_province,
+                        province_id, city_id, unified_name, customer_name, revenue_total,
+                        revenue_net5g, revenue_gewu, revenue_big_data, revenue_wangwu,
+                        revenue_status, auto_created, manually_edited, version_no,
+                        created_by, created_at, updated_by, updated_at
+                    ) VALUES (
+                        UUID_TO_BIN(?), 'CONTRACT', 'PROD-FP-003', FALSE, '自动建项', ?,
+                        UUID_TO_BIN(?), UUID_TO_BIN(?), '产品筛选-万悟计收', '客户3', 7,
+                        0, 0, -5, 12, '已计收（无签约额）', TRUE, FALSE, 0,
+                        UUID_TO_BIN(?), UTC_TIMESTAMP(6), UUID_TO_BIN(?), UTC_TIMESTAMP(6)
+                    )
+                    """, wangwuRevId.toString(), province.name(), province.id().toString(), city.id().toString(),
+                    admin.toString(), admin.toString());
+
+            // 单选：NET5G / GEWU / WANGWU / BIG_DATA（负净计收不命中）
+            assertEquals(List.of(net5gId), service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null, List.of("NET5G")),
+                    0, 10).items().stream().map(r -> r.get("id")).toList());
+            assertEquals(List.of(gewuId), service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null, List.of("GEWU")),
+                    0, 10).items().stream().map(r -> r.get("id")).toList());
+            assertEquals(List.of(wangwuRevId), service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null, List.of("WANGWU")),
+                    0, 10).items().stream().map(r -> r.get("id")).toList());
+            assertEquals(0L, service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null, List.of("BIG_DATA")),
+                    0, 10).totalElements());
+
+            // 多选 OR + 分页总数 + HTTP 多值参数
+            var multiPage = service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null,
+                            List.of("NET5G", "WANGWU")),
+                    0, 1);
+            assertEquals(2L, multiPage.totalElements());
+            assertEquals(2, multiPage.totalPages());
+            assertEquals(1, multiPage.items().size());
+
+            mvc.perform(get("/api/v1/formal-projects")
+                            .param("keyword", "PROD-FP-")
+                            .param("products", "NET5G")
+                            .param("products", "WANGWU")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(2));
+
+            mvc.perform(get("/api/v1/formal-projects")
+                            .param("keyword", "PROD-FP-")
+                            .param("products", "GEWU,WANGWU")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(2));
+
+            // 空 products 参数忽略
+            mvc.perform(get("/api/v1/formal-projects")
+                            .param("keyword", "PROD-FP-")
+                            .param("products", "")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(3));
+
+            // 导出透传 products
+            byte[] xlsx = mvc.perform(get("/api/v1/formal-projects/export")
+                            .param("keyword", "PROD-FP-")
+                            .param("products", "NET5G")
+                            .param("products", "WANGWU")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray();
+            try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
+                var sheet = workbook.getSheetAt(0);
+                // 1 表头 + 2 命中行（PROD-FP-001 与 PROD-FP-003）
+                assertEquals(2, sheet.getLastRowNum());
+            }
+
+            // 非法值与空串元素返回 400（列表与导出）
+            for (String bad : List.of("INVALID", "net5g", "NET5G,")) {
+                mvc.perform(get("/api/v1/formal-projects")
+                                .param("products", bad)
+                                .header("X-NDI-Actor-Id", admin.toString()))
+                        .andExpect(status().isBadRequest());
+                mvc.perform(get("/api/v1/formal-projects/export")
+                                .param("products", bad)
+                                .header("X-NDI-Actor-Id", admin.toString()))
+                        .andExpect(status().isBadRequest());
+            }
+            mvc.perform(get("/api/v1/formal-projects")
+                            .param("products", "NET5G")
+                            .param("products", "")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isBadRequest());
         }
     }
 }

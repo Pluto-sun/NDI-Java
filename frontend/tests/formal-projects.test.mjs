@@ -20,22 +20,29 @@ await formalApi.list(
   {
     province: 'uuid',
     numberStatus: 'BIZ_FALLBACK',
+    products: ['NET5G', 'WANGWU'],
     industry: 'P03',
     benchmark: 'false',
     signYear: '',
     revenueYear: '2025',
+    sortField: 'contractAmount',
+    sortDirection: 'ASC',
   },
   2,
   50,
 );
 const url = new URL(calls[0].path, 'http://localhost');
 assert.equal(url.pathname, '/api/v1/formal-projects');
+assert.deepEqual(url.searchParams.getAll('products'), ['NET5G', 'WANGWU']);
 assert.deepEqual(Object.fromEntries(url.searchParams), {
   provinceId: 'uuid',
   industryCode: 'P03',
   numberStatus: 'BIZ_FALLBACK',
+  products: 'WANGWU',
   benchmark: 'false',
   revenueYear: '2025',
+  sortField: 'contractAmount',
+  sortDirection: 'ASC',
   page: '2',
   size: '50',
 });
@@ -104,10 +111,37 @@ const exportDefaultUrl = new URL(calls.at(-1).path, 'http://localhost');
 assert.equal(exportDefaultUrl.pathname, '/api/v1/formal-projects/export');
 assert.equal(exportDefaultUrl.searchParams.has('fields'), false);
 
-await formalApi.export({ province: 'uuid' }, ['unifiedName', 'contractNo', 'revenueTotal']);
+await formalApi.export({ province: 'uuid', products: ['GEWU', 'BIG_DATA'] }, [
+  'unifiedName',
+  'contractNo',
+  'revenueTotal',
+]);
 const exportSelectedUrl = new URL(calls.at(-1).path, 'http://localhost');
 assert.equal(exportSelectedUrl.pathname, '/api/v1/formal-projects/export');
 assert.equal(exportSelectedUrl.searchParams.get('fields'), 'unifiedName,contractNo,revenueTotal');
+assert.deepEqual(exportSelectedUrl.searchParams.getAll('products'), ['GEWU', 'BIG_DATA']);
+
+const ledgerCompiled = await build({
+  entryPoints: ['src/shared/ui/ledgerState.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  write: false,
+});
+const { cleanLedgerQuery } = await import(
+  'data:text/javascript;base64,' +
+    Buffer.from(ledgerCompiled.outputFiles[0].text).toString('base64')
+);
+const cleaned = cleanLedgerQuery('products=NET5G&products=WANGWU,NET5G', {
+  products: ['NET5G', 'GEWU', 'BIG_DATA', 'WANGWU'],
+});
+assert.equal(cleaned.invalid, false);
+assert.deepEqual(cleaned.params.getAll('products'), ['NET5G', 'WANGWU']);
+const cleanedInvalid = cleanLedgerQuery('products=NET5G&products=INVALID', {
+  products: ['NET5G', 'GEWU', 'BIG_DATA', 'WANGWU'],
+});
+assert.equal(cleanedInvalid.invalid, true);
+assert.deepEqual(cleanedInvalid.params.getAll('products'), ['NET5G']);
 
 globalThis.fetch = async () => Response.json({ code: 'FORMAL_ALIAS_LOCKED' }, { status: 409 });
 await assert.rejects(formalApi.findConflict('CONTRACT', 'B'), /历史别名，不可复用/);

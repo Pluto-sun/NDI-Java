@@ -76,8 +76,11 @@ public class AgentReviewController extends ImportControllerBase {
       @RequestParam(required = false) UUID provinceId,
       @RequestParam(defaultValue = "") String search,
       @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size) {
-    return responses.success(service.list(actor(a), view, provinceId, search, page, size));
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(required = false) String sortField,
+      @RequestParam(required = false) String sortDirection) {
+    return responses.success(
+        service.list(actor(a), view, provinceId, search, page, size, sortField, sortDirection));
   }
 
   @GetMapping("/{id}")
@@ -168,7 +171,7 @@ public class AgentReviewController extends ImportControllerBase {
   }
   private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
 
-    private static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
+    public static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
 
     private static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec createExportSpec() {
       var fields = new ArrayList<>(com.pluto.ndi.capabilities.review.domain.AgentReviewFields.ALL);

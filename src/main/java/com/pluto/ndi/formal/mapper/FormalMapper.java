@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.*;
 import com.pluto.ndi.formal.dto.FormalData.*;
 
+import com.pluto.ndi.shared.filter.ListSorting;
 import java.math.*;
 import java.sql.*;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.stereotype.Repository;
 
@@ -15,9 +17,17 @@ import org.springframework.stereotype.Repository;
 public class FormalMapper {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper json;
-    public FormalMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json) {
+    private final ListSorting sorting;
+
+    @Autowired
+    public FormalMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json, ListSorting sorting) {
         this.jdbc = jdbc;
         this.json = json;
+        this.sorting = sorting;
+    }
+
+    public FormalMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json) {
+        this(jdbc, json, null);
     }
 
     public void assignBenchmark(UUID actor, UUID id, long version, boolean value) {
@@ -58,15 +68,26 @@ public class FormalMapper {
         AND (:signed IS NULL OR YEAR(p.sign_date)=:signed)
         AND (:year IS NULL OR JSON_CONTAINS(p.revenue_years, CAST(:year AS JSON)))
         AND (:keyword IS NULL OR LOCATE(:keyword,CONCAT_WS(' ',p.ref_no,p.unified_name,p.customer_name,p.source_org))>0)
+        AND (NOT :hasProducts
+             OR (:prodNet5g AND (COALESCE(p.net5g, 0) > 0 OR COALESCE(p.revenue_net5g, 0) > 0))
+             OR (:prodGewu AND (COALESCE(p.gewu, 0) > 0 OR COALESCE(p.revenue_gewu, 0) > 0))
+             OR (:prodBigData AND (COALESCE(p.big_data, 0) > 0 OR COALESCE(p.revenue_big_data, 0) > 0))
+             OR (:prodWangwu AND (COALESCE(p.wangwu, 0) > 0 OR COALESCE(p.revenue_wangwu, 0) > 0)))
         """;
 
     private MapSqlParameterSource params(Filter f, Scope scope) {
+        var selectedProducts = f.resolvedProducts();
         return scopeParams(scope)
                 .addValue("province", str(f.provinceId())).addValue("industry", f.industryCode())
                 .addValue("conflict", f.attributionConflict())
                 .addValue("fallback", f.numberStatus()==null ? null : f.numberStatus()==NumberStatus.BIZ_FALLBACK)
                 .addValue("benchmark", f.benchmark()).addValue("status", f.revenueStatus())
-                .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword());
+                .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword())
+                .addValue("hasProducts", !selectedProducts.isEmpty())
+                .addValue("prodNet5g", selectedProducts.contains(ProductFilter.NET5G))
+                .addValue("prodGewu", selectedProducts.contains(ProductFilter.GEWU))
+                .addValue("prodBigData", selectedProducts.contains(ProductFilter.BIG_DATA))
+                .addValue("prodWangwu", selectedProducts.contains(ProductFilter.WANGWU));
     }
 
     public List<FormalGewuRow> gewu(int year, Scope scope) {
@@ -107,7 +128,14 @@ public class FormalMapper {
     }
 
     public List<Map<String,Object>> list(Filter f, Scope scope, long offset, int size) {
-        return jdbc.query(ROWS + FILTER + " ORDER BY p.updated_at DESC,p.id LIMIT :size OFFSET :offset",
+        return list(f, scope, offset, size, null, null);
+    }
+
+    public List<Map<String,Object>> list(Filter f, Scope scope, long offset, int size,
+            String sortField, String sortDirection) {
+        String order = sorting == null ? "p.updated_at DESC,p.id"
+                : sorting.sql("FORMAL_PROJECTS", sortField, sortDirection, "p.updated_at DESC,p.id", "p.id");
+        return jdbc.query(ROWS + FILTER + " ORDER BY " + order + " LIMIT :size OFFSET :offset",
                 params(f,scope).addValue("size",size).addValue("offset",offset), this::row);
     }
 
@@ -208,6 +236,8 @@ public class FormalMapper {
         out.put("revenueEntryCount",r.getInt("revenue_entry_count"));
         out.put("pendingApproval",r.getBoolean("pending"));
         out.put("nameLocked",r.getBoolean("name_locked"));
+        var updatedAt = r.getTimestamp("updated_at");
+        out.put("updatedAt", updatedAt == null ? null : updatedAt.toInstant());
         return out;
     }
 

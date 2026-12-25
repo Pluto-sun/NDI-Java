@@ -12,7 +12,9 @@ import { formalApi } from './api';
 
 export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boolean }) {
   const { hasPermission } = usePermissions();
-  const canMerge = hasPermission('projects:edit') && (isBypass || hasPermission('approvals:view'));
+  const canSubmit = isBypass || hasPermission('approvals:view');
+  const canEditProject = hasPermission('projects:edit') && canSubmit;
+  const canMerge = hasPermission('projects.merges:edit') && canSubmit;
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -99,7 +101,7 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
           {item.bizNoFallback && (
             <Alert showIcon type="warning" title="业务编号兜底，待补录真实合同编号" />
           )}
-          {canMerge && item.canEditNumber && !item.pendingApproval && (
+          {canEditProject && item.canEditNumber && !item.pendingApproval && (
             <Button
               data-testid="formal-number-edit-btn"
               onClick={() => {

@@ -246,14 +246,14 @@ export function AppRoutes({
       <Route
         path="/projects/merges"
         element={guard(
-          can('projects:view'),
+          can('projects.merges:view'),
           <FormalProjectMergesPage userId={me.id} isBypass={isBypass} />,
         )}
       />
       <Route
         path="/projects/governance"
         element={guard(
-          can('projects:view'),
+          can('projects.governance:view'),
           <RevenueGovernancePage isBypass={isBypass} userId={me.id} isAdmin={isAdmin} />,
         )}
       />

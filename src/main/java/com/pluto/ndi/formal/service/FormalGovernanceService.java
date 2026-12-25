@@ -52,7 +52,7 @@ public class FormalGovernanceService {
     }
 
     public Overview overview(UUID actor, String keyword, UUID province) {
-        var scope=formal.scope(actor,"projects:view");
+        var scope=formal.scope(actor,"projects.governance:view");
         String search=Objects.toString(keyword,"").strip();
         var filter=new Filter(search,null,null,null,province,null,null,null,null);
         var invalid=new ArrayList<Skipped>();
@@ -123,10 +123,7 @@ public class FormalGovernanceService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Sync resolve(UUID actor,UUID id,UUID province) {
-        boolean exempt=identity.findProjectUser(actor).orElseThrow(DENIED::error).roleCodes().stream()
-                .anyMatch(Set.of("GROUP_REVIEWER","SYSTEM_ADMIN")::contains);
-        var scope=identity.findPermissionScope(actor,"projects:edit")
-                .orElseGet(() -> { if (!exempt) throw DENIED.error(); return formal.scope(actor,"projects:view"); });
+        var scope=formal.scope(actor,"projects.governance:edit");
         var row=lock(id,scope);
         enabled(province);
         boolean same=province.equals(row.get("provinceId"));
@@ -148,7 +145,7 @@ public class FormalGovernanceService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Sync recalculate(UUID actor,UUID id) {
-        var scope=formal.scope(actor,"projects:edit");
+        var scope=formal.scope(actor,"projects.governance:edit");
         var row=lock(id,scope);
         var ref=Ref.of(row);
         var execution=sync.syncByRef(actor,ref.type(),ref.number());
@@ -163,6 +160,7 @@ public class FormalGovernanceService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Sync business(UUID actor, UUID id, Business request) {
+        var scope=formal.scope(actor,"projects.governance:edit");
         repair.checkRepairAccess(actor,id);
         var initial=queries.effective(id);
         String contract=RevenueReference.clean(Objects.requireNonNullElse(request.contractNo(),
@@ -175,7 +173,10 @@ public class FormalGovernanceService {
         repair.lockForRepair(actor,id);
         var before=queries.effective(id);
         if (!before.equals(initial)) throw CONFLICT.error();
-        if (before.attributionProvinceId()!=null) requireProvince(actor,before.attributionProvinceId());
+        if (before.attributionProvinceId()!=null) {
+            if (!scope.contains(before.attributionProvinceId(),null)) throw DENIED.error();
+            requireProvince(actor,before.attributionProvinceId());
+        }
         if (before.syncRefNo()==null) repair.fillNumbers(id,contract,business);
         else if (!contract.equals(before.contractNo()) || !business.equals(before.bizNo())) throw CONFLICT.error();
         var after=queries.effective(id);
@@ -190,6 +191,7 @@ public class FormalGovernanceService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Sync province(UUID actor, UUID id, UUID province) {
+        var scope=formal.scope(actor,"projects.governance:edit");
         repair.checkRepairAccess(actor,id);
         var initial=queries.effective(id);
         if (initial.syncRefNo()==null) throw CONFLICT.error();
@@ -197,6 +199,7 @@ public class FormalGovernanceService {
         repair.lockForRepair(actor,id);
         if (!initial.equals(queries.effective(id))) throw CONFLICT.error();
         enabled(province);
+        if (!scope.contains(province,null)) throw DENIED.error();
         requireProvince(actor,province);
         var before=queries.effective(id);
         if (before.syncRefType()==null || before.syncRefNo()==null || RevenueReference.tooLong(before.syncRefNo()))
@@ -215,7 +218,7 @@ public class FormalGovernanceService {
         Map<String,Object> project=null;
         if (execution.projectId()!=null) {
             var row=projects.detail(execution.projectId(),false);
-            if (identity.findPermissionScope(actor,"projects:view")
+            if (identity.findPermissionScope(actor,"projects.governance:view")
                     .filter(s -> s.contains((UUID)row.get("provinceId"),(UUID)row.get("cityId"))).isPresent())
                 project=FormalMergeService.snapshot(row);
         }

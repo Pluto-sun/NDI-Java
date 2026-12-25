@@ -71,3 +71,55 @@ test('无 version 的历史本地偏好保持兼容不被清空', () => {
   assert.equal(state.versionStale, false);
   assert.deepEqual(state.visibleIds, ['benchmark', 'unifiedName', 'contractNo', 'customerName']);
 });
+
+test('默认折叠列在首次访问、旧缓存无 hiddenCustomized 及版本递增时自动折叠，显式保存后允许开启', () => {
+  const firstVisit = resolveColumnState({
+    ids,
+    fixedFields: ['unifiedName'],
+    hiddenFields: [],
+    defaultHiddenFields: ['sourceOrg', 'benchmark'],
+    lockedFields: ['unifiedName'],
+    defaultOrder: ids,
+    version: 1,
+    preferences: { order: [], hidden: [], widths: {} },
+  });
+  assert.deepEqual(firstVisit.defaultHidden, ['sourceOrg', 'benchmark']);
+  assert.deepEqual(firstVisit.adminHidden, []);
+  assert.deepEqual(firstVisit.allowedIds, ids);
+  assert.deepEqual(firstVisit.visibleIds, ['unifiedName', 'contractNo', 'customerName']);
+
+  const legacyCache = resolveColumnState({
+    ids,
+    fixedFields: ['unifiedName'],
+    hiddenFields: [],
+    defaultHiddenFields: ['benchmark'],
+    lockedFields: ['unifiedName'],
+    defaultOrder: ids,
+    version: 1,
+    preferences: { order: [], hidden: ['sourceOrg'], widths: {}, version: 1 },
+  });
+  assert.deepEqual(legacyCache.visibleIds, ['unifiedName', 'contractNo', 'customerName']);
+
+  const customized = resolveColumnState({
+    ids,
+    fixedFields: ['unifiedName'],
+    hiddenFields: [],
+    defaultHiddenFields: ['sourceOrg', 'benchmark'],
+    lockedFields: ['unifiedName'],
+    defaultOrder: ids,
+    version: 1,
+    preferences: {
+      order: [],
+      hidden: ['sourceOrg'],
+      widths: {},
+      version: 1,
+      hiddenCustomized: true,
+    },
+  });
+  assert.deepEqual(customized.visibleIds, [
+    'unifiedName',
+    'contractNo',
+    'customerName',
+    'benchmark',
+  ]);
+});

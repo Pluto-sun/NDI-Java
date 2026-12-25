@@ -5,6 +5,7 @@ import { ApiError, type Page } from './http';
 export function usePagedList<P extends Page<unknown>>(
   list: (query: URLSearchParams, signal: AbortSignal) => Promise<P>,
   enabled = true,
+  sort?: { sortField?: string; sortDirection?: string },
 ) {
   const { message } = App.useApp();
   const [page, setPage] = useState(0);
@@ -14,6 +15,14 @@ export function usePagedList<P extends Page<unknown>>(
   const [result, setResult] = useState<P>();
   const [loading, setLoading] = useState(enabled);
   const [saving, setSaving] = useState(false);
+  const sortField = sort?.sortField?.trim() ?? '';
+  const sortDirection = sort?.sortDirection?.trim() ?? '';
+  const sortKey = `${sortField}:${sortDirection}`;
+  const [lastSortKey, setLastSortKey] = useState(sortKey);
+  if (sortKey !== lastSortKey) {
+    setLastSortKey(sortKey);
+    if (page !== 0) setPage(0);
+  }
   function refresh() {
     setRevision((n) => n + 1);
   }
@@ -31,6 +40,10 @@ export function usePagedList<P extends Page<unknown>>(
     for (const [key, value] of Object.entries(filters)) {
       if (value != null && String(value).trim()) query.set(key, String(value).trim());
     }
+    if (sortField) {
+      query.set('sortField', sortField);
+      if (sortDirection) query.set('sortDirection', sortDirection);
+    }
     list(query, signal)
       .then((data) => {
         if (signal.aborted) return;
@@ -44,7 +57,7 @@ export function usePagedList<P extends Page<unknown>>(
         if (!signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [list, filters, page, size, revision, enabled, message]);
+  }, [list, filters, page, size, sortField, sortDirection, revision, enabled, message]);
 
   async function mutate(operation: () => Promise<string>) {
     if (saving) return;

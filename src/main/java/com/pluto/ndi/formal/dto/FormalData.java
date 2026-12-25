@@ -1,6 +1,8 @@
 package com.pluto.ndi.formal.dto;
 
 import com.pluto.ndi.organization.service.*;
+import com.pluto.ndi.shared.web.BusinessException;
+import com.pluto.ndi.shared.web.CommonErrorCode;
 import java.util.*;
 import java.time.*;
 import java.math.BigDecimal;
@@ -19,9 +21,42 @@ public final class FormalData {
         }
     }
     public record Rename(@NotNull Long version, @NotBlank @Size(max=200) String unifiedName) {}
+    public enum ProductFilter {
+        NET5G, GEWU, BIG_DATA, WANGWU;
+
+        public static Set<ProductFilter> parseAll(List<String> raw) {
+            if (raw == null || raw.isEmpty()) return Set.of();
+            var result = EnumSet.noneOf(ProductFilter.class);
+            for (String entry : raw) {
+                if (entry == null) throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
+                for (String token : entry.split(",", -1)) {
+                    String trimmed = token.trim();
+                    if (trimmed.isEmpty()) throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
+                    try {
+                        result.add(ProductFilter.valueOf(trimmed));
+                    } catch (IllegalArgumentException ex) {
+                        throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
+                    }
+                }
+            }
+            return Collections.unmodifiableSet(result);
+        }
+    }
+
     public record Filter(String keyword, String revenueStatus, Integer signYear, Integer revenueYear,
                          UUID provinceId, String industryCode, Boolean benchmark, Boolean attributionConflict,
-                         NumberStatus numberStatus) {}
+                         NumberStatus numberStatus, List<String> products) {
+        public Filter(String keyword, String revenueStatus, Integer signYear, Integer revenueYear,
+                      UUID provinceId, String industryCode, Boolean benchmark, Boolean attributionConflict,
+                      NumberStatus numberStatus) {
+            this(keyword, revenueStatus, signYear, revenueYear, provinceId, industryCode,
+                    benchmark, attributionConflict, numberStatus, List.of());
+        }
+
+        public Set<ProductFilter> resolvedProducts() {
+            return ProductFilter.parseAll(products);
+        }
+    }
     public enum NumberStatus { CONTRACT, BIZ_FALLBACK }
     public record ProductAmounts(String net5g, String gewu, String bigData, String wangwu) {
         public static ProductAmounts from(Products p) {

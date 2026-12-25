@@ -4,12 +4,10 @@ import { useFormalReference } from './useFormalReference';
 import {
   ExportOutlined,
   HistoryOutlined,
-  LockOutlined,
   MergeCellsOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import { App, Space, Table, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { App, Form, Space, Table, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
@@ -19,23 +17,25 @@ import {
   ColumnSettingsPopover,
   useTableColumnPreferences,
 } from '../../shared/ui/ColumnSettingsPopover';
+import { ListSortingControl } from '../../shared/list-columns/ListSortingControl';
+import { useTableHeaderSort } from '../../shared/list-columns/useTableHeaderSort';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { KpiStrip, type KpiMetricItem } from '../../shared/ui/KpiStrip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
-import { ConflictTag, RevenueTag } from './FormalRevenue';
 import { FormalProjectMergeDrawer } from './FormalProjectMergeDrawer';
-import { completion, decimal, signedTotal } from './amounts';
+import { useFormalProjectColumns, type FormalColumn } from './FormalProjectColumns';
 import type { LedgerRules } from '../../shared/ui/ledgerState';
-import { TableActionCell } from '../../shared/ui/TableActionCell';
-import { amount, formatWan } from '../../shared/ui/format';
+import { formatWan } from '../../shared/ui/format';
 import {
+  formalProductFilterOptions,
+  formalProductFilters,
   revenueStatuses,
+  type FormalProductFilter,
   type FormalProjectFilter,
   type FormalProjectItem,
   type FormalProjectNationalKpi,
-  type RevenueStatus,
 } from './types';
 import { stripNumber } from '../../shared/contractNumber';
 import { formalApi } from './api';
@@ -46,12 +46,15 @@ const LEDGER_RULES: LedgerRules = {
   keyword: 'text',
   numberStatus: ['CONTRACT', 'BIZ_FALLBACK'],
   revenueStatus: revenueStatuses,
+  products: formalProductFilters,
   attributionConflict: ['true', 'false'],
   signYear: years,
   revenueYear: years,
   province: 'text',
   industry: 'text',
   benchmark: ['true', 'false'],
+  sortField: 'text',
+  sortDirection: ['asc', 'desc', 'ASC', 'DESC'],
 };
 
 export function FormalProjectsPage({ userId, isBypass }: { userId: string; isBypass: boolean }) {
@@ -60,6 +63,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [filterForm] = Form.useForm<Record<string, unknown>>();
   const { hasPermission } = usePermissions();
 
   const page = Math.max(0, Number.parseInt(searchParams.get('page') ?? '0', 10) || 0);
@@ -71,7 +75,9 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const canSubmit = isBypass || hasPermission('approvals:view');
   const canCreate = canSubmit && hasPermission('projects:create');
   const canImport = canSubmit && hasPermission('projects:import');
-  const canMerge = canSubmit && hasPermission('projects:edit');
+  const canMerge = canSubmit && hasPermission('projects.merges:edit');
+  const canViewMerges = hasPermission('projects.merges:view');
+  const canViewGovernance = hasPermission('projects.governance:view');
   const canExport = hasPermission('projects:export');
   const canDelete = hasPermission('projects:delete');
 
@@ -92,6 +98,14 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       ),
       keyword: stripNumber(searchParams.get('keyword')),
       revenueStatus: revenueStatuses.find((status) => status === searchParams.get('revenueStatus')),
+      products: searchParams
+        .getAll('products')
+        .flatMap((v) => v.split(','))
+        .map((v) => v.trim())
+        .filter((v): v is FormalProductFilter =>
+          (formalProductFilters as readonly string[]).includes(v),
+        )
+        .filter((v, idx, arr) => arr.indexOf(v) === idx),
       attributionConflict: (['true', 'false'] as const).find(
         (value) => value === searchParams.get('attributionConflict'),
       ),
@@ -100,6 +114,8 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       province: searchParams.get('province') ?? '',
       industry: searchParams.get('industry') ?? '',
       benchmark: searchParams.get('benchmark') ?? '',
+      sortField: searchParams.get('sortField') ?? '',
+      sortDirection: searchParams.get('sortDirection') ?? '',
     }),
     [searchParams],
   );
@@ -128,6 +144,10 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       if (current === generation.current) setLoading(false);
     }
   }, [filter, page, size, message]);
+
+  useEffect(() => {
+    filterForm.setFieldsValue(filter as Record<string, unknown>);
+  }, [filterForm, filter]);
 
   useEffect(() => {
     void loadData();
@@ -197,6 +217,16 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         options: revenueStatuses.map((value) => ({ value, label: value })),
       },
       {
+        name: 'products',
+        label: '所属产品',
+        type: 'select',
+        multiple: true,
+        allowClear: true,
+        placeholder: '全部产品',
+        'data-testid': 'formal-project-products-filter',
+        options: formalProductFilterOptions,
+      },
+      {
         name: 'attributionConflict',
         label: '归属冲突',
         type: 'select',
@@ -253,10 +283,27 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   );
 
   const handleSearch = (values: Record<string, unknown>) => {
+    const merged = { ...filterForm.getFieldsValue(true), ...values };
     const next = new URLSearchParams();
-    Object.entries(values).forEach(([k, v]) => {
-      if (typeof v === 'string' && stripNumber(v)) next.set(k, stripNumber(v));
+    Object.entries(merged).forEach(([k, v]) => {
+      if (Array.isArray(v)) {
+        const seen = new Set<string>();
+        v.forEach((item) => {
+          if (typeof item === 'string' && item.trim() && !seen.has(item.trim())) {
+            seen.add(item.trim());
+            next.append(k, item.trim());
+          }
+        });
+      } else if (typeof v === 'string' && stripNumber(v)) {
+        next.set(k, stripNumber(v));
+      }
     });
+    const currentSortField = searchParams.get('sortField');
+    const currentSortDirection = searchParams.get('sortDirection');
+    if (currentSortField) {
+      next.set('sortField', currentSortField);
+      if (currentSortDirection) next.set('sortDirection', currentSortDirection);
+    }
     setSearchParams(next);
   };
 
@@ -292,195 +339,25 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     });
   };
 
-  const allColumns: (ColumnsType<FormalProjectItem>[number] & {
-    key: string;
-    titleText: string;
-  })[] = useMemo(
-    () => [
-      {
-        key: 'unifiedName',
-        titleText: '统一项目名称',
-        title: '统一项目名称',
-        dataIndex: 'unifiedName',
-        width: 260,
-        ellipsis: true,
-        render: (_: unknown, record: FormalProjectItem) => (
-          <Space size={6} style={{ maxWidth: '100%' }}>
-            <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: 195 }}>
-              {record.unifiedName}
-            </Typography.Text>
-            {record.nameLocked && (
-              <Tag
-                color="gold"
-                style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', paddingInline: 4 }}
-                icon={<LockOutlined />}
-              >
-                已锁
-              </Tag>
-            )}
-            {record.pendingApproval && (
-              <Tag
-                color="orange"
-                style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px', paddingInline: 4 }}
-              >
-                待审
-              </Tag>
-            )}
-          </Space>
-        ),
-      },
-      {
-        key: 'contractNo',
-        titleText: '合同编号',
-        title: '合同编号',
-        width: 230,
-        render: (_: unknown, r: FormalProjectItem) => (
-          <Space wrap size={4}>
-            <Typography.Text copyable={{ text: r.refNo }} style={{ overflowWrap: 'anywhere' }}>
-              {r.refNo}
-            </Typography.Text>
-            {r.bizNoFallback && (
-              <Tag color="orange" data-testid="formal-number-fallback-tag">
-                业务编号兜底
-              </Tag>
-            )}
-          </Space>
-        ),
-      },
-      {
-        key: 'provinceCity',
-        titleText: '归属省分/地市',
-        title: '归属省分/地市',
-        width: 125,
-        render: (_: unknown, r: FormalProjectItem) => (
-          <Space wrap>
-            {[r.province, r.city].filter(Boolean).join(' / ')}
-            <ConflictTag conflict={r.attributionConflict} />
-          </Space>
-        ),
-      },
-      {
-        key: 'sourceOrg',
-        titleText: '签约项目来源组织',
-        title: '签约项目来源组织',
-        dataIndex: 'sourceOrg',
-        width: 155,
-        ellipsis: true,
-      },
-      {
-        key: 'sourceProvince',
-        titleText: '签约项目来源省分',
-        title: '签约项目来源省分',
-        dataIndex: 'sourceProvince',
-        width: 120,
-      },
-      {
-        key: 'customerName',
-        titleText: '客户名称',
-        title: '客户名称',
-        dataIndex: 'customerName',
-        width: 165,
-        ellipsis: true,
-      },
-      {
-        key: 'contractAmount',
-        titleText: '合同总额(万)',
-        title: '合同总额(万)',
-        dataIndex: 'contractAmount',
-        width: 110,
-        align: 'right' as const,
-        render: (v: number | null) => <span className="tabular-nums">{amount(v)}</span>,
-      },
-      {
-        key: 'fourProducts',
-        titleText: '四类产品(万)',
-        title: '四类产品(万)',
-        width: 110,
-        align: 'right' as const,
-        render: (_: unknown, r: FormalProjectItem) => (
-          <span className="tabular-nums">{signedTotal(r.products)}</span>
-        ),
-      },
-      {
-        key: 'revenueTotal',
-        titleText: '累计计收(万)',
-        title: '累计计收(万)',
-        dataIndex: 'revenueTotal',
-        align: 'right' as const,
-        render: (v: string) => <span className="tabular-nums">{decimal(v)}</span>,
-      },
-      {
-        key: 'pendingRevenue',
-        titleText: '待计收额(万)',
-        title: '待计收额(万)',
-        dataIndex: 'pendingRevenue',
-        align: 'right' as const,
-        render: (v: number | null) => <span className="tabular-nums">{amount(v)}</span>,
-      },
-      {
-        key: 'completionRate',
-        titleText: '完成率',
-        title: '完成率',
-        dataIndex: 'completionRate',
-        align: 'right' as const,
-        render: (v: number | null) => <span className="tabular-nums">{completion(v)}</span>,
-      },
-      {
-        key: 'revenueStatus',
-        titleText: '计收状态',
-        title: '计收状态',
-        dataIndex: 'revenueStatus',
-        render: (status: RevenueStatus) => <RevenueTag status={status} />,
-      },
-      {
-        key: 'benchmark',
-        titleText: '标杆项目',
-        title: '标杆项目',
-        dataIndex: 'benchmark',
-        width: 82,
-        render: (val: boolean) =>
-          val ? (
-            <Tag color="red" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
-              标杆
-            </Tag>
-          ) : (
-            <Tag color="default" style={{ marginInlineEnd: 0, borderRadius: 10, paddingInline: 8 }}>
-              否
-            </Tag>
-          ),
-      },
-      {
-        key: 'actions',
-        titleText: '操作',
-        title: '操作',
-        width: 116,
-        fixed: 'right' as const,
-        render: (_: unknown, record: FormalProjectItem) => (
-          <TableActionCell
-            items={[
-              {
-                key: 'detail',
-                label: '详情',
-                onClick: () =>
-                  navigate({ pathname: `/projects/${record.id}`, search: location.search }),
-              },
-              {
-                key: 'edit',
-                label: '编辑',
-                disabled: !canSubmit || !record.canEdit || record.pendingApproval,
-                onClick: () =>
-                  navigate({
-                    pathname: '/projects/new',
-                    search: `${location.search}${location.search ? '&' : '?'}edit=${record.id}`,
-                  }),
-              },
-            ]}
-          />
-        ),
-      },
-    ],
-    [location.search, navigate, canSubmit],
+  const handleDetail = useCallback(
+    (record: FormalProjectItem) =>
+      navigate({ pathname: `/projects/${record.id}`, search: location.search }),
+    [navigate, location.search],
   );
+  const handleEdit = useCallback(
+    (record: FormalProjectItem) =>
+      navigate({
+        pathname: '/projects/new',
+        search: `${location.search}${location.search ? '&' : '?'}edit=${record.id}`,
+      }),
+    [navigate, location.search],
+  );
+
+  const allColumns = useFormalProjectColumns({
+    canSubmit,
+    onDetail: handleDetail,
+    onEdit: handleEdit,
+  });
 
   const businessColumns = useMemo(
     () => allColumns.filter((c) => c.key !== 'actions'),
@@ -495,29 +372,32 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     accountId: userId,
     fields: columnFields,
   });
+  const headerSort = useTableHeaderSort<FormalProjectItem>({
+    sortableFields: colPrefs.data?.sortableFields,
+  });
 
   const visibleColumns = useMemo(() => {
     const map = new Map(allColumns.map((c) => [c.key, c]));
-    const ordered: (ColumnsType<FormalProjectItem>[number] & { key: string; titleText: string })[] =
-      colPrefs.visibleIds.flatMap((id) => {
-        const col = map.get(id);
-        if (!col) return [];
-        return [
-          {
-            ...col,
-            fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
-            onHeaderCell: () =>
-              ({
-                'data-column-id': id,
-                'aria-label': col.titleText,
-              }) as React.ThHTMLAttributes<HTMLTableCellElement>,
-          },
-        ];
-      });
+    const ordered: FormalColumn[] = colPrefs.visibleIds.flatMap((id) => {
+      const col = map.get(id);
+      if (!col) return [];
+      return [
+        {
+          ...col,
+          ...headerSort.getColumnSortProps(id),
+          fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
+          onHeaderCell: () =>
+            ({
+              'data-column-id': id,
+              'aria-label': col.titleText,
+            }) as React.ThHTMLAttributes<HTMLTableCellElement>,
+        },
+      ];
+    });
     const actionCol = map.get('actions');
     if (actionCol) ordered.push(actionCol);
     return ordered;
-  }, [allColumns, colPrefs.visibleIds, colPrefs.fixed]);
+  }, [allColumns, colPrefs.visibleIds, colPrefs.fixed, headerSort.getColumnSortProps]);
 
   const selectedRows = useMemo(
     () => rows.filter((r) => selectedKeys.includes(r.id)),
@@ -527,22 +407,26 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   // 严格遵循全站按钮主次规范：导出/快捷跳转灰描边，导入/新建红描边，严禁把新建做成实心红
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
-      <ActionButton
-        kind="secondary"
-        icon={<HistoryOutlined aria-hidden="true" />}
-        data-testid="formal-projects-merges-link"
-        onClick={() => navigate('/projects/merges')}
-      >
-        合并记录
-      </ActionButton>
-      <ActionButton
-        kind="secondary"
-        icon={<ToolOutlined aria-hidden="true" />}
-        data-testid="formal-projects-governance-link"
-        onClick={() => navigate('/projects/governance')}
-      >
-        异常计收治理
-      </ActionButton>
+      {canViewMerges && (
+        <ActionButton
+          kind="secondary"
+          icon={<HistoryOutlined aria-hidden="true" />}
+          data-testid="formal-projects-merges-link"
+          onClick={() => navigate('/projects/merges')}
+        >
+          合并记录
+        </ActionButton>
+      )}
+      {canViewGovernance && (
+        <ActionButton
+          kind="secondary"
+          icon={<ToolOutlined aria-hidden="true" />}
+          data-testid="formal-projects-governance-link"
+          onClick={() => navigate('/projects/governance')}
+        >
+          异常计收治理
+        </ActionButton>
+      )}
       {canExport && (
         <ActionButton
           kind="export"
@@ -582,6 +466,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       kpis={<KpiStrip ariaLabel="全国正式项目当年汇总KPI" items={kpiItems} />}
       filters={
         <FilterForm
+          form={filterForm}
           items={filterItems}
           initialValues={filter as Record<string, unknown>}
           onSearch={handleSearch}
@@ -646,18 +531,28 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
               loading={loading}
             />
           </Space>
-          <ColumnSettingsPopover
-            disabled={!colPrefs.ready}
-            ids={colPrefs.ids}
-            fixed={colPrefs.fixed}
-            locked={colPrefs.locked}
-            movable={colPrefs.movable}
-            defaultOrder={colPrefs.defaultOrder}
-            shown={colPrefs.shown}
-            preferences={colPrefs.preferences}
-            lookup={colPrefs.lookup}
-            onSave={colPrefs.save}
-          />
+          <Space size={8} align="center">
+            {colPrefs.data && (
+              <ListSortingControl
+                fields={columnFields}
+                config={colPrefs.data}
+                list="FORMAL_PROJECTS"
+              />
+            )}
+            <ColumnSettingsPopover
+              disabled={!colPrefs.ready}
+              ids={colPrefs.ids}
+              fixed={colPrefs.fixed}
+              locked={colPrefs.locked}
+              defaultHidden={colPrefs.defaultHidden}
+              movable={colPrefs.movable}
+              defaultOrder={colPrefs.defaultOrder}
+              shown={colPrefs.shown}
+              preferences={colPrefs.preferences}
+              lookup={colPrefs.lookup}
+              onSave={colPrefs.save}
+            />
+          </Space>
         </>
       }
       pagination={
@@ -686,6 +581,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         loading={loading}
         dataSource={rows}
         columns={visibleColumns}
+        onChange={headerSort.handleTableChange}
         pagination={false}
         data-testid="formal-project-table"
         scroll={{ x: 'max-content' }}

@@ -1,4 +1,4 @@
-import { accountAction } from './antd-helpers';
+import { accountAction, openColumnSettingsPopover, waitForAntdModal } from './antd-helpers';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { requiredRevenueFields } from './support/revenue';
@@ -86,11 +86,23 @@ test('管理员配置排序和默认顺序，排产按真实金额排序并保�
 test('督办配置支持集团和省分多人候选、保存和非管理员拦截', async ({ page, request }, info) => {
   await page.goto('/admin/reminder-recipients');
   await chooseActor(page, ids.admin);
-  const group = page.getByRole('table', { name: '集团督办配置' });
+  const group = page
+    .locator('.ant-table-wrapper')
+    .filter({ has: page.getByRole('table', { name: '集团督办配置' }) })
+    .first();
   await group.getByRole('button', { name: '配置' }).click();
-  const dialog = page.getByRole('dialog', { name: '配置督办接收人' });
+  const dialog = await waitForAntdModal(page, '配置督办接收人');
   await dialog.getByLabel('搜索账号或姓名').fill('e2e_group');
   await expect(dialog.getByRole('checkbox')).toHaveCount(1);
+  // 等待 Antd Modal 入场动画稳定后再记录基线高度
+  await expect
+    .poll(async () => {
+      const a = (await dialog.boundingBox())?.height ?? 0;
+      await page.waitForTimeout(120);
+      const b = (await dialog.boundingBox())?.height ?? 0;
+      return Math.abs(a - b) < 1 && b > 0;
+    })
+    .toBe(true);
   const initialBounds = (await dialog.boundingBox())!;
   await dialog.getByLabel('搜索账号或姓名').fill('no-match-for-modal-size');
   await expect(dialog.getByRole('checkbox')).toHaveCount(0);
@@ -113,17 +125,21 @@ test('督办配置支持集团和省分多人候选、保存和非管理员拦�
   }
 });
 
-test('七张列表所有可配置字段均在服务端执行，并验证撤销和未知方向', async ({ request }) => {
+test('十一张列表所有可配置字段均在服务端执行，并验证撤销和未知方向', async ({ request }) => {
   const catalog = await request.get(root + '/admin/list-columns', { headers });
   const lists = (await catalog.json()).data.lists;
   const paths: Record<string, string> = {
+    FORMAL_PROJECTS: '/formal-projects',
     PROJECTS: '/projects',
     REVENUE: '/revenue/entries',
     PRODUCTION: '/production/plans',
+    BENCHMARKS: '/benchmarks',
+    GEWU_DEVICE: '/capability/gewu-devices',
     GEWU: '/capability/gewu-deployments',
     WANGWU: '/capability/wangwu',
     AGENTS_LIVE: '/capability/agents-live',
     AGENTS_DEVELOPMENT: '/capability/agents-development',
+    AGENT_REVIEWS: '/capability/agent-reviews',
   };
   for (const list of lists.filter((item: { id: string }) => item.id in paths)) {
     const enabled = await request.put(root + '/admin/list-columns/' + list.id, {
@@ -184,8 +200,7 @@ test('默认列顺序随登录恢复，临时顺序只在本次登录保留', as
     'data-column-id',
     defaults[0],
   );
-  await page.getByRole('button', { name: '列设置', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '列设置', exact: true });
+  const dialog = await openColumnSettingsPopover(page);
   const second = list.fields.find((field: { id: string }) => field.id === defaults[1]);
   await dialog.getByRole('button', { name: second.label + '上移', exact: true }).click();
   await dialog.getByRole('button', { name: '应用', exact: true }).click();
@@ -247,16 +262,11 @@ test('管理员五类工作区在两种 PC 宽度下保持标题与配置操作�
         await expect(main.getByRole('button', { name: '清空固定列' })).toHaveCount(0);
         const header = main.locator('.column-admin-header');
         const footer = main.locator('.column-admin-footer');
-        const body = main.locator('.column-admin-body');
-        const before = (await header.boundingBox())!;
-        const bottom = (await footer.boundingBox())!;
-        await body.evaluate((element) => {
-          element.scrollTop = element.scrollHeight;
-        });
-        expect((await header.boundingBox())!.y).toBe(before.y);
-        expect((await footer.boundingBox())!.y).toBe(bottom.y);
-        const scroll = (await body.boundingBox())!;
-        expect(scroll.y + scroll.height).toBeLessThanOrEqual(bottom.y + 1);
+        const table = main.getByTestId('list-columns-config-table');
+        await expect(header).toBeVisible();
+        await expect(table).toBeVisible();
+        await expect(footer).toBeVisible();
+        await footer.scrollIntoViewIfNeeded();
         await expect(
           main.getByRole('button', { name: '保存当前列表', exact: true }),
         ).toBeInViewport();

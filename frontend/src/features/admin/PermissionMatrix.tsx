@@ -85,21 +85,31 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
           />
         </Card>
       ))}
-      {selectedRole.lockedAdmin && (
-        <Card title="系统管理（固定锁定）" extra="防锁死保护">
-          <p>系统管理分组全部页面仅「系统管理员」可见且不可取消，不会出现在普通角色可配项中。</p>
-          <Tree
-            selectable={false}
-            checkable
-            checkedKeys={LOCKED_ADMIN_PAGES.map((page) => page.route)}
-            treeData={LOCKED_ADMIN_PAGES.map((page) => ({
-              key: page.route,
-              title: page.label + ' ' + page.route,
-              disabled: true,
-            }))}
-          />
-        </Card>
-      )}
+      <Card
+        size="small"
+        data-testid="permission-matrix-locked-admin-pages"
+        title="仅系统管理员专属页（锁定，不可向其他角色开放）"
+        extra={
+          selectedRole.lockedAdmin
+            ? `防锁死保护 · 共 ${LOCKED_ADMIN_PAGES.length} 项`
+            : `仅系统管理员可见 · 共 ${LOCKED_ADMIN_PAGES.length} 项`
+        }
+      >
+        <p>
+          以下 {LOCKED_ADMIN_PAGES.length}{' '}
+          个纯系统配置页固定归属「系统管理员（SYSTEM_ADMIN）」，不可取消授权，亦不可向其他角色开放配置。
+        </p>
+        <Tree
+          selectable={false}
+          checkable
+          checkedKeys={selectedRole.lockedAdmin ? LOCKED_ADMIN_PAGES.map((page) => page.route) : []}
+          treeData={LOCKED_ADMIN_PAGES.map((page) => ({
+            key: page.route,
+            title: `${page.label}（${page.route}）`,
+            disabled: true,
+          }))}
+        />
+      </Card>
     </section>
   );
 }

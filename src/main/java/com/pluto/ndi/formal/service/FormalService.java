@@ -93,9 +93,14 @@ public class FormalService {
     }
 
     public PageResponse<Map<String,Object>> list(UUID actor, Filter filter, int page, int size) {
+        return list(actor, filter, page, size, null, null);
+    }
+
+    public PageResponse<Map<String,Object>> list(UUID actor, Filter filter, int page, int size,
+            String sortField, String sortDirection) {
         var scope=filterScope(actor,"projects:view");
         var total=rows.count(filter,scope);
-        var items=rows.list(filter,scope,(long)page*size,size);
+        var items=rows.list(filter,scope,(long)page*size,size,sortField,sortDirection);
         items.forEach(editAccess(actor).andThen(this::formatAmounts));
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
@@ -393,7 +398,7 @@ public class FormalService {
     public PageResponse<Approval> tickets(UUID actor,String view,String type,int page,int size) {
         require(actor,"approvals:view");
         var reviewer=policies.reviewer(actor,FORMAL_PROJECT);
-        var editScope=identity.findPermissionScope(actor,"projects:edit");
+        var editScope=identity.findPermissionScope(actor,"projects.merges:edit");
         var reviewScope=identity.findPermissionScope(actor,"approvals:view");
         var tickets=approvals.page(actor,view,type,row -> {
             if ("submitted".equals(view)) {
@@ -419,7 +424,7 @@ public class FormalService {
         if (!allowed) {
             if (!actor.equals(t.applicantId())) throw DENIED.error();
             if ("MERGE".equals(t.type())) {
-                var edit=scope(actor,"projects:edit");
+                var edit=scope(actor,"projects.merges:edit");
                 if (!t.changes().stream().allMatch(change -> covers(edit,change))) throw DENIED.error();
             }
         }

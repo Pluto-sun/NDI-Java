@@ -8,22 +8,27 @@ import { ColumnExportModal, type ExportColumnOption } from '../../../shared/ui/C
 
 const PROJECT_CATALOG_TO_EXPORT_CODES: Record<string, string[]> = {
   name: ['projectName'],
+  projectCode: ['projectCode'],
   location: ['province', 'city'],
   customer: ['customerName'],
   stage: ['currentStageName'],
   category: ['categories'],
   'signing-subject': ['signingSubjectCode'],
   total: ['totalAmount'],
-  owners: [
-    'responsiblePersons',
-    'provinceLeaderName',
-    'cityAccountManagerName',
-    'productSupportExpertNames',
-  ],
+  networkAmount: ['networkAmount'],
+  gewuAmount: ['gewuAmount'],
+  bigDataAmount: ['bigDataAmount'],
+  wangwuAmount: ['wangwuAmount'],
+  owners: ['responsiblePersons'],
+  provinceLeader: ['provinceLeaderName'],
+  cityAccountManager: ['cityAccountManagerName'],
+  supportExperts: ['productSupportExpertNames'],
   month: ['opportunityDate'],
   industry: ['industryCode', 'customerIndustry'],
   'industry-product': ['industryProduct'],
   'co-creation-benchmark': ['coCreationBenchmark'],
+  createdAt: ['createdAt'],
+  updatedAt: ['updatedAt'],
 };
 
 const PROJECT_HIDDEN_CATALOG_TO_EXPORT_CODES: Record<string, string[]> = {

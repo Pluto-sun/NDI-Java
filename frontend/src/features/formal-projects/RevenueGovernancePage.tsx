@@ -75,14 +75,17 @@ export function RevenueGovernancePage({
   isBypass: boolean;
 }) {
   void userId;
+  void isBypass;
   const reference = useFormalReference();
   const navigate = useNavigate();
   const { message } = App.useApp();
   const { hasPermission } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const canFixRevenue = hasPermission('revenue:edit');
-  const canResolveConflict = isBypass || hasPermission('projects:edit');
+  const canEditGovernance = hasPermission('projects.governance:edit');
+  const canFixRevenue = canEditGovernance && hasPermission('revenue:edit');
+  const canViewProjects = hasPermission('projects:view');
+  const canViewMerges = hasPermission('projects.merges:view');
 
   const activeTab: GovernanceCategory =
     TAB_KEYS.find((k) => k === searchParams.get('tab')) ?? 'INVALID_BIZ_NO';
@@ -181,7 +184,7 @@ export function RevenueGovernancePage({
   };
 
   const handleSubmitDrawer = async () => {
-    if (!active || drawerBusy || backfilling) return;
+    if (!active || drawerBusy || backfilling || !canEditGovernance) return;
     setDrawerBusy(true);
     setDrawerError('');
     try {
@@ -310,13 +313,17 @@ export function RevenueGovernancePage({
       render: (_: unknown, r: InvalidBizNoItem) => (
         <TableActionCell
           items={[
-            {
-              key: 'fix',
-              label: '补录同步',
-              'data-testid': 'governance-business-btn',
-              disabled: !canFixRevenue,
-              onClick: () => openDrawer({ kind: 'INVALID_BIZ_NO', data: r }),
-            },
+            ...(canEditGovernance
+              ? [
+                  {
+                    key: 'fix',
+                    label: '补录同步',
+                    'data-testid': 'governance-business-btn',
+                    disabled: !canFixRevenue,
+                    onClick: () => openDrawer({ kind: 'INVALID_BIZ_NO', data: r }),
+                  },
+                ]
+              : []),
             {
               key: 'view',
               label: '原计收',
@@ -352,13 +359,17 @@ export function RevenueGovernancePage({
       render: (_: unknown, r: MissingProvinceItem) => (
         <TableActionCell
           items={[
-            {
-              key: 'fix',
-              label: '补录省分',
-              'data-testid': 'governance-province-btn',
-              disabled: !canFixRevenue,
-              onClick: () => openDrawer({ kind: 'MISSING_PROVINCE', data: r }),
-            },
+            ...(canEditGovernance
+              ? [
+                  {
+                    key: 'fix',
+                    label: '补录省分',
+                    'data-testid': 'governance-province-btn',
+                    disabled: !canFixRevenue,
+                    onClick: () => openDrawer({ kind: 'MISSING_PROVINCE', data: r }),
+                  },
+                ]
+              : []),
             {
               key: 'view',
               label: '原计收',
@@ -406,17 +417,21 @@ export function RevenueGovernancePage({
       render: (_: unknown, r: AttributionConflictItem) => (
         <TableActionCell
           items={[
-            {
-              key: 'resolve',
-              label: '确认归属',
-              'data-testid': 'governance-attribution-btn',
-              disabled: !canResolveConflict,
-              onClick: () => openDrawer({ kind: 'ATTRIBUTION_CONFLICT', data: r }),
-            },
+            ...(canEditGovernance
+              ? [
+                  {
+                    key: 'resolve',
+                    label: '确认归属',
+                    'data-testid': 'governance-attribution-btn',
+                    onClick: () => openDrawer({ kind: 'ATTRIBUTION_CONFLICT', data: r }),
+                  },
+                ]
+              : []),
             {
               key: 'detail',
               label: '项目详情',
               'data-testid': 'governance-project-detail-btn',
+              disabled: !canViewProjects,
               onClick: () => navigate(`/projects/${r.projectId}`),
             },
           ]}
@@ -456,17 +471,21 @@ export function RevenueGovernancePage({
       render: (_: unknown, r: NegativeNetItem) => (
         <TableActionCell
           items={[
-            {
-              key: 'recalc',
-              label: '核查重算',
-              'data-testid': 'governance-recalculate-btn',
-              disabled: !hasPermission('projects:edit'),
-              onClick: () => openDrawer({ kind: 'NEGATIVE_NET', data: r }),
-            },
+            ...(canEditGovernance
+              ? [
+                  {
+                    key: 'recalc',
+                    label: '核查重算',
+                    'data-testid': 'governance-recalculate-btn',
+                    onClick: () => openDrawer({ kind: 'NEGATIVE_NET', data: r }),
+                  },
+                ]
+              : []),
             {
               key: 'detail',
               label: '项目详情',
               'data-testid': 'governance-project-detail-btn',
+              disabled: !canViewProjects,
               onClick: () => navigate(`/projects/${r.projectId}`),
             },
           ]}
@@ -484,20 +503,24 @@ export function RevenueGovernancePage({
       subtitle="四类异常聚合治理面板 · 幂等同步消警 · 跨省归属确认与负净额重算"
       headerExtra={
         <Space size={8} wrap>
-          <ActionButton
-            kind="secondary"
-            onClick={() => navigate('/projects')}
-            data-testid="governance-back-projects-btn"
-          >
-            返回项目列表
-          </ActionButton>
-          <ActionButton
-            kind="secondary"
-            onClick={() => navigate('/projects/merges')}
-            data-testid="governance-to-merges-btn"
-          >
-            合并记录
-          </ActionButton>
+          {canViewProjects && (
+            <ActionButton
+              kind="secondary"
+              onClick={() => navigate('/projects')}
+              data-testid="governance-back-projects-btn"
+            >
+              返回项目列表
+            </ActionButton>
+          )}
+          {canViewMerges && (
+            <ActionButton
+              kind="secondary"
+              onClick={() => navigate('/projects/merges')}
+              data-testid="governance-to-merges-btn"
+            >
+              合并记录
+            </ActionButton>
+          )}
           {isAdmin && (
             <ActionButton
               kind="create"

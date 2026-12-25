@@ -195,3 +195,9 @@
 - **核心变更**：全站正式项目与三化计收统一以清洗后合同编号为单一主键，支持业务编号兜底打标、补录/管理员更正改号同事务落永久别名及冲突引导合并；项目合并升级为 1..20 源项目单批审批合并、传递别名路由与整批原子撤销；异常治理扩展至全三化。
 - **架构与迁移注意点**：新增 Flyway 迁移 V97（统一合同编号命名空间、新增 biz_no_fallback、formal_ref_alias、formal_backfill_mutex 与 revenue_entry.sync_candidate/sync_fallback，含停写预检）与 V98（formal_project.ix_formal_merged_by），全库零触发器；ApprovalPolicyService 新增 formalMergePolicy 校验整批组织范围；负责人已在事项92 e1420 批准 HIGH_RISK=YES 仅合入 main、不部署。
 - **验收结论**：验收通过（冻结 SHA a3e65417，QA 报告 aeeddf17；P0/P1 清零，保留 1 条存量 P2 logout-resume 定位器问题；后端单测 441/441、定向 IT 133/133、前端构建与单测 7/7、Chromium 25/25 与 Firefox 21/21 全绿，离线合规）。
+
+### 2026-12-25 | [标准闭环] 管理权限拆权、11 张台账全量列与白名单排序、正式项目所属产品筛选
+- **分支 / 需求目录**：`feat/2026-12-admin-permissions-columns-product-filter`（`docs/spec/features/2026-12-admin-permissions-columns-product-filter`）
+- **核心变更**：1) 正式项目合并与异常计收治理独立拆权（projects.merges:view/edit、projects.governance:view/edit），前端权限矩阵补齐两行及锁定管理页展示，/admin/reminder-recipients 无权回退改用默认 fallbackRoute；2) 11 张台账补全展示列与 defaultHiddenFields 双轨默认折叠，全量接入白名单服务端排序（4A 不可排序例外安全降级、非法参数 400）及表头排序交互（useTableHeaderSort）；3) 正式项目列表与导出新增四类所属产品多选筛选（NET5G/GEWU/BIG_DATA/WANGWU）。
+- **架构与迁移注意点**：新增 Flyway 迁移 V99__formal_merges_and_governance_permissions.sql（零触发器，幂等回填默认与授权表并保护显式撤权 tombstone，写入 MIGRATED 审计）；ApprovalPolicyService.formalMergePolicy 同步切至 projects.merges:edit；移除 FormalGovernanceService.resolve 旧 :view 回退分支；前端 Preferences 新增 hiddenCustomized 兼容旧缓存。
+- **验收结论**：第 1 轮 QA E2E/视觉/离线全通过，DEF-01（4A 不可排序例外降级）已于 b347707 修复，负责人已明确批准高危变更并放行免二轮 QA AI 复测。

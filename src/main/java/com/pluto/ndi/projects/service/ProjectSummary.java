@@ -27,7 +27,11 @@ public record ProjectSummary(
         LocalDate attributionMonth,
         List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
         long version,
-        boolean coCreationBenchmark, String industryProduct) {
+        boolean coCreationBenchmark,
+        String industryProduct,
+        String cityAccountManagerName,
+        List<String> productSupportExpertNames,
+        Instant updatedAt) {
     @com.fasterxml.jackson.annotation.JsonProperty("currentStage")
     public String currentStage() { return currentStageCode; }
 
@@ -49,14 +53,42 @@ public record ProjectSummary(
         String signingSubjectCode,
         LocalDate attributionMonth,
         List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
+        long version,
+        boolean coCreationBenchmark,
+        String industryProduct) {
+        this(id, projectCode, projectName, customerName, industryCode, totalAmount, currentStageCode,
+                categoryAmounts, createdAt, opportunityDate, importanceCode, provinceId, cityId,
+                provinceLeaderUserId, provinceLeaderName, signingSubjectCode, attributionMonth,
+                responsiblePersons, version, coCreationBenchmark, industryProduct, null, null, null);
+    }
+
+    public ProjectSummary(UUID id,
+        String projectCode,
+        String projectName,
+        String customerName,
+        String industryCode,
+        BigDecimal totalAmount,
+        String currentStageCode,
+        List<CategoryAmount> categoryAmounts,
+        Instant createdAt,
+        Instant opportunityDate,
+        String importanceCode,
+        UUID provinceId,
+        UUID cityId,
+        UUID provinceLeaderUserId,
+        String provinceLeaderName,
+        String signingSubjectCode,
+        LocalDate attributionMonth,
+        List<com.pluto.ndi.projects.domain.ProjectResponsiblePerson> responsiblePersons,
         long version) {
-        this(id, projectCode, projectName, customerName, industryCode, totalAmount, currentStageCode, categoryAmounts, createdAt, opportunityDate, importanceCode, provinceId, cityId, provinceLeaderUserId, provinceLeaderName, signingSubjectCode, attributionMonth, responsiblePersons, version, false, null);
+        this(id, projectCode, projectName, customerName, industryCode, totalAmount, currentStageCode, categoryAmounts, createdAt, opportunityDate, importanceCode, provinceId, cityId, provinceLeaderUserId, provinceLeaderName, signingSubjectCode, attributionMonth, responsiblePersons, version, false, null, null, null, null);
     }
 
 
     public ProjectSummary {
         categoryAmounts = List.copyOf(categoryAmounts);
         responsiblePersons = responsiblePersons==null ? List.of() : List.copyOf(responsiblePersons);
+        productSupportExpertNames = productSupportExpertNames==null ? List.of() : List.copyOf(productSupportExpertNames);
     }
 
     public ProjectSummary(UUID id,String projectCode,String projectName,String customerName,String industryCode,

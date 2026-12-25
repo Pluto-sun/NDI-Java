@@ -24,6 +24,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { FormSection } from '../../shared/ui/FormSection';
@@ -52,7 +53,12 @@ export function FormalProjectMergesPage({
   const reference = useFormalReference();
   const navigate = useNavigate();
   const { message } = App.useApp();
+  const { hasPermission } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const canRollback = isBypass && hasPermission('projects.merges:edit');
+  const canViewProjects = hasPermission('projects:view');
+  const canViewGovernance = hasPermission('projects.governance:view');
 
   const page = Math.max(0, Number.parseInt(searchParams.get('page') ?? '0', 10) || 0);
   const size = [20, 50, 100].includes(Number(searchParams.get('size')))
@@ -161,7 +167,7 @@ export function FormalProjectMergesPage({
 
   const checking = useRef(false);
   const openRollbackModal = async (item: FormalProjectMergeRecord) => {
-    if (checking.current || rollingBack || !isBypass) return;
+    if (checking.current || rollingBack || !canRollback) return;
     checking.current = true;
     const seq = generation.current;
     try {
@@ -182,7 +188,7 @@ export function FormalProjectMergesPage({
   };
 
   const handleConfirmRollback = async () => {
-    if (!rollbackTarget || rollingBack || !isBypass) return;
+    if (!rollbackTarget || rollingBack || !canRollback) return;
     if (rollbackTarget.rollbackBlockReason) {
       setRollbackError(rollbackTarget.rollbackBlockReason);
       return;
@@ -356,7 +362,7 @@ export function FormalProjectMergesPage({
               'data-testid': 'formal-merge-snapshot-btn',
               onClick: () => setActiveSnapshot(r),
             },
-            ...(isBypass
+            ...(canRollback
               ? [
                   {
                     key: 'rollback',
@@ -383,20 +389,24 @@ export function FormalProjectMergesPage({
       subtitle="按批次查看源项目、别名与计收变动，撤销时整批恢复"
       headerExtra={
         <Space size={8} wrap>
-          <ActionButton
-            kind="secondary"
-            onClick={() => navigate('/projects')}
-            data-testid="formal-merges-back-projects-btn"
-          >
-            返回项目列表
-          </ActionButton>
-          <ActionButton
-            kind="secondary"
-            onClick={() => navigate('/projects/governance')}
-            data-testid="formal-merges-to-governance-btn"
-          >
-            异常计收治理
-          </ActionButton>
+          {canViewProjects && (
+            <ActionButton
+              kind="secondary"
+              onClick={() => navigate('/projects')}
+              data-testid="formal-merges-back-projects-btn"
+            >
+              返回项目列表
+            </ActionButton>
+          )}
+          {canViewGovernance && (
+            <ActionButton
+              kind="secondary"
+              onClick={() => navigate('/projects/governance')}
+              data-testid="formal-merges-to-governance-btn"
+            >
+              异常计收治理
+            </ActionButton>
+          )}
         </Space>
       }
       filters={
@@ -415,7 +425,8 @@ export function FormalProjectMergesPage({
           <Space size={10} wrap>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               共 <strong className="tabular-nums">{total}</strong> 条合并记录
-              {!isBypass && '（注：仅 GROUP_REVIEWER 与 SYSTEM_ADMIN 可执行一键撤销）'}
+              {!canRollback &&
+                '（注：仅具备合并编辑权限的 GROUP_REVIEWER 与 SYSTEM_ADMIN 可执行一键撤销）'}
             </Typography.Text>
           </Space>
           <Button size="small" icon={<HistoryOutlined />} onClick={() => void loadData()}>
@@ -464,7 +475,7 @@ export function FormalProjectMergesPage({
         title={activeSnapshot ? `合并不可变快照 · ${activeSnapshot.mergeNo}` : '合并快照'}
         onClose={() => setActiveSnapshot(null)}
         extra={
-          activeSnapshot && isBypass && activeSnapshot.status === 'MERGED' ? (
+          activeSnapshot && canRollback && activeSnapshot.status === 'MERGED' ? (
             <Button
               danger
               size="small"

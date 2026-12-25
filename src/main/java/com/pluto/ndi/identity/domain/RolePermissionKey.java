@@ -68,6 +68,10 @@ public final class RolePermissionKey {
             "projects:import",
             "projects:export",
             "projects:delete",
+            "projects.merges:view",
+            "projects.merges:edit",
+            "projects.governance:view",
+            "projects.governance:edit",
             "opportunities:create",
             "opportunities:delete",
             "opportunities:edit",
@@ -82,6 +86,10 @@ public final class RolePermissionKey {
             "revenue:view");
 
     private RolePermissionKey() {}
+
+    public static Set<String> configurableKeys() {
+        return CONFIGURABLE;
+    }
 
     public static List<String> validate(Collection<String> proposed) {
         var keys = new TreeSet<String>();

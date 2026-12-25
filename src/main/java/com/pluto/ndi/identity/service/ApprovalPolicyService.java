@@ -116,7 +116,7 @@ public class ApprovalPolicyService {
     public java.util.Optional<ApproverPolicySnapshot> formalMergePolicy(UUID actor,
             List<MergeLocation> locations) {
         var user=identities.findProjectUser(actor).orElseThrow(RolePermissionService::forbidden);
-        var roles=new HashSet<>(identities.grantingRoleCodes(actor,"projects:edit"));
+        var roles=new HashSet<>(identities.grantingRoleCodes(actor,"projects.merges:edit"));
         roles.retainAll(user.roleCodes());
         roles.removeIf(code -> locations.stream().anyMatch(location ->
                 !coversScope(ROLE_BY_CODE.get(code),user,location.province(),location.city())));

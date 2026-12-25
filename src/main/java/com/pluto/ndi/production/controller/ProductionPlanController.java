@@ -118,12 +118,15 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
     }
     private final com.pluto.ndi.shared.excel.FilteredCsvExport csv;
 
-    private static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
+    public static final com.pluto.ndi.shared.excel.ExportColumnSelector.Spec EXPORT_SPEC = createExportSpec();
+    private static final java.time.format.DateTimeFormatter SHANGHAI_TIME =
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(java.time.ZoneId.of("Asia/Shanghai"));
 
     private static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec createExportSpec() {
       var fields = new ArrayList<>(ProductionImport.templateFields());
       fields.add("三化类别");
       return com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
+          .allowExtra("更新时间")
           .alias("reviewer", "接口人")
           .alias("month", "排产月份")
           .alias("location", "省分", "地市")
@@ -140,6 +143,7 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
           .alias("state", "项目状态")
           .alias("introduction", "产品简介")
           .alias("remark", "备注")
+          .alias("updatedAt", "更新时间")
           .build();
     }
 
@@ -151,6 +155,7 @@ public class ProductionPlanController extends com.pluto.ndi.shared.imports.Impor
               q.get("category"), q.getFirst("sortField"), q.getFirst("sortDirection"))).items().stream().map(e -> {
         var row = new LinkedHashMap<String,String>();
         row.put("接口人",e.reviewerName()); row.put("排产月份",e.planMonth()); row.put("省分",e.provinceName()); row.put("地市",e.cityName()); row.put("项目名称",e.projectName()); row.put("客户名称",e.customerName()); row.put("项目状态",e.projectStatus()); row.put("产品简介",e.productIntroduction()); row.put("备注",e.remark()); row.put("三化类别",String.join("；",e.categories()));
+        row.put("更新时间", e.updatedAt() == null ? "" : SHANGHAI_TIME.format(e.updatedAt()));
         var amounts = Arrays.asList(e.networkOrderAmount(),e.gewuOrderAmount(),e.gewuRevenueAmount(),e.bigDataOrderAmount(),e.bigDataRevenueAmount(),e.wangwuOrderAmount(),e.wangwuRevenueAmount());
         for(int i=0;i<amounts.size();i++) row.put(ProductionImport.fieldLabel(ProductionImport.AMOUNTS.get(i)),com.pluto.ndi.shared.excel.FilteredCsvExport.text(amounts.get(i)));
         return (Map<String,String>)row;

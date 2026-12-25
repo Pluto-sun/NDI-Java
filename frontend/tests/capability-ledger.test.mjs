@@ -27,3 +27,28 @@ test('capability months, review states and deployment boolean reject malformed U
   assert.equal(pageAmount(['12', '', '3', undefined]), '15.00');
   assert.equal(pageAmount(['', undefined]), '—');
 });
+
+test('all six capability ledgers preserve sortField (including Chinese field ids) and sortDirection', () => {
+  const sortSamples = {
+    gewu: '项目名称',
+    'gewu-devices': '当月新增接入设备数量',
+    wangwu: 'updated-at',
+    'agents-live': '智能体名称',
+    'agents-development': '开发进度',
+    'agent-reviews': '申请认定金额（万元）',
+  };
+  for (const [kind, field] of Object.entries(sortSamples)) {
+    const query = new URLSearchParams({ sortField: field, sortDirection: 'ASC' }).toString();
+    const cleaned = cleanLedgerQuery(query, capabilityRules[kind]);
+    assert.equal(cleaned.invalid, false, `${kind} should accept sort params`);
+    assert.equal(cleaned.params.get('sortField'), field);
+    assert.equal(cleaned.params.get('sortDirection'), 'ASC');
+
+    const badDir = cleanLedgerQuery(
+      new URLSearchParams({ sortField: field, sortDirection: 'INVALID' }).toString(),
+      capabilityRules[kind],
+    );
+    assert.equal(badDir.invalid, true);
+    assert.equal(badDir.params.has('sortDirection'), false);
+  }
+});

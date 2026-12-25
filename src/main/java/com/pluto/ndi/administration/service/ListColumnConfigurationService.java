@@ -38,10 +38,11 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
             List<String> defaultOrder,
             List<String> sortableFields,
             List<String> hiddenFields,
+            List<String> defaultHiddenFields,
             List<String> lockedFields,
             long version) {
         public Fixed(List<String> fixedFields) {
-            this(fixedFields, List.of(), List.of(), List.of(), List.of(), 0);
+            this(fixedFields, List.of(), List.of(), List.of(), List.of(), List.of(), 0);
         }
     }
 
@@ -53,9 +54,11 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
             List<String> defaultOrder,
             List<String> sortableFields,
             List<String> hiddenFields,
+            List<String> defaultHiddenFields,
             List<String> lockedFields,
             long version,
-            List<String> sortCandidates) {}
+            List<String> sortCandidates,
+            Map<String, String> unsortableReasons) {}
 
     public record Catalog(int maxFixed, List<Configuration> lists) {}
 
@@ -117,7 +120,8 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
         var sortable = settings.sortable().stream().map(id->migrated(list,id)).distinct()
                 .filter(ListSortFields.fields(list.name())::containsKey)
                 .toList();
-        return new Fixed(fixed, List.copyOf(order), sortable, List.copyOf(hidden), list.lockedFields(), settings.version());
+        return new Fixed(fixed, List.copyOf(order), sortable, List.copyOf(hidden),
+                list.defaultHiddenFields(), list.lockedFields(), settings.version());
     }
 
     private Configuration configuration(ListColumnCatalog list) {
@@ -130,9 +134,11 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
                 value.defaultOrder(),
                 value.sortableFields(),
                 value.hiddenFields(),
+                value.defaultHiddenFields(),
                 value.lockedFields(),
                 value.version(),
-                ListSortFields.fields(list.name()).keySet().stream().sorted().toList());
+                ListSortFields.fields(list.name()).keySet().stream().sorted().toList(),
+                list.unsortableReasons());
     }
 
     @Transactional

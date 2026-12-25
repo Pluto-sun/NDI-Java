@@ -11,9 +11,11 @@ import com.pluto.ndi.capabilities.review.mapper.AgentReviewMapper.Entry;
 import com.pluto.ndi.documents.service.*;
 import com.pluto.ndi.organization.service.*;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.shared.filter.ListSorting;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +30,27 @@ public class AgentReviewService {
   private final DocumentDirectory documents;
   private final AuditWriter audit;
   private final Clock clock;
+  private final ListSorting sorting;
+
+  @Autowired
+  public AgentReviewService(
+      AgentReviewMapper store,
+      AgentReviewAccess access,
+      ApprovalPolicyService policies,
+      OrganizationDirectory organizations,
+      DocumentDirectory documents,
+      AuditWriter audit,
+      Clock clock,
+      ListSorting sorting) {
+    this.store = store;
+    this.access = access;
+    this.policies = policies;
+    this.organizations = organizations;
+    this.documents = documents;
+    this.audit = audit;
+    this.clock = clock;
+    this.sorting = sorting;
+  }
 
   public AgentReviewService(
       AgentReviewMapper store,
@@ -37,13 +60,7 @@ public class AgentReviewService {
       DocumentDirectory documents,
       AuditWriter audit,
       Clock clock) {
-    this.store = store;
-    this.access = access;
-    this.policies = policies;
-    this.organizations = organizations;
-    this.documents = documents;
-    this.audit = audit;
-    this.clock = clock;
+    this(store, access, policies, organizations, documents, audit, clock, null);
   }
 
   public record View(
@@ -121,14 +138,35 @@ public class AgentReviewService {
       List<Entry> items, long totalElements, int totalPages, int page, int size) {}
 
   public Listing list(UUID actor, String view, UUID province, String search, int page, int size) {
-    return list(actor, view, province, search, page, size, "view");
+    return list(actor, view, province, search, page, size, null, null, "view");
+  }
+
+  public Listing list(
+      UUID actor,
+      String view,
+      UUID province,
+      String search,
+      int page,
+      int size,
+      String sortField,
+      String sortDirection) {
+    return list(actor, view, province, search, page, size, sortField, sortDirection, "view");
   }
 
   public Listing exportRows(UUID actor, String view, UUID province, String search, int page, int size) {
-    return list(actor, view, province, search, page, size, "export");
+    return list(actor, view, province, search, page, size, null, null, "export");
   }
 
-  private Listing list(UUID actor, String view, UUID province, String search, int page, int size, String action) {
+  private Listing list(
+      UUID actor,
+      String view,
+      UUID province,
+      String search,
+      int page,
+      int size,
+      String sortField,
+      String sortDirection,
+      String action) {
     if (page < 0 || page > 100000 || size < 1 || size > 100 || search.length() > 500)
       throw invalid("查询参数无效");
     var args = new ArrayList<Object>();
@@ -157,27 +195,33 @@ public class AgentReviewService {
       args.add(pattern);
       args.add(pattern);
     }
+    String order = sorting == null ? "updated_at DESC,id"
+        : sorting.sql("AGENT_REVIEWS", sortField, sortDirection, "updated_at DESC,id", "id");
     long total;
     if (view.equals("PENDING_REVIEW")) {
       var ids = access.pendingIds(actor, where, args);
       total = ids.size();
       args.clear();
-      ids.stream().skip((long) page * size).limit(size).forEach(args::add);
-      where = args.isEmpty() ? " WHERE FALSE" : " WHERE id IN ("
-          + String.join(",", Collections.nCopies(args.size(), "UUID_TO_BIN(?)")) + ")";
+      if (ids.isEmpty()) {
+        where = " WHERE FALSE";
+      } else {
+        args.addAll(ids);
+        where = " WHERE id IN ("
+            + String.join(",", Collections.nCopies(ids.size(), "UUID_TO_BIN(?)")) + ")";
+      }
       args.add(size);
-      args.add(0);
+      args.add((long) page * size);
     } else {
       total = store.jdbc().queryForObject(
           "SELECT COUNT(*) FROM capability_agent_review" + where, Long.class, args.toArray());
       args.add(size);
-      args.add(page * size);
+      args.add((long) page * size);
     }
     return new Listing(
         store
             .jdbc()
             .query(
-                AgentReviewMapper.SELECT + where + " ORDER BY updated_at DESC,id LIMIT ? OFFSET ?",
+                AgentReviewMapper.SELECT + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
                 (rs, n) -> deletionPermission(actor, store.row(rs, n)),
                 args.toArray()),
         total,

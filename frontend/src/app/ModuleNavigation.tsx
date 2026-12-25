@@ -109,32 +109,34 @@ export function ModuleNavigation({
 
     const projectChildren: MenuItem[] = [];
     if (hasPermission('projects:view')) {
-      projectChildren.push(
-        {
-          key: '/projects',
-          label: (
-            <NavLink to="/projects" end>
-              项目列表
-            </NavLink>
-          ),
-        },
-        {
-          key: '/projects/merges',
-          label: (
-            <NavLink to="/projects/merges" end data-testid="nav-projects-merges">
-              合并记录
-            </NavLink>
-          ),
-        },
-        {
-          key: '/projects/governance',
-          label: (
-            <NavLink to="/projects/governance" end data-testid="nav-projects-governance">
-              异常计收治理
-            </NavLink>
-          ),
-        },
-      );
+      projectChildren.push({
+        key: '/projects',
+        label: (
+          <NavLink to="/projects" end>
+            项目列表
+          </NavLink>
+        ),
+      });
+    }
+    if (hasPermission('projects.merges:view')) {
+      projectChildren.push({
+        key: '/projects/merges',
+        label: (
+          <NavLink to="/projects/merges" end data-testid="nav-projects-merges">
+            合并记录
+          </NavLink>
+        ),
+      });
+    }
+    if (hasPermission('projects.governance:view')) {
+      projectChildren.push({
+        key: '/projects/governance',
+        label: (
+          <NavLink to="/projects/governance" end data-testid="nav-projects-governance">
+            异常计收治理
+          </NavLink>
+        ),
+      });
     }
     if (hasPermission('opportunities:view')) {
       projectChildren.push({

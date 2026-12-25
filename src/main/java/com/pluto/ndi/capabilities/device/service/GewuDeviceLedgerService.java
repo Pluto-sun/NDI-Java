@@ -8,9 +8,11 @@ import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.capabilities.util.CapabilityHeaders;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
 import com.pluto.ndi.shared.excel.TabularWorkbook;
+import com.pluto.ndi.shared.filter.ListSorting;
 import com.pluto.ndi.shared.imports.ValidationErrors;
 import com.pluto.ndi.shared.web.*;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,25 @@ public class GewuDeviceLedgerService {
   private final GewuDeviceService devices;
   private final AuditWriter audit;
   private final com.fasterxml.jackson.databind.ObjectMapper json;
+  private final ListSorting sorting;
+
+  @Autowired
+  public GewuDeviceLedgerService(
+      NamedParameterJdbcTemplate jdbc,
+      IdentityDirectory identity,
+      OrganizationDirectory organizations,
+      GewuDeviceService devices,
+      AuditWriter audit,
+      com.fasterxml.jackson.databind.ObjectMapper json,
+      ListSorting sorting) {
+    this.jdbc = jdbc;
+    this.identity = identity;
+    this.organizations = organizations;
+    this.devices = devices;
+    this.audit = audit;
+    this.json = json;
+    this.sorting = sorting;
+  }
 
   public GewuDeviceLedgerService(
       NamedParameterJdbcTemplate jdbc,
@@ -39,12 +60,7 @@ public class GewuDeviceLedgerService {
       GewuDeviceService devices,
       AuditWriter audit,
       com.fasterxml.jackson.databind.ObjectMapper json) {
-    this.jdbc = jdbc;
-    this.identity = identity;
-    this.organizations = organizations;
-    this.devices = devices;
-    this.audit = audit;
-    this.json = json;
+    this(jdbc, identity, organizations, devices, audit, json, null);
   }
 
   private static BusinessException invalid(String message) {
@@ -94,7 +110,20 @@ public class GewuDeviceLedgerService {
       String project,
       String customer,
       int page,
-      int size) {}
+      int size,
+      String sortField,
+      String sortDirection) {
+    public Filter(
+        String from,
+        String to,
+        UUID provinceId,
+        String project,
+        String customer,
+        int page,
+        int size) {
+      this(from, to, provinceId, project, customer, page, size, null, null);
+    }
+  }
 
   public record Row(
       UUID id,
@@ -107,7 +136,24 @@ public class GewuDeviceLedgerService {
       String projectName,
       String reviewerName,
       String industry,
-      Map<String, String> fields) {}
+      Map<String, String> fields,
+      java.time.Instant updatedAt) {
+    public Row(
+        UUID id,
+        long version,
+        UUID deploymentId,
+        String month,
+        String provinceName,
+        String cityName,
+        String customerName,
+        String projectName,
+        String reviewerName,
+        String industry,
+        Map<String, String> fields) {
+      this(id, version, deploymentId, month, provinceName, cityName, customerName, projectName,
+          reviewerName, industry, fields, null);
+    }
+  }
 
   public record Listing(
       List<Row> items,
@@ -180,19 +226,22 @@ public class GewuDeviceLedgerService {
     var where = where(actor, f, args, action);
     var total = jdbc.queryForObject("SELECT COUNT(*)" + FROM + where, args, Long.class);
     args.addValue("size", f.size()).addValue("offset", (long) f.page() * f.size());
+    String order = sorting == null ? "d.metric_month DESC,d.id"
+        : sorting.sql("GEWU_DEVICE", f.sortField(), f.sortDirection(), "d.metric_month DESC,d.id", "d.id");
     var items =
         jdbc.query(
             "SELECT BIN_TO_UUID(d.id) id,BIN_TO_UUID(p.id)"
-                + " parent,d.version_no,d.metric_month,d.fields,v.province_name,c.city_name,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
+                + " parent,d.version_no,d.metric_month,d.fields,d.updated_at,v.province_name,c.city_name,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"'))"
                 + " customer,JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) project,"
                 + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"接口人\"')) reviewer,"
                 + " JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"所属行业\"')) industry"
                 + FROM
                 + where
-                + " ORDER BY d.metric_month DESC,d.id LIMIT :size OFFSET :offset",
+                + " ORDER BY " + order + " LIMIT :size OFFSET :offset",
             args,
             (rs, n) -> {
               try {
+                var updatedAt = rs.getTimestamp("updated_at");
                 return new Row(
                     UUID.fromString(rs.getString("id")),
                     rs.getLong("version_no"),
@@ -207,7 +256,8 @@ public class GewuDeviceLedgerService {
                     json.readValue(
                         rs.getString("fields"),
                         new com.fasterxml.jackson.core.type.TypeReference<
-                            Map<String, String>>() {}));
+                            Map<String, String>>() {}),
+                    updatedAt == null ? null : updatedAt.toInstant());
               } catch (java.io.IOException failure) {
                 throw new IllegalStateException(failure);
               }
