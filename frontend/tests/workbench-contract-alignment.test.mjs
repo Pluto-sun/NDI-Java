@@ -61,11 +61,20 @@ test('creation E2E follows the frozen modal action height', async () => {
 
 test('map readout E2E selects a geographic shape instead of the synthetic seed province', () => {
   const boundary = JSON.parse(readFileSync('e2e/fixtures/national-boundary.json', 'utf8'));
-  assert.ok(boundary.features.some((f) => f.properties.name === '北京市'));
+  const beijing = boundary.features.find((f) => f.properties.name === '北京市');
+  assert.ok(beijing, 'boundary fixture must contain 北京市');
   assert.ok(!boundary.features.some((f) => f.properties.name === '本地演示省'));
   const spec = readFileSync('e2e/dashboard.spec.ts', 'utf8');
+  const coordMatch = spec.match(/probe\.mapPoint\([^,]+,\s*\[([0-9.]+),\s*([0-9.]+)\]\)/);
+  assert.ok(coordMatch, 'readout selection must probe a geographic coordinate on the ECharts map');
+  assert.deepEqual(
+    [Number(coordMatch[1]), Number(coordMatch[2])],
+    beijing.properties.center,
+    'readout selection coordinates must match 北京市 center in national-boundary.json',
+  );
   assert.ok(
-    spec.includes("getByRole('button', { name: '北京市', exact: true }).hover()"),
-    'readout selection must have a matching geographic shape',
+    spec.includes('await page.mouse.move(point.x, point.y);') &&
+      spec.includes('/北京市.*(万元|无数据或不在授权范围)/'),
+    'readout E2E must hover the probed 北京市 coordinate and assert its readout',
   );
 });

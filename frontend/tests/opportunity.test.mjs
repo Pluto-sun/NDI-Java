@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   ALL_CONFIGURABLE_PERMISSION_KEYS,
+  LOCKED_ADMIN_PAGES,
   firstAccessibleRoute,
 } from '../src/shared/auth/permissions.ts';
 import { projectStageLabel, PROJECT_STAGE_TABS } from '../src/shared/projects/stageMeta.ts';
@@ -78,4 +79,8 @@ await assert.rejects(
 );
 
 for (const action of ['initiate', 'approve'])
-  assert.ok(ALL_CONFIGURABLE_PERMISSION_KEYS.includes('approval.formal_project:' + action));
+  assert.equal(
+    ALL_CONFIGURABLE_PERMISSION_KEYS.includes('approval.formal_project:' + action),
+    false,
+  );
+assert.ok(LOCKED_ADMIN_PAGES.some((page) => page.route === '/admin/approval-policies'));
