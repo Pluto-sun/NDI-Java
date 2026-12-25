@@ -59,16 +59,17 @@ public class FormalBatchService {
                 errors.add("请检查名称、来源组织、来源省分和字段长度");
             if (!scope.contains(w.provinceId(),w.cityId())) errors.add("归属超出导入范围");
             if (duplicates.contains(row.rowNo())) errors.add("文件内编号重复");
-            if (errors.isEmpty() && refs.occupied(new FormalMerge.Ref(w.refType(),w.refNo()))) errors.add("编号冲突");
+            var number=new FormalMerge.Ref(w.refType(),w.refNo());
+            if (errors.isEmpty() && refs.isAlias(number)) errors.add(ALIAS_LOCKED.message());
+            else if (errors.isEmpty() && refs.occupied(number)) errors.add(NUMBER_PENDING.message());
             if (errors.isEmpty()) {
                 var match=rows.existing(w.refType(),w.refNo());
                 if (match.isPresent()) {
                     var old=rows.detail(match.get(),false);
                     var province=(UUID)old.get("provinceId");
                     var city=(UUID)old.get("cityId");
-                    if (!FormalService.isMergeableAutoCreated(old)
-                            && (!view.contains(province,city) || !scope.contains(province,city))) {
-                        errors.add("编号冲突");
+                    if (!view.contains(province,city) || !scope.contains(province,city)) {
+                        errors.add(NUMBER_EXISTS.message());
                     } else {
                         existing=old;
                     }
@@ -106,9 +107,15 @@ public class FormalBatchService {
             selected.add(row);
         }
         if (!choices.isEmpty()) throw INVALID.error();
+        for (var row:selected) {
+            var w=row.incoming();
+            if (w==null || !validator.validate(w).isEmpty()) throw INVALID.error();
+            RevenueReference.validateNumber(w.refType(),w.refNo());
+        }
         var numbers=selected.stream().map(PreviewRow::incoming)
                 .map(w -> new FormalMerge.Ref(w.refType(),w.refNo())).toList();
-        refs.lock(numbers);
+        if (!previews.duplicates(selected).isEmpty()) throw INVALID.error();
+        formal.numbers().lockNumbers(actor,numbers);
         numbers.forEach(refs::rejectAlias);
         var locked=new HashMap<UUID,Map<String,Object>>();
         selected.stream().filter(r->r.existing()!=null).sorted(Comparator.comparing(this::targetId))
@@ -117,6 +124,8 @@ public class FormalBatchService {
         for (var row:selected) {
             UUID target=row.existing()==null?null:targetId(row);
             var old=locked.get(target);
+            if (old!=null && !formal.scope(actor,"projects:view").contains((UUID)old.get("provinceId"),(UUID)old.get("cityId")))
+                throw DENIED.error();
             var w=row.incoming();
             if (target!=null && !rows.existing(w.refType(),w.refNo()).filter(target::equals).isPresent())
                 throw CONFLICT.error();

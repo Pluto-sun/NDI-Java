@@ -9,7 +9,7 @@ import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
 final class FormalExport {
     static final List<String> DEFAULT_LABELS = List.of(
-            "统一项目名称", "合同编号", "业务编号", "签约项目来源组织", "签约项目来源省分",
+            "统一项目名称", "合同编号", "编号状态", "签约项目来源组织", "签约项目来源省分",
             "签约计收归属省分", "归属地市", "客户名称", "客户所属行业", "负责人", "应用场景", "签约主体", "签约日期",
             "合同总额（万元）", "5G（万元）", "格物（万元）", "工业大数据（万元）", "万悟（万元）",
             "累计计收（万元）", "计收状态", "是否标杆项目");
@@ -17,8 +17,7 @@ final class FormalExport {
     static final ExportColumnSelector.Spec SPEC = ExportColumnSelector.Spec.builder(DEFAULT_LABELS)
             .allowExtra("待计收额（万元）", "完成率")
             .alias("unifiedName", "统一项目名称")
-            .alias("contractNo", "合同编号")
-            .alias("bizNo", "业务编号")
+            .alias("contractNo", "合同编号", "编号状态")
             .alias("provinceCity", "签约计收归属省分", "归属地市")
             .alias("sourceOrg", "签约项目来源组织")
             .alias("sourceProvince", "签约项目来源省分")
@@ -70,11 +69,11 @@ final class FormalExport {
 
     private static Object resolveValue(Map<String, Object> m, String label) {
         var p = (Products) m.get("products");
-        boolean biz = "BIZ".equals(m.get("refType"));
+        boolean biz = Boolean.TRUE.equals(m.get("bizNoFallback"));
         return switch (label) {
             case "统一项目名称" -> m.get("unifiedName");
-            case "合同编号" -> biz ? "" : m.get("refNo");
-            case "业务编号" -> biz ? m.get("refNo") : "";
+            case "合同编号" -> m.get("refNo");
+            case "编号状态" -> biz ? "业务编号兜底" : "正式合同号";
             case "签约项目来源组织" -> m.get("sourceOrg");
             case "签约项目来源省分" -> m.get("sourceProvince");
             case "签约计收归属省分" -> m.get("province");

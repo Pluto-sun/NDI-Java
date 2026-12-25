@@ -511,14 +511,14 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertThrows(BusinessException.class,() -> batchService.confirm(actor,draft.id(),new Confirm(0L,List.of())));
             assertFalse(batchService.preview(actor,file).rows().getFirst().errors().isEmpty());
             var write = draft.rows().getFirst().incoming();
-            assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,
+            assertEquals(FormalError.ALIAS_LOCKED,assertThrows(BusinessException.class,
                     () -> service.save(actor,null,write)).errorCode());
             var conversion = new Conversion(0L,actor,null,null,"CONTRACT","AA","组织",province.name(),
                     write.contractAmount(),write.products());
             var source = new Conversion.Source(UUID.randomUUID(),province.id(),null,"转签","客户","需求",null,null,false);
-            assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,
+            assertEquals(FormalError.ALIAS_LOCKED,assertThrows(BusinessException.class,
                     () -> new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
-                            conversionLedger.reserve(UUID.randomUUID(),conversion,source,LocalDate.now()))).errorCode());
+                            conversionLedger.reserve(actor,UUID.randomUUID(),conversion,source,LocalDate.now()))).errorCode());
         }
 
         @Test void appliesImmutableMerge() throws Exception {
@@ -693,7 +693,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                 catch (BusinessException e) { return e.errorCode().code(); }
             })).toList();
             var statuses = java.util.List.of(results.getFirst().get(),results.getLast().get());
-            assertEquals(1, statuses.stream().filter("FORMAL_CONFLICT"::equals).count());
+            assertEquals(1, statuses.stream().filter(java.util.Set.of("FORMAL_NUMBER_EXISTS","FORMAL_NUMBER_PENDING")::contains).count());
             assertTrue(statuses.contains("PENDING") || statuses.contains("APPLIED"));
         }
         var other = json.valueToTree(write);
@@ -713,7 +713,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             {"action":"CREATE","refType":"BIZ","refNo":"S1","unifiedName":"正式",
             "sourceOrg":"原始组织","sourceProvince":"%s","provinceId":"%s",
             "contractAmount":10,"products":{"gewu":8},"signDate":"%s-01-01"}
-            """.formatted(home.name(),home.id(),java.time.Year.now()),FormalWrite.class);
+            """.formatted(home.name(),home.id(),java.time.Year.now(java.time.ZoneId.of("Asia/Shanghai"))),FormalWrite.class);
         var ticket = service.save(actor,null,write).approvalId();
         jdbc.update("DELETE FROM approval_policy_target WHERE operation_type='FORMAL_PROJECT' AND initiator_role_code='PROVINCE_REPORTER'");
         jdbc.update("INSERT INTO approval_policy_target VALUES(UUID_TO_BIN(UUID()),'FORMAL_PROJECT','PROVINCE_REPORTER','ROLE','PROVINCE_REPORTER',NULL)");
@@ -730,6 +730,105 @@ class FormalProjectIT extends ApplicationMySqlIT {
         assertEquals("APPLIED",service.rename(actor,id,new FormalData.Rename(1L,"直通")).status());
     }
 
+    @Nested class NumberChange {
+        @Test void replacementAndConversionCannotBothClaimTheSameNumber() throws Exception {
+            var actor=user("GROUP_REVIEWER",null);
+            var p=service.reference(actor).provinces().getFirst();
+            var input=(com.fasterxml.jackson.databind.node.ObjectNode)json.readTree("""
+                    {"action":"CREATE","bizNoFallback":true,"refNo":"OLD","unifiedName":"竞争",
+                     "sourceOrg":"来源","sourceProvince":"%s","provinceId":"%s",
+                     "contractAmount":10,"products":{"gewu":8}}
+                    """.formatted(p.name(),p.id()));
+            var id=service.save(actor,null,json.treeToValue(input,FormalWrite.class)).projectId();
+            input.put("refNo","RACE").put("version",0).put("bizNoFallback",false);
+            var write=json.treeToValue(input,FormalWrite.class);
+            var conversion=new Conversion(0L,null,null,null,null,"　race　","组织",p.name(),BigDecimal.TEN,write.products());
+            var source=new Conversion.Source(UUID.randomUUID(),p.id(),null,"转签","客户","需求",null,null,false);
+            var gate=new java.util.concurrent.CyclicBarrier(2);
+            try (var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var attempts=java.util.stream.Stream.of(true,false).map(edit->pool.submit(()->{
+                    gate.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                    try {
+                        if (edit) service.save(actor,id,write);
+                        else {
+                            var tx=new TransactionTemplate(transactionManager);
+                            tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+                            tx.executeWithoutResult(status->conversionLedger.reserve(actor,UUID.randomUUID(),
+                                    conversion,source,LocalDate.of(2026,12,1)));
+                        }
+                        return "OK";
+                    } catch (BusinessException e) { return e.errorCode().code(); }
+                })).toList();
+                var result=List.of(attempts.getFirst().get(),attempts.getLast().get());
+                assertEquals(1,result.stream().filter("OK"::equals).count());
+                assertTrue(result.contains("FORMAL_NUMBER_PENDING") || result.contains("FORMAL_NUMBER_EXISTS"),result.toString());
+            }
+        }
+
+        @Test void conflictsOnlyExposeVisibleTargets() throws Exception {
+            var reviewer=user("GROUP_REVIEWER",null);
+            var provinces=service.reference(reviewer).provinces();
+            var p=provinces.getFirst();
+            var outsider=user("PROVINCE_REPORTER",provinces.getLast().id());
+            var body="""
+                    {"action":"CREATE","refNo":"　SAME　","unifiedName":"受限目标",
+                     "sourceOrg":"来源","sourceProvince":"%s","provinceId":"%s",
+                     "contractAmount":10,"products":{"gewu":8}}
+                    """.formatted(p.name(),p.id());
+            var target=service.save(reviewer,null,json.readValue(body,FormalWrite.class)).projectId();
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class)).build();
+            String path="/api/v1/formal-projects";
+            mvc.perform(post(path).header("X-NDI-Actor-Id",reviewer).contentType("application/json").content(body))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FORMAL_NUMBER_EXISTS"))
+                    .andExpect(jsonPath("$.inScope").value(true)).andExpect(jsonPath("$.canMerge").value(true))
+                    .andExpect(jsonPath("$.target.id").value(target.toString()))
+                    .andExpect(jsonPath("$.target.refNo").value("SAME"));
+            mvc.perform(post(path+"/check-conflict").header("X-NDI-Actor-Id",outsider)
+                            .contentType("application/json").content(body))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.inScope").value(false))
+                    .andExpect(jsonPath("$.canMerge").value(false)).andExpect(jsonPath("$.target").doesNotExist());
+            mvc.perform(get(path).header("X-NDI-Actor-Id",reviewer).param("numberStatus","CONTRACT"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].contractNo").value("SAME"));
+            mvc.perform(get(path).header("X-NDI-Actor-Id",reviewer).param("numberStatus","BIZ_FALLBACK"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
+        }
+
+        @Test void pendingReplacementPreservesOldRouteAndRestrictsCorrection() throws Exception {
+            var reviewer=user("GROUP_REVIEWER",null);
+            var province=service.reference(reviewer).provinces().getFirst();
+            var reporter=user("PROVINCE_REPORTER",province.id());
+            var input=(com.fasterxml.jackson.databind.node.ObjectNode)json.readTree("""
+                    {"action":"CREATE","refType":"BIZ","refNo":"　OLD　","unifiedName":"补录",
+                     "sourceOrg":"来源组织","sourceProvince":"%s","provinceId":"%s",
+                     "contractAmount":10,"products":{"gewu":8}}
+                    """.formatted(province.name(),province.id()));
+            var id=service.save(reviewer,null,json.treeToValue(input,FormalWrite.class)).projectId();
+            assertEquals(true,service.detail(reporter,id).get("bizNoFallback"));
+            input.put("refType","CONTRACT").put("refNo"," NEW ").put("version",0);
+            var ticket=service.save(reporter,id,json.treeToValue(input,FormalWrite.class));
+            assertEquals("PENDING",ticket.status());
+            for (String key:List.of("OLD","NEW"))
+                assertEquals("FORMAL_NUMBER_PENDING",assertThrows(BusinessException.class,
+                        ()->service.conflict(reviewer,new FormalData.NumberCheck(null,key))).errorCode().code());
+            service.decide(reviewer,ticket.approvalId(),new Decision(0L,"APPROVED",null));
+            var updated=service.detail(reporter,id);
+            assertEquals(false,updated.get("bizNoFallback"));
+            assertEquals("NEW",updated.get("refNo"));
+            input.put("version",(Long)updated.get("version")).put("refNo","FIX");
+            assertEquals(FormalError.DENIED,assertThrows(BusinessException.class,
+                    ()->service.save(reviewer,id,json.treeToValue(input,FormalWrite.class))).errorCode());
+            service.save(user("SYSTEM_ADMIN",null),id,json.treeToValue(input,FormalWrite.class));
+            insertEffectiveRevenue(reviewer,"2026-06",province.id(),false,"","A1","网络化","OLD","5G工业专网",
+                    "旧号到账",province.name(),"来源组织",new BigDecimal("20000"),province.id(),Instant.parse("2026-06-01T08:00:00Z"));
+            assertEquals(id,revenueSync.syncByRef(reviewer,"CONTRACT","OLD").projectId());
+            assertEquals(1,service.detail(reviewer,id).get("revenueEntryCount"));
+            for (String key:List.of("OLD","NEW"))
+                assertEquals("FORMAL_ALIAS_LOCKED",assertThrows(BusinessException.class,
+                        ()->service.conflict(reviewer,new FormalData.NumberCheck(null,key))).errorCode().code());
+        }
+    }
+
     @Test void approvalLocksAndScope() throws Exception {
         var reviewer = user("GROUP_REVIEWER", null);
         var provinces = service.reference(reviewer).provinces();
@@ -741,7 +840,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             {"action":"CREATE","refType":"BIZ","refNo":" A1 ","unifiedName":"正式",
             "sourceOrg":"原始组织","sourceProvince":"%s","provinceId":"%s",
             "contractAmount":10,"products":{"gewu":8},"signDate":"%s-01-01"}
-            """.formatted(source.name(), province.id(), java.time.Year.now()), FormalWrite.class);
+            """.formatted(source.name(), province.id(), java.time.Year.now(java.time.ZoneId.of("Asia/Shanghai"))), FormalWrite.class);
         assertThrows(BusinessException.class, () -> service.save(outsider, null, write));
         var ticket = service.save(actor, null, write);
         assertEquals("PENDING", ticket.status());
@@ -766,7 +865,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
         assertEquals("A1", service.detail(actor, id).get("refNo"));
         assertEquals(1, service.kpi(outsider).projectCount());
         assertThrows(BusinessException.class, () -> service.save(reviewer, null, write));
-        var filter = new FormalData.Filter("A1", "未计收",null,null,province.id(),null,false,null);
+        var filter = new FormalData.Filter("A1", "未计收",null,null,province.id(),null,false,null,null);
         assertEquals(1, service.list(actor,filter,0,20).totalElements());
         assertEquals(0, service.list(outsider,filter,0,20).totalElements());
         assertTrue(service.export(actor,filter).length>0);
@@ -784,7 +883,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
         overwrite.put("action","SKIP");
         assertEquals("SKIPPED",service.save(actor,null,json.treeToValue(overwrite,FormalWrite.class)).status());
         assertEquals(2L,service.detail(actor,id).get("version"));
-        assertEquals(FormalError.CONFLICT, assertThrows(BusinessException.class,
+        assertEquals(FormalError.NUMBER_EXISTS, assertThrows(BusinessException.class,
                 () -> service.conflict(outsider,new FormalData.NumberCheck("BIZ","a1"))).errorCode());
         var reject = service.rename(actor,id,new FormalData.Rename(2L,"不生效"));
         service.decide(reviewer,reject.approvalId(),new Decision(0L,"REJECTED","驳回"));
@@ -1079,7 +1178,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     .andExpect(jsonPath("$.data.projectCount").value(0))
                     .andExpect(jsonPath("$.data.fourProductTotal").value(0))
                     .andExpect(jsonPath("$.data.completionRate").value(org.hamcrest.Matchers.nullValue()));
-            var filter = new FormalData.Filter("READ-01", null, null, null, null, null, null, false);
+            var filter = new FormalData.Filter("READ-01", null, null, null, null, null, null, false,null);
             try (var book = new XSSFWorkbook(new ByteArrayInputStream(service.export(admin, filter)))) {
                 var row = book.getSheetAt(0).getRow(1);
                 for (int col = 13; col <= 17; col++) assertEquals("", row.getCell(col).getStringCellValue());
@@ -1128,7 +1227,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals("1.2345123456789012345", detail.get("revenueTotal"));
             var revProducts = (FormalData.ProductAmounts) detail.get("revenueProducts");
             assertEquals("1.2345123456789012345", revProducts.gewu());
-            var filter = new FormalData.Filter("SYNC-HT-001", null, null, null, null, null, null, null);
+            var filter = new FormalData.Filter("SYNC-HT-001", null, null, null, null, null, null, null,null);
             try (var book = new XSSFWorkbook(new ByteArrayInputStream(service.export(admin, filter)))) {
                 assertEquals("1.2345123456789012345", book.getSheetAt(0).getRow(1).getCell(18).getStringCellValue());
             }
@@ -1207,7 +1306,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(true, conflictDetail.get("attributionConflict"));
             assertEquals(provB.id(), conflictDetail.get("provinceId"));
 
-            var conflictFilter = new FormalData.Filter(null, "已计收（无签约额）", null, null, null, null, null, true);
+            var conflictFilter = new FormalData.Filter(null, "已计收（无签约额）", null, null, null, null, null, true,null);
             assertEquals(1, service.list(admin, conflictFilter, 0, 20).totalElements());
             assertEquals(List.of(provA.name(), provB.name()),
                     ((FormalData.LinkedRevenueSummary) conflictDetail.get("linkedRevenueSummary")).distinctProvinces());
@@ -1243,7 +1342,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(provA.id(), afterLockAndConflictClear.get("provinceId"));
 
             assertEquals(0, service.list(admin,
-                    new FormalData.Filter(null, null, null, null, null, null, null, true), 0, 20).totalElements());
+                    new FormalData.Filter(null, null, null, null, null, null, null, true,null), 0, 20).totalElements());
             assertEquals(1, ((FormalData.LinkedRevenueSummary)
                     afterLockAndConflictClear.get("linkedRevenueSummary")).effectiveEntryCount());
 
@@ -1303,8 +1402,8 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     opportunityId, provA.id(), city.id(), "商机转签项目名", "测试客户", "客户需求",
                     null, "场景", false);
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                conversionLedger.reserve(conversionReqId, conversion, source, LocalDate.of(2026, 6, 15));
-                conversionLedger.apply(admin, conversionReqId, conversion, source, LocalDate.of(2026, 6, 15));
+                conversionLedger.reserve(admin,conversionReqId, conversion, source, LocalDate.of(2026, 6, 15));
+                conversionLedger.apply(admin, admin, conversionReqId, conversion, source, LocalDate.of(2026, 6, 15));
             });
 
             var afterConv = service.detail(admin, autoConv.projectId());

@@ -11,11 +11,18 @@ public final class FormalData {
     public record Scope(boolean national, Set<UUID> provinceIds, UUID city) {}
     public record Result(String status, UUID projectId, UUID approvalId, int affected, int skipped) {}
     public record Reference(List<ProvinceOption> provinces, List<CityOption> cities, Map<String,String> industries) {}
-    public record NumberCheck(@NotNull @Pattern(regexp="CONTRACT|BIZ") String refType,
-                              @NotBlank @Size(max=100) String refNo) {}
+    public record NumberCheck(@Pattern(regexp="CONTRACT|BIZ") String refType,
+                              @NotBlank String refNo) {
+        public NumberCheck {
+            if (refType==null || "BIZ".equals(refType)) refType="CONTRACT";
+            refNo=RevenueReference.strip(refNo);
+        }
+    }
     public record Rename(@NotNull Long version, @NotBlank @Size(max=200) String unifiedName) {}
     public record Filter(String keyword, String revenueStatus, Integer signYear, Integer revenueYear,
-                         UUID provinceId, String industryCode, Boolean benchmark, Boolean attributionConflict) {}
+                         UUID provinceId, String industryCode, Boolean benchmark, Boolean attributionConflict,
+                         NumberStatus numberStatus) {}
+    public enum NumberStatus { CONTRACT, BIZ_FALLBACK }
     public record ProductAmounts(String net5g, String gewu, String bigData, String wangwu) {
         public static ProductAmounts from(Products p) {
             if (p == null || p.total() == null) return null;

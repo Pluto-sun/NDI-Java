@@ -12,6 +12,21 @@ class FormalRulesTest {
                 new com.pluto.ndi.formal.dto.FormalMerge.Ref("BIZ","　号\t"));
     }
 
+    @Test void conversionCleansBeforeCodePointLimitAndRejectsContradictoryLegacyFlags() {
+        var number="𠀀".repeat(100);
+        var valid=new com.pluto.ndi.formal.dto.Conversion(0L,null,null,null,null," "+number+"　","组织","来源",
+                BigDecimal.TEN,new Products(BigDecimal.TEN,null,null,null),true);
+        valid.validateSigning();
+        assertEquals("CONTRACT",valid.refType());
+        assertEquals(number,valid.refNo());
+        assertTrue(valid.bizNoFallback());
+        for (String raw:new String[]{null,"　",number+"x"})
+            assertThrows(BusinessException.class,()->new com.pluto.ndi.formal.dto.Conversion(0L,null,null,null,
+                    null,raw,"组织","来源",BigDecimal.TEN,valid.products(),false).validateSigning());
+        assertThrows(BusinessException.class,()->new com.pluto.ndi.formal.dto.Conversion(0L,null,null,null,
+                "BIZ","123","组织","来源",BigDecimal.TEN,valid.products(),false).validateSigning());
+    }
+
     @Test void absentProductsRemainDistinctFromExplicitZero() {
         var absent = new Products(null, null, null, null);
         assertNull(absent.total());

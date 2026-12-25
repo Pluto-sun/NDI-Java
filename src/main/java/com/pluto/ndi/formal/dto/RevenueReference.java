@@ -10,6 +10,10 @@ public record RevenueReference(String candidate, boolean fallback, String reason
         return raw == null ? "" : SPACE.matcher(raw).replaceAll("");
     }
 
+    public static void validateNumber(String type, String number) {
+        if (!"CONTRACT".equals(type) || number.isEmpty() || tooLong(number)) throw FormalError.INVALID.error();
+    }
+
     public static String clean(String raw) {
         String value = strip(raw);
         return "--".equals(value) ? "" : value;

@@ -54,7 +54,7 @@ public class FormalGovernanceService {
     public Overview overview(UUID actor, String keyword, UUID province) {
         var scope=formal.scope(actor,"projects:view");
         String search=Objects.toString(keyword,"").strip();
-        var filter=new Filter(search,null,null,null,province,null,null,null);
+        var filter=new Filter(search,null,null,null,province,null,null,null,null);
         var invalid=new ArrayList<Skipped>();
         var missing=new ArrayList<Skipped>();
         var conflicts=new ArrayList<Issue>();

@@ -338,10 +338,10 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
         // 固定列与隐藏列不可重叠
         mvc.perform(csrf(put(manage + "/FORMAL_PROJECTS")).cookie(manager).contentType("application/json")
                         .content(json.writeValueAsString(Map.of(
-                                "fixedFields", List.of("unifiedName", "bizNo"),
+                                "fixedFields", List.of("unifiedName", "contractNo"),
                                 "defaultOrder", initial.defaultOrder(),
                                 "sortableFields", List.of(),
-                                "hiddenFields", List.of("bizNo"),
+                                "hiddenFields", List.of("contractNo"),
                                 "version", initial.version()))))
                 .andExpect(status().isBadRequest());
 
@@ -351,10 +351,10 @@ class IdentityAdministrationIT extends ApplicationMySqlIT {
                                 "fixedFields", List.of("unifiedName"),
                                 "defaultOrder", initial.defaultOrder(),
                                 "sortableFields", List.of(),
-                                "hiddenFields", List.of("bizNo", "sourceOrg"),
+                                "hiddenFields", List.of("contractNo", "sourceOrg"),
                                 "version", initial.version()))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.hiddenFields[0]").value("bizNo"))
+                .andExpect(jsonPath("$.data.hiddenFields[0]").value("contractNo"))
                 .andExpect(jsonPath("$.data.hiddenFields[1]").value("sourceOrg"))
                 .andExpect(jsonPath("$.data.version").value(initial.version() + 1));
 

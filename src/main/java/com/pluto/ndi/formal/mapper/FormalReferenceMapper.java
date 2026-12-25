@@ -19,7 +19,11 @@ public class FormalReferenceMapper {
     }
 
     public void lock(Collection<Ref> refs) {
-        if (refs.isEmpty()) return;
+        if (!lockStable(refs)) throw FormalError.CONFLICT.error();
+    }
+
+    public boolean lockStable(Collection<Ref> refs) {
+        if (refs.isEmpty()) return true;
         if (refs.stream().anyMatch(ref -> com.pluto.ndi.formal.dto.RevenueReference.tooLong(ref.number())))
             throw FormalError.INVALID.error();
         var before = closure(refs);
@@ -31,7 +35,7 @@ public class FormalReferenceMapper {
         for (String id : ids) {
             jdbc.queryForList("SELECT id FROM formal_ref_alias WHERE owner_id=UUID_TO_BIN(?) AND active_key=1 ORDER BY id FOR UPDATE",id);
         }
-        if (!before.equals(closure(refs))) throw FormalError.CONFLICT.error();
+        return before.equals(closure(refs));
     }
 
     private record Member(String number,String id) {}
@@ -85,7 +89,28 @@ public class FormalReferenceMapper {
     }
 
     public void rejectAlias(Ref ref) {
-        if (!alias(ref).isEmpty() || dormant(ref)) throw FormalError.CONFLICT.error();
+        if (!alias(ref).isEmpty() || dormant(ref)) throw FormalError.ALIAS_LOCKED.error();
+    }
+
+    public void lockReservation(UUID request) {
+        lock(jdbc.query("""
+                SELECT ref_type,ref_no FROM formal_pending_reference WHERE approval_id=UUID_TO_BIN(?)
+                """,(rs,i)->new Ref(rs.getString(1),rs.getString(2)),request.toString()));
+    }
+
+    public void checkReservation(Ref ref, UUID expected) {
+        var owner=jdbc.queryForList("""
+                SELECT BIN_TO_UUID(approval_id) FROM formal_pending_reference
+                WHERE ref_type='CONTRACT' AND ref_no=?
+                """,String.class,ref.number()).stream().findFirst().orElse(null);
+        if (!Objects.equals(owner, Objects.toString(expected,null))) throw FormalError.NUMBER_PENDING.error();
+    }
+
+    public void remember(UUID project,String oldNumber) {
+        jdbc.update("""
+                INSERT INTO formal_ref_alias(id,ref_no,owner_id,created_at)
+                VALUES(UUID_TO_BIN(UUID()),?,UUID_TO_BIN(?),UTC_TIMESTAMP(6))
+                """,oldNumber,project.toString());
     }
 
     private boolean dormant(Ref ref) {

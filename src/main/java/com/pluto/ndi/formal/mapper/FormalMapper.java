@@ -53,6 +53,7 @@ public class FormalMapper {
         AND (:industry IS NULL OR p.industry_code=:industry)
         AND (:benchmark IS NULL OR p.benchmark=:benchmark)
         AND (:conflict IS NULL OR p.attribution_conflict=:conflict)
+        AND (:fallback IS NULL OR p.biz_no_fallback=:fallback)
         AND (:status IS NULL OR p.revenue_status=:status)
         AND (:signed IS NULL OR YEAR(p.sign_date)=:signed)
         AND (:year IS NULL OR JSON_CONTAINS(p.revenue_years, CAST(:year AS JSON)))
@@ -63,6 +64,7 @@ public class FormalMapper {
         return scopeParams(scope)
                 .addValue("province", str(f.provinceId())).addValue("industry", f.industryCode())
                 .addValue("conflict", f.attributionConflict())
+                .addValue("fallback", f.numberStatus()==null ? null : f.numberStatus()==NumberStatus.BIZ_FALLBACK)
                 .addValue("benchmark", f.benchmark()).addValue("status", f.revenueStatus())
                 .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword());
     }
@@ -181,6 +183,7 @@ public class FormalMapper {
             String key = pos < 0 ? name : name.substring(0,pos) + Character.toUpperCase(name.charAt(pos+1)) + name.substring(pos+2);
             out.put(key,r.getString(name));
         }
+        out.put("contractNo",r.getString("ref_no"));
         out.put("bizNoFallback",r.getBoolean("biz_no_fallback"));
         out.put("signDate",r.getDate("sign_date")==null ? null : r.getDate("sign_date").toLocalDate());
         out.put("contractAmount",r.getBigDecimal("contract_amount"));
@@ -245,7 +248,7 @@ public class FormalMapper {
         var p = d.products()==null ? new Products(null,null,null,null) : d.products();
         var id = change.projectId()==null ? UUID.randomUUID() : change.projectId();
         var args = new MapSqlParameterSource("id",str(id)).addValue("actor",str(actor))
-                .addValue("base",change.baseVersion()).addValue("type","CONTRACT").addValue("fallback","BIZ".equals(d.refType())).addValue("number",d.refNo())
+                .addValue("base",change.baseVersion()).addValue("type","CONTRACT").addValue("fallback",Boolean.TRUE.equals(d.bizNoFallback())).addValue("number",d.refNo())
                 .addValue("org",d.sourceOrg()).addValue("source",d.sourceProvince())
                 .addValue("province",str(d.provinceId())).addValue("city",str(d.cityId()))
                 .addValue("name",d.unifiedName()).addValue("locked",d.confirmName()).addValue("contract",d.contractName())
@@ -254,7 +257,7 @@ public class FormalMapper {
                 .addValue("amount",d.contractAmount()).addValue("net",p.net5g()).addValue("gewu",p.gewu())
                 .addValue("big",p.bigData()).addValue("wangwu",p.wangwu());
         int changed = jdbc.update(change.projectId()==null ? """
-            INSERT INTO formal_project SET biz_no_fallback=:fallback,id=UUID_TO_BIN(:id),created_by=UUID_TO_BIN(:actor),created_at=UTC_TIMESTAMP(6),
+            INSERT INTO formal_project SET id=UUID_TO_BIN(:id),created_by=UUID_TO_BIN(:actor),created_at=UTC_TIMESTAMP(6),
             """ + FIELDS : "UPDATE formal_project SET " + FIELDS + """
             ,manual_revision=manual_revision+1,manually_edited=TRUE,version_no=version_no+1 WHERE id=UUID_TO_BIN(:id) AND version_no=:base AND active_key=1
             """,args);
@@ -263,7 +266,7 @@ public class FormalMapper {
     }
 
     private static final String FIELDS = """
-            ref_type=:type,ref_no=:number,source_org=:org,source_province=:source,
+            biz_no_fallback=:fallback,ref_type=:type,ref_no=:number,source_org=:org,source_province=:source,
             province_id=UUID_TO_BIN(:province),city_id=UUID_TO_BIN(:city),unified_name=:name,name_locked=:locked,
             contract_name=:contract,customer_name=:customer,owner_name=:owner,industry_code=:industry,
             scenario=:scenario,sign_entity=:entity,sign_date=:date,contract_amount=:amount,

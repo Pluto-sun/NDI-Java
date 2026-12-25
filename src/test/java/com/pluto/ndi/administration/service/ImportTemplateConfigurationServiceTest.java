@@ -49,6 +49,18 @@ class ImportTemplateConfigurationServiceTest {
     }
 
     @Test
+    void atLeastOneNumberColumnMustRemainEnabled() {
+        for (var key : List.of(ImportTemplateKey.FORMAL_PROJECTS, ImportTemplateKey.REVENUE)) {
+            when(mapper.read(key)).thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(List.of(), 3));
+            var items=ImportTemplateCatalog.defaultFields(key).stream()
+                    .map(f->new ImportTemplateRequest.FieldItem(f.fieldKey(),
+                            !List.of("合同编号","业务编号","业务号码/项目编号").contains(f.fieldKey()),f.customNote())).toList();
+            assertThatThrownBy(()->service.save(adminId,key,new ImportTemplateRequest.Save(items,3L)))
+                    .isInstanceOf(BusinessException.class);
+        }
+    }
+
+    @Test
     void catalogCoversAllElevenTemplatesWithRequiredLockedFields() {
         assertThat(ImportTemplateKey.values()).hasSize(11);
         for (var key : ImportTemplateKey.values()) {

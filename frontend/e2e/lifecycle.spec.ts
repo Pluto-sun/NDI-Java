@@ -223,9 +223,7 @@ test('浏览器创建、材料上传、推进、转签、多合同及回退与�
       );
     }
     if (converting) {
-      await getAntdFormItem(stageModal, '合同编号 / 业务编号')
-        .locator('input')
-        .fill(`YW-${randomUUID()}`);
+      await getAntdFormItem(stageModal, '合同编号').locator('input').fill(`YW-${randomUUID()}`);
       await getAntdFormItem(stageModal, '签约项目来源组织').locator('input').fill('商机验收来源');
       await getAntdFormItem(stageModal, /^合同签约总金额/)
         .locator('input')
@@ -301,7 +299,7 @@ test('浏览器创建、材料上传、推进、转签、多合同及回退与�
 
   const contracted = await detail();
   expect(new Set(contracted.linkedProjects.map((row) => row.refNo)).size).toBe(2);
-  await expect(drawer.getByRole('link', { name: /业务编号/ })).toHaveCount(2);
+  await expect(drawer.getByRole('link', { name: /合同编号/ })).toHaveCount(2);
   await changeStage('已终止');
   expect(await detail()).toMatchObject({
     currentStageCode: 'TERMINATED',
