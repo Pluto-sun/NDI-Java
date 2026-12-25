@@ -145,6 +145,7 @@ class ListColumnConfigurationServiceTest {
             var union = new HashSet<String>(sortableIds);
             union.addAll(unsortableIds);
             assertThat(union).containsExactlyInAnyOrderElementsOf(allFieldIds);
+            assertThat(ListSortFields.unsortableFields(catalog.name())).containsExactlyInAnyOrderElementsOf(unsortableIds);
             assertThat(catalog.unsortableReasons().values()).allMatch(reason -> reason != null && !reason.isBlank());
         }
 

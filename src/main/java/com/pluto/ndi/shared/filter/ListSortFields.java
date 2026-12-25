@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** 稳定字段代码与服务端表达式逐项对应，客户端不能提供 SQL。 */
 public final class ListSortFields {
@@ -215,6 +216,21 @@ public final class ListSortFields {
             default -> throw ListFilters.invalid();
         }
         return Collections.unmodifiableMap(fields);
+    }
+
+    /** 4A 不可排序例外列（与 ListColumnCatalog.unsortableReasons 一一对应），合法目录列安全降级，禁止进入 sortable 白名单。 */
+    public static Set<String> unsortableFields(String list) {
+        return switch (list) {
+            case "FORMAL_PROJECTS" -> Set.of("fourProducts", "scenario");
+            case "PROJECTS" -> Set.of("category", "owners", "supportExperts");
+            case "REVENUE", "BENCHMARKS", "WANGWU" -> Set.of();
+            case "PRODUCTION" -> Set.of("category", "introduction", "remark");
+            case "GEWU" -> Set.of("备注");
+            case "GEWU_DEVICE" -> Set.of("物模型 TDL");
+            case "AGENTS_LIVE", "AGENTS_DEVELOPMENT" -> Set.of("智能体功能简述");
+            case "AGENT_REVIEWS" -> Set.of("评审说明");
+            default -> throw ListFilters.invalid();
+        };
     }
 
     private static String text(String column, String key) {
