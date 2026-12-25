@@ -12,6 +12,21 @@ class FormalMergeRulesTest {
         assertEquals(FormalError.TARGET_MANUALLY_EDITED,FormalMergeRules.block(false,4,5));
         assertNull(FormalMergeRules.block(false,4,4));
     }
+    @Test void validatesBatchMembershipAndLegacySelection() {
+        var target = UUID.randomUUID();
+        var ids = java.util.stream.Stream.generate(UUID::randomUUID).limit(21).toList();
+        var first = ids.getFirst();
+        assertEquals(List.of(first), FormalMergeRules.selection(target, first, null, false));
+        assertEquals(20, FormalMergeRules.selection(target, null, ids.subList(0,20), false).size());
+        for (var invalid : List.of(List.<UUID>of(), ids, List.of(first, first), List.of(target)))
+            assertThrows(com.pluto.ndi.shared.web.BusinessException.class,
+                    () -> FormalMergeRules.selection(target, null, invalid, false));
+        assertThrows(com.pluto.ndi.shared.web.BusinessException.class,
+                () -> FormalMergeRules.selection(target, first, List.of(first), false));
+        assertThrows(com.pluto.ndi.shared.web.BusinessException.class,
+                () -> FormalMergeRules.selection(target, null, ids.subList(0,2), true));
+    }
+
     final UUID province = UUID.randomUUID();
     final UUID city = UUID.randomUUID();
 

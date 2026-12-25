@@ -74,14 +74,14 @@ class UnifiedWorkflowIT extends ApplicationMySqlIT {
     private UUID revenue(String ref) {
         var id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO revenue_entry(id,account_month,province_id,specific_organization,contract_no,clause_no,
+                INSERT INTO revenue_entry(id,account_month,province_id,specific_organization,contract_no,sync_candidate,clause_no,
                     clause_amount,source_amount,source_fields,recognition,recognized_amount,recognized_by,
                     recognized_at,created_by,created_at,updated_at)
-                VALUES(UUID_TO_BIN(?),'2026-05-01',UUID_TO_BIN(?),FALSE,?,'C1',100,100,
+                VALUES(UUID_TO_BIN(?),'2026-05-01',UUID_TO_BIN(?),FALSE,?,?,'C1',100,100,
                     JSON_OBJECT('三化分类','数字化','产品名称','格物平台','项目名称',?,'省份名称','测试省','地市/组织名称','公司'),
                     JSON_OBJECT('reportedProjectName',?,'projectStatus','已交付','integratedProvinceId',?),
                     10,UUID_TO_BIN(?),NOW(),UUID_TO_BIN(?),NOW(),NOW())
-                """, id.toString(), province.toString(), ref, ref, ref, province.toString(),
+                """, id.toString(), province.toString(), ref, ref, ref, ref, province.toString(),
                 reviewer.toString(), applicant.toString());
         return id;
     }

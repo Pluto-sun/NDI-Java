@@ -110,6 +110,28 @@ public class ApprovalPolicyService {
                 .anyMatch(rule -> ApprovalMode.EXEMPT.name().equals(rule.mode()));
     }
 
+    public record MergeLocation(UUID province, UUID city) {}
+
+    /** 合并只使用拥有编辑权且能独立覆盖整批的发起角色。空 Optional 表示免审。 */
+    public java.util.Optional<ApproverPolicySnapshot> formalMergePolicy(UUID actor,
+            List<MergeLocation> locations) {
+        var user=identities.findProjectUser(actor).orElseThrow(RolePermissionService::forbidden);
+        var roles=new HashSet<>(identities.grantingRoleCodes(actor,"projects:edit"));
+        roles.retainAll(user.roleCodes());
+        roles.removeIf(code -> locations.stream().anyMatch(location ->
+                !coversScope(ROLE_BY_CODE.get(code),user,location.province(),location.city())));
+        if (roles.contains(SYSTEM_ADMIN_CODE)) return java.util.Optional.empty();
+        var operation=ApprovalOperationType.FORMAL_PROJECT.name();
+        var rules=mapper.findRulesByOperation(operation).stream()
+                .filter(rule->roles.contains(rule.initiatorRoleCode())).toList();
+        if (rules.stream().anyMatch(rule->ApprovalMode.EXEMPT.name().equals(rule.mode())))
+            return java.util.Optional.empty();
+        var snapshot=mergeTargets(rules.stream().map(ApprovalPolicyMapper.RuleRow::initiatorRoleCode)
+                .collect(java.util.stream.Collectors.toSet()),mapper.findTargetsByOperation(operation));
+        if (snapshot.isEmpty()) throw RolePermissionService.forbidden();
+        return java.util.Optional.of(snapshot);
+    }
+
     /** 为新提交审批单冻结当时策略快照（免审返回空快照；多角色非免审时合并匹配目标）。 */
     public ApproverPolicySnapshot resolvePolicySnapshot(UUID actor, ApprovalOperationType operationType) {
         if (actor == null || operationType == null) {

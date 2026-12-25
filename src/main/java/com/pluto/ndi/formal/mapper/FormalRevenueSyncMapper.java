@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.LinkedHashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -111,12 +112,16 @@ public class FormalRevenueSyncMapper {
                 FormalRevenueSyncMapper::mapRevenueRow);
     }
 
-    /** 反向收集两棵有效别号树。按 EXISTS 匹配原始明细，避免同一 entry 重算。 */
+    /** 反向收集全批有效别号树。按 EXISTS 匹配原始明细，避免同一 entry 重算。 */
     public List<RevenueSyncSourceRow> findMergeRevenue(UUID target, UUID source) {
+        return findMergeRevenue(List.of(target,source));
+    }
+
+    public List<RevenueSyncSourceRow> findMergeRevenue(Collection<UUID> ids) {
         return jdbc.query("""
                 WITH RECURSIVE refs (id, ref_type, ref_no) AS (
                     SELECT id, ref_type, ref_no FROM formal_project
-                     WHERE id IN (UUID_TO_BIN(:target), UUID_TO_BIN(:source))
+                     WHERE id IN (:ids)
                        AND (active_key=1 OR merged_by_id IS NOT NULL)
                     UNION DISTINCT
                     SELECT m.source_id, 'CONTRACT', m.ref_no
@@ -127,7 +132,9 @@ public class FormalRevenueSyncMapper {
                 AND EXISTS (SELECT 1 FROM refs r WHERE e.sync_ref_type=r.ref_type
                             AND e.sync_ref_no COLLATE utf8mb4_0900_ai_ci=r.ref_no)
                 ORDER BY effective_at, e.id
-                """, Map.of("target", target.toString(), "source", source.toString()), FormalRevenueSyncMapper::mapRevenueRow);
+                """, Map.of("ids",ids.stream().map(id -> java.nio.ByteBuffer.allocate(16)
+                        .putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array()).toList()),
+                FormalRevenueSyncMapper::mapRevenueRow);
     }
 
     public void validateProjection() {

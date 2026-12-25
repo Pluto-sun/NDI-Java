@@ -26,7 +26,8 @@ test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、�
     (r) => r.url().endsWith('/formal-projects/merges') && r.method() === 'POST',
   );
   await page.getByTestId('formal-merge-submit-btn').click();
-  const { sourceId } = (await submitted).postDataJSON();
+  const selection = (await submitted).postDataJSON();
+  const sourceId = selection.sourceIds?.[0] ?? selection.sourceId;
   const source = items.find((item) => item.id === sourceId);
   if (!source) throw new Error('被合并方不在勾选项目中');
   await expect(drawer).toBeHidden();

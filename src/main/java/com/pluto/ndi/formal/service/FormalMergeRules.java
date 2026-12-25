@@ -9,6 +9,15 @@ import static com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.*;
 final class FormalMergeRules {
     private FormalMergeRules() {}
 
+    static List<UUID> selection(UUID target, UUID legacy, List<UUID> sources, boolean adopt) {
+        if ((legacy == null) == (sources == null)) throw INVALID.error();
+        var ids = legacy == null ? sources : List.of(legacy);
+        if (ids.isEmpty() || ids.size() > 20 || (adopt && ids.size() != 1)
+                || ids.stream().anyMatch(id -> id == null || id.equals(target))
+                || new HashSet<>(ids).size() != ids.size()) throw INVALID.error();
+        return ids.stream().sorted().toList();
+    }
+
     static com.pluto.ndi.formal.dto.FormalError block(boolean later,long original,long current) {
         if (later) return SUBSEQUENT_MERGE;
         return original==current ? null : TARGET_MANUALLY_EDITED;
