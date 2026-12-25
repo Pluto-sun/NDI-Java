@@ -35,7 +35,7 @@ test('标杆分配混合批量提交、刷新、单项取消及审计', async ({
   expect((await created.json()).data.status).toBe('APPLIED');
   await page.goto('/benchmarks');
   await chooseActor(page, ids.admin);
-  const lookup = () => search(page, '项目或商机名称、合同/业务编号', keyword);
+  const lookup = () => search(page, '项目或商机名称、合同编号', keyword);
   await lookup();
   const opportunity = page.getByRole('row').filter({ hasText: keyword + '商机' });
   const formal = page.getByRole('row').filter({ hasText: keyword + '正式' });

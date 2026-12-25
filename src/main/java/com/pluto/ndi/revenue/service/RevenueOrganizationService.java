@@ -49,10 +49,15 @@ public class RevenueOrganizationService {
         if (provinceId != null && organizations.findEnabledProvinces().stream()
                 .noneMatch(province -> province.id().equals(provinceId)))
             throw RevenueFields.invalid("请选择已启用的省份");
+        var keys=mapper.effectiveRefs(key).stream().map(RevenueService::syncKey).toList();
+        sync.lockReferences(keys);
         var previous = mapper.lock(key);
+        if (!new java.util.HashSet<>(keys).equals(new java.util.HashSet<>(
+                mapper.effectiveRefs(key).stream().map(RevenueService::syncKey).toList())))
+            throw new com.pluto.ndi.shared.web.BusinessException(com.pluto.ndi.shared.web.CommonErrorCode.CONFLICT);
         if (!Objects.equals(previous, provinceId)) {
             mapper.update(key, actor, provinceId, Instant.now(clock));
-            sync.syncByRefs(actor, mapper.effectiveRefs(key).stream().map(RevenueService::syncKey).toList());
+            sync.syncByRefs(actor,keys);
             var detail = new LinkedHashMap<String, Object>();
             detail.put("organizationKey", key);
             detail.put("organizationName", name);

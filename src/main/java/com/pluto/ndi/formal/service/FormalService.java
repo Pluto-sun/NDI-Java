@@ -23,6 +23,9 @@ import static com.pluto.ndi.formal.dto.FormalError.*;
 @Service
 @Transactional(readOnly=true)
 public class FormalService {
+    private final FormalNumbers numbers;
+
+    FormalNumbers numbers() { return numbers; }
     private final ApprovalPolicyService policies;
     private final FormalMergeService merge;
     private final FormalMapper rows;
@@ -46,6 +49,7 @@ public class FormalService {
                          OrganizationDirectory org, AuditWriter audit, ObjectMapper json, Clock clock,
                          FormalRevenueSyncService revenueSync, FormalRevenueSyncMapper revenueRows, FormalReferenceMapper refs,
                          FormalMergeService merge, ApprovalPolicyService policies) {
+        this.numbers=new FormalNumbers(rows,refs,identity,json);
         this.policies=policies;
         this.merge=merge;
         this.refs=refs; this.revenueRows=revenueRows;
@@ -113,11 +117,14 @@ public class FormalService {
 
     private java.util.function.Consumer<Map<String,Object>> editAccess(UUID actor) {
         var edit = identity.findPermissionScope(actor,"projects:edit");
-        boolean bypass = direct(actor);
-        boolean inbox = identity.hasPermission(actor,"approvals:view");
-        return item -> item.put("canEdit", !Boolean.TRUE.equals(item.get("pendingApproval"))
-                && edit.filter(s -> contains(s,item)).isPresent()
-                && (bypass || inbox));
+        boolean allowed = direct(actor) || identity.hasPermission(actor,"approvals:view");
+        boolean admin = identity.isSystemAdministrator(actor);
+        return item -> {
+            boolean editable=allowed && !Boolean.TRUE.equals(item.get("pendingApproval"))
+                    && edit.filter(s->contains(s,item)).isPresent();
+            item.put("canEdit",editable);
+            item.put("canEditNumber",editable && (admin || Boolean.TRUE.equals(item.get("bizNoFallback"))));
+        };
     }
 
     public Map<String,Object> detail(UUID actor, UUID id) {
@@ -166,11 +173,14 @@ public class FormalService {
 
     public Map<String,Object> conflict(UUID actor, NumberCheck ref) {
         var s=scope(actor,"projects:view");
-        if (refs.isAlias(new Ref(ref.refType(),ref.refNo().strip()))) throw CONFLICT.error();
+        RevenueReference.validateNumber(ref.refType(),ref.refNo());
+        var number=new Ref(ref.refType(),ref.refNo());
+        if (refs.isAlias(number)) throw ALIAS_LOCKED.error();
+        refs.checkReservation(number,null);
         var id=rows.existing(ref.refType(),ref.refNo());
         if (id.isEmpty()) return Map.of();
         var item=rows.detail(id.get(),false);
-        if (!contains(s,item)) throw CONFLICT.error();
+        if (!contains(s,item)) throw numbers.collision(actor,item);
         return Map.of("existing",detail(actor,id.get()));
     }
 
@@ -205,6 +215,7 @@ public class FormalService {
         }
         if (change.after()!=null && "OVERWRITE".equals(change.after().data().action())
                 && !covers(scope(actor,"projects:create"),change)) throw DENIED.error();
+        numbers.authorize(actor,change,kind);
         if (pending) require(actor,"approvals:view");
     }
 
@@ -227,6 +238,7 @@ public class FormalService {
     }
 
     Snapshot proposal(FormalWrite w, Map<String,Object> row) {
+        w=numbers.normalize(w,row);
         String source=source(w);
         var old=row==null ? Map.<String,Object>of() : row;
         boolean locked=Boolean.TRUE.equals(old.get("nameLocked"));
@@ -281,14 +293,20 @@ public class FormalService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Result save(UUID actor, UUID id, FormalWrite w) {
-        var incoming = new Ref(w.refType(),w.refNo().strip());
-        refs.lock(id==null ? List.of(incoming) : List.of(incoming,Ref.of(rows.detail(id,false))));
+        RevenueReference.validateNumber(w.refType(),w.refNo());
+        var incoming = new Ref(w.refType(),w.refNo());
+        if (id==null) require(actor,"projects:create");
+        else require(actor,"projects:edit");
+        numbers.lockNumbers(actor,id==null ? List.of(incoming) : List.of(incoming,Ref.of(rows.detail(id,false))));
         refs.rejectAlias(incoming);
+        refs.checkReservation(incoming,null);
         if (id!=null) {
             if (w.version()==null) throw INVALID.error();
-            return submit(actor,id,target(actor,id,w.version()),w);
+            var locked=target(actor,id,w.version());
+            if (w.bizNoFallback()!=null && !w.bizNoFallback().equals(locked.get("bizNoFallback"))
+                    && rows.existing("CONTRACT",w.refNo()).filter(id::equals).isPresent()) throw INVALID.error();
+            return submit(actor,id,locked,w);
         }
-        require(actor,"projects:create");
         if ("SKIP".equals(w.action())) return new Result("SKIPPED",null,null,0,1);
         if ("OVERWRITE".equals(w.action()) && w.existing()!=null) {
             var key=w.existing();
@@ -301,6 +319,8 @@ public class FormalService {
         if (existingId.isPresent()) {
             var existingRow = rows.detail(existingId.get(), true);
             if (isMergeableAutoCreated(existingRow)) {
+                if (!contains(scope(actor,"projects:create"),existingRow)
+                        || !contains(scope(actor,"projects:view"),existingRow)) throw numbers.collision(actor,existingRow);
                 if (Boolean.TRUE.equals(existingRow.get("pendingApproval"))) throw CONFLICT.error();
                 var change = new Change(existingId.get(), (Long) existingRow.get("version"),
                         before(existingRow), proposal(w, existingRow));
@@ -319,13 +339,15 @@ public class FormalService {
         if (changes.isEmpty()) return new Result("SKIPPED",null,null,0,skipped);
         boolean bypass=direct(actor);
         boolean batch=kind.equals("IMPORT") || kind.equals("DELETE");
-        for (var change:changes) authorize(actor,change,!bypass,kind);
+        for (var change:changes) {
+            authorize(actor,change,!bypass,kind);
+            numbers.checkNumber(actor,change,null);
+        }
         try {
             String policyJson=bypass ? null : policies.toJson(policies.resolvePolicySnapshot(actor,FORMAL_PROJECT));
             var ticket=approvals.reserve(actor,kind,changes,bypass,null,policyJson);
             UUID id=batch?null:changes.getFirst().projectId();
             for (var change:changes) {
-                checkNumber(change);
                 if (bypass) {
                     var applied=apply(actor,change);
                     if (!batch) id=applied;
@@ -340,31 +362,23 @@ public class FormalService {
         } catch (DuplicateKeyException | PessimisticLockingFailureException ex) { throw CONFLICT.error(); }
     }
 
-    private void checkNumber(Change c) {
-        if (c.after()==null) return;
-        var d=c.after().data();
-        refs.rejectAlias(new Ref(d.refType(),d.refNo()));
-        if (rows.existing(d.refType(),d.refNo()).filter(id->!id.equals(c.projectId())).isPresent())
-            throw CONFLICT.error();
-    }
-
     private UUID apply(UUID actor, Change c) {
         var id=rows.apply(actor,c);
         audit.record(actor,"FORMAL_PROJECT",id,c.after()==null ? "DELETE" : c.projectId()==null ? "CREATE" : "EDIT",Map.of("change",c));
         if (c.after() != null) {
             var d = c.after().data();
+            if (c.before()!=null && !c.before().data().refNo().equals(d.refNo()))
+                refs.remember(id,c.before().data().refNo());
             revenueSync.syncByRef(actor, d.refType(), d.refNo());
-            if (c.before() != null) {
-                var prev = c.before().data();
-                if (!Objects.equals(prev.refType(), d.refType()) || !Objects.equals(prev.refNo(), d.refNo())) {
-                    revenueSync.syncByRef(actor, prev.refType(), prev.refNo());
-                }
-            }
         }
         return id;
     }
 
-    private boolean canReview(ApprovalPolicyService.Reviewer reviewer, Ticket ticket) {
+    private boolean canReview(UUID actor,ApprovalPolicyService.Reviewer reviewer, Ticket ticket) {
+        if ("MERGE".equals(ticket.type())) {
+            var scope=identity.findPermissionScope(actor,"approvals:view");
+            if (scope.isEmpty() || !ticket.changes().stream().allMatch(c->covers(scope.get(),c))) return false;
+        }
         var snapshot=policies.fromJson(ticket.policyJson());
         return ticket.changes().stream().flatMap(c -> java.util.stream.Stream.of(c.before(),c.after()))
                 .filter(Objects::nonNull).map(Snapshot::data)
@@ -380,25 +394,28 @@ public class FormalService {
         require(actor,"approvals:view");
         var reviewer=policies.reviewer(actor,FORMAL_PROJECT);
         var editScope=identity.findPermissionScope(actor,"projects:edit");
+        var reviewScope=identity.findPermissionScope(actor,"approvals:view");
         var tickets=approvals.page(actor,view,type,row -> {
             if ("submitted".equals(view)) {
                 return !"MERGE".equals(row.kind()) || editScope.filter(scope ->
                         scope.contains(row.beforeProvince(),row.beforeCity())).isPresent();
             }
+            if ("MERGE".equals(row.kind()) && reviewScope.filter(scope ->
+                    scope.contains(row.beforeProvince(),row.beforeCity())).isEmpty()) return false;
             var snapshot=policies.fromJson(row.policyJson());
             return (!row.hasBefore() || reviewer.canApprove(snapshot,
                     row.beforeProvince(),row.beforeCity(),row.applicant()))
                 && (!row.hasAfter() || reviewer.canApprove(snapshot,
                     row.afterProvince(),row.afterCity(),row.applicant()));
         },page,size);
-        var result=tickets.items().stream().map(t->summary(actor,t,canReview(reviewer,t),false)).toList();
+        var result=tickets.items().stream().map(t->summary(actor,t,canReview(actor,reviewer,t),false)).toList();
         return new PageResponse<>(result,page,size,tickets.totalElements(),tickets.totalPages());
     }
 
     public Approval approval(UUID actor,UUID id) {
         require(actor,"approvals:view");
         var t=approvals.ticket(id,false);
-        boolean allowed=canReview(policies.reviewer(actor,FORMAL_PROJECT),t);
+        boolean allowed=canReview(actor,policies.reviewer(actor,FORMAL_PROJECT),t);
         if (!allowed) {
             if (!actor.equals(t.applicantId())) throw DENIED.error();
             if ("MERGE".equals(t.type())) {
@@ -422,7 +439,7 @@ public class FormalService {
     private Result decideLocked(UUID actor,UUID id,Decision decision) {
         require(actor,"approvals:view");
         var t=approvals.ticket(id,true);
-        if (!canReview(policies.reviewer(actor,FORMAL_PROJECT),t)) throw DENIED.error();
+        if (!canReview(actor,policies.reviewer(actor,FORMAL_PROJECT),t)) throw DENIED.error();
         if (!"PENDING".equals(t.status()) || !Objects.equals(t.version(),decision.version())) throw CONFLICT.error();
         if ("MERGE".equals(t.type())) return merge.decide(actor,t,decision);
         boolean approve="APPROVED".equals(decision.decision());
@@ -433,11 +450,10 @@ public class FormalService {
             refs.lock(changes.stream().flatMap(c -> java.util.stream.Stream.of(c.before(),c.after()))
                     .filter(Objects::nonNull).map(s -> new Ref(s.data().refType(),s.data().refNo())).toList());
             for (var c:changes) {
+                c=numbers.replay(c);
                 authorize(t.applicantId(),c,true,t.type());
-                if (c.projectId()!=null && !Objects.equals(rows.detail(c.projectId(),true).get("version"),c.baseVersion()))
-                    throw CONFLICT.error();
-                if (c.after()!=null) source(c.after().data());
-                checkNumber(c);
+                if (c.after()!=null && c.after().data().products()!=null) source(c.after().data());
+                numbers.checkNumber(actor,c,id);
                 project=apply(actor,c);
             }
         }

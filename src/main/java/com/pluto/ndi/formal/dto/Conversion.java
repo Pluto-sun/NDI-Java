@@ -7,18 +7,25 @@ import jakarta.validation.constraints.*;
 
 @org.springframework.modulith.NamedInterface("conversion")
 public record Conversion(@NotNull Long version, UUID approverId, UUID evidenceDocumentId,
-                         Instant stageOccurredAt, @NotNull @Pattern(regexp="CONTRACT|BIZ") String refType,
-                         @NotBlank @Size(max=100) String refNo, @NotBlank @Size(max=200) String sourceOrg,
+                         Instant stageOccurredAt, @Pattern(regexp="CONTRACT") String refType,
+                         @NotBlank String refNo, @NotBlank @Size(max=200) String sourceOrg,
                          @NotBlank @Size(max=100) String sourceProvince, @NotNull BigDecimal contractAmount,
-                         @NotNull Products products) {
+                         @NotNull Products products, Boolean bizNoFallback) {
+    public Conversion(Long version, UUID approverId, UUID evidenceDocumentId, Instant stageOccurredAt,
+                      String refType, String refNo, String sourceOrg, String sourceProvince,
+                      BigDecimal contractAmount, Products products) {
+        this(version,approverId,evidenceDocumentId,stageOccurredAt,refType,refNo,sourceOrg,sourceProvince,
+                contractAmount,products,null);
+    }
     public Conversion {
-        if (refNo != null) refNo = refNo.strip();
+        refNo=RevenueReference.strip(refNo);
+        if (bizNoFallback==null) bizNoFallback="BIZ".equals(refType);
+        if (refType==null || "BIZ".equals(refType) && bizNoFallback) refType="CONTRACT";
     }
 
     public void validateSigning() {
         products.checkedTotal(contractAmount);
-        boolean networkOnly = products.total().compareTo(products.net5g()) == 0;
-        if (!refType.equals(networkOnly ? "BIZ" : "CONTRACT")) throw FormalError.INVALID.error();
+        RevenueReference.validateNumber(refType,refNo);
     }
 
     @org.springframework.modulith.NamedInterface("conversion")

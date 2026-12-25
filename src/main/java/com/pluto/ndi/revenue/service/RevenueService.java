@@ -371,6 +371,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
 
     private Entry create(UUID actor, RevenueFields.Source source, Recognition recognition) {
         UUID id = UUID.randomUUID();
+        sync.lockReferences(List.of(new FormalRevenueSyncService.SyncRefKey("CONTRACT",source.reference().candidate())));
         try {
             mapper.insert(id, actor, source, Instant.now(clock));
         } catch (DataIntegrityViolationException e) {
@@ -406,9 +407,17 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         return true;
     }
 
+    private Entry lockForWrite(UUID actor,UUID id) {
+        var initial=require(actor,id,false);
+        sync.lockReferences(List.of(syncKey(mapper.syncRef(id))));
+        var locked=require(actor,id,true);
+        if (locked.version()!=initial.version()) throw conflict();
+        return locked;
+    }
+
     private Entry lockDeletion(UUID actor, UUID id, long version) {
         var scope = access.action(actor, "revenue:delete");
-        var entry = require(actor, id, true);
+        var entry = lockForWrite(actor,id);
         requireSourceScope(scope, sourceOf(entry));
         if (entry.version() != version) throw conflict();
         return entry;
@@ -443,7 +452,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
     }
 
     public Entry recognize(UUID actor, UUID id, long version, Recognition input, UUID approver) {
-        var e = require(actor, id, true);
+        var e = lockForWrite(actor,id);
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requireNoPending(
                 e.pendingRequestId() != null, RevenueService::conflict);
         requireRecognitionScope(actor, e);
@@ -492,6 +501,14 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
             String decision,
             String opinion) {
         var initial = request(requestId, false);
+        var keys=new java.util.ArrayList<FormalRevenueSyncService.SyncRefKey>();
+        keys.add(syncKey(mapper.syncRef(initial.entryId())));
+        if (initial.proposedSource()!=null) {
+            var proposed=initial.proposedSource();
+            var ref=com.pluto.ndi.formal.dto.RevenueReference.of(proposed.get("合同编号"),proposed.get("业务号码/项目编号"));
+            keys.add(new FormalRevenueSyncService.SyncRefKey("CONTRACT",ref.candidate()));
+        }
+        sync.lockReferences(keys);
         var e = mapper.findUnscoped(initial.entryId(), true)
                 .orElseThrow(() -> new BusinessException(RevenueError.notFound()));
         var r = request(requestId, true);

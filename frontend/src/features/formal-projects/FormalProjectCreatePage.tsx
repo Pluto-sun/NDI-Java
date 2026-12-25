@@ -1,3 +1,7 @@
+import { ApiError } from '../../shared/api/http';
+import { OverlayActions } from '../../shared/ui/OverlayShell';
+import { contractRule, stripNumber } from '../../shared/contractNumber';
+import { FormalProjectMergeDrawer } from './FormalProjectMergeDrawer';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useFormalReference } from './useFormalReference';
 import {
@@ -20,11 +24,10 @@ import { AppModal } from '../../shared/ui/AppModal';
 import { FormSection } from '../../shared/ui/FormSection';
 import { amount, amountToCents } from '../../shared/ui/format';
 import { signedCents, signedTotal } from './amounts';
-import { type FormalProjectItem, type RefType } from './types';
+import { type FormalProjectItem } from './types';
 import { formalApi } from './api';
 
 interface FormalProjectFormValues {
-  refType: RefType;
   refNo: string;
   sourceOrg: string;
   sourceProvince: string;
@@ -56,6 +59,10 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
 
   const province = Form.useWatch('province', form);
   const [original, setOriginal] = useState<FormalProjectItem>();
+  const [dirty, setDirty] = useState(false);
+  const [failure, setFailure] = useState<Error>();
+  const [merging, setMerging] = useState(false);
+  const collision = failure instanceof ApiError ? failure.numberConflict : undefined;
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<{
     existing: FormalProjectItem;
@@ -71,7 +78,6 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
         if (!active || !item) return;
         setOriginal(item);
         form.setFieldsValue({
-          refType: item.refType,
           refNo: item.refNo,
           sourceOrg: item.sourceOrg,
           sourceProvince: item.sourceProvince,
@@ -93,7 +99,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
         });
       })
       .catch((e: Error) => {
-        if (active) message.error(e.message);
+        if (active) setFailure(e);
       });
     return () => {
       active = false;
@@ -108,8 +114,8 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
   };
 
   const buildPayload = (v: FormalProjectFormValues) => ({
-    refType: v.refType,
-    refNo: v.refNo.trim(),
+    refType: 'CONTRACT' as const,
+    refNo: stripNumber(v.refNo),
     sourceOrg: v.sourceOrg.trim(),
     sourceProvince: v.sourceProvince,
     provinceId: v.province,
@@ -133,6 +139,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
   });
 
   const handleFinish = async (values: FormalProjectFormValues) => {
+    if (saving) return;
     const payload = buildPayload(values);
     const fourTotal = signedCents(payload.products);
     const contract = amountToCents(String(values.contractAmount));
@@ -145,12 +152,13 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
       return;
     }
 
+    setFailure(undefined);
     setSaving(true);
     try {
       if (editId && (!original || original.id !== editId || !original.canEdit))
         throw new Error('当前项目不可编辑');
       if (!editId) {
-        const existing = await formalApi.findConflict(values.refType, values.refNo.trim());
+        const existing = await formalApi.findConflict(payload.refType, payload.refNo);
         if (existing) {
           setConflict({ existing, incoming: values });
           return;
@@ -163,7 +171,8 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
       message.success(result.status === 'PENDING' ? '已提交正式项目审批' : '正式项目已保存');
       closeToList();
     } catch (e) {
-      message.error((e as Error).message);
+      setFailure(e as Error);
+      setConflict(null);
     } finally {
       setSaving(false);
     }
@@ -171,6 +180,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
 
   const resolveConflict = async (action: 'OVERWRITE' | 'SKIP') => {
     if (!conflict) return;
+    setFailure(undefined);
     setSaving(true);
     try {
       const data = buildPayload(conflict.incoming);
@@ -189,7 +199,8 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
       setConflict(null);
       closeToList();
     } catch (e) {
-      message.error((e as Error).message);
+      setFailure(e as Error);
+      setConflict(null);
     } finally {
       setSaving(false);
     }
@@ -206,34 +217,59 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
       <Form<FormalProjectFormValues>
         form={form}
         layout="vertical"
-        initialValues={{
-          refType: 'CONTRACT',
+        disabled={saving || (!!editId && !original?.canEdit)}
+        id="formal-project-editor"
+        onValuesChange={() => {
+          setDirty(true);
+          setFailure(undefined);
         }}
         onFinish={(v) => void handleFinish(v)}
       >
         <FormSection title="唯一编号与双归属">
+          {original?.canEditNumber && (
+            <Alert
+              showIcon
+              type={original.bizNoFallback ? 'warning' : 'info'}
+              title={
+                original.bizNoFallback
+                  ? '业务编号兜底 · 补录真实合同编号后，原占位业务编号将自动写入别名路由并重算计收'
+                  : '管理员更正合同编号后，旧合同编号将自动写入别名路由并重算计收'
+              }
+            />
+          )}
+          {failure && (
+            <Alert
+              data-testid="formal-number-error"
+              type="error"
+              showIcon
+              title={
+                collision
+                  ? '合同编号已存在：' +
+                    collision.target.unifiedName +
+                    '（' +
+                    collision.target.refNo +
+                    '）' +
+                    (collision.canMerge ? '' : '，请联系管理员处理')
+                  : failure.message
+              }
+              action={
+                collision?.canMerge &&
+                original?.canEditNumber && (
+                  <Button data-testid="formal-number-merge-btn" onClick={() => setMerging(true)}>
+                    去项目合并
+                  </Button>
+                )
+              }
+            />
+          )}
           <Row gutter={12}>
             <Col span={12}>
-              <Form.Item
-                name="refType"
-                label="编号类型（单项目互斥其一）"
-                rules={[{ required: true, message: '请选择编号类型' }]}
-              >
-                <Select
-                  options={[
-                    { value: 'CONTRACT', label: '合同编号 (CONTRACT · 数字化/智能化必填)' },
-                    { value: 'BIZ', label: '业务编号 (BIZ · 网络化必填)' },
-                  ]}
+              <Form.Item name="refNo" label="合同编号" required rules={[contractRule]}>
+                <Input
+                  data-testid="formal-number-input"
+                  disabled={!!editId && !original?.canEditNumber}
+                  placeholder="请输入合同编号"
                 />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item
-                name="refNo"
-                label="合同编号 / 业务编号"
-                rules={[{ required: true, message: '请输入编号' }]}
-              >
-                <Input placeholder="请输入合同编号或业务编号" />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -394,19 +430,29 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
           </Row>
         </FormSection>
 
-        <Space style={{ width: '100%', justifyContent: 'flex-end', marginTop: 8 }}>
-          <Button onClick={closeToList}>取消</Button>
+        <OverlayActions dirty={dirty} busy={saving} onCancel={closeToList}>
           <Button
             loading={saving}
             disabled={!!editId && !original?.canEdit}
             type="primary"
             data-testid="formal-project-submit-btn"
+            form="formal-project-editor"
             htmlType="submit"
           >
             {isBypass ? '保存并直接生效（免审直通）' : '提交第 6 组正式项目审批'}
           </Button>
-        </Space>
+        </OverlayActions>
       </Form>
+      {merging && collision?.canMerge && original && (
+        <FormalProjectMergeDrawer
+          open
+          isBypass={isBypass}
+          initialTarget={collision.target}
+          initialSources={[original]}
+          onClose={() => setMerging(false)}
+          onSubmitted={closeToList}
+        />
+      )}
 
       <AppModal
         open={Boolean(conflict)}

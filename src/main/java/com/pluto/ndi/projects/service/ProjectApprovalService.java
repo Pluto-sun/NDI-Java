@@ -227,12 +227,12 @@ public class ProjectApprovalService {
         return ApprovalSummary.from(request);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApprovalSummary decide(UUID actorId, UUID requestId, boolean approved, String opinion) {
         return decideWorkflow(actorId, requestId, approved, opinion, null);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApprovalSummary decideWorkflow(UUID actorId, UUID requestId, boolean approved, String opinion,
             ApprovalOperationType source) {
         var locked = pendingRequestAfterProjectLock(requestId);
@@ -310,6 +310,7 @@ public class ProjectApprovalService {
     }
 
     private LockedApproval pendingRequestAfterProjectLock(UUID requestId) {
+        stageService.lockConversionNumber(requestId);
         var projectId = approvalRepository.findProjectIdById(requestId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.APPROVAL_NOT_FOUND));
         var project = lockedProject(projectId);

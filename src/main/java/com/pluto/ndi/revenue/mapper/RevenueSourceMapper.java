@@ -42,22 +42,26 @@ public class RevenueSourceMapper {
   public void update(UUID id, Source source, Instant at) {
     var args=new MapSqlParameterSource("id",id.toString()).addValue("month",source.month()==null?null:source.month()+"-01")
         .addValue("province",source.provinceId()==null?null:source.provinceId().toString()).addValue("organization",source.organization())
+        .addValue("candidate",source.reference().candidate()).addValue("fallback",source.reference().fallback())
         .addValue("contract",source.contractNo()).addValue("clause",source.clauseNo()).addValue("clauseAmount",source.clauseAmount())
         .addValue("sourceAmount",source.sourceAmount()).addValue("source",encode(source.fields())).addValue("at",java.sql.Timestamp.from(at))
         .addValue("key",source.organization() && "具体组织".equals(source.fields().get("省份名称"))?RevenueOrganizationNames.key(source.fields().get("地市/组织名称")):null,Types.BINARY);
     jdbc.update("""
         UPDATE revenue_entry SET account_month=:month,province_id=UUID_TO_BIN(:province),specific_organization=:organization,
-         contract_no=:contract,clause_no=:clause,clause_amount=:clauseAmount,source_amount=:sourceAmount,
+         sync_candidate=:candidate,sync_fallback=:fallback,contract_no=:contract,clause_no=:clause,clause_amount=:clauseAmount,source_amount=:sourceAmount,
          source_fields=CAST(:source AS JSON),source_organization_key=:key,updated_at=:at WHERE id=UUID_TO_BIN(:id)
         """,args);
   }
 
-  public void fillBusinessNo(UUID id, String number) {
+  public void fillNumbers(UUID id,String contract,String business) {
+    var ref=com.pluto.ndi.formal.dto.RevenueReference.of(contract,business);
     jdbc.update("""
-        UPDATE revenue_entry SET source_fields=JSON_SET(source_fields,'$."业务号码/项目编号"',:number),
+        UPDATE revenue_entry SET source_fields=JSON_SET(source_fields,'$."业务号码/项目编号"',:business,'$."合同编号"',:contract),
+          contract_no=:contract,sync_candidate=:candidate,sync_fallback=:fallback,
           version_no=version_no+1,updated_at=UTC_TIMESTAMP(6)
-        WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND sync_ref_type='BIZ'
-        """,Map.of("id",id.toString(),"number",number));
+        WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND sync_candidate IS NULL
+        """,Map.of("id",id.toString(),"business",business,"contract",contract,
+                    "candidate",ref.candidate(),"fallback",ref.fallback()));
   }
 
   public void fillProvince(UUID id, UUID province) {

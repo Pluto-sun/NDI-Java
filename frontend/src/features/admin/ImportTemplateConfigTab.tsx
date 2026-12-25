@@ -349,6 +349,14 @@ export function ImportTemplateConfigTab() {
               Excel 第 2
               行说明行（冻结表头），并同步展示于各业务导入向导页的折叠说明区。解析器自动跳过说明行并向下兼容旧版模板。
             </Typography.Text>
+            {(selectedKey === 'FORMAL_PROJECTS' || selectedKey === 'REVENUE') && (
+              <Typography.Text data-testid="template-number-rule">
+                合同编号（如 HT-001）和
+                {selectedKey === 'REVENUE' ? '业务号码/项目编号' : '业务编号'}（如文本
+                000042）至少填写一项，各限 100 字符。同时填写优先合同编号，只有业务编号时用它兜底。
+                {selectedKey === 'REVENUE' && '计收中的 -- 视为空值。'}
+              </Typography.Text>
+            )}
             <TemplateHeaderLegend />
           </Space>
         }

@@ -1,3 +1,6 @@
+import { stripNumber } from '../../shared/contractNumber';
+import { SourceList } from './SourceList';
+import { sourceNumbers } from '../../shared/types/formalMerge';
 import {
   ExclamationCircleOutlined,
   HistoryOutlined,
@@ -30,8 +33,6 @@ import { DetailDrawerShell, EmptyState, StatusTag } from '../../shared/ui/Overla
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { confirmDanger } from '../../shared/ui/feedbackService';
 
-import { decimal, signedAmount as amount } from './amounts';
-import { RevenueTag } from './FormalRevenue';
 import {
   mergeApi,
   type FormalProjectMergeRecord,
@@ -151,7 +152,7 @@ export function FormalProjectMergesPage({
   const handleSearch = (values: Record<string, unknown>) => {
     const next = new URLSearchParams();
     Object.entries(values).forEach(([k, v]) => {
-      if (typeof v === 'string' && v.trim()) next.set(k, v.trim());
+      if (typeof v === 'string' && stripNumber(v)) next.set(k, stripNumber(v));
     });
     setSearchParams(next);
   };
@@ -193,8 +194,10 @@ export function FormalProjectMergesPage({
     setRollingBack(true);
     setRollbackError('');
     try {
-      await mergeApi.rollbackMerge(rollbackTarget.id, rollbackReason.trim());
-      message.success(`已撤销合并单 ${rollbackTarget.mergeNo}，原被合并项目与双方计收已单事务恢复`);
+      const restored = await mergeApi.rollbackMerge(rollbackTarget.id, rollbackReason.trim());
+      message.success(
+        `已撤销合并单 ${rollbackTarget.mergeNo}，已恢复 ${restored.sources.length} 个源项目，归回 ${restored.returnedEntryCount} 笔计收`,
+      );
       setRollbackTarget(null);
       setRollbackReason('');
       if (activeSnapshot?.id === rollbackTarget.id) setActiveSnapshot(null);
@@ -223,36 +226,37 @@ export function FormalProjectMergesPage({
             {r.targetProjectName}
           </Typography.Text>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {r.targetRefType === 'CONTRACT' ? '合同' : '业务'} {r.targetRefNo}
+            合同编号 {r.targetRefNo}
           </Typography.Text>
         </Space>
       ),
     },
     {
-      title: '被合并项目（Source）',
+      title: '源项目数与明细',
       key: 'source',
       width: 190,
       render: (_: unknown, r: FormalProjectMergeRecord) => (
         <Space orientation="vertical" size={0} style={{ maxWidth: 175 }}>
           <Typography.Text ellipsis={{ tooltip: true }}>{r.sourceProjectName}</Typography.Text>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            旧{r.sourceRefType === 'CONTRACT' ? '合同' : '业务'} {r.sourceRefNo}
+            <span data-testid="formal-merge-source-count">{r.sourceCount} 个源项目</span> ·{' '}
+            {r.sourceRefNo}
           </Typography.Text>
         </Space>
       ),
     },
     {
-      title: '别号路由',
+      title: '别名路由',
       key: 'alias',
       width: 132,
       render: (_: unknown, r: FormalProjectMergeRecord) =>
         r.aliasActive ? (
           <Space size={4}>
             <StatusTag tone="success">生效中</StatusTag>
-            {r.aliasRoutedEntryCount > 0 && (
-              <Tooltip title={`合并后通过该旧编号新归并 ${r.aliasRoutedEntryCount} 笔计收`}>
+            {r.newAliasEntryCount > 0 && (
+              <Tooltip title={`合并后通过旧编号新归并 ${r.newAliasEntryCount} 笔计收`}>
                 <Tag color="blue" style={{ marginInlineEnd: 0 }}>
-                  +{r.aliasRoutedEntryCount}笔
+                  +{r.newAliasEntryCount}笔
                 </Tag>
               </Tooltip>
             )}
@@ -320,13 +324,13 @@ export function FormalProjectMergesPage({
             </Tooltip>
           );
         }
-        if (r.aliasRoutedEntryCount > 0) {
+        if (r.newAliasEntryCount > 0) {
           return (
             <Tooltip
-              title={`合并后经旧编号新路由进 ${r.aliasRoutedEntryCount} 笔有效计收，撤销时将二次提示并随重算归回源项目`}
+              title={`合并后经旧编号新路由进 ${r.newAliasEntryCount} 笔有效计收，撤销时将二次提示并随重算归回源项目`}
             >
               <Tag color="blue" style={{ marginInlineEnd: 0, cursor: 'help' }}>
-                可撤(含+{r.aliasRoutedEntryCount}笔)
+                可撤(含+{r.newAliasEntryCount}笔)
               </Tag>
             </Tooltip>
           );
@@ -370,13 +374,13 @@ export function FormalProjectMergesPage({
     },
   ];
 
-  const dangerProps = confirmDanger('确认一键撤销正式项目合并？', '确认撤销合并');
+  const dangerProps = confirmDanger('确认整批撤销正式项目合并？', '确认撤销合并');
 
   return (
     <LedgerPageShell
       data-testid="formal-merges-page"
       title="合并记录"
-      subtitle="正式项目合并快照台账 · 生效别号锁定与路由追踪 · 仅 2 类硬拦截与一键撤销"
+      subtitle="按批次查看源项目、别名与计收变动，撤销时整批恢复"
       headerExtra={
         <Space size={8} wrap>
           <ActionButton
@@ -444,6 +448,7 @@ export function FormalProjectMergesPage({
         size="small"
         loading={loading}
         dataSource={rows}
+        expandable={{ expandedRowRender: (r) => <SourceList sources={r.sources} /> }}
         columns={columns}
         pagination={false}
         data-testid="formal-merges-table"
@@ -467,7 +472,7 @@ export function FormalProjectMergesPage({
               data-testid="formal-merge-snapshot-rollback-btn"
               onClick={() => openRollbackModal(activeSnapshot)}
             >
-              一键撤销合并
+              整批撤销合并
             </Button>
           ) : null
         }
@@ -485,13 +490,13 @@ export function FormalProjectMergesPage({
             )}
             {activeSnapshot.status === 'MERGED' &&
               !activeSnapshot.rollbackBlockReason &&
-              activeSnapshot.aliasRoutedEntryCount > 0 && (
+              activeSnapshot.newAliasEntryCount > 0 && (
                 <Alert
                   type="info"
                   showIcon
                   data-testid="formal-merge-routed-info-alert"
-                  title={`合并后通过旧编号 ${activeSnapshot.sourceRefNo} 新路由进了 ${activeSnapshot.aliasRoutedEntryCount} 笔有效计收`}
-                  description="该情形不拦截撤销；确认撤销后别号锁定失效，新路由计收将随无损重算从主项目剥离并自然归回源项目。"
+                  title={`合并后通过旧编号 ${activeSnapshot.sourceRefNo} 新路由进了 ${activeSnapshot.newAliasEntryCount} 笔有效计收`}
+                  description="该情形不拦截撤销；确认撤销后别名锁定失效，新路由计收将随无损重算从主项目剥离并自然归回源项目。"
                 />
               )}
             {activeSnapshot.status === 'ROLLED_BACK' && (
@@ -499,15 +504,15 @@ export function FormalProjectMergesPage({
                 type="info"
                 showIcon
                 title={`已于 ${activeSnapshot.rolledBackAt} 由 ${activeSnapshot.rolledBackBy} 撤销合并`}
-                description={`撤销原因：${activeSnapshot.rollbackReason}；旧编号别号路由已失效。`}
+                description={`撤销原因：${activeSnapshot.rollbackReason}；旧编号别名路由已失效。`}
               />
             )}
 
             <FormSection
-              title="合并元数据与别号路由状态"
+              title="合并元数据与别名路由状态"
               extra={
                 <StatusTag tone={activeSnapshot.aliasActive ? 'success' : 'default'}>
-                  {activeSnapshot.aliasActive ? '旧编号别号路由生效中' : '旧编号别号路由已失效'}
+                  {activeSnapshot.aliasActive ? '旧编号别名路由生效中' : '旧编号别名路由已失效'}
                 </StatusTag>
               }
             >
@@ -518,13 +523,13 @@ export function FormalProjectMergesPage({
                 <Descriptions.Item label="审批方式 / 审批人">
                   {activeSnapshot.bypassedApproval ? '免审直通' : activeSnapshot.approverName}
                 </Descriptions.Item>
-                <Descriptions.Item label="别号映射规则" span={2}>
+                <Descriptions.Item label="别名映射规则" span={2}>
                   <Space size={6}>
                     <NodeIndexOutlined />
                     <span>
-                      ({activeSnapshot.sourceRefType === 'CONTRACT' ? '合同编号' : '业务编号'}{' '}
-                      {activeSnapshot.sourceRefNo}) → 主项目 {activeSnapshot.targetRefNo}
-                      （合并后新路由进 {activeSnapshot.aliasRoutedEntryCount} 笔计收）
+                      {activeSnapshot.sources.map(sourceNumbers).join('；')} → 主项目{' '}
+                      {activeSnapshot.targetRefNo}
+                      （合并后新路由进 {activeSnapshot.newAliasEntryCount} 笔计收）
                     </span>
                   </Space>
                 </Descriptions.Item>
@@ -534,60 +539,16 @@ export function FormalProjectMergesPage({
               </Descriptions>
             </FormSection>
 
-            <FormSection title="合并前双方字段与合并后结果快照">
-              <Table
-                size="small"
-                rowKey="field"
-                pagination={false}
-                dataSource={[
-                  {
-                    field: '统一项目名称',
-                    targetBefore: activeSnapshot.snapshot.targetBefore.unifiedName,
-                    sourceBefore: activeSnapshot.snapshot.sourceBefore.unifiedName,
-                    merged: activeSnapshot.snapshot.mergedResult.unifiedName,
-                  },
-                  {
-                    field: '唯一编号',
-                    targetBefore: activeSnapshot.snapshot.targetBefore.refNo,
-                    sourceBefore: activeSnapshot.snapshot.sourceBefore.refNo,
-                    merged: `${activeSnapshot.targetRefNo}（含别号 ${activeSnapshot.sourceRefNo}）`,
-                  },
-                  {
-                    field: '合同签约总额（万）',
-                    targetBefore: amount(activeSnapshot.snapshot.targetBefore.contractAmount),
-                    sourceBefore: amount(activeSnapshot.snapshot.sourceBefore.contractAmount),
-                    merged: amount(activeSnapshot.snapshot.mergedResult.contractAmount),
-                  },
-                  {
-                    field: '累计计收（万）',
-                    targetBefore: decimal(activeSnapshot.snapshot.targetBefore.revenueTotal),
-                    sourceBefore: decimal(activeSnapshot.snapshot.sourceBefore.revenueTotal),
-                    merged: decimal(activeSnapshot.snapshot.mergedResult.revenueTotal),
-                  },
-                  {
-                    field: '计收五态',
-                    targetBefore: activeSnapshot.snapshot.targetBefore.revenueStatus,
-                    sourceBefore: activeSnapshot.snapshot.sourceBefore.revenueStatus,
-                    merged: (
-                      <RevenueTag status={activeSnapshot.snapshot.mergedResult.revenueStatus} />
-                    ),
-                  },
-                  {
-                    field: '标杆属性',
-                    targetBefore: activeSnapshot.snapshot.targetBefore.benchmark ? '标杆' : '否',
-                    sourceBefore: activeSnapshot.snapshot.sourceBefore.benchmark ? '标杆' : '否',
-                    merged: activeSnapshot.snapshot.mergedResult.benchmark ? '标杆' : '否',
-                  },
+            <FormSection title="合并前各项目与合并结果快照">
+              <SourceList
+                sources={[
+                  activeSnapshot.snapshot.targetBefore,
+                  ...activeSnapshot.snapshot.sourcesBefore,
+                  activeSnapshot.snapshot.mergedResult,
                 ]}
-                columns={[
-                  { title: '字段', dataIndex: 'field', width: 150 },
-                  { title: '主项目合并前', dataIndex: 'targetBefore' },
-                  { title: '被合并项目合并前', dataIndex: 'sourceBefore' },
-                  { title: '合并生效结果', dataIndex: 'merged' },
-                ]}
+                snapshot
               />
             </FormSection>
-
             <FormSection
               title={`关联迁移商机（${activeSnapshot.snapshot.migratedOpportunities.length}）与计收快照清单（${activeSnapshot.snapshot.linkedRevenueIds.length}）`}
             >
@@ -611,7 +572,7 @@ export function FormalProjectMergesPage({
       <Modal
         open={Boolean(rollbackTarget)}
         title={dangerProps.title}
-        width={520}
+        width={860}
         mask={{ closable: false }}
         onCancel={() => {
           if (rollingBack) return;
@@ -646,10 +607,10 @@ export function FormalProjectMergesPage({
           <Space orientation="vertical" size={12} style={{ width: '100%' }}>
             <Typography.Text>
               合并单号：<strong>{rollbackTarget.mergeNo}</strong>（主项目「
-              {rollbackTarget.targetProjectName}」 ← 被合并项目「{rollbackTarget.sourceProjectName}
-              」）
+              {rollbackTarget.targetProjectName}」，将整批恢复 {rollbackTarget.sourceCount}{' '}
+              个源项目）
             </Typography.Text>
-
+            <SourceList sources={rollbackTarget.sources} />
             {rollbackError ? (
               <Alert
                 type="error"
@@ -662,19 +623,19 @@ export function FormalProjectMergesPage({
                 }
                 description={rollbackError}
               />
-            ) : rollbackTarget.aliasRoutedEntryCount > 0 ? (
+            ) : rollbackTarget.newAliasEntryCount > 0 ? (
               <Alert
                 type="warning"
                 showIcon
                 data-testid="formal-merge-rollback-routed-warning"
-                title={`注意：合并后通过旧编号 ${rollbackTarget.sourceRefNo} 新路由进了 ${rollbackTarget.aliasRoutedEntryCount} 笔有效计收`}
-                description={`确认撤销后，旧编号别号映射将立即失效并释放锁定；上述 ${rollbackTarget.aliasRoutedEntryCount} 笔新路由计收将随单事务无损重算从主项目剥离并自然归回恢复后的源项目「${rollbackTarget.sourceProjectName}」。`}
+                title={`注意：合并后通过旧编号 ${rollbackTarget.sourceRefNo} 新路由进了 ${rollbackTarget.newAliasEntryCount} 笔有效计收`}
+                description={`确认撤销后，释放本批新增别名，恢复原有别名归属；上述 ${rollbackTarget.newAliasEntryCount} 笔新路由计收将随单事务无损重算从主项目剥离并自然归回恢复后的源项目「${rollbackTarget.sourceProjectName}」。`}
               />
             ) : (
               <Alert
                 type="warning"
                 showIcon
-                title="旧编号新增路由计收 0 笔。撤销后将在单事务内失效旧编号别号路由并释放锁定、恢复被软删的源项目、还原双方字段与商机，并无损重算双方计收与五态。"
+                title="旧编号新增路由计收 0 笔。撤销后将在单事务内失效旧编号别名路由并释放锁定、恢复被软删的源项目、还原各项目字段、商机和原有别名，并分别重算计收。"
               />
             )}
 

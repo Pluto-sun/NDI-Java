@@ -189,3 +189,9 @@
 - **核心变更**：扩展 11 张台账列配置（新增 FORMAL_PROJECTS/BENCHMARKS、hiddenFields/lockedFields、version 乐观锁与 reset-default）；新增 11 套导入模板字段配置（/api/v1/admin/import-templates/** 与 /api/v1/import-templates/{templateKey} 鉴权、三色表头与第 2 行备注行导出/解析跳过）；10 张业务台账导出统一支持 selectedFields 白名单与按序裁剪；历史快照导入支持真实月份冲突预检（realSnapshotConflicts）与 SYSTEM_ADMIN 二次强确认原子覆盖；统一台账列表金额万元 2 位小数口径。
 - **架构与迁移注意点**：新增 Flyway 迁移 V95（list_column_configuration.hidden_fields）与 V96（import_template_configuration）；SecurityConfig 放行 /api/v1/import-templates/** 认证入口并由业务层校验域导入权（历史快照限 SYSTEM_ADMIN）；无破坏性接口变更。
 - **验收结论**：Round 2 QA 验收通过（P0=0/P1=0，AC-01~AC-10 全绿，前后端单测/IT/E2E/1440x850 矮屏与离线合规全部通过，报告 commit 3e3181d）。
+
+### 2026-12-25 | [标准闭环] 统一合同编号与正式项目批量合并
+- **分支 / 需求目录**：`feat/2026-12-unified-contract-no-merge`（`docs/spec/features/2026-12-unified-contract-no-merge`）
+- **核心变更**：全站正式项目与三化计收统一以清洗后合同编号为单一主键，支持业务编号兜底打标、补录/管理员更正改号同事务落永久别名及冲突引导合并；项目合并升级为 1..20 源项目单批审批合并、传递别名路由与整批原子撤销；异常治理扩展至全三化。
+- **架构与迁移注意点**：新增 Flyway 迁移 V97（统一合同编号命名空间、新增 biz_no_fallback、formal_ref_alias、formal_backfill_mutex 与 revenue_entry.sync_candidate/sync_fallback，含停写预检）与 V98（formal_project.ix_formal_merged_by），全库零触发器；ApprovalPolicyService 新增 formalMergePolicy 校验整批组织范围；负责人已在事项92 e1420 批准 HIGH_RISK=YES 仅合入 main、不部署。
+- **验收结论**：验收通过（冻结 SHA a3e65417，QA 报告 aeeddf17；P0/P1 清零，保留 1 条存量 P2 logout-resume 定位器问题；后端单测 441/441、定向 IT 133/133、前端构建与单测 7/7、Chromium 25/25 与 Firefox 21/21 全绿，离线合规）。

@@ -9,7 +9,7 @@ import java.util.*;
 
 public final class FormalGovernance {
     private FormalGovernance() {}
-    public record Business(@NotBlank String businessNo) {}
+    public record Business(String contractNo,String businessNo) {}
     public record Province(@NotNull UUID provinceId) {}
     public record Counts(int invalidBizNo, int missingProvince, int attributionConflict, int negativeNet) {}
     public record Skipped(@JsonUnwrapped Entry entry, String reasonCode, String reasonMessage) {}

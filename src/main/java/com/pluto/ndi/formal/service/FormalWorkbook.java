@@ -40,6 +40,7 @@ final class FormalWorkbook {
             ExcelTemplateStyles.writeHeaderAndNotes(book, sheet, columns, Set.of("合同编号", "业务编号"), 1);
             var guide = book.createSheet("填写说明");
             guide.createRow(0).createCell(0).setCellValue("Excel 文件最大 20 MB。请从“正式项目”工作表第 3 行开始填写（第 2 行为填写说明行）。");
+            guide.createRow(1).createCell(0).setCellValue("合同编号与业务编号至少填写一项，同时填写优先合同编号，各最多100字符。示例 HT-001、000042。");
             ExcelTemplateStyles.appendColorLegend(book, guide);
             guide.setColumnWidth(0, 62 * 256);
             book.write(out);
@@ -92,7 +93,7 @@ final class FormalWorkbook {
                     if (Arrays.stream(values).allMatch(Objects::isNull)) continue;
                     rows.add(new PreviewRow(n,parse(values,ref),null,List.of()));
                 } catch (BusinessException | IllegalArgumentException | java.time.DateTimeException ex) {
-                    rows.add(new PreviewRow(n,null,null,List.of("请核对编号类型、省市、行业、签约日期及金额")));
+                    rows.add(new PreviewRow(n,null,null,List.of("请核对合同编号与业务编号（至少一项，各最多100字符）、省市、行业、签约日期及金额")));
                 }
             }
             if (rows.isEmpty()) throw INVALID.error();
@@ -122,8 +123,9 @@ final class FormalWorkbook {
         var products=new Products(amount(v[14]),amount(v[15]),amount(v[16]),amount(v[17]));
         var total=amount(v[13]);
         products.checkedTotal(total);
-        boolean network=products.net5g().compareTo(products.total())==0;
-        if ((v[1]==null)==(v[2]==null) || network!=(v[2]!=null)) throw INVALID.error();
+        String contract=RevenueReference.strip(v[1]), business=RevenueReference.strip(v[2]);
+        if (RevenueReference.tooLong(contract) || RevenueReference.tooLong(business)
+                || contract.isEmpty() && business.isEmpty()) throw INVALID.error();
         var province=ref.provinces().stream().filter(p->p.name().equals(v[5])).findFirst().orElseThrow(INVALID::error);
         var city=v[6]==null?null:ref.cities().stream().filter(c->c.provinceId().equals(province.id())
                 && c.name().equals(v[6])).findFirst().orElseThrow(INVALID::error).id();
@@ -131,8 +133,8 @@ final class FormalWorkbook {
                 .filter(e->e.getKey().equals(v[8]) || e.getValue().equals(v[8]))
                 .findFirst().orElseThrow(INVALID::error).getKey();
         if (v[19]!=null && !Set.of("是","否").contains(v[19])) throw INVALID.error();
-        return new FormalWrite(network?"BIZ":"CONTRACT",network?v[2]:v[1],v[3],v[4],province.id(),city,v[0],
+        return new FormalWrite("CONTRACT",contract.isEmpty()?business:contract,v[3],v[4],province.id(),city,v[0],
                 "是".equals(v[19]),v[18],v[7],v[9],industry,v[10],v[11],v[12]==null?null:LocalDate.parse(v[12]),
-                total,products,null,null,null);
+                total,products,null,null,null,contract.isEmpty());
     }
 }

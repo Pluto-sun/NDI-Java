@@ -98,7 +98,9 @@ class RevenueBusinessKeyIT extends ApplicationMySqlIT {
                 .containsEntry("业务号码/项目编号", "1");
         assertThat(service.create(admin, withBusiness(source, "A")).id())
                 .isNotEqualTo(service.create(admin, withBusiness(source, "a")).id());
-        String prefix = "长".repeat(1999);
+        String prefix = "😀".repeat(99);
+        assertThatThrownBy(() -> service.create(admin, withBusiness(source, prefix + "甲乙")))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("100");
         assertThat(service.create(admin, withBusiness(source, prefix + "甲")).id())
                 .isNotEqualTo(service.create(admin, withBusiness(source, prefix + "乙")).id());
         var empty = withBusiness(source, "");

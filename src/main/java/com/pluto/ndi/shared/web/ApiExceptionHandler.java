@@ -45,7 +45,9 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     ProblemDetail handleBusiness(BusinessException exception, HttpServletRequest request) {
-        return problem(exception.errorCode(), request);
+        var detail = problem(exception.errorCode(), request);
+        exception.properties().forEach(detail::setProperty);
+        return detail;
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

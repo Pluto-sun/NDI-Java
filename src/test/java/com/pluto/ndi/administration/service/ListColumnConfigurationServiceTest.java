@@ -63,11 +63,12 @@ class ListColumnConfigurationServiceTest {
         when(identity.hasPermission(userId, "projects:view")).thenReturn(true);
         when(identity.hasPermission(userId, "benchmarks:view")).thenReturn(false);
         when(mapper.settings(ListColumnCatalog.FORMAL_PROJECTS))
-                .thenReturn(new ListColumnConfigurationMapper.Settings(List.of(), List.of(), List.of("bizNo", "unifiedName"), 2));
+                .thenReturn(new ListColumnConfigurationMapper.Settings(List.of("bizNo","sourceOrg","contractNo"), List.of(), List.of("bizNo", "unifiedName"), 2));
         when(mapper.read(ListColumnCatalog.FORMAL_PROJECTS)).thenReturn(List.of("unifiedName", "bizNo"));
 
         var formal = service.read(userId, ListColumnCatalog.FORMAL_PROJECTS);
-        assertThat(formal.hiddenFields()).containsExactly("bizNo");
+        assertThat(formal.hiddenFields()).containsExactly("contractNo");
+        assertThat(formal.defaultOrder()).startsWith("contractNo","sourceOrg").doesNotContain("bizNo");
         assertThat(formal.lockedFields()).containsExactly("unifiedName");
         assertThat(formal.fixedFields()).containsExactly("unifiedName");
         assertThat(formal.version()).isEqualTo(2);

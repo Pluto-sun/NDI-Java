@@ -4,7 +4,7 @@ import { MonthPicker } from '../../shared/ui/MonthPicker';
 import type { Reference } from './api';
 import {
   businessNumberField,
-  networkBusinessNumberError,
+  revenueNumberError,
   changeSourceField,
   sourceFieldOptions,
 } from './sourceOptions';
@@ -27,7 +27,6 @@ export function RevenueFieldsForm({
   values: Record<string, string>;
   onChange: (field: string, value: string) => void;
 }) {
-  const network = values['三化分类']?.trim() === '网络化';
   const primary = new Set([
     ...reference.required,
     '费用账期',
@@ -47,11 +46,9 @@ export function RevenueFieldsForm({
         ? ['', ...(allowNetwork ? ['网络化'] : []), '数字化', '智能化']
         : sourceFieldOptions(field, values, reference);
     const businessNumber = field === businessNumberField;
-    const error = businessNumber ? networkBusinessNumberError(values) : undefined;
+    const error = businessNumber ? revenueNumberError(values) : undefined;
     const isRequired =
       reference.required.includes(field) ||
-      (businessNumber && network) ||
-      (field === '合同编号' && !network) ||
       (field === '地市/组织名称' && values['省份名称'] === '具体组织');
 
     const handleSelectChange = (selected: string) => {
@@ -94,7 +91,13 @@ export function RevenueFieldsForm({
             />
           ) : (
             <Input
-              data-testid={businessNumber ? 'revenue-business-number-input' : undefined}
+              data-testid={
+                businessNumber
+                  ? 'revenue-business-number-input'
+                  : field === '合同编号'
+                    ? 'revenue-contract-number-input'
+                    : undefined
+              }
               aria-invalid={error ? true : undefined}
               aria-label={field}
               value={values[field] ?? ''}

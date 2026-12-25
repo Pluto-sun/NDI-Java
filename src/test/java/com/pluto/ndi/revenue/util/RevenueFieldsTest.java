@@ -41,13 +41,14 @@ class RevenueFieldsTest {
     }
 
     @Test
-    void networkRequiresNormalizedBusinessNumberForBothInputs() {
+    void allCategoriesRequireAtLeastOneNumber() {
         var input = source();
         input.put("三化分类", " 网络化 ");
+        input.remove("合同编号");
         for (String blank : new String[] {"", " 　", "--", "N/A"}) {
             input.put("业务号码/项目编号", blank);
-            assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("业务号码/项目编号必填");
-            assertThatThrownBy(() -> fields.normalizeImport(input)).hasMessageContaining("业务号码/项目编号必填");
+            assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("至少填写一项");
+            assertThatThrownBy(() -> fields.normalizeImport(input)).hasMessageContaining("至少填写一项");
         }
         input.put("业务号码/项目编号", "  00042　");
         assertThat(fields.normalize(input).fields()).containsEntry("业务号码/项目编号", "00042");
@@ -78,10 +79,10 @@ class RevenueFieldsTest {
         input.put("项目名称", "--");
         assertThat(fields.normalize(input).fields()).containsEntry("项目名称", "");
         input.put("合同编号", "--");
-        assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("合同编号必填");
+        assertThat(fields.normalize(input).reference().fallback()).isTrue();
         for (var category : new String[] {"数字化", "智能化"}) {
             input.put("三化分类", category);
-            assertThatThrownBy(() -> fields.normalizeImport(input)).hasMessageContaining("合同编号必填");
+            assertThat(fields.normalizeImport(input).reference().candidate()).isEqualTo("000042");
         }
         input.put("三化分类", "网络化");
         for (var value : new String[] {"", "   ", "--", "—", "N/A"}) {

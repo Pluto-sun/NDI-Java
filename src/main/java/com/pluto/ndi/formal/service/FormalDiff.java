@@ -14,7 +14,7 @@ final class FormalDiff {
                 var data=snapshot.data();
                 provinces.add(snapshot.province());
                 if (data.contractAmount() != null) total=total.add(data.contractAmount());
-                if (detail) items.add(new BatchItem(("BIZ".equals(data.refType())?"业务编号 ":"合同编号 ")+data.refNo(),
+                if (detail) items.add(new BatchItem((Boolean.TRUE.equals(data.bizNoFallback())?"合同编号（业务编号兜底） ":"合同编号 ")+data.refNo(),
                         data.unifiedName(),change.after()==null?"软删":change.before()==null?"新增":"覆盖",data.contractAmount()));
             }
             String count=t.changes().size()+" 条";
@@ -33,7 +33,7 @@ final class FormalDiff {
             });
         }
         return new Approval(t.id(),t.version(),t.type(),d.unifiedName(),
-                ("BIZ".equals(d.refType())?"业务编号 ":"合同编号 ")+d.refNo(),c.after().province(),t.applicant(),
+                (Boolean.TRUE.equals(d.bizNoFallback())?"合同编号（业务编号兜底） ":"合同编号 ")+d.refNo(),c.after().province(),t.applicant(),
                 t.submittedAt(),t.status(),"合同总额 "+d.contractAmount()+" 万元，四类签约 "+d.products().total()+" 万元",
                 false,diffs,List.of(),reviewer && "PENDING".equals(t.status()),null,null);
     }
@@ -42,7 +42,7 @@ final class FormalDiff {
         Map<String,Object> out=new LinkedHashMap<>();
         if (snapshot==null) return out;
         var d=snapshot.data();
-        out.put("编号类型","BIZ".equals(d.refType())?"业务编号":"合同编号");
+        out.put("编号状态",Boolean.TRUE.equals(d.bizNoFallback())?"业务编号兜底":"正式合同号");
         out.put("编号",d.refNo());
         out.put("统一项目名称",d.unifiedName());
         out.put("名称锁定",d.confirmName()?"是":"否");

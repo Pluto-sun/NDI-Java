@@ -71,8 +71,9 @@ public class FormalHistoryService {
         var before=image(frozen.before(),links,readable);
         var after=image(frozen.after(),links,readable);
         var error=block(e);
-        return new History(e.id(),e.mergeNo(),before.target(),before.source(),e.reason(),e.operator(),e.reviewer(),
-                e.applied(),e.status(),e.rolled(),e.by(),e.rollbackReason(),e.active(),e.active()?history.routed(e):0,
+        int added=e.active()?history.routed(e):0;
+        return new History(e.id(),e.mergeNo(),before.target(),before.sources(),before.sources().size(),e.reason(),e.operator(),e.reviewer(),
+                e.applied(),e.status(),e.rolled(),e.by(),e.rollbackReason(),e.active(),added,added,
                 e.active() && error==null,error==null?null:error.code(),error==null?null:error.message(),new Snapshot(before,after));
     }
 
@@ -87,7 +88,7 @@ public class FormalHistoryService {
         for (var row : raw.path("revenues")) {
             if (readable.contains(UUID.fromString(row.get("entryId").asText()))) entries.add(json.convertValue(row,Entry.class));
         }
-        return new Image(project(raw.get("target")),project(raw.get("source")),opportunities,entries);
+        return new Image(project(raw.get("target")),FormalHistoryMapper.sources(raw).stream().map(this::project).toList(),opportunities,entries);
     }
 
     private ProductAmounts products(JsonNode raw,String prefix) {
@@ -109,6 +110,11 @@ public class FormalHistoryService {
             String time=raw.get("deleted_at").asText();
             result.put("deletedAt",time.endsWith("Z")?time:time+"Z");
         }
+        var aliases=new ArrayList<Map<String,String>>();
+        for (var alias:raw.path("aliases")) aliases.add(Map.of("refNo",alias.get("refNo").asText(),
+                "targetId",alias.get("targetId").asText()));
+        result.put("aliases",aliases);
+        result.put("bizNoFallback",raw.path("biz_no_fallback").asBoolean());
         result.put("nameLocked",raw.path("name_locked").asBoolean());
         result.put("autoCreated",raw.path("auto_created").asBoolean());
         result.put("benchmark",raw.path("benchmark").asBoolean());
@@ -148,10 +154,10 @@ public class FormalHistoryService {
             var ids=new ArrayList<UUID>();
             var mappings=revenues.findEnabledDigitalMappings();
             var target=recompute(actor,e.target(),ids,mappings);
-            var source=recompute(actor,e.source(),ids,mappings);
-            audit.record(actor,"FORMAL_PROJECT_MERGE",id,"ROLLBACK",Map.of("targetId",e.target(),"sourceId",e.source(),
+            var sources=e.sources().stream().sorted().map(source->recompute(actor,source,ids,mappings)).toList();
+            audit.record(actor,"FORMAL_PROJECT_MERGE",id,"ROLLBACK",Map.of("targetId",e.target(),"sourceIds",e.sources(),
                     "reason",request.reason(),"mergeNo",e.mergeNo(),"entryIds",ids,"returnedEntryCount",count,"status","ROLLED_BACK"));
-            return new Restored("ROLLED_BACK",target,source,count);
+            return new Restored("ROLLED_BACK",target,sources,count);
         } catch (org.springframework.dao.DuplicateKeyException | org.springframework.dao.PessimisticLockingFailureException ex) {
             throw CONFLICT.error();
         }

@@ -34,8 +34,8 @@ public final class RevenueImport extends com.pluto.ndi.shared.imports.ImportMode
                                         REQUIRED.contains(field) ? "REQUIRED" : CONDITIONAL.contains(field) ? "CONDITIONAL" : "OPTIONAL",
                                         switch (field) {
                                             case "省份名称" -> "必填；标准省份、具体组织或数科；旧模板的 -- 按具体组织处理";
-                                            case "业务号码/项目编号" -> "网络化必填，去除首尾空白";
-                                            case "合同编号" -> "网络化可留空，数字化、智能化必填";
+                                            case "业务号码/项目编号" -> "合同编号为空时必填，最多100字符";
+                                            case "合同编号" -> "与业务号码/项目编号至少填写一项，同时填写优先合同编号";
                                             case "条款编号" -> "选填；留空或--统一为空，纯数字整数去除前导零（002→2）";
                                             case "地市/组织名称" -> "标准省份选填；具体组织须填全称，数科自动补齐";
                                             case "审签日期" -> "选填，支持横线或斜线日期及日期时间；--表示无日期";

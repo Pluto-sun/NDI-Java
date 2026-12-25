@@ -35,7 +35,9 @@ class FormalWorkbookTest {
             assertEquals(city.id(),w.cityId());
             assertEquals("P01",w.industryCode());
             assertEquals(4,w.products().total().intValueExact());
-            assertTrue(rows.subList(1,4).stream().allMatch(r->!r.errors().isEmpty()));
+            assertEquals("001",rows.get(1).incoming().refNo());
+            assertFalse(rows.get(1).incoming().bizNoFallback());
+            assertTrue(rows.subList(2,4).stream().allMatch(r->!r.errors().isEmpty()));
             headers.createCell(headers.getLastCellNum()).setCellValue("是否标杆项目");
             out.reset();
             book.write(out);

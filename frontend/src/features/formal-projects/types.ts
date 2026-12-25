@@ -1,4 +1,4 @@
-export type RefType = 'CONTRACT' | 'BIZ';
+export type RefType = 'CONTRACT';
 export const revenueStatuses = [
   '未计收',
   '部分计收',
@@ -32,6 +32,8 @@ export interface FormalProjectItem {
   id: string;
   version: number;
   canEdit: boolean;
+  canEditNumber: boolean;
+  bizNoFallback: boolean;
   provinceId: string;
   cityId?: string | null;
   industryCode?: string;
@@ -82,6 +84,7 @@ export interface FormalProjectNationalKpi {
 
 export interface FormalProjectFilter {
   keyword?: string;
+  numberStatus?: 'CONTRACT' | 'BIZ_FALLBACK';
   revenueStatus?: RevenueStatus;
   attributionConflict?: 'true' | 'false';
   signYear?: string;

@@ -37,12 +37,14 @@ import {
   type FormalProjectNationalKpi,
   type RevenueStatus,
 } from './types';
+import { stripNumber } from '../../shared/contractNumber';
 import { formalApi } from './api';
 
 const year = String(new Date().getFullYear());
 const years = Array.from({ length: 30 }, (_, index) => String(Number(year) + 1 - index));
 const LEDGER_RULES: LedgerRules = {
   keyword: 'text',
+  numberStatus: ['CONTRACT', 'BIZ_FALLBACK'],
   revenueStatus: revenueStatuses,
   attributionConflict: ['true', 'false'],
   signYear: years,
@@ -77,14 +79,18 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const [rows, setRows] = useState<FormalProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
-  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeRows, setMergeRows] = useState<FormalProjectItem[]>([]);
+  const mergeSources = useMemo(() => mergeRows.slice(1), [mergeRows]);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState('');
 
   const filter = useMemo<FormalProjectFilter>(
     () => ({
-      keyword: searchParams.get('keyword') ?? '',
+      numberStatus: (['CONTRACT', 'BIZ_FALLBACK'] as const).find(
+        (s) => s === searchParams.get('numberStatus'),
+      ),
+      keyword: stripNumber(searchParams.get('keyword')),
       revenueStatus: revenueStatuses.find((status) => status === searchParams.get('revenueStatus')),
       attributionConflict: (['true', 'false'] as const).find(
         (value) => value === searchParams.get('attributionConflict'),
@@ -145,7 +151,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         label: '合同签约总额',
         value: formatWan(kpi.contractTotal),
         unit: '万元',
-        breakdown: '合同编号 + 业务编号全量汇总',
+        breakdown: '合同编号全量汇总',
       },
       {
         label: '四类产品签约额合计',
@@ -169,7 +175,18 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         name: 'keyword',
         label: '关键词',
         type: 'input',
-        placeholder: '项目名称 / 合同编号 / 业务编号 / 客户',
+        placeholder: '项目名称 / 合同编号 / 客户',
+      },
+      {
+        name: 'numberStatus',
+        type: 'select',
+        label: '编号状态',
+        placeholder: '全部',
+        'data-testid': 'formal-project-number-status-filter',
+        options: [
+          { value: 'CONTRACT', label: '正式合同号' },
+          { value: 'BIZ_FALLBACK', label: '业务编号兜底' },
+        ],
       },
       {
         name: 'revenueStatus',
@@ -238,7 +255,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const handleSearch = (values: Record<string, unknown>) => {
     const next = new URLSearchParams();
     Object.entries(values).forEach(([k, v]) => {
-      if (typeof v === 'string' && v.trim()) next.set(k, v.trim());
+      if (typeof v === 'string' && stripNumber(v)) next.set(k, stripNumber(v));
     });
     setSearchParams(next);
   };
@@ -316,29 +333,19 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         key: 'contractNo',
         titleText: '合同编号',
         title: '合同编号',
-        width: 148,
-        render: (_: unknown, r: FormalProjectItem) =>
-          r.refType === 'CONTRACT' ? (
-            <Typography.Text copyable={{ text: r.refNo }} style={{ whiteSpace: 'nowrap' }}>
+        width: 230,
+        render: (_: unknown, r: FormalProjectItem) => (
+          <Space wrap size={4}>
+            <Typography.Text copyable={{ text: r.refNo }} style={{ overflowWrap: 'anywhere' }}>
               {r.refNo}
             </Typography.Text>
-          ) : (
-            <Typography.Text type="secondary">—</Typography.Text>
-          ),
-      },
-      {
-        key: 'bizNo',
-        titleText: '业务编号',
-        title: '业务编号',
-        width: 168,
-        render: (_: unknown, r: FormalProjectItem) =>
-          r.refType === 'BIZ' ? (
-            <Typography.Text copyable={{ text: r.refNo }} style={{ whiteSpace: 'nowrap' }}>
-              {r.refNo}
-            </Typography.Text>
-          ) : (
-            <Typography.Text type="secondary">—</Typography.Text>
-          ),
+            {r.bizNoFallback && (
+              <Tag color="orange" data-testid="formal-number-fallback-tag">
+                业务编号兜底
+              </Tag>
+            )}
+          </Space>
+        ),
       },
       {
         key: 'provinceCity',
@@ -596,13 +603,16 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
                       size="small"
                       icon={<MergeCellsOutlined />}
                       disabled={
-                        selectedRows.length !== 2 ||
+                        selectedRows.length < 2 ||
+                        selectedRows.length > 21 ||
                         selectedRows.some((r) => !r.canEdit || r.pendingApproval)
                       }
                       data-testid="formal-projects-merge-btn"
-                      onClick={() => setMergeOpen(true)}
+                      onClick={() => setMergeRows(selectedRows)}
                     >
-                      {selectedRows.length === 2 ? '合并项目（2条）' : '合并项目（请勾选2条）'}
+                      {selectedRows.length >= 2 && selectedRows.length <= 21
+                        ? '合并项目（' + selectedRows.length + '条）'
+                        : '合并项目（请勾选2至21条）'}
                     </ActionButton>
                   )}
                   {canDelete && (
@@ -624,8 +634,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         <>
           <Space size={10} wrap>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              共 <strong className="tabular-nums">{total}</strong>{' '}
-              条正式项目（合同编号与业务编号互斥分列展示）
+              共 <strong className="tabular-nums">{total}</strong> 条正式项目
             </Typography.Text>
             <LedgerViewTools
               accountId={userId}
@@ -693,11 +702,11 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         }
       />
       <FormalProjectMergeDrawer
-        open={mergeOpen}
+        open={!!mergeRows.length}
         isBypass={isBypass}
-        initialTarget={selectedRows[0] ?? null}
-        initialSource={selectedRows[1] ?? null}
-        onClose={() => setMergeOpen(false)}
+        initialTarget={mergeRows[0] ?? null}
+        initialSources={mergeSources}
+        onClose={() => setMergeRows([])}
         onSubmitted={() => {
           setSelectedKeys([]);
           void loadData();

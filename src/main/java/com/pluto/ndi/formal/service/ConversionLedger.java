@@ -47,7 +47,7 @@ public class ConversionLedger {
         c.validateSigning();
         var write = new FormalWrite(c.refType(), c.refNo(), c.sourceOrg(), c.sourceProvince(),
                 source.province(), source.city(), source.name(), false, null, source.customer(), null,
-                source.industry(), source.scenario(), null, date, c.contractAmount(), c.products(), null, null, null);
+                source.industry(), source.scenario(), null, date, c.contractAmount(), c.products(), null, null, null,c.bizNoFallback());
         if (existingRow == null) {
             return new Change(null, null, null, formal.proposal(write, null));
         }
@@ -55,36 +55,56 @@ public class ConversionLedger {
                 formal.before(existingRow), formal.proposal(write, existingRow));
     }
 
-    public void reserve(UUID request, Conversion c, Conversion.Source source, LocalDate date) {
+    public void lockForSubmission(UUID actor, Conversion c) {
+        c.validateSigning();
+        formal.numbers().lockNumbers(actor,List.of(new Ref(c.refType(),c.refNo())));
+    }
+
+    public void lockForDecision(UUID request) {
+        refs.lockReservation(request);
+    }
+
+    public void reserve(UUID actor, UUID request, Conversion c, Conversion.Source source, LocalDate date) {
         proposal(c, source, date, null);
         try {
             var ref = new Ref(c.refType(),c.refNo());
-            refs.lock(List.of(ref));
+            formal.numbers().lockNumbers(actor,List.of(ref));
             refs.rejectAlias(ref);
+            refs.checkReservation(ref,null);
             locks.claim(request,c.refType(),c.refNo());
             var existingId = rows.existing(c.refType(),c.refNo());
-            if (existingId.isPresent() && !FormalService.isMergeableAutoCreated(rows.detail(existingId.get(), false))) {
-                throw FormalError.CONFLICT.error();
-            }
+            if (existingId.isPresent()) checkExisting(actor,rows.detail(existingId.get(),true));
         } catch (DuplicateKeyException | PessimisticLockingFailureException e) {
             throw FormalError.CONFLICT.error();
         }
     }
 
+    private void checkExisting(UUID actor, Map<String,Object> row) {
+        if (!FormalService.isMergeableAutoCreated(row) || Boolean.TRUE.equals(row.get("pendingApproval"))
+                || !visible(actor,row))
+            throw formal.numbers().collision(actor,row);
+    }
+
+    private boolean visible(UUID actor, Map<String,Object> row) {
+        return identity.findPermissionScope(actor,"projects:view")
+                .filter(s->s.contains((UUID)row.get("provinceId"),(UUID)row.get("cityId"))).isPresent();
+    }
+
     public void release(UUID request) { locks.release(request); }
 
-    public void apply(UUID actor, UUID request, Conversion c, Conversion.Source source, LocalDate date) {
+    public void apply(UUID actor, UUID applicant, UUID request, Conversion c, Conversion.Source source, LocalDate date) {
         try {
             var ref = new Ref(c.refType(),c.refNo());
-            refs.lock(List.of(ref));
+            c.validateSigning();
+            formal.numbers().lockNumbers(actor,List.of(ref));
+            refs.checkReservation(ref,request);
             refs.rejectAlias(ref);
             var existingId = rows.existing(c.refType(),c.refNo());
             Map<String, Object> existingRow = null;
             if (existingId.isPresent()) {
                 existingRow = rows.detail(existingId.get(), true);
-                if (Boolean.TRUE.equals(existingRow.get("pendingApproval")) || !FormalService.isMergeableAutoCreated(existingRow)) {
-                    throw FormalError.CONFLICT.error();
-                }
+                checkExisting(actor,existingRow);
+                if (!actor.equals(applicant) && !visible(applicant,existingRow)) throw FormalError.DENIED.error();
             }
             var change = proposal(c, source, date, existingRow);
             var id = rows.apply(actor, change);

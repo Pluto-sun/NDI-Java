@@ -1,16 +1,16 @@
 package com.pluto.ndi.formal.service;
 
+import com.pluto.ndi.formal.dto.RevenueReference;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.FormalError;
 import com.pluto.ndi.formal.dto.FormalRevenueSyncDtos.BackfillSkippedItem;
 import com.pluto.ndi.formal.dto.FormalRevenueSyncDtos.RevenueBackfillReport;
-import com.pluto.ndi.formal.dto.FormalRevenueSyncDtos.RevenueSyncSourceRow;
 import com.pluto.ndi.formal.mapper.FormalRevenueBackfillMapper;
 import com.pluto.ndi.formal.mapper.FormalRevenueSyncMapper;
 import com.pluto.ndi.formal.service.FormalRevenueSyncService.SyncExecution;
 import com.pluto.ndi.formal.service.FormalRevenueSyncService.SyncOutcome;
-import com.pluto.ndi.formal.service.FormalRevenueSyncService.SyncRefKey;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import java.time.Clock;
@@ -24,7 +24,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -35,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class FormalRevenueBackfillService {
 
-    public static final String STARTUP_RUN_KEY = "STARTUP_INITIAL_BACKFILL_V1";
+    public static final String STARTUP_RUN_KEY = "UNIFIED_CONTRACT_V97";
     private static final String MANUAL_ACTIVE_RUN_KEY = "ACTIVE_MANUAL_BACKFILL";
     private static final String MODE_STARTUP = "STARTUP";
     private static final String MODE_MANUAL = "MANUAL";
@@ -73,54 +72,39 @@ public class FormalRevenueBackfillService {
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** 启动一次性幂等回填：仅在尚未成功执行过 STARTUP_INITIAL_BACKFILL_V1 时执行一次。 */
     public Optional<RevenueBackfillReport> runStartupIfNeeded() {
-        if (backfillMapper.hasSucceededRunKey(STARTUP_RUN_KEY)) {
-            return Optional.empty();
-        }
-        if (!runningGuard.compareAndSet(false, true)) {
-            return Optional.empty();
-        }
-        try {
-            if (backfillMapper.hasSucceededRunKey(STARTUP_RUN_KEY) || backfillMapper.hasRunningRun()) {
-                return Optional.empty();
-            }
-            UUID runId = UUID.randomUUID();
-            Instant startedAt = Instant.now(clock);
-            try {
-                requiresNewTx.executeWithoutResult(status -> {
-                    backfillMapper.clearFailedRunKey(STARTUP_RUN_KEY);
-                    backfillMapper.insertRunning(runId, STARTUP_RUN_KEY, MODE_STARTUP, null, startedAt);
-                });
-            } catch (DuplicateKeyException alreadyClaimed) {
-                log.info("Startup formal revenue backfill already claimed or succeeded, skipping.");
-                return Optional.empty();
-            }
-            return Optional.of(executeBackfill(runId, MODE_STARTUP, STARTUP_RUN_KEY, null));
-        } finally {
-            runningGuard.set(false);
-        }
+        if (backfillMapper.hasSucceededRunKey(STARTUP_RUN_KEY)) return Optional.empty();
+        var result=run(null);
+        // 另一实例正在执行时不能让当前实例提前开放写入。
+        if (result.isEmpty() && !backfillMapper.hasSucceededRunKey(STARTUP_RUN_KEY))
+            throw new IllegalStateException("统一合同编号回算尚未完成，请待当前实例成功后启动");
+        return result;
     }
 
-    /** SYSTEM_ADMIN 幂等手动触发历史计收回填。 */
     public RevenueBackfillReport triggerManual(UUID actorId) {
         requireSystemAdmin(actorId);
-        if (!runningGuard.compareAndSet(false, true)) {
-            throw FormalError.CONFLICT.error();
-        }
+        return run(actorId).orElseThrow(FormalError.CONFLICT::error);
+    }
+
+    private Optional<RevenueBackfillReport> run(UUID actor) {
+        if (!runningGuard.compareAndSet(false,true)) return Optional.empty();
         try {
-            if (backfillMapper.hasRunningRun()) {
-                throw FormalError.CONFLICT.error();
-            }
-            UUID runId = UUID.randomUUID();
-            Instant startedAt = Instant.now(clock);
-            try {
-                requiresNewTx.executeWithoutResult(status ->
-                        backfillMapper.insertRunning(runId, MANUAL_ACTIVE_RUN_KEY, MODE_MANUAL, actorId, startedAt));
-            } catch (DuplicateKeyException concurrentRun) {
-                throw FormalError.CONFLICT.error();
-            }
-            return executeBackfill(runId, MODE_MANUAL, null, actorId);
+            return requiresNewTx.execute(guard -> {
+                try {
+                    backfillMapper.lockRun();
+                } catch (org.springframework.dao.PessimisticLockingFailureException busy) {
+                    return Optional.empty();
+                }
+                if (actor==null && backfillMapper.hasSucceededRunKey(STARTUP_RUN_KEY)) return Optional.empty();
+                UUID id=UUID.randomUUID();
+                String mode=actor==null ? MODE_STARTUP : MODE_MANUAL;
+                requiresNewTx.executeWithoutResult(status -> {
+                    backfillMapper.recoverInterrupted(STARTUP_RUN_KEY);
+                    backfillMapper.insertRunning(id,actor==null ? STARTUP_RUN_KEY : MANUAL_ACTIVE_RUN_KEY,
+                            mode,actor,Instant.now(clock));
+                });
+                return Optional.of(executeBackfill(id,mode,actor==null ? STARTUP_RUN_KEY : null,actor));
+            });
         } finally {
             runningGuard.set(false);
         }
@@ -156,77 +140,41 @@ public class FormalRevenueBackfillService {
     private RevenueBackfillReport executeBackfill(
             UUID runId, String triggerMode, String finalRunKey, UUID actorId) {
         try {
-            return requiresNewTx.execute(status -> {
-                List<RevenueSyncSourceRow> allEffective = syncMapper.findAllEffectiveRevenue();
-                Map<String, String> mappings = syncMapper.findEnabledDigitalMappings();
-
-                int scannedCount = allEffective.size();
-                List<BackfillSkippedItem> skippedItems = new ArrayList<>();
-                Map<SyncRefKey, List<RevenueSyncSourceRow>> groupedByRef = new LinkedHashMap<>();
-
-                for (RevenueSyncSourceRow row : allEffective) {
-                    if (row.syncRefType() == null || row.syncRefNo() == null || row.syncRefNo().isBlank()) {
-                        String reasonMessage = FormalRevenueSyncCalculator.CATEGORY_NETWORK.equals(row.category())
-                                ? "网络化计收缺少业务号码/项目编号，已安全跳过"
-                                : "计收记录缺少有效同步匹配编号，已安全跳过";
-                        skippedItems.add(new BackfillSkippedItem(
-                                row.entryId(),
-                                row.feeMonth(),
-                                row.category(),
-                                row.contractNo(),
-                                row.bizNo(),
-                                "EMPTY_NETWORK_BIZ_NO",
-                                reasonMessage));
-                        continue;
-                    }
-                    if (row.syncRefNo().length() > FormalRevenueSyncService.MAX_REF_NO_LENGTH) {
-                        skippedItems.add(new BackfillSkippedItem(
-                                row.entryId(),
-                                row.feeMonth(),
-                                row.category(),
-                                row.contractNo(),
-                                row.bizNo(),
-                                "REF_NO_TOO_LONG",
-                                "匹配编号长度超过 100 字符，无法写入正式项目"));
-                        continue;
-                    }
-                    SyncRefKey key = new SyncRefKey(row.syncRefType(), row.syncRefNo());
-                    groupedByRef.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
-                }
-
-                var seenProjects = new java.util.HashSet<UUID>();
-                int syncedProjectCount = 0;
-                int createdProjectCount = 0;
-                int updatedProjectCount = 0;
-
-                for (Map.Entry<SyncRefKey, List<RevenueSyncSourceRow>> entry : groupedByRef.entrySet()) {
-                    SyncRefKey key = entry.getKey();
-                    SyncExecution execution = syncService.syncByRefWithMappings(
-                            actorId, key.refType(), key.refNo(), mappings);
-                    if (execution.projectId()!=null && !seenProjects.add(execution.projectId())) continue;
-                    SyncOutcome outcome = execution.outcome();
-                    if (outcome == SyncOutcome.CREATED) {
-                        syncedProjectCount++;
-                        createdProjectCount++;
-                    } else if (outcome == SyncOutcome.UPDATED) {
-                        syncedProjectCount++;
-                        updatedProjectCount++;
-                    } else if (outcome == SyncOutcome.UNCHANGED) {
-                        syncedProjectCount++;
-                    } else if (outcome == SyncOutcome.SKIPPED_MISSING_PROVINCE) {
-                        for (RevenueSyncSourceRow skippedRow : entry.getValue()) {
-                            skippedItems.add(new BackfillSkippedItem(
-                                    skippedRow.entryId(),
-                                    skippedRow.feeMonth(),
-                                    skippedRow.category(),
-                                    skippedRow.contractNo(),
-                                    skippedRow.bizNo(),
-                                    "MISSING_ATTRIBUTION_PROVINCE",
-                                    "关联有效计收全部缺失归属省分，已安全跳过自动建项"));
+            syncMapper.validateProjection();
+            int scannedCount = backfillMapper.effectiveCount();
+            List<BackfillSkippedItem> skippedItems = new ArrayList<>();
+            for (var row : syncMapper.invalidEffectiveRevenue()) {
+                var reason=RevenueReference.of(row.contractNo(),row.bizNo()).reasonCode();
+                skippedItems.add(new BackfillSkippedItem(row.entryId(),row.feeMonth(),row.category(),
+                        row.contractNo(),row.bizNo(),reason,"REFERENCE_TOO_LONG".equals(reason)
+                            ? "合同或业务编号超过 100 字符" : "缺少合同及业务编号"));
+            }
+            var counts = new Counts();
+            var mappings = syncMapper.findEnabledDigitalMappings();
+            // 第一轮归集计收，第二轮清扫失去直接计收的项目（可能仍有别名计收）。
+            for (boolean sweep : new boolean[]{false,true}) {
+                String cursor="";
+                while (true) {
+                    var numbers=backfillMapper.numbersAfter(sweep,cursor);
+                    if (numbers.isEmpty()) break;
+                    for (String number : numbers) {
+                        SyncExecution result=requiresNewTx.execute(batch ->
+                                syncService.syncByRefWithMappings(actorId,"CONTRACT",number,mappings));
+                        counts.accept(result);
+                        if (result.outcome()==SyncOutcome.SKIPPED_MISSING_PROVINCE) {
+                            for (var row : syncMapper.findEffectiveRevenueByRef("CONTRACT",number))
+                                skippedItems.add(new BackfillSkippedItem(row.entryId(),row.feeMonth(),row.category(),
+                                        row.contractNo(),row.bizNo(),"MISSING_ATTRIBUTION_PROVINCE",
+                                        "关联有效计收全部缺失归属省分，已安全跳过自动建项"));
                         }
                     }
+                    cursor=numbers.getLast();
                 }
-
+            }
+            return requiresNewTx.execute(status -> {
+                int syncedProjectCount=counts.projects.size();
+                int createdProjectCount=counts.created;
+                int updatedProjectCount=counts.updated;
                 Instant finishedAt = Instant.now(clock);
                 String skipReportJson = serializeSkipped(skippedItems);
                 backfillMapper.markSucceeded(
@@ -260,6 +208,18 @@ public class FormalRevenueBackfillService {
             requiresNewTx.executeWithoutResult(status -> backfillMapper.markFailed(runId, failedAt, ex.getMessage()));
             log.error("Formal revenue backfill failed: runId={}, mode={}", runId, triggerMode, ex);
             throw ex;
+        }
+    }
+
+    private static final class Counts {
+        final java.util.Set<UUID> projects=new java.util.HashSet<>();
+        int created;
+        int updated;
+
+        void accept(SyncExecution result) {
+            if (result.projectId()==null || !projects.add(result.projectId())) return;
+            if (result.outcome()==SyncOutcome.CREATED) created++;
+            if (result.outcome()==SyncOutcome.UPDATED || result.outcome()==SyncOutcome.SOFT_DELETED) updated++;
         }
     }
 

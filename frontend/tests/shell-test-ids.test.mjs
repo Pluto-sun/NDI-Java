@@ -7,15 +7,17 @@ const antd = require('antd');
 // Inline portal slots for server rendering. Use the actual Ant buttons and controls.
 const overlays = {
   Drawer: ({ extra, children, footer }) => h('div', null, extra, children, footer),
-  Modal: ({ children, footer, okButtonProps, cancelButtonProps }) =>
-    h(
+  Modal: ({ children, footer, okButtonProps, cancelButtonProps, modalRender }) => {
+    const content = h(
       'div',
       null,
       children,
       footer === undefined
         ? h('div', null, h(antd.Button, okButtonProps), h(antd.Button, cancelButtonProps))
         : footer,
-    ),
+    );
+    return modalRender ? modalRender(content) : content;
+  },
 };
 const result = await build({
   stdin: {

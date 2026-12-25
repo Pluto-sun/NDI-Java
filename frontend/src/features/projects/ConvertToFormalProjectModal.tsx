@@ -1,3 +1,4 @@
+import { stripNumber, contractRule } from '../../shared/contractNumber';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { jsonBody, requestAt } from '../../shared/api/http';
@@ -7,6 +8,7 @@ import {
   App,
   Button,
   Col,
+  Checkbox,
   Descriptions,
   Form,
   Input,
@@ -23,7 +25,7 @@ import type { ProjectSummary, ReferenceData } from '../../shared/projects/types'
 interface ConvertFormValues {
   approverId: string;
   evidenceDocumentId?: string;
-  refType: 'CONTRACT' | 'BIZ';
+  bizNoFallback: boolean;
   refNo: string;
   sourceOrg: string;
   sourceProvince: string;
@@ -63,10 +65,12 @@ export function ConvertToFormalProjectModal({
   const [form] = Form.useForm<ConvertFormValues>();
   const { message } = App.useApp();
 
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState('');
   const close = () => {
     if (!busy) {
+      setError('');
       setSubmitted('');
       onClose();
     }
@@ -88,11 +92,7 @@ export function ConvertToFormalProjectModal({
       message.error('四类产品签约金额合计必须大于 0 且不能超过合同签约总金额');
       return;
     }
-    const digital = products.gewu + products.bigData + products.wangwu > 0;
-    if (signing.refType !== (digital ? 'CONTRACT' : 'BIZ')) {
-      message.error(digital ? '含数字化或智能化产品，请使用合同编号' : '纯网络项目请使用业务编号');
-      return;
-    }
+    setError('');
     setBusy(true);
     try {
       const result = await requestAt<{ approvalId: string }>(
@@ -102,6 +102,8 @@ export function ConvertToFormalProjectModal({
           method: 'POST',
           ...jsonBody({
             ...signing,
+            refType: 'CONTRACT',
+            refNo: stripNumber(signing.refNo),
             products,
             version: 'versionNo' in source ? source.versionNo : source.version,
           }),
@@ -110,7 +112,7 @@ export function ConvertToFormalProjectModal({
       setSubmitted(result.approvalId);
       message.success('转正式项目审批已提交');
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '提交失败，请重试');
+      setError(reason instanceof Error ? reason.message : '提交失败，请重试');
     } finally {
       setBusy(false);
     }
@@ -132,7 +134,12 @@ export function ConvertToFormalProjectModal({
               查看申请
             </Link>
           ) : (
-            <Button loading={busy} type="primary" onClick={() => form.submit()}>
+            <Button
+              data-testid="conversion-submit-btn"
+              loading={busy}
+              type="primary"
+              onClick={() => form.submit()}
+            >
               提交转正式项目审批
             </Button>
           )}
@@ -166,20 +173,16 @@ export function ConvertToFormalProjectModal({
             </Descriptions>
           </FormSection>
 
+          {error && <Alert type="error" title={error} showIcon />}
           <Form<ConvertFormValues>
+            onValuesChange={() => setError('')}
             form={form}
             preserve={false}
             disabled={busy || !!submitted}
             layout="vertical"
             key={opportunity.id}
             initialValues={{
-              refType:
-                opportunity.estProducts.gewu +
-                  opportunity.estProducts.bigData +
-                  opportunity.estProducts.wangwu >
-                0
-                  ? 'CONTRACT'
-                  : 'BIZ',
+              bizNoFallback: false,
               refNo: '',
               sourceOrg: '',
               sourceProvince: opportunity.province,
@@ -194,28 +197,15 @@ export function ConvertToFormalProjectModal({
             <FormSection title="补录正式项目编号与签约金额（万元）">
               <Row gutter={12}>
                 <Col span={12}>
-                  <Form.Item
-                    name="refType"
-                    label="编号类型"
-                    rules={[{ required: true, message: '请选择编号类型' }]}
-                  >
-                    <Select
-                      options={[
-                        { value: 'CONTRACT', label: '合同编号 (CONTRACT)' },
-                        { value: 'BIZ', label: '业务编号 (BIZ)' },
-                      ]}
-                    />
+                  <Form.Item name="refNo" label="合同编号" required rules={[contractRule]}>
+                    <Input data-testid="conversion-number-input" />
                   </Form.Item>
                 </Col>
                 <Col span={12}>
-                  <Form.Item
-                    name="refNo"
-                    label="合同编号 / 业务编号"
-                    rules={[
-                      { required: true, whitespace: true, max: 100, message: '请输入唯一编号' },
-                    ]}
-                  >
-                    <Input placeholder="请输入唯一合同号或业务号" />
+                  <Form.Item name="bizNoFallback" valuePropName="checked">
+                    <Checkbox data-testid="conversion-fallback-check">
+                      暂无正式合同号，先以业务编号兜底
+                    </Checkbox>
                   </Form.Item>
                 </Col>
                 <Col span={12}>

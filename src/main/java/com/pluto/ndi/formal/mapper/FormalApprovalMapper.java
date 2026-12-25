@@ -32,7 +32,7 @@ public class FormalApprovalMapper {
 
     public void claim(UUID id, String type, String number) {
         jdbc.update("INSERT INTO formal_pending_reference(ref_type,ref_no,approval_id) VALUES(?,?,UUID_TO_BIN(?))",
-                type, number, id.toString());
+                "CONTRACT", number, id.toString());
     }
 
     public void release(UUID id) {
@@ -65,12 +65,14 @@ public class FormalApprovalMapper {
         for (var change : changes) {
             var next = (change.after()==null ? change.before() : change.after()).data();
             claim(id, next.refType(), next.refNo());
+            if (change.before()!=null && !change.before().data().refNo().equals(next.refNo()))
+                claim(id,"CONTRACT",change.before().data().refNo());
             jdbc.update("""
                 INSERT INTO formal_approval_item(approval_id,row_no,action_code,project_id,base_version,
                     ref_type,ref_no,before_json,after_json)
                 VALUES(UUID_TO_BIN(?),?,?,UUID_TO_BIN(?),?,?,?,?,?)
                 """,id.toString(),++index,payload!=null ? "MERGE" : change.after()==null ? "DELETE" : change.projectId()==null ? "CREATE" : "EDIT",
-                    Objects.toString(change.projectId(),null),change.baseVersion(),next.refType(),next.refNo(),
+                    Objects.toString(change.projectId(),null),change.baseVersion(),"CONTRACT",next.refNo(),
                     encode(change.before()),encode(change.after()));
         }
         return id;

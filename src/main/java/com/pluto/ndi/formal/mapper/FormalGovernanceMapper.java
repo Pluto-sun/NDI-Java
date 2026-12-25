@@ -27,12 +27,12 @@ public class FormalGovernanceMapper {
                 SELECT e.* FROM effective e
                 LEFT JOIN grouped g ON g.sync_ref_type=e.sync_ref_type
                      AND g.ref_no=e.sync_ref_no COLLATE utf8mb4_0900_ai_ci
-                WHERE (e.sync_ref_type='BIZ' AND (e.sync_ref_no IS NULL OR CHAR_LENGTH(e.sync_ref_no)>100))
+                WHERE e.sync_ref_no IS NULL
                    OR (g.ref_no IS NOT NULL
                       AND NOT EXISTS (SELECT 1 FROM formal_project p WHERE p.active_key=1
                           AND p.ref_type=g.sync_ref_type AND p.ref_no=g.ref_no)
-                      AND NOT EXISTS (SELECT 1 FROM formal_project_merge m WHERE m.active_key=1
-                          AND m.ref_type=g.sync_ref_type AND m.ref_no=g.ref_no))
+                      AND NOT EXISTS (SELECT 1 FROM formal_ref_alias m WHERE m.active_key=1
+                          AND m.ref_no=g.ref_no))
                 ORDER BY e.effective_at DESC,e.entry_id
                 """, FormalRevenueSyncMapper::mapRevenueRow);
     }
@@ -51,8 +51,8 @@ public class FormalGovernanceMapper {
                     WITH RECURSIVE refs(root,id,ref_type,ref_no) AS (
                         SELECT id,id,ref_type,ref_no FROM formal_project WHERE active_key=1 AND BIN_TO_UUID(id) IN (:ids)
                         UNION DISTINCT
-                        SELECT r.root,m.source_id,m.ref_type,m.ref_no
-                        FROM formal_project_merge m JOIN refs r ON r.id=m.target_id WHERE m.active_key=1
+                        SELECT r.root,m.source_id,'CONTRACT',m.ref_no
+                        FROM formal_ref_alias m JOIN refs r ON r.id=m.owner_id WHERE m.active_key=1
                     ), effective AS (
                     """ + EFFECTIVE_REVENUE_SELECT + """
                     )

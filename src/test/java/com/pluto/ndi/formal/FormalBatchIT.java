@@ -68,6 +68,26 @@ class FormalBatchIT extends ApplicationMySqlIT {
         }
     }
 
+    @org.junit.jupiter.api.Nested class UnifiedImport {
+        @Test void prefersContractAndFallsBackAcrossProducts() throws Exception {
+            try (var book=new XSSFWorkbook(new ByteArrayInputStream(file(admin,10,"　"," HT "," ")))) {
+                var sheet=book.getSheetAt(0);
+                sheet.getRow(1).getCell(2).setCellValue("　B1　");
+                sheet.getRow(2).getCell(2).setCellValue("B2");
+                var out=new ByteArrayOutputStream();
+                book.write(out);
+                var rows=batch.preview(admin,out.toByteArray()).rows();
+                assertTrue(rows.getFirst().errors().isEmpty());
+                assertEquals("B1",rows.getFirst().incoming().refNo());
+                assertTrue(rows.getFirst().incoming().bizNoFallback());
+                assertTrue(rows.get(1).errors().isEmpty());
+                assertEquals("HT",rows.get(1).incoming().refNo());
+                assertFalse(rows.get(1).incoming().bizNoFallback());
+                assertFalse(rows.getLast().errors().isEmpty());
+            }
+        }
+    }
+
     @Test void oneTicketWithFrozenRowsAndRepeatableConfirmation() throws Exception {
         var duplicate=preview(reporter,10,"A","a");
         assertTrue(duplicate.rows().stream().allMatch(r->!r.errors().isEmpty()));
@@ -82,7 +102,7 @@ class FormalBatchIT extends ApplicationMySqlIT {
         var ticket=service.approval(reviewer,result.approvalId());
         assertTrue(ticket.isBatch());
         assertEquals(2,ticket.batchItems().size());
-        assertTrue(service.conflict(reviewer,new NumberCheck("CONTRACT","A")).isEmpty());
+        assertEquals(FormalError.NUMBER_PENDING,assertThrows(BusinessException.class,()->service.conflict(reviewer,new NumberCheck("CONTRACT","A"))).errorCode());
         assertThrows(BusinessException.class,()->batch.confirm(reviewer,preview(reviewer,11,"B").id(),accept));
         assertEquals(2,service.decide(reviewer,ticket.id(),approve).affected());
         assertEquals(result,batch.confirm(reporter,draft.id(),accept));
@@ -195,8 +215,8 @@ class FormalBatchIT extends ApplicationMySqlIT {
         var ticket=batch.confirm(reporter,preview(reporter,12,"A","B").id(),accept).approvalId();
         // Simulate another writer bypassing reservations between submission and decision.
         jdbc.update("UPDATE formal_project SET ref_no='B' WHERE ref_no='C'");
-        assertEquals(FormalError.CONFLICT,assertThrows(BusinessException.class,()->service.decide(reviewer,ticket,approve)).errorCode());
-        assertTrue(service.conflict(admin,new NumberCheck("CONTRACT","A")).isEmpty());
+        assertEquals(FormalError.NUMBER_EXISTS,assertThrows(BusinessException.class,()->service.decide(reviewer,ticket,approve)).errorCode());
+        assertEquals(FormalError.NUMBER_PENDING,assertThrows(BusinessException.class,()->service.conflict(admin,new NumberCheck("CONTRACT","A"))).errorCode());
         assertEquals("PENDING",service.approval(reviewer,ticket).status());
         service.decide(reviewer,ticket,reject);
         assertEquals(1,batch.confirm(admin,preview(admin,10,"A").id(),accept).affected());

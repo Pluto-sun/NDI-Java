@@ -209,7 +209,7 @@ test('集团三步导入33字段、修正重复条款、只导入一次；省市
   await expectImportRules(
     page,
     'upload',
-    '金额以元填写，最多15位小数，超过15位有效数字请用文本单元格，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化须有直接认定权限，并填写业务号码/项目编号、非零认定金额和对应省分（集成）。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
+    '金额以元填写，最多15位小数，超过15位有效数字请用文本单元格，支持负数冲减。必填费用账期、省份、产品名称和三化分类；合同编号与业务号码/项目编号至少填写一项，同时填写优先合同编号。网络化须有直接认定权限，并填写非零认定金额和对应省分（集成）。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
   );
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '计收.xlsx',
@@ -580,7 +580,7 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
   for (const category of ['数字化', '智能化']) {
     await selectAntdOption(page, '三化分类', category, { scope });
     const contractInput = scope.getByLabel('合同编号', { exact: true });
-    await expect(contractInput).toHaveAttribute('required', '');
+    await expect(contractInput).not.toHaveAttribute('required', '');
     const response = await request.post(root, {
       headers: { 'X-NDI-Actor-Id': ids.admin },
       data: {
@@ -597,14 +597,14 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
       },
     });
     expect(response.status()).toBe(400);
-    expect(await response.text()).toContain('合同编号必填');
+    expect(await response.text()).toContain('至少填写一项');
   }
   await selectAntdOption(page, '三化分类', '网络化', { scope });
   const number = scope.getByTestId('revenue-business-number-input');
-  await expect(number).toHaveAttribute('required', '');
+  await expect(number).not.toHaveAttribute('required', '');
   await expect(scope.getByLabel('合同编号', { exact: true })).not.toHaveAttribute('required', '');
   await number.fill('   ');
-  await expect(scope.getByText('业务号码/项目编号必填（网络化）')).toBeVisible();
+  await expect(scope.getByText(/至少填写一项/).first()).toBeVisible();
   await number.fill('000042');
   await expect(number).not.toHaveAttribute('aria-invalid', 'true');
   const networkManual = await request.post(root, {
@@ -619,7 +619,7 @@ test('计收新增校验必填及条件必填来源字段，导入可修正缺�
     },
   });
   expect(networkManual.status()).toBe(400);
-  expect(await networkManual.text()).toContain('业务号码/项目编号必填（网络化）');
+  expect(await networkManual.text()).toContain('至少填写一项');
   await page.goto('/revenue/import');
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '必填来源字段.xlsx',
@@ -747,13 +747,15 @@ test('集团导入数字化和智能化时四项认定信息直接生效', async
   }
 });
 
-test('网络化导入允许取消合同编号映射，其他分类预检报错', async ({ page, request }) => {
+test('三类计收均允许取消合同编号映射并使用业务号码', async ({ page, request }) => {
   const prefix = 'IMPORT-NO-CONTRACT-' + randomUUID();
   const rows = ['网络化', '数字化', '智能化'].map((category) => ({
     ...source(prefix + '-' + category),
     '业务号码/项目编号': prefix + '-' + category,
     三化分类: category,
     认定金额: '23.50',
+    通报项目名称: category === '网络化' ? '' : category + '导入',
+    项目状态: category === '网络化' ? '' : '已上线',
     '对应省分（集成）': '数智',
   }));
   await page.goto('/revenue/import');
@@ -764,24 +766,22 @@ test('网络化导入允许取消合同编号映射，其他分类预检报错',
     buffer: importWorkbook(rows),
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  await expect(
-    importSelection(page.getByRole('combobox', { name: '映射：通报项目名称', exact: true })),
-  ).toHaveAttribute('data-import-value', '');
   const contract = page.getByRole('combobox', { name: '映射：合同编号', exact: true });
-  await expect(page.getByText('网络化必填，去除首尾空白')).toBeVisible();
-  await expect(page.getByText('网络化可留空，数字化、智能化必填')).toBeVisible();
+  await expect(page.getByText(/合同编号为空时必填/)).toBeVisible();
+  await expect(page.getByText(/同时填写优先合同编号/)).toBeVisible();
   await chooseImportOption(page, contract, '不映射');
   await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /合同编号必填/ })).toHaveCount(2);
-  await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
+  await expect(page.getByRole('cell', { name: /至少填写一项/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '确认导入 3 行并结束任务', exact: true }).click();
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   const { items } = await api<{ items: Entry[] }>(request, ids.admin, '?search=' + prefix);
-  expect(items).toHaveLength(1);
-  expect(items[0].source['三化分类']).toBe('网络化');
-  expect(items[0].state).toBe('RECOGNIZED');
-  expect(items[0].contractNo).toBe('');
-  expect(items[0].recognition?.reportedProjectName).toBe('');
-  expect(Number(items[0].recognition?.amount)).toBe(23.5);
+  expect(items).toHaveLength(3);
+  for (const item of items) {
+    expect(item.state).toBe('RECOGNIZED');
+    expect(item.contractNo).toBe('');
+    expect(item.source['业务号码/项目编号']).toBe(prefix + '-' + item.source['三化分类']);
+    expect(Number(item.recognition?.amount)).toBe(23.5);
+  }
 });
 
 test('混合工作簿预检按归属和分类校验地市，并导入负金额冲减', async ({ page, request }, info) => {

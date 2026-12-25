@@ -101,6 +101,9 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
             }
             stored.add(new ImportTemplateConfigurationMapper.StoredField(item.fieldKey(), item.enabled(), note));
         }
+        var numbers=numberFields(key);
+        if (!numbers.isEmpty() && stored.stream().noneMatch(f->numbers.contains(f.fieldKey()) && f.enabled()))
+            throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         mapper.save(key, stored, actor);
         var after = current(key);
         audit.record(
@@ -131,16 +134,31 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
         return after;
     }
 
+    private static List<String> numberFields(ImportTemplateKey key) {
+        return switch (key) {
+            case FORMAL_PROJECTS -> List.of("合同编号","业务编号");
+            case REVENUE -> List.of("合同编号","业务号码/项目编号");
+            default -> List.of();
+        };
+    }
+
     private ImportTemplateConfig current(ImportTemplateKey key) {
         var stored = mapper.read(key);
         var defaultsByKey = defaultFieldMap(key);
+        var numbers=numberFields(key);
+        boolean bothDisabled=!numbers.isEmpty() && numbers.stream().allMatch(n->stored.fields().stream()
+                .anyMatch(f->n.equals(f.fieldKey()) && !f.enabled()));
         var resolved = new ArrayList<ImportTemplateFieldConfig>(defaultsByKey.size());
         var seen = new HashSet<String>();
         for (var saved : stored.fields()) {
             var spec = defaultsByKey.get(saved.fieldKey());
             if (spec == null || !seen.add(saved.fieldKey())) continue;
-            boolean enabled = spec.locked() || saved.enabled();
+            boolean enabled = spec.locked() || saved.enabled() || bothDisabled && "合同编号".equals(spec.fieldKey());
             String note = saved.customNote() == null ? spec.customNote() : saved.customNote();
+            if (numbers.contains(spec.fieldKey()) && (note.isBlank() || List.of(
+                    "非纯5G专网项目必填；与业务编号二选一","纯5G专网项目必填；与合同编号二选一",
+                    "网络化时必填，文本格式保留前导零","数字化或智能化时必填；网络化可留空").contains(note)))
+                note=spec.customNote();
             resolved.add(new ImportTemplateFieldConfig(
                     spec.fieldKey(),
                     spec.label(),

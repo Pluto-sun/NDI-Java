@@ -37,6 +37,9 @@ export function MonthPicker({
       placeholder="请选择月份"
       disabledDate={minMonth || maxMonth ? disabledDate : undefined}
       onChange={(next) => onChange(next ? next.format('YYYY-MM') : '')}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.preventDefault();
+      }}
       className="ndi-antd-scope"
       style={{ width: '100%' }}
     />

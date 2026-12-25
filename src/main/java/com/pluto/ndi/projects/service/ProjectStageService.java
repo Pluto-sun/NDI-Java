@@ -155,6 +155,7 @@ public class ProjectStageService {
 
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Conversion.Result convert(UUID actorId, UUID id, Conversion c) {
+        ledger.lockForSubmission(actorId,c);
         var project = projectRepository.findLockedById(id)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.NOT_FOUND));
         var at = clock.instant();
@@ -166,7 +167,7 @@ public class ProjectStageService {
             var request = ProjectApprovalRequestEntity.conversion(project, level, actorId, actorId, c, occurred, at);
             monthlySnapshots.ensureBaseline(project);
             var before = projectSnapshot(project);
-            ledger.reserve(request.id(), c, source(project), occurred.atZone(BUSINESS_ZONE).toLocalDate());
+            ledger.reserve(actorId,request.id(), c, source(project), occurred.atZone(BUSINESS_ZONE).toLocalDate());
             applyConversion(project, request, actorId, at);
             project.recordOpportunityDate(at);
             projectRepository.saveAndFlush(project);
@@ -184,7 +185,7 @@ public class ProjectStageService {
         var approverId = resolveApproverId(actorId, c.approverId(), snapshot, project);
         var request = ProjectApprovalRequestEntity.conversion(project, level, actorId, approverId, c, occurred, at);
         request.freezeApproverPolicy(approvalPolicies.toJson(snapshot));
-        ledger.reserve(request.id(), c, source(project), occurred.atZone(BUSINESS_ZONE).toLocalDate());
+        ledger.reserve(actorId,request.id(), c, source(project), occurred.atZone(BUSINESS_ZONE).toLocalDate());
         approvalRepository.save(request);
         actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
         notifySubmitted(request, snapshot, at);
@@ -281,6 +282,10 @@ public class ProjectStageService {
                 project.customerName(),project.customerNeed(),project.industryCode(),scenario,project.coCreationBenchmark());
     }
 
+    void lockConversionNumber(UUID requestId) {
+        ledger.lockForDecision(requestId);
+    }
+
     void releaseConversion(ProjectApprovalRequestEntity request) {
         if (request.isConversion()) ledger.release(request.id());
     }
@@ -289,7 +294,7 @@ public class ProjectStageService {
         var c = request.conversionPayload();
         var occurred = request.stageOccurredAt();
         validateConversion(request.initiatorId(),project,c,occurred);
-        ledger.apply(actor,request.id(),c,source(project),occurred.atZone(BUSINESS_ZONE).toLocalDate());
+        ledger.apply(actor,request.initiatorId(),request.id(),c,source(project),occurred.atZone(BUSINESS_ZONE).toLocalDate());
         project.convert(actor,at);
         project.recordAttributionMonth(occurred);
         milestoneRepository.save(ProjectStageMilestoneEntity.approvedAdvance(project.id(),ProjectStage.CONVERTED,actor,occurred));

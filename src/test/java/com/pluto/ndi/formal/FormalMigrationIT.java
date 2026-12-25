@@ -6,6 +6,55 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 class FormalMigrationIT extends SharedMySqlIT {
+    @org.junit.jupiter.api.Nested
+    class Unified {
+        @Test void collisionStopsBeforeDdlThenCleanUpgradeMarksFallback() throws Exception {
+            var db=isolatedDatabase("formal_unified");
+            var config=Flyway.configure().dataSource(db.getJdbcUrl(),db.getUsername(),db.getPassword());
+            config.target("96").load().migrate();
+            var migration=config.target("97").load();
+            try (var conn=java.sql.DriverManager.getConnection(db.getJdbcUrl(),db.getUsername(),db.getPassword());
+                 var stmt=conn.createStatement()) {
+                assertEquals(2,stmt.executeUpdate("""
+                    INSERT INTO formal_project(id,ref_type,ref_no,source_org,source_province,province_id,
+                        unified_name,auto_created,created_by,created_at,updated_by,updated_at)
+                    SELECT UUID_TO_BIN(UUID()),t,n,'org','province',p.id,'name',1,p.id,NOW(),p.id,NOW()
+                    FROM (SELECT id FROM organization_province LIMIT 1) p
+                    CROSS JOIN (SELECT 'BIZ' t,'　abc' n UNION ALL SELECT 'CONTRACT','ABC') k
+                    """));
+                var blocked=assertThrows(org.flywaydb.core.api.FlywayException.class,migration::migrate);
+                assertTrue(blocked.getMessage().contains("1242"),blocked.getMessage());
+                try(var rs=stmt.executeQuery("SHOW COLUMNS FROM formal_project LIKE 'biz_no_fallback'")) {
+                    assertFalse(rs.next());
+                }
+                stmt.executeUpdate("UPDATE formal_project SET ref_no='other' WHERE ref_type='CONTRACT'");
+                stmt.executeUpdate("""
+                        INSERT INTO revenue_entry(id,specific_organization,contract_no,clause_no,clause_amount,
+                            source_amount,source_fields,created_by,created_at,updated_at,account_month)
+                        SELECT UUID_TO_BIN(UUID()),1,c,k,1,1,JSON_OBJECT('三化分类','网络化','业务号码/项目编号',b),
+                            UUID_TO_BIN(UUID()),UTC_TIMESTAMP(),UTC_TIMESTAMP(),'2026-12-01'
+                        FROM (SELECT '　HT　' c,'A' k,NULL b UNION ALL SELECT '--','B','　YW　'
+                              UNION ALL SELECT 'ok','C',REPEAT('字',101) UNION ALL SELECT '','D',NULL) x
+                        """);
+                migration.repair();
+                migration.migrate();
+                try(var rs=stmt.executeQuery("SELECT sync_ref_no,sync_fallback FROM revenue_entry ORDER BY clause_no")) {
+                    for (String expected : new String[]{"HT","YW",null,null}) {
+                        assertTrue(rs.next());
+                        assertEquals(expected,rs.getString(1));
+                        assertEquals("YW".equals(expected),rs.getBoolean(2));
+                    }
+                }
+                try(var rs=stmt.executeQuery("SELECT ref_type,ref_no FROM formal_project WHERE biz_no_fallback")) {
+                    assertTrue(rs.next());
+                    assertEquals("CONTRACT",rs.getString(1));
+                    assertEquals("abc",rs.getString(2));
+                    assertFalse(rs.next());
+                }
+            }
+        }
+    }
+
     @Test void migratesFromPreSplitToSeparateLedgers() {
         var db = isolatedDatabase("formal_upgrade");
         // V85 belongs to main and is absent on the pre-integration feature branch.

@@ -5,7 +5,7 @@ import java.util.List;
 
 public enum ListColumnCatalog {
     FORMAL_PROJECTS("正式项目", columns(
-            "unifiedName:统一项目名称|contractNo:合同编号|bizNo:业务编号|provinceCity:归属省分/地市|sourceOrg:签约项目来源组织|sourceProvince:签约项目来源省分|customerName:客户名称|contractAmount:合同总额(万)|fourProducts:四类产品(万)|revenueTotal:累计计收(万)|pendingRevenue:待计收额(万)|completionRate:完成率|revenueStatus:计收状态|benchmark:标杆项目"),
+            "unifiedName:统一项目名称|contractNo:合同编号|provinceCity:归属省分/地市|sourceOrg:签约项目来源组织|sourceProvince:签约项目来源省分|customerName:客户名称|contractAmount:合同总额(万)|fourProducts:四类产品(万)|revenueTotal:累计计收(万)|pendingRevenue:待计收额(万)|completionRate:完成率|revenueStatus:计收状态|benchmark:标杆项目"),
             List.of("unifiedName")),
     PROJECTS("商机列表", columns(
             "name:商机名称|location:归属|customer:客户|stage:阶段|category:类别|signing-subject:签约主体|total:预计总金额|owners:项目负责人|month:项目所属月份|industry:行业|industry-product:行业版产品|co-creation-benchmark:是否标杆项目"),

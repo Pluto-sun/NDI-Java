@@ -100,17 +100,21 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
         }
     }
 
+    private static String migrated(ListColumnCatalog list,String field) {
+        return list==ListColumnCatalog.FORMAL_PROJECTS && "bizNo".equals(field) ? "contractNo" : field;
+    }
+
     private Fixed current(ListColumnCatalog list) {
         var settings = mapper.settings(list);
-        var order = new ArrayList<>(settings.order().stream().filter(list::contains).distinct().toList());
+        var order = new ArrayList<>(settings.order().stream().map(id->migrated(list,id)).filter(list::contains).distinct().toList());
         list.fields().stream().map(ListColumnCatalog.Field::id).filter(id -> !order.contains(id)).forEach(order::add);
-        var hidden = settings.hidden().stream()
+        var hidden = settings.hidden().stream().map(id->migrated(list,id))
                 .filter(id -> list.contains(id) && !list.isLocked(id))
                 .distinct()
                 .toList();
         var hiddenSet = new HashSet<>(hidden);
         var fixed = availableFields(list).stream().filter(id -> !hiddenSet.contains(id)).toList();
-        var sortable = settings.sortable().stream()
+        var sortable = settings.sortable().stream().map(id->migrated(list,id)).distinct()
                 .filter(ListSortFields.fields(list.name())::containsKey)
                 .toList();
         return new Fixed(fixed, List.copyOf(order), sortable, List.copyOf(hidden), list.lockedFields(), settings.version());
@@ -186,7 +190,7 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
     }
 
     private List<String> availableFields(ListColumnCatalog list) {
-        return mapper.read(list).stream().filter(list::contains).distinct().limit(ListColumnCatalog.MAX_FIXED).toList();
+        return mapper.read(list).stream().map(id->migrated(list,id)).filter(list::contains).distinct().limit(ListColumnCatalog.MAX_FIXED).toList();
     }
 
     private void requireAdmin(UUID actor) {

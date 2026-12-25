@@ -62,7 +62,7 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
         name: 'keyword',
         label: '名称 / 编号',
         type: 'input',
-        placeholder: '项目或商机名称、合同/业务编号',
+        placeholder: '项目或商机名称、合同编号',
       },
       {
         name: 'provinceId',
@@ -110,8 +110,8 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
         },
         {
           key: 'refOrStage',
-          titleText: '合同/业务编号或阶段',
-          title: '合同/业务编号或阶段',
+          titleText: '合同编号或阶段',
+          title: '合同编号或阶段',
           dataIndex: 'refOrStage',
           width: 155,
         },
