@@ -129,6 +129,9 @@ public class RevenueDeletionService {
     }
 
     private Result execute(UUID actor, RevenueAccessService.Access rights, Filter filter, Ticket ticket) {
+        var initial = mapper.deletionMatches(rights, filter, false);
+        if (!Arrays.equals(ticket.digest(),digest(initial))) throw stale();
+        sync.lockReferences(initial.stream().map(Match::ref).distinct().map(RevenueService::syncKey).toList());
         var rows = mapper.deletionMatches(rights, filter, true);
         if (rows.isEmpty() || !Arrays.equals(ticket.digest(), digest(rows))) throw stale();
         var refs = rows.stream().map(Match::ref).distinct().map(RevenueService::syncKey).toList();

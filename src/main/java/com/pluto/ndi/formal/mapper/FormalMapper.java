@@ -159,7 +159,7 @@ public class FormalMapper {
         return jdbc.queryForList("""
                 SELECT BIN_TO_UUID(id) FROM formal_project
                 WHERE active_key=1 AND ref_type=:type AND ref_no=:number
-                """, Map.of("type", type, "number", number.strip()), String.class)
+                """, Map.of("type", "CONTRACT", "number", number.strip()), String.class)
                 .stream().map(UUID::fromString).findFirst();
     }
 
@@ -181,6 +181,7 @@ public class FormalMapper {
             String key = pos < 0 ? name : name.substring(0,pos) + Character.toUpperCase(name.charAt(pos+1)) + name.substring(pos+2);
             out.put(key,r.getString(name));
         }
+        out.put("bizNoFallback",r.getBoolean("biz_no_fallback"));
         out.put("signDate",r.getDate("sign_date")==null ? null : r.getDate("sign_date").toLocalDate());
         out.put("contractAmount",r.getBigDecimal("contract_amount"));
         var signed = products(r,"");
@@ -234,7 +235,7 @@ public class FormalMapper {
                 UPDATE formal_project SET manual_revision=manual_revision+1,deleted_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),
                     updated_by=UUID_TO_BIN(:actor),version_no=version_no+1
                 WHERE id=UUID_TO_BIN(:id) AND active_key=1 AND version_no=:version
-                  AND NOT EXISTS (SELECT 1 FROM formal_project_merge WHERE target_id=UUID_TO_BIN(:id) AND active_key=1)
+                  AND NOT EXISTS (SELECT 1 FROM formal_ref_alias WHERE owner_id=UUID_TO_BIN(:id) AND active_key=1)
                   AND revenue_status<>'计收完成'
                 """,Map.of("actor",str(actor),"id",str(change.projectId()),"version",change.baseVersion()))!=1)
                 throw FormalError.CONFLICT.error();
@@ -244,7 +245,7 @@ public class FormalMapper {
         var p = d.products()==null ? new Products(null,null,null,null) : d.products();
         var id = change.projectId()==null ? UUID.randomUUID() : change.projectId();
         var args = new MapSqlParameterSource("id",str(id)).addValue("actor",str(actor))
-                .addValue("base",change.baseVersion()).addValue("type",d.refType()).addValue("number",d.refNo())
+                .addValue("base",change.baseVersion()).addValue("type","CONTRACT").addValue("fallback","BIZ".equals(d.refType())).addValue("number",d.refNo())
                 .addValue("org",d.sourceOrg()).addValue("source",d.sourceProvince())
                 .addValue("province",str(d.provinceId())).addValue("city",str(d.cityId()))
                 .addValue("name",d.unifiedName()).addValue("locked",d.confirmName()).addValue("contract",d.contractName())
@@ -253,7 +254,7 @@ public class FormalMapper {
                 .addValue("amount",d.contractAmount()).addValue("net",p.net5g()).addValue("gewu",p.gewu())
                 .addValue("big",p.bigData()).addValue("wangwu",p.wangwu());
         int changed = jdbc.update(change.projectId()==null ? """
-            INSERT INTO formal_project SET id=UUID_TO_BIN(:id),created_by=UUID_TO_BIN(:actor),created_at=UTC_TIMESTAMP(6),
+            INSERT INTO formal_project SET biz_no_fallback=:fallback,id=UUID_TO_BIN(:id),created_by=UUID_TO_BIN(:actor),created_at=UTC_TIMESTAMP(6),
             """ + FIELDS : "UPDATE formal_project SET " + FIELDS + """
             ,manual_revision=manual_revision+1,manually_edited=TRUE,version_no=version_no+1 WHERE id=UUID_TO_BIN(:id) AND version_no=:base AND active_key=1
             """,args);

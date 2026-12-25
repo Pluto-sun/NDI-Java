@@ -60,19 +60,16 @@ class FormalRevenueSyncCalculatorTest {
         }
 
         @Test
-        void normalizesSyncRefByCategoryAndRejectsEmptyOrPlaceholder() {
-            assertEquals(Optional.of(new SyncRef(REF_TYPE_BIZ, "YW-100")),
-                    resolveSyncRef(" 网络化 ", "HT-999", "  YW-100  "));
-            assertEquals(Optional.of(new SyncRef(REF_TYPE_CONTRACT, "HT-200")),
-                    resolveSyncRef("数字化", "  HT-200 ", "YW-999"));
-            assertEquals(Optional.of(new SyncRef(REF_TYPE_CONTRACT, "HT-300")),
-                    resolveSyncRef("智能化", "HT-300", ""));
-
-            assertTrue(resolveSyncRef("网络化", "HT-1", "   ").isEmpty());
-            assertTrue(resolveSyncRef("网络化", "HT-1", "--").isEmpty());
-            assertTrue(resolveSyncRef("数字化", "--", "YW-1").isEmpty());
-            assertTrue(resolveSyncRef("智能化", null, "YW-1").isEmpty());
-            assertTrue(resolveSyncRef("其他", "HT-1", "YW-1").isEmpty());
+        void contractWinsAndFallbackUsesTheSameNamespace() {
+            for (String category : java.util.List.of("网络化","数字化","智能化")) {
+                assertEquals(Optional.of(new SyncRef("CONTRACT","HT")),resolveSyncRef(category,"　HT\t","YW"));
+                String limit = "😀".repeat(100);
+                assertEquals(Optional.of(new SyncRef("CONTRACT",limit)),resolveSyncRef(category," -- ","　"+limit));
+                assertTrue(resolveSyncRef(category,null," -- ").isEmpty());
+                assertTrue(resolveSyncRef(category,limit+"1","YW").isEmpty());
+                assertTrue(resolveSyncRef(category,"HT",limit+"1").isEmpty());
+            }
+            assertTrue(resolveSyncRef("其他","HT","YW").isEmpty());
         }
     }
 

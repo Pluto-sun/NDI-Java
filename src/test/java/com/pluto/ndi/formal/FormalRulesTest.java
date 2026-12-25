@@ -7,6 +7,11 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 class FormalRulesTest {
+    @Test void legacyBusinessReferenceUsesTheSameCleanLockKey() {
+        assertEquals(new com.pluto.ndi.formal.dto.FormalMerge.Ref("CONTRACT","号"),
+                new com.pluto.ndi.formal.dto.FormalMerge.Ref("BIZ","　号\t"));
+    }
+
     @Test void absentProductsRemainDistinctFromExplicitZero() {
         var absent = new Products(null, null, null, null);
         assertNull(absent.total());

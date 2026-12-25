@@ -1,4 +1,5 @@
 package com.pluto.ndi.revenue.util;
+import com.pluto.ndi.formal.dto.RevenueReference;
 
 import com.pluto.ndi.organization.service.*;
 import com.pluto.ndi.revenue.domain.*;
@@ -66,6 +67,9 @@ public class RevenueFields {
             String clauseNo,
             BigDecimal clauseAmount,
             BigDecimal sourceAmount) {
+        public RevenueReference reference() {
+            return RevenueReference.of(contractNo,fields.get("业务号码/项目编号"));
+        }
         public List<String> businessKey() {
             return List.of(fields.getOrDefault("费用账期", ""), contractNo, clauseNo,
                     fields.getOrDefault("业务号码/项目编号", ""),
@@ -101,9 +105,13 @@ public class RevenueFields {
             if (REQUIRED.contains(field) && values.get(field).isBlank()) errors.add(field, "必填");
         var category = values.get(Revenue.CATEGORY_FIELD);
         if (!category.isBlank() && !Revenue.CATEGORIES.contains(category)) errors.add("三化分类", "须为网络化、数字化或智能化");
-        if (Revenue.REVIEWED_CATEGORIES.contains(category) && values.get("合同编号").isBlank()) errors.add("合同编号", "必填");
-        if (Revenue.NETWORK.equals(category) && values.get("业务号码/项目编号").isBlank())
-            errors.add("业务号码/项目编号", "必填（网络化）");
+        for (var key : List.of("合同编号","业务号码/项目编号")) {
+            String number = RevenueReference.clean(values.get(key));
+            values.put(key,number);
+            if (RevenueReference.tooLong(number)) errors.add(key,"不得超过100字");
+        }
+        if (values.get("合同编号").isEmpty() && values.get("业务号码/项目编号").isEmpty())
+            errors.add("合同编号","与业务号码/项目编号至少填写一项");
         String month = values.get("月账期").isBlank() ? null : errors.get("月账期", () -> month(values.get("月账期")));
         if (month != null) values.put("月账期", month);
         if (!values.get("费用账期").isBlank()) {

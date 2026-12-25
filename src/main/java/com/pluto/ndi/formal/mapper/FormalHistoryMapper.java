@@ -102,8 +102,8 @@ public class FormalHistoryMapper {
             WITH RECURSIVE branch(id,ref_type,ref_no) AS (
                 SELECT id,ref_type,ref_no FROM formal_project WHERE id IN (UUID_TO_BIN(:a),UUID_TO_BIN(:b))
                 UNION DISTINCT
-                SELECT m.source_id,m.ref_type,m.ref_no FROM formal_project_merge m
-                JOIN branch b ON b.id=m.target_id WHERE m.active_key=1
+                SELECT m.source_id,'CONTRACT',m.ref_no FROM formal_ref_alias m
+                JOIN branch b ON b.id=m.owner_id WHERE m.active_key=1
             )
             """;
 
@@ -123,7 +123,7 @@ public class FormalHistoryMapper {
                     JOIN JSON_TABLE(s.before_json,'$.revenues[*]' COLUMNS(
                         eid CHAR(36) PATH '$.entryId',rt VARCHAR(12) PATH '$.refType',
                         rn VARCHAR(100) COLLATE utf8mb4_0900_ai_ci PATH '$.refNo')) j
-                    JOIN branch old ON old.ref_type=j.rt AND old.ref_no=j.rn
+                    JOIN branch old ON j.rt IN ('BIZ','CONTRACT') AND old.ref_no=REGEXP_REPLACE(j.rn,'^[[:space:]　]+|[[:space:]　]+$','')
                     WHERE s.merge_id=UUID_TO_BIN(:id) AND UUID_TO_BIN(j.eid)=r.id)
                 """,Map.of("a",e.source().toString(),"b",e.source().toString(),"id",e.id().toString()),Integer.class);
     }
@@ -153,6 +153,9 @@ public class FormalHistoryMapper {
                 UPDATE formal_project_merge SET status='ROLLED_BACK',rolled_back_at=UTC_TIMESTAMP(6),
                     rolled_back_by=UUID_TO_BIN(:actor),rollback_reason=:reason WHERE id=UUID_TO_BIN(:id) AND active_key=1
                 """,args));
+        check(jdbc.update("""
+                UPDATE formal_ref_alias SET deleted_at=UTC_TIMESTAMP(6) WHERE merge_id=UUID_TO_BIN(:id) AND active_key=1
+                """,args));
         for (var link : before.path("opportunities")) {
             if (!e.source().toString().equals(link.path("projectId").asText())) continue;
             String origin=link.get("originId").asText();
@@ -170,10 +173,10 @@ public class FormalHistoryMapper {
             for (String key : List.of("city_id","province_id","source_province","opportunity_id","unified_name",
                     "opportunity_name","contract_name","report_name","revenue_name","contract_amount","net5g",
                     "gewu","big_data","wangwu")) args.addValue(key,row.path(key).asText(null));
-            args.addValue("locked",row.get("name_locked").asBoolean()).addValue("benchmark",row.get("benchmark").asBoolean())
+            args.addValue("edited",row.path("manually_edited").asBoolean()).addValue("locked",row.get("name_locked").asBoolean()).addValue("benchmark",row.get("benchmark").asBoolean())
                     .addValue("pid",row.get("id").asText());
             check(jdbc.update("""
-                    UPDATE formal_project SET merged_by_id=NULL,deleted_at=NULL,city_id=UUID_TO_BIN(:city_id),
+                    UPDATE formal_project SET manually_edited=:edited,merged_by_id=NULL,deleted_at=NULL,city_id=UUID_TO_BIN(:city_id),
                         province_id=UUID_TO_BIN(:province_id),source_province=:source_province,
                         opportunity_id=UUID_TO_BIN(:opportunity_id),unified_name=:unified_name,name_locked=:locked,
                         opportunity_name=:opportunity_name,contract_name=:contract_name,report_name=:report_name,

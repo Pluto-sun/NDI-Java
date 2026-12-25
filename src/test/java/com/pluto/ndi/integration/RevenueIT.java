@@ -497,14 +497,13 @@ class RevenueIT extends ApplicationMySqlIT {
         assertThat(digitalEntry.recognition().projectStatus()).isEqualTo("已上线");
         assertThat(digitalEntry.recognition().integratedProvinceId()).isEqualTo(province);
 
+        intelligent.put("业务号码/项目编号","INT-FALLBACK");
         mapping.remove("合同编号");
         var noContract = new Configuration("来源数据", 1, mapping);
         var adminFile = imports.upload(admin, "网络化.xlsx", recognitionWorkbook(imported, digital, intelligent), null, null);
         var adminMapping = imports.save(admin, adminFile.id(), adminFile.version(), 2, noContract, null);
         var adminPreview = imports.save(admin, adminFile.id(), adminMapping.version(), 3, noContract, null);
-        assertThat(adminPreview.batch().rows().get(1).errorsJson()).contains("合同编号必填");
-        assertThat(adminPreview.batch().rows().get(2).errorsJson()).contains("合同编号必填");
-        assertThat(adminPreview.batch().validRows()).isEqualTo(1);
+        assertThat(adminPreview.batch().validRows()).isEqualTo(3);
         var done = imports.confirm(admin, adminPreview.batch().batchId(), List.of(2));
         var entry = service.detail(admin, done.rows().getFirst().recordId());
         assertThat(entry.state()).isEqualTo("RECOGNIZED");
@@ -1764,15 +1763,16 @@ class RevenueIT extends ApplicationMySqlIT {
         void networkNumberAndAttributionAreRequiredAcrossWritePaths() {
             var row = source();
             row.put("三化分类", " 网络化 ");
+            row.remove("合同编号");
             row.put(BIZ, "　 ");
             var e = entry();
-            assertThatThrownBy(() -> service.create(admin, row, value("1"), null)).hasMessageContaining(BIZ + "必填");
+            assertThatThrownBy(() -> service.create(admin, row, value("1"), null)).hasMessageContaining("至少填写一项");
             assertThatThrownBy(() -> sourceChanges.update(admin, e.id(), e.version(), row, null))
-                    .hasMessageContaining(BIZ + "必填");
+                    .hasMessageContaining("至少填写一项");
             row.put(RevenueImport.PROVINCE, provinceName);
             row.put(RevenueImport.AMOUNT, "1");
-            assertThatThrownBy(() -> service.validateImport(admin, row)).hasMessageContaining(BIZ + "必填");
-            assertThatThrownBy(() -> service.importEntry(admin, row)).hasMessageContaining(BIZ + "必填");
+            assertThatThrownBy(() -> service.validateImport(admin, row)).hasMessageContaining("至少填写一项");
+            assertThatThrownBy(() -> service.importEntry(admin, row)).hasMessageContaining("至少填写一项");
             var missing = new Recognition(BigDecimal.ONE, "缺省分", "实施中", null);
             assertThatThrownBy(() -> service.recognize(reviewer, e.id(), e.version(), missing, group))
                     .hasMessageContaining("对应省分（集成）必填");
@@ -1787,6 +1787,7 @@ class RevenueIT extends ApplicationMySqlIT {
             var root = service.create(admin,source(),value("20"),null);
             var row = source();
             row.put("三化分类","网络化");
+            row.remove("合同编号");
             row.put(BIZ,"ALIAS-01");
             service.create(admin,row,value("10"),null);
             var target = jdbc.queryForObject("SELECT BIN_TO_UUID(id) FROM formal_project WHERE ref_no=?",
@@ -1808,7 +1809,7 @@ class RevenueIT extends ApplicationMySqlIT {
             row.put(BIZ,"OUT-02");
             var moved = sourceChanges.update(admin,extra.id(),extra.version(),row,null);
             project("CONTRACT",root.contractNo(),"-0.001","计收异常",3);
-            project("BIZ","OUT-02","0.0005","已计收（无签约额）",1);
+            project("CONTRACT","OUT-02","0.0005","已计收（无签约额）",1);
             row.put(BIZ,"ALIAS-01");
             sourceChanges.update(admin,moved.id(),moved.version(),row,null);
             absent("OUT-02");
@@ -1838,10 +1839,11 @@ class RevenueIT extends ApplicationMySqlIT {
             assertThat(jdbc.queryForObject("SELECT revenue_wangwu FROM formal_project WHERE active_key=1 AND ref_no=?",
                     BigDecimal.class, "NEW-" + no)).isEqualByComparingTo(exact);
             row.put("三化分类", "网络化");
+            row.remove("合同编号");
             row.put(BIZ, "  0033 ");
             e = sourceChanges.update(admin, e.id(), e.version(), row, null);
             absent("NEW-" + no);
-            project("BIZ", "0033", exact, "已计收（无签约额）", 1);
+            project("CONTRACT", "0033", exact, "已计收（无签约额）", 1);
             service.delete(admin, e.id(), e.version());
             absent("0033");
         }
@@ -1865,14 +1867,15 @@ class RevenueIT extends ApplicationMySqlIT {
         void offsetsRemainUntilLastBatchDeletion() throws Exception {
             var row = source();
             row.put("三化分类", "网络化");
+            row.remove("合同编号");
             row.put(BIZ, "  0099 ");
             var first = service.create(admin, row, value("10"), null);
             row.put(RevenueImport.AMOUNT, "-10");
             row.put(RevenueImport.PROVINCE, provinceName);
             var second = service.importEntry(admin, row);
-            project("BIZ", "0099", "0", "未计收", 2);
+            project("CONTRACT", "0099", "0", "未计收", 2);
             service.delete(admin, first.id(), first.version());
-            project("BIZ", "0099", "-0.001", "计收异常", 1);
+            project("CONTRACT", "0099", "-0.001", "计收异常", 1);
             var third = service.importEntry(admin, row);
             var records = List.of(new Selected(second.id(), second.version()), new Selected(third.id(), third.version()));
             http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/record-deletions/REVENUE")

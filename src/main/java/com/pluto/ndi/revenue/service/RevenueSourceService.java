@@ -24,6 +24,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 public class RevenueSourceService implements com.pluto.ndi.formal.service.FormalRevenueRepair {
   @Override
+  @Transactional(readOnly=true)
+  public void checkRepairAccess(UUID actor,UUID id) {
+    if (!allowed(actor,find(actor,id,false))) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+  }
+
+  @Override
   public void lockForRepair(UUID actor, UUID id) {
     var entry=find(actor,id,true);
     if (!allowed(actor,entry)) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
@@ -32,8 +38,9 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
   }
 
   @Override
-  public void fillBusinessNo(UUID id,String businessNo) {
-    sources.fillBusinessNo(id,businessNo);
+  public void fillNumbers(UUID id,String contractNo,String businessNo) {
+    try { sources.fillNumbers(id,contractNo,businessNo); }
+    catch(DataIntegrityViolationException failure) { throw new BusinessException(CommonErrorCode.CONFLICT); }
   }
 
   @Override
@@ -100,10 +107,15 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
     return new Permissions(can,approval,candidates);
   }
   public Entry update(UUID actor,UUID id,long version,Map<String,String> proposed,UUID approver) {
+    var initial=find(actor,id,false);
+    if(!allowed(actor,initial))throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    var source=fields.normalizeImport(proposed);
+    sync.lockReferences(List.of(RevenueService.syncKey(entries.syncRef(id)),
+        new FormalRevenueSyncService.SyncRefKey("CONTRACT",source.reference().candidate())));
     var e=find(actor,id,true);
     if(!allowed(actor,e))throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
     if(e.version()!=version || e.pendingRequestId()!=null)throw new BusinessException(CommonErrorCode.CONFLICT);
-    var source=fields.normalizeImport(proposed);targetScope(actor,source);
+    targetScope(actor,source);
     if (e.recognition() != null) requireAttribution(source, e.recognition());
     if(sources.duplicate(id,source))throw invalid("费用账期、合同、条款、业务号码、自然客户和产品编码组合已存在");
     if(e.source().equals(source.fields()))return e;

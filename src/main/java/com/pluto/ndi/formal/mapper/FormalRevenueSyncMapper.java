@@ -87,9 +87,7 @@ public class FormalRevenueSyncMapper {
     public Optional<FormalProjectSyncRow> findFormalProjectForUpdate(String refType, String refNo) {
         return jdbc.query("""
                 SELECT BIN_TO_UUID(id) AS id, ref_type, ref_no, version_no,
-                       auto_created, (manually_edited OR EXISTS (
-                           SELECT 1 FROM formal_project_merge m WHERE m.target_id=formal_project.id AND m.active_key=1
-                       )) AS manually_edited, name_locked,
+                       auto_created, manually_edited, name_locked,
                        unified_name, contract_name, opportunity_name, revenue_name,
                        BIN_TO_UUID(province_id) AS province_id, source_province, source_org,
                        contract_amount, net5g, gewu, big_data, wangwu,
@@ -121,8 +119,8 @@ public class FormalRevenueSyncMapper {
                      WHERE id IN (UUID_TO_BIN(:target), UUID_TO_BIN(:source))
                        AND (active_key=1 OR merged_by_id IS NOT NULL)
                     UNION DISTINCT
-                    SELECT m.source_id, m.ref_type, m.ref_no
-                      FROM formal_project_merge m JOIN refs r ON r.id=m.target_id
+                    SELECT m.source_id, 'CONTRACT', m.ref_no
+                      FROM formal_ref_alias m JOIN refs r ON r.id=m.owner_id
                      WHERE m.active_key=1
                 )
                 """ + EFFECTIVE_REVENUE_SELECT + """
@@ -132,13 +130,32 @@ public class FormalRevenueSyncMapper {
                 """, Map.of("target", target.toString(), "source", source.toString()), FormalRevenueSyncMapper::mapRevenueRow);
     }
 
-    public List<RevenueSyncSourceRow> findAllEffectiveRevenue() {
-        return jdbc.query(
-                EFFECTIVE_REVENUE_SELECT + """
-                        ORDER BY e.sync_ref_type ASC, e.sync_ref_no ASC,
-                                 COALESCE(e.recognized_at, e.updated_at, e.created_at) ASC, e.id ASC
-                        """,
+    public void validateProjection() {
+        jdbc.query("""
+                SELECT BIN_TO_UUID(id),contract_no,
+                    IF(JSON_TYPE(source_fields->'$."业务号码/项目编号"')='NULL',NULL,source_fields->>'$."业务号码/项目编号"'),
+                    sync_candidate,sync_fallback FROM revenue_entry WHERE active_key=1
+                """, rs -> {
+            var expected=com.pluto.ndi.formal.dto.RevenueReference.of(rs.getString(2),rs.getString(3));
+            if (!Objects.equals(expected.candidate(),rs.getString(4)) || expected.fallback()!=rs.getBoolean(5))
+                throw new IllegalStateException("计收编号投影不一致 "+rs.getString(1));
+        });
+    }
+
+    public List<RevenueSyncSourceRow> invalidEffectiveRevenue() {
+        return jdbc.query(EFFECTIVE_REVENUE_SELECT + " AND e.sync_ref_no IS NULL ORDER BY e.id",
                 FormalRevenueSyncMapper::mapRevenueRow);
+    }
+
+    public void restoreDormantRoot(String number,String incoming) {
+        jdbc.update("""
+                UPDATE formal_project p SET deleted_at=NULL,version_no=version_no+1,updated_at=UTC_TIMESTAMP(6)
+                WHERE p.ref_no=:number AND p.deleted_at IS NOT NULL AND p.merged_by_id IS NULL
+                  AND p.auto_created AND NOT p.manually_edited
+                  AND EXISTS (SELECT 1 FROM formal_ref_alias a WHERE a.owner_id=p.id AND a.active_key=1)
+                  AND EXISTS (SELECT 1 FROM revenue_entry e WHERE e.sync_ref_type='CONTRACT' AND e.sync_ref_no=:incoming
+                        AND e.active_key=1 AND e.recognition IS NOT NULL AND e.recognized_amount<>0)
+                """,Map.of("number",number,"incoming",incoming));
     }
 
     public void insertAutoCreatedProject(
@@ -146,6 +163,7 @@ public class FormalRevenueSyncMapper {
             UUID actorId,
             String refType,
             String refNo,
+            boolean fallback,
             String sourceOrg,
             String sourceProvince,
             UUID provinceId,
@@ -162,7 +180,7 @@ public class FormalRevenueSyncMapper {
             int revenueEntryCount) {
         jdbc.update("""
                 INSERT INTO formal_project (
-                    id, ref_type, ref_no, source_org, source_province, province_id, city_id,
+                    id, ref_type, ref_no, biz_no_fallback, source_org, source_province, province_id, city_id,
                     unified_name, name_locked, revenue_name,
                     contract_amount, net5g, gewu, big_data, wangwu,
                     revenue_total, revenue_net5g, revenue_gewu, revenue_big_data, revenue_wangwu,
@@ -170,7 +188,7 @@ public class FormalRevenueSyncMapper {
                     benchmark, auto_created, manually_edited, attribution_conflict, revenue_entry_count,
                     version_no, created_by, created_at, updated_by, updated_at
                 ) VALUES (
-                    UUID_TO_BIN(:id), :refType, :refNo, :sourceOrg, :sourceProvince, UUID_TO_BIN(:provinceId), NULL,
+                    UUID_TO_BIN(:id), :refType, :refNo, :fallback, :sourceOrg, :sourceProvince, UUID_TO_BIN(:provinceId), NULL,
                     :unifiedName, FALSE, :revenueName,
                     NULL, NULL, NULL, NULL, NULL,
                     :revenueTotal, :revenueNet5g, :revenueGewu, :revenueBigData, :revenueWangwu,
@@ -180,7 +198,7 @@ public class FormalRevenueSyncMapper {
                 )
                 """, new MapSqlParameterSource("id", id.toString())
                 .addValue("refType", refType)
-                .addValue("refNo", refNo)
+                .addValue("refNo", refNo).addValue("fallback",fallback)
                 .addValue("sourceOrg", sourceOrg)
                 .addValue("sourceProvince", sourceProvince)
                 .addValue("provinceId", provinceId.toString())
@@ -347,7 +365,7 @@ public class FormalRevenueSyncMapper {
                 WITH RECURSIVE tree(id) AS (
                     SELECT id FROM formal_project WHERE id=UUID_TO_BIN(:root)
                     UNION DISTINCT
-                    SELECT m.source_id FROM formal_project_merge m JOIN tree t ON m.target_id=t.id
+                    SELECT m.source_id FROM formal_ref_alias m JOIN tree t ON m.owner_id=t.id
                     WHERE :descendants AND m.active_key=1
                 )
                 SELECT BIN_TO_UUID(p.id),p.confirmed_attribution FROM formal_project p JOIN tree ON tree.id=p.id

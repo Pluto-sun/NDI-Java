@@ -1,5 +1,7 @@
 package com.pluto.ndi.formal.service;
 
+import com.pluto.ndi.formal.dto.RevenueReference;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -37,7 +39,6 @@ public final class FormalRevenueSyncCalculator {
     public static final int WAN_SCALE = 19;
     public static final int COMPLETION_RATE_SCALE = 8;
 
-    private static final String EMPTY_PLACEHOLDER = "--";
     private static final String GEWU_KEYWORD = "格物";
 
     private FormalRevenueSyncCalculator() {}
@@ -129,10 +130,9 @@ public final class FormalRevenueSyncCalculator {
             return Optional.empty();
         }
         return switch (normalizedCategory) {
-            case CATEGORY_NETWORK -> Optional.ofNullable(normalizeRefNo(bizNo))
-                    .map(refNo -> new SyncRef(REF_TYPE_BIZ, refNo));
-            case CATEGORY_DIGITAL, CATEGORY_INTELLIGENT -> Optional.ofNullable(normalizeRefNo(contractNo))
-                    .map(refNo -> new SyncRef(REF_TYPE_CONTRACT, refNo));
+            case CATEGORY_NETWORK, CATEGORY_DIGITAL, CATEGORY_INTELLIGENT ->
+                    Optional.ofNullable(RevenueReference.of(contractNo,bizNo).candidate())
+                            .map(refNo -> new SyncRef(REF_TYPE_CONTRACT,refNo));
             default -> Optional.empty();
         };
     }
@@ -343,14 +343,6 @@ public final class FormalRevenueSyncCalculator {
         }
         String trimmed = productName.trim();
         return trimmed.isEmpty() ? null : enabledDigitalMappings.get(trimmed);
-    }
-
-    private static String normalizeRefNo(String raw) {
-        String trimmed = normalizeText(raw);
-        if (trimmed == null || EMPTY_PLACEHOLDER.equals(trimmed)) {
-            return null;
-        }
-        return trimmed;
     }
 
     private static String normalizeText(String raw) {

@@ -30,6 +30,10 @@ public final class FormalMerge {
     public record Frozen(JsonNode before,JsonNode after) {}
 
     public record Ref(String type, String number) {
+        public Ref {
+            if ("BIZ".equals(type)) type="CONTRACT";
+            number=com.pluto.ndi.formal.dto.RevenueReference.strip(number);
+        }
         public static Ref of(Map<String,Object> project) {
             return new Ref((String)project.get("refType"),(String)project.get("refNo"));
         }

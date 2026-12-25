@@ -1,5 +1,7 @@
 package com.pluto.ndi.formal.service;
 
+import com.pluto.ndi.formal.dto.RevenueReference;
+
 import com.pluto.ndi.formal.dto.FormalData.Filter;
 import com.pluto.ndi.formal.dto.FormalGovernance.*;
 import com.pluto.ndi.formal.dto.FormalMerge.Ref;
@@ -63,8 +65,11 @@ public class FormalGovernanceService {
                 .filter(r -> matches(r,search)).toList();
         for (var row : readable(actor,candidates)) {
             var entry=FormalMergeService.entry(row);
-            if (row.syncRefNo()==null) invalid.add(new Skipped(entry,"EMPTY_NETWORK_BIZ_NO","网络化计收缺少业务号码/项目编号"));
-            else if (row.syncRefNo().length()>100) invalid.add(new Skipped(entry,"REF_NO_TOO_LONG","业务号码/项目编号超过 100 字符"));
+            if (row.syncRefNo()==null) {
+                var reason=RevenueReference.of(row.contractNo(),row.bizNo()).reasonCode();
+                invalid.add(new Skipped(entry,reason,"REFERENCE_TOO_LONG".equals(reason)
+                        ? "合同或业务编号超过 100 字符" : "缺少合同及业务编号"));
+            }
             else missing.add(new Skipped(entry,"MISSING_ATTRIBUTION_PROVINCE","缺失归属省分，无法自动建项"));
         }
         var anomalies=projects.anomalies(filter,formal.sqlScope(scope));
@@ -157,19 +162,24 @@ public class FormalGovernanceService {
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
-    public Sync business(UUID actor, UUID id, String raw) {
-        String number=raw.strip();
-        if (number.isBlank() || number.equals("--") || number.length()>100) throw INVALID.error();
+    public Sync business(UUID actor, UUID id, Business request) {
+        repair.checkRepairAccess(actor,id);
+        var initial=queries.effective(id);
+        String contract=RevenueReference.clean(Objects.requireNonNullElse(request.contractNo(),
+                Objects.toString(initial.contractNo(),"")));
+        String business=RevenueReference.clean(Objects.requireNonNullElse(request.businessNo(),
+                Objects.toString(initial.bizNo(),"")));
+        var ref=RevenueReference.of(contract,business);
+        if (ref.candidate()==null || (request.contractNo()==null && request.businessNo()==null)) throw INVALID.error();
+        refs.lock(List.of(new Ref("CONTRACT",ref.candidate())));
         repair.lockForRepair(actor,id);
         var before=queries.effective(id);
-        if (!"BIZ".equals(before.syncRefType())) throw CONFLICT.error();
+        if (!before.equals(initial)) throw CONFLICT.error();
         if (before.attributionProvinceId()!=null) requireProvince(actor,before.attributionProvinceId());
-        if (!number.equals(before.syncRefNo())) {
-            if (before.syncRefNo()!=null && before.syncRefNo().length()<=100) throw CONFLICT.error();
-            repair.fillBusinessNo(id,number);
-        }
+        if (before.syncRefNo()==null) repair.fillNumbers(id,contract,business);
+        else if (!contract.equals(before.contractNo()) || !business.equals(before.bizNo())) throw CONFLICT.error();
         var after=queries.effective(id);
-        if (!number.equals(after.syncRefNo())) throw CONFLICT.error();
+        if (!ref.candidate().equals(after.syncRefNo())) throw CONFLICT.error();
         return synchronize(actor,before,after,"FIX_BUSINESS_NO");
     }
 
@@ -180,11 +190,16 @@ public class FormalGovernanceService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Sync province(UUID actor, UUID id, UUID province) {
+        repair.checkRepairAccess(actor,id);
+        var initial=queries.effective(id);
+        if (initial.syncRefNo()==null) throw CONFLICT.error();
+        refs.lock(List.of(new Ref("CONTRACT",initial.syncRefNo())));
         repair.lockForRepair(actor,id);
+        if (!initial.equals(queries.effective(id))) throw CONFLICT.error();
         enabled(province);
         requireProvince(actor,province);
         var before=queries.effective(id);
-        if (before.syncRefType()==null || before.syncRefNo()==null || before.syncRefNo().length()>100)
+        if (before.syncRefType()==null || before.syncRefNo()==null || RevenueReference.tooLong(before.syncRefNo()))
             throw CONFLICT.error();
         if (before.attributionProvinceId()==null) repair.fillProvince(id,province);
         var after=queries.effective(id);
@@ -205,6 +220,8 @@ public class FormalGovernanceService {
                 project=FormalMergeService.snapshot(row);
         }
         var detail=new LinkedHashMap<String,Object>();
+        detail.put("oldContractNo",before.contractNo());
+        detail.put("contractNo",after.contractNo());
         detail.put("oldBusinessNo",before.bizNo());
         detail.put("businessNo",after.bizNo());
         detail.put("provinceId",after.attributionProvinceId());

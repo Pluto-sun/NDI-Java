@@ -38,20 +38,37 @@ public class FormalRevenueBackfillMapper {
         return count != null && count > 0;
     }
 
-    public boolean hasRunningRun() {
-        Integer count = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM formal_revenue_backfill_run
-                WHERE status = 'RUNNING'
-                """, Map.of(), Integer.class);
-        return count != null && count > 0;
+    public void lockRun() {
+        jdbc.queryForObject("SELECT id FROM formal_backfill_mutex WHERE id=1 FOR UPDATE NOWAIT", Map.of(),Integer.class);
     }
 
-    public void clearFailedRunKey(String runKey) {
+    public void recoverInterrupted(String key) {
         jdbc.update("""
                 UPDATE formal_revenue_backfill_run
-                SET run_key = NULL
-                WHERE run_key = :runKey AND status = 'FAILED'
-                """, Map.of("runKey", runKey));
+                SET status='FAILED',run_key=NULL,finished_at=UTC_TIMESTAMP(6),error_message='执行中断，已重新领取'
+                WHERE run_key IN (:key,'ACTIVE_MANUAL_BACKFILL') AND status IN ('RUNNING','FAILED')
+                """, Map.of("key",key));
+    }
+
+    public int effectiveCount() {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM revenue_entry
+                WHERE active_key=1 AND recognition IS NOT NULL AND recognized_amount<>0
+                """,Map.of(),Integer.class);
+    }
+
+    public List<String> numbersAfter(boolean sweep,String cursor) {
+        return jdbc.queryForList(sweep ? """
+                SELECT p.ref_no FROM formal_project p WHERE p.active_key=1 AND p.ref_no>:cursor
+                  AND NOT EXISTS (SELECT 1 FROM revenue_entry e WHERE e.sync_ref_type='CONTRACT'
+                    AND e.sync_ref_no=p.ref_no AND e.active_key=1 AND e.recognition IS NOT NULL AND e.recognized_amount<>0)
+                ORDER BY p.ref_no LIMIT 250
+                """ : """
+                SELECT DISTINCT sync_ref_no FROM revenue_entry
+                WHERE sync_ref_type='CONTRACT' AND sync_ref_no>:cursor AND active_key=1
+                  AND recognition IS NOT NULL AND recognized_amount<>0
+                ORDER BY sync_ref_no LIMIT 250
+                """,Map.of("cursor",cursor),String.class);
     }
 
     public void insertRunning(UUID runId, String runKey, String triggerMode, UUID triggeredBy, Instant startedAt) {

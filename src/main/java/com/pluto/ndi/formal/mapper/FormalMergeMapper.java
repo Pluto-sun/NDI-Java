@@ -66,6 +66,10 @@ public class FormalMergeMapper {
                 FROM formal_project t CROSS JOIN formal_project s
                 WHERE t.id=UUID_TO_BIN(:target) AND s.id=UUID_TO_BIN(:source) AND t.active_key=1 AND s.active_key=1
                 """,args));
+        check(jdbc.update("""
+                INSERT INTO formal_ref_alias(id,ref_no,owner_id,source_id,merge_id,created_at)
+                SELECT id,ref_no,target_id,source_id,id,applied_at FROM formal_project_merge WHERE id=UUID_TO_BIN(:id)
+                """,args));
         jdbc.update("""
                 UPDATE formal_merge_opportunity SET project_id=UUID_TO_BIN(:target) WHERE project_id=UUID_TO_BIN(:source)
                 """,args);
@@ -86,7 +90,7 @@ public class FormalMergeMapper {
         for (String key : List.of("nameLocked","opportunityName","contractName","reportName","benchmark","contractAmount"))
             args.addValue(key,merged.get(key));
         check(jdbc.update("""
-                UPDATE formal_project SET city_id=UUID_TO_BIN(:city),name_locked=:nameLocked,
+                UPDATE formal_project SET manually_edited=TRUE,city_id=UUID_TO_BIN(:city),name_locked=:nameLocked,
                     opportunity_name=:opportunityName,contract_name=:contractName,report_name=:reportName,
                     benchmark=:benchmark,contract_amount=:contractAmount,net5g=:net,gewu=:gewu,big_data=:big,wangwu=:wangwu
                 WHERE id=UUID_TO_BIN(:target) AND active_key=1

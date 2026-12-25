@@ -325,7 +325,7 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
         return new Where(sql.toString(), args);
     }
 
-    // V92 generates both columns from the persisted category and identifiers.
+    // V97 projects the cleaned candidate into the indexed reference.
     public RevenueSyncRef syncRef(UUID id) {
         return jdbc.queryForObject("""
                 SELECT sync_ref_type, sync_ref_no FROM revenue_entry WHERE id=UUID_TO_BIN(:id)
@@ -526,14 +526,15 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
     public void insert(UUID id, UUID actor, Source c, Instant at) {
         jdbc.update(
                 """
-INSERT INTO revenue_entry(id,account_month,province_id,specific_organization,contract_no,clause_no,clause_amount,source_amount,source_fields,source_organization_key,created_by,created_at,updated_at)
-VALUES(UUID_TO_BIN(:id),:month,UUID_TO_BIN(:province),:org,:contract,:clause,:amount,:sourceAmount,CAST(:source AS JSON),:orgKey,UUID_TO_BIN(:actor),:at,:at)
+INSERT INTO revenue_entry(sync_candidate,sync_fallback,id,account_month,province_id,specific_organization,contract_no,clause_no,clause_amount,source_amount,source_fields,source_organization_key,created_by,created_at,updated_at)
+VALUES(:candidate,:fallback,UUID_TO_BIN(:id),:month,UUID_TO_BIN(:province),:org,:contract,:clause,:amount,:sourceAmount,CAST(:source AS JSON),:orgKey,UUID_TO_BIN(:actor),:at,:at)
 """,
                 new MapSqlParameterSource("id", str(id))
                         .addValue("month", c.month() == null ? null : c.month() + "-01")
                         .addValue("province", str(c.provinceId()))
                         .addValue("org", c.organization())
                         .addValue("contract", c.contractNo())
+                        .addValue("candidate",c.reference().candidate()).addValue("fallback",c.reference().fallback())
                         .addValue("clause", c.clauseNo())
                         .addValue("amount", c.clauseAmount())
                         .addValue("sourceAmount", c.sourceAmount())

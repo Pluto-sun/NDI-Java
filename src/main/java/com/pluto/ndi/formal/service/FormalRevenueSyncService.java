@@ -1,5 +1,7 @@
 package com.pluto.ndi.formal.service;
 
+import com.pluto.ndi.formal.dto.RevenueReference;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.FormalRevenueSyncDtos.FormalProjectSyncRow;
@@ -70,6 +72,13 @@ public class FormalRevenueSyncService {
         SKIPPED_MISSING_PROVINCE
     }
 
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockReferences(Collection<SyncRefKey> keys) {
+        refs.lock(keys.stream().map(SyncRefKey::refNo).map(RevenueReference::clean)
+                .filter(n -> !n.isEmpty() && !RevenueReference.tooLong(n))
+                .map(n -> new Ref("CONTRACT",n)).toList());
+    }
+
     public record SyncExecution(SyncOutcome outcome, UUID projectId) {}
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -94,7 +103,7 @@ public class FormalRevenueSyncService {
                 distinct.add(new SyncRefKey(normalizedType, normalizedNo));
             }
         }
-        refs.lock(distinct.stream().filter(k -> k.refNo().length() <= MAX_REF_NO_LENGTH)
+        refs.lock(distinct.stream().filter(k -> !RevenueReference.tooLong(k.refNo()))
                 .map(k -> new Ref(k.refType(),k.refNo())).toList());
         for (SyncRefKey target : distinct) {
             syncByRefInternal(actorId, target.refType(), target.refNo(), mappings);
@@ -112,11 +121,12 @@ public class FormalRevenueSyncService {
         if (refType == null || refNo == null) {
             return new SyncExecution(SyncOutcome.SKIPPED_INVALID_REF, null);
         }
-        if (refNo.length() > MAX_REF_NO_LENGTH) {
+        if (RevenueReference.tooLong(refNo)) {
             return new SyncExecution(SyncOutcome.SKIPPED_REF_NO_TOO_LONG, null);
         }
 
         var routed = refs.route(new Ref(refType,refNo));
+        mapper.restoreDormantRoot(routed.number(),refNo);
         refType = routed.type();
         refNo = routed.number();
         Optional<FormalProjectSyncRow> existingOpt = mapper.findFormalProjectForUpdate(refType, refNo);
@@ -183,6 +193,7 @@ public class FormalRevenueSyncService {
                     effectiveActor,
                     refType,
                     refNo,
+                    sourceRows.stream().allMatch(row -> RevenueReference.clean(row.contractNo()).isEmpty()),
                     sourceOrg,
                     sourceProvince,
                     result.provinceId(),
@@ -378,14 +389,14 @@ public class FormalRevenueSyncService {
         String trimmed = raw.trim();
         if (FormalRevenueSyncCalculator.REF_TYPE_CONTRACT.equals(trimmed)
                 || FormalRevenueSyncCalculator.REF_TYPE_BIZ.equals(trimmed)) {
-            return trimmed;
+            return "CONTRACT";
         }
         return null;
     }
 
     private static String normalizeRefNo(String raw) {
-        String normalized = normalizeNonPlaceholder(raw);
-        return normalized;
+        String normalized = RevenueReference.clean(raw);
+        return normalized.isEmpty() ? null : normalized;
     }
 
     private static String normalizeNonPlaceholder(String raw) {

@@ -396,7 +396,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var province = service.reference(admin).provinces().getFirst().id();
             var a = automatic(admin,province,"AA");
             var b = automatic(admin,province,"BB");
-            insertEffectiveRevenue(admin,"2026-04",province,false,"CC","C1","网络化","BC","专网",
+            insertEffectiveRevenue(admin,"2026-04",province,false,"","C1","网络化","BC","专网",
                     "网络","测试省","公司",new BigDecimal("10000"),province,Instant.now());
             var c = revenueSync.syncByRef(admin,"BIZ","BC").projectId();
             submit(admin,b,a).andExpect(status().isOk());
@@ -412,7 +412,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals("计收异常",detail.get("revenueStatus"));
             assertEquals(4,((FormalData.LinkedRevenueSummary)detail.get("linkedRevenueSummary")).entries().size());
             assertThrows(BusinessException.class,() -> service.conflict(admin,new FormalData.NumberCheck("CONTRACT","aa")));
-            jdbc.update("DELETE FROM revenue_entry WHERE contract_no IN ('AA','BB','CC')");
+            jdbc.update("DELETE FROM revenue_entry WHERE sync_ref_no IN ('AA','BB','BC')");
             assertEquals(c,revenueSync.syncByRef(admin,"CONTRACT","AA").projectId());
             assertEquals(0,service.detail(admin,c).get("revenueEntryCount"));
         }
@@ -565,7 +565,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var province = service.reference(admin).provinces().getFirst().id();
             var target = automatic(admin, province, "PRE-A");
             var source = automatic(admin, province, "PRE-B");
-            insertEffectiveRevenue(admin, "2025-12", province, false, "OLD-C", "C1",
+            insertEffectiveRevenue(admin, "2025-12", province, false, "", "C1",
                     "网络化", "OLD-B", "专网", "旧项目", "测试省", "公司",
                     new BigDecimal("10000"), province, Instant.now());
             var old = revenueSync.syncByRef(admin, "BIZ", "OLD-B").projectId();
@@ -575,6 +575,10 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     VALUES(UUID_TO_BIN(UUID()),'M1',UUID_TO_BIN(?),UUID_TO_BIN(?),'BIZ','OLD-B',
                         0,UUID_TO_BIN(?),'旧号',UTC_TIMESTAMP())
                     """, source.toString(), old.toString(), admin.toString());
+            jdbc.update("""
+                    INSERT INTO formal_ref_alias(id,ref_no,owner_id,source_id,merge_id,created_at)
+                    SELECT id,ref_no,target_id,source_id,id,applied_at FROM formal_project_merge WHERE merge_no='M1'
+                    """);
             jdbc.update("UPDATE formal_project SET deleted_at=UTC_TIMESTAMP() WHERE id=UUID_TO_BIN(?)", old.toString());
             preview(admin, target, source).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.mergedPreview.revenueYears[0]").value(2025))
@@ -798,6 +802,24 @@ class FormalProjectIT extends ApplicationMySqlIT {
         private final String url="/api/v1/formal-projects/governance/";
         private final String header="X-NDI-Actor-Id";
 
+        @Test void repairMissingContractForDigitalEntry() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var home=service.reference(admin).provinces().getFirst().id();
+            var id=insertEffectiveRevenue(admin,"2026-05",home,false,"--","C","数字化",null,
+                    "格物工业互联网平台","项目","省","公司",BigDecimal.TEN,home,Instant.now());
+            mvc.perform(get(url+"overview").header(header,admin))
+                    .andExpect(jsonPath("$.data.invalidBizNo[0].reasonCode").value("MISSING_REFERENCE"));
+            mvc.perform(post(url+"invalid-biz-no/"+id+"/fix").header(header,admin).contentType("application/json")
+                    .content("{\"contractNo\":\"　NEW-HT　\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.project.refNo").value("NEW-HT"));
+            assertEquals("NEW-HT",jdbc.queryForObject("""
+                    SELECT source_fields->>'$."合同编号"' FROM revenue_entry
+                    WHERE id=UUID_TO_BIN(?) AND contract_no=sync_candidate AND NOT sync_fallback
+                    """,String.class,id.toString()));
+        }
+
         @Test void repairSkippedAndRecalculateWithoutHidingNegative() throws Exception {
             var mvc=MockMvcBuilders.webAppContextSetup(webContext)
                     .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
@@ -805,7 +827,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var provinces=service.reference(admin).provinces();
             UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
             var reporter=user("PROVINCE_REPORTER",other);
-            var bad=insertEffectiveRevenue(admin,"2026-02",home,false,"GOV-B","A","网络化","X".repeat(101),
+            var bad=insertEffectiveRevenue(admin,"2026-02",home,false,"","A","网络化","X".repeat(101),
                     "5G","项目","省","公司",new BigDecimal("-1.000000000000001"),home,Instant.now());
             var missing=insertEffectiveRevenue(admin,"2026-02",null,true,"GOV-C","B","数字化",null,
                     "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
@@ -836,7 +858,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             String recalc=url+"negative-net/"+id+"/recalculate";
             mvc.perform(post(recalc).header(header,admin)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.cleared").value(false));
-            insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-D","D","网络化","GOV-VALID",
+            insertEffectiveRevenue(admin,"2026-03",home,false,"","D","网络化","GOV-VALID",
                     "5G","项目","省","公司",new BigDecimal("1.000000000000001"),home,Instant.now());
             mvc.perform(post(recalc).header(header,admin)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.cleared").value(true));
@@ -856,7 +878,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
             insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-MIX","B","数字化",null,
                     "格物工业互联网平台","项目","省","公司",BigDecimal.ONE,home,Instant.now());
-            insertEffectiveRevenue(admin,"2026-03",home,false,"GOV-NET","C","网络化",null,
+            insertEffectiveRevenue(admin,"2026-03",home,false,"","C","网络化",null,
                     "5G","项目","省","公司",BigDecimal.ONE,home,Instant.now());
             mvc.perform(get(url+"overview").header(header,admin))
                     .andExpect(jsonPath("$.data.counts.missingProvince").value(0))
@@ -931,20 +953,22 @@ class FormalProjectIT extends ApplicationMySqlIT {
                 : """
                   {"reportedProjectName":"%s","projectStatus":"已验收","integratedProvinceId":"%s"}
                   """.formatted(projectName == null ? "" : projectName, integratedProvinceId);
+        var ref=com.pluto.ndi.formal.dto.RevenueReference.of(contractNo,bizNo);
         jdbc.update("""
                 INSERT INTO revenue_entry (
+                    sync_candidate,sync_fallback,
                     id, account_month, province_id, specific_organization, contract_no, clause_no,
                     clause_amount, source_amount, source_fields, recognition,
                     recognized_amount, recognized_by, recognized_at,
                     created_by, created_at, updated_at
                 ) VALUES (
-                    UUID_TO_BIN(?), ?, UUID_TO_BIN(?), ?, ?, ?,
+                    ?, ?, UUID_TO_BIN(?), ?, UUID_TO_BIN(?), ?, ?, ?,
                     ?, ?, CAST(? AS JSON), CAST(? AS JSON),
                     ?, UUID_TO_BIN(?), ?,
                     UUID_TO_BIN(?), ?, ?
                 )
                 """,
-                id.toString(),
+                ref.candidate(),ref.fallback(),id.toString(),
                 accountMonth + "-01",
                 provinceId == null ? null : provinceId.toString(),
                 specificOrg,
@@ -965,6 +989,54 @@ class FormalProjectIT extends ApplicationMySqlIT {
 
     @Nested
     class RevenueSyncAndBackfill {
+        @Test void interruptedRunReclaimsAndSweepsOrphansWithoutLosingAliasOwner() {
+            UUID actor=user("SYSTEM_ADMIN",null);
+            UUID province=service.reference(actor).provinces().getFirst().id();
+            for (String n : List.of("TEMP","EDITED")) {
+                insertEffectiveRevenue(actor,"2026-12",province,false,"--",n,"数字化",n,"产品","名称",
+                        "省","公司",BigDecimal.ONE,province,Instant.now());
+                revenueSync.syncByRef(actor,"BIZ",n);
+            }
+            UUID owner=revenueSync.syncByRef(actor,"CONTRACT","TEMP").projectId();
+            assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM formal_project WHERE biz_no_fallback",Integer.class));
+            jdbc.update("UPDATE formal_project SET manually_edited=1 WHERE ref_no='EDITED'");
+            jdbc.update("""
+                    INSERT INTO formal_ref_alias(id,ref_no,owner_id,created_at)
+                    VALUES(UUID_TO_BIN(UUID()),'OLD',UUID_TO_BIN(?),UTC_TIMESTAMP(6))
+                    """,owner.toString());
+            jdbc.update("UPDATE revenue_entry SET deleted_at=UTC_TIMESTAMP(6)");
+            jdbc.update("""
+                    INSERT INTO formal_revenue_backfill_run(id,run_key,trigger_mode,status,started_at)
+                    VALUES(UUID_TO_BIN(UUID()),'UNIFIED_CONTRACT_V97','STARTUP','RUNNING',UTC_TIMESTAMP(6)),
+                          (UUID_TO_BIN(UUID()),'STARTUP_INITIAL_BACKFILL_V1','STARTUP','SUCCEEDED',UTC_TIMESTAMP(6))
+                    """);
+            assertTrue(backfillService.runStartupIfNeeded().isPresent());
+            assertTrue(backfillService.runStartupIfNeeded().isEmpty());
+            assertEquals("EDITED",jdbc.queryForObject("""
+                    SELECT ref_no FROM formal_project WHERE active_key=1 AND revenue_status='未计收' AND revenue_total=0
+                    """,String.class));
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_project WHERE active_key=1",Integer.class));
+            insertEffectiveRevenue(actor,"2026-12",province,false,"OLD","N","网络化","IGNORED","产品","名称",
+                    "省","公司",new BigDecimal("0.000000000000001"),province,Instant.now());
+            assertEquals(owner,revenueSync.syncByRef(actor,"CONTRACT","OLD").projectId());
+            var version=jdbc.queryForObject("SELECT version_no FROM formal_project WHERE ref_no='TEMP'",Long.class);
+            backfillService.triggerManual(actor);
+            assertEquals(version,jdbc.queryForObject("SELECT version_no FROM formal_project WHERE ref_no='TEMP'",Long.class));
+        }
+
+        @Test void realContractWinsWhenFallbackAndRealNumberShareAnAutoCreatedProject() {
+            UUID actor=user("SYSTEM_ADMIN",null);
+            UUID province=service.reference(actor).provinces().getFirst().id();
+            insertEffectiveRevenue(actor,"2026-12",province,false,"","A","智能化","ABC","产品","名称",
+                    "省","公司",BigDecimal.ONE,province,Instant.now());
+            insertEffectiveRevenue(actor,"2026-12",province,false,"abc","B","网络化","other","产品","名称",
+                    "省","公司",BigDecimal.TEN,province,Instant.now());
+            backfillService.triggerManual(actor);
+            assertEquals(2,jdbc.queryForObject("""
+                    SELECT revenue_entry_count FROM formal_project WHERE ref_no='ABC' AND NOT biz_no_fallback
+                    """,Integer.class));
+        }
+
 
         @Test
         void autoProjectReadApiKeepsNullsPrecisionAndEffectiveDetails() throws Exception {
@@ -1259,7 +1331,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             // 2) 历史脏数据：网络化空业务号码
             UUID emptyBizEntry = insertEffectiveRevenue(
                     admin, "2026-02", province.id(), false,
-                    "BF-NET-EMPTY", "C2", "网络化", null,
+                    "--", "C2", "网络化", null,
                     "5G专网产品", "空业务号网络化", province.name(), "省公司",
                     new BigDecimal("10000"), null, Instant.parse("2026-02-16T08:00:00Z"));
             // 3) 历史脏数据：缺失归属省分（specific_organization=TRUE 且无映射表记录、无 integratedProvinceId）
@@ -1279,7 +1351,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(1, report1.createdProjectCount());
             assertEquals(2, report1.skippedCount());
             assertTrue(report1.skippedItems().stream().anyMatch(
-                    i -> i.entryId().equals(emptyBizEntry) && "EMPTY_NETWORK_BIZ_NO".equals(i.reasonCode())));
+                    i -> i.entryId().equals(emptyBizEntry) && "MISSING_REFERENCE".equals(i.reasonCode())));
             assertTrue(report1.skippedItems().stream().anyMatch(
                     i -> i.entryId().equals(missingProvEntry) && "MISSING_ATTRIBUTION_PROVINCE".equals(i.reasonCode())));
             assertEquals(1, jdbc.queryForObject(

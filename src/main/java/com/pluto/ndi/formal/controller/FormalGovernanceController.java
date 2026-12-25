@@ -45,7 +45,7 @@ public class FormalGovernanceController {
     @PostMapping("/invalid-biz-no/{id}/fix")
     public ApiResponse<Sync> business(@AuthenticationPrincipal ActorPrincipal actor,@PathVariable UUID id,
                                       @Valid @RequestBody Business request) {
-        return api.success(service.business(actor.userId(),id,request.businessNo()));
+        return api.success(service.business(actor.userId(),id,request));
     }
 
     @PostMapping("/missing-province/{id}/fix")
