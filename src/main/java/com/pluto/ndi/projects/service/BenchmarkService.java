@@ -52,8 +52,13 @@ public class BenchmarkService {
     }
 
     public BenchmarkPage list(UUID actor, Filter filter, int page, int size) {
+        return list(actor, filter, page, size, null, null);
+    }
+
+    public BenchmarkPage list(UUID actor, Filter filter, int page, int size,
+            String sortField, String sortDirection) {
         var scope = scope(actor, "benchmarks:view");
-        var rows = queries.list(view(scope), filter, page, size);
+        var rows = queries.list(view(scope), filter, page, size, sortField, sortDirection);
         var provinces = ImportLocations.enabled(organizations, scope::contains).provinces().stream()
                 .map(p -> new BenchmarkProvince(p.id(), p.name())).toList();
         return new BenchmarkPage(rows.items(), rows.page(), rows.size(), rows.totalElements(),

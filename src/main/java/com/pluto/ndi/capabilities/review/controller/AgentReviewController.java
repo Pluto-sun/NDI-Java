@@ -76,8 +76,11 @@ public class AgentReviewController extends ImportControllerBase {
       @RequestParam(required = false) UUID provinceId,
       @RequestParam(defaultValue = "") String search,
       @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size) {
-    return responses.success(service.list(actor(a), view, provinceId, search, page, size));
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(required = false) String sortField,
+      @RequestParam(required = false) String sortDirection) {
+    return responses.success(
+        service.list(actor(a), view, provinceId, search, page, size, sortField, sortDirection));
   }
 
   @GetMapping("/{id}")

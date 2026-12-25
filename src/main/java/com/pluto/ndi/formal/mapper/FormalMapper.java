@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.*;
 import com.pluto.ndi.formal.dto.FormalData.*;
 
+import com.pluto.ndi.shared.filter.ListSorting;
 import java.math.*;
 import java.sql.*;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.stereotype.Repository;
 
@@ -15,9 +17,17 @@ import org.springframework.stereotype.Repository;
 public class FormalMapper {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper json;
-    public FormalMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json) {
+    private final ListSorting sorting;
+
+    @Autowired
+    public FormalMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json, ListSorting sorting) {
         this.jdbc = jdbc;
         this.json = json;
+        this.sorting = sorting;
+    }
+
+    public FormalMapper(NamedParameterJdbcTemplate jdbc, ObjectMapper json) {
+        this(jdbc, json, null);
     }
 
     public void assignBenchmark(UUID actor, UUID id, long version, boolean value) {
@@ -107,7 +117,14 @@ public class FormalMapper {
     }
 
     public List<Map<String,Object>> list(Filter f, Scope scope, long offset, int size) {
-        return jdbc.query(ROWS + FILTER + " ORDER BY p.updated_at DESC,p.id LIMIT :size OFFSET :offset",
+        return list(f, scope, offset, size, null, null);
+    }
+
+    public List<Map<String,Object>> list(Filter f, Scope scope, long offset, int size,
+            String sortField, String sortDirection) {
+        String order = sorting == null ? "p.updated_at DESC,p.id"
+                : sorting.sql("FORMAL_PROJECTS", sortField, sortDirection, "p.updated_at DESC,p.id", "p.id");
+        return jdbc.query(ROWS + FILTER + " ORDER BY " + order + " LIMIT :size OFFSET :offset",
                 params(f,scope).addValue("size",size).addValue("offset",offset), this::row);
     }
 

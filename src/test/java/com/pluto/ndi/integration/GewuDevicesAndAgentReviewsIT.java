@@ -912,4 +912,54 @@ class GewuDevicesAndAgentReviewsIT extends ApplicationMySqlIT {
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND resource_type='GEWU_DEPLOYMENT' AND event_type='EXPORTED'",Integer.class,admin.toString())).isEqualTo(1);
   }
 
+  @Test
+  void gewuDeviceAndAgentReviewSupportWhitelistSortingAndSafeFallback() {
+    var dep = deployments.create(admin, new com.pluto.ndi.capabilities.GewuDeploymentService.Input(
+        province, city, Map.of(
+            "接口人", "王工", "省份", "广东", "地市", "广州", "客户名称", "排序客户",
+            "项目名称", "格物设备排序项目", "制造类型", "离散制造", "国民经济行业分类", "制造业",
+            "所属行业", "汽车", "部署版本", "V3", "上一周期是否已接设备", "是")));
+    devices.saveImported(admin, dep.id(), new DeviceFields.Input("2026-06", Map.of(
+        "接入设备名称", "设备A", "当月新增接入设备数量", "5", "设备厂商名称", "厂商A",
+        "设备是否可直接连网", "是", "设备连网方式", "5G", "接入协议（平台侧）", "MQTT",
+        "接入协议（设备侧）", "Modbus", "日均数据采集量（条）", "100", "使用物模型名称", "模型A")));
+    devices.saveImported(admin, dep.id(), new DeviceFields.Input("2026-06", Map.of(
+        "接入设备名称", "设备B", "当月新增接入设备数量", "25", "设备厂商名称", "厂商B",
+        "设备是否可直接连网", "是", "设备连网方式", "5G", "接入协议（平台侧）", "MQTT",
+        "接入协议（设备侧）", "Modbus", "日均数据采集量（条）", "200", "使用物模型名称", "模型B")));
+
+    jdbc.update("""
+        INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+        VALUES ('GEWU_DEVICE', JSON_ARRAY(), CAST('["当月新增接入设备数量","接入设备名称"]' AS JSON))
+        ON DUPLICATE KEY UPDATE sortable_fields = CAST('["当月新增接入设备数量","接入设备名称"]' AS JSON)
+        """);
+
+    var devDesc = ledger.list(admin, new com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.Filter(
+        null, null, province, "格物设备排序项目", "", 0, 10, "当月新增接入设备数量", "DESC")).items();
+    assertThat(devDesc).extracting(r -> r.fields().get("接入设备名称")).containsExactly("设备B", "设备A");
+    // 不可排序列（物模型 TDL）与非法字段安全降级不抛异常
+    assertThat(ledger.list(admin, new com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.Filter(
+        null, null, province, "格物设备排序项目", "", 0, 10, "物模型 TDL", "ASC")).items()).hasSize(2);
+
+    var r1 = reviews.save(inter, null, null, new AgentReviewFields.Input(province, Map.of(
+        "接口人", "李工", "合同编号", "AR-SORT-01", "智能体应用项目名称", "评审排序项目1",
+        "最终客户名称", "客户1", "项目状态", "已立项", "申请认定金额（万元）", "30")));
+    var r2 = reviews.save(inter, null, null, new AgentReviewFields.Input(province, Map.of(
+        "接口人", "张工", "合同编号", "AR-SORT-02", "智能体应用项目名称", "评审排序项目2",
+        "最终客户名称", "客户2", "项目状态", "已立项", "申请认定金额（万元）", "120")));
+
+    jdbc.update("""
+        INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+        VALUES ('AGENT_REVIEWS', JSON_ARRAY(), CAST('["申请认定金额（万元）","合同编号"]' AS JSON))
+        ON DUPLICATE KEY UPDATE sortable_fields = CAST('["申请认定金额（万元）","合同编号"]' AS JSON)
+        """);
+
+    var revDesc = reviews.list(admin, "DRAFT", province, "AR-SORT-", 0, 10, "申请认定金额（万元）", "DESC").items();
+    assertThat(revDesc).extracting(e -> e.id()).containsExactly(r2.entry().id(), r1.entry().id());
+    var revAsc = reviews.list(admin, "DRAFT", province, "AR-SORT-", 0, 10, "申请认定金额（万元）", "ASC").items();
+    assertThat(revAsc).extracting(e -> e.id()).containsExactly(r1.entry().id(), r2.entry().id());
+    // 不可排序列（评审说明）安全降级不抛异常
+    assertThat(reviews.list(admin, "DRAFT", province, "AR-SORT-", 0, 10, "评审说明", "ASC").items()).hasSize(2);
+  }
+
 }

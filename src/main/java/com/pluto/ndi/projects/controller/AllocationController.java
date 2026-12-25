@@ -29,8 +29,9 @@ public class AllocationController {
 
     @GetMapping("/benchmarks")
     public ApiResponse<?> list(@AuthenticationPrincipal ActorPrincipal actor, @ModelAttribute Filter filter,
-            @RequestParam(defaultValue="0") @Min(0) int page, @RequestParam(defaultValue="20") @Min(1) @Max(200) int size) {
-        return api.success(benchmarks.list(actor.userId(),filter,page,size));
+            @RequestParam(defaultValue="0") @Min(0) int page, @RequestParam(defaultValue="20") @Min(1) @Max(200) int size,
+            @RequestParam(required=false) String sortField, @RequestParam(required=false) String sortDirection) {
+        return api.success(benchmarks.list(actor.userId(),filter,page,size,sortField,sortDirection));
     }
 
     @GetMapping("/benchmarks/audit-logs")

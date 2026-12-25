@@ -377,4 +377,31 @@ class ProductionPlanIT extends ApplicationMySqlIT {
         assertThat(plans.list(leader,new ProductionPlanMapper.Filter("2098-02",province,null,c.projectName(),null,0,20)).items()).extracting(ProductionPlan::id).contains(saved.id());
     }
 
+    @Test
+    void productionPlanWhitelistSortingAndUnsortableFallback() {
+        var c1 = command("排产排序-B-" + UUID.randomUUID(), "2097-01", new BigDecimal("10"));
+        var c2 = command("排产排序-A-" + UUID.randomUUID(), "2097-01", new BigDecimal("50"));
+        var s1 = plans.create(admin, c1);
+        var s2 = plans.create(admin, c2);
+
+        jdbc.update("""
+                INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+                VALUES ('PRODUCTION', JSON_ARRAY(), CAST('["project","location","updatedAt"]' AS JSON))
+                ON DUPLICATE KEY UPDATE sortable_fields = CAST('["project","location","updatedAt"]' AS JSON)
+                """);
+
+        var asc = plans.list(admin, new ProductionPlanMapper.Filter(
+                "排产排序-", 0, 10, List.of("2097-01"), List.of(), List.of(), List.of(),
+                "project", "ASC")).items();
+        assertThat(asc).extracting(ProductionPlan::id).containsExactly(s2.id(), s1.id());
+
+        // 4A 例外列（remark/category）与非法字段安全降级不抛异常
+        assertThat(plans.list(admin, new ProductionPlanMapper.Filter(
+                "排产排序-", 0, 10, List.of("2097-01"), List.of(), List.of(), List.of(),
+                "remark", "ASC")).items()).hasSize(2);
+        assertThat(plans.list(admin, new ProductionPlanMapper.Filter(
+                "排产排序-", 0, 10, List.of("2097-01"), List.of(), List.of(), List.of(),
+                "category", "DESC")).items()).hasSize(2);
+    }
+
 }

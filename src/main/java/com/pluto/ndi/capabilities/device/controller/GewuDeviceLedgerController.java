@@ -42,12 +42,14 @@ public class GewuDeviceLedgerController extends ImportControllerBase {
       @RequestParam(defaultValue = "") String project,
       @RequestParam(defaultValue = "") String customer,
       @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size) {
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(required = false) String sortField,
+      @RequestParam(required = false) String sortDirection) {
     return responses.success(
         ledger.list(
             actor(a),
             new GewuDeviceLedgerService.Filter(
-                from, to, provinceId, project, customer, page, size)));
+                from, to, provinceId, project, customer, page, size, sortField, sortDirection)));
   }
 
   @GetMapping("/reference-data")

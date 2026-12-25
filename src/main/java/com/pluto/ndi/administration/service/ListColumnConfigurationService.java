@@ -57,7 +57,8 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
             List<String> defaultHiddenFields,
             List<String> lockedFields,
             long version,
-            List<String> sortCandidates) {}
+            List<String> sortCandidates,
+            Map<String, String> unsortableReasons) {}
 
     public record Catalog(int maxFixed, List<Configuration> lists) {}
 
@@ -136,7 +137,8 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
                 value.defaultHiddenFields(),
                 value.lockedFields(),
                 value.version(),
-                ListSortFields.fields(list.name()).keySet().stream().sorted().toList());
+                ListSortFields.fields(list.name()).keySet().stream().sorted().toList(),
+                list.unsortableReasons());
     }
 
     @Transactional

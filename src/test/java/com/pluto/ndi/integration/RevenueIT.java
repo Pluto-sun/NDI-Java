@@ -1935,5 +1935,39 @@ class RevenueIT extends ApplicationMySqlIT {
                     String.class, first.contractNo())).isEqualTo("[2027]");
             absent(second.contractNo());
         }
+
+        @Test
+        void expandedRevenueFieldsSortWithNullsLastAndSafeFallback() {
+            var r1 = source();
+            r1.put("自然客户名称", "自然客户-B");
+            r1.put("产品编码", "SORT-REV-01");
+            var e1 = service.create(admin, r1, value("10"), null);
+
+            var r2 = source();
+            r2.put("自然客户名称", "自然客户-A");
+            r2.put("产品编码", "SORT-REV-02");
+            var e2 = service.create(admin, r2);
+
+            jdbc.update("""
+                    INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+                    VALUES ('REVENUE', JSON_ARRAY(), CAST('["natural-customer-name","state","integrated-province"]' AS JSON))
+                    ON DUPLICATE KEY UPDATE sortable_fields = CAST('["natural-customer-name","state","integrated-province"]' AS JSON)
+                    """);
+
+            var asc = service.list(admin, new RevenueMapper.Filter(
+                    List.of(), List.of(), "自然客户-", List.of(), 0, 10, null, List.of(), List.of(),
+                    "natural-customer-name", "ASC")).items();
+            assertThat(asc).extracting(Revenue.Entry::id).containsExactly(e2.id(), e1.id());
+
+            var byState = service.list(admin, new RevenueMapper.Filter(
+                    List.of(), List.of(), "自然客户-", List.of(), 0, 10, null, List.of(), List.of(),
+                    "state", "ASC")).items();
+            assertThat(byState).extracting(Revenue.Entry::id).containsExactly(e1.id(), e2.id());
+
+            // 未放开字段与非法字段安全降级不抛异常
+            assertThat(service.list(admin, new RevenueMapper.Filter(
+                    List.of(), List.of(), "自然客户-", List.of(), 0, 10, null, List.of(), List.of(),
+                    "bad; DROP TABLE revenue_entry", "DESC")).items()).hasSize(2);
+        }
     }
 }

@@ -26,8 +26,9 @@ public class FormalController {
 
     @GetMapping("/formal-projects")
     public ApiResponse<?> list(@AuthenticationPrincipal ActorPrincipal actor, @ModelAttribute Filter filter,
-            @RequestParam(defaultValue="0") @Min(0) int page, @RequestParam(defaultValue="20") @Min(1) @Max(200) int size) {
-        return api.success(service.list(actor.userId(),filter,page,size));
+            @RequestParam(defaultValue="0") @Min(0) int page, @RequestParam(defaultValue="20") @Min(1) @Max(200) int size,
+            @RequestParam(required=false) String sortField, @RequestParam(required=false) String sortDirection) {
+        return api.success(service.list(actor.userId(),filter,page,size,sortField,sortDirection));
     }
 
     @GetMapping("/formal-projects/reference")

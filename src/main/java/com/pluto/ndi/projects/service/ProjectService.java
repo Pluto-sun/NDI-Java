@@ -438,13 +438,47 @@ public class ProjectService {
                 conditions.add(builder.lessThanOrEqualTo(root.get("opportunityDate"), end));
             }
             if (sortExpression != null && criteria.getResultType() != Long.class) {
-                var field = root.get(sortExpression);
-                criteria.orderBy(builder.asc(builder.selectCase().when(builder.isNull(field), 1).otherwise(0)),
-                        "ASC".equals(query.sortDirection()) ? builder.asc(field) : builder.desc(field),
-                        builder.asc(root.get("id")));
+                boolean asc = "ASC".equals(query.sortDirection());
+                if ("location".equals(sortExpression)) {
+                    var province = root.get("provinceId");
+                    var city = root.get("cityId");
+                    criteria.orderBy(
+                            builder.asc(builder.selectCase().when(builder.isNull(province), 1).otherwise(0)),
+                            asc ? builder.asc(province) : builder.desc(province),
+                            builder.asc(builder.selectCase().when(builder.isNull(city), 1).otherwise(0)),
+                            asc ? builder.asc(city) : builder.desc(city),
+                            builder.asc(root.get("id")));
+                } else if (sortExpression.startsWith("categoryAmount:")) {
+                    var categoryCode = sortExpression.substring("categoryAmount:".length());
+                    var nullCheck = categoryAmountSubquery(criteria, builder, root, categoryCode);
+                    var valueExpr = categoryAmountSubquery(criteria, builder, root, categoryCode);
+                    criteria.orderBy(
+                            builder.asc(builder.selectCase().when(builder.isNull(nullCheck), 1).otherwise(0)),
+                            asc ? builder.asc(valueExpr) : builder.desc(valueExpr),
+                            builder.asc(root.get("id")));
+                } else {
+                    var field = root.get(sortExpression);
+                    criteria.orderBy(
+                            builder.asc(builder.selectCase().when(builder.isNull(field), 1).otherwise(0)),
+                            asc ? builder.asc(field) : builder.desc(field),
+                            builder.asc(root.get("id")));
+                }
             }
             return builder.and(conditions.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };
+    }
+
+    private jakarta.persistence.criteria.Subquery<BigDecimal> categoryAmountSubquery(
+            jakarta.persistence.criteria.CriteriaQuery<?> criteria,
+            jakarta.persistence.criteria.CriteriaBuilder builder,
+            jakarta.persistence.criteria.Root<ProjectEntity> root,
+            String categoryCode) {
+        var amount = criteria.subquery(BigDecimal.class);
+        var row = amount.from(ProjectCategoryAmountEntity.class);
+        amount.select(builder.sum(row.get("expectedAmount"))).where(
+                builder.equal(row.get("projectId"), root.get("id")),
+                builder.equal(row.get("categoryCode"), categoryCode));
+        return amount;
     }
 
     private String escapeLike(String value) {

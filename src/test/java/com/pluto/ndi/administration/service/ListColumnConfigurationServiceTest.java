@@ -6,6 +6,7 @@ import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectActor;
 import com.pluto.ndi.identity.service.ProjectUser;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.shared.filter.ListSortFields;
 import com.pluto.ndi.shared.web.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,8 +14,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,7 +123,69 @@ class ListColumnConfigurationServiceTest {
         for (var config : catalog.lists()) {
             assertThat(config.defaultHiddenFields()).isEqualTo(config.id().defaultHiddenFields());
             assertThat(config.hiddenFields()).isEmpty();
+            assertThat(config.unsortableReasons()).isEqualTo(config.id().unsortableReasons());
+            assertThat(config.sortCandidates()).containsExactlyInAnyOrderElementsOf(
+                    ListSortFields.fields(config.id().name()).keySet());
         }
+    }
+
+    @Test
+    void sortWhitelistAndUnsortableReasonsPartitionEveryCatalogListExactly() {
+        for (var catalog : ListColumnCatalog.values()) {
+            var allFieldIds = catalog.fields().stream().map(ListColumnCatalog.Field::id).toList();
+            var sortableIds = ListSortFields.fields(catalog.name()).keySet();
+            var unsortableIds = catalog.unsortableReasons().keySet();
+
+            assertThat(sortableIds).allMatch(catalog::contains);
+            assertThat(unsortableIds).allMatch(catalog::contains);
+            if (!unsortableIds.isEmpty()) {
+                assertThat(sortableIds).doesNotContainAnyElementsOf(unsortableIds);
+            }
+
+            var union = new HashSet<String>(sortableIds);
+            union.addAll(unsortableIds);
+            assertThat(union).containsExactlyInAnyOrderElementsOf(allFieldIds);
+            assertThat(catalog.unsortableReasons().values()).allMatch(reason -> reason != null && !reason.isBlank());
+        }
+
+        // 4A 不可排序例外清单精确校验
+        assertThat(ListColumnCatalog.FORMAL_PROJECTS.unsortableReasons().keySet())
+                .containsExactlyInAnyOrder("fourProducts", "scenario");
+        assertThat(ListColumnCatalog.PROJECTS.unsortableReasons().keySet())
+                .containsExactlyInAnyOrder("category", "owners", "supportExperts");
+        assertThat(ListColumnCatalog.REVENUE.unsortableReasons()).isEmpty();
+        assertThat(ListColumnCatalog.PRODUCTION.unsortableReasons().keySet())
+                .containsExactlyInAnyOrder("category", "introduction", "remark");
+        assertThat(ListColumnCatalog.BENCHMARKS.unsortableReasons()).isEmpty();
+        assertThat(ListColumnCatalog.GEWU.unsortableReasons().keySet())
+                .containsExactlyInAnyOrder("备注");
+        assertThat(ListColumnCatalog.GEWU_DEVICE.unsortableReasons().keySet())
+                .containsExactlyInAnyOrder("物模型 TDL");
+        assertThat(ListColumnCatalog.WANGWU.unsortableReasons()).isEmpty();
+        assertThat(ListColumnCatalog.AGENTS_LIVE.unsortableReasons().keySet())
+                .containsExactlyInAnyOrder("智能体功能简述");
+        assertThat(ListColumnCatalog.AGENTS_DEVELOPMENT.unsortableReasons().keySet())
+                .containsExactlyInAnyOrder("智能体功能简述");
+        assertThat(ListColumnCatalog.AGENT_REVIEWS.unsortableReasons().keySet())
+                .containsExactlyInAnyOrder("评审说明");
+    }
+
+    @Test
+    void saveAllRejectsUnsortableFieldsInSortableConfiguration() {
+        var list = ListColumnCatalog.FORMAL_PROJECTS;
+        var order = list.defaultOrder();
+        when(mapper.settings(list))
+                .thenReturn(new ListColumnConfigurationMapper.Settings(order, List.of(), List.of(), 0));
+        when(mapper.read(list)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.saveAll(adminId, list, List.of(), order, List.of("fourProducts"), List.of(), 0))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode().code())
+                .isEqualTo("COMMON_INVALID_ARGUMENT");
+        assertThatThrownBy(() -> service.saveAll(adminId, list, List.of(), order, List.of("scenario"), List.of(), 0))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode().code())
+                .isEqualTo("COMMON_INVALID_ARGUMENT");
     }
 
     @Test

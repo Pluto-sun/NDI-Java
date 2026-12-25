@@ -1720,4 +1720,67 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     .andExpect(jsonPath("$.data.skippedItems.length()").value(2));
         }
     }
+
+    @Nested
+    class Sorting {
+        @Test
+        void formalProjectsSortWhitelistNullsLastAndDegradeSafely() {
+            var admin = user("SYSTEM_ADMIN", null);
+            var ref = service.reference(admin);
+            var province = ref.provinces().getFirst();
+            var city = ref.cities().stream().filter(c -> c.provinceId().equals(province.id())).findFirst().orElseThrow();
+
+            var a = service.save(admin, null, new FormalWrite(
+                    "CONTRACT", "SORT-FP-001", "组织A", province.name(), province.id(), city.id(),
+                    "排序项目A", true, null, "客户A", "负责人A", null, "场景A", "联通数科",
+                    LocalDate.of(2026, 3, 1), new BigDecimal("100"),
+                    new Products(new BigDecimal("100"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO),
+                    "CREATE", null, null, false)).projectId();
+            var b = service.save(admin, null, new FormalWrite(
+                    "CONTRACT", "SORT-FP-002", "组织B", province.name(), province.id(), city.id(),
+                    "排序项目B", true, null, "客户B", "负责人B", null, "场景B", "联通数科",
+                    LocalDate.of(2026, 4, 1), new BigDecimal("20"),
+                    new Products(new BigDecimal("20"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO),
+                    "CREATE", null, null, false)).projectId();
+            // 自动建项无签约额（contract_amount / net5g / pendingRevenue 为 NULL，应始终排在最后）
+            var c = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO formal_project (
+                        id, ref_type, ref_no, biz_no_fallback, source_org, source_province,
+                        province_id, city_id, unified_name, customer_name, revenue_total,
+                        revenue_net5g, revenue_gewu, revenue_big_data, revenue_wangwu,
+                        revenue_status, auto_created, manually_edited, version_no,
+                        created_by, created_at, updated_by, updated_at
+                    ) VALUES (
+                        UUID_TO_BIN(?), 'CONTRACT', 'SORT-FP-003', FALSE, '自动建项', ?,
+                        UUID_TO_BIN(?), UUID_TO_BIN(?), '排序项目C-空金额', '客户C', 5,
+                        5, 0, 0, 0, '计收中', TRUE, FALSE, 0,
+                        UUID_TO_BIN(?), UTC_TIMESTAMP(6), UUID_TO_BIN(?), UTC_TIMESTAMP(6)
+                    )
+                    """, c.toString(), province.name(), province.id().toString(), city.id().toString(),
+                    admin.toString(), admin.toString());
+
+            jdbc.update("""
+                    INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+                    VALUES ('FORMAL_PROJECTS', JSON_ARRAY(), CAST('["contractAmount","pendingRevenue","net5g"]' AS JSON))
+                    ON DUPLICATE KEY UPDATE sortable_fields = CAST('["contractAmount","pendingRevenue","net5g"]' AS JSON)
+                    """);
+
+            var filter = new FormalData.Filter("SORT-FP-", null, null, null, null, null, null, null, null);
+            var asc = service.list(admin, filter, 0, 10, "contractAmount", "ASC").items();
+            assertEquals(List.of(b, a, c), asc.stream().map(row -> row.get("id")).toList());
+
+            var desc = service.list(admin, filter, 0, 10, "pendingRevenue", "DESC").items();
+            assertEquals(List.of(a, b, c), desc.stream().map(row -> row.get("id")).toList());
+
+            // 未放开字段、不可排序例外字段、疑似注入表达式均安全降级为默认排序且不抛异常
+            var defaultOrder = service.list(admin, filter, 0, 10).items().stream().map(row -> row.get("id")).toList();
+            assertEquals(defaultOrder,
+                    service.list(admin, filter, 0, 10, "unifiedName", "ASC").items().stream().map(row -> row.get("id")).toList());
+            assertEquals(defaultOrder,
+                    service.list(admin, filter, 0, 10, "scenario", "ASC").items().stream().map(row -> row.get("id")).toList());
+            assertEquals(defaultOrder,
+                    service.list(admin, filter, 0, 10, "p.id; DROP TABLE formal_project", "DESC").items().stream().map(row -> row.get("id")).toList());
+        }
+    }
 }

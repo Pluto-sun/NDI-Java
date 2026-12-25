@@ -93,9 +93,14 @@ public class FormalService {
     }
 
     public PageResponse<Map<String,Object>> list(UUID actor, Filter filter, int page, int size) {
+        return list(actor, filter, page, size, null, null);
+    }
+
+    public PageResponse<Map<String,Object>> list(UUID actor, Filter filter, int page, int size,
+            String sortField, String sortDirection) {
         var scope=filterScope(actor,"projects:view");
         var total=rows.count(filter,scope);
-        var items=rows.list(filter,scope,(long)page*size,size);
+        var items=rows.list(filter,scope,(long)page*size,size,sortField,sortDirection);
         items.forEach(editAccess(actor).andThen(this::formatAmounts));
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }

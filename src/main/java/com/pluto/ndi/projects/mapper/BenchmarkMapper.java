@@ -1,8 +1,10 @@
 package com.pluto.ndi.projects.mapper;
 
 import com.pluto.ndi.projects.dto.Allocation.*;
+import com.pluto.ndi.shared.filter.ListSorting;
 import com.pluto.ndi.shared.web.PageResponse;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.stereotype.Repository;
@@ -10,7 +12,17 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class BenchmarkMapper {
     private final NamedParameterJdbcTemplate jdbc;
-    public BenchmarkMapper(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final ListSorting sorting;
+
+    @Autowired
+    public BenchmarkMapper(NamedParameterJdbcTemplate jdbc, ListSorting sorting) {
+        this.jdbc = jdbc;
+        this.sorting = sorting;
+    }
+
+    public BenchmarkMapper(NamedParameterJdbcTemplate jdbc) {
+        this(jdbc, null);
+    }
 
     private static final String LEDGERS = """
             FROM (
@@ -25,6 +37,11 @@ public class BenchmarkMapper {
             """;
 
     public PageResponse<Row> list(Scope scope, Filter f, int page, int size) {
+        return list(scope, f, page, size, null, null);
+    }
+
+    public PageResponse<Row> list(Scope scope, Filter f, int page, int size,
+            String sortField, String sortDirection) {
         var params = new MapSqlParameterSource("kind",Objects.toString(f.entityType(),null))
                 .addValue("province",Objects.toString(f.provinceId(),null))
                 .addValue("flag",f.benchmark()).addValue("word",f.keyword());
@@ -35,8 +52,10 @@ public class BenchmarkMapper {
                   AND (:flag IS NULL OR b.benchmark=:flag)
                   AND (:word IS NULL OR LOCATE(:word,CONCAT_WS(' ',b.title,b.code,b.customer_name))>0)
                 """;
+        String order = sorting == null ? "b.kind,b.id"
+                : sorting.sql("BENCHMARKS", sortField, sortDirection, "b.kind,b.id", "b.id");
         return query(scope,params,page,size,"SELECT b.*,BIN_TO_UUID(b.id) uid,v.province_name ",source,
-                " ORDER BY b.kind,b.id ",(r,n) -> {
+                " ORDER BY " + order + " ",(r,n) -> {
                     var updatedAt = r.getTimestamp("updated_at");
                     return new Row(Kind.valueOf(r.getString("kind")),
                             UUID.fromString(r.getString("uid")),r.getLong("version_no"),r.getString("title"),
