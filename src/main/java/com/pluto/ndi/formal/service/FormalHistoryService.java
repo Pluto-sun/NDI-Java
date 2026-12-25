@@ -50,7 +50,7 @@ public class FormalHistoryService {
     }
 
     public PageResponse<History> list(UUID actor,HistoryFilter filter,int page,int size) {
-        var scope=identity.findPermissionScope(actor,"projects:view").orElseThrow(DENIED::error);
+        var scope=identity.findPermissionScope(actor,"projects.merges:view").orElseThrow(DENIED::error);
         var matches=history.headers(filter,null).stream().filter(e -> allowed(scope,e))
                 .filter(e -> filter.rollbackable()==null || filter.rollbackable()==(e.active() && block(e)==null)).toList();
         var opportunities=identity.findPermissionScope(actor,"opportunities:view");
@@ -131,7 +131,7 @@ public class FormalHistoryService {
     private ProjectDataScope editScope(UUID actor) {
         if (identity.findProjectUser(actor).orElseThrow(DENIED::error).roleCodes().stream()
                 .noneMatch(r -> r.equals("SYSTEM_ADMIN") || r.equals("GROUP_REVIEWER"))) throw DENIED.error();
-        return identity.findPermissionScope(actor,"projects:edit").orElseThrow(DENIED::error);
+        return identity.findPermissionScope(actor,"projects.merges:edit").orElseThrow(DENIED::error);
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED)

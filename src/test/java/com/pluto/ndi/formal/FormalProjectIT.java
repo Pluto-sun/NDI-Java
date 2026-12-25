@@ -422,7 +422,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             }
             jdbc.update("""
                     UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
-                     WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:edit'
+                     WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects.merges:edit'
                     """);
             assertEquals(0,service.tickets(actor,"submitted",0,20).totalElements());
             assertThrows(BusinessException.class,()->service.approval(actor,id));
@@ -781,6 +781,54 @@ class FormalProjectIT extends ApplicationMySqlIT {
             preview(reporter, a, b).andExpect(status().isForbidden());
             preview(reporter, b, a).andExpect(status().isForbidden());
         }
+
+        @Test void enforcesDedicatedMergePermissionsSeparatelyFromProjects() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var reporter = user("PROVINCE_REPORTER", province);
+            var a = automatic(admin, province, "MP-A");
+            var b = automatic(admin, province, "MP-B");
+            var c = automatic(admin, province, "MP-C");
+            var d = automatic(admin, province, "MP-D");
+
+            // Revoke both merge permissions while keeping projects:view and projects:edit.
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key IN ('projects.merges:view','projects.merges:edit')
+                    """);
+            history(reporter, "").andExpect(status().isForbidden());
+            preview(reporter, a, b).andExpect(status().isForbidden());
+            submit(reporter, a, b).andExpect(status().isForbidden());
+
+            // Read-only: projects.merges:view without projects.merges:edit allows read/preview but rejects submit.
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects.merges:view'
+                    """);
+            history(reporter, "").andExpect(status().isOk());
+            preview(reporter, a, b).andExpect(status().isOk());
+            submit(reporter, a, b).andExpect(status().isForbidden());
+
+            // Submit succeeds with projects.merges:edit even when projects:edit is revoked (verifies ApprovalPolicyService cutover).
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects.merges:edit'
+                    """);
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key='projects:edit'
+                    """);
+            submit(reporter, a, b).andExpect(status().isOk());
+
+            // Rollback requires projects.merges:edit even for SYSTEM_ADMIN with projects.merges:view.
+            submit(admin, c, d).andExpect(status().isOk());
+            var mergeId = latest(admin);
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='projects.merges:edit'
+                    """);
+            undo(admin, mergeId).andExpect(status().isForbidden());
+        }
     }
 
     UUID user(String role, UUID province) {
@@ -1133,6 +1181,63 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     "格物工业互联网平台","项目","省","公司",BigDecimal.ONE,other,Instant.now());
             revenueSync.syncByRef(admin,"CONTRACT","GOV-A");
             assertEquals(true,service.detail(admin,id).get("attributionConflict"));
+        }
+
+        @Test void enforcesDedicatedGovernancePermissionsWithoutViewFallback() throws Exception {
+            var mvc=MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            var admin=user("SYSTEM_ADMIN",null);
+            var reviewer=user("GROUP_REVIEWER",null);
+            var provinces=service.reference(admin).provinces();
+            UUID home=provinces.getFirst().id(), other=provinces.getLast().id();
+
+            var badEntry=insertEffectiveRevenue(admin,"2026-02",home,false,"","A","网络化","X".repeat(101),
+                    "5G","项目","省","公司",new BigDecimal("-5"),home,Instant.now());
+            var missingEntry=insertEffectiveRevenue(admin,"2026-02",null,true,"GOV-P","B","数字化",null,
+                    "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
+            for (var province : List.of(home,other)) {
+                insertEffectiveRevenue(admin,"2026-02",province,false,"GOV-C",province.equals(home)?"C1":"C2",
+                        "数字化",null,"格物工业互联网平台","项目","省","公司",BigDecimal.TEN,province,Instant.now());
+            }
+            var conflictId=revenueSync.syncByRef(admin,"CONTRACT","GOV-C").projectId();
+            insertEffectiveRevenue(admin,"2026-02",home,false,"GOV-NEG","N1","数字化",null,
+                    "格物工业互联网平台","项目","省","公司",new BigDecimal("-2"),home,Instant.now());
+            var negId=revenueSync.syncByRef(admin,"CONTRACT","GOV-NEG").projectId();
+
+            // Revoke projects.governance:view and :edit while keeping projects:view and :edit -> overview returns 403.
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key IN ('projects.governance:view','projects.governance:edit')
+                    """);
+            mvc.perform(get(url+"overview").header(header,admin)).andExpect(status().isForbidden());
+
+            // Restore only :view (no :edit) for both SYSTEM_ADMIN and GROUP_REVIEWER -> read 200, all mutations 403.
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='projects.governance:view'
+                    """);
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                    WHERE role_code='GROUP_REVIEWER' AND permission_key='projects.governance:edit'
+                    """);
+            for (UUID actor : List.of(admin, reviewer)) {
+                mvc.perform(get(url+"overview").header(header,actor)).andExpect(status().isOk());
+                mvc.perform(post(url+"attribution-conflict/"+conflictId+"/resolve").header(header,actor)
+                        .contentType("application/json").content("{\"provinceId\":\""+home+"\"}"))
+                        .andExpect(status().isForbidden());
+                mvc.perform(post(url+"negative-net/"+negId+"/recalculate").header(header,actor))
+                        .andExpect(status().isForbidden());
+                mvc.perform(post(url+"invalid-biz-no/"+badEntry+"/fix").header(header,actor)
+                        .contentType("application/json").content("{\"businessNo\":\"GOV-FIXED\"}"))
+                        .andExpect(status().isForbidden());
+                mvc.perform(post(url+"missing-province/"+missingEntry+"/fix").header(header,actor)
+                        .contentType("application/json").content("{\"provinceId\":\""+home+"\"}"))
+                        .andExpect(status().isForbidden());
+            }
+
+            // Backfill remains SYSTEM_ADMIN exclusive regardless of governance:edit.
+            mvc.perform(post(url+"backfill").header(header,admin)).andExpect(status().isOk());
+            mvc.perform(post(url+"backfill").header(header,reviewer)).andExpect(status().isForbidden());
         }
     }
 

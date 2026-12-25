@@ -393,7 +393,7 @@ public class FormalService {
     public PageResponse<Approval> tickets(UUID actor,String view,String type,int page,int size) {
         require(actor,"approvals:view");
         var reviewer=policies.reviewer(actor,FORMAL_PROJECT);
-        var editScope=identity.findPermissionScope(actor,"projects:edit");
+        var editScope=identity.findPermissionScope(actor,"projects.merges:edit");
         var reviewScope=identity.findPermissionScope(actor,"approvals:view");
         var tickets=approvals.page(actor,view,type,row -> {
             if ("submitted".equals(view)) {
@@ -419,7 +419,7 @@ public class FormalService {
         if (!allowed) {
             if (!actor.equals(t.applicantId())) throw DENIED.error();
             if ("MERGE".equals(t.type())) {
-                var edit=scope(actor,"projects:edit");
+                var edit=scope(actor,"projects.merges:edit");
                 if (!t.changes().stream().allMatch(change -> covers(edit,change))) throw DENIED.error();
             }
         }
