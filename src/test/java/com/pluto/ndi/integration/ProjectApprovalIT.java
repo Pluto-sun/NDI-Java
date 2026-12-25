@@ -214,7 +214,8 @@ class ProjectApprovalIT extends ApplicationMySqlIT {
                             .header("X-NDI-Actor-Id", cityUserId.toString()).contentType("application/json")
                             .content(json.writeValueAsString(kind.equals("STAGE")
                                     ? Map.of("initiatorLevel", "CITY", "targetStage", "BIDDING", "approverId", cityUserId,
-                                            "stageOccurredOn", LocalDate.now().toString(), "plannedBidMonth", "2026-12")
+                                            "stageOccurredOn", LocalDate.now(ZoneId.of("Asia/Shanghai")).toString(),
+                                            "plannedBidMonth", "2026-12")
                                     : Map.of("changeType", "PROJECT_NAME", "initiatorLevel", kind, "approverId", cityUserId,
                                             "reason", "本人确认", "projectName", "本人审批生效")));
     }
