@@ -68,15 +68,26 @@ public class FormalMapper {
         AND (:signed IS NULL OR YEAR(p.sign_date)=:signed)
         AND (:year IS NULL OR JSON_CONTAINS(p.revenue_years, CAST(:year AS JSON)))
         AND (:keyword IS NULL OR LOCATE(:keyword,CONCAT_WS(' ',p.ref_no,p.unified_name,p.customer_name,p.source_org))>0)
+        AND (NOT :hasProducts
+             OR (:prodNet5g AND (COALESCE(p.net5g, 0) > 0 OR COALESCE(p.revenue_net5g, 0) > 0))
+             OR (:prodGewu AND (COALESCE(p.gewu, 0) > 0 OR COALESCE(p.revenue_gewu, 0) > 0))
+             OR (:prodBigData AND (COALESCE(p.big_data, 0) > 0 OR COALESCE(p.revenue_big_data, 0) > 0))
+             OR (:prodWangwu AND (COALESCE(p.wangwu, 0) > 0 OR COALESCE(p.revenue_wangwu, 0) > 0)))
         """;
 
     private MapSqlParameterSource params(Filter f, Scope scope) {
+        var selectedProducts = f.resolvedProducts();
         return scopeParams(scope)
                 .addValue("province", str(f.provinceId())).addValue("industry", f.industryCode())
                 .addValue("conflict", f.attributionConflict())
                 .addValue("fallback", f.numberStatus()==null ? null : f.numberStatus()==NumberStatus.BIZ_FALLBACK)
                 .addValue("benchmark", f.benchmark()).addValue("status", f.revenueStatus())
-                .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword());
+                .addValue("signed", f.signYear()).addValue("year", str(f.revenueYear())).addValue("keyword", f.keyword())
+                .addValue("hasProducts", !selectedProducts.isEmpty())
+                .addValue("prodNet5g", selectedProducts.contains(ProductFilter.NET5G))
+                .addValue("prodGewu", selectedProducts.contains(ProductFilter.GEWU))
+                .addValue("prodBigData", selectedProducts.contains(ProductFilter.BIG_DATA))
+                .addValue("prodWangwu", selectedProducts.contains(ProductFilter.WANGWU));
     }
 
     public List<FormalGewuRow> gewu(int year, Scope scope) {

@@ -58,12 +58,16 @@ export interface Result {
 }
 function query(filter: FormalProjectFilter) {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filter))
-    if (value)
-      params.set(
-        key === 'province' ? 'provinceId' : key === 'industry' ? 'industryCode' : key,
-        value,
-      );
+  for (const [key, value] of Object.entries(filter)) {
+    const paramKey = key === 'province' ? 'provinceId' : key === 'industry' ? 'industryCode' : key;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item) params.append(paramKey, item);
+      }
+    } else if (value) {
+      params.set(paramKey, value);
+    }
+  }
   return params;
 }
 export const formalApi = {

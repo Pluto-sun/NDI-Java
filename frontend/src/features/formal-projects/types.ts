@@ -7,6 +7,14 @@ export const revenueStatuses = [
   '计收异常',
 ] as const;
 export type RevenueStatus = (typeof revenueStatuses)[number];
+export const formalProductFilters = ['NET5G', 'GEWU', 'BIG_DATA', 'WANGWU'] as const;
+export type FormalProductFilter = (typeof formalProductFilters)[number];
+export const formalProductFilterOptions: { value: FormalProductFilter; label: string }[] = [
+  { value: 'NET5G', label: '专网' },
+  { value: 'GEWU', label: '格物' },
+  { value: 'BIG_DATA', label: '大数据' },
+  { value: 'WANGWU', label: '万悟' },
+];
 export type ProductAmounts<T = string> = Record<'net5g' | 'gewu' | 'bigData' | 'wangwu', T>;
 
 export interface LinkedRevenueEntry {
@@ -87,6 +95,7 @@ export interface FormalProjectFilter {
   keyword?: string;
   numberStatus?: 'CONTRACT' | 'BIZ_FALLBACK';
   revenueStatus?: RevenueStatus;
+  products?: FormalProductFilter[];
   attributionConflict?: 'true' | 'false';
   signYear?: string;
   revenueYear?: string;

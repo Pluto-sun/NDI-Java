@@ -1783,4 +1783,125 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     service.list(admin, filter, 0, 10, "p.id; DROP TABLE formal_project", "DESC").items().stream().map(row -> row.get("id")).toList());
         }
     }
+
+    @Nested
+    class ProductFilterTests {
+        @Test void filtersByFourProductsOrSemanticsWithPaginationExportAndRejectsInvalid400() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var ref = service.reference(admin);
+            var province = ref.provinces().getFirst();
+            var city = ref.cities().stream().filter(c -> c.provinceId().equals(province.id())).findFirst().orElseThrow();
+            var mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+
+            // 1) 仅专网签约 > 0
+            var net5gId = service.save(admin, null, new FormalWrite(
+                    "CONTRACT", "PROD-FP-001", "组织1", province.name(), province.id(), city.id(),
+                    "产品筛选-专网", true, null, "客户1", "负责人1", null, "场景1", "联通数科",
+                    LocalDate.of(2026, 3, 1), new BigDecimal("50"),
+                    new Products(new BigDecimal("50"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO),
+                    "CREATE", null, null, false)).projectId();
+            // 2) 仅格物签约 > 0
+            var gewuId = service.save(admin, null, new FormalWrite(
+                    "CONTRACT", "PROD-FP-002", "组织2", province.name(), province.id(), city.id(),
+                    "产品筛选-格物", true, null, "客户2", "负责人2", null, "场景2", "联通数科",
+                    LocalDate.of(2026, 3, 2), new BigDecimal("30"),
+                    new Products(BigDecimal.ZERO, new BigDecimal("30"), BigDecimal.ZERO, BigDecimal.ZERO),
+                    "CREATE", null, null, false)).projectId();
+            // 3) 自动建项无签约额，仅万悟净计收 > 0（同时大数据净计收为负，不应命中 BIG_DATA）
+            var wangwuRevId = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO formal_project (
+                        id, ref_type, ref_no, biz_no_fallback, source_org, source_province,
+                        province_id, city_id, unified_name, customer_name, revenue_total,
+                        revenue_net5g, revenue_gewu, revenue_big_data, revenue_wangwu,
+                        revenue_status, auto_created, manually_edited, version_no,
+                        created_by, created_at, updated_by, updated_at
+                    ) VALUES (
+                        UUID_TO_BIN(?), 'CONTRACT', 'PROD-FP-003', FALSE, '自动建项', ?,
+                        UUID_TO_BIN(?), UUID_TO_BIN(?), '产品筛选-万悟计收', '客户3', 7,
+                        0, 0, -5, 12, '已计收（无签约额）', TRUE, FALSE, 0,
+                        UUID_TO_BIN(?), UTC_TIMESTAMP(6), UUID_TO_BIN(?), UTC_TIMESTAMP(6)
+                    )
+                    """, wangwuRevId.toString(), province.name(), province.id().toString(), city.id().toString(),
+                    admin.toString(), admin.toString());
+
+            // 单选：NET5G / GEWU / WANGWU / BIG_DATA（负净计收不命中）
+            assertEquals(List.of(net5gId), service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null, List.of("NET5G")),
+                    0, 10).items().stream().map(r -> r.get("id")).toList());
+            assertEquals(List.of(gewuId), service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null, List.of("GEWU")),
+                    0, 10).items().stream().map(r -> r.get("id")).toList());
+            assertEquals(List.of(wangwuRevId), service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null, List.of("WANGWU")),
+                    0, 10).items().stream().map(r -> r.get("id")).toList());
+            assertEquals(0L, service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null, List.of("BIG_DATA")),
+                    0, 10).totalElements());
+
+            // 多选 OR + 分页总数 + HTTP 多值参数
+            var multiPage = service.list(admin,
+                    new FormalData.Filter("PROD-FP-", null, null, null, null, null, null, null, null,
+                            List.of("NET5G", "WANGWU")),
+                    0, 1);
+            assertEquals(2L, multiPage.totalElements());
+            assertEquals(2, multiPage.totalPages());
+            assertEquals(1, multiPage.items().size());
+
+            mvc.perform(get("/api/v1/formal-projects")
+                            .param("keyword", "PROD-FP-")
+                            .param("products", "NET5G")
+                            .param("products", "WANGWU")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(2));
+
+            mvc.perform(get("/api/v1/formal-projects")
+                            .param("keyword", "PROD-FP-")
+                            .param("products", "GEWU,WANGWU")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(2));
+
+            // 空 products 参数忽略
+            mvc.perform(get("/api/v1/formal-projects")
+                            .param("keyword", "PROD-FP-")
+                            .param("products", "")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalElements").value(3));
+
+            // 导出透传 products
+            byte[] xlsx = mvc.perform(get("/api/v1/formal-projects/export")
+                            .param("keyword", "PROD-FP-")
+                            .param("products", "NET5G")
+                            .param("products", "WANGWU")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsByteArray();
+            try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
+                var sheet = workbook.getSheetAt(0);
+                // 1 表头 + 2 命中行（PROD-FP-001 与 PROD-FP-003）
+                assertEquals(2, sheet.getLastRowNum());
+            }
+
+            // 非法值与空串元素返回 400（列表与导出）
+            for (String bad : List.of("INVALID", "net5g", "NET5G,")) {
+                mvc.perform(get("/api/v1/formal-projects")
+                                .param("products", bad)
+                                .header("X-NDI-Actor-Id", admin.toString()))
+                        .andExpect(status().isBadRequest());
+                mvc.perform(get("/api/v1/formal-projects/export")
+                                .param("products", bad)
+                                .header("X-NDI-Actor-Id", admin.toString()))
+                        .andExpect(status().isBadRequest());
+            }
+            mvc.perform(get("/api/v1/formal-projects")
+                            .param("products", "NET5G")
+                            .param("products", "")
+                            .header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isBadRequest());
+        }
+    }
 }

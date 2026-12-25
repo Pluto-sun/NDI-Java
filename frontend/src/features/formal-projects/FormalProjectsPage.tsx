@@ -7,7 +7,7 @@ import {
   MergeCellsOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import { App, Space, Table, Typography } from 'antd';
+import { App, Form, Space, Table, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
@@ -29,7 +29,10 @@ import { useFormalProjectColumns, type FormalColumn } from './FormalProjectColum
 import type { LedgerRules } from '../../shared/ui/ledgerState';
 import { formatWan } from '../../shared/ui/format';
 import {
+  formalProductFilterOptions,
+  formalProductFilters,
   revenueStatuses,
+  type FormalProductFilter,
   type FormalProjectFilter,
   type FormalProjectItem,
   type FormalProjectNationalKpi,
@@ -43,6 +46,7 @@ const LEDGER_RULES: LedgerRules = {
   keyword: 'text',
   numberStatus: ['CONTRACT', 'BIZ_FALLBACK'],
   revenueStatus: revenueStatuses,
+  products: formalProductFilters,
   attributionConflict: ['true', 'false'],
   signYear: years,
   revenueYear: years,
@@ -59,6 +63,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [filterForm] = Form.useForm<Record<string, unknown>>();
   const { hasPermission } = usePermissions();
 
   const page = Math.max(0, Number.parseInt(searchParams.get('page') ?? '0', 10) || 0);
@@ -93,6 +98,14 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       ),
       keyword: stripNumber(searchParams.get('keyword')),
       revenueStatus: revenueStatuses.find((status) => status === searchParams.get('revenueStatus')),
+      products: searchParams
+        .getAll('products')
+        .flatMap((v) => v.split(','))
+        .map((v) => v.trim())
+        .filter((v): v is FormalProductFilter =>
+          (formalProductFilters as readonly string[]).includes(v),
+        )
+        .filter((v, idx, arr) => arr.indexOf(v) === idx),
       attributionConflict: (['true', 'false'] as const).find(
         (value) => value === searchParams.get('attributionConflict'),
       ),
@@ -131,6 +144,10 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       if (current === generation.current) setLoading(false);
     }
   }, [filter, page, size, message]);
+
+  useEffect(() => {
+    filterForm.setFieldsValue(filter as Record<string, unknown>);
+  }, [filterForm, filter]);
 
   useEffect(() => {
     void loadData();
@@ -200,6 +217,16 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         options: revenueStatuses.map((value) => ({ value, label: value })),
       },
       {
+        name: 'products',
+        label: '所属产品',
+        type: 'select',
+        multiple: true,
+        allowClear: true,
+        placeholder: '全部产品',
+        'data-testid': 'formal-project-products-filter',
+        options: formalProductFilterOptions,
+      },
+      {
         name: 'attributionConflict',
         label: '归属冲突',
         type: 'select',
@@ -256,9 +283,20 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
   );
 
   const handleSearch = (values: Record<string, unknown>) => {
+    const merged = { ...filterForm.getFieldsValue(true), ...values };
     const next = new URLSearchParams();
-    Object.entries(values).forEach(([k, v]) => {
-      if (typeof v === 'string' && stripNumber(v)) next.set(k, stripNumber(v));
+    Object.entries(merged).forEach(([k, v]) => {
+      if (Array.isArray(v)) {
+        const seen = new Set<string>();
+        v.forEach((item) => {
+          if (typeof item === 'string' && item.trim() && !seen.has(item.trim())) {
+            seen.add(item.trim());
+            next.append(k, item.trim());
+          }
+        });
+      } else if (typeof v === 'string' && stripNumber(v)) {
+        next.set(k, stripNumber(v));
+      }
     });
     const currentSortField = searchParams.get('sortField');
     const currentSortDirection = searchParams.get('sortDirection');
@@ -428,6 +466,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       kpis={<KpiStrip ariaLabel="全国正式项目当年汇总KPI" items={kpiItems} />}
       filters={
         <FilterForm
+          form={filterForm}
           items={filterItems}
           initialValues={filter as Record<string, unknown>}
           onSearch={handleSearch}
