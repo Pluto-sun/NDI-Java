@@ -1,0 +1,234 @@
+openapi: 3.0.3
+info:
+  title: 统一合同编号与批量合并增量契约
+  version: 1.0.0
+  description: |
+    仅列变动字段与行为，未列参数和 DTO 约束沿用同名 Controller。JSON 成功响应说明指 ApiResponse.data。
+    沿用会话、CSRF、操作权限和组织范围。编号先去两端 Unicode 空白（含全角），再按码点校验 1..100。
+    refNo 为统一合同编号，refType 固定 CONTRACT。旧 BIZ 输入仅作兜底意图，互斥标记矛盾返回 400。
+    计收另将 -- 当空，三化均先合同后业务，超长拒绝且不得截断或降级。计收六字段去重政策独立保留。
+    403 无动作或范围权，400 参数错误，409 占用或版本冲突。所有写入在事务内复核。
+servers: [{url: /api/v1}]
+paths:
+  /formal-projects:
+    get:
+      operationId: listFormalProjects
+      parameters: [&state {in: query, name: numberStatus, schema: {type: string, enum: [CONTRACT, BIZ_FALLBACK]}, description: 省略查全部}]
+      responses:
+        '200': {description: 分页行增加 bizNoFallback 布尔值，refNo 与 contractNo 同值，停用 bizNo 列}
+    post:
+      operationId: createFormalProject
+      requestBody: &write
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NumberDelta'}
+      responses: &mutation
+        '200': {description: FormalData.Result，status 为 APPLIED、PENDING 或 SKIPPED，沿用 projectId、approvalId}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /formal-projects/{id}:
+    parameters: [&id {in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getFormalProject
+      responses:
+        '200': {description: 详情同列表增加 bizNoFallback，返回 version}
+    put:
+      operationId: editFormalProject
+      description: |
+        FormalWrite 带当前 version。服务端以库中标记判权，原号未变保留标记，禁止单独翻转。
+        改号仅接受真实号，兜底需 projects:edit 及组织范围，正式号另限 SYSTEM_ADMIN，均走 FORMAL_PROJECT。
+      requestBody: *write
+      responses: *mutation
+  /formal-projects/export:
+    get:
+      operationId: exportFormalProjects
+      parameters: [*state]
+      responses:
+        '200': {description: XLSX 与筛选同范围，统一合同编号并标识兜底}
+  /formal-projects/check-conflict:
+    post:
+      operationId: checkFormalNumber
+      description: NumberCheck.refNo 按统一键查询，refType 可省略。编辑时当前项目命中由客户端按 ID 排除，提交仍复核。
+      responses:
+        '200': {description: 空对象或范围内 existing，原有新建覆盖流程保留}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /formal-projects/imports/template:
+    get:
+      operationId: formalTemplate
+      responses:
+        '200': {description: XLSX 保留合同编号和业务编号两输入列，备注至少一项、同时填优先合同、长度和示例}
+  /formal-projects/imports/preview:
+    post:
+      operationId: previewFormalImport
+      description: multipart file，行内双空/超长、跨行清洗重复、别名及占用写入 rows.errors，不泄露越权 existing。
+      responses:
+        '200': {description: Preview.rows.incoming 带统一 refNo 和 bizNoFallback，仅业务编号有效时为 true}
+  /formal-projects/imports/{id}/confirm:
+    parameters: [*id]
+    post:
+      operationId: confirmFormalImport
+      description: 保留 version 和 decisions，确认与审批重验，OVERWRITE 不可绕过改号授权或降级正式号。
+      responses: *mutation
+  /opportunities/{projectId}/convert-to-project:
+    parameters: [{in: path, name: projectId, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: convertOpportunity
+      description: Conversion 增量同 NumberDelta，勾选兜底时 refNo 为业务号。保留阶段审批、金额和商机关联校验。
+      requestBody: *write
+      responses:
+        '200': {description: Conversion.Result，沿用 status、approvalId}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /formal-projects/merges/preview:
+    post:
+      operationId: previewFormalMerge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Selection'}
+      responses:
+        '200': {description: 'Preview.source 升级为 sources[]，每项为原项目摘要加 aliases[{refNo,targetId}]（全部传递边，targetId 为直接原属）。保留 target、blockingErrors、warnings、mergedPreview、migratedOpportunities、recalculatedRevenues，按权限过滤。'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /formal-projects/merges:
+    post:
+      operationId: submitFormalMerge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Selection'}
+                - type: object
+                  required: [mergeReason]
+                  properties:
+                    mergeReason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200': {description: 一份 Submitted，待审返回 approvalId，生效返回 mergeNo}
+        '409': {$ref: '#/components/responses/Conflict'}
+    get:
+      operationId: listFormalMerges
+      responses:
+        '200': {description: History 按批次分页，sourceCount、sources 同预览，snapshot 前后像同样数组化，新增 newAliasEntryCount 为当前旧号有效 ID 相对生效快照的差集数}
+  /formal-projects/merges/{id}/rollback:
+    parameters: [*id]
+    post:
+      operationId: rollbackFormalMerge
+      description: 沿用必填 reason，id 为整批 ID，不接受子集。409 沿用 SUBSEQUENT_MERGE、TARGET_MANUALLY_EDITED。
+      responses:
+        '200': {description: Restored 返回 status、target、sources 数组及 returnedEntryCount}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /approvals/formal-projects/{id}:
+    parameters: [*id]
+    get:
+      operationId: getFormalApproval
+      responses:
+        '200': {description: 改号 diff 含原号、新号和标记，MERGE 冻结预览同 previewFormalMerge，旧单源映射为数组}
+  /approvals/formal-projects/{id}/decision:
+    parameters: [*id]
+    post:
+      operationId: decideFormalApproval
+      description: Decision 沿用 version、decision、opinion，APPROVED 或 REJECTED 均校验全部组织。
+      responses:
+        '200': {description: 沿用审批结果，单批仅一次决定}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /formal-projects/governance/overview:
+    get:
+      operationId: getFormalGovernance
+      responses:
+        '200': {description: 沿用 invalidBizNo 列表和计数，覆盖全三化，reasonCode 区分 MISSING_REFERENCE 和 REFERENCE_TOO_LONG}
+  /formal-projects/governance/invalid-biz-no/{id}/fix:
+    parameters: [*id]
+    post:
+      operationId: repairRevenueNumber
+      description: Business 扩展可选 contractNo、businessNo，未传保留，空串清除，合并原值后至少一个有效，同步原始字段与匹配键。
+      responses:
+        '200': {description: 原 Sync，旧新归属均重算}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /admin/formal-projects/revenue-backfill:
+    post:
+      operationId: rerunFormalBackfill
+      responses:
+        '200': {description: SYSTEM_ADMIN 复用原报告，按统一键覆盖回算并列示无效编号}
+  /revenue/entries:
+    post:
+      operationId: createRevenueEntry
+      responses:
+        '200': {description: 创建回执不变，按统一规则清洗合同编号和业务号码/项目编号}
+  /revenue/entries/{id}/source:
+    parameters: [*id]
+    put:
+      operationId: changeRevenueSource
+      responses:
+        '200': {description: 沿用来源变更回执，生效重算前后两个键}
+  /revenue/entries/imports/task:
+    post:
+      operationId: previewRevenueImport
+      responses:
+        '200': {description: Task 行错误按全三化编号规则返回，修正重检同口径}
+  /revenue/entries/imports/{id}/confirm:
+    parameters: [*id]
+    post:
+      operationId: confirmRevenueImport
+      responses:
+        '200': {description: 原确认回执，持久化清洗后候选键及兜底标记}
+  /revenue/entries/imports/template:
+    get:
+      operationId: revenueTemplate
+      responses:
+        '200': {description: XLSX 按全三化编号规则更新必填提示、示例和备注}
+  /admin/list-columns:
+    get:
+      operationId: listColumnConfiguration
+      responses:
+        '200': {description: 正式项目仅保留 contractNo，读取旧 bizNo 配置时合并顺序并去重}
+  /admin/import-templates/{templateKey}:
+    parameters: [{in: path, name: templateKey, required: true, schema: {type: string}}]
+    get:
+      operationId: getImportTemplateConfiguration
+      responses:
+        '200': {description: 正式项目与计收同步组合必填提示，保存、重置、业务端读取及下载共用目录，禁止同时隐藏两项}
+components:
+  schemas:
+    NumberDelta:
+      type: object
+      required: [refNo]
+      properties:
+        refNo: {type: string, description: 清洗后 1 至 100 个字符}
+        refType: {type: string, enum: [CONTRACT, BIZ], deprecated: true}
+        bizNoFallback: {type: boolean, description: 新建或转正默认 false，更新按服务端原值及改号动作推导}
+    Selection:
+      type: object
+      description: 不得包含主项目，旧 sourceId 仅作单元素兼容，二者互斥。多源沿用主名称，单源保留采名校验。
+      required: [targetId, adoptSourceName]
+      oneOf:
+        - required: [sourceIds]
+        - required: [sourceId]
+      properties:
+        targetId: {type: string, format: uuid}
+        sourceIds: {type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
+        sourceId: {type: string, format: uuid, deprecated: true}
+        adoptSourceName: {type: boolean, description: 多源只能为 false}
+  responses:
+    Conflict:
+      description: |
+        ProblemDetail 顶层扩展。FORMAL_NUMBER_EXISTS 必返 inScope，只有 projects:view 且在范围内才为 true 且返回 target。
+        false 时完全省略 target，detail 仅提示联系管理员。FORMAL_ALIAS_LOCKED 提示该编号已被合并/补录锁定为历史别名，不可复用。
+        FORMAL_NUMBER_PENDING 不返回占用人。其他沿用原冲突码。冲突不得泄露范围外项目 ID、组织、名称或审批信息。
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [code, detail, requestId]
+            properties:
+              code: {type: string}
+              detail: {type: string}
+              requestId: {type: string}
+              inScope: {type: boolean}
+              target:
+                type: object
+                required: [id, unifiedName, refNo]
+                properties:
+                  id: {type: string, format: uuid}
+                  unifiedName: {type: string}
+                  refNo: {type: string}
