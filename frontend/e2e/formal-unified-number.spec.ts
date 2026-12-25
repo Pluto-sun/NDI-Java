@@ -35,7 +35,7 @@ test('业务编号兜底筛选、补录冲突预填、两源合并与整批撤�
   await expect(drawer.getByTestId('formal-merge-adopt-source-name')).toHaveCount(0);
   await drawer.getByTestId('formal-merge-reason-input').fill(prefix);
   const merged = page.waitForResponse('**/formal-projects/merges');
-  await drawer.getByTestId('formal-merge-submit-btn').click();
+  await page.getByTestId('formal-merge-submit-btn').click();
   const response = await merged;
   expect(response.ok()).toBeTruthy();
   const body = response.request().postDataJSON();
