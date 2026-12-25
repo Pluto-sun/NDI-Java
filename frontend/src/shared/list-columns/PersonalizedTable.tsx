@@ -1,14 +1,15 @@
 import { EmptyState } from '../ui/OverlayShell';
 import { Button, Empty, Space, Table } from 'antd';
-import type { TableColumnsType } from 'antd';
+import type { TableColumnsType, TableProps } from 'antd';
 import { isValidElement, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { useInRouterContext } from 'react-router-dom';
 import { Feedback } from '../ui/Feedback';
 import type { Field, ListId } from './api';
 import { ColumnSettingsPopover } from './ColumnSettingsPopover';
 import { ListSortingControl } from './ListSortingControl';
 import { maxWidth } from './preferences';
 import { useTableColumnPreferences } from './useTableColumnPreferences';
-import { useTableHeaderSort } from './useTableHeaderSort';
+import { useTableHeaderSort, type ColumnSortProps } from './useTableHeaderSort';
 import { setActiveTableExportMeta } from './visibleColumnsStore';
 
 export type BusinessColumn<Row> = Field & {
@@ -59,13 +60,52 @@ function unwrapTableCell(node: ReactNode): ReactNode {
   return node;
 }
 
+type TableHeaderSortBinding<Row> = {
+  getColumnSortProps: (columnId: string) => ColumnSortProps;
+  handleTableChange?: TableProps<Row>['onChange'];
+};
+
+const EMPTY_SORT_PROPS: ColumnSortProps = {};
+function noopGetColumnSortProps(): ColumnSortProps {
+  return EMPTY_SORT_PROPS;
+}
+
 export function PersonalizedTable<Row extends { id: string }>(props: PersonalizedTableProps<Row>) {
   const storageKey = `ndi.list-columns:${props.accountId}:${props.list}`;
-  return <ColumnTable key={storageKey} {...props} />;
+  const inRouter = useInRouterContext();
+  return inRouter ? (
+    <RouterColumnTable key={storageKey} {...props} />
+  ) : (
+    <StandaloneColumnTable key={storageKey} {...props} />
+  );
+}
+
+function RouterColumnTable<Row extends { id: string }>(props: PersonalizedTableProps<Row>) {
+  const colPrefs = useTableColumnPreferences({
+    list: props.list,
+    accountId: props.accountId,
+    fields: props.columns,
+  });
+  const headerSort = useTableHeaderSort<Row>({
+    sortableFields: colPrefs.data?.sortableFields,
+  });
+  return <ColumnTable {...props} colPrefs={colPrefs} headerSort={headerSort} />;
+}
+
+function StandaloneColumnTable<Row extends { id: string }>(props: PersonalizedTableProps<Row>) {
+  const colPrefs = useTableColumnPreferences({
+    list: props.list,
+    accountId: props.accountId,
+    fields: props.columns,
+  });
+  const noopHeaderSort = useMemo<TableHeaderSortBinding<Row>>(
+    () => ({ getColumnSortProps: noopGetColumnSortProps }),
+    [],
+  );
+  return <ColumnTable {...props} colPrefs={colPrefs} headerSort={noopHeaderSort} />;
 }
 
 function ColumnTable<Row extends { id: string }>({
-  accountId,
   list,
   label,
   columns,
@@ -85,15 +125,15 @@ function ColumnTable<Row extends { id: string }>({
   resetEmpty,
   emptyText,
   'data-testid': testId,
-}: PersonalizedTableProps<Row>) {
+  colPrefs,
+  headerSort,
+}: PersonalizedTableProps<Row> & {
+  colPrefs: ReturnType<typeof useTableColumnPreferences>;
+  headerSort: TableHeaderSortBinding<Row>;
+}) {
   const ownScroll = useRef<HTMLDivElement>(null);
   const container = scrollRef ?? ownScroll;
 
-  const colPrefs = useTableColumnPreferences({
-    list,
-    accountId,
-    fields: columns,
-  });
   const {
     data,
     error,
@@ -113,9 +153,6 @@ function ColumnTable<Row extends { id: string }>({
     save,
   } = colPrefs;
   const columnLookup = useMemo(() => new Map(columns.map((col) => [col.id, col])), [columns]);
-  const headerSort = useTableHeaderSort<Row>({
-    sortableFields: data?.sortableFields,
-  });
 
   useEffect(() => {
     setActiveTableExportMeta(list, {

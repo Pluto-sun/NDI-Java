@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -1773,14 +1774,14 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var desc = service.list(admin, filter, 0, 10, "pendingRevenue", "DESC").items();
             assertEquals(List.of(a, b, c), desc.stream().map(row -> row.get("id")).toList());
 
-            // 未放开字段、不可排序例外字段、疑似注入表达式均安全降级为默认排序且不抛异常
+            // 未放开字段安全降级为默认排序，不可排序例外字段与疑似注入表达式均 400 拒绝
             var defaultOrder = service.list(admin, filter, 0, 10).items().stream().map(row -> row.get("id")).toList();
             assertEquals(defaultOrder,
                     service.list(admin, filter, 0, 10, "unifiedName", "ASC").items().stream().map(row -> row.get("id")).toList());
-            assertEquals(defaultOrder,
-                    service.list(admin, filter, 0, 10, "scenario", "ASC").items().stream().map(row -> row.get("id")).toList());
-            assertEquals(defaultOrder,
-                    service.list(admin, filter, 0, 10, "p.id; DROP TABLE formal_project", "DESC").items().stream().map(row -> row.get("id")).toList());
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(BusinessException.class,
+                    () -> service.list(admin, filter, 0, 10, "scenario", "ASC")).errorCode().status());
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(BusinessException.class,
+                    () -> service.list(admin, filter, 0, 10, "p.id; DROP TABLE formal_project", "DESC")).errorCode().status());
         }
     }
 

@@ -13,6 +13,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
@@ -208,6 +209,9 @@ class AllocationIT extends ApplicationMySqlIT {
                 benchDesc.stream().map(Row::name).toList());
         var benchDefault = benchmarks.list(admin, benchFilter, 0, 10).items().stream().map(Row::id).toList();
         assertEquals(benchDefault,
-                benchmarks.list(admin, benchFilter, 0, 10, "invalid; DROP TABLE x", "ASC").items().stream().map(Row::id).toList());
+                benchmarks.list(admin, benchFilter, 0, 10, "updatedAt", "ASC").items().stream().map(Row::id).toList());
+        var invalidSort = assertThrows(BusinessException.class,
+                () -> benchmarks.list(admin, benchFilter, 0, 10, "invalid; DROP TABLE x", "ASC"));
+        assertEquals(HttpStatus.BAD_REQUEST, invalidSort.errorCode().status());
     }
 }

@@ -1964,10 +1964,14 @@ class RevenueIT extends ApplicationMySqlIT {
                     "state", "ASC")).items();
             assertThat(byState).extracting(Revenue.Entry::id).containsExactly(e1.id(), e2.id());
 
-            // 未放开字段与非法字段安全降级不抛异常
+            // 未放开字段安全降级，非法注入字段 400 拒绝
             assertThat(service.list(admin, new RevenueMapper.Filter(
                     List.of(), List.of(), "自然客户-", List.of(), 0, 10, null, List.of(), List.of(),
-                    "bad; DROP TABLE revenue_entry", "DESC")).items()).hasSize(2);
+                    "province", "DESC")).items()).hasSize(2);
+            assertThatThrownBy(() -> service.list(admin, new RevenueMapper.Filter(
+                    List.of(), List.of(), "自然客户-", List.of(), 0, 10, null, List.of(), List.of(),
+                    "bad; DROP TABLE revenue_entry", "DESC")))
+                    .isInstanceOf(com.pluto.ndi.shared.web.BusinessException.class);
         }
     }
 }
