@@ -36,7 +36,7 @@ export function FormalMergeApprovalPreview({ preview }: { preview: Group6MergeAp
             style={{ borderColor: '#EAECEF', background: '#FAFAFA' }}
             styles={{ body: { padding: '8px 12px' } }}
           >
-            <Tag style={{ marginBottom: 4 }}>被合并项目（Source · 通过后软删）</Tag>
+            <Tag style={{ marginBottom: 4 }}>源项目（通过后移出列表）</Tag>
             <div>
               <Typography.Text strong>{preview.sourceName}</Typography.Text>
             </div>
@@ -51,7 +51,7 @@ export function FormalMergeApprovalPreview({ preview }: { preview: Group6MergeAp
         type="info"
         showIcon
         icon={<NodeIndexOutlined />}
-        title="生效别号自动路由与防双算规则"
+        title="生效别名自动路由与防双算规则"
         description={
           <Space orientation="vertical" size={2}>
             <span>{preview.aliasRouteDesc}</span>

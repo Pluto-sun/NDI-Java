@@ -3,7 +3,12 @@ import { ids } from './projects';
 import { importWorkbook } from './importWorkbook';
 const root = 'http://127.0.0.1:18080/api/v1/formal-projects';
 const admin = { 'X-NDI-Actor-Id': ids.admin };
-export async function workbook(request: APIRequestContext, prefix: string, city = '') {
+export async function workbook(
+  request: APIRequestContext,
+  prefix: string,
+  city = '',
+  withFallback = false,
+) {
   const reference = await request.get(root + '/reference', { headers: admin });
   expect(reference.ok()).toBeTruthy();
   const provinces = (await reference.json()).data.provinces as { id: string; name: string }[];
@@ -14,10 +19,10 @@ export async function workbook(request: APIRequestContext, prefix: string, city 
     name: '正式项目.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: importWorkbook(
-      ['A', 'B'].map((suffix) => ({
+      (withFallback ? ['A', 'B', 'C'] : ['A', 'B']).map((suffix) => ({
         统一项目名称: prefix + suffix,
-        合同编号: prefix + suffix,
-        业务编号: '',
+        合同编号: withFallback && suffix === 'A' ? '' : prefix + suffix,
+        业务编号: withFallback && suffix === 'A' ? '　' + prefix + suffix + '　' : '',
         签约项目来源组织: '异省组织',
         签约项目来源省分: source,
         签约计收归属省分: province,
@@ -42,19 +47,29 @@ export async function workbook(request: APIRequestContext, prefix: string, city 
     ),
   };
 }
-export async function createFormalPair(request: APIRequestContext, prefix: string) {
+export async function createFormalBatch(
+  request: APIRequestContext,
+  prefix: string,
+  withFallback = false,
+) {
   const response = await request.post(root + '/imports/preview', {
     headers: admin,
-    multipart: { file: await workbook(request, prefix, '本地演示市') },
+    multipart: { file: await workbook(request, prefix, '本地演示市', withFallback) },
   });
   const draft = (await response.json()).data;
   const created = await request.post(root + '/imports/' + draft.id + '/confirm', {
     headers: admin,
     data: { version: draft.version, decisions: [] },
   });
-  expect((await created.json()).data).toMatchObject({ status: 'APPLIED', affected: 2 });
+  expect((await created.json()).data).toMatchObject({
+    status: 'APPLIED',
+    affected: withFallback ? 3 : 2,
+  });
   const list = await request.get(root + '?keyword=' + prefix, { headers: admin });
   const items = (await list.json()).data.items as { id: string; version: number; refNo: string }[];
-  expect(items).toHaveLength(2);
+  expect(items).toHaveLength(withFallback ? 3 : 2);
   return items;
+}
+export function createFormalPair(request: APIRequestContext, prefix: string) {
+  return createFormalBatch(request, prefix);
 }

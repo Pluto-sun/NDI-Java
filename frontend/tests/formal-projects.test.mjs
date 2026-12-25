@@ -17,7 +17,14 @@ globalThis.fetch = async (path, init) => {
   return Response.json({ code: 'OK', data: { status: 'PENDING' } });
 };
 await formalApi.list(
-  { province: 'uuid', industry: 'P03', benchmark: 'false', signYear: '', revenueYear: '2025' },
+  {
+    province: 'uuid',
+    numberStatus: 'BIZ_FALLBACK',
+    industry: 'P03',
+    benchmark: 'false',
+    signYear: '',
+    revenueYear: '2025',
+  },
   2,
   50,
 );
@@ -26,6 +33,7 @@ assert.equal(url.pathname, '/api/v1/formal-projects');
 assert.deepEqual(Object.fromEntries(url.searchParams), {
   provinceId: 'uuid',
   industryCode: 'P03',
+  numberStatus: 'BIZ_FALLBACK',
   benchmark: 'false',
   revenueYear: '2025',
   page: '2',
@@ -36,7 +44,24 @@ assert.equal(calls[1].init.method, 'PATCH');
 assert.deepEqual(JSON.parse(calls[1].init.body), { version: 3, unifiedName: '人工确认' });
 globalThis.fetch = async () =>
   Response.json({ code: 'CONFLICT', message: '编号冲突' }, { status: 409 });
-await assert.rejects(formalApi.findConflict('BIZ', 'A1'), /编号冲突/);
+await assert.rejects(formalApi.findConflict('CONTRACT', 'A1'), /编号冲突/);
+for (const [inScope, canMerge] of [
+  [true, true],
+  [true, false],
+  [false, false],
+]) {
+  const target = { id: 'a', unifiedName: '项目', refNo: 'A' };
+  globalThis.fetch = async () =>
+    Response.json(
+      { code: 'FORMAL_NUMBER_EXISTS', inScope, canMerge, ...(inScope ? { target } : {}) },
+      { status: 409 },
+    );
+  await assert.rejects(formalApi.edit('b', 1, { refNo: ' A ' }), (e) => {
+    if (!inScope) assert.match(e.message, /联系管理员/);
+    assert.deepEqual(e.numberConflict, inScope ? { target, canMerge } : undefined);
+    return true;
+  });
+}
 
 globalThis.fetch = async (path, init) => {
   calls.push({ path, init });
@@ -83,3 +108,6 @@ await formalApi.export({ province: 'uuid' }, ['unifiedName', 'contractNo', 'reve
 const exportSelectedUrl = new URL(calls.at(-1).path, 'http://localhost');
 assert.equal(exportSelectedUrl.pathname, '/api/v1/formal-projects/export');
 assert.equal(exportSelectedUrl.searchParams.get('fields'), 'unifiedName,contractNo,revenueTotal');
+
+globalThis.fetch = async () => Response.json({ code: 'FORMAL_ALIAS_LOCKED' }, { status: 409 });
+await assert.rejects(formalApi.findConflict('CONTRACT', 'B'), /历史别名，不可复用/);

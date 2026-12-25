@@ -1,4 +1,4 @@
-import { networkBusinessNumberError } from './sourceOptions';
+import { cleanRevenueNumbers, revenueNumberError } from './sourceOptions';
 import { precisionError } from '../../shared/revenue/format';
 import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Alert, Button, Form, Select, Table, Typography } from 'antd';
@@ -41,7 +41,7 @@ export function RevenueSourceForm({
   const inFlight = useRef(false);
 
   async function submit() {
-    if (networkBusinessNumberError(values)) return;
+    if (revenueNumberError(values)) return;
     if (permissions.approvalRequired && !approver) {
       setError('请选择审核人');
       return;
@@ -56,7 +56,11 @@ export function RevenueSourceForm({
     setBusy(true);
     setError('');
     try {
-      const saved = await revenueApi.updateSource(entry, values, approver || undefined);
+      const saved = await revenueApi.updateSource(
+        entry,
+        cleanRevenueNumbers(values),
+        approver || undefined,
+      );
       refreshNotificationCounts();
       onSaved(saved);
     } catch (cause) {

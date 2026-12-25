@@ -1,12 +1,16 @@
+import { cleanNumber, numberError } from '../../shared/contractNumber.ts';
 import type { Recognition, Reference } from './api';
 
 export const businessNumberField = '业务号码/项目编号';
 
-export function networkBusinessNumberError(values: Record<string, string>) {
-  if (values['三化分类']?.trim() !== '网络化') return;
-  const number = values[businessNumberField]?.trim();
-  if (!number || /^[-–—－]+$/.test(number) || number.toUpperCase() === 'N/A')
-    return '业务号码/项目编号必填（网络化）';
+export function cleanRevenueNumbers(values: Record<string, string>) {
+  const next = { ...values };
+  for (const key of ['合同编号', businessNumberField])
+    if (key in next) next[key] = cleanNumber(next[key]);
+  return next;
+}
+export function revenueNumberError(values: Record<string, string>) {
+  return numberError(cleanNumber(values['合同编号']), cleanNumber(values[businessNumberField]));
 }
 
 export const revenueProjectStatuses = ['实施中', '已交付', '已上线'] as const;

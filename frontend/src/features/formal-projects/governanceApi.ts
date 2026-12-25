@@ -1,3 +1,4 @@
+import { cleanNumber, numberError, stripNumber } from '../../shared/contractNumber';
 import { jsonBody, requestAt } from '../../shared/api/http';
 import type { MergeProject, MergeEntry } from '../../shared/types/formalMerge';
 const root = '/api/v1/formal-projects/governance';
@@ -37,7 +38,7 @@ function skipped(entry: MergeEntry) {
     id: entry.entryId,
     revenueEntryId: entry.entryId,
     rawBizNo: entry.businessNo ?? '',
-    refNo: (entry.category === '网络化' ? entry.businessNo : entry.contractNo) || '—',
+    refNo: cleanNumber(entry.contractNo) || cleanNumber(entry.businessNo) || '—',
     issueReason: entry.reasonMessage,
     skippedReason: entry.reasonMessage,
   };
@@ -75,7 +76,7 @@ function sync(path: string, body?: Record<string, string>) {
 export const governanceApi = {
   async getGovernanceOverview({ keyword, province }: { keyword: string; province: string }) {
     const params = new URLSearchParams();
-    if (keyword.trim()) params.set('keyword', keyword.trim());
+    if (stripNumber(keyword)) params.set('keyword', stripNumber(keyword));
     if (province) params.set('province', province);
     const r = await requestAt<Overview>(root, '/overview?' + params);
     return {
@@ -92,11 +93,12 @@ export const governanceApi = {
       lastBackfill: r.lastBackfill ? report(r.lastBackfill) : undefined,
     };
   },
-  fixInvalidBizNo(id: string, value: string) {
-    const businessNo = value.trim();
-    if (!businessNo || businessNo === '--' || businessNo.length > 100)
-      throw new Error('请输入有效业务号，不得为 -- 或超过 100 字');
-    return sync('/invalid-biz-no/' + encodeURIComponent(id) + '/fix', { businessNo });
+  fixInvalidBizNo(id: string, contract: string, business: string) {
+    const contractNo = cleanNumber(contract),
+      businessNo = cleanNumber(business);
+    const error = numberError(contractNo, businessNo);
+    if (error) throw new Error(error);
+    return sync('/invalid-biz-no/' + encodeURIComponent(id) + '/fix', { contractNo, businessNo });
   },
   fixMissingProvince: (id: string, provinceId: string) =>
     sync('/missing-province/' + encodeURIComponent(id) + '/fix', { provinceId }),

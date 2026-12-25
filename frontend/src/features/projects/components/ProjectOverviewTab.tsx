@@ -174,8 +174,7 @@ export function ProjectOverviewTab({
                 <Space orientation="vertical">
                   {linked.map((row) => (
                     <Link key={row.id} to={`/projects/${row.id}`}>
-                      {row.unifiedName} · {row.refType === 'BIZ' ? '业务编号' : '合同编号'}{' '}
-                      {row.refNo} · {row.contractAmount} 万元
+                      {row.unifiedName} · 合同编号 {row.refNo} · {row.contractAmount} 万元
                     </Link>
                   ))}
                 </Space>

@@ -4,17 +4,26 @@ import { tabularImportApi } from '../../shared/imports/tabularImportApi';
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { revenueApi, type Reference } from './api';
 import { CreationApproverField } from './components/CreationApproverField';
-import { changeSourceField, revenueProjectStatuses, sourceFieldOptions } from './sourceOptions';
+import {
+  cleanRevenueNumbers,
+  changeSourceField,
+  revenueProjectStatuses,
+  sourceFieldOptions,
+} from './sourceOptions';
 
 const errorMessage = (cause: unknown) =>
   cause instanceof Error ? cause.message : '操作失败，请稍后重试';
 
 export function ImportRevenuePage() {
   const [approverId, setApproverId] = useState('');
-  const importApi = useMemo(
-    () => tabularImportApi('/api/v1/revenue/entries', () => ({ approverId: approverId || null })),
-    [approverId],
-  );
+  const importApi = useMemo(() => {
+    const api = tabularImportApi('/api/v1/revenue/entries', () => ({
+      approverId: approverId || null,
+    }));
+    const revise: typeof api.reviseImportRow = (id, row, revision, changes, signal) =>
+      api.reviseImportRow(id, row, revision, cleanRevenueNumbers(changes), signal);
+    return { ...api, reviseImportRow: revise };
+  }, [approverId]);
 
   const [reference, setReference] = useState<Reference | null>(null);
   const [error, setError] = useState('');
@@ -143,7 +152,7 @@ export function ImportRevenuePage() {
         noDuplicateMessage:
           '网络化不参与重复校验；数字化、智能化按费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码六字段判重，选填键为空仍参与判重。',
         uploadHint:
-          '金额以元填写，最多15位小数，超过15位有效数字请用文本单元格，支持负数冲减。必填费用账期、省份、产品名称和三化分类；数字化、智能化还须填写合同编号。网络化须有直接认定权限，并填写业务号码/项目编号、非零认定金额和对应省分（集成）。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
+          '金额以元填写，最多15位小数，超过15位有效数字请用文本单元格，支持负数冲减。必填费用账期、省份、产品名称和三化分类；合同编号与业务号码/项目编号至少填写一项，同时填写优先合同编号。网络化须有直接认定权限，并填写非零认定金额和对应省分（集成）。填写有效认定金额时，数字化、智能化须同时补齐通报项目名称、项目状态及对应省分（集成）。接口人须选择审核人。',
         previewHint: '金额依次显示条款金额、来源计收金额和认定金额，最多15位小数，超限报错。',
       }}
     />

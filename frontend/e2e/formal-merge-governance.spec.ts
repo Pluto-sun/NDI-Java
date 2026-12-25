@@ -20,14 +20,14 @@ test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、�
   await page.getByTestId('formal-projects-merge-btn').click();
   const drawer = page.getByTestId('formal-project-merge-drawer');
   await expect(drawer).toContainText('双方均有签约额');
-  await expect(drawer).toContainText('生效别号自动路由预览');
+  await expect(drawer).toContainText('生效别名自动路由预览');
   await page.getByTestId('formal-merge-reason-input').fill('去重' + prefix);
   const submitted = page.waitForRequest(
     (r) => r.url().endsWith('/formal-projects/merges') && r.method() === 'POST',
   );
   await page.getByTestId('formal-merge-submit-btn').click();
   const selection = (await submitted).postDataJSON();
-  const sourceId = selection.sourceIds?.[0] ?? selection.sourceId;
+  const sourceId = selection.sourceIds[0];
   const source = items.find((item) => item.id === sourceId);
   if (!source) throw new Error('被合并方不在勾选项目中');
   await expect(drawer).toBeHidden();

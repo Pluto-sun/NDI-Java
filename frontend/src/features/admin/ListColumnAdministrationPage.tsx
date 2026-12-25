@@ -413,6 +413,11 @@ export default function ListColumnAdministrationPage() {
         </Button>
       </Flex>
 
+      {listId === 'FORMAL_PROJECTS' && (
+        <Typography.Text data-testid="formal-column-number-hint">
+          合同编号列同时展示正式合同号和带有「业务编号兜底」标签的编号。
+        </Typography.Text>
+      )}
       <Alert
         type="info"
         showIcon

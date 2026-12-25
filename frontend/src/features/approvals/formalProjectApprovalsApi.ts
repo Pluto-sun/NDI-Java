@@ -1,4 +1,4 @@
-import type { MergePreview, MergeProject } from '../../shared/types/formalMerge';
+import { amountRule, sourceNumbers, type MergePreview } from '../../shared/types/formalMerge';
 import { requestAt, jsonBody, type Page } from '../../shared/api/http';
 export type Group6Status = 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -54,8 +54,7 @@ const root = '/api/v1/approvals/formal-projects';
 function mergeCard(item: Approval): Group6MergeApprovalPreview | undefined {
   const p = item.mergePreview;
   if (!p?.mergedPreview) return;
-  const { target: t, source: s, mergedPreview: m } = p;
-  const ref = (v: MergeProject) => (v.refType === 'BIZ' ? '业务编号 ' : '合同编号 ') + v.refNo;
+  const { target: t, sources, mergedPreview: m } = p;
   const fields = [
     'unifiedName',
     'province',
@@ -81,17 +80,14 @@ function mergeCard(item: Approval): Group6MergeApprovalPreview | undefined {
   return {
     approvalId: item.id,
     targetName: t.unifiedName,
-    targetRef: ref(t),
-    sourceName: s.unifiedName,
-    sourceRef: ref(s),
+    targetRef: '合同编号 ' + t.refNo,
+    sourceName: sources.map((s) => s.unifiedName).join('、'),
+    sourceRef: sources.map((s) => s.refNo).join('、'),
     province: m.province,
     mergeReason: item.mergeReason ?? item.summary,
-    aliasRouteDesc: m.aliasRoute.refNo + ' → ' + m.refNo + '（旧编号锁定并自动路由）',
-    contractRuleDesc:
-      m.contractAmountRule === 'INHERIT_SOURCE'
-        ? '继承被合并方签约额及四类产品金额'
-        : '仅保留主方签约额及四类产品金额，不相加',
-    revenueBefore: t.revenueTotal + ' / ' + s.revenueTotal + ' 万元',
+    aliasRouteDesc: sources.map(sourceNumbers).join('；') + ' → ' + m.refNo,
+    contractRuleDesc: amountRule(p),
+    revenueBefore: [t, ...sources].map((v) => v.revenueTotal).join(' / ') + ' 万元',
     revenueAfter: m.revenueTotal + ' 万元',
     statusTransition: t.revenueStatus + ' → ' + m.revenueStatus,
     migratedOpportunityCount: p.migratedOpportunities.length,
@@ -99,7 +95,7 @@ function mergeCard(item: Approval): Group6MergeApprovalPreview | undefined {
     fieldDiffs: fields.map((key, i) => ({
       field: names[i],
       targetVal: t[key] ?? '—',
-      sourceVal: s[key] ?? '—',
+      sourceVal: sources.map((s) => s.refNo + '：' + (s[key] ?? '—')).join('；'),
       mergedVal: m[key] ?? '—',
     })),
   };

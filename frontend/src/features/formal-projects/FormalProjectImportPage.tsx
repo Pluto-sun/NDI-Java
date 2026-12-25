@@ -162,7 +162,7 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
               <ImportUploadPanel
                 busy={busy}
                 uploadAriaLabel="正式项目 Excel 文件"
-                uploadHint="导入模板不含「是否标杆项目」与「行业版产品」字段，直接导入不反向建商机；命中同编号行仅允许选「覆盖（不累加）」或「跳过」。纯网络化填写业务编号，含数字化或智能化填写合同编号；按字典全称填写省市，签约日期填写 YYYY-MM-DD。错误行请在原文件修正后重新上传。"
+                uploadHint="导入模板不含「是否标杆项目」与「行业版产品」字段，直接导入不反向建商机；命中同编号行仅允许选「覆盖（不累加）」或「跳过」。合同编号和业务编号至少填一项，各限100字符，同时填写优先合同编号，仅填业务编号时标记为业务编号兜底；按字典全称填写省市，签约日期填写 YYYY-MM-DD。错误行请在原文件修正后重新上传。"
                 fieldNotes={fieldNotes}
                 onUploadFile={(file) => void check(file)}
                 onDownloadTemplate={() =>
@@ -222,7 +222,13 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
                       dataIndex: ['incoming', 'unifiedName'],
                       ellipsis: true,
                     },
-                    { title: '合同/业务编号', dataIndex: ['incoming', 'refNo'], width: 145 },
+                    {
+                      title: '合同编号',
+                      dataIndex: 'incoming',
+                      width: 200,
+                      render: (v?: { refNo: string; bizNoFallback?: boolean }) =>
+                        v ? v.refNo + (v.bizNoFallback ? '（业务编号兜底）' : '') : '—',
+                    },
                     {
                       title: '合同总额(万)',
                       dataIndex: ['incoming', 'contractAmount'],

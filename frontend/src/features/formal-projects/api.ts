@@ -16,6 +16,7 @@ export interface FormalReference {
 }
 interface Write {
   refType: RefType;
+  bizNoFallback?: boolean;
   refNo: string;
   sourceOrg: string;
   sourceProvince: string;

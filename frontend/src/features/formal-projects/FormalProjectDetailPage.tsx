@@ -96,6 +96,21 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
       {error && <Alert type="error" showIcon title={error} />}
       {item && (
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+          {item.bizNoFallback && (
+            <Alert showIcon type="warning" title="业务编号兜底，待补录真实合同编号" />
+          )}
+          {canMerge && item.canEditNumber && !item.pendingApproval && (
+            <Button
+              data-testid="formal-number-edit-btn"
+              onClick={() => {
+                const params = new URLSearchParams(location.search);
+                params.set('edit', item.id);
+                navigate('/projects/new?' + params);
+              }}
+            >
+              {item.bizNoFallback ? '补录真实合同编号' : '更正合同编号'}
+            </Button>
+          )}
           {item.pendingApproval && (
             <Alert
               type="warning"
@@ -175,12 +190,7 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
 
           <FormSection title="唯一编号与双归属信息">
             <Descriptions bordered size="small" column={2} style={descStyle} styles={descStyles}>
-              <Descriptions.Item label="合同编号">
-                {item.refType === 'CONTRACT' ? item.refNo : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="业务编号">
-                {item.refType === 'BIZ' ? item.refNo : '—'}
-              </Descriptions.Item>
+              <Descriptions.Item label="合同编号">{item.refNo}</Descriptions.Item>
               <Descriptions.Item label="签约项目来源组织">{item.sourceOrg}</Descriptions.Item>
               <Descriptions.Item label="签约项目来源省分">{item.sourceProvince}</Descriptions.Item>
               <Descriptions.Item label="签约计收归属省分">

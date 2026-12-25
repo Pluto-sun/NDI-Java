@@ -9,7 +9,7 @@ import { LedgerDetailActions } from '../../shared/ui/LedgerRouteModal';
 import { revenueApi, type Reference } from './api';
 import { CreationApproverField } from './components/CreationApproverField';
 import { RevenueFieldsForm } from './RevenueFieldsForm';
-import { networkBusinessNumberError, revenueProjectStatuses } from './sourceOptions';
+import { cleanRevenueNumbers, revenueNumberError, revenueProjectStatuses } from './sourceOptions';
 
 const errorMessage = (cause: unknown) =>
   cause instanceof Error ? cause.message : '操作失败，请稍后重试';
@@ -51,7 +51,7 @@ export function CreateRevenuePage() {
   const showApprover = !canRecognizeDirectly && hasRecognitionAmount;
 
   async function submit() {
-    if (networkBusinessNumberError(values)) return;
+    if (revenueNumberError(values)) return;
     const invalid = precisionError({ ...values, ...recognition });
     if (invalid) {
       setError(invalid);
@@ -69,7 +69,7 @@ export function CreateRevenuePage() {
       const area = recognition['对应省分（集成）'] || '';
       const provinceId = reference?.provinces.find((p) => p.name === area)?.id ?? null;
       const entry = await revenueApi.create(
-        values,
+        cleanRevenueNumbers(values),
         hasRecognitionAmount
           ? {
               amount: recognition['认定金额'].trim().replaceAll(',', ''),
@@ -121,7 +121,7 @@ export function CreateRevenuePage() {
         >
           <FormSection
             title="来源信息"
-            description="数字化、智能化必填合同编号。条款编号可留空，纯数字条款编号会去除前导零。"
+            description="合同编号与业务号码/项目编号至少填写一项，同时填写优先合同编号。条款编号可留空，纯数字条款编号会去除前导零。"
           >
             <RevenueFieldsForm
               allowNetwork={canRecognizeDirectly}

@@ -1,7 +1,7 @@
 import { Descriptions } from 'antd';
 
 interface Signing {
-  refType: string;
+  bizNoFallback?: boolean;
   refNo: string;
   sourceOrg: string;
   sourceProvince: string;
@@ -18,8 +18,9 @@ export function ConversionFacts({
   if (!data) return null;
   return (
     <Descriptions size="small" bordered column={2} title="转正式项目申请（万元）">
-      <Descriptions.Item label={data.refType === 'BIZ' ? '业务编号' : '合同编号'}>
+      <Descriptions.Item label="合同编号">
         {data.refNo}
+        {data.bizNoFallback ? '（业务编号兜底）' : ''}
       </Descriptions.Item>
       <Descriptions.Item label="合同签约总金额">{data.contractAmount}</Descriptions.Item>
       <Descriptions.Item label="签约项目来源组织">{data.sourceOrg}</Descriptions.Item>

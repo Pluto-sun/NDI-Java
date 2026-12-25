@@ -99,6 +99,7 @@ export function RevenueGovernancePage({
   const [loading, setLoading] = useState(true);
   const [backfilling, setBackfilling] = useState(false);
   const [active, setActive] = useState<ActiveItem | null>(null);
+  const [contractInput, setContractInput] = useState('');
   const [bizNoInput, setBizNoInput] = useState('');
   const [provinceInput, setProvinceInput] = useState<string | undefined>(undefined);
   const [drawerBusy, setDrawerBusy] = useState(false);
@@ -170,6 +171,7 @@ export function RevenueGovernancePage({
     setActive(item);
     setDrawerError('');
     if (item.kind === 'INVALID_BIZ_NO') {
+      setContractInput(item.data.contractNo ?? '');
       setBizNoInput(item.data.rawBizNo);
     } else if (item.kind === 'MISSING_PROVINCE') {
       setProvinceInput(undefined);
@@ -190,7 +192,7 @@ export function RevenueGovernancePage({
         throw new Error('请选择归属省分');
       const id = active.data.id;
       const result = await (active.kind === 'INVALID_BIZ_NO'
-        ? governanceApi.fixInvalidBizNo(id, bizNoInput)
+        ? governanceApi.fixInvalidBizNo(id, contractInput, bizNoInput)
         : active.kind === 'MISSING_PROVINCE'
           ? governanceApi.fixMissingProvince(id, provinceInput ?? '')
           : active.kind === 'ATTRIBUTION_CONFLICT'
@@ -216,11 +218,11 @@ export function RevenueGovernancePage({
     };
     return [
       {
-        label: '网络化空/超长业务号',
+        label: '缺有效合同/业务编号或超长',
         value: String(c.INVALID_BIZ_NO),
         unit: '条待补录',
         highlight: c.INVALID_BIZ_NO > 0,
-        breakdown: '补录 ≤100 字符业务号并幂等同步正式项目',
+        breakdown: '修正编号后同步正式项目',
       },
       {
         label: '缺失归属省分跳过项',
@@ -553,7 +555,7 @@ export function RevenueGovernancePage({
         items={[
           {
             key: 'INVALID_BIZ_NO',
-            label: `网络化空/超长业务号 (${overview?.counts.INVALID_BIZ_NO ?? 0})`,
+            label: `缺有效合同/业务编号或超长 (${overview?.counts.INVALID_BIZ_NO ?? 0})`,
             children: (
               <Table<InvalidBizNoItem>
                 data-testid="governance-business-table"
@@ -566,7 +568,7 @@ export function RevenueGovernancePage({
                 scroll={{ x: 'max-content' }}
                 locale={{
                   emptyText: loadError || (loading ? '加载中' : null) || (
-                    <ClearedEmptyState label="网络化空/超长业务号异常" />
+                    <ClearedEmptyState label="缺有效合同/业务编号或超长异常" />
                   ),
                 }}
               />
@@ -645,7 +647,7 @@ export function RevenueGovernancePage({
         size={720}
         title={
           active?.kind === 'INVALID_BIZ_NO'
-            ? '补录网络化业务号并触发幂等同步'
+            ? '修正计收编号'
             : active?.kind === 'MISSING_PROVINCE'
               ? '补录归属省分并触发回填同步'
               : active?.kind === 'ATTRIBUTION_CONFLICT'
@@ -667,7 +669,7 @@ export function RevenueGovernancePage({
               onClick={() => void handleSubmitDrawer()}
             >
               {active?.kind === 'INVALID_BIZ_NO'
-                ? '保存业务号并幂等同步'
+                ? '保存编号并同步'
                 : active?.kind === 'MISSING_PROVINCE'
                   ? '补录省分并触发回填'
                   : active?.kind === 'ATTRIBUTION_CONFLICT'
@@ -686,7 +688,7 @@ export function RevenueGovernancePage({
                 <Alert
                   type="info"
                   showIcon
-                  title="修正网络化计收记录的业务号码（≤100字符）后，系统会同步正式项目并复查异常。"
+                  title="合同编号与业务编号至少填写一项，每项最多 100 字符。同时填写优先合同编号，保存后同步正式项目并复查异常。"
                 />
                 <Descriptions bordered size="small" column={2}>
                   <Descriptions.Item label="计收单号">
@@ -701,14 +703,21 @@ export function RevenueGovernancePage({
                     {decimal(active.data.recognizedAmountYuan)}
                   </Descriptions.Item>
                 </Descriptions>
-                <FormSection title="补录/修正网络化业务号（必填，≤100字符）">
+                <FormSection title="合同编号">
                   <Input
-                    maxLength={100}
-                    showCount
+                    data-testid="governance-contract-input"
+                    aria-label="合同编号"
+                    value={contractInput}
+                    onChange={(e) => setContractInput(e.target.value)}
+                  />
+                </FormSection>
+                <FormSection title="业务编号">
+                  <Input
+                    aria-label="业务编号"
                     value={bizNoInput}
                     onChange={(e) => setBizNoInput(e.target.value)}
                     data-testid="governance-bizno-input"
-                    placeholder="请输入有效的网络化业务号码"
+                    placeholder="请输入业务编号"
                   />
                 </FormSection>
               </>

@@ -8,7 +8,7 @@ import type {
 const root = '/api/v1/formal-projects';
 interface Pair {
   targetId: string;
-  sourceId: string;
+  sourceIds: string[];
   adoptSourceName: boolean;
 }
 type Submitted = { status: 'APPLIED'; mergeNo: string } | { status: 'PENDING'; approvalId: string };
@@ -21,7 +21,7 @@ export interface MergeListFilter {
 }
 interface Image {
   target: MergeProject;
-  source: MergeProject;
+  sources: MergeProject[];
   opportunities: MergeOpportunity[];
   revenues: MergeEntry[];
 }
@@ -29,7 +29,7 @@ interface History {
   id: string;
   mergeNo: string;
   target: MergeProject;
-  source: MergeProject;
+  sources: MergeProject[];
   mergeReason: string;
   operator: string;
   reviewer?: string;
@@ -38,6 +38,8 @@ interface History {
   rolledBackAt?: string;
   rolledBackBy?: string;
   rollbackReason?: string;
+  sourceCount: number;
+  newAliasEntryCount: number;
   aliasActive: boolean;
   aliasRoutedEntryCount: number;
   rollbackable: boolean;
@@ -48,7 +50,7 @@ interface History {
 function historyRow(row: History) {
   const {
     target: t,
-    source: s,
+    sources,
     snapshot: { before, after },
   } = row;
   return {
@@ -63,10 +65,8 @@ function historyRow(row: History) {
     targetProjectName: t.unifiedName,
     targetRefType: t.refType,
     targetRefNo: t.refNo,
-    sourceProjectId: s.id,
-    sourceProjectName: s.unifiedName,
-    sourceRefType: s.refType,
-    sourceRefNo: s.refNo,
+    sourceProjectName: sources.map((s) => s.unifiedName).join('、'),
+    sourceRefNo: sources.map((s) => s.refNo).join('、'),
     province: t.province,
     operatorName: row.operator,
     approverName: row.reviewer || '免审直通',
@@ -74,9 +74,11 @@ function historyRow(row: History) {
     effectiveAt: new Date(row.appliedAt).toLocaleString('zh-CN'),
     snapshot: {
       targetBefore: before.target,
-      sourceBefore: before.source,
+      sourcesBefore: before.sources,
       mergedResult: after.target,
-      migratedOpportunities: before.opportunities.filter((o) => o.projectId === before.source.id),
+      migratedOpportunities: before.opportunities.filter((o) =>
+        before.sources.some((s) => s.id === o.projectId),
+      ),
       linkedRevenueIds: before.revenues.map((e) => e.entryId),
     },
   };
@@ -97,7 +99,12 @@ export const mergeApi = {
     return row;
   },
   rollbackMerge: (id: string, reason: string) =>
-    requestAt(root, '/merges/' + encodeURIComponent(id) + '/rollback', {
+    requestAt<{
+      status: 'ROLLED_BACK';
+      target: MergeProject;
+      sources: MergeProject[];
+      returnedEntryCount: number;
+    }>(root, '/merges/' + encodeURIComponent(id) + '/rollback', {
       method: 'POST',
       ...jsonBody({ reason }),
     }),

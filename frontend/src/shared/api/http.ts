@@ -50,7 +50,14 @@ interface ApiEnvelope<T> {
   data: T;
   requestId: string;
 }
+interface NumberConflict {
+  target: { id: string; unifiedName: string; refNo: string };
+  canMerge: boolean;
+}
 interface ProblemBody {
+  inScope?: boolean;
+  canMerge?: boolean;
+  target?: NumberConflict['target'];
   code?: string;
   detail?: string;
   title?: string;
@@ -61,6 +68,7 @@ export class ApiError extends Error {
     public readonly code: string,
     message: string,
     public readonly status: number,
+    public readonly numberConflict?: NumberConflict,
   ) {
     super(message);
   }
@@ -112,8 +120,15 @@ export async function requestAt<T>(
       response.status === 403 ? '当前角色没有该操作权限' : `请求失败（${response.status}）`;
     throw new ApiError(
       body?.code ?? 'HTTP_ERROR',
-      body?.message ?? body?.detail ?? body?.title ?? fallbackMessage,
+      body?.code === 'FORMAL_ALIAS_LOCKED'
+        ? '该编号已被合并/补录锁定为历史别名，不可复用'
+        : body?.code === 'FORMAL_NUMBER_EXISTS' && body.inScope !== true
+          ? '合同编号已存在，请联系管理员处理'
+          : (body?.message ?? body?.detail ?? body?.title ?? fallbackMessage),
       response.status,
+      body?.code === 'FORMAL_NUMBER_EXISTS' && body.inScope === true && body.target
+        ? { target: body.target, canMerge: body.canMerge === true }
+        : undefined,
     );
   }
   return body.data;
