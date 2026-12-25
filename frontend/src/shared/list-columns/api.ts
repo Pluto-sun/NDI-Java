@@ -28,7 +28,13 @@ export type Fixed = {
 };
 export type Catalog = {
   maxFixed: number;
-  lists: (Fixed & { id: ListId; title: string; fields: Field[]; sortCandidates?: string[] })[];
+  lists: (Fixed & {
+    id: ListId;
+    title: string;
+    fields: Field[];
+    sortCandidates?: string[];
+    unsortableReasons?: Record<string, string>;
+  })[];
 };
 
 export const listColumnsApi = {

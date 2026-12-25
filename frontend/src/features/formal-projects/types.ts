@@ -93,4 +93,6 @@ export interface FormalProjectFilter {
   province?: string;
   industry?: string;
   benchmark?: string;
+  sortField?: string;
+  sortDirection?: string;
 }

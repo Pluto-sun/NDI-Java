@@ -7,6 +7,8 @@ import {
   ColumnSettingsPopover,
   useTableColumnPreferences,
 } from '../../shared/ui/ColumnSettingsPopover';
+import { ListSortingControl } from '../../shared/list-columns/ListSortingControl';
+import { useTableHeaderSort } from '../../shared/list-columns/useTableHeaderSort';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
@@ -18,6 +20,16 @@ import { usePermissions } from '../../shared/auth/PermissionContext';
 import { benchmarksApi } from './api';
 import type { BenchmarkAuditLog, BenchmarkEntityType, BenchmarkRow } from './types';
 
+const BENCHMARK_COLUMN_FIELDS = [
+  { id: 'entityType', label: '对象类型' },
+  { id: 'name', label: '项目 / 商机名称' },
+  { id: 'refOrStage', label: '合同编号或阶段' },
+  { id: 'province', label: '归属省分' },
+  { id: 'customerName', label: '客户名称' },
+  { id: 'benchmark', label: '是否标杆项目' },
+  { id: 'updatedAt', label: '更新时间' },
+];
+
 const rowKey = (row: BenchmarkRow) => row.entityType + ':' + row.id;
 export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }) {
   const [form] = Form.useForm();
@@ -27,8 +39,22 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
   const [filter, setFilter] = useState<Record<string, unknown>>({});
   const [selected, setSelected] = useState<BenchmarkRow[]>([]);
   const [auditOpen, setAuditOpen] = useState(false);
+  const colPrefs = useTableColumnPreferences({
+    list: 'BENCHMARKS',
+    accountId,
+    fields: BENCHMARK_COLUMN_FIELDS,
+  });
+  const headerSort = useTableHeaderSort<BenchmarkRow>({
+    sortableFields: colPrefs.data?.sortableFields,
+    onSortApplied: () => setSelected([]),
+  });
   const { result, rows, loading, saving, search, mutate, pagination } = usePagedList(
     benchmarksApi.list,
+    true,
+    {
+      sortField: headerSort.sortField,
+      sortDirection: headerSort.sortDirection,
+    },
   );
   const provinceOptions = result?.provinceOptions;
   useEffect(() => {
@@ -187,17 +213,6 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
       [canEdit, saving],
     );
 
-  const columnFields = useMemo(
-    () =>
-      allColumns.filter((c) => c.key !== 'actions').map((c) => ({ id: c.key, label: c.titleText })),
-    [allColumns],
-  );
-  const colPrefs = useTableColumnPreferences({
-    list: 'BENCHMARKS',
-    accountId,
-    fields: columnFields,
-  });
-
   const columns = useMemo<ColumnsType<BenchmarkRow>>(() => {
     const map = new Map(allColumns.map((c) => [c.key, c]));
     const ordered: ColumnsType<BenchmarkRow> = colPrefs.visibleIds.flatMap((id) => {
@@ -206,6 +221,7 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
       return [
         {
           ...col,
+          ...headerSort.getColumnSortProps(id),
           fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
           onHeaderCell: () =>
             ({
@@ -218,7 +234,7 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
     const actionCol = map.get('actions');
     if (actionCol) ordered.push(actionCol);
     return ordered;
-  }, [allColumns, colPrefs.visibleIds, colPrefs.fixed]);
+  }, [allColumns, colPrefs.visibleIds, colPrefs.fixed, headerSort.getColumnSortProps]);
 
   return (
     <LedgerPageShell
@@ -288,6 +304,13 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               共 <strong className="tabular-nums">{pagination.totalElements}</strong> 条记录
             </Typography.Text>
+            {colPrefs.data && (
+              <ListSortingControl
+                fields={BENCHMARK_COLUMN_FIELDS}
+                config={colPrefs.data}
+                list="BENCHMARKS"
+              />
+            )}
             <ColumnSettingsPopover
               disabled={!colPrefs.ready}
               ids={colPrefs.ids}
@@ -359,6 +382,7 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
         loading={loading}
         dataSource={rows}
         columns={columns}
+        onChange={headerSort.handleTableChange}
         pagination={false}
         scroll={{ x: 1020 }}
         rowSelection={

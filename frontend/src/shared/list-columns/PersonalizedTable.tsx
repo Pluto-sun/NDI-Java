@@ -8,6 +8,7 @@ import { ColumnSettingsPopover } from './ColumnSettingsPopover';
 import { ListSortingControl } from './ListSortingControl';
 import { maxWidth } from './preferences';
 import { useTableColumnPreferences } from './useTableColumnPreferences';
+import { useTableHeaderSort } from './useTableHeaderSort';
 import { setActiveTableExportMeta } from './visibleColumnsStore';
 
 export type BusinessColumn<Row> = Field & {
@@ -112,6 +113,9 @@ function ColumnTable<Row extends { id: string }>({
     save,
   } = colPrefs;
   const columnLookup = useMemo(() => new Map(columns.map((col) => [col.id, col])), [columns]);
+  const headerSort = useTableHeaderSort<Row>({
+    sortableFields: data?.sortableFields,
+  });
 
   useEffect(() => {
     setActiveTableExportMeta(list, {
@@ -143,6 +147,7 @@ function ColumnTable<Row extends { id: string }>({
       const colWidth = Math.min(maxWidth, preferences.widths[id] ?? col.width);
       result.push({
         key: col.id,
+        ...headerSort.getColumnSortProps(col.id),
         title: (
           <span title={col.label} style={{ whiteSpace: 'nowrap' }}>
             {col.heading ?? col.label}
@@ -176,7 +181,16 @@ function ColumnTable<Row extends { id: string }>({
     });
 
     return result;
-  }, [selection, visibleIds, columnLookup, fixed, preferences.widths, actionWidth, actions]);
+  }, [
+    selection,
+    visibleIds,
+    columnLookup,
+    fixed,
+    preferences.widths,
+    actionWidth,
+    actions,
+    headerSort.getColumnSortProps,
+  ]);
 
   return (
     <div className="ndi-antd-scope" data-testid={testId} style={{ width: '100%', minWidth: 0 }}>
@@ -221,6 +235,7 @@ function ColumnTable<Row extends { id: string }>({
           className={className}
           columns={tableColumns}
           dataSource={rows}
+          onChange={headerSort.handleTableChange}
           pagination={false}
           summary={
             summary

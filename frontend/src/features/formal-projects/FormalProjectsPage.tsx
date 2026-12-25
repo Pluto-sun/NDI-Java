@@ -17,6 +17,8 @@ import {
   ColumnSettingsPopover,
   useTableColumnPreferences,
 } from '../../shared/ui/ColumnSettingsPopover';
+import { ListSortingControl } from '../../shared/list-columns/ListSortingControl';
+import { useTableHeaderSort } from '../../shared/list-columns/useTableHeaderSort';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
 import { KpiStrip, type KpiMetricItem } from '../../shared/ui/KpiStrip';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
@@ -47,6 +49,8 @@ const LEDGER_RULES: LedgerRules = {
   province: 'text',
   industry: 'text',
   benchmark: ['true', 'false'],
+  sortField: 'text',
+  sortDirection: ['asc', 'desc', 'ASC', 'DESC'],
 };
 
 export function FormalProjectsPage({ userId, isBypass }: { userId: string; isBypass: boolean }) {
@@ -97,6 +101,8 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       province: searchParams.get('province') ?? '',
       industry: searchParams.get('industry') ?? '',
       benchmark: searchParams.get('benchmark') ?? '',
+      sortField: searchParams.get('sortField') ?? '',
+      sortDirection: searchParams.get('sortDirection') ?? '',
     }),
     [searchParams],
   );
@@ -254,6 +260,12 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     Object.entries(values).forEach(([k, v]) => {
       if (typeof v === 'string' && stripNumber(v)) next.set(k, stripNumber(v));
     });
+    const currentSortField = searchParams.get('sortField');
+    const currentSortDirection = searchParams.get('sortDirection');
+    if (currentSortField) {
+      next.set('sortField', currentSortField);
+      if (currentSortDirection) next.set('sortDirection', currentSortDirection);
+    }
     setSearchParams(next);
   };
 
@@ -322,6 +334,9 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     accountId: userId,
     fields: columnFields,
   });
+  const headerSort = useTableHeaderSort<FormalProjectItem>({
+    sortableFields: colPrefs.data?.sortableFields,
+  });
 
   const visibleColumns = useMemo(() => {
     const map = new Map(allColumns.map((c) => [c.key, c]));
@@ -331,6 +346,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
       return [
         {
           ...col,
+          ...headerSort.getColumnSortProps(id),
           fixed: colPrefs.fixed.includes(id) ? ('left' as const) : undefined,
           onHeaderCell: () =>
             ({
@@ -343,7 +359,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
     const actionCol = map.get('actions');
     if (actionCol) ordered.push(actionCol);
     return ordered;
-  }, [allColumns, colPrefs.visibleIds, colPrefs.fixed]);
+  }, [allColumns, colPrefs.visibleIds, colPrefs.fixed, headerSort.getColumnSortProps]);
 
   const selectedRows = useMemo(
     () => rows.filter((r) => selectedKeys.includes(r.id)),
@@ -476,19 +492,28 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
               loading={loading}
             />
           </Space>
-          <ColumnSettingsPopover
-            disabled={!colPrefs.ready}
-            ids={colPrefs.ids}
-            fixed={colPrefs.fixed}
-            locked={colPrefs.locked}
-            defaultHidden={colPrefs.defaultHidden}
-            movable={colPrefs.movable}
-            defaultOrder={colPrefs.defaultOrder}
-            shown={colPrefs.shown}
-            preferences={colPrefs.preferences}
-            lookup={colPrefs.lookup}
-            onSave={colPrefs.save}
-          />
+          <Space size={8} align="center">
+            {colPrefs.data && (
+              <ListSortingControl
+                fields={columnFields}
+                config={colPrefs.data}
+                list="FORMAL_PROJECTS"
+              />
+            )}
+            <ColumnSettingsPopover
+              disabled={!colPrefs.ready}
+              ids={colPrefs.ids}
+              fixed={colPrefs.fixed}
+              locked={colPrefs.locked}
+              defaultHidden={colPrefs.defaultHidden}
+              movable={colPrefs.movable}
+              defaultOrder={colPrefs.defaultOrder}
+              shown={colPrefs.shown}
+              preferences={colPrefs.preferences}
+              lookup={colPrefs.lookup}
+              onSave={colPrefs.save}
+            />
+          </Space>
         </>
       }
       pagination={
@@ -517,6 +542,7 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
         loading={loading}
         dataSource={rows}
         columns={visibleColumns}
+        onChange={headerSort.handleTableChange}
         pagination={false}
         data-testid="formal-project-table"
         scroll={{ x: 'max-content' }}

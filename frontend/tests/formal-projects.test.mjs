@@ -24,6 +24,8 @@ await formalApi.list(
     benchmark: 'false',
     signYear: '',
     revenueYear: '2025',
+    sortField: 'contractAmount',
+    sortDirection: 'ASC',
   },
   2,
   50,
@@ -36,6 +38,8 @@ assert.deepEqual(Object.fromEntries(url.searchParams), {
   numberStatus: 'BIZ_FALLBACK',
   benchmark: 'false',
   revenueYear: '2025',
+  sortField: 'contractAmount',
+  sortDirection: 'ASC',
   page: '2',
   size: '50',
 });

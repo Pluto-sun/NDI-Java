@@ -53,6 +53,7 @@ type ColumnRow = Field & {
   fixed: boolean;
   canSort: boolean;
   sortable: boolean;
+  unsortableReason?: string;
 };
 
 export default function ListColumnAdministrationPage() {
@@ -135,6 +136,7 @@ export default function ListColumnAdministrationPage() {
           fixed: draftFixed.includes(id),
           canSort: sortCandidateSet.has(id),
           sortable: currentSortable.includes(id),
+          unsortableReason: list.unsortableReasons?.[id],
         },
       ];
     });
@@ -379,22 +381,45 @@ export default function ListColumnAdministrationPage() {
       align: 'center',
       render: (_value, record) =>
         record.canSort ? (
-          <Switch
-            size="small"
-            checked={record.sortable}
-            disabled={busy || record.hidden}
-            aria-label={`允许排序 ${record.label}`}
-            data-testid={`list-column-sortable-${record.id}`}
-            onChange={(checked) =>
-              setDraftSortable(
-                checked
-                  ? [...currentSortable, record.id]
-                  : currentSortable.filter((id) => id !== record.id),
-              )
+          <Tooltip
+            title={
+              record.hidden
+                ? '该列已全局隐藏，开启显示后可配置排序'
+                : record.sortable
+                  ? '已允许用户在表头及排序菜单中按此列排序'
+                  : '开启后允许用户在表头及排序菜单中按此列排序'
             }
-          />
+          >
+            <Switch
+              size="small"
+              checked={record.sortable}
+              disabled={busy || record.hidden}
+              aria-label={`允许排序 ${record.label}`}
+              data-testid={`list-column-sortable-${record.id}`}
+              onChange={(checked) =>
+                setDraftSortable(
+                  checked
+                    ? [...currentSortable, record.id]
+                    : currentSortable.filter((id) => id !== record.id),
+                )
+              }
+            />
+          </Tooltip>
         ) : (
-          <Typography.Text type="secondary">—</Typography.Text>
+          <Tooltip title={record.unsortableReason ?? '该列不支持服务端排序'}>
+            <span
+              data-testid={`list-column-unsortable-${record.id}`}
+              style={{ display: 'inline-flex', cursor: 'not-allowed' }}
+            >
+              <Switch
+                size="small"
+                checked={false}
+                disabled
+                aria-label={`不可排序 ${record.label}：${record.unsortableReason ?? '该列不支持服务端排序'}`}
+                data-testid={`list-column-sortable-${record.id}`}
+              />
+            </span>
+          </Tooltip>
         ),
     },
   ];

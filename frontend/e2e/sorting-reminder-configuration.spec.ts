@@ -113,17 +113,21 @@ test('督办配置支持集团和省分多人候选、保存和非管理员拦�
   }
 });
 
-test('七张列表所有可配置字段均在服务端执行，并验证撤销和未知方向', async ({ request }) => {
+test('十一张列表所有可配置字段均在服务端执行，并验证撤销和未知方向', async ({ request }) => {
   const catalog = await request.get(root + '/admin/list-columns', { headers });
   const lists = (await catalog.json()).data.lists;
   const paths: Record<string, string> = {
+    FORMAL_PROJECTS: '/formal-projects',
     PROJECTS: '/projects',
     REVENUE: '/revenue/entries',
     PRODUCTION: '/production/plans',
+    BENCHMARKS: '/benchmarks',
+    GEWU_DEVICE: '/capability/gewu-devices',
     GEWU: '/capability/gewu-deployments',
     WANGWU: '/capability/wangwu',
     AGENTS_LIVE: '/capability/agents-live',
     AGENTS_DEVELOPMENT: '/capability/agents-development',
+    AGENT_REVIEWS: '/capability/agent-reviews',
   };
   for (const list of lists.filter((item: { id: string }) => item.id in paths)) {
     const enabled = await request.put(root + '/admin/list-columns/' + list.id, {
