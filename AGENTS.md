@@ -30,7 +30,7 @@
 
 ## 4. 架构与代码规范（核心红线）
 - **存量与增量原则**：只规范新增与本次修改涉及的代码，**禁止借业务需求顺手大规模重构或移动历史文件**（历史例外已在 `ApplicationArchitectureTest` 白名单冻结，只减不增）。
-- **测试分层**：纯逻辑、计算、状态机必写无 Spring 纯 JUnit `*Test`。`*IT` 按业务域聚合，禁止按需求名碎片新增。新增 MySQL `*IT` 必须继承 `testsupport/ApplicationMySqlIT`（普通应用测试）或 `testsupport/SharedMySqlIT`（迁移、恢复专测）；普通库只迁移一次，专测在同容器的独立 schema 保留必要迁移并单独统计；禁止不必要的 `@DirtiesContext`、独立 `@TestPropertySource` 和 `@MockitoBean` 造成上下文分裂。测试默认关闭实际定时调度，仅调度专测局部开启。
+- **测试分层**：纯逻辑、计算、状态机必写无 Spring 纯 JUnit `*Test`。`*IT` 按业务域聚合并在类内使用 JUnit 5 `@Nested` 分组，禁止按需求名碎片新增。新增 MySQL `*IT` 必须继承 `testsupport/ApplicationMySqlIT`（普通应用测试）或 `testsupport/SharedMySqlIT`（迁移、恢复专测）；普通库只迁移一次，专测在同容器的独立 schema 保留必要迁移并单独统计；禁止不必要的 `@DirtiesContext`、独立 `@TestPropertySource` 和 `@MockitoBean` 造成上下文分裂。测试默认关闭实际定时调度，仅调度专测局部开启。
 - **后端分层与命名**：新模块严格使用 `controller / service / repository / mapper / entity / dto` 分包；`controller/` 只放 `*Controller` 且禁止直连 Repository/Mapper，请求与响应 DTO 统一放入 `dto/`；单文件尽量不超过 400 行。
 - **后端数据访问双轨**：简单 CRUD/单表操作走 Spring Data JPA (`*Repository`，实体带 `deleted_at`/`active_key` 软删规范)；复杂报表、多表聚合或批量导入走 `JdbcTemplate` (`*Mapper` / `*QueryDao`)，**禁止混用且禁止拼接 SQL**（一律命名参数/占位符）。
 - **后端安全与表结构**：新接口必须显式配鉴权（默认 `anyRequest().denyAll()`）；变更表结构必须新增 Flyway 迁移脚本（`ddl-auto=validate`），并按高风险路径上报审批。
@@ -59,3 +59,7 @@
 - **公共壳单一真源（`src/shared/ui/`）**：统一复用 `AppShell`、`LedgerPageShell`、`FilterForm`（5/4/3 列响应式）、`TableToolbar`、`LedgerPagination`、`TableActionCell`、`DetailDrawerShell`、`FormModalShell`、`FormSection`、`useDirtyFormGuard`、`ImportWizardModal`、`StatusTag`、`AuthSplitShell`、`CockpitShell`。
 - **鉴权与资产**：保留会话 Cookie、`permission_snapshot`、`AUTH_CSRF_INVALID` 自动刷新重试与 `LOCAL_ACTOR` 切换测试账号；中国地图仅用项目既有 GeoJSON 资产。
 - **独立全屏暗黑驾驶舱（`CockpitShell`）**：全部驾驶舱统一独立全屏纯暗黑 `16:9` 固定比例舞台（`width: max(100vw, calc(100vh * 16 / 9))`，禁 `transform: scale()`），装饰性 SVG/伪元素须设 `pointer-events: none`；地图 `roam: false` 过滤海南以南散点并保留南海小框；金额口径按最新业务规范统一展示。
+## NDI-Java 后端专属约定（补充通用 backend-standards）
+- 业务模块根包为 `com.pluto.ndi.<domain>`，架构守护测试为 `ApplicationArchitectureTest`（历史遗留白名单：`projects.controller.*Request`、`capabilities` 根目录、`administration.RecordDeletionController`，不顺手挪动）。
+- 关键业务审计统一写入 `system_audit_event`；全局异常由 `shared/web/ApiExceptionHandler` 统一捕获。
+
