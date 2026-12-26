@@ -24,6 +24,9 @@ jobs:
           java-version: "21"
           cache: maven
 
+      - name: Validate domain registry and gate
+        run: python3 -B -m unittest discover -s scripts -p test_verify_gate.py
+
       - name: Verify
         run: ./mvnw --batch-mode verify
 
