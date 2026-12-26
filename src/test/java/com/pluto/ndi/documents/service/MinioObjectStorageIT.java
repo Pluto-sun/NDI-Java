@@ -29,6 +29,11 @@ class MinioObjectStorageIT {
     @Container
     static final GenericContainer<?> MINIO = new GenericContainer<>(DockerImageName.parse(
             "netiedge/minio:RELEASE.2025-01-20T14-49-07Z@sha256:e6c282005f6c8496256f8fd07e9a8b82073344c217ea87436d9af888db67eb0e"))
+            .withTmpFs(java.util.Map.of("/data", "rw,size=256m"))
+            .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withAutoRemove(true))
+            // Keep the 100 MiB staging object and its sealed copy within the 256 MiB tmpfs.
+            .withEnv("MINIO_COMPRESSION_ENABLE", "on")
+            .withEnv("MINIO_COMPRESSION_MIME_TYPES", "application/octet-stream")
             .withExposedPorts(9000)
             .withEnv("MINIO_ROOT_USER", "ndi_minio_test")
             .withEnv("MINIO_ROOT_PASSWORD", "ndi_minio_test_password")
@@ -134,6 +139,8 @@ class MinioObjectStorageIT {
     void registeredEntriesUploadAndDownloadSameObjectThroughRealProxyWithoutRewritingSignature() throws Exception {
         try(var network=org.testcontainers.containers.Network.newNetwork();
             var backend=new GenericContainer<>(DockerImageName.parse("netiedge/minio:RELEASE.2025-01-20T14-49-07Z"))
+                .withTmpFs(java.util.Map.of("/data", "rw,size=256m"))
+                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withAutoRemove(true))
                 .withNetwork(network).withNetworkAliases("file-backend").withExposedPorts(9000)
                 .withEnv("MINIO_ROOT_USER","ndi_dual_test").withEnv("MINIO_ROOT_PASSWORD","ndi_dual_test_password")
                 .withCommand("server","/data").waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));

@@ -12,8 +12,7 @@ DOMAINS = {
     'revenue': ('RevenueIT', 'revenue', 'RevenueIT RevenueBusinessKeyIT'),
     'scheduling': ('ProductionPlanIT', 'scheduling', 'ProductionPlanIT'),
     'capability': ('CapabilityIT', 'capability', 'AgentPromotionIT GewuDevicesAndAgentReviewsIT GewuImportIT'),
-    'admin': ('AdministrationIT', 'admin', '''
-        IdentityAdministrationIT IdentitySessionIT ReviewerProvinceScopeIT BackupTaskIT ApplicationIT'''),
+    'admin': ('AdministrationIT', 'admin', 'AdministrationIT'),
     'workflow': ('WorkflowIT', 'workflow', '''
         ProjectApprovalIT ProjectFieldChangesIT ProjectInactivityIT UnifiedWorkflowIT'''),
 }

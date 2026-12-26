@@ -24,11 +24,16 @@ class GateTest(unittest.TestCase):
         self.assertEqual(single, self.cli('formal-projects'))
         both = self.cli('formal,admin,formal-projects')
         self.assertEqual(both, self.cli('admin,formal'))
-        for name in ['FormalProjectIT', 'IdentitySessionIT', 'session/administration.spec.ts']:
+        for name in ['FormalProjectIT', 'AdministrationIT', 'session/administration.spec.ts']:
             self.assertEqual(both.count(name), 1)
         self.assertNotIn('RevenueBusinessKeyIT', both)
         self.assertIn('ProjectApprovalIT', self.cli('workflow'))
         self.assertEqual(self.cli('workflow,opportunities').count('ProjectApprovalIT'), 1)
+
+    def test_admin_inventory(self):
+        layers, _ = gate.plan({'admin'})
+        self.assertEqual(layers['integration'], [
+            'AdministrationIT', 'ApplicationHarnessIT', 'BackupArchiveIT', 'MinioObjectStorageIT'])
 
     def test_invalid(self):
         for value in ['', 'formal,', ',admin', 'admin,,formal', 'ALL', 'all,admin', 'foo', 'SESSION']:
@@ -55,6 +60,15 @@ class GateTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
             gate.step('fixture', ['bash', '-c', 'exit 37'])
         self.assertEqual(error.exception.code, 37)
+
+    def test_restore_cli_is_packaged_before_archive_tests(self):
+        for domains, goal in [({'admin'}, 'package'), ({'formal'}, 'test')]:
+            layers, files = gate.plan(domains)
+            with TemporaryDirectory() as folder, patch.object(gate, 'step') as step:
+                gate.run(layers, files, Path(folder), False)
+            unit, integration = step.call_args_list[:2]
+            self.assertEqual(unit.args[1][-1], goal)
+            self.assertEqual(integration.args[1][-1], 'test')
 
     def test_order(self):
         layers, files = gate.plan({'formal', 'admin'})

@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class BackupTaskIT extends ApplicationMySqlIT {
+abstract class BackupTaskScenarios extends ApplicationMySqlIT {
 
     @TempDir static Path directory;
 

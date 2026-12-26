@@ -33,7 +33,7 @@ import org.testcontainers.junit.jupiter.*;
 })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class IdentitySessionIT extends ApplicationMySqlIT {
+abstract class IdentitySessionScenarios extends ApplicationMySqlIT {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;

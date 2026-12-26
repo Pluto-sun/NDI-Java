@@ -185,8 +185,10 @@ def run(layers, files, temp, e2e):
     for layer in ('unit', 'integration'):
         names = layers[layer]
         token = uuid.uuid4().hex
+        # BackupArchiveIT invokes scripts/restore-backup.sh against this build's executable JAR.
+        goal = 'package' if layer == 'unit' and 'BackupArchiveIT' in layers['integration'] else 'test'
         step(layer, ['./mvnw', '-B', '-ntp', '-DfailIfNoTests=true', '-Dsurefire.failIfNoSpecifiedTests=true',
-                     '-Dsurefire.reportNameSuffix=' + token, '-Dtest=' + ','.join(names), 'test'],
+                     '-Dsurefire.reportNameSuffix=' + token, '-Dtest=' + ','.join(names), goal],
              lambda: java_results(files, names, token))
     xml = temp / 'node.xml'
     step('frontend-unit', ['node', '--import', './scripts/unit-typescript.mjs', '--test',
