@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest
 @Testcontainers(disabledWithoutDocker = true)
-class HistoricalTrendImportIT extends ApplicationMySqlIT {
+abstract class HistoricalTrendImportScenarios extends ApplicationMySqlIT {
 
     @Autowired HistoricalSnapshotImport imports;
     @Autowired ProjectTrendImportMapper metrics;

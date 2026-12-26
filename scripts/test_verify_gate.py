@@ -27,8 +27,13 @@ class GateTest(unittest.TestCase):
         for name in ['FormalProjectIT', 'AdministrationIT', 'session/administration.spec.ts']:
             self.assertEqual(both.count(name), 1)
         self.assertNotIn('RevenueBusinessKeyIT', both)
-        self.assertIn('ProjectApprovalIT', self.cli('workflow'))
-        self.assertEqual(self.cli('workflow,opportunities').count('ProjectApprovalIT'), 1)
+
+    def test_project_domain_inventory(self):
+        suites = {'formal': 'FormalProjectIT', 'opportunities': 'OpportunityIT', 'workflow': 'WorkflowIT'}
+        for domain, suite in suites.items():
+            with self.subTest(domain=domain):
+                self.assertEqual(gate.plan({domain})[0]['integration'], [suite])
+        self.assertEqual(gate.plan(set(suites))[0]['integration'], sorted(suites.values()))
 
     def test_admin_inventory(self):
         layers, _ = gate.plan({'admin'})

@@ -4,17 +4,13 @@ Targets describe the migration only. Never select a future file to replace a liv
 
 # domain -> target IT, golden spec stem, current application ITs
 DOMAINS = {
-    'opportunities': ('OpportunityIT', 'opportunities', '''
-        ProjectApprovalIT ProjectAttributionIT ProjectImportIT ProjectImportWizardIT
-        HistoricalTrendImportIT ProjectMonthlySnapshotIT ProjectResponsiblePersonIT
-        ZeroDataProjectIT AllocationIT'''),
-    'formal': ('FormalProjectIT', 'formal', 'FormalProjectIT FormalBatchIT'),
+    'opportunities': ('OpportunityIT', 'opportunities', 'OpportunityIT'),
+    'formal': ('FormalProjectIT', 'formal', 'FormalProjectIT'),
     'revenue': ('RevenueIT', 'revenue', 'RevenueIT RevenueBusinessKeyIT'),
     'scheduling': ('ProductionPlanIT', 'scheduling', 'ProductionPlanIT'),
     'capability': ('CapabilityIT', 'capability', 'AgentPromotionIT GewuDevicesAndAgentReviewsIT GewuImportIT'),
     'admin': ('AdministrationIT', 'admin', 'AdministrationIT'),
-    'workflow': ('WorkflowIT', 'workflow', '''
-        ProjectApprovalIT ProjectFieldChangesIT ProjectInactivityIT UnifiedWorkflowIT'''),
+    'workflow': ('WorkflowIT', 'workflow', 'WorkflowIT'),
 }
 ALIASES = {'formal-projects': 'formal'}
 SPECIAL = {

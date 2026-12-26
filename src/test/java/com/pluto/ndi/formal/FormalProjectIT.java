@@ -40,6 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 class FormalProjectIT extends ApplicationMySqlIT {
+    @Nested
+    class Batch extends FormalBatchScenarios {}
+
     @Autowired FormalMergeMapper merges;
     @Autowired FormalService service;
     @Autowired FormalBatchService batchService;

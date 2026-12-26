@@ -31,7 +31,7 @@ import java.util.UUID;
 
 @SpringBootTest(classes = NdiApplication.class)
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectImportIT extends ApplicationMySqlIT {
+abstract class ProjectImportScenarios extends ApplicationMySqlIT {
 
     @Autowired private ProjectImportService imports;
     @Autowired private com.pluto.ndi.projects.service.ProjectService projectService;

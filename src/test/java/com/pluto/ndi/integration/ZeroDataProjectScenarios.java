@@ -25,7 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
     "ndi.projects.inactivity.enabled=false", "ndi.approvals.reminders-enabled=false"
 })
 @Testcontainers(disabledWithoutDocker = true)
-class ZeroDataProjectIT extends ApplicationMySqlIT {
+abstract class ZeroDataProjectScenarios extends ApplicationMySqlIT {
 
     @Autowired IdentityAdministrationService admin;
     @Autowired IdentitySessionService sessions;

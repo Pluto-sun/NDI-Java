@@ -87,9 +87,7 @@ def plan(selected):
             require(name not in it and domain not in domains, f'duplicate IT: {name}')
             domains.add(domain)
     for name, domains in owners.items():
-        # ProjectApprovalIT still owns scenarios from both domains.
-        require(len(domains) == 1 or (name == 'ProjectApprovalIT' and domains == {'opportunities', 'workflow'}),
-                f'unexpected shared IT: {name}')
+        require(len(domains) == 1, f'unexpected shared IT: {name}')
         it[name] = bool(selected & domains)
     local = collect(reg.LOCAL_ACTOR, selected, suffix='.spec.ts')
     session = collect(reg.SESSION, selected, 'session/', '.spec.ts', session=True)

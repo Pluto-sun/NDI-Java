@@ -5,13 +5,11 @@ import com.pluto.ndi.formal.dto.FormalBatch.*;
 import com.pluto.ndi.formal.dto.FormalData.*;
 import com.pluto.ndi.formal.service.*;
 import com.pluto.ndi.shared.web.BusinessException;
-import com.pluto.ndi.testsupport.ApplicationMySqlIT;
 import java.io.*;
 import java.util.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -19,8 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-@SpringBootTest
-class FormalBatchIT extends ApplicationMySqlIT {
+// The enclosing FormalProjectIT supplies the application context and per-test reset.
+abstract class FormalBatchScenarios {
     @Autowired WebApplicationContext context;
     @Autowired FormalService service;
     @Autowired FormalBatchService batch;
@@ -68,23 +66,21 @@ class FormalBatchIT extends ApplicationMySqlIT {
         }
     }
 
-    @org.junit.jupiter.api.Nested class UnifiedImport {
-        @Test void prefersContractAndFallsBackAcrossProducts() throws Exception {
-            try (var book=new XSSFWorkbook(new ByteArrayInputStream(file(admin,10,"　"," HT "," ")))) {
-                var sheet=book.getSheetAt(0);
-                sheet.getRow(1).getCell(2).setCellValue("　B1　");
-                sheet.getRow(2).getCell(2).setCellValue("B2");
-                var out=new ByteArrayOutputStream();
-                book.write(out);
-                var rows=batch.preview(admin,out.toByteArray()).rows();
-                assertTrue(rows.getFirst().errors().isEmpty());
-                assertEquals("B1",rows.getFirst().incoming().refNo());
-                assertTrue(rows.getFirst().incoming().bizNoFallback());
-                assertTrue(rows.get(1).errors().isEmpty());
-                assertEquals("HT",rows.get(1).incoming().refNo());
-                assertFalse(rows.get(1).incoming().bizNoFallback());
-                assertFalse(rows.getLast().errors().isEmpty());
-            }
+    @Test void prefersContractAndFallsBackAcrossProducts() throws Exception {
+        try (var book=new XSSFWorkbook(new ByteArrayInputStream(file(admin,10,"　"," HT "," ")))) {
+            var sheet=book.getSheetAt(0);
+            sheet.getRow(1).getCell(2).setCellValue("　B1　");
+            sheet.getRow(2).getCell(2).setCellValue("B2");
+            var out=new ByteArrayOutputStream();
+            book.write(out);
+            var rows=batch.preview(admin,out.toByteArray()).rows();
+            assertTrue(rows.getFirst().errors().isEmpty());
+            assertEquals("B1",rows.getFirst().incoming().refNo());
+            assertTrue(rows.getFirst().incoming().bizNoFallback());
+            assertTrue(rows.get(1).errors().isEmpty());
+            assertEquals("HT",rows.get(1).incoming().refNo());
+            assertFalse(rows.get(1).incoming().bizNoFallback());
+            assertFalse(rows.getLast().errors().isEmpty());
         }
     }
 
