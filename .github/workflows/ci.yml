@@ -32,10 +32,19 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect shared component changes
+        id: shared
+        env:
+          NDI_CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python3 -B -c 'import sys; sys.path.insert(0, "scripts"); from verify_gate import shared_changed; print("run=" + str(shared_changed()).lower())' >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -55,6 +64,28 @@ jobs:
       - name: Check types and build frontend
         working-directory: frontend
         run: npm run build
+
+      - name: Check all desktop case ownership
+        run: bash scripts/verify-gate.sh all --e2e --list
+
+      - name: Set up Java for shared browser tests
+        if: steps.shared.outputs.run == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Install Chromium for shared browser tests
+        if: steps.shared.outputs.run == 'true'
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+
+      - name: Verify shared desktop journeys
+        if: steps.shared.outputs.run == 'true'
+        run: bash scripts/verify-gate.sh shared --e2e
 
   # Keep the original required check: both independent jobs must pass.
   verify:

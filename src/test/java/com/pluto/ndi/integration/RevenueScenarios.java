@@ -27,6 +27,8 @@ import com.pluto.ndi.shared.web.BusinessException;
 
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -1614,15 +1616,20 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         return json.readTree(response.getContentAsByteArray()).path("data");
     }
 
-    @Test
-    void filteredDeletionGuards() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+        "false, category=bad, 403",
+        "true, size=10&page=1&search=  &sortField=month, 400",
+        "true, category=智能化&category=数字化&category=网络化, 400",
+        "true, state=PENDING&state=UNRECOGNIZED&state=RECOGNIZED&state=CHANGE_PENDING, 400"
+    })
+    void filteredDeletionGuards(boolean administrator, String query, int expectedStatus) throws Exception {
+        var actor = administrator ? admin : group;
         for (String endpoint : List.of("preview", "filtered")) {
-            deletion(group, endpoint, "category=bad", Map.of(), 403);
-            deletion(admin, endpoint, "size=10&page=1&search=  &sortField=month", Map.of(), 400);
-            deletion(admin, endpoint, "category=智能化&category=数字化&category=网络化", Map.of(), 400);
-            deletion(admin, endpoint, "state=PENDING&state=UNRECOGNIZED&state=RECOGNIZED&state=CHANGE_PENDING", Map.of(), 400);
+            deletion(actor, endpoint, query, Map.of(), expectedStatus);
         }
     }
+
     @Test
     void filteredDeletionCleansOnlyMatchesAndAllowsReimport() throws Exception {
         var row = source();

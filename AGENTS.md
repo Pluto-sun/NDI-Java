@@ -13,8 +13,8 @@
 - **后端启动**：`./scripts/start-backend.sh`（等价 `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`），默认 `127.0.0.1:8080`。依赖本地 MySQL `127.0.0.1:3307`（先执行 `./scripts/start-local-mysql.sh`）；附件功能需要 MinIO（`docker compose -f docker/compose.yml up -d minio`，9000/9001）。
 - **前端启动**：`cd frontend &&  npm run dev`（或 `./scripts/start-frontend.sh`），默认 `0.0.0.0:5173`，Vite 将 `/api` 代理至 `127.0.0.1:8080`。
 - **静默回归**：本地回归、复测优先 `bash scripts/verify-gate.sh <domain[,domain...]>`（可加 `--e2e`），0 Token 直跑，全绿放行，仅失败唤醒短 Worker。单跑 Maven / Playwright 用 `bash scripts/test-compact.sh`，禁刷全量日志。
-  - 注册表 `scripts/test_registry.py` 是门禁与旅程索引的来源，增删测试同批更新。Bash 3.2 + Python 3.9+，从根目录执行 `bash scripts/verify-gate.sh formal,admin --list` 仅核对全库登记与去重计划。支持 opportunities、formal（旧名 formal-projects）、revenue、scheduling、capability、admin、workflow 或单独 all。共享改动追加 `--impact sorting,export`（另有 permission、shell、import、cockpit），未知影响扩到全域，先用 --list 核对授权范围。
-  - 运行时后端单测、指定 IT、前端纯测、格式和构建各一轮。`--e2e` 依次执行 LOCAL_ACTOR 和 SESSION，admin 带全部会话规格。缺项、零执行、意外跳过与失败均阻断。全量 IT 和浏览器按当次授权执行。
+  - 注册表 `scripts/test_registry.py` 是门禁与旅程索引的来源，增删测试同批更新。Bash 3.2 + Python 3.9+，从根目录执行 `bash scripts/verify-gate.sh formal,admin --list` 仅核对全库登记与去重计划。支持 opportunities、formal（旧名 formal-projects）、revenue、scheduling、capability、admin、workflow、shared 或单独 all。公共组件改动自动加 shared，跨域影响可追加 `--impact sorting,export`（另有 permission、shell、import、cockpit），未知影响扩到全域，先用 --list 核对授权范围。
+  - 运行时后端单测、指定 IT、前端纯测、格式和构建各一轮。`--e2e` 依次执行 LOCAL_ACTOR 和 SESSION，日常仅本域核心，混合规格按用例划分。shared 单跑前端纯测、格式、构建及所选浏览器层，不选择 Java 域。终验用 all --e2e 全收七域、shared 和全部会话。缺项、零执行、意外跳过与失败均阻断。全量 IT 和浏览器按当次授权执行。
   - 后端定点 `./mvnw -q -Dtest=XxxTest test`，收口 `./mvnw -q test`，含 Docker 集测 `./mvnw -q verify`。
   - 前端 `cd frontend && npm run format:check && npm run build`（依赖变更才 `npm ci`），浏览器 `./scripts/run-project-e2e.sh`（独立库 18080/15173）。
   - 新增或修改核心控件须补小写短横线 `data-testid`（`<domain>-<element>-<action>`），优先公共壳，保留原 ID，仅改涉及页。

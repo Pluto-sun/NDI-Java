@@ -3490,10 +3490,14 @@ test.describe('workbench-history', () => {
       ['2020-01', 'SNAPSHOT'],
       ['2020-02', 'SNAPSHOT'],
     ]);
+    // The end-month popup can still be leaving when the trend response arrives.
+    const monthPopup = page.locator('.ant-picker-dropdown:visible');
+    await expect(monthPopup).toHaveCount(0);
     await page.getByTitle('切换全局统计月份区间').click();
     const from = page.getByLabel('所属月份起始', { exact: true });
     await from.click();
-    await expect(page.locator('td[title="2020-03"]:visible')).toHaveClass(/disabled/);
+    await expect(monthPopup).toHaveCount(1);
+    await expect(monthPopup.locator('td[title="2020-03"]:visible')).toHaveClass(/disabled/);
     await from.press('Escape');
     await page.getByTitle('切换全局统计月份区间').click();
     await expect(page.getByRole('alert')).toHaveCount(0);

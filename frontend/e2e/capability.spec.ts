@@ -1785,3 +1785,102 @@ test.describe('import-revenue-device-dec07', () => {
     }
   });
 });
+
+test.describe('draft-deletion-network-import', () => {
+  const api = 'http://127.0.0.1:18080/api/v1',
+    reviewer = '55555555-5555-4555-8555-555555555555';
+  const as = (actor: string) => ({ 'X-NDI-Actor-Id': actor });
+  async function draft(request: APIRequestContext) {
+    const fields = {
+      接口人: '删除验收接口人',
+      合同编号: randomUUID(),
+      智能体应用项目名称: '删除草稿验收项目',
+      最终客户名称: '测试客户',
+      项目状态: '未立项',
+      '申请认定金额（万元）': '10',
+    };
+    const response = await request.post(api + '/capability/agent-reviews', {
+      headers: as(reviewer),
+      data: { provinceId: ids.province, fields },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()).data;
+  }
+
+  test('草稿列表支持取消与确认删除，保留筛选并释放合同编号', async ({ page, request }, info) => {
+    const v = await draft(request),
+      contract = v.entry.fields['合同编号'];
+    const denied = await request.delete(
+      api + '/capability/agent-reviews/' + v.entry.id + '?version=' + v.entry.version,
+      { headers: as(reviewer) },
+    );
+    expect(denied.status()).toBe(403);
+    await page.goto('/capability/agent-reviews?view=DRAFT&search=' + contract);
+    await chooseActor(page, ids.admin);
+    const table = page.getByRole('table', { name: '智能体评审记录' });
+    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
+    await table.getByRole('button', { name: '删除草稿', exact: true }).click();
+    let dialog = page.getByRole('dialog', { name: '确认删除草稿' });
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
+    for (const width of [1440, 1120]) {
+      await page.setViewportSize({ width, height: 900 });
+      await table.getByRole('button', { name: '删除草稿', exact: true }).click();
+      dialog = page.getByRole('dialog', { name: '确认删除草稿' });
+      await expect(dialog.getByRole('button', { name: '确认删除', exact: true })).toBeInViewport();
+      await page.screenshot({ path: info.outputPath('draft-delete-confirm-' + width + '.png') });
+      if (width === 1440) await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    }
+    await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(contract));
+    expect(
+      (
+        await request.get(api + '/capability/agent-reviews/' + v.entry.id, {
+          headers: as(reviewer),
+        })
+      ).status(),
+    ).toBe(404);
+    const reused = await request.post(api + '/capability/agent-reviews', {
+      headers: as(reviewer),
+      data: { provinceId: ids.province, fields: v.entry.fields },
+    });
+    expect(reused.ok(), await reused.text()).toBe(true);
+  });
+
+  test('详情删除返回原列表，待评审记录无删除入口并拒绝直接请求', async ({ page, request }) => {
+    let v = await draft(request);
+    const query = 'view=DRAFT&search=' + v.entry.fields['合同编号'];
+    await page.goto('/capability/agent-reviews/' + v.entry.id + '?' + query);
+    await chooseActor(page, ids.admin);
+    await page.getByRole('button', { name: '删除草稿', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: '确认删除草稿' })
+      .getByRole('button', { name: '确认删除', exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp('/capability/agent-reviews\\?' + query));
+    v = await draft(request);
+    const submitted = await request.post(
+      api + '/capability/agent-reviews/' + v.entry.id + '/submit',
+      { headers: as(reviewer), data: { version: v.entry.version } },
+    );
+    expect(submitted.ok()).toBe(true);
+    v = (await submitted.json()).data;
+    await page.goto('/capability/agent-reviews/' + v.entry.id);
+    await expect(
+      page
+        .getByRole('dialog', { name: '智能体评审详情', exact: true })
+        .getByText('待评审', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: '删除草稿', exact: true })).toHaveCount(0);
+    expect(
+      (
+        await request.delete(
+          api + '/capability/agent-reviews/' + v.entry.id + '?version=' + v.entry.version,
+          { headers: as(reviewer) },
+        )
+      ).status(),
+    ).toBe(403);
+  });
+});

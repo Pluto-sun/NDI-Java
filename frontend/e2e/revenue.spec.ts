@@ -1968,3 +1968,112 @@ test.describe('import-revenue-device-dec07', () => {
     await expect(page).toHaveURL(new RegExp('/revenue/' + entry.id));
   });
 });
+
+test.describe('draft-deletion-network-import', () => {
+  const api = 'http://127.0.0.1:18080/api/v1';
+  const as = (actor: string) => ({ 'X-NDI-Actor-Id': actor });
+  async function revenuePreview(request: APIRequestContext, rows: Record<string, string>[]) {
+    const root = api + '/revenue/entries';
+    const upload = await request.post(root + '/imports/task', {
+      headers: as(ids.admin),
+      multipart: {
+        file: {
+          name: '分类重复验收.xlsx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          buffer: importWorkbook(rows, {}, undefined, false),
+        },
+      },
+    });
+    expect(upload.ok(), await upload.text()).toBe(true);
+    let task = (await upload.json()).data;
+    const configuration = {
+      sheetName: '验收工作表',
+      headerRowNo: 1,
+      fieldMapping: Object.fromEntries(Object.keys(rows[0]).map((k) => [k, k])),
+    };
+    for (const step of [2, 3]) {
+      const response = await request.put(root + '/imports/task', {
+        headers: as(ids.admin),
+        data: {
+          expectedTaskId: task.id,
+          expectedVersion: task.version,
+          step,
+          configuration,
+          selectedRowNumbers: [],
+        },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+      task = (await response.json()).data;
+    }
+    return task;
+  }
+  test('网络化重复行在文件内和库内均放行，其他分类继续判重', async ({ page, request }, info) => {
+    await clearRevenueImportTask(request, ids.admin);
+    const tag = randomUUID();
+    const source = (category: string, key: string) => ({
+      ...requiredRevenueFields,
+      月账期: '202610',
+      费用账期: '202609',
+      合同编号: tag + key,
+      条款编号: '001',
+      三化分类: category,
+      条款金额: '100',
+      '产品本月计收不含税额/标品含税收入': '10',
+      项目名称: '分类重复验收' + tag,
+      认定金额: '20',
+      通报项目名称: category === '网络化' ? '' : '通报项目',
+      项目状态: category === '网络化' ? '' : '已上线',
+      '对应省分（集成）': '本地演示省',
+    });
+    const network = source('网络化', 'n'),
+      digital = source('数字化', 'd'),
+      smart = source('智能化', 's');
+    let task = await revenuePreview(request, [network, network, digital, digital, smart, smart]);
+    expect(task.batch.validRows).toBe(4);
+    expect(task.batch.failedRows).toBe(2);
+    let response = await request.post(
+      api + '/revenue/entries/imports/' + task.batch.batchId + '/confirm',
+      { headers: as(ids.admin), data: { selectedRowNumbers: [2, 3, 4, 6] } },
+    );
+    expect(response.ok(), await response.text()).toBe(true);
+    expect((await response.json()).data.importedRows).toBe(4);
+    task = await revenuePreview(request, [network, network, digital, smart]);
+    expect(task.batch.validRows).toBe(2);
+    expect(task.batch.failedRows).toBe(2);
+    await page.goto('/revenue/import');
+    await chooseActor(page, ids.admin);
+    await page.getByRole('button', { name: '继续完成导入' }).click();
+    await expectImportRules(
+      page,
+      'preview',
+      '金额依次显示条款金额、来源计收金额和认定金额，最多15位小数，超限报错。',
+    );
+    await expect(
+      page.getByText(
+        '网络化不参与重复校验；数字化、智能化按费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码六字段判重，选填键为空仍参与判重。',
+        { exact: true },
+      ),
+    ).toHaveCount(2);
+    for (const width of [1440, 1120]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({
+        path: info.outputPath('network-duplicates-preview-' + width + '.png'),
+      });
+    }
+    response = await request.post(
+      api + '/revenue/entries/imports/' + task.batch.batchId + '/confirm',
+      { headers: as(ids.admin), data: { selectedRowNumbers: [2, 3] } },
+    );
+    expect(response.ok(), await response.text()).toBe(true);
+    const list = await request.get(api + '/revenue/entries?search=' + tag + '&category=网络化', {
+      headers: as(ids.admin),
+    });
+    expect(list.ok()).toBe(true);
+    const entries = (await list.json()).data;
+    expect(
+      entries.items.filter(
+        (e: { source: Record<string, string> }) => e.source['三化分类'] === '网络化',
+      ),
+    ).toHaveLength(4);
+  });
+});
