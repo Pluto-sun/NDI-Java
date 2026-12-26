@@ -78,7 +78,12 @@ SELECT TABLE_NAME, TABLE_TYPE, ENGINE FROM information_schema.TABLES WHERE TABLE
                         query.executeQuery(
                                 """
 SELECT bucket_name, object_key, media_type, byte_size, sha256_hex FROM document_object
-WHERE status IN ('AVAILABLE', 'DELETED') ORDER BY id
+WHERE status IN ('AVAILABLE', 'DELETED')
+  -- 只排除提交后清理对象的明确域。表数据仍完整导出，PROJECT 等软删附件仍需备份。
+  AND NOT (CAST(status AS BINARY) = 'DELETED' AND CAST(scope_type AS BINARY) IN (
+      'GEWU_ARCHIVE', 'GEWU_DEVICE_PHOTO', 'GEWU_DEVICE_MATERIAL', 'AGENT_REVIEW_MATERIAL'
+  ))
+ORDER BY id
 """)) {
             while (rows.next()) {
                 result.add(
