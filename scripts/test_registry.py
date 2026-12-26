@@ -1,5 +1,5 @@
 """Exact current names. Spec stems are relative to frontend/e2e in each mode.
-Golden spec targets describe the migration only. Never select a future file to replace a live one.
+Select golden specs only after their scenarios have migrated.
 """
 
 # domain -> application IT, golden spec stem
@@ -66,6 +66,7 @@ UNIT = {
         ImportTemplateConfigurationServiceTest ScopedImportTemplateTest''',
 }
 FRONTEND = {
+    'formal': 'formal',
     'cockpit': 'cockpit-drill cockpit provinces',
     'import': 'import-templates',
     'sorting': 'list-columns',
@@ -82,7 +83,7 @@ LOCAL_ACTOR = {
         workbench-history workbench-refresh''',
     'opportunities formal': 'benchmark-mappings',
     'opportunities revenue capability': 'november-requirements',
-    'formal': 'formal-merge-governance formal-project-batch formal-project-single formal-unified-number',
+    'formal': DOMAINS['formal'][1],
     'revenue': '''
         revenue revenue-category-and-month-filter revenue-cockpit revenue-list-design
         revenue-network-duplicates revenue-source-search''',

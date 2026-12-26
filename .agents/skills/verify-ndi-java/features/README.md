@@ -12,12 +12,12 @@ SESSION 与 LOCAL_ACTOR 必须分开运行，不能共享同一批容器。三�
 
 ## 七域回归与迁移索引
 
-[集中注册表](../../../../scripts/test_registry.py) 的 DOMAINS 逐域列出应用 IT 和黄金规格名。SPECIAL 保留独立专测，LOCAL_ACTOR 和 SESSION 分别列出两套旧规格，文件名补 `.spec.ts`，会话文件另加 `session/`。黄金名仅作迁移目标，实际定位以 `bash scripts/verify-gate.sh formal,admin --list` 输出为准。--list 不启动服务，也不证明测试通过。
+[集中注册表](../../../../scripts/test_registry.py) 的 DOMAINS 逐域列出应用 IT 和黄金规格名。SPECIAL 保留独立专测，LOCAL_ACTOR 和 SESSION 分别列出两套在用规格，文件名补 `.spec.ts`，会话文件另加 `session/`。迁移完成的黄金规格由对应模式显式登记，实际定位以 `bash scripts/verify-gate.sh formal,admin --list` 输出为准。--list 不启动服务，也不证明测试通过。
 
 | 域 | 核心旅程 |
 | --- | --- |
 | opportunities | 建档、导入、附件、快照、转正式 |
-| formal（兼容 formal-projects） | 单批、编号、合并、筛选、同步 |
+| formal（兼容 formal-projects） | formal.spec.ts 覆盖单批、编号、合并、筛选、保存视图与同步，formal.unit.mts 覆盖编号和计收状态 |
 | revenue | 导入、认定、冲减、下钻 |
 | scheduling | 增改、导入、驾驶舱 |
 | capability | 格物、评审、上线、万悟 |

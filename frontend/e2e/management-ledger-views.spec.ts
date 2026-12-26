@@ -4,7 +4,7 @@ import { chooseActor, ids } from './support/projects';
 
 // Local browser storage and view names are isolated; these cases never mutate business rows.
 for (const [route, key, fixed] of [
-  ['/projects', 'projectName', ''],
+  ['/opportunities', 'projectName', ''],
   ['/revenue/organizations', 'keyword', ''],
   ['/approvals', 'view', 'processed'],
   ['/notifications', 'readStatus', 'READ'],
@@ -21,7 +21,7 @@ for (const [route, key, fixed] of [
     await chooseActor(page, ids.admin);
     await page.goto(`${route}?${key}=${encodeURIComponent(value)}&unknown=ignored`);
     const ledger = page.locator('section.ndi-antd-scope').first();
-    if (route === '/projects') {
+    if (route === '/opportunities') {
       await expect(page.getByText('当前筛选无匹配', { exact: true })).toBeVisible();
     }
     const tools = page
@@ -46,7 +46,7 @@ for (const [route, key, fixed] of [
     await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
     await expect(tools.locator('.ant-tag')).toHaveCount(0);
     await expect(tools.getByRole('button', { name: '清空筛选' })).toHaveCount(0);
-    if (route === '/projects' || route === '/revenue/organizations')
+    if (route === '/opportunities' || route === '/revenue/organizations')
       await page.getByRole('form').getByRole('button', { name: /^重置/ }).click();
     else await page.goto(route);
     await expect(page).toHaveURL((url) => !url.searchParams.has(key));
