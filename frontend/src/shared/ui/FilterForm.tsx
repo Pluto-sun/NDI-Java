@@ -2,8 +2,8 @@ import { shellPrefix } from './shellTestIds';
 import { DownOutlined, UpOutlined } from '@ant-design/icons';
 import { ActionButton } from './ActionButton';
 import { Col, DatePicker, Form, Input, Row, Select, Space } from 'antd';
-import type { FormInstance } from 'antd';
-import { useState, type ReactNode } from 'react';
+import type { FormInstance, RefSelectProps, SelectProps } from 'antd';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 
 export interface FilterSelectOption {
   value: string;
@@ -45,6 +45,46 @@ export interface FilterFormProps<
   'aria-label'?: string;
 }
 
+function FilterSelect({
+  ref,
+  onOpenChange,
+  ...props
+}: SelectProps<string | string[]> & { ref?: Ref<RefSelectProps> }) {
+  const select = useRef<RefSelectProps>(null);
+  useImperativeHandle(ref, () => select.current!);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const trigger = select.current?.nativeElement;
+    if (!open || !trigger) return;
+
+    // 观察外框而非搜索输入框，嵌套滚动时只剩边缘可见也应保持展开。
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.at(-1)?.intersectionRatio === 0) {
+          setOpen(false);
+          onOpenChange?.(false);
+        }
+      },
+      { threshold: 1e-8 },
+    );
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [open, onOpenChange]);
+
+  return (
+    <Select
+      {...props}
+      ref={select}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        onOpenChange?.(next);
+      }}
+    />
+  );
+}
+
 function renderControl(item: FilterFieldItem, prefix: string): ReactNode {
   const allowClear = item.allowClear ?? true;
   const testId = item['data-testid'] ?? prefix + '-field-' + shellPrefix(item.name, 'control');
@@ -62,7 +102,7 @@ function renderControl(item: FilterFieldItem, prefix: string): ReactNode {
       );
     case 'select':
       return (
-        <Select
+        <FilterSelect
           allowClear={allowClear}
           showSearch
           optionFilterProp="label"

@@ -185,6 +185,9 @@ test('下拉随页面及嵌套滚动对齐，选项可独立滚动，锚点离�
     element.scrollTop += 25;
   });
   await expect.poll(() => gap(trigger, panel)).toBeLessThanOrEqual(6);
+  await expect(trigger).toBeInViewport();
+  await expect(trigger).not.toBeInViewport({ ratio: 1 });
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
   await page.screenshot({ path: info.outputPath('anchored-select.png'), fullPage: false });
   // 只让锚点刚好离开，避免把仍然打开的浮层一起滚出视口。
   const offset = (await trigger.boundingBox())!;
@@ -194,6 +197,58 @@ test('下拉随页面及嵌套滚动对齐，选项可独立滚动，锚点离�
   await expect
     .poll(async () => (await region.boundingBox())!.y - (await trigger.boundingBox())!.y)
     .toBeGreaterThan((await trigger.boundingBox())!.height);
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel).toBeHidden();
+  await region.evaluate((element) => element.scrollTo(0, 0));
+  await input.click();
+  await expect(panel).toBeVisible();
+  await input.press('Escape');
+  await expect(panel).toBeHidden();
+});
+
+test('自然长表滚轮使筛选框离开主内容区后关闭下拉', async ({ page, request }) => {
+  const prefix = '滚动验收-' + randomUUID();
+  await Promise.all(
+    Array.from({ length: 24 }, (_, i) =>
+      add(request, '/revenue/entries', {
+        source: {
+          ...requiredRevenueFields,
+          月账期: '202610',
+          项目名称: prefix + i,
+          合同编号: prefix + i,
+          三化分类: i % 2 ? '数字化' : '智能化',
+          条款编号: '1',
+          条款金额: '100',
+          '产品本月计收不含税额/标品含税收入': '30',
+        },
+      }),
+    ),
+  );
+  await page.goto(
+    '/revenue?month=2026-09&month=2026-10&category=数字化&category=智能化&search=' +
+      encodeURIComponent(prefix),
+  );
+  await chooseActor(page, ids.admin);
+  await expect(
+    page.getByRole('table', { name: '计收明细清单' }).locator('tbody tr.ant-table-row'),
+  ).toHaveCount(20);
+  const input = page
+    .getByRole('form', { name: '计收筛选' })
+    .getByRole('combobox', { name: '省份／具体组织' });
+  const trigger = resolveAntdSelect(page, input);
+  const content = page.locator('#main-content');
+  await input.click();
+  const panel = await activeSelectDropdown(page, input);
+  await page.mouse.move(255, 455);
+  await page.mouse.wheel(0, 30);
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => gap(trigger, panel)).toBeLessThanOrEqual(6);
+  const rect = (await trigger.boundingBox())!;
+  await page.mouse.wheel(
+    0,
+    Math.ceil(rect.y + rect.height - (await content.boundingBox())!.y + 10),
+  );
+  await expect(trigger).not.toBeInViewport();
   await expect(input).toHaveAttribute('aria-expanded', 'false');
   await expect(panel).toBeHidden();
 });
