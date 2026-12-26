@@ -201,3 +201,9 @@
 - **核心变更**：1) 正式项目合并与异常计收治理独立拆权（projects.merges:view/edit、projects.governance:view/edit），前端权限矩阵补齐两行及锁定管理页展示，/admin/reminder-recipients 无权回退改用默认 fallbackRoute；2) 11 张台账补全展示列与 defaultHiddenFields 双轨默认折叠，全量接入白名单服务端排序（4A 不可排序例外安全降级、非法参数 400）及表头排序交互（useTableHeaderSort）；3) 正式项目列表与导出新增四类所属产品多选筛选（NET5G/GEWU/BIG_DATA/WANGWU）。
 - **架构与迁移注意点**：新增 Flyway 迁移 V99__formal_merges_and_governance_permissions.sql（零触发器，幂等回填默认与授权表并保护显式撤权 tombstone，写入 MIGRATED 审计）；ApprovalPolicyService.formalMergePolicy 同步切至 projects.merges:edit；移除 FormalGovernanceService.resolve 旧 :view 回退分支；前端 Preferences 新增 hiddenCustomized 兼容旧缓存。
 - **验收结论**：第 1 轮 QA E2E/视觉/离线全通过，DEF-01（4A 不可排序例外降级）已于 b347707 修复，负责人已明确批准高危变更并放行免二轮 QA AI 复测。
+
+### 2026-12-27 | [标准闭环] 按业务域整合端到端测试，修复商机驾驶舱和审批详情显示问题
+- **分支 / 需求目录**：`Pluto-sun/feat-pr4-3c-opportunities`（`无`）
+- **核心变更**：3C 整合商机与工作流，3D 整合计收、排产与能力测试。清理 54 份旧测试文件，245 个场景均有对应覆盖。商机切换阶段时保留已应用的统计月份，统一近期商机变动列表的中英文行高，修复重大变更对照表目标值表头右侧裁切。
+- **架构与迁移注意点**：日常回归按域选取用例，公共组件变更自动加跑 shared，也可单独运行 shared，仅执行前端及所选浏览器测试。全量回归覆盖七域与 shared，交叉用例去重。无数据库迁移。
+- **验收结论**：开发全量通过单测 317、集成测试 370、前端纯测 38、格式与构建，Chromium 的 LOCAL_ACTOR 216 例、SESSION 29 例均通过。独立 QA 首轮 Chrome 通过 242 例，Firefox 通过 241 例、超时 1 例，两者各按计划跳过的 3 例均在 Chromium 专项通过。冻结头 65e2ce56 仅定向复验 Firefox 计收超时用例，通过并关闭 FF-01，其余沿用首轮证据。Edge 仅收集。
