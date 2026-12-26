@@ -80,15 +80,9 @@ def plan(selected):
     units = inventory(JAVA, 'Test.java')
     integrations = inventory(JAVA, 'IT.java', reg.BASES)
     it = collect(reg.SPECIAL, selected)
-    owners = {}
-    for domain, (_, _, names) in reg.DOMAINS.items():
-        for name in names.split():
-            domains = owners.setdefault(name, set())
-            require(name not in it and domain not in domains, f'duplicate IT: {name}')
-            domains.add(domain)
-    for name, domains in owners.items():
-        require(len(domains) == 1, f'unexpected shared IT: {name}')
-        it[name] = bool(selected & domains)
+    for domain, (name, _) in reg.DOMAINS.items():
+        require(name not in it, f'duplicate IT: {name}')
+        it[name] = domain in selected
     local = collect(reg.LOCAL_ACTOR, selected, suffix='.spec.ts')
     session = collect(reg.SESSION, selected, 'session/', '.spec.ts', session=True)
     specs = inventory(WEB, '.spec.ts')

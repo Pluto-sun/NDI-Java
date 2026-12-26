@@ -29,7 +29,7 @@ import java.util.concurrent.*;
 /** 六字段唯一键在手工创建、导入和并发写入中使用相同口径。 */
 @SpringBootTest(classes = NdiApplication.class)
 @Testcontainers(disabledWithoutDocker = true)
-class RevenueBusinessKeyIT extends ApplicationMySqlIT {
+abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
 
     @Autowired RevenueService service;
     @Autowired RevenueImportService imports;
@@ -49,8 +49,7 @@ class RevenueBusinessKeyIT extends ApplicationMySqlIT {
                 admin.toString());
     }
 
-    @Nested
-    class DatabaseIdentity {
+    abstract class DatabaseIdentityCases {
         private void insert(String category, String clause, String customer, String product) {
             jdbc.update("""
                     INSERT INTO revenue_entry(id, account_month, specific_organization, contract_no,

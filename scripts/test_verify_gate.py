@@ -26,19 +26,30 @@ class GateTest(unittest.TestCase):
         self.assertEqual(both, self.cli('admin,formal'))
         for name in ['FormalProjectIT', 'AdministrationIT', 'session/administration.spec.ts']:
             self.assertEqual(both.count(name), 1)
-        self.assertNotIn('RevenueBusinessKeyIT', both)
+        self.assertNotIn('RevenueIT', both)
 
-    def test_project_domain_inventory(self):
-        suites = {'formal': 'FormalProjectIT', 'opportunities': 'OpportunityIT', 'workflow': 'WorkflowIT'}
-        for domain, suite in suites.items():
+    def test_domain_inventory(self):
+        expected = {
+            'formal': ['FormalProjectIT'],
+            'opportunities': ['OpportunityIT'],
+            'workflow': ['WorkflowIT'],
+            'admin': ['AdministrationIT', 'ApplicationHarnessIT', 'BackupArchiveIT', 'MinioObjectStorageIT'],
+            'revenue': ['RevenueIT'],
+            'scheduling': ['ProductionPlanIT'],
+            'capability': ['CapabilityIT', 'WangwuCockpitIT'],
+        }
+        self.assertEqual(set(gate.reg.DOMAINS), set(expected))
+        for domain, suites in expected.items():
             with self.subTest(domain=domain):
-                self.assertEqual(gate.plan({domain})[0]['integration'], [suite])
-        self.assertEqual(gate.plan(set(suites))[0]['integration'], sorted(suites.values()))
+                self.assertEqual(gate.plan({domain})[0]['integration'], suites)
+        self.assertEqual(gate.plan(set(expected))[0]['integration'],
+                         sorted(name for suites in expected.values() for name in suites))
 
-    def test_admin_inventory(self):
-        layers, _ = gate.plan({'admin'})
-        self.assertEqual(layers['integration'], [
-            'AdministrationIT', 'ApplicationHarnessIT', 'BackupArchiveIT', 'MinioObjectStorageIT'])
+    def test_domain_cannot_reuse_another_suite_or_special(self):
+        for suite in ('RevenueIT', 'ApplicationHarnessIT'):
+            with self.subTest(suite=suite), patch.dict(gate.reg.DOMAINS, scheduling=(suite, 'scheduling')):
+                with self.assertRaisesRegex(ValueError, 'duplicate IT: ' + suite):
+                    gate.plan({'scheduling'})
 
     def test_invalid(self):
         for value in ['', 'formal,', ',admin', 'admin,,formal', 'ALL', 'all,admin', 'foo', 'SESSION']:

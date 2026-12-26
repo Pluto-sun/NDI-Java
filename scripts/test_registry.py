@@ -1,16 +1,16 @@
 """Exact current names. Spec stems are relative to frontend/e2e in each mode.
-Targets describe the migration only. Never select a future file to replace a live one.
+Golden spec targets describe the migration only. Never select a future file to replace a live one.
 """
 
-# domain -> target IT, golden spec stem, current application ITs
+# domain -> application IT, golden spec stem
 DOMAINS = {
-    'opportunities': ('OpportunityIT', 'opportunities', 'OpportunityIT'),
-    'formal': ('FormalProjectIT', 'formal', 'FormalProjectIT'),
-    'revenue': ('RevenueIT', 'revenue', 'RevenueIT RevenueBusinessKeyIT'),
-    'scheduling': ('ProductionPlanIT', 'scheduling', 'ProductionPlanIT'),
-    'capability': ('CapabilityIT', 'capability', 'AgentPromotionIT GewuDevicesAndAgentReviewsIT GewuImportIT'),
-    'admin': ('AdministrationIT', 'admin', 'AdministrationIT'),
-    'workflow': ('WorkflowIT', 'workflow', 'WorkflowIT'),
+    'opportunities': ('OpportunityIT', 'opportunities'),
+    'formal': ('FormalProjectIT', 'formal'),
+    'revenue': ('RevenueIT', 'revenue'),
+    'scheduling': ('ProductionPlanIT', 'scheduling'),
+    'capability': ('CapabilityIT', 'capability'),
+    'admin': ('AdministrationIT', 'admin'),
+    'workflow': ('WorkflowIT', 'workflow'),
 }
 ALIASES = {'formal-projects': 'formal'}
 SPECIAL = {
