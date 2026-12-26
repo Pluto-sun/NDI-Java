@@ -1,7 +1,12 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { openColumnSettingsPopover, selectAntdOption } from './antd-helpers';
-import { chooseActor, ids } from './support/projects';
+import {
+  accountAction,
+  getLedgerTable,
+  openColumnSettingsPopover,
+  selectAntdOption,
+} from './antd-helpers';
+import { chooseActor, createProject, get, ids, post } from './support/projects';
 import { requiredRevenueFields } from './support/revenue';
 
 const api = 'http://127.0.0.1:18080/api/v1';
@@ -21,11 +26,185 @@ const paths = {
   AGENT_REVIEWS: '/capability/agent-reviews',
 } as const;
 
+async function scrollToActions(table: Locator) {
+  return table.evaluate((root) => {
+    const scroll = Array.from(root.querySelectorAll('div')).find(
+      (element) =>
+        ['auto', 'scroll'].includes(getComputedStyle(element).overflowX) &&
+        element.scrollWidth > element.clientWidth,
+    );
+    if (!scroll) throw new Error('未找到可横向滚动的表格');
+    scroll.scrollLeft = scroll.scrollWidth;
+    return scroll.getBoundingClientRect().right;
+  });
+}
+
 function columns(table: Locator) {
   return table
     .locator('th[data-column-id]')
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-column-id')));
 }
+
+for (const route of ['/admin/backups', '/admin/list-columns']) {
+  test(`${route} refresh keeps the current route`, async ({ page }) => {
+    await page.goto(route);
+    await chooseActor(page, ids.admin);
+    const refresh = page.getByRole('button', { name: '刷新列表', exact: true });
+    if (route === '/admin/list-columns') {
+      await expect(page.getByTestId('list-columns-version-tag')).toBeVisible();
+      await expect(page.getByTestId('list-columns-refresh-btn')).toHaveAccessibleName('刷新列表');
+    } else {
+      await expect(page.getByRole('button', { name: '刷新备份记录', exact: true })).toBeVisible();
+    }
+    const refreshed = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname === '/api/v1' + route,
+    );
+    await refresh.click();
+    expect((await refreshed).status()).toBe(200);
+    await expect(page).toHaveURL((url) => url.pathname === route);
+  });
+}
+
+test('后台权限恢复取消保留当前角色', async ({ page }) => {
+  await page.goto('/admin/permissions');
+  await chooseActor(page, ids.admin);
+  const role = page.getByRole('option').filter({ hasText: 'CITY_REPORTER' });
+  await role.click();
+  await page.getByRole('button', { name: '恢复默认', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '确认恢复默认权限' });
+  await expect(dialog.getByRole('button', { name: '确认恢复默认', exact: true })).toBeEnabled();
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(role).toHaveAttribute('aria-selected', 'true');
+});
+
+test('普通操作审计含操作人、分页、审批与撤销事实，并支持错误恢复', async ({
+  page,
+  request,
+}, testInfo) => {
+  const project = await createProject(request, `审计-${randomUUID()}`);
+  for (let index = 0; index < 21; index++)
+    await post(request, ids.reporter, `/${project.id}/progress`, {
+      progressContent: `审计进展-${index}`,
+      nextAction: '继续跟进',
+    });
+  const submitted = await post<{ id: string }>(
+    request,
+    ids.reporter,
+    `/${project.id}/major-changes`,
+    {
+      changeType: 'PROJECT_NAME',
+      initiatorLevel: 'CITY',
+      approverId: ids.leader,
+      reason: '核对审计',
+      projectName: `待审-${randomUUID()}`,
+    },
+  );
+  await post(request, ids.reporter, `/approvals/${submitted.id}/withdraw`, {});
+  const reporter = await get<{ displayName: string }>(request, ids.reporter, '/me');
+  await page.goto(`/opportunities/${project.id}`);
+  await chooseActor(page, ids.reporter);
+  await page.getByRole('tab', { name: '审计记录', exact: true }).click();
+  const panel = page.getByLabel('项目操作审计', { exact: true });
+  await expect(panel.getByText('项目操作审计', { exact: true })).toBeVisible();
+  const pager = panel.getByRole('navigation', { name: '操作审计分页' });
+  await expect(pager).toContainText('共 24 条');
+  await expect(panel.getByRole('cell', { name: '撤销审批申请', exact: true })).toBeVisible();
+  await expect(panel.getByRole('cell', { name: '提交重大变更申请', exact: true })).toBeVisible();
+  await expect(panel.getByRole('cell', { name: reporter.displayName, exact: true })).toHaveCount(
+    20,
+  );
+  await pager.getByRole('button', { name: '下一页', exact: true }).click();
+  await expect(panel.getByRole('cell', { name: '创建项目', exact: true })).toBeVisible();
+  await expect(panel.getByRole('cell', { name: reporter.displayName, exact: true })).toHaveCount(4);
+  await page.route(`**/api/v1/projects/${project.id}/operation-audit?*`, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 'SERVICE_UNAVAILABLE', message: '操作审计暂不可用' }),
+    }),
+  );
+  await pager.getByRole('button', { name: '上一页', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('操作审计暂不可用');
+  await page.unroute(`**/api/v1/projects/${project.id}/operation-audit?*`);
+  await panel.getByRole('button', { name: '重试操作审计', exact: true }).click();
+  await expect(panel.getByRole('cell', { name: '撤销审批申请', exact: true })).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  expect(
+    await panel.getByRole('table').evaluate((table) => {
+      for (let element: Element | null = table; element; element = element.parentElement) {
+        if (element.scrollWidth > element.clientWidth) return false;
+        if (element.getAttribute('aria-label') === '项目操作审计') return true;
+      }
+      return false;
+    }),
+  ).toBeTruthy();
+  await panel.screenshot({ path: testInfo.outputPath('operation-audit.png') });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBeTruthy();
+});
+
+test('切换本地账号刷新权限快照，并按可访问页或个人设置落地', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/admin/permissions');
+  await chooseActor(page, ids.admin);
+  await expect(page.getByRole('heading', { name: '系统角色（10）' })).toBeVisible();
+
+  const config = '/api/v1/admin/role-permissions/CITY_REPORTER';
+  const options = { headers: { 'X-NDI-Actor-Id': ids.admin } };
+  const existing = (await (await page.request.get(config, options)).json()).data;
+  expect(existing.permissions).toEqual(
+    expect.arrayContaining(['projects:view', 'opportunities:view']),
+  );
+  const replaced = await page.request.put(config, {
+    ...options,
+    data: { version: existing.version, permissions: ['production:view'] },
+  });
+  expect(replaced.ok()).toBeTruthy();
+  let version = (await replaced.json()).data.version;
+  try {
+    await accountAction(page, '切换测试账号');
+    await chooseActor(page, ids.reporter);
+    await expect(page).toHaveURL(/\/scheduling$/);
+    await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^(?:plus )?新增排产$/ })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('local-actor-first-accessible-page.png') });
+
+    const emptied = await page.request.put(config, {
+      ...options,
+      data: { version, permissions: [] },
+    });
+    expect(emptied.ok()).toBeTruthy();
+    version = (await emptied.json()).data.version;
+    await accountAction(page, '切换测试账号');
+    await chooseActor(page, ids.reporter);
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(page.getByLabel('姓名', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: '角色权限配置' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '排产计划' })).toHaveCount(0);
+    const me = await page.request.get('/api/v1/projects/me', {
+      headers: { 'X-NDI-Actor-Id': ids.reporter },
+    });
+    const identity = (await me.json()).data;
+    expect(identity.permissions).toEqual([]);
+    expect(identity.roleLabels).toEqual(['地市三化负责人']);
+    expect(identity.organizationScopeLabel).toBe('本地演示省 / 本地演示市');
+    await expect(page.getByTestId('account-tag')).toHaveText([
+      '地市三化负责人',
+      identity.organizationScopeLabel,
+    ]);
+    await page.screenshot({ path: testInfo.outputPath('local-actor-empty-permissions.png') });
+    await accountAction(page, '切换测试账号');
+    await chooseActor(page, ids.admin);
+    await expect(page.getByRole('link', { name: '角色权限配置' })).toBeVisible();
+  } finally {
+    const restored = await page.request.post(config + '/reset', { ...options, data: { version } });
+    expect(restored.ok()).toBeTruthy();
+  }
+});
 
 test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横向滚动保持详情入口', async ({
   page,
@@ -52,7 +231,7 @@ test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横�
   const route = '/revenue?search=' + encodeURIComponent(project);
   await page.goto(route);
   await chooseActor(page, ids.reporter);
-  const table = page.locator('.ant-table').first();
+  const table = getLedgerTable(page);
   await expect(table).toBeVisible();
   const settings = page.getByRole('button', { name: '列设置', exact: true });
 
@@ -104,7 +283,7 @@ test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横�
 
     await management.goto(route);
     await expect(management.getByRole('checkbox', { name: '选择本页全部记录' })).toBeVisible();
-    const adminTable = management.locator('.ant-table').first();
+    const adminTable = getLedgerTable(management);
     await expect(adminTable.locator('thead th[data-column-id]').first()).toHaveAttribute(
       'data-column-id',
       'fee-month',
@@ -124,10 +303,7 @@ test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横�
       project,
     );
 
-    const scroll = page.locator('.ant-table-body, .ant-table-content').first();
-    await scroll.evaluate((element) => {
-      element.scrollLeft = element.scrollWidth;
-    });
+    await scrollToActions(table);
     await page.screenshot({ path: info.outputPath('list-columns-scrolled.png') });
     await table.getByRole('button', { name: '详情', exact: true }).first().click();
     await expect(page).toHaveURL(/\/revenue\/[a-f0-9-]+/);
@@ -180,7 +356,10 @@ test('十一张表使用独立的列偏好，已有偏好容忍失效字段并�
   await chooseActor(page, ids.admin);
   for (const { id, fields, defaultHiddenFields = [] } of lists) {
     await page.goto(paths[id]);
-    const table = page.locator('.ant-table').first();
+    const table = page
+      .getByRole('table')
+      .filter({ has: page.locator('th[data-column-id]') })
+      .first();
     const settings = page.getByRole('button', { name: '列设置', exact: true });
     await expect(settings).toBeEnabled();
     await expect
@@ -204,7 +383,10 @@ test('十一张表使用独立的列偏好，已有偏好容忍失效字段并�
   );
   await page.goto('/revenue');
   await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeEnabled();
-  const table = page.locator('.ant-table').first();
+  const table = page
+    .getByRole('table')
+    .filter({ has: page.locator('th[data-column-id]') })
+    .first();
   await expect(table.locator('th[data-column-id]').first()).toHaveAttribute(
     'data-column-id',
     'fee-month',
@@ -243,17 +425,14 @@ test('较窄 PC 窗口有四列固定时保留滚动区域及两侧功能列', a
   try {
     await page.goto('/revenue');
     await chooseActor(page, ids.admin);
-    const scroll = page.locator('.ant-table-body, .ant-table-content').first();
     await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeEnabled();
-    await scroll.evaluate((element) => {
-      element.scrollLeft = element.scrollWidth;
-    });
-    const frame = (await scroll.boundingBox())!;
-    const actionsTh = page.locator('th.ant-table-cell-fix-right, th.ant-table-cell-fix-end').last();
-    const actionsBox = (await actionsTh.boundingBox())!;
-    expect(Math.abs(actionsBox.x + actionsBox.width - (frame.x + frame.width))).toBeLessThanOrEqual(
-      3,
-    );
+    const table = getLedgerTable(page);
+    const right = await scrollToActions(table);
+    const actionsTh = table.getByRole('columnheader', { name: '操作', exact: true });
+    await expect(actionsTh).toHaveCSS('position', 'sticky');
+    expect(
+      Math.abs((await actionsTh.evaluate((th) => th.getBoundingClientRect().right)) - right),
+    ).toBeLessThanOrEqual(3);
     await page.screenshot({ path: info.outputPath('list-columns-1280px.png') });
   } finally {
     await request.post(api + '/admin/list-columns/REVENUE/reset-default', {

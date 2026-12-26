@@ -66,6 +66,7 @@ UNIT = {
         ImportTemplateConfigurationServiceTest ScopedImportTemplateTest''',
 }
 FRONTEND = {
+    'admin': 'admin',
     'formal': 'formal',
     'cockpit': 'cockpit-drill cockpit provinces',
     'import': 'import-templates',
@@ -92,13 +93,14 @@ LOCAL_ACTOR = {
     'capability': '''
         capability-ledger-views gewu-archives gewu-cockpit-link gewu-devices-agent-reviews
         intelligence-capability monthly-token-failure-export wangwu-cockpit''',
-    'admin': 'http-crypto management-ledger-views operation-audit',
+    'admin': 'http-crypto management-ledger-views',
     'admin formal revenue': 'admin-permissions-columns-product-filter',
     'workflow opportunities': 'approval-records drafts-and-decisions inactivity major-change',
     'workflow opportunities revenue': 'message-center notifications unified-approval-policy',
     'cockpit': 'cockpit-polish module-dashboards',
-    'permission': 'batch-delete-and-topbar role-permission-local-actor',
-    'sorting': 'list-column-pagination list-columns sorting-reminder-configuration',
+    # The admin golden suite includes both shared permission and column checks.
+    'permission': 'batch-delete-and-topbar ' + DOMAINS['admin'][1],
+    'sorting': 'list-column-pagination sorting-reminder-configuration',
     'export': 'export-fields ledger-dec09',
     'import': 'import-limits import-preview-pagination import-templates',
     'shell': '''

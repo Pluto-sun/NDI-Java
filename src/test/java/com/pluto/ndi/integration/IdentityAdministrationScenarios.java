@@ -276,8 +276,17 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         mvc.perform(get(manage).cookie(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.lists.length()").value(11));
         mvc.perform(get(list)).andExpect(status().isUnauthorized());
+        var revenue = com.pluto.ndi.administration.domain.ListColumnCatalog.REVENUE;
+        var beforeDenial = columnConfiguration.read(administrator, revenue);
         mvc.perform(csrf(put(manage + "/REVENUE")).cookie(reader).contentType("application/json")
                 .content("{\"fixedFields\":[\"fee-month\"]}")).andExpect(status().isForbidden());
+        mvc.perform(csrf(put(manage + "/REVENUE")).cookie(reader).contentType("application/json")
+                .content(columnBody(List.of("fee-month")))).andExpect(status().isForbidden());
+        assertThat(columnConfiguration.read(administrator, revenue)).isEqualTo(beforeDenial);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE event_type='LIST_CONFIGURATION_UPDATED'
+                    AND JSON_VALUE(detail,'$.listId')='REVENUE'
+                """, Integer.class)).isZero();
         for (String identity : List.of("NOT_A_LIST", "REVENUE")) {
             mvc.perform(csrf(put(manage + "/" + identity)).cookie(manager).contentType("application/json")
                     .content("{\"fixedFields\":[\"details\"]}")).andExpect(status().isBadRequest());

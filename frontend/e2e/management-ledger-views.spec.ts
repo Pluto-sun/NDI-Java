@@ -69,27 +69,3 @@ for (const [route, key, fixed] of [
     await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
   });
 }
-for (const route of ['/admin/backups', '/admin/list-columns']) {
-  test(`${route} refresh keeps the current route`, async ({ page }) => {
-    await page.goto(route);
-    await chooseActor(page, ids.admin);
-    await page
-      .getByRole('group', { name: '列表视图工具' })
-      .getByRole('button', { name: '刷新列表', exact: true })
-      .click();
-    await expect(page).toHaveURL((url) => url.pathname === route);
-  });
-}
-
-test('后台权限恢复取消保留当前角色', async ({ page }) => {
-  await page.goto('/admin/permissions');
-  await chooseActor(page, ids.admin);
-  const role = page.getByRole('option').filter({ hasText: 'CITY_REPORTER' });
-  await role.click();
-  await page.getByRole('button', { name: '恢复默认', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '确认恢复默认权限' });
-  await expect(dialog.getByRole('button', { name: '确认恢复默认', exact: true })).toBeEnabled();
-  await dialog.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(role).toHaveAttribute('aria-selected', 'true');
-});
