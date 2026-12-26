@@ -64,8 +64,7 @@ test.describe('revenue', () => {
     await clearRevenueImportTask(request, ids.admin);
     await clearRevenueImportTask(request, group);
   });
-  async function switchActor(page: Page, actor: string) {
-    const destination = page.url();
+  async function switchActor(page: Page, actor: string, destination = page.url()) {
     await closeOpenDialogs(page);
     if (await page.getByTestId('app-account-menu').isVisible())
       await accountAction(page, '切换测试账号');
@@ -123,12 +122,10 @@ test.describe('revenue', () => {
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: '当前生效认定', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '首次认定', exact: true })).toBeEnabled();
-    await switchActor(page, ids.reporter);
-    await page.goto('/revenue/' + id);
+    await switchActor(page, ids.reporter, '/revenue/' + id);
     await expect(page.getByRole('heading', { name: '当前生效认定', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '首次认定', exact: true })).toHaveCount(0);
-    await switchActor(page, reviewer);
-    await page.goto('/revenue/' + id);
+    await switchActor(page, reviewer, '/revenue/' + id);
     await page.getByRole('button', { name: '首次认定', exact: true }).click();
     const recognition = page.getByRole('dialog', { name: '首次认定', exact: true });
     await recognition.getByLabel('认定金额（元）', { exact: true }).fill('12.123456789012345');
@@ -146,8 +143,7 @@ test.describe('revenue', () => {
       .locator('section')
       .filter({ has: page.getByRole('heading', { name: '当前生效认定', exact: true }) });
     await expect(current).toContainText('尚无生效认定');
-    await switchActor(page, group);
-    await page.goto('/approvals?sourceType=REVENUE_RECOGNITION');
+    await switchActor(page, group, '/approvals?sourceType=REVENUE_RECOGNITION');
     const item = page.getByRole('row').filter({ hasText: '正式通报名称' }).first();
     await item.getByRole('button', { name: '查看详情' }).click();
     await page.screenshot({ path: testInfo.outputPath('revenue-inbox.png'), fullPage: true });
@@ -162,8 +158,7 @@ test.describe('revenue', () => {
     await expect(current).toContainText('12.123456789012345');
     await expect(current).toContainText('已上线');
     await expect(current).toContainText('数科');
-    await switchActor(page, reviewer);
-    await page.goto('/revenue/' + id);
+    await switchActor(page, reviewer, '/revenue/' + id);
     await page.getByRole('button', { name: '修改认定', exact: true }).click();
     const edit = page.getByRole('dialog', { name: '修改认定', exact: true });
     await edit.getByLabel('认定金额（元）', { exact: true }).fill('90');
