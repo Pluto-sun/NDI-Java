@@ -49,6 +49,44 @@ class RevenueBusinessKeyIT extends ApplicationMySqlIT {
                 admin.toString());
     }
 
+    @Nested
+    class DatabaseIdentity {
+        private void insert(String category, String clause, String customer, String product) {
+            jdbc.update("""
+                    INSERT INTO revenue_entry(id, account_month, specific_organization, contract_no,
+                        clause_no, source_amount, source_fields, created_by, created_at, updated_at)
+                    VALUES(UUID_TO_BIN(UUID()), '2026-11-01', TRUE, 'DIRECT', ?, 10,
+                        JSON_OBJECT('费用账期','202610','业务号码/项目编号','0001','三化分类',?,
+                                    '自然客户名称',?,'产品编码',?), UUID_TO_BIN(?), NOW(6), NOW(6))
+                    """, clause, category, customer, product, admin.toString());
+        }
+
+        @Test
+        void normalizedClauseAndEmptyIdentifiersStillEnforceCustomerAndProductDimensions() {
+            insert("数字化", "2", "", "");
+            assertThatThrownBy(() -> insert("数字化", "0002", "--", "--"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+            insert("数字化", "0002", "客户甲", "");
+            insert("数字化", "0002", "", "0002");
+            insert("数字化", "0002", "", "2");
+            insert("数字化", "0002", "客户甲", "0002");
+            assertThatThrownBy(() -> insert("数字化", "2", "客户甲", "0002"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+
+        @Test
+        void networkRowsAreExemptFromTheFeeMonthUniqueIndex() {
+            insert("网络化", "2", "", "");
+            insert("网络化", "2", "", "");
+            assertThat(jdbc.queryForList("""
+                    SELECT COLUMN_NAME FROM information_schema.STATISTICS
+                    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='revenue_entry'
+                      AND INDEX_NAME='uk_revenue_business' AND NON_UNIQUE=0 ORDER BY SEQ_IN_INDEX
+                    """, String.class)).containsExactly("fee_month_key", "contract_number_key", "clause_number_key",
+                    "business_number_hash", "natural_customer_name_hash", "product_code_hash", "business_unique_active_key");
+        }
+    }
+
     Map<String, String> source() {
         var result =
                 new LinkedHashMap<>(
