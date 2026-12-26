@@ -63,7 +63,7 @@ NDI_E2E_BROWSER_MATRIX=1 .agents/skills/verify-ndi-java/helpers/run.sh lifecycle
 
 矩阵模式不要加 `--project=desktop`，项目名为 chrome/firefox/edge。PC 窄窗口需求按具体任务增加桌面 viewport，不恢复手机矩阵。
 
-前端变更执行 `cd frontend && npm run format:check && npm run build`；后端变更先 `./mvnw -q test -Dtest=XxxTest`（替换为实际受影响测试类），收口 `./mvnw -q test`。完整集成回归按变更需要运行 `./mvnw -q verify`。`package-release.sh --verify` 留给发版终审，不属于日常 Skill；文档预算与高危变更门禁由工程规则负责。
+前端与后端自动化验证优先通过统一门禁脚本收口：按受影响域回归优先执行 `bash scripts/verify-gate.sh <domain>`（加 `--e2e` 可连跑对应域 E2E；可用域见脚本头部说明）；单类定点回归优先通过 `bash scripts/test-compact.sh` 包装执行（如 `bash scripts/test-compact.sh ./mvnw -q -Dtest=XxxTest test`、`bash scripts/test-compact.sh ./mvnw -DskipUnitTests -Dit.test=XxxIT verify`、`bash scripts/test-compact.sh bash -lc 'cd frontend && npm run format:check && npm run build'`）。全量 `*IT` 回归留给 GitHub CI；`package-release.sh --verify` 留给发版终审，不属于日常 Skill；文档预算与高危变更门禁由工程规则负责。
 
 ## Evidence
 
