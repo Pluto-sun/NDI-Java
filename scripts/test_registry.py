@@ -57,7 +57,7 @@ UNIT = {
         RecordDeletionTest RemovedDeletionRouteTest RestoreSafetyTest TestSchedulingConfigurationTest''',
     'admin opportunities capability': 'BrowserStorageEndpointResolverTest MinioObjectStorageSigningTest',
     'workflow opportunities revenue': 'ApprovalPolicyServiceTest ProjectApprovalInboxServiceTest UnifiedApprovalTest',
-    'shell': 'ApiWebContractTest ApplicationArchitectureTest PageResponseTest RegionAdcodeCatalogTest',
+    'shell': 'ApiWebContractTest ApplicationArchitectureTest TestDatabaseIsolationTest PageResponseTest RegionAdcodeCatalogTest',
     'permission': 'ApiSecurityContractTest RolePermissionKeyTest SessionCookieSupportTest',
     'sorting': 'ListColumnConfigurationServiceTest ListSortingTest',
     'export': 'ExportColumnSelectorTest FilteredCsvExportTest',

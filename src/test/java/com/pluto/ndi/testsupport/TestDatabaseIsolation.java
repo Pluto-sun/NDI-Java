@@ -1,0 +1,43 @@
+package com.pluto.ndi.testsupport;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
+
+/** Independent of test class inheritance. Never start a container just to validate an endpoint. */
+public final class TestDatabaseIsolation implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+    static final Set<String> ENDPOINTS = ConcurrentHashMap.newKeySet();
+
+    @Override
+    public void initialize(ConfigurableApplicationContext context) {
+        // DynamicPropertySource is installed by Spring Test during context customization.
+        // Check after customization but before DataSource or Flyway bean creation.
+        context.addBeanFactoryPostProcessor(factory -> {
+            var binder = Binder.get(context.getEnvironment());
+            String url = binder.bind("spring.datasource.url", String.class).orElse("");
+            if (!ENDPOINTS.contains(url)) {
+                throw new IllegalStateException("Untrusted test database: expected a TestDatabase URL");
+            }
+            // Flyway must reuse the application pool. Hikari binds its own properties
+            // after Boot has populated it from spring.datasource.url.
+            for (String key : List.of("spring.flyway.url", "spring.datasource.jndi-name",
+                    "spring.datasource.type", "spring.datasource.driver-class-name",
+                    "spring.datasource.hikari.jdbc-url", "spring.datasource.hikari.driver-class-name",
+                    "spring.datasource.hikari.data-source-class-name", "spring.datasource.hikari.data-source-jndi",
+                    "spring.jpa.properties.hibernate.connection.url",
+                    "spring.jpa.properties.jakarta.persistence.jdbc.url")) {
+                if (binder.bind(key, String.class).isBound()) {
+                    throw new IllegalStateException("Untrusted test database override: " + key);
+                }
+            }
+            if (binder.bind("spring.datasource.hikari.data-source-properties", Map.class).isBound()
+                    || binder.bind("spring.flyway.jdbc-properties", Map.class).isBound()) {
+                throw new IllegalStateException("Untrusted test database connection properties");
+            }
+        });
+    }
+}
