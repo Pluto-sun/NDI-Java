@@ -67,6 +67,7 @@ class BackupArchiveIT extends SharedMySqlIT {
         registry.add("ndi.storage.auto-create-bucket", () -> true);
     }
     @Autowired DataSource source;
+    @Autowired com.pluto.ndi.documents.service.DocumentDirectory documents;
     @Autowired BackupObjectDirectory objects;
     @Autowired ExportFileDirectory exports;
     @Autowired ObjectMapper json;
@@ -108,7 +109,19 @@ class BackupArchiveIT extends SharedMySqlIT {
 
     @Test void restoresAllTablesAndFormalObjectsIntoIndependentMysqlAndMinio() throws Exception {
         document("AVAILABLE", PDF, true);
-        document("DELETED", PDF, true);
+        var softDeleted = document("AVAILABLE", PDF, true);
+        documents.delete("PROJECT", project, softDeleted);
+        var cleaned = new LinkedHashMap<UUID, String>();
+        for (var scope : List.of("GEWU_ARCHIVE", "GEWU_DEVICE_PHOTO", "GEWU_DEVICE_MATERIAL", "AGENT_REVIEW_MATERIAL")) {
+            var id = scopedDocument(scope);
+            if (scope.equals("GEWU_DEVICE_MATERIAL") || scope.equals("AGENT_REVIEW_MATERIAL")) {
+                documents.deleteScope(scope, project);
+            } else {
+                documents.delete(scope, project, id);
+            }
+            assertAbsent(client(MINIO), id);
+            cleaned.put(id, scope);
+        }
         document("PENDING", PDF, false);
         var large=new byte[6*1024*1024];new Random(31).nextBytes(large);
         System.arraycopy(PDF,0,large,0,Math.min(PDF.length,large.length));
@@ -135,7 +148,8 @@ class BackupArchiveIT extends SharedMySqlIT {
         var archive = new BackupArchiveService(source, objects, properties, json, Clock.systemUTC(), mapper).create(UUID.randomUUID());
         assertThat(jdbc.queryForObject("SELECT customer_name FROM project_project WHERE id=UUID_TO_BIN(?)", String.class, project.toString())).isEqualTo("快照后的新客户");
         var manifest = BackupArchiveVerifier.verify(archive.path(), archive.sha256(), 20_000_000, json);
-        assertThat(manifest.objects()).hasSize(4);
+        assertThat(manifest.objects()).hasSize(4).extracting(object -> object.objectKey())
+                .contains("objects/" + softDeleted);
         assertThat(Files.getPosixFilePermissions(archive.path())).isEqualTo(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
         assertThatThrownBy(() -> engine(20_000_000).create(archive.id())).isInstanceOfSatisfying(BackupFailure.class, failure -> assertThat(failure.reason()).isEqualTo(BUSY));
         var verified=command(archive,"verify",Map.of(),null);
@@ -175,6 +189,21 @@ class BackupArchiveIT extends SharedMySqlIT {
                 try (var rows = statement.executeQuery()) { assertThat(rows.next()).isTrue(); assertThat(rows.getString(1)).isEqualTo(TEXT); assertThat(rows.getBigDecimal(2)).isEqualByComparingTo("12345.67"); assertThat(rows.getBytes(3)).hasSize(16); }
             }
             var restored = client(RESTORED_MINIO);
+            try (var statement = connection.prepareStatement("""
+                    SELECT scope_type,status,object_key,sha256_hex FROM document_object WHERE id=UUID_TO_BIN(?)
+                    """)) {
+                for (var entry : cleaned.entrySet()) {
+                    statement.setString(1, entry.getKey().toString());
+                    try (var rows = statement.executeQuery()) {
+                        assertThat(rows.next()).isTrue();
+                        assertThat(rows.getString(1)).isEqualTo(entry.getValue());
+                        assertThat(rows.getString(2)).isEqualTo("DELETED");
+                        assertThat(rows.getString(3)).isEqualTo("objects/" + entry.getKey());
+                        assertThat(rows.getString(4)).isEqualTo(hex(PDF));
+                    }
+                    assertAbsent(restored, entry.getKey());
+                }
+            }
             for (var object : manifest.objects()) {
                 try (var input = restored.getObject(GetObjectArgs.builder().bucket(object.bucket()).object(object.objectKey()).build())) {
                     assertThat(hex(input.readAllBytes())).isEqualTo(object.sha256());
@@ -186,6 +215,39 @@ class BackupArchiveIT extends SharedMySqlIT {
         coldStartAndReadProject();
         // 归档编号、清单和源数据库中均不保存连接口令。
         assertThat(json.writeValueAsString(manifest)).doesNotContain("ndi_test_password", "ndi_backup_test_password");
+    }
+
+    @Nested
+    class RequiredAttachments {
+        @Test void deletionCommittedAfterSnapshotMustFailUntilNextBackup() throws Exception {
+            var id = scopedDocument("GEWU_ARCHIVE");
+            var properties = new BackupProperties(directory, 20_000_000, 10000, 120);
+            var mapper = new com.pluto.ndi.backup.mapper.MysqlBackupMapper(properties, objects) {
+                @Override public List<ObjectRef> references(java.sql.Connection connection) throws java.sql.SQLException {
+                    // 一致性快照已经建立，另一连接提交删除，快照中的 AVAILABLE 仍必须读取。
+                    documents.delete("GEWU_ARCHIVE", project, id);
+                    return super.references(connection);
+                }
+            };
+            var backup = new BackupArchiveService(source, objects, properties, json, Clock.systemUTC(), mapper);
+            assertThatThrownBy(() -> backup.create(UUID.randomUUID())).isInstanceOfSatisfying(
+                    BackupFailure.class, failure -> assertThat(failure.reason()).isEqualTo(STORAGE_FAILED));
+            try (var paths = Files.list(directory)) { assertThat(paths.toList()).isEmpty(); }
+            assertThat(engine(20_000_000).create(UUID.randomUUID()).manifest().objects()).isEmpty();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({
+                "PROJECT,DELETED", "AGENT_TOKEN_SCREENSHOT,DELETED", "GEWU_DEVICE_OTHER,DELETED",
+                "gewu_archive,DELETED", "GEWU_ARCHIVE,AVAILABLE", "GEWU_DEVICE_PHOTO,AVAILABLE",
+                "GEWU_DEVICE_MATERIAL,AVAILABLE", "AGENT_REVIEW_MATERIAL,AVAILABLE"
+        })
+        void requiresObjectEvenWhenOtherAttachmentsCanBeCleaned(String scope, String status) throws Exception {
+            var id = document(status, PDF, false);
+            jdbc.update("UPDATE document_object SET scope_type=? WHERE id=UUID_TO_BIN(?)", scope, id.toString());
+            assertThatThrownBy(() -> engine(20_000_000).create(UUID.randomUUID())).isInstanceOfSatisfying(
+                    BackupFailure.class, failure -> assertThat(failure.reason()).isEqualTo(STORAGE_FAILED));
+        }
     }
 
     @Test void rejectsMissingAndCorruptedObjectsAndRemovesPartialArchives() throws Exception {
@@ -272,6 +334,19 @@ class BackupArchiveIT extends SharedMySqlIT {
             }
         }
         assertThat(engine(20_000_000).create(UUID.randomUUID()).manifest().tables()).isNotEmpty();
+    }
+
+    private UUID scopedDocument(String scope) throws Exception {
+        var id = document("AVAILABLE", PDF, true);
+        jdbc.update("UPDATE document_object SET scope_type=? WHERE id=UUID_TO_BIN(?)", scope, id.toString());
+        return id;
+    }
+
+    private static void assertAbsent(MinioClient client, UUID id) {
+        assertThatThrownBy(() -> client.statObject(StatObjectArgs.builder()
+                .bucket("ndi-backup-it").object("objects/" + id).build()))
+                .isInstanceOfSatisfying(io.minio.errors.ErrorResponseException.class,
+                        error -> assertThat(error.errorResponse().code()).isEqualTo("NoSuchKey"));
     }
 
     private UUID document(String status, byte[] actual, boolean present) throws Exception {
