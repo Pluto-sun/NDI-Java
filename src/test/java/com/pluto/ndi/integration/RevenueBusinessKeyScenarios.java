@@ -5,6 +5,7 @@ import com.pluto.ndi.testsupport.ApplicationMySqlIT;
 import static org.assertj.core.api.Assertions.*;
 
 import com.pluto.ndi.NdiApplication;
+import com.pluto.ndi.formal.mapper.FormalRevenueSyncMapper;
 import com.pluto.ndi.revenue.service.RevenueImportService;
 import com.pluto.ndi.revenue.service.RevenueService;
 import com.pluto.ndi.revenue.util.RevenueFields;
@@ -50,11 +51,17 @@ abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
     }
 
     abstract class DatabaseIdentityCases {
+        // A new context validates committed rows before its first @BeforeEach reset.
+        @AfterEach
+        void directRowsPassStartupValidation(@Autowired FormalRevenueSyncMapper sync) {
+            sync.validateProjection();
+        }
+
         private void insert(String category, String clause, String customer, String product) {
             jdbc.update("""
                     INSERT INTO revenue_entry(id, account_month, specific_organization, contract_no,
-                        clause_no, source_amount, source_fields, created_by, created_at, updated_at)
-                    VALUES(UUID_TO_BIN(UUID()), '2026-11-01', TRUE, 'DIRECT', ?, 10,
+                        clause_no, source_amount, sync_candidate, sync_fallback, source_fields, created_by, created_at, updated_at)
+                    VALUES(UUID_TO_BIN(UUID()), '2026-11-01', TRUE, 'DIRECT', ?, 10, 'DIRECT', FALSE,
                         JSON_OBJECT('费用账期','202610','业务号码/项目编号','0001','三化分类',?,
                                     '自然客户名称',?,'产品编码',?), UUID_TO_BIN(?), NOW(6), NOW(6))
                     """, clause, category, customer, product, admin.toString());
@@ -155,8 +162,8 @@ abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
                         () ->
                                 jdbc.update(
                                         """
-INSERT INTO revenue_entry(id,account_month,province_id,specific_organization,contract_no,clause_no,clause_amount,source_amount,source_fields,created_by,created_at,updated_at)
-SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_no,clause_no,clause_amount,source_amount,source_fields,created_by,created_at,updated_at FROM revenue_entry WHERE id=UUID_TO_BIN(?)
+INSERT INTO revenue_entry(id,account_month,province_id,specific_organization,contract_no,clause_no,clause_amount,source_amount,sync_candidate,sync_fallback,source_fields,created_by,created_at,updated_at)
+SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_no,clause_no,clause_amount,source_amount,sync_candidate,sync_fallback,source_fields,created_by,created_at,updated_at FROM revenue_entry WHERE id=UUID_TO_BIN(?)
 """,
                                         UUID.randomUUID().toString(),
                                         first.id().toString()))

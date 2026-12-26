@@ -704,6 +704,7 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         var entry = service.create(admin, values);
         jdbc.update("""
                 UPDATE revenue_entry SET province_id=NULL, contract_no='', clause_no='',
+                  sync_candidate=NULL, sync_fallback=FALSE,
                   source_fields=JSON_REMOVE(source_fields, '$."省份名称"', '$."地市/组织名称"', '$."费用账期"',
                    '$."合同编号"', '$."业务号码/项目编号"', '$."产品名称"')
                 WHERE id=UUID_TO_BIN(?)
