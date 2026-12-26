@@ -30,10 +30,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** 验证唯一归属、审批事务、统计去重和数据范围，不用月末快照代替所属月份。 */
-@SpringBootTest(classes = {NdiApplication.class, ProjectMonthlySnapshotIT.FixedClockConfiguration.class})
+@SpringBootTest(classes = {NdiApplication.class, ProjectMonthlySnapshotScenarios.FixedClockConfiguration.class})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectAttributionIT extends ApplicationMySqlIT {
+abstract class ProjectAttributionScenarios extends ApplicationMySqlIT {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
@@ -43,7 +43,7 @@ class ProjectAttributionIT extends ApplicationMySqlIT {
     @Autowired ProjectAttributionService statistics;
     @Autowired ProjectDashboardService dashboard;
     @Autowired ProjectMapService maps;
-    @Autowired ProjectMonthlySnapshotIT.MutableClock clock;
+    @Autowired ProjectMonthlySnapshotScenarios.MutableClock clock;
     @MockitoBean DocumentDirectory documents;
 
     @Test

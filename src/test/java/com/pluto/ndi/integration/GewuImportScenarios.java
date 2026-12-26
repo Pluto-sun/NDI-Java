@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
 
 @SpringBootTest
 @Testcontainers(disabledWithoutDocker = true)
-class GewuImportIT extends ApplicationMySqlIT {
+abstract class GewuImportScenarios extends ApplicationMySqlIT {
     private static final List<String> HEADERS =
             List.of("接口人", "省份", "地市", "客户名称", "项目名称", "制造类型",
                     "国民经济行业分类", "所属行业", "部署版本", "上一周期是否已接设备");

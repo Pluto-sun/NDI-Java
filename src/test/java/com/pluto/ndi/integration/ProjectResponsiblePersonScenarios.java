@@ -25,7 +25,7 @@ import java.util.*;
             "ndi.projects.inactivity.enabled=false"
 })
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectResponsiblePersonIT extends ApplicationMySqlIT {
+abstract class ProjectResponsiblePersonScenarios extends ApplicationMySqlIT {
 
     @Autowired ProjectService projects;
     @Autowired ProjectPeopleService people;

@@ -47,6 +47,8 @@ class BackupArchiveIT extends SharedMySqlIT {
     static final TestDatabase EMPTY_GUARD = isolatedDatabase("ndi_empty_guard");
     private static GenericContainer<?> minio() {
         return new GenericContainer<>("netiedge/minio:RELEASE.2025-01-20T14-49-07Z@sha256:e6c282005f6c8496256f8fd07e9a8b82073344c217ea87436d9af888db67eb0e")
+                .withTmpFs(java.util.Map.of("/data", "rw,size=256m"))
+                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withAutoRemove(true))
                 .withExposedPorts(9000).withEnv("MINIO_ROOT_USER", "ndi_backup_test")
                 .withEnv("MINIO_ROOT_PASSWORD", "ndi_backup_test_password").withCommand("server", "/data")
                 .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));

@@ -27,7 +27,7 @@ import java.util.concurrent.*;
 
 @SpringBootTest(classes = NdiApplication.class)
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectImportWizardIT extends ApplicationMySqlIT {
+abstract class ProjectImportWizardScenarios extends ApplicationMySqlIT {
 
     @Autowired ProjectImportWizardService wizard;
     @Autowired ProjectImportService imports;

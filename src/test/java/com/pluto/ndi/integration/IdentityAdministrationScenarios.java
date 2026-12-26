@@ -30,7 +30,7 @@ import org.testcontainers.junit.jupiter.*;
 })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class IdentityAdministrationIT extends ApplicationMySqlIT {
+abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
 
     @Autowired IdentityAdministrationService admin;
     @Autowired ApprovalPolicyService approvalPolicies;

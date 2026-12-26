@@ -40,10 +40,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-@SpringBootTest(classes = {NdiApplication.class, ProjectMonthlySnapshotIT.FixedClockConfiguration.class})
+@SpringBootTest(classes = {NdiApplication.class, ProjectMonthlySnapshotScenarios.FixedClockConfiguration.class})
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectMonthlySnapshotIT extends ApplicationMySqlIT {
+abstract class ProjectMonthlySnapshotScenarios extends ApplicationMySqlIT {
 
     @TestConfiguration
     static class FixedClockConfiguration {

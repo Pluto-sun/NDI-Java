@@ -29,7 +29,7 @@ import org.testcontainers.junit.jupiter.*;
 @SpringBootTest
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class GewuDevicesAndAgentReviewsIT extends ApplicationMySqlIT {
+abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
 
   @Autowired JdbcTemplate jdbc;
   @Autowired com.pluto.ndi.capabilities.GewuDeploymentService deployments;

@@ -1,4 +1,4 @@
-package com.pluto.ndi.projects;
+package com.pluto.ndi.integration;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,7 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
-class AllocationIT extends ApplicationMySqlIT {
+abstract class AllocationScenarios extends ApplicationMySqlIT {
     @Autowired FormalService service;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;

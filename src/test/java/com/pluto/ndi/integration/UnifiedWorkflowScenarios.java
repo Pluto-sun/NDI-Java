@@ -1,4 +1,4 @@
-package com.pluto.ndi.workflow;
+package com.pluto.ndi.integration;
 
 import com.pluto.ndi.testsupport.ApplicationMySqlIT;
 import java.util.UUID;
@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class UnifiedWorkflowIT extends ApplicationMySqlIT {
+abstract class UnifiedWorkflowScenarios extends ApplicationMySqlIT {
     static final String ACTOR = "X-NDI-Actor-Id";
     static final String MESSAGES = "/api/v1/notifications/unified";
     static final String TASKS = "/api/v1/approvals/unified";

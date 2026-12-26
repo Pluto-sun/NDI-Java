@@ -53,7 +53,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectInactivityIT extends ApplicationMySqlIT {
+abstract class ProjectInactivityScenarios extends ApplicationMySqlIT {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ProjectService projects;

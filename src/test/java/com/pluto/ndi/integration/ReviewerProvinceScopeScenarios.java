@@ -27,7 +27,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @SpringBootTest(
-        classes = {NdiApplication.class, ReviewerProvinceScopeIT.TimeConfiguration.class},
+        classes = {NdiApplication.class, ReviewerProvinceScopeScenarios.TimeConfiguration.class},
         properties = {
             "ndi.auth.mode=SESSION", "ndi.auth.secure-cookie=false",
                     "ndi.bootstrap.admin-login=scope-admin",
@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger;
                     "ndi.projects.inactivity.enabled=false", "ndi.approvals.reminders-enabled=false"
         })
 @Testcontainers(disabledWithoutDocker = true)
-class ReviewerProvinceScopeIT extends ApplicationMySqlIT {
+abstract class ReviewerProvinceScopeScenarios extends ApplicationMySqlIT {
 
     @TestConfiguration
     static class TimeConfiguration {

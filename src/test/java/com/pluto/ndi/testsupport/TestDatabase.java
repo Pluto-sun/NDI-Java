@@ -36,7 +36,9 @@ public final class TestDatabase {
             statement.execute("CREATE DATABASE IF NOT EXISTS `" + schema + "` CHARACTER SET utf8mb4");
             statement.execute("GRANT ALL ON `" + schema + "`.* TO 'ndi'@'%'");
             if (!PERSISTENT_SCHEMAS.contains(schema)) TRANSIENT_SCHEMAS.add(schema);
-            return new TestDatabase(schema);
+            var database = new TestDatabase(schema);
+            TestDatabaseIsolation.ENDPOINTS.add(database.getJdbcUrl());
+            return database;
         } catch (SQLException exception) { throw new IllegalStateException(exception); }
     }
 
@@ -47,6 +49,7 @@ public final class TestDatabase {
                 var statement = connection.createStatement()) {
             for (var schema : TRANSIENT_SCHEMAS) {
                 statement.execute("DROP DATABASE IF EXISTS `" + schema + "`");
+                TestDatabaseIsolation.ENDPOINTS.remove(new TestDatabase(schema).getJdbcUrl());
             }
             TRANSIENT_SCHEMAS.clear();
         } catch (SQLException exception) { throw new IllegalStateException(exception); }

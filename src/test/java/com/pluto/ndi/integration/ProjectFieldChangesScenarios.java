@@ -44,12 +44,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-@SpringBootTest(classes = {NdiApplication.class, ProjectFieldChangesIT.ClockConfiguration.class}, properties = {
+@SpringBootTest(classes = {NdiApplication.class, ProjectFieldChangesScenarios.ClockConfiguration.class}, properties = {
         "ndi.projects.inactivity.enabled=false", "ndi.approvals.reminders-enabled=false"
 })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
-class ProjectFieldChangesIT extends ApplicationMySqlIT {
+abstract class ProjectFieldChangesScenarios extends ApplicationMySqlIT {
 
     @TestConfiguration
     static class ClockConfiguration {
