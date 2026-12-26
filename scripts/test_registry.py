@@ -109,13 +109,13 @@ LOCAL_ACTOR = {
 }
 # SESSION is a mode, not an eighth domain. Admin owns the whole auth suite.
 SESSION = {
-    'admin': 'account administration backups insecure-http-auth provinces',
-    'permission': 'logout-resume role-permissions',
+    'admin': 'administration insecure-http-auth provinces',
+    'permission': SESSION_GOLDEN.split('/', 1)[1],
     'sorting': 'column-order',
     'capability': 'agent-promote gewu-archives',
     'opportunities workflow revenue': 'approval-self-review',
-    'opportunities capability': 'browser-file-entries',
-    'opportunities': 'import-wizard project-export-download reviewer-provinces',
+    'opportunities formal': 'import-wizard',
+    'opportunities': 'project-export-download reviewer-provinces',
     'workflow': 'inactivity-administration role-permission-messages',
     'scheduling': 'production scheduling-cockpit',
     'revenue': 'revenue revenue-cockpit',

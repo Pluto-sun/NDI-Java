@@ -20,7 +20,7 @@ description: 验证 NDI-Java 的 PC Web 用户流程。用于项目、导入、�
 核心冒烟同时覆盖一条真实 SESSION 链路（独立启动第二次）：
 
 ```sh
-NDI_E2E_AUTH_MODE=SESSION .agents/skills/verify-ndi-java/helpers/run.sh logout-resume.spec.ts --grep '取消保持会话' --project=desktop
+NDI_E2E_AUTH_MODE=SESSION .agents/skills/verify-ndi-java/helpers/run.sh session.spec.ts --grep '取消保持会话' --project=desktop
 ```
 
 只读探针在全部服务就绪并通过 Doctor 后执行，成功或失败均清理本次资源并保留退出码（Bash 3.2 兼容）：

@@ -1,3 +1,7 @@
+import { accountLifecycle } from './account';
+import { saveAndResetPermissions, revokeOnline, retryPermissionDraft } from './permissions';
+import { backupDownload } from './backups';
+import { fileEntries } from './fileEntries';
 import { accountAction } from '../antd-helpers';
 import { closeOpenDialogs } from '../support/modals';
 import { test, expect, type Page } from '@playwright/test';
@@ -28,7 +32,9 @@ test('无深链登录默认进入项目列表', async ({ page }) => {
   await expect(
     page.getByTestId('app-nav-menu').locator('.ant-menu-submenu-open > .ant-menu-submenu-title'),
   ).toHaveText(['项目管理']);
-  await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '项目列表', exact: true, level: 1 }),
+  ).toBeVisible();
 });
 
 test('取消保持会话，同账号恢复筛选，切换账号返回首页', async ({ page }) => {
@@ -63,7 +69,9 @@ test('取消保持会话，同账号恢复筛选，切换账号返回首页', as
   await logout(page);
   await login(page, 'e2e_group');
   await expect(page).toHaveURL(/\/projects$/);
-  await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '项目列表', exact: true, level: 1 }),
+  ).toBeVisible();
   await page.goto('/workbench');
   await expect(
     page.getByRole('region', { name: '全国与三化商机核心指标', exact: true }),
@@ -116,8 +124,17 @@ test('同账号恢复已保存详情时，403和404均实际校验并返回首�
     await login(page);
     await expect(page).toHaveURL(/\/projects$/);
     expect(reads).toBe(1);
-    await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: '项目列表', exact: true, level: 1 }),
+    ).toBeVisible();
     await expect(page.getByTestId('formal-project-detail-drawer')).toHaveCount(0);
     await page.unroute('**/api/v1/formal-projects/' + path.split('/').at(-1));
   }
 });
+
+test('正式登录、资料保存、重新加载、退出及修改密码撤销其他设备会话', accountLifecycle);
+test('管理员保存角色权限、刷新核对及恢复升级默认', saveAndResetPermissions);
+test('在线排产表单撤权返回403，重新登录使用新权限', revokeOnline);
+test('快捷勾选四项仅修改草稿，刷新丢弃，保存失败保留并可重试持久化', retryPermissionDraft);
+test('管理员创建完整备份、核对摘要并下载；非管理员拒绝访问且失败校验不下载', backupDownload);
+test('两套登录入口分别同源上传下载，导入任务跨入口恢复且无未登记签名入口', fileEntries);

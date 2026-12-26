@@ -88,7 +88,14 @@ if [[ -n "$existing$legacy" ]]; then
   echo "已有 ndi-java-e2e 验收容器，请先结束原验收进程再运行。"
   exit 1
 fi
-for port in 18080 18081 15173 13317 19000; do
+ports=(18080 18081 15173 13317 19000)
+if [[ "$NDI_E2E_AUTH_MODE" == SESSION ]]; then
+  # Only the loopback file proxies in e2e/session/fileEntries.ts may receive signed URLs.
+  ports+=(16173 16174)
+  export NDI_MINIO_BROWSER_ORIGINS=http://127.0.0.1:16173,http://127.0.0.1:16174
+  export NDI_MINIO_SIGNING_REGION=us-east-1
+fi
+for port in "${ports[@]}"; do
   if lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "${port} 端口已被占用，未启动验收服务。"
     exit 1

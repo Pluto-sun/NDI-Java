@@ -8,7 +8,7 @@ test('SESSION 开发中智能体从列表和详情转为已上线', async ({ pag
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === '/capability/agents-development');
-  await expect(page.getByRole('button', { name: '新增开发中智能体', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:plus )?新增开发中智能体$/ })).toBeVisible();
   const reference = await page.request.get('/api/v1/capability/agents-development/reference-data');
   expect(reference.ok()).toBeTruthy();
   const provinceId = (await reference.json()).data.provinces[0].id as string;
@@ -49,10 +49,10 @@ test('SESSION 开发中智能体从列表和详情转为已上线', async ({ pag
         .getByRole('button', { name: '转为已上线', exact: true })
         .click();
     const modal = page.getByRole('dialog', { name: '转为已上线', exact: true });
-    await expect(modal.getByLabel('智能体名称 *', { exact: true })).toHaveValue(name);
+    await expect(modal.getByLabel('智能体名称', { exact: true })).toHaveValue(name);
     await expect(modal.getByLabel('上线月份', { exact: true })).toHaveValue(/^[0-9]{4}-[0-9]{2}$/);
     await expect(modal.getByRole('button', { name: '确认转为已上线', exact: true })).toBeDisabled();
-    await selectAntdOption(page, '是否在计收表中出现 *', '否', { scope: modal });
+    await selectAntdOption(page, '是否在计收表中出现', '否', { scope: modal });
     const response = page.waitForResponse(
       (r) => r.url().endsWith('/' + source.id + '/promote-live') && r.request().method() === 'POST',
     );

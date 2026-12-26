@@ -1,12 +1,12 @@
 import { setAntdUploadFiles } from '../antd-helpers';
-import { test, expect } from '@playwright/test';
+import { expect, type Browser, type TestInfo } from '@playwright/test';
 import { createServer, request as proxyRequest, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
-const entries = ['http://127.0.0.1:16173', 'http://127.0.0.1:16174'];
+export const entries = ['http://127.0.0.1:16173', 'http://127.0.0.1:16174'];
 const servers: Server[] = [];
 // 隔离夹具模拟两套同源入口；生产由 Nginx 转发，凭据不转发给对象存储。
-test.beforeAll(async () => {
+export async function startEntries() {
   for (const entry of entries) {
     const server = createServer((req, res) => {
       const files = req.url?.startsWith('/ndi-documents/');
@@ -35,10 +35,10 @@ test.beforeAll(async () => {
     });
     servers.push(server);
   }
-});
-test.afterAll(async () => {
+}
+export async function closeEntries() {
   await Promise.all(
-    servers.map(
+    servers.splice(0).map(
       (server) =>
         new Promise<void>((resolve) => {
           server.close(() => resolve());
@@ -46,11 +46,17 @@ test.afterAll(async () => {
         }),
     ),
   );
-});
+}
 
-test('两套登录入口分别同源上传下载，导入任务跨入口恢复且无未登记签名入口', async ({
-  browser,
-}, info) => {
+export async function fileEntries({ browser }: { browser: Browser }, info: TestInfo) {
+  try {
+    await startEntries();
+    await checkEntries(browser, info);
+  } finally {
+    await closeEntries();
+  }
+}
+async function checkEntries(browser: Browser, info: TestInfo) {
   const name = `双入口-${randomUUID()}.zip`;
   let taskId = '',
     taskVersion = 0;
@@ -61,32 +67,40 @@ test('两套登录入口分别同源上传下载，导入任务跨入口恢复�
     for (const [index, entry] of entries.entries()) {
       const context = contexts[index],
         page = await context.newPage();
-      const fileRequests: string[] = [];
+      const fileRequests: { url: string; method: string }[] = [];
       page.on('request', (r) => {
-        if (r.url().includes('/ndi-documents/')) fileRequests.push(r.url());
+        if (r.url().includes('/ndi-documents/'))
+          fileRequests.push({ url: r.url(), method: r.method() });
       });
       await page.goto(entry + '/capability/gewu-devices');
       await page.getByLabel('账号', { exact: true }).fill('local_city');
       await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
       await page.getByRole('button', { name: '登录', exact: true }).click();
-      await page.getByRole('button', { name: '上传压缩包', exact: true }).click();
+      await page.getByRole('button', { name: /^(?:upload )?上传压缩包$/ }).click();
       const modal = page.getByRole('dialog', {
         name: '待解密压缩包上传（不解析 Excel 条目）',
         exact: true,
       });
+      const filename = index === 0 ? name : '内网-' + name;
       await setAntdUploadFiles(modal, {
-        name: index === 0 ? name : '内网-' + name,
+        name: filename,
         mimeType: 'application/zip',
         buffer: Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
       });
       await modal.getByRole('button', { name: '正式上传', exact: true }).click();
-      const row = modal.getByRole('row').filter({ hasText: name }).first();
+      const row = modal.getByRole('row').filter({ has: page.getByText(filename, { exact: true }) });
       await expect(row).toBeVisible();
       const download = page.waitForEvent('download');
       await row.getByRole('button', { name: '下载', exact: true }).click();
-      expect((await download).suggestedFilename()).toContain(name);
-      expect(fileRequests.length).toBeGreaterThan(0);
-      expect(fileRequests.every((url) => url.startsWith(entry + '/ndi-documents/'))).toBeTruthy();
+      const file = await download;
+      expect(file.suggestedFilename()).toContain(filename);
+      expect(await file.failure()).toBeNull();
+      // Chromium may dispatch attachment downloads without a page request event.
+      expect(file.url().startsWith(entry + '/ndi-documents/')).toBeTruthy();
+      expect(fileRequests.map((r) => r.method)).toContain('PUT');
+      expect(
+        fileRequests.every(({ url }) => url.startsWith(entry + '/ndi-documents/')),
+      ).toBeTruthy();
       await page.setViewportSize({ width: index === 0 ? 1440 : 1120, height: 900 });
       await page.screenshot({ path: info.outputPath(`files-entry-${index + 1}.png`) });
       const listing = await context.request.get(entry + '/api/v1/capability/gewu-archives');
@@ -134,4 +148,4 @@ test('两套登录入口分别同源上传下载，导入任务跨入口恢复�
   } finally {
     await Promise.all(contexts.map((c) => c.close()));
   }
-});
+}

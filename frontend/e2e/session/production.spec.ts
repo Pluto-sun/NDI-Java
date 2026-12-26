@@ -9,11 +9,18 @@ test('会话排产维护走CSRF，集团角色可维护', async ({ page, browser
   const dialog = page.getByRole('dialog', { name: /^新增排产/ });
   await selectAntdOption(page, '省份', '本地演示省', { scope: dialog });
   await selectAntdOption(page, '地市', '本地演示市', { scope: dialog });
-  await page.getByLabel('接口人', { exact: true }).fill('会话接口人');
-  await page.getByLabel('项目名称', { exact: true }).fill('会话排产-' + randomUUID());
-  await page.getByLabel('客户名称', { exact: true }).fill('会话客户');
-  await page.getByLabel('5G工业专网-政企运营平台预计下单金额', { exact: true }).fill('10');
-  await page.getByRole('button', { name: '保存排产', exact: true }).click();
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/production/plans'),
+  );
+  await dialog.getByLabel('接口人', { exact: true }).fill('会话接口人');
+  await dialog.getByLabel('项目名称', { exact: true }).fill('会话排产-' + randomUUID());
+  await dialog.getByLabel('客户名称', { exact: true }).fill('会话客户');
+  await dialog.getByLabel('5G工业专网-政企运营平台预计下单金额', { exact: true }).fill('10');
+  await dialog.getByRole('button', { name: '保存排产', exact: true }).click();
+  const response = await saved;
+  expect(response.ok()).toBeTruthy();
+  expect(response.request().headers()['x-xsrf-token']).toBeTruthy();
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
   const context = await browser.newContext({ baseURL: 'http://127.0.0.1:15173' });
   try {

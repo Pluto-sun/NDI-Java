@@ -2,19 +2,19 @@ import { expandSidebarGroup } from '../antd-helpers';
 import { expectRule } from '../support/ledgerLayout';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, type Browser, type Page, type TestInfo } from '@playwright/test';
 
-test('管理员创建完整备份、核对摘要并下载；非管理员拒绝访问且失败校验不下载', async ({
-  page,
-  browser,
-}, testInfo) => {
+export async function backupDownload(
+  { page, browser }: { page: Page; browser: Browser },
+  testInfo: TestInfo,
+) {
   await page.goto('/admin/backups');
   await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '备份管理', exact: true })).toBeVisible();
   await expectRule(page, '备份刷新规则', '失败不会自动重建');
-  const create = page.getByRole('button', { name: '创建备份', exact: true });
+  const create = page.getByRole('button', { name: /^(?:plus )?创建备份$/ });
   let posts = 0;
   page.on('request', (request) => {
     if (request.url().endsWith('/api/v1/admin/backups') && request.method() === 'POST') posts++;
@@ -96,10 +96,12 @@ test('管理员创建完整备份、核对摘要并下载；非管理员拒绝�
     const otherPage = await outsider.newPage();
     await otherPage.goto('/admin/backups');
     await expect(otherPage).toHaveURL(/\/projects$/);
-    await expect(otherPage.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
+    await expect(
+      otherPage.getByRole('heading', { name: '项目列表', exact: true, level: 1 }),
+    ).toBeVisible();
     await expandSidebarGroup(otherPage, '个人中心');
     await expect(otherPage.getByRole('link', { name: '备份管理', exact: true })).toHaveCount(0);
   } finally {
     await outsider.close();
   }
-});
+}

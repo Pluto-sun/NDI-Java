@@ -1,13 +1,13 @@
 import { accountAction } from '../antd-helpers';
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { expect, type Browser, type Page, type TestInfo } from '@playwright/test';
 
 const password = 'e2e-session-password';
 
-test('正式登录、资料保存、重新加载、退出及修改密码撤销其他设备会话', async ({
-  page,
-  browser,
-}, testInfo) => {
+export async function accountLifecycle(
+  { page, browser }: { page: Page; browser: Browser },
+  testInfo: TestInfo,
+) {
   const loginName = 'e2e_account_' + testInfo.project.name;
   await page.goto('/account');
   await expect(page.getByRole('heading', { name: '登录账号', exact: true })).toBeVisible();
@@ -20,7 +20,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
   ).toContainText('账号或密码错误');
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '个人设置', exact: true, level: 2 }),
+  ).toBeVisible();
   await page.getByTestId('app-account-menu').click();
   const settings = page.getByRole('menuitem', { name: '账号设置', exact: true });
   await expect(settings).toBeVisible();
@@ -56,12 +58,15 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await expect(page.getByRole('tooltip')).toHaveText('由管理员维护');
     const displayName = `个人资料验收-${randomUUID().slice(0, 8)}`;
     await page.getByLabel('姓名', { exact: true }).fill(displayName);
-    await page.getByLabel('邮箱（选填）', { exact: true }).fill(`${randomUUID()}@example.test`);
+    const email = `${randomUUID()}@example.test`;
+    const mailbox = page.getByRole('textbox', { name: '邮箱', exact: true });
+    await mailbox.fill(email);
     await page.getByRole('button', { name: '保存资料', exact: true }).click();
     await expect(page.getByText('个人资料已保存。', { exact: true })).toBeVisible();
     await expect(page.getByTestId('app-account-menu')).toContainText(displayName);
     await page.reload();
     await expect(page.getByLabel('姓名', { exact: true })).toHaveValue(displayName);
+    await expect(mailbox).toHaveValue(email);
     await page.getByRole('link', { name: '跳到主内容', exact: true }).focus();
     await page.evaluate(() => (location.hash = 'main-content'));
     await accountAction(page, '退出登录');
@@ -80,7 +85,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('账号', { exact: true }).fill(loginName);
     await page.getByLabel('密码', { exact: true }).fill(password);
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: '个人设置', exact: true, level: 2 }),
+    ).toBeVisible();
     await expect(page.getByLabel('当前密码', { exact: true })).toHaveCount(0);
     const passwordButton = page.getByRole('button', { name: '修改密码', exact: true });
     await passwordButton.click();
@@ -108,7 +115,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('账号', { exact: true }).fill(loginName);
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: '个人设置', exact: true, level: 2 }),
+    ).toBeVisible();
     await expect(page.getByRole('alert').filter({ hasNot: page.getByRole('alert') })).toHaveCount(
       0,
     );
@@ -153,7 +162,9 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
     await page.getByLabel('账号', { exact: true }).fill(newLogin);
     await page.getByLabel('密码', { exact: true }).fill('changed-e2e-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '个人设置', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: '个人设置', exact: true, level: 2 }),
+    ).toBeVisible();
     const row = page.getByTestId('login-name-row').filter({ hasText: '修改登录账号' });
     await expect(row.getByText('登录账号', { exact: true })).toBeVisible();
     await expect(row.getByText(newLogin, { exact: true })).toBeVisible();
@@ -161,4 +172,4 @@ test('正式登录、资料保存、重新加载、退出及修改密码撤销�
   } finally {
     await secondDevice.close();
   }
-});
+}

@@ -4,7 +4,7 @@
 
 | 旅程 | 模式 | 既有脚本 | 可观察结果 |
 | --- | --- | --- | --- |
-| [登录及会话恢复](session.md) | SESSION | session/logout-resume.spec.ts 首条 | 取消退出仍可用，同账号恢复筛选，换账号回首页 |
+| [登录及会话恢复](session.md) | SESSION | session/session.spec.ts 取消保持会话 | 取消退出仍可用，同账号恢复筛选，换账号回首页 |
 | [项目完整生命周期](project-lifecycle.md) | LOCAL_ACTOR | lifecycle.spec.ts | 审批前正式阶段不变，通过后更新，终止只读 |
 | [项目筛选与 CSV 下载](project-export.md) | SESSION | session/project-export-download.spec.ts | 同源下载成功、CSV 含筛选项目、匿名访问拒绝 |
 
