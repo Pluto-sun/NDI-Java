@@ -45,9 +45,9 @@ export interface FilterFormProps<
   'aria-label'?: string;
 }
 
-function renderControl(item: FilterFieldItem): ReactNode {
+function renderControl(item: FilterFieldItem, prefix: string): ReactNode {
   const allowClear = item.allowClear ?? true;
-  const testId = item['data-testid'];
+  const testId = item['data-testid'] ?? prefix + '-field-' + shellPrefix(item.name, 'control');
 
   switch (item.type) {
     case 'input':
@@ -176,7 +176,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
       }}
       onValuesChange={onValuesChange}
       className={['ndi-antd-scope', className].filter(Boolean).join(' ')}
-      data-testid={testId}
+      data-testid={testId ?? prefix + '-form'}
       aria-label={ariaLabel}
       style={{ width: '100%', minWidth: 0 }}
     >
@@ -192,7 +192,7 @@ export function FilterForm<TValues extends Record<string, unknown> = Record<stri
               label={item.label}
               style={{ marginBottom: 8, width: '100%' }}
             >
-              {renderControl(item)}
+              {renderControl(item, prefix)}
             </Form.Item>
           </Col>
         ))}

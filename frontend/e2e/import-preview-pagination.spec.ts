@@ -75,14 +75,21 @@ for (const module of [
       buffer: importWorkbook(rows),
     });
     await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+    await expect(
+      wizard.getByTestId('import-field-mapping').getByTestId('import-mapping-select').first(),
+    ).toBeVisible();
     await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
     await expect(wizard.getByText('预检与入库规则说明', { exact: true })).toBeVisible();
-    const table = wizard.getByRole('table', { name: `${module.title}导入预检结果`, exact: true });
+    const table = wizard
+      .getByTestId('import-preview-table')
+      .getByRole('table', { name: `${module.title}导入预检结果`, exact: true });
     const filters = page.getByRole('group', { name: '预检状态筛选', exact: true });
-    const pager = page.getByRole('navigation', {
-      name: `${module.title}导入预检分页`,
-      exact: true,
-    });
+    const pager = wizard.getByTestId('import-preview-pagination').and(
+      page.getByRole('navigation', {
+        name: `${module.title}导入预检分页`,
+        exact: true,
+      }),
+    );
     await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(10);
     await expect(pager).toContainText('第 1 / 2 页');
     const first = table.locator('tbody tr[data-row-key]').first().getByRole('checkbox');

@@ -21,8 +21,12 @@ test('管理员保存角色权限、刷新核对及恢复升级默认', async ({
       page.getByRole('checkbox', { name: label + ' - 编辑/维护', exact: true }),
     ).toBeDisabled();
   }
-  const view = page.getByRole('checkbox', { name: '项目列表与详情 - 页面访问', exact: true });
-  const create = page.getByRole('checkbox', { name: '项目列表与详情 - 新增', exact: true });
+  const view = page
+    .getByRole('checkbox', { name: '项目列表与详情 - 页面访问', exact: true })
+    .and(page.getByTestId('permission-formal-projects-ledger-view'));
+  const create = page
+    .getByRole('checkbox', { name: '项目列表与详情 - 新增', exact: true })
+    .and(page.getByTestId('permission-formal-projects-ledger-create'));
   await expect(view).toBeChecked();
   await expect(create).toBeChecked();
   await expect(page.getByRole('checkbox', { name: /允许发起|允许审批/ })).toHaveCount(0);

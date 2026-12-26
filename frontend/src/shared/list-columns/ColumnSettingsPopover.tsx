@@ -126,6 +126,7 @@ export function ColumnSettingsPopover({
       >
         <Button
           type="link"
+          data-testid="column-settings-reset"
           size="small"
           onClick={() =>
             setDraft({
@@ -138,11 +139,12 @@ export function ColumnSettingsPopover({
           恢复默认
         </Button>
         <Space orientation="horizontal" size={8}>
-          <Button size="small" onClick={closePopover}>
+          <Button size="small" onClick={closePopover} data-testid="column-settings-cancel">
             取消
           </Button>
           <Button
             type="primary"
+            data-testid="column-settings-apply"
             size="small"
             disabled={!canApply}
             onClick={() => {

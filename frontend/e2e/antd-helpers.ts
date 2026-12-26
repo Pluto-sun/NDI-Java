@@ -130,154 +130,6 @@ export function getAntdFormItem(scope: Page | Locator, label: string | RegExp): 
 }
 
 /**
- * Resolves the outer `.ant-select` container from either the container itself, a combobox, or a label.
- */
-export function resolveAntdSelect(scope: Page | Locator, target: Locator | string): Locator {
-  const combobox =
-    typeof target === 'string'
-      ? scope.getByRole('combobox', { name: target, exact: true })
-      : target;
-  return combobox.locator(
-    'xpath=ancestor-or-self::div[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]',
-  );
-}
-
-// A previous popup may still be visible during its exit animation.
-export async function activeSelectDropdown(page: Page, input: Locator) {
-  await expect(input).toHaveAttribute('aria-expanded', 'true');
-  await expect(input).toHaveAttribute('aria-controls', /\S+/);
-  const listId = await input.getAttribute('aria-controls');
-  const dropdown = page
-    .locator('.ant-select-dropdown:visible:not(.ant-select-dropdown-hidden)')
-    .filter({
-      has: page.locator(`[id="${listId}"]`),
-    });
-  await expect(dropdown).toBeVisible();
-  return dropdown;
-}
-
-/**
- * Selects a single option from an Antd 6 Select (supports search + exact option matching across Chrome & Firefox).
- */
-export async function selectAntdOption(
-  page: Page,
-  selectOrLabel: Locator | string,
-  optionLabel: string,
-  options?: { search?: string; scope?: Page | Locator },
-): Promise<void> {
-  const scope = options?.scope ?? page;
-  const select = resolveAntdSelect(scope, selectOrLabel);
-  await expect(select).toBeVisible();
-  const input = select.getByRole('combobox');
-  await input.click();
-  const dropdown = await activeSelectDropdown(page, input);
-  const option = dropdown
-    .locator('.ant-select-item-option-content')
-    .and(dropdown.getByText(optionLabel, { exact: true }));
-  // Antd search inputs may report editable inconsistently across browser engines.
-  const readOnly = await input.evaluate((element) => (element as HTMLInputElement).readOnly);
-  if (!readOnly) {
-    await input.fill(options?.search ?? optionLabel);
-  } else {
-    // Endpoints and single-item lists need not change the active descendant.
-    // Walk with real key events; never require a different active id as success.
-    await input.press('Home');
-    const visited = new Set<string>();
-    for (let step = 0; step < 1000 && !(await option.isVisible()); step++) {
-      await input.press('ArrowDown');
-      const active = await input.getAttribute('aria-activedescendant');
-      if (active && visited.has(active)) break;
-      if (active) visited.add(active);
-    }
-  }
-  await expect(option).toBeVisible();
-  await expect(
-    option.locator('xpath=ancestor-or-self::*[contains(@class,"ant-select-item-option")][1]'),
-  ).not.toHaveAttribute('aria-disabled', 'true');
-  await option.click();
-  const multiple = await select.evaluate((el) => el.classList.contains('ant-select-multiple'));
-  const value = multiple
-    ? select.locator('.ant-select-selection-item').filter({ hasText: optionLabel })
-    : select.locator('.ant-select-content');
-  await expect(value).toHaveText(optionLabel);
-  await expect(value).toBeVisible();
-  if (!multiple) {
-    await expect(input).toHaveAttribute('aria-expanded', 'false');
-    await expect(dropdown).toBeHidden();
-  }
-}
-
-/**
- * Clears an Antd 6 Select or MultiSelect using its clear icon or keyboard removal.
- */
-export async function clearAntdSelect(
-  page: Page,
-  selectOrLabel: Locator | string,
-  scope?: Page | Locator,
-): Promise<void> {
-  const select = resolveAntdSelect(scope ?? page, selectOrLabel);
-  await expect(select).toBeVisible();
-  await select.hover();
-  const clearBtn = select.locator('.ant-select-clear');
-  if ((await clearBtn.count()) > 0 && (await clearBtn.isVisible().catch(() => false))) {
-    await clearBtn.click();
-    return;
-  }
-  // Fallback for multi-select tags when clear button isn't rendered
-  const removeIcons = select.locator('.ant-select-selection-item-remove');
-  while ((await removeIcons.count()) > 0) {
-    await removeIcons.first().click();
-  }
-}
-
-/**
- * Selects one or more options in an Antd 6 MultiSelect (`mode="multiple"`), optionally clearing first.
- */
-export async function selectAntdMultiOptions(
-  page: Page,
-  selectOrLabel: Locator | string,
-  values: string[],
-  options?: { clear?: boolean; scope?: Page | Locator },
-): Promise<void> {
-  const scope = options?.scope ?? page;
-  const select = resolveAntdSelect(scope, selectOrLabel);
-  await expect(select).toBeVisible();
-
-  if (options?.clear) {
-    await clearAntdSelect(page, select);
-  }
-
-  if (values.length === 0) {
-    return;
-  }
-
-  await select.click();
-  const searchInput = select.locator('input[role="combobox"]').first();
-
-  for (const value of values) {
-    if (await searchInput.isEditable().catch(() => false)) {
-      await searchInput.fill(value);
-    }
-    const dropdown = page.locator('.ant-select-dropdown:visible').last();
-    await expect(dropdown).toBeVisible();
-    const byTitle = dropdown.getByTitle(value, { exact: true }).first();
-    const target =
-      (await byTitle.count()) > 0
-        ? byTitle
-        : dropdown.locator('.ant-select-item-option').filter({ hasText: value }).first();
-    await expect(target).toBeVisible();
-    const isSelected = await target.evaluate((el) =>
-      el.classList.contains('ant-select-item-option-selected'),
-    );
-    if (!isSelected) {
-      await target.click();
-    }
-  }
-
-  await searchInput.press('Escape');
-}
-
-/**
  * Sets or clears an Antd 6 DatePicker or MonthPicker input (`YYYY-MM-DD` or `YYYY-MM`).
  */
 export async function fillAntdDatePicker(page: Page, input: Locator, value: string): Promise<void> {
@@ -337,82 +189,6 @@ export async function fillAntdRangePicker(
 }
 
 /**
- * Waits for an Antd Drawer to be open and returns its visible container.
- */
-export async function waitForAntdDrawer(page: Page, testIdOrTitle?: string): Promise<Locator> {
-  if (testIdOrTitle) {
-    const byTestId = page.getByTestId(testIdOrTitle);
-    if ((await byTestId.count()) > 0) {
-      await expect(byTestId).toBeVisible();
-      return byTestId;
-    }
-  }
-  const drawer = testIdOrTitle
-    ? page.locator('.ant-drawer-open [role="dialog"]').filter({ hasText: testIdOrTitle }).last()
-    : page.locator('.ant-drawer-open [role="dialog"]').last();
-  await expect(drawer).toBeVisible();
-  return drawer;
-}
-
-/**
- * Waits for an Antd Modal to be open and returns its visible dialog container.
- */
-export async function waitForAntdModal(page: Page, titleOrTestId?: string): Promise<Locator> {
-  if (titleOrTestId) {
-    const byTestId = page.getByTestId(titleOrTestId);
-    if ((await byTestId.count()) > 0) {
-      await expect(byTestId).toBeVisible();
-      return byTestId.locator('xpath=ancestor::div[@role="dialog"][1]');
-    }
-  }
-  const modal = titleOrTestId
-    ? page.getByRole('dialog', { name: titleOrTestId }).last()
-    : page.locator('.ant-modal-wrap:visible [role="dialog"]').last();
-  await expect(modal).toBeVisible();
-  return modal;
-}
-
-/**
- * Confirms or cancels the currently open Antd Popconfirm.
- */
-export async function respondAntdPopconfirm(
-  page: Page,
-  action: 'confirm' | 'cancel',
-  buttonLabel?: string,
-): Promise<void> {
-  const popconfirm = page.locator('.ant-popconfirm:visible').last();
-  await expect(popconfirm).toBeVisible();
-  const buttons = popconfirm.locator('.ant-popconfirm-buttons button');
-  if (buttonLabel) {
-    await popconfirm.getByRole('button', { name: buttonLabel, exact: true }).click();
-  } else if (action === 'confirm') {
-    await buttons.last().click();
-  } else {
-    await buttons.first().click();
-  }
-}
-
-/**
- * Confirms or cancels an Antd `Modal.confirm` dialog.
- */
-export async function respondAntdConfirmModal(
-  page: Page,
-  action: 'confirm' | 'cancel',
-  buttonLabel?: string,
-): Promise<void> {
-  const modal = page.locator('.ant-modal-confirm:visible').last();
-  await expect(modal).toBeVisible();
-  const buttons = modal.locator('.ant-modal-confirm-btns button');
-  if (buttonLabel) {
-    await modal.getByRole('button', { name: buttonLabel, exact: true }).click();
-  } else if (action === 'confirm') {
-    await buttons.last().click();
-  } else {
-    await buttons.first().click();
-  }
-}
-
-/**
  * Returns the primary `PersonalizedTable` Antd Table container on a ledger page.
  */
 export function getLedgerTable(page: Page): Locator {
@@ -442,23 +218,31 @@ export async function clickTableOverflowAction(
   actionLabel: string,
   moreAriaLabel = '更多操作',
 ): Promise<void> {
-  await row.getByRole('button', { name: moreAriaLabel, exact: true }).click();
-  const menu = page.locator('.ant-dropdown:visible .ant-dropdown-menu').last();
+  await row
+    .getByTestId('table-action-more')
+    .and(row.getByRole('button', { name: moreAriaLabel, exact: true }))
+    .click();
+  const menu = page
+    .getByRole('menu')
+    .filter({ has: page.getByRole('menuitem', { name: actionLabel, exact: true }) })
+    .filter({ visible: true });
   await expect(menu).toBeVisible();
-  await menu.locator('.ant-dropdown-menu-item').filter({ hasText: actionLabel }).first().click();
+  await menu.getByRole('menuitem', { name: actionLabel, exact: true }).click();
 }
 
 /**
  * Opens the `PersonalizedTable` ColumnSettingsPopover and returns its visible `.ant-popover` locator.
  */
 export async function openColumnSettingsPopover(page: Page): Promise<Locator> {
-  const trigger = page.getByRole('button', { name: '列设置', exact: true });
+  const trigger = page
+    .getByTestId('column-settings-trigger')
+    .and(page.getByRole('button', { name: '列设置', exact: true }));
   await expect(trigger).toBeEnabled();
   await trigger.click();
   const popover = page
     .locator('.ant-popover:visible')
     .filter({ has: page.locator('.ant-popover-title', { hasText: '列设置' }) })
-    .last();
+    .filter({ has: page.getByTestId('column-settings-popover') });
   await expect(popover).toBeVisible();
   return popover;
 }
@@ -473,142 +257,6 @@ export async function setAntdUploadFiles(
   const input = scope.locator('.ant-upload input[type="file"]').first();
   await expect(input).toBeAttached();
   await input.setInputFiles(files);
-}
-
-/**
- * Closes any open Antd Modals, Drawers, or legacy native `<dialog open>` overlays.
- */
-export async function closeAllOverlays(page: Page): Promise<void> {
-  // The parent drawer is inert until the nested modal exits. Wait for each layer to close.
-  const dialogs = page.locator(
-    '.ant-modal-wrap:visible [role="dialog"], .ant-drawer-open [role="dialog"], dialog[open]',
-  );
-  for (let depth = 0; depth < 12; depth++) {
-    const count = await dialogs.count();
-    if (!count) return;
-    const modal = page.locator('.ant-modal-wrap:visible [role="dialog"], dialog[open]').last();
-    const layer = (await modal.count()) ? modal : dialogs.last();
-    // Pin this layer: a live .last() locator can retarget the parent during exit.
-    const [current] = await layer.elementHandles();
-    if (!current) continue;
-    const close = await current.$(
-      '.ant-modal-close, .ant-drawer-close, .modal-close-button, button[aria-label^="关闭"]',
-    );
-    try {
-      if (close) await close.click();
-      else await page.keyboard.press('Escape');
-    } catch (error) {
-      // Only accept a concurrent exit; a still-visible layer is a real failure.
-      if (await current.isVisible()) throw error;
-    }
-    await current.waitForElementState('hidden');
-    await current.dispose();
-  }
-  await expect(dialogs).toHaveCount(0);
-}
-
-export interface DesktopLayoutHealthOptions {
-  /** Whether to check visible pagination reachability (default: true). */
-  checkPagination?: boolean;
-  /** Whether to check fixed-right action cell clipping (default: true). */
-  checkFixedRightActions?: boolean;
-  /** Whether to check visible Drawer/Modal footer buttons reachability (default: true). */
-  checkOverlayFooter?: boolean;
-}
-
-/**
- * Verifies desktop layout health without brittle internal-scrollbar or pixel-height assertions:
- * 1. Zero whole-page horizontal overflow (`documentElement.scrollWidth <= clientWidth`).
- * 2. Visible pagination / Drawer footer / Modal footer buttons are reachable and clickable.
- * 3. Fixed-right action cells and buttons have zero text clipping / horizontal truncation.
- */
-export async function assertDesktopLayoutHealth(
-  page: Page,
-  options: DesktopLayoutHealthOptions = {},
-): Promise<void> {
-  const {
-    checkPagination = true,
-    checkFixedRightActions = true,
-    checkOverlayFooter = true,
-  } = options;
-
-  // 1. Zero whole-page horizontal overflow
-  const overflow = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(
-    overflow.scrollWidth,
-    `Whole-page horizontal overflow detected: scrollWidth=${overflow.scrollWidth} > clientWidth=${overflow.clientWidth}`,
-  ).toBeLessThanOrEqual(overflow.clientWidth);
-
-  // 2. Reachable visible pagination
-  if (checkPagination) {
-    const pagination = page.locator('.ant-pagination:visible, .list-pagination:visible').first();
-    if ((await pagination.count()) > 0) {
-      await pagination.scrollIntoViewIfNeeded();
-      await expect(pagination).toBeVisible();
-      const box = await pagination.boundingBox();
-      expect(box, 'Pagination bounding box should exist').not.toBeNull();
-      expect(box!.width).toBeGreaterThan(0);
-      expect(box!.height).toBeGreaterThan(0);
-    }
-  }
-
-  // 3. Reachable Drawer / Modal footer buttons
-  if (checkOverlayFooter) {
-    const footerButtons = page.locator(
-      '.ant-drawer-open .ant-drawer-footer button:visible, .ant-modal-wrap:visible .ant-modal-footer button:visible',
-    );
-    const count = await footerButtons.count();
-    for (let i = 0; i < count; i++) {
-      const btn = footerButtons.nth(i);
-      await btn.scrollIntoViewIfNeeded();
-      await expect(btn).toBeVisible();
-      if (await btn.isEnabled()) {
-        await btn.click({ trial: true });
-      }
-    }
-  }
-
-  // 4. Fixed-right action cells/buttons: zero text clipping or horizontal truncation
-  if (checkFixedRightActions) {
-    const actionCells = page.locator(
-      'td.ant-table-cell-fix-right:visible, td.ant-table-cell-fix-end:visible',
-    );
-    const cellCount = Math.min(await actionCells.count(), 5);
-    for (let i = 0; i < cellCount; i++) {
-      const cell = actionCells.nth(i);
-      const clipping = await cell.evaluate((td) => {
-        const tdRect = td.getBoundingClientRect();
-        const clippedButtons: string[] = [];
-        for (const btn of td.querySelectorAll('button, a')) {
-          const el = btn as HTMLElement;
-          const style = getComputedStyle(el);
-          if (style.display === 'none' || style.visibility === 'hidden') continue;
-          const rect = el.getBoundingClientRect();
-          if (rect.width === 0 || rect.height === 0) continue;
-          if (el.scrollWidth > el.clientWidth + 2) {
-            clippedButtons.push(`text-clip(${el.textContent?.trim() ?? ''})`);
-          }
-          if (rect.right > tdRect.right + 2 || rect.left < tdRect.left - 2) {
-            clippedButtons.push(`cell-overflow(${el.textContent?.trim() ?? ''})`);
-          }
-        }
-        return {
-          tdOverflow: td.scrollWidth > td.clientWidth + 2,
-          clippedButtons,
-        };
-      });
-      expect(
-        clipping.clippedButtons,
-        `Fixed-right action button clipping in row ${i}: ${clipping.clippedButtons.join(', ')}`,
-      ).toEqual([]);
-      expect(clipping.tdOverflow, `Fixed-right action cell horizontal overflow in row ${i}`).toBe(
-        false,
-      );
-    }
-  }
 }
 
 export async function selectLocalActor(page: Page, actorId: string) {
@@ -630,16 +278,6 @@ export async function accountAction(page: Page, action: '切换测试账号' | '
   await item.click();
 }
 
-export function importSelection(control: Locator) {
-  return control.locator('xpath=ancestor-or-self::*[@data-import-value][1]');
-}
-
-export async function chooseImportOption(page: Page, control: Locator, label: string) {
-  await selectAntdOption(
-    page,
-    control.locator(
-      'xpath=ancestor-or-self::div[contains(concat(" ",normalize-space(@class)," ")," ant-select ")][1]',
-    ),
-    label,
-  );
-}
+export * from './support/antd-select';
+export * from './support/antd-overlays';
+export * from './support/antd-layout';

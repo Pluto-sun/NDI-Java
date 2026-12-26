@@ -1,3 +1,4 @@
+import { shellPrefix } from '../../shared/ui/shellTestIds';
 import { Card, Checkbox, Table, Tree } from 'antd';
 import {
   LOCKED_ADMIN_PAGES,
@@ -10,7 +11,11 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
   const { selectedRole, draft, handleToggleModuleViewAll, handleTogglePageAction } = model;
   if (!selectedRole) return null;
   return (
-    <section className="panel permission-section" aria-labelledby="page-permission-heading">
+    <section
+      data-testid="permission-matrix-root"
+      className="panel permission-section"
+      aria-labelledby="page-permission-heading"
+    >
       <div className="panel-top">
         <div>
           <h2 id="page-permission-heading">一、页面访问与操作权限</h2>
@@ -23,12 +28,14 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
       {PERMISSION_MODULE_GROUPS.map((group) => (
         <Card
           key={group.id}
+          data-testid={'permission-group-' + shellPrefix(group.id, 'module')}
           size="small"
           title={group.title}
 
           extra={
             group.items.length > 1 && (
               <Checkbox
+                data-testid="permission-group-select-all"
                 checked={group.items.every(
                   (item) => !item.actions.view || draft.has(item.actions.view),
                 )}
@@ -73,6 +80,12 @@ export function PermissionMatrix({ model }: { model: ReturnType<typeof usePermis
                     col.key !== 'view' && !!item.actions.view && !draft.has(item.actions.view);
                   return (
                     <Checkbox
+                      data-testid={
+                        'permission-' +
+                        shellPrefix(item.id, 'page') +
+                        '-' +
+                        shellPrefix(col.key, 'action')
+                      }
                       aria-label={item.label + ' - ' + col.label}
                       disabled={disabled}
                       checked={!disabled && draft.has(key)}

@@ -103,11 +103,11 @@ test('排产金额与表头同轴，排产及计收共用右侧分页并可翻�
     await expect(pager.locator('.ant-pagination-item-active')).toHaveText('1');
     await expect(pager.getByRole('button', { name: '上一页', exact: true })).toBeDisabled();
     await expect(pager.getByRole('textbox')).toBeVisible();
-    await pager.locator('.ant-pagination-item-2').click();
+    await pager.getByTestId(/-pagination-page-2$/).click();
     await expect(pager.locator('.ant-pagination-item-active')).toHaveText('2');
     await expect(pager.getByRole('button', { name: '下一页', exact: true })).toBeDisabled();
     await page.screenshot({ path: testInfo.outputPath(`${route}-page-two.png`), fullPage: true });
-    await pager.locator('.ant-pagination-item-1').click();
+    await pager.getByTestId(/-pagination-page-1$/).click();
     await expect(pager.locator('.ant-pagination-item-active')).toHaveText('1');
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -121,9 +121,9 @@ test('项目清单分页与计收和排产一致，并保留查询条件', async
     await createProject(request, `${prefix}-${index}`);
   }
 
-  await page.goto(`/projects?projectName=${encodeURIComponent(prefix)}`);
+  await page.goto(`/opportunities?projectName=${encodeURIComponent(prefix)}`);
   await chooseActor(page, ids.reporter);
-  const pager = page.getByRole('navigation', { name: '项目列表分页', exact: true });
+  const pager = page.getByRole('navigation', { name: '商机列表分页', exact: true });
   await expect(pager).toContainText('共 21 条');
   await expect(pager.getByRole('combobox', { name: '每页条数' })).toBeVisible();
   await expect(pager.locator('.ant-pagination-item-active')).toHaveText('1');
@@ -133,6 +133,6 @@ test('项目清单分页与计收和排产一致，并保留查询条件', async
   await expect(pager.locator('.ant-pagination-item-active')).toHaveText('2');
   await expect(pager.getByRole('button', { name: '下一页', exact: true })).toBeDisabled();
   expect(new URL(page.url()).searchParams.get('projectName')).toBe(prefix);
-  await pager.locator('.ant-pagination-item-1').click();
+  await pager.getByTestId(/-pagination-page-1$/).click();
   await expect(pager.locator('.ant-pagination-item-active')).toHaveText('1');
 });

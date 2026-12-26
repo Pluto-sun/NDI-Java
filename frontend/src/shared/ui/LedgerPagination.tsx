@@ -1,5 +1,5 @@
 import { LedgerPrefix, shellPrefix } from './shellTestIds';
-import { useContext } from 'react';
+import { cloneElement, isValidElement, useContext } from 'react';
 import { Pagination, Select, Typography } from 'antd';
 
 interface LedgerPaginationProps {
@@ -26,6 +26,10 @@ export function LedgerPagination({
   onSizeChange,
 }: LedgerPaginationProps) {
   const inherited = useContext(LedgerPrefix);
+  const prefix = shellPrefix(
+    testId ?? shellPrefix(testIdPrefix ?? inherited, 'ledger') + '-pagination',
+    'ledger-pagination',
+  );
   return (
     <nav
       data-testid={testId ?? shellPrefix(testIdPrefix ?? inherited, 'ledger') + '-pagination'}
@@ -36,6 +40,7 @@ export function LedgerPagination({
         共 {totalElements} 条
       </Typography.Text>
       <Select
+        data-testid={prefix + '-size'}
         size="small"
         aria-label="每页条数"
         value={pageSize}
@@ -45,6 +50,13 @@ export function LedgerPagination({
         onChange={onSizeChange}
       />
       <Pagination
+        itemRender={(number, type, element) =>
+          isValidElement<{ 'data-testid'?: string }>(element)
+            ? cloneElement(element, {
+                'data-testid': prefix + '-' + (type === 'page' ? 'page-' + number : type),
+              })
+            : element
+        }
         size="small"
         current={page + 1}
         pageSize={pageSize}
