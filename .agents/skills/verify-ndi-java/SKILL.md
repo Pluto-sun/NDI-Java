@@ -14,7 +14,7 @@ description: 验证 NDI-Java 的 PC Web 用户流程。用于项目、导入、�
 默认 LOCAL_ACTOR 项目主链路：
 
 ```sh
-.agents/skills/verify-ndi-java/helpers/run.sh lifecycle.spec.ts --project=desktop
+.agents/skills/verify-ndi-java/helpers/run.sh opportunities.spec.ts --grep 'lifecycle' --project=desktop
 ```
 
 核心冒烟同时覆盖一条真实 SESSION 链路（独立启动第二次）：
@@ -58,7 +58,7 @@ NDI_E2E_AUTH_MODE=SESSION node .agents/skills/verify-ndi-java/helpers/doctor.mjs
 选择 [features/README.md](features/README.md) 中的旅程；优先复用真实 E2E selectors。不要用 API 写入或内部状态设置替代待验证的用户操作。`--grep` 按实际中文测试标题筛选，不允许 `--pass-with-no-tests`。默认只跑 Chromium desktop（1440×850）；QA 终验或大样式修改运行三浏览器 desktop：
 
 ```sh
-NDI_E2E_BROWSER_MATRIX=1 .agents/skills/verify-ndi-java/helpers/run.sh lifecycle.spec.ts
+NDI_E2E_BROWSER_MATRIX=1 .agents/skills/verify-ndi-java/helpers/run.sh opportunities.spec.ts --grep 'lifecycle'
 ```
 
 矩阵模式不要加 `--project=desktop`，项目名为 chrome/firefox/edge。PC 窄窗口需求按具体任务增加桌面 viewport，不恢复手机矩阵。

@@ -1,5 +1,6 @@
 import {
-  getAntdFormItem,
+  getAntdTableRows,
+  resolveAntdSelect,
   selectAntdOption,
   clickTableOverflowAction,
   accountAction,
@@ -10,12 +11,12 @@ import { requiredRevenueFields } from './support/revenue';
 import { verifyStickyAction } from './support/stickyActions';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { chooseActor, get, ids, post } from './support/projects';
+import { chooseActor, get, ids } from './support/projects';
 import { importWorkbook } from './support/importWorkbook';
 import type { ReferenceData } from '../src/shared/projects/types';
 
 const group = '77777777-7777-4777-8777-777777777777';
-const reviewer = '55555555-5555-4555-8555-555555555555';
+
 const server = 'http://127.0.0.1:18080/api/v1';
 
 async function upload(page: Page, rows: Record<string, string>[]) {
@@ -26,158 +27,6 @@ async function upload(page: Page, rows: Record<string, string>[]) {
   });
   await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
 }
-
-async function confirm(page: Page, count: number) {
-  await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-  await page.getByRole('button', { name: `确认导入 ${count} 行并结束任务`, exact: true }).click();
-  await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
-}
-
-test('接口人按省份创建商机，项目导入客户可空并转换负责人及签约主体', async ({ page, request }) => {
-  const reference = await get<ReferenceData>(request, ids.admin, '/reference-data');
-  const local = reference.cities.find((city) => city.id === ids.city)!;
-  const outside = reference.cities.find((city) => city.provinceId !== ids.province)!;
-  const input = {
-    provinceId: ids.province,
-    cityId: ids.city,
-    projectName: `设备协同-${randomUUID()}`,
-    customerNeed: '客户需求验收',
-    responsiblePersonNames: ['项目成员'],
-    totalAmount: '5',
-    categoryAmounts: [{ categoryCode: 'GEWU', expectedAmount: '5' }],
-    initialProgress: '完成调研',
-    nextAction: '交流方案',
-  };
-  const project = await post<{ id: string; industryCode: string | null }>(
-    request,
-    reviewer,
-    '',
-    input,
-  );
-  expect(project.industryCode).toBe('P09');
-  const denied = await request.post(`${server}/projects`, {
-    headers: { 'X-NDI-Actor-Id': reviewer },
-    data: {
-      ...input,
-      projectName: `跨省-${randomUUID()}`,
-      provinceId: outside.provinceId,
-      cityId: outside.id,
-    },
-  });
-  expect(denied.status()).toBe(403);
-  await page.goto('/projects/new');
-  await chooseActor(page, reviewer);
-  const province = getAntdFormItem(
-    page.getByRole('dialog', { name: /^新建项目/ }),
-    '归属省分',
-  ).locator('.ant-select');
-  await expect(province).toContainText('本地演示省');
-  await province.click();
-  await expect(
-    page.locator('.ant-select-dropdown:visible .ant-select-item-option-content'),
-  ).toHaveText(['本地演示省']);
-  await province.getByRole('combobox').press('Escape');
-  await page.getByRole('button', { name: '关闭新建项目', exact: true }).click();
-  await expect(page).toHaveURL(/\/projects$/);
-  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
-  const name = `工业采集-${randomUUID()}`;
-  await upload(page, [
-    {
-      省分: reference.provinces.find((item) => item.id === ids.province)!.name,
-      地市: local.name,
-      项目名称: name,
-      项目负责人: '省分负责人：成员甲;经理:成员乙；成员丙',
-      客户需求: '导入需求',
-      项目阶段: '方案交流',
-      首条项目进展: '导入验收',
-      下一步动作: '跟进交流',
-      '项目总金额（万）': '5',
-      '格物预计金额（万）': '5',
-      是否数科总投总签: '是',
-      拟招标时间: '2026/07/20',
-    },
-  ]);
-  await expect(
-    importSelection(page.getByRole('combobox', { name: '映射：签约主体', exact: true })),
-  ).toHaveAttribute('data-import-value', '是否数科总投总签');
-  await expect(
-    importSelection(page.getByRole('combobox', { name: '映射：拟招标月份', exact: true })),
-  ).toHaveAttribute('data-import-value', '拟招标时间');
-  await confirm(page, 1);
-  const list = await get<{ items: { id: string }[] }>(
-    request,
-    reviewer,
-    `?keyword=${encodeURIComponent(name)}`,
-  );
-  expect(list.items).toHaveLength(1);
-  const detail = await get<{
-    signingSubjectCode: string;
-    industryCode: string | null;
-    responsiblePersons: { name: string }[];
-  }>(request, reviewer, `/${list.items[0].id}`);
-  expect(detail.industryCode).toBe('P09');
-  expect(detail.signingSubjectCode).toBe('DS_SIGN');
-  expect(detail.responsiblePersons.map((person) => person.name)).toEqual([
-    '成员甲',
-    '成员乙',
-    '成员丙',
-  ]);
-});
-
-test('集团可在不同省份新增和导入项目', async ({ page, request }) => {
-  const reference = await get<ReferenceData>(request, group, '/reference-data');
-  const outside = reference.cities.find(
-    (city) => city.provinceId !== ids.province && !city.legacyMunicipalityCity,
-  )!;
-  const selectedProvince = reference.provinces.find((item) => item.id === outside.provinceId)!;
-  const name = '集团商机-' + randomUUID();
-  const result = await post<{ id: string }>(request, group, '', {
-    provinceId: outside.provinceId,
-    cityId: outside.id,
-    projectName: name,
-    customerNeed: '集团新增需求',
-    responsiblePersonNames: ['项目负责人'],
-    totalAmount: '5',
-    categoryAmounts: [{ categoryCode: 'GEWU', expectedAmount: '5' }],
-    initialProgress: '已调研',
-    nextAction: '准备材料',
-  });
-  expect(result.id).toBeTruthy();
-  await page.goto('/projects/new');
-  await chooseActor(page, group);
-  const provinceSelect = getAntdFormItem(
-    page.getByRole('dialog', { name: /^新建项目/ }),
-    '归属省分',
-  ).locator('.ant-select');
-  await selectAntdOption(page, provinceSelect, selectedProvince.name);
-  await expect(provinceSelect).toContainText(selectedProvince.name);
-  await selectAntdOption(page, provinceSelect, '本地演示省');
-  await expect(provinceSelect).toContainText('本地演示省');
-  await page.getByRole('button', { name: '关闭新建项目', exact: true }).click();
-  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
-  await expect(page).toHaveURL(/\/projects$/);
-  await page.getByRole('link', { name: /^(?:upload )?项目导入$/ }).click();
-  const excel = (province: string, city: string) => ({
-    省分: province,
-    地市: city,
-    项目名称: '集团导入-' + randomUUID(),
-    项目负责人: '负责人',
-    首条项目进展: '已交流',
-    下一步动作: '继续跟进',
-    项目建设内容: '集团导入需求',
-    项目阶段: '方案交流',
-    '项目总金额（万）': '5',
-    '格物预计金额（万）': '5',
-  });
-  await upload(page, [
-    excel(selectedProvince.name, outside.name),
-    excel(
-      reference.provinces.find((p) => p.id === ids.province)!.name,
-      reference.cities.find((c) => c.id === ids.city)!.name,
-    ),
-  ]);
-  await confirm(page, 2);
-});
 
 test('数字化导入空值和零保持未认定、完整正负金额认定，可独立按地市或组织筛选', async ({
   page,
@@ -215,20 +64,30 @@ test('数字化导入空值和零保持未认定、完整正负金额认定，�
   await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
   await page.goto('/revenue');
   const filters = page.getByRole('form', { name: '计收筛选', exact: true });
-  await filters.getByRole('textbox', { name: '地市／组织', exact: true }).fill(organization);
+  await filters.getByRole('button', { name: '展开', exact: true }).click();
+  await filters.getByPlaceholder('输入地市或组织名称').fill(organization);
   await filters.getByRole('button', { name: '查询', exact: true }).click();
-  await expect(filters.getByRole('button', { name: '省份／具体组织', exact: true })).toHaveText(
-    '全部',
-  );
+  await expect(
+    resolveAntdSelect(page, filters.getByRole('combobox', { name: '省份／具体组织', exact: true })),
+  ).toHaveText('全部省份／组织');
   const table = page.getByRole('table', { name: '计收明细清单', exact: true });
-  await expect(table.locator('tbody tr')).toHaveCount(4);
-  await expect(table.locator('tbody tr').filter({ hasText: '未认定' })).toHaveCount(2);
-  const positive = table.locator('tbody tr').filter({ hasText: '50.00' });
+  await expect(getAntdTableRows(table)).toHaveCount(4);
+  await expect(getAntdTableRows(table).filter({ hasText: '未认定' })).toHaveCount(2);
+  const positive = getAntdTableRows(table).filter({
+    has: page.getByRole('cell', { name: row.合同编号, exact: true }),
+  });
+  await expect(positive.getByRole('cell', { name: '50', exact: true })).toBeVisible();
   await expect(positive).toContainText('已认定');
-  await expect(table.locator('tbody tr').filter({ hasText: '-missing' })).toHaveCount(0);
-  const negative = table.locator('tbody tr').filter({ hasText: '-negative' });
+  await expect(
+    getAntdTableRows(table).filter({
+      has: page.getByRole('cell', { name: row.合同编号 + '-missing', exact: true }),
+    }),
+  ).toHaveCount(0);
+  const negative = getAntdTableRows(table).filter({
+    has: page.getByRole('cell', { name: row.合同编号 + '-negative', exact: true }),
+  });
   await expect(negative).toContainText('已认定');
-  await expect(negative).toContainText('-1.00');
+  await expect(negative.getByRole('cell', { name: '-1', exact: true })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('revenue-organization-filter.png'),
     fullPage: true,
@@ -261,7 +120,7 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
   expect(denied.status()).toBe(403);
   await page.goto('/capability/gewu');
   await chooseActor(page, group);
-  await page.getByRole('button', { name: '新增部署', exact: true }).click();
+  await page.getByRole('button', { name: /^plus 新增部署$/ }).click();
   const dialog = page.getByRole('dialog', { name: '新增格物部署', exact: true });
   await selectAntdOption(page, '省份', provinceName, { scope: dialog });
   await selectAntdOption(page, '地市', local.name, { scope: dialog });
@@ -272,7 +131,7 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
   }
   await dialog.getByRole('button', { name: '保存部署', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('link', { name: 'Excel 导入', exact: true }).click();
+  await page.locator('a[href="/capability/gewu/import"]').filter({ hasText: 'Excel 导入' }).click();
   const excel = {
     ...fields,
     省份: provinceName,
@@ -350,11 +209,14 @@ test('集团新增和批量登记格物项目，重名失败且地市禁止维�
     if (await direct.count()) await direct.click();
     else await clickTableOverflowAction(page, row, '删除');
     await expect(page.getByRole('dialog', { name: '删除部署记录' })).toBeVisible();
-    if (index === 1)
+    if (index === 1) {
       await page
         .getByRole('dialog', { name: '删除部署记录' })
         .getByRole('button', { name: '取消' })
         .click();
+      await expect(page.getByRole('dialog', { name: '删除部署记录' })).toBeHidden();
+      await expect(page.getByRole('menuitem', { name: '删除', exact: true })).toHaveCount(0);
+    }
   }
   await page
     .getByRole('dialog', { name: '删除部署记录' })

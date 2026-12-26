@@ -11,10 +11,10 @@
 ## Driving it with Playwright
 
 ```sh
-.agents/skills/verify-ndi-java/helpers/run.sh lifecycle.spec.ts --project=desktop
+.agents/skills/verify-ndi-java/helpers/run.sh opportunities.spec.ts --grep 'lifecycle' --project=desktop
 ```
 
-复用 `frontend/e2e/lifecycle.spec.ts`。通过“项目名称”“客户名称”“客户所属行业”“项目总金额（万元）”“客户需求”“项目负责人”“5G工业专网”“预计金额（万元）”“项目进展”“下一步动作”填写表单，点击“创建项目”，断言进入 `/projects/<UUID>`。用“资料用途”“选择文件”“上传资料”准备后续材料，以“发起阶段推进”“指定审批人”“提交阶段推进申请”提交，通过“查看申请”进入审批详情，切换指定审批人后“审批通过”。
+复用 `frontend/e2e/opportunities.spec.ts`。通过“项目名称”“客户名称”“客户所属行业”“项目总金额（万元）”“客户需求”“项目负责人”“5G工业专网”“预计金额（万元）”“项目进展”“下一步动作”填写表单，点击“创建项目”，断言进入 `/projects/<UUID>`。用“资料用途”“选择文件”“上传资料”准备后续材料，以“发起阶段推进”“指定审批人”“提交阶段推进申请”提交，通过“查看申请”进入审批详情，切换指定审批人后“审批通过”。
 
 测试按各阶段填写拟招标月份/中标通知书/合同编号与金额，并读取正式详情 API 核对审批前不变、审批后改变。重大变更回退后合同号和签约金额清空；再次推进再终止，合同保留、阶段 TERMINATED。终态提示“项目已终止，历史进展只读。”，追加进展、上传资料和重大变更入口消失，历史表有 8 行。保存 lifecycle-terminated.png 与完整 trace。
 

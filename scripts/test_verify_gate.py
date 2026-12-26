@@ -66,7 +66,7 @@ class GateTest(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             with patch.object(gate, 'WEB', root):
-                with self.assertRaisesRegex(ValueError, 'missing: .*lifecycle'):
+                with self.assertRaisesRegex(ValueError, 'missing: .*opportunities'):
                     gate.plan({'formal'})
                 (root / 'extra.spec.ts').touch()
                 with self.assertRaisesRegex(ValueError, 'unregistered: .*extra'):
@@ -87,6 +87,17 @@ class GateTest(unittest.TestCase):
             self.assertEqual(selected.count(golden), 1, domain)
         for domain in ('opportunities', 'formal'):
             self.assertIn('session/import-wizard.spec.ts', gate.plan({domain})[0]['SESSION'])
+
+    def test_opportunity_and_workflow_journeys(self):
+        for domain in ('opportunities', 'workflow'):
+            layers = gate.plan({domain})[0]
+            self.assertIn(domain + '.unit.mts', layers['frontend-unit'])
+            self.assertIn(domain + '.spec.ts', layers['LOCAL_ACTOR'])
+            self.assertIn('session/' + domain + '.spec.ts', layers['SESSION'])
+        for domain in ('opportunities', 'revenue'):
+            self.assertIn('workflow.spec.ts', gate.plan({domain})[0]['LOCAL_ACTOR'])
+        for domain in ('opportunities', 'workflow', 'revenue'):
+            self.assertIn('session/approval-self-review.spec.ts', gate.plan({domain})[0]['SESSION'])
 
     def test_runner_failure(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:

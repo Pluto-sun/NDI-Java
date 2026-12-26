@@ -66,6 +66,8 @@ UNIT = {
         ImportTemplateConfigurationServiceTest ScopedImportTemplateTest''',
 }
 FRONTEND = {
+    'opportunities': 'opportunities',
+    'workflow': 'workflow',
     'admin': 'admin',
     'formal': 'formal',
     'cockpit': 'cockpit-drill cockpit provinces',
@@ -76,12 +78,7 @@ FRONTEND = {
     'capability': 'wangwu-metrics',
 }
 LOCAL_ACTOR = {
-    'opportunities': '''
-        attribution-workbench collaboration-province dashboard design-changes disabled-leader
-        draft-deletion-network-import historical-snapshots import-projects lifecycle map-attribution-range
-        map-stage-filter project-dates project-filters project-list-summary project-list-viewport
-        project-region-filters project-ui-layout read-only-documents recent-activities workbench
-        workbench-history workbench-refresh''',
+    'opportunities': DOMAINS['opportunities'][1] + ' draft-deletion-network-import',
     'opportunities formal': 'benchmark-mappings',
     'opportunities revenue capability': 'november-requirements',
     'formal': DOMAINS['formal'][1],
@@ -95,8 +92,7 @@ LOCAL_ACTOR = {
         intelligence-capability monthly-token-failure-export wangwu-cockpit''',
     'admin': 'http-crypto management-ledger-views',
     'admin formal revenue': 'admin-permissions-columns-product-filter',
-    'workflow opportunities': 'approval-records drafts-and-decisions inactivity major-change',
-    'workflow opportunities revenue': 'message-center notifications unified-approval-policy',
+    'workflow opportunities revenue': DOMAINS['workflow'][1],
     'cockpit': 'cockpit-polish module-dashboards',
     # The admin golden suite includes both shared permission and column checks.
     'permission': 'batch-delete-and-topbar ' + DOMAINS['admin'][1],
@@ -115,8 +111,8 @@ SESSION = {
     'capability': 'agent-promote gewu-archives',
     'opportunities workflow revenue': 'approval-self-review',
     'opportunities formal': 'import-wizard',
-    'opportunities': 'project-export-download reviewer-provinces',
-    'workflow': 'inactivity-administration role-permission-messages',
+    'opportunities': DOMAINS['opportunities'][1],
+    'workflow': DOMAINS['workflow'][1],
     'scheduling': 'production scheduling-cockpit',
     'revenue': 'revenue revenue-cockpit',
 }
