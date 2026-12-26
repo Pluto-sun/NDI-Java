@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -13,9 +15,11 @@ import org.springframework.boot.Banner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -24,7 +28,21 @@ class TestDatabaseIsolationTest {
     // No auto-configuration, JDBC driver, real environment or container. Stand in for eager initializers.
     static class Probe {}
 
+    @Test void permitsContextWithoutDatabaseBeans() {
+        try (var context = new GenericApplicationContext()) {
+            context.setEnvironment(new MockEnvironment().withProperty("spring.datasource.url", "jdbc:stub:external"));
+            new TestDatabaseIsolation().initialize(context);
+            context.registerBean(Probe.class);
+            context.refresh();
+            assertThat(context.getBean(Probe.class)).isNotNull();
+        }
+    }
+
     private void rejected(Map<String, Object> overrides, String reason) {
+        rejected(overrides, reason, Map.of("dataSource", Object.class, "flywayInitializer", Object.class));
+    }
+
+    private void rejected(Map<String, Object> overrides, String reason, Map<String, Class<?>> definitions) {
         var environment = new MockEnvironment();
         environment.getPropertySources().addFirst(new SystemEnvironmentPropertySource("systemEnvironment", overrides));
         var attempts = new AtomicInteger();
@@ -35,12 +53,12 @@ class TestDatabaseIsolationTest {
         app.setLogStartupInfo(false);
         app.addInitializers(context -> {
             var beans = (GenericApplicationContext) context;
-            for (String name : new String[]{"dataSource", "flywayInitializer"}) {
-                beans.registerBean(name, Object.class, () -> {
+            definitions.forEach((name, type) -> {
+                beans.registerBean(name, type, () -> {
                     attempts.incrementAndGet();
-                    return new Object();
+                    throw new AssertionError("Unexpected initialization of " + name);
                 });
-            }
+            });
         });
         assertThatThrownBy(() -> {
             try (var ignored = app.run("--spring.profiles.active=local")) {}
@@ -49,8 +67,18 @@ class TestDatabaseIsolationTest {
     }
 
     @Nested class MissingDynamicProperties {
+        @Test void customDataSourceWithoutFlyway() {
+            rejected(Map.of("SPRING_DATASOURCE_URL", "jdbc:stub:external", "SPRING_FLYWAY_ENABLED", "false"),
+                    "expected a TestDatabase URL", Map.of("businessPool", DataSource.class));
+        }
+
         @Nested class SecondLevel {
             @Test void missingContainer() { rejected(Map.of(), "expected a TestDatabase URL"); }
+
+            @Test void standaloneFlywayWithoutDataSource() {
+                rejected(Map.of("SPRING_FLYWAY_URL", "jdbc:stub:external"),
+                        "expected a TestDatabase URL", Map.of("migration", Flyway.class));
+            }
 
             @Test void environmentRedirectsBusinessPoolWithoutFlyway() {
                 rejected(Map.of("SPRING_DATASOURCE_URL", "jdbc:stub:external", "SPRING_FLYWAY_ENABLED", "false"),
@@ -77,12 +105,23 @@ class TestDatabaseIsolationTest {
                 "spring.datasource.hikari.jdbc-url");
     }
 
+    static class RegisteredPool {
+        @Bean
+        DriverManagerDataSource businessPool(Environment environment) {
+            return new DriverManagerDataSource(environment.getRequiredProperty("spring.datasource.url"));
+        }
+    }
+
     @Nested
-    @SpringBootTest(classes = Probe.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
+    @SpringBootTest(classes = RegisteredPool.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
     class WithContainer {
         @DynamicPropertySource static void properties(DynamicPropertyRegistry registry) {
             TestDatabaseIsolation.ENDPOINTS.add(STUB);
             registry.add("spring.datasource.url", () -> STUB);
+        }
+
+        @Test void bindsRegisteredPool(@Autowired DriverManagerDataSource pool) {
+            assertThat(pool.getUrl()).isEqualTo(STUB);
         }
 
         @Nested class Inherited {

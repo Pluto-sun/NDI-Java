@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -17,6 +20,15 @@ public final class TestDatabaseIsolation implements ApplicationContextInitialize
         // DynamicPropertySource is installed by Spring Test during context customization.
         // Check after customization but before DataSource or Flyway bean creation.
         context.addBeanFactoryPostProcessor(factory -> {
+            // Inspect definitions after configuration parsing, without initializing FactoryBeans.
+            // Keep conventional names guarded even when a factory hides the product type.
+            if (!factory.containsBean("dataSource") && !factory.containsBean("flyway")
+                    && !factory.containsBean("flywayInitializer")
+                    && factory.getBeanNamesForType(DataSource.class, true, false).length == 0
+                    && factory.getBeanNamesForType(Flyway.class, true, false).length == 0
+                    && factory.getBeanNamesForType(FlywayMigrationInitializer.class, true, false).length == 0) {
+                return;
+            }
             var binder = Binder.get(context.getEnvironment());
             String url = binder.bind("spring.datasource.url", String.class).orElse("");
             if (!ENDPOINTS.contains(url)) {
