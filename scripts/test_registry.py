@@ -80,16 +80,11 @@ FRONTEND = {
 LOCAL_ACTOR = {
     'opportunities': DOMAINS['opportunities'][1] + ' draft-deletion-network-import',
     'opportunities formal': 'benchmark-mappings',
-    'opportunities revenue capability': 'november-requirements',
+    'opportunities revenue scheduling': 'shared-ledger-filters',
     'formal': DOMAINS['formal'][1],
-    'revenue': '''
-        revenue revenue-category-and-month-filter revenue-cockpit revenue-list-design
-        revenue-network-duplicates revenue-source-search''',
-    'revenue capability': 'import-revenue-device-dec07',
-    'scheduling': 'production scheduling-cockpit',
-    'capability': '''
-        capability-ledger-views gewu-archives gewu-cockpit-link gewu-devices-agent-reviews
-        intelligence-capability monthly-token-failure-export wangwu-cockpit''',
+    'revenue': DOMAINS['revenue'][1],
+    'scheduling': DOMAINS['scheduling'][1],
+    'capability': DOMAINS['capability'][1],
     'admin': 'http-crypto management-ledger-views',
     'admin formal revenue': 'admin-permissions-columns-product-filter',
     'workflow opportunities revenue': DOMAINS['workflow'][1],
@@ -108,13 +103,13 @@ SESSION = {
     'admin': 'administration insecure-http-auth provinces',
     'permission': SESSION_GOLDEN.split('/', 1)[1],
     'sorting': 'column-order',
-    'capability': 'agent-promote gewu-archives',
+    'capability': DOMAINS['capability'][1],
     'opportunities workflow revenue': 'approval-self-review',
     'opportunities formal': 'import-wizard',
     'opportunities': DOMAINS['opportunities'][1],
     'workflow': DOMAINS['workflow'][1],
-    'scheduling': 'production scheduling-cockpit',
-    'revenue': 'revenue revenue-cockpit',
+    'scheduling': DOMAINS['scheduling'][1],
+    'revenue': DOMAINS['revenue'][1],
 }
 
 # The existing specs explicitly skip these three titles on matrix projects.

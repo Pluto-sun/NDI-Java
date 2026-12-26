@@ -99,6 +99,14 @@ class GateTest(unittest.TestCase):
         for domain in ('opportunities', 'workflow', 'revenue'):
             self.assertIn('session/approval-self-review.spec.ts', gate.plan({domain})[0]['SESSION'])
 
+    def test_revenue_scheduling_capability_journeys(self):
+        for domain in ('revenue', 'scheduling', 'capability'):
+            layers = gate.plan({domain})[0]
+            self.assertEqual(layers['LOCAL_ACTOR'].count(domain + '.spec.ts'), 1)
+            self.assertEqual(layers['SESSION'].count('session/' + domain + '.spec.ts'), 1)
+        for domain in ('opportunities', 'scheduling', 'revenue'):
+            self.assertIn('shared-ledger-filters.spec.ts', gate.plan({domain})[0]['LOCAL_ACTOR'])
+
     def test_runner_failure(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
             gate.step('fixture', ['bash', '-c', 'exit 37'])
