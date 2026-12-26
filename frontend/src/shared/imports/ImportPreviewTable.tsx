@@ -52,6 +52,7 @@ export function ImportPreviewTable({
         width: 62,
         render: (_, row) => (
           <Checkbox
+            data-testid="import-preview-select"
             aria-label={`选择第 ${row.rowNumber} 行`}
             checked={selected.has(row.rowNumber)}
             disabled={disabled || !canImportRow(row)}
@@ -155,7 +156,12 @@ export function ImportPreviewTable({
         width: 210,
         render: (_, row) => (
           <div className="import-row-actions">
-            <Button type="link" disabled={disabled} onClick={() => onEdit(row)}>
+            <Button
+              type="link"
+              data-testid="import-preview-edit"
+              disabled={disabled}
+              onClick={() => onEdit(row)}
+            >
               查看／修正第 {row.rowNumber} 行
             </Button>
             {row.nameReview && row.nameReview.level !== 'NONE' && (
@@ -163,6 +169,7 @@ export function ImportPreviewTable({
                 type="link"
                 disabled={disabled || row.status !== 'READY'}
                 onClick={() => onName(row)}
+                data-testid="import-preview-review"
               >
                 处理相似项目
               </Button>
@@ -175,7 +182,10 @@ export function ImportPreviewTable({
   );
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div
+        style={{ display: 'flex', alignItems: 'center', gap: 16 }}
+        data-testid="import-preview-filter"
+      >
         <StatusTabs
           label="预检状态筛选"
           activeKey={filter}
@@ -192,7 +202,13 @@ export function ImportPreviewTable({
         <span className="subtle">每页 10 条，筛选及翻页保留已选行</span>
       </div>
       <p className="subtle">失败筛选包含字段错误及待确认的相似项目；修正或确认后重新归类。</p>
-      <div className="import-preview" ref={scroll} tabIndex={0} aria-label="预检结果，可滚动">
+      <div
+        className="import-preview"
+        data-testid="import-preview-table"
+        ref={scroll}
+        tabIndex={0}
+        aria-label="预检结果，可滚动"
+      >
         <Table<ImportRow>
           rowKey="rowNumber"
           size="small"
@@ -202,11 +218,15 @@ export function ImportPreviewTable({
           tableLayout="fixed"
           components={{ table: PreviewTable }}
           locale={{ emptyText: '暂无符合筛选条件的数据' }}
-          onRow={(_, index) => ({ 'aria-rowindex': start + (index ?? 0) + 2 })}
+          onRow={(row, index) => ({
+            'data-testid': 'import-preview-row-' + row.rowNumber,
+            'aria-rowindex': start + (index ?? 0) + 2,
+          })}
         />
       </div>
       <nav
         className="import-pagination"
+        data-testid="import-preview-pagination"
         aria-label={`${config.title}导入预检分页`}
         style={{
           display: 'flex',
@@ -217,13 +237,18 @@ export function ImportPreviewTable({
         }}
       >
         共 {rows.length} 条
-        <Button disabled={disabled || safePage === 0} onClick={() => changePage(safePage - 1)}>
+        <Button
+          disabled={disabled || safePage === 0}
+          onClick={() => changePage(safePage - 1)}
+          data-testid="import-preview-prev"
+        >
           上一页
         </Button>
         第 {safePage + 1} / {Math.max(1, pages)} 页
         <Button
           disabled={disabled || safePage + 1 >= pages}
           onClick={() => changePage(safePage + 1)}
+          data-testid="import-preview-next"
         >
           下一页
         </Button>

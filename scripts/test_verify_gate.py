@@ -72,6 +72,22 @@ class GateTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'unregistered: .*extra'):
                     gate.plan({'formal'})
 
+    def test_admin_shared_journeys(self):
+        for dependency in ('permission', 'sorting'):
+            for domain in gate.reg.SHARED[dependency].split():
+                self.assertIn('admin.spec.ts', gate.plan({domain})[0]['LOCAL_ACTOR'])
+        admin = gate.plan({'admin'})[0]
+        self.assertIn('admin.unit.mts', admin['frontend-unit'])
+        self.assertEqual(admin['SESSION'], gate.plan(set(gate.reg.DOMAINS))[0]['SESSION'])
+
+    def test_session_golden_covers_permission_consumers(self):
+        golden = gate.reg.SESSION_GOLDEN + '.spec.ts'
+        for domain in gate.reg.SHARED['permission'].split():
+            selected = gate.plan({domain})[0]['SESSION']
+            self.assertEqual(selected.count(golden), 1, domain)
+        for domain in ('opportunities', 'formal'):
+            self.assertIn('session/import-wizard.spec.ts', gate.plan({domain})[0]['SESSION'])
+
     def test_runner_failure(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
             gate.step('fixture', ['bash', '-c', 'exit 37'])

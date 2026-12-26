@@ -3,18 +3,20 @@ import { getAntdFormItem } from './antd-helpers';
 import { chooseActor, ids } from './support/projects';
 
 test('新增项目保留查询串，后退可继续编辑，改回原值后直接退出', async ({ page }) => {
-  await page.goto('/projects');
+  await page.goto('/opportunities');
   await chooseActor(page, ids.reporter);
-  await page.goto('/projects?coCreationBenchmark=false&page=1');
-  const open = page.getByTestId('projects-create-link');
+  await page.goto('/opportunities?coCreationBenchmark=false&page=1');
+  const open = page.getByTestId('opportunities-create-link');
   await expect(open).toBeVisible();
   const list = page.url();
+  expect(new URL(list).searchParams.get('coCreationBenchmark')).toBe('false');
+  expect(new URL(list).searchParams.get('page')).toBe('1');
   await open.click();
-  const dialog = page.getByRole('dialog', { name: /^新建项目/ });
-  const name = getAntdFormItem(dialog, '项目名称').getByRole('textbox');
+  const dialog = page.getByRole('dialog', { name: /^新建商机/ });
+  const name = getAntdFormItem(dialog, '商机名称').getByRole('textbox');
   await expect(name).toHaveValue('');
   await expect(page).toHaveURL(
-    (url) => url.pathname === '/projects/new' && url.search === new URL(list).search,
+    (url) => url.pathname === '/opportunities/new' && url.search === new URL(list).search,
   );
   await name.fill('保留输入');
   await page.goBack();

@@ -1,5 +1,5 @@
 """Exact current names. Spec stems are relative to frontend/e2e in each mode.
-Golden spec targets describe the migration only. Never select a future file to replace a live one.
+Select golden specs only after their scenarios have migrated.
 """
 
 # domain -> application IT, golden spec stem
@@ -66,6 +66,8 @@ UNIT = {
         ImportTemplateConfigurationServiceTest ScopedImportTemplateTest''',
 }
 FRONTEND = {
+    'admin': 'admin',
+    'formal': 'formal',
     'cockpit': 'cockpit-drill cockpit provinces',
     'import': 'import-templates',
     'sorting': 'list-columns',
@@ -82,7 +84,7 @@ LOCAL_ACTOR = {
         workbench-history workbench-refresh''',
     'opportunities formal': 'benchmark-mappings',
     'opportunities revenue capability': 'november-requirements',
-    'formal': 'formal-merge-governance formal-project-batch formal-project-single formal-unified-number',
+    'formal': DOMAINS['formal'][1],
     'revenue': '''
         revenue revenue-category-and-month-filter revenue-cockpit revenue-list-design
         revenue-network-duplicates revenue-source-search''',
@@ -91,13 +93,14 @@ LOCAL_ACTOR = {
     'capability': '''
         capability-ledger-views gewu-archives gewu-cockpit-link gewu-devices-agent-reviews
         intelligence-capability monthly-token-failure-export wangwu-cockpit''',
-    'admin': 'http-crypto management-ledger-views operation-audit',
+    'admin': 'http-crypto management-ledger-views',
     'admin formal revenue': 'admin-permissions-columns-product-filter',
     'workflow opportunities': 'approval-records drafts-and-decisions inactivity major-change',
     'workflow opportunities revenue': 'message-center notifications unified-approval-policy',
     'cockpit': 'cockpit-polish module-dashboards',
-    'permission': 'batch-delete-and-topbar role-permission-local-actor',
-    'sorting': 'list-column-pagination list-columns sorting-reminder-configuration',
+    # The admin golden suite includes both shared permission and column checks.
+    'permission': 'batch-delete-and-topbar ' + DOMAINS['admin'][1],
+    'sorting': 'list-column-pagination sorting-reminder-configuration',
     'export': 'export-fields ledger-dec09',
     'import': 'import-limits import-preview-pagination import-templates',
     'shell': '''
@@ -106,13 +109,13 @@ LOCAL_ACTOR = {
 }
 # SESSION is a mode, not an eighth domain. Admin owns the whole auth suite.
 SESSION = {
-    'admin': 'account administration backups insecure-http-auth provinces',
-    'permission': 'logout-resume role-permissions',
+    'admin': 'administration insecure-http-auth provinces',
+    'permission': SESSION_GOLDEN.split('/', 1)[1],
     'sorting': 'column-order',
     'capability': 'agent-promote gewu-archives',
     'opportunities workflow revenue': 'approval-self-review',
-    'opportunities capability': 'browser-file-entries',
-    'opportunities': 'import-wizard project-export-download reviewer-provinces',
+    'opportunities formal': 'import-wizard',
+    'opportunities': 'project-export-download reviewer-provinces',
     'workflow': 'inactivity-administration role-permission-messages',
     'scheduling': 'production scheduling-cockpit',
     'revenue': 'revenue revenue-cockpit',

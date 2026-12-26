@@ -1,3 +1,4 @@
+import { shellPrefix } from './shellTestIds';
 import { MoreOutlined } from '@ant-design/icons';
 import { App, Button, Dropdown, Popconfirm, Space } from 'antd';
 import type { MenuProps } from 'antd';
@@ -43,8 +44,11 @@ export function TableActionCell({
   const primary = visible.slice(0, primaryLimit);
   const overflow = visible.slice(primaryLimit);
 
+  const actionId = (item: TableActionItem) =>
+    item['data-testid'] ?? 'table-action-' + shellPrefix(item.key, 'item');
   const menuItems: MenuProps['items'] = overflow.map((item) => ({
     key: item.key,
+    'data-testid': actionId(item),
     label: item.label,
     danger: item.danger,
     disabled: item.disabled || item.loading,
@@ -70,7 +74,7 @@ export function TableActionCell({
       orientation="horizontal"
       size={8}
       className="ndi-antd-scope"
-      data-testid={testId}
+      data-testid={testId ?? 'table-action-cell'}
       style={{ whiteSpace: 'nowrap', flexWrap: 'nowrap' }}
     >
       {primary.map((item) => {
@@ -82,7 +86,7 @@ export function TableActionCell({
             danger={item.danger}
             disabled={item.disabled}
             loading={item.loading}
-            data-testid={item['data-testid']}
+            data-testid={actionId(item)}
             onClick={item.confirm ? undefined : item.onClick}
             style={{ paddingInline: 0, border: 0, boxShadow: 'none', whiteSpace: 'nowrap' }}
           >
@@ -116,6 +120,7 @@ export function TableActionCell({
             size="small"
             icon={<MoreOutlined />}
             aria-label={moreAriaLabel}
+            data-testid="table-action-more"
             style={{ paddingInline: 0, width: 16, border: 0 }}
           />
         </Dropdown>

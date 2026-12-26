@@ -1,3 +1,4 @@
+import { shellPrefix } from '../ui/shellTestIds';
 import { HolderOutlined } from '@ant-design/icons';
 import { Button, Checkbox, Space, Tag } from 'antd';
 import { useState } from 'react';
@@ -32,6 +33,7 @@ export function ColumnChoices({
     <ol className="ndi-antd-scope column-choices">
       {fields.map(({ id, label }, index) => (
         <li
+          data-testid={'column-choice-' + shellPrefix(id, 'field')}
           key={id}
           className={dragging === id ? 'column-choice-dragging' : undefined}
           onDragOver={(event) => {
@@ -46,6 +48,7 @@ export function ColumnChoices({
           {move && (
             <span
               className="column-drag"
+              data-testid="column-choice-drag"
               aria-hidden="true"
               draggable
               title="拖动排序"
@@ -61,6 +64,7 @@ export function ColumnChoices({
           )}
           <div style={{ flex: 1, minWidth: 0 }}>
             <Checkbox
+              data-testid="column-choice-toggle"
               checked={isLocked?.(id) ? true : selected(id)}
               disabled={!toggle || Boolean(isLocked?.(id))}
               onChange={() => {
@@ -76,6 +80,7 @@ export function ColumnChoices({
                 type="link"
                 size="small"
                 aria-label={label + '上移'}
+                data-testid="column-choice-up"
                 onClick={() => move(id, fields[index - 1].id)}
                 disabled={index === 0}
                 style={{ paddingInline: 4 }}
@@ -86,6 +91,7 @@ export function ColumnChoices({
                 type="link"
                 size="small"
                 aria-label={label + '下移'}
+                data-testid="column-choice-down"
                 onClick={() => move(id, fields[index + 1].id)}
                 disabled={index === fields.length - 1}
                 style={{ paddingInline: 4 }}

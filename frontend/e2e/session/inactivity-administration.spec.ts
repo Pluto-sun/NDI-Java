@@ -75,9 +75,9 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
     });
     const before = (await (await city.request.get(`/api/v1/opportunities/${project.id}`)).json())
       .data;
-    await expect(page.getByRole('button', { name: '手动发起督办', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /^(?:plus )?手动发起督办$/ })).toBeDisabled();
     await page.getByLabel('项目名称', { exact: true }).fill(name);
-    await page.getByRole('button', { name: '查询督办项目', exact: true }).click();
+    await page.getByRole('button', { name: /^(?:search )?查询督办项目$/ }).click();
     const select = page.getByRole('combobox', { name: '测试项目', exact: true });
     await select.click();
     const popup = page.locator('.ant-select-dropdown:visible');
@@ -97,7 +97,7 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
       )
         writes++;
     });
-    await page.getByRole('button', { name: '手动发起督办', exact: true }).click();
+    await page.getByRole('button', { name: /^(?:plus )?手动发起督办$/ }).click();
     await expect(page.getByRole('heading', { name: '确认发送督办', exact: true })).toBeFocused();
     await page.getByRole('button', { name: '取消发送', exact: true }).click();
     expect(requests).toBe(0);
@@ -111,7 +111,7 @@ test('管理员确认演练三个督办层级、重复发送去重，业务账�
             ? '33 天：通知接口人'
             : '36 天：通知集团',
       );
-      await page.getByRole('button', { name: '手动发起督办', exact: true }).click();
+      await page.getByRole('button', { name: /^(?:plus )?手动发起督办$/ }).click();
       await page.getByRole('button', { name: '确认发送', exact: true }).click();
       if (index === 1)
         await expect(

@@ -45,6 +45,7 @@ export function ImportFieldMapping({
         width: '34%',
         render: (_, { name }) => (
           <Select
+            data-testid="import-mapping-select"
             aria-label={`映射：${label(name)}`}
             data-import-value={mapping[name] ?? ''}
             style={{ width: '100%' }}
@@ -77,12 +78,16 @@ export function ImportFieldMapping({
     ];
   }, [task, configuration, onChange, disabled, fieldLabel]);
   return (
-    <section aria-label="字段映射设置">
+    <section data-testid="import-field-mapping" aria-label="字段映射设置">
       <h2 tabIndex={-1}>第二步：字段映射</h2>
       <p>
         已根据表头自动匹配，请逐项核对。必填列完成映射后才可开始预检；行内空值仍可在预检中修正。
       </p>
-      <div style={{ minHeight: 220 }} aria-label="字段映射表格，可滚动">
+      <div
+        data-testid="import-mapping-table"
+        style={{ minHeight: 220 }}
+        aria-label="字段映射表格，可滚动"
+      >
         <Table<Rule>
           rowKey="name"
           size="small"

@@ -998,6 +998,53 @@ class FormalProjectIT extends ApplicationMySqlIT {
         }
     }
 
+    @Nested
+    class SingleApproval {
+        @Test void pendingNumberIsExclusiveAndApprovedConflictKeepsSourceAndAmounts() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var reference = service.reference(admin);
+            var city = reference.cities().getFirst();
+            var province = city.provinceId();
+            var source = reference.provinces().stream()
+                    .filter(p -> !p.id().equals(province)).findFirst().orElseThrow();
+            var reporter = user("CITY_REPORTER", province);
+            jdbc.update("UPDATE identity_user_account SET city_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                    city.id().toString(), reporter.toString());
+            var mvc = MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+            String path = "/api/v1/formal-projects";
+            String number = "FORMAL-" + UUID.randomUUID();
+            String body = """
+                    {"action":"CREATE","refType":"CONTRACT","refNo":"%s","unifiedName":"%s",
+                     "sourceOrg":"异省来源组织","sourceProvince":"%s","provinceId":"%s","cityId":"%s",
+                     "contractAmount":100,"products":{"gewu":80}}
+                    """.formatted(number, number, source.name(), province, city.id());
+            var result = mvc.perform(post(path).header("X-NDI-Actor-Id", reporter)
+                            .contentType("application/json").content(body))
+                    .andExpect(status().is2xxSuccessful()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                    .andReturn();
+            var ticket = UUID.fromString(json.readTree(result.getResponse().getContentAsByteArray())
+                    .at("/data/approvalId").asText());
+            mvc.perform(post(path).header("X-NDI-Actor-Id", reporter).contentType("application/json").content(body))
+                    .andExpect(status().isConflict());
+            assertEquals(1, service.tickets(admin, "inbox", 0, 20).totalElements());
+            service.decide(admin, ticket, new Decision(0L, "APPROVED", null));
+            mvc.perform(post(path + "/check-conflict").header("X-NDI-Actor-Id", reporter)
+                            .contentType("application/json")
+                            .content(json.writeValueAsBytes(Map.of("refType", "CONTRACT", "refNo", number))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.existing.sourceProvince").value(source.name()))
+                    .andExpect(jsonPath("$.data.existing.provinceId").value(province.toString()))
+                    .andExpect(jsonPath("$.data.existing.contractAmount").value(100))
+                    .andExpect(jsonPath("$.data.existing.benchmark").value(false))
+                    .andExpect(jsonPath("$.data.existing.revenueStatus").value("未计收"))
+                    .andExpect(jsonPath("$.data.existing.revenueTotal").value(org.hamcrest.Matchers.matchesPattern("0(\\.0+)?")))
+                    .andExpect(jsonPath("$.data.existing.products.gewu").value(org.hamcrest.Matchers.matchesPattern("80(\\.0+)?")))
+                    .andExpect(jsonPath("$.data.existing.attributionConflict").value(false))
+                    .andExpect(jsonPath("$.data.existing.autoCreated").value(false));
+        }
+    }
+
     @Test void approvalLocksAndScope() throws Exception {
         var reviewer = user("GROUP_REVIEWER", null);
         var provinces = service.reference(reviewer).provinces();

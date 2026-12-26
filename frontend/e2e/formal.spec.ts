@@ -1,0 +1,374 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect } from '@playwright/test';
+import { accountAction, activeSelectDropdown } from './antd-helpers';
+import { chooseActor, ids } from './support/projects';
+import { createFormalPair, createFormalBatch, workbook } from './support/formalPair';
+import { importWorkbook } from './support/importWorkbook';
+import { requiredRevenueFields } from './support/revenue';
+
+import { revenueStatuses } from '../src/features/formal-projects/types';
+
+const root = 'http://127.0.0.1:18080/api/v1/formal-projects';
+const admin = { 'X-NDI-Actor-Id': ids.admin };
+test('正式项目单条审批冻结异省来源，审批后按编号重查', async ({ page, request }) => {
+  const headers = { 'X-NDI-Actor-Id': ids.reporter };
+  const reference = await request.get(root + '/reference', { headers });
+  expect(reference.ok()).toBeTruthy();
+  const provinces = (await reference.json()).data.provinces as { id: string; name: string }[];
+  const source = provinces.find((p) => p.id !== ids.province);
+  if (!source) throw new Error('验收库缺少异省来源');
+  const refNo = 'FORMAL-' + randomUUID();
+  const data = {
+    action: 'CREATE',
+    refType: 'CONTRACT',
+    refNo,
+    sourceOrg: '异省来源组织',
+    sourceProvince: source.name,
+    provinceId: ids.province,
+    cityId: ids.city,
+    unifiedName: refNo,
+    contractAmount: 100,
+    products: { gewu: 80 },
+  };
+  const created = await request.post(root, { headers, data });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  expect((await created.json()).data.status).toBe('PENDING');
+  await page.goto('/approvals?sourceType=FORMAL_PROJECT');
+  await chooseActor(page, ids.admin);
+  const row = page.getByRole('row').filter({ hasText: refNo });
+  await row.getByRole('button', { name: '查看详情' }).click();
+  const drawer = page.getByRole('dialog').filter({ hasText: refNo });
+  await expect(drawer).toContainText(source.name);
+  await expect(drawer).toContainText('异省来源组织');
+  await page.getByTestId('approval-drawer-approve-btn').click();
+  await page.getByRole('button', { name: '确认通过', exact: true }).click();
+  await expect(page.getByTestId('approval-detail-drawer')).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await page.goto('/projects?keyword=' + refNo);
+  await page.reload();
+  await row.getByRole('button', { name: '详情', exact: true }).click();
+  const detail = page.getByTestId('formal-project-detail-drawer');
+  await expect(detail).toContainText(source.name);
+  await expect(page.getByTestId('formal-project-detail-merge-btn')).toBeEnabled();
+  await expect(detail).toContainText('未计收');
+  await expect(detail.getByTestId('formal-project-linked-revenue')).toContainText('共 0 条');
+  await expect(detail).toContainText('无负向冲销');
+  await expect(detail.getByTestId('formal-project-attribution-conflict')).toHaveCount(0);
+});
+
+test('正式项目两条导入只生成一单，审批前不可见，审批后整批生效', async ({ page, request }) => {
+  const prefix = randomUUID();
+  await page.goto('/projects');
+  await chooseActor(page, ids.reporter);
+  await page.getByRole('link', { name: /项目导入$/ }).click();
+  const wizard = page.getByTestId('formal-import');
+  await wizard
+    .locator('input[type=file]')
+    .setInputFiles(await workbook(request, prefix, '本地演示市'));
+  await expect(wizard.getByText('校验通过', { exact: true })).toHaveCount(2);
+  const response = page.waitForResponse('**/formal-projects/imports/*/confirm');
+  await page.getByRole('button', { name: /暂存批次表/ }).click();
+  const result = (await (await response).json()).data;
+  expect(result).toMatchObject({ status: 'PENDING', affected: 0, skipped: 0 });
+  await expect(wizard).toContainText(result.approvalId);
+  const list = async () =>
+    (await (await request.get(root + '?keyword=' + prefix, { headers: admin })).json()).data;
+  expect((await list()).totalElements).toBe(0);
+  await page
+    .getByRole('dialog', { name: 'Excel 正式项目导入' })
+    .getByRole('button', { name: /完\s*成/ })
+    .click();
+  await accountAction(page, '切换测试账号');
+  await chooseActor(page, ids.admin);
+  await page.goto('/approvals?sourceType=FORMAL_PROJECT');
+  const row = page.getByTestId('approval-detail-' + result.approvalId);
+  await row.click();
+  const table = page.getByTestId('approval-detail-drawer');
+  for (const suffix of ['A', 'B']) await expect(table).toContainText(prefix + suffix);
+  await expect(table).toContainText('新增');
+  await page.getByTestId('approval-drawer-approve-btn').click();
+  await page.getByRole('button', { name: '确认通过', exact: true }).click();
+  await expect(page.getByTestId('approval-detail-drawer')).toBeHidden();
+  await expect(row).toHaveCount(0);
+  const approved = await list();
+  expect(approved.totalElements).toBe(2);
+  expect(approved.items).toHaveLength(2);
+  for (const item of approved.items) {
+    expect(item).toMatchObject({
+      revenueStatus: '未计收',
+      revenueEntryCount: 0,
+      attributionConflict: false,
+      autoCreated: false,
+    });
+  }
+});
+
+test('正式项目批量软删只提交勾选项及其版本', async ({ page, request }) => {
+  const prefix = randomUUID();
+  const items = await createFormalPair(request, prefix);
+  const { id, version, refNo } = items[0];
+  await page.goto('/projects?keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  const row = page.getByRole('row').filter({ hasText: refNo });
+  const statusInput = page.getByRole('combobox', { name: '计收状态' });
+  await statusInput.click();
+  const dropdown = await activeSelectDropdown(page, statusInput);
+  for (const status of revenueStatuses) {
+    await expect(
+      dropdown.getByText(status, { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+  }
+  await page.keyboard.press('Escape');
+  await row.getByRole('checkbox').check();
+  await expect(page.getByTestId('formal-projects-merge-btn')).toBeDisabled();
+  await page.getByRole('button', { name: /批量软删（免审直通）/ }).click();
+  const deletion = page.waitForRequest('**/formal-projects/batch-delete');
+  await page
+    .getByRole('dialog', { name: '确认批量软删' })
+    .getByRole('button', { name: '确认软删' })
+    .click();
+  expect((await deletion).postDataJSON()).toEqual([{ id, version }]);
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: items[1].refNo })).toBeVisible();
+  expect((await request.get(root + '/' + id, { headers: admin })).status()).toBe(404);
+});
+
+test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、撤销和负净额复查', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  const prefix = randomUUID();
+  const items = await createFormalPair(request, prefix);
+  await page.goto('/projects?keyword=' + prefix);
+  await chooseActor(page, ids.reporter);
+  const row = (value: string) => page.getByRole('row').filter({ hasText: value });
+  for (const item of items) await row(item.refNo).getByRole('checkbox').check();
+  await page.getByTestId('formal-projects-merge-btn').click();
+  const drawer = page.getByTestId('formal-project-merge-drawer');
+  await expect(drawer).toContainText('双方均有签约额');
+  await expect(drawer).toContainText('生效别名自动路由预览');
+  await page.getByTestId('formal-merge-reason-input').fill('去重' + prefix);
+  const submitted = page.waitForRequest(
+    (r) => r.url().endsWith('/formal-projects/merges') && r.method() === 'POST',
+  );
+  await page.getByTestId('formal-merge-submit-btn').click();
+  const selection = (await submitted).postDataJSON();
+  const sourceId = selection.sourceIds[0];
+  const source = items.find((item) => item.id === sourceId);
+  if (!source) throw new Error('被合并方不在勾选项目中');
+  await expect(drawer).toBeHidden();
+  await accountAction(page, '切换测试账号');
+  await chooseActor(page, ids.admin);
+  await page.goto('/approvals?sourceType=FORMAL_PROJECT');
+  const approval = row(prefix);
+
+  await approval.getByRole('button', { name: '查看详情' }).click();
+  const card = page.getByTestId('formal-approval-merge-preview');
+  await expect(card).toContainText('去重' + prefix);
+  for (const item of items) await expect(card).toContainText(item.refNo);
+  await page.getByTestId('approval-drawer-approve-btn').click();
+  await page.getByRole('button', { name: '确认通过', exact: true }).click();
+  await expect(page.getByTestId('approval-detail-drawer')).toBeHidden();
+  await expect(card).toBeHidden();
+  const maskWarnings: string[] = [];
+  page.on('console', (message) => {
+    if (/\[antd: Modal\].*maskClosable.*deprecated/.test(message.text())) {
+      maskWarnings.push(message.text());
+    }
+  });
+  await page.goto('/projects/merges?keyword=' + prefix);
+  const mergeRow = page
+    .getByTestId('formal-merges-table')
+    .getByRole('row')
+    .filter({ hasText: prefix });
+  await mergeRow.getByTestId('formal-merge-snapshot-btn').click();
+  await expect(page.getByTestId('formal-merge-snapshot-drawer')).toContainText(source.refNo);
+  // 手工认定仅允许正数。在另一页导入冲销，保持原快照打开，以验证撤销前重新取数。
+  const revenue = await page.context().newPage();
+  await revenue.goto('/revenue/import');
+  await chooseActor(revenue, ids.admin);
+  await revenue.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+    name: '旧号冲销.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: importWorkbook([
+      {
+        ...requiredRevenueFields,
+        三化分类: '数字化',
+        合同编号: source.refNo,
+        项目名称: prefix,
+        认定金额: '-1.000000000000001',
+        通报项目名称: prefix,
+        项目状态: '已上线',
+        '对应省分（集成）': '本地演示省',
+      },
+    ]),
+  });
+  await revenue.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+  await revenue.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+  await revenue.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
+  await expect(revenue.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
+  await revenue.close();
+  const readProjects = async () => {
+    const result = await request.get(
+      'http://127.0.0.1:18080/api/v1/formal-projects?keyword=' + prefix,
+      {
+        headers: { 'X-NDI-Actor-Id': ids.admin },
+      },
+    );
+    expect(result.ok(), await result.text()).toBeTruthy();
+    return (await result.json()).data.items as { id: string; revenueTotal: string }[];
+  };
+  const target = items.find((item) => item.id !== sourceId);
+  if (!target) throw new Error('主项目不在勾选项目中');
+  const offset = '-0.0001000000000000001';
+  expect(await readProjects()).toMatchObject([{ id: target.id, revenueTotal: offset }]);
+  await page.getByTestId('formal-merge-snapshot-rollback-btn').click();
+  await expect(page.getByTestId('formal-merge-rollback-routed-warning')).toContainText('1 笔');
+  await page.mouse.click(10, 10);
+  await expect(page.getByTestId('formal-merge-rollback-reason-input')).toBeVisible();
+  expect(maskWarnings).toEqual([]);
+  await page.getByTestId('formal-merge-rollback-reason-input').fill('回源核验');
+  await page.getByTestId('formal-merge-rollback-confirm-btn').click();
+  await expect(mergeRow).toContainText('已撤销');
+  const restored = await readProjects();
+  expect(restored).toHaveLength(2);
+  expect(restored.find((item) => item.id === sourceId)?.revenueTotal).toBe(offset);
+  expect(restored.find((item) => item.id === target.id)?.revenueTotal).toMatch(/^0(?:\.0+)?$/);
+  await page.goto('/projects/governance?tab=NEGATIVE_NET&keyword=' + source.refNo);
+  await expect(page.getByTestId('governance-category-tabs').getByRole('tab')).toHaveCount(4);
+  await expect(page.getByTestId('governance-full-backfill-btn')).toBeVisible();
+  const negativeRow = page
+    .getByTestId('governance-negative-table')
+    .getByRole('row')
+    .filter({ hasText: source.refNo });
+  await expect(negativeRow).toContainText('-0.0001000000000000001');
+  await negativeRow.getByTestId('governance-recalculate-btn').click();
+  await expect(page.getByTestId('governance-action-drawer')).toContainText('-1.000000000000001');
+  await page.getByTestId('governance-drawer-submit-btn').click();
+  await expect(page.getByText(/异常仍存在/)).toBeVisible();
+  await expect(negativeRow).toBeVisible();
+});
+
+test('管理员从详情按编号检索并直通合并', async ({ page, request }) => {
+  const prefix = randomUUID();
+  const [target, source] = await createFormalPair(request, prefix);
+  await page.goto('/projects/' + target.id + '?keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  await page.getByTestId('formal-project-detail-merge-btn').click();
+  const input = page.getByTestId('formal-merge-source-select').getByRole('combobox');
+  await input.click();
+  const search = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname.endsWith('/formal-projects') &&
+      new URL(r.url()).searchParams.get('keyword') === source.refNo,
+  );
+  await input.fill(source.refNo);
+  expect((await search).ok()).toBeTruthy();
+  const dropdown = await activeSelectDropdown(page, input);
+  await dropdown.getByText(source.refNo + '（' + source.refNo + '）', { exact: true }).click();
+  await page.getByTestId('formal-merge-reason-input').fill('核对后合并');
+  const response = page.waitForResponse(
+    (r) => r.url().endsWith('/formal-projects/merges') && r.request().method() === 'POST',
+  );
+  await page.getByTestId('formal-merge-submit-btn').click();
+  expect((await (await response).json()).data.status).toBe('APPLIED');
+  await expect(page.getByRole('row').filter({ hasText: prefix })).toHaveCount(1);
+});
+
+test('业务编号兜底筛选、补录冲突预填、两源合并与整批撤销', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  const prefix = randomUUID();
+  const items = await createFormalBatch(request, prefix, true);
+  const id = (suffix: string) => items.find((item) => item.refNo === prefix + suffix)?.id;
+  await page.goto('/projects?numberStatus=BIZ_FALLBACK&keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  const table = page.getByTestId('formal-project-table');
+  await expect(table.getByTestId('formal-number-fallback-tag')).toHaveCount(1);
+  await expect(table).not.toContainText(prefix + 'B');
+  await table.getByRole('button', { name: '详情', exact: true }).click();
+  await page.getByTestId('formal-number-edit-btn').click();
+  await page.getByTestId('formal-number-input').fill('　' + prefix + 'B ');
+  await page.getByTestId('formal-project-submit-btn').click();
+  await page.getByTestId('formal-number-merge-btn').click();
+  const drawer = page.getByTestId('formal-project-merge-drawer');
+  await expect(drawer.getByTestId('formal-merge-target-select')).toContainText(prefix + 'B');
+  await expect(drawer.getByTestId('formal-merge-source-select')).toContainText(prefix + 'A');
+  const input = drawer.getByTestId('formal-merge-source-select').getByRole('combobox');
+  await input.click();
+  await input.fill(prefix + 'C');
+  await (
+    await activeSelectDropdown(page, input)
+  )
+    .getByText(prefix + 'C（' + prefix + 'C）', { exact: true })
+    .click();
+  await drawer.getByText('主保留项目', { exact: true }).click();
+  await expect(drawer.getByTestId('formal-merge-source-list')).toContainText(prefix + 'C');
+  await expect(drawer.getByTestId('formal-merge-adopt-source-name')).toHaveCount(0);
+  await drawer.getByTestId('formal-merge-reason-input').fill(prefix);
+  const merged = page.waitForResponse('**/formal-projects/merges');
+  await page.getByTestId('formal-merge-submit-btn').click();
+  const response = await merged;
+  expect(response.ok()).toBeTruthy();
+  const body = response.request().postDataJSON();
+  expect(body.targetId).toBe(id('B'));
+  expect(body.sourceIds.sort()).toEqual([id('A'), id('C')].sort());
+  await expect(drawer).toBeHidden();
+  await page.goto('/projects/merges?keyword=' + prefix);
+  await expect(page.getByTestId('formal-merge-source-count')).toHaveText('2 个源项目');
+  await page.getByTestId('formal-merge-rollback-btn').click();
+  await page.getByTestId('formal-merge-rollback-reason-input').fill(prefix);
+  const restored = page.waitForResponse('**/formal-projects/merges/*/rollback');
+  await page.getByTestId('formal-merge-rollback-confirm-btn').click();
+  expect((await (await restored).json()).data.sources).toHaveLength(2);
+});
+
+test('/projects saved view, URL history, filters and refresh', async ({ page }, info) => {
+  const value = `management-${info.project.name}-${randomUUID().slice(0, 8)}`;
+  await page.goto('/projects');
+  await chooseActor(page, ids.admin);
+  const ledger = page.getByTestId('formal-projects-page');
+  const tools = ledger.getByRole('group', { name: '列表视图工具', exact: true });
+  const filtered = () =>
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === '/api/v1/formal-projects' && url.searchParams.get('keyword') === value
+      );
+    });
+  const first = filtered();
+  await page.goto(`/projects?keyword=${value}&unknown=ignored`);
+  expect((await (await first).json()).data.totalElements).toBe(0);
+  await expect(ledger.getByTestId('formal-project-table')).toContainText('暂无数据');
+  await expect(tools).toHaveCount(1);
+  const warning = tools.getByText('已忽略未知或非法的筛选参数。', { exact: true });
+  await expect(warning).toHaveCount(1);
+  await expect(warning).toBeVisible();
+  await expect(ledger.locator('.ant-card .ant-card')).toHaveCount(0);
+  await tools.getByRole('button', { name: '保存视图', exact: true }).click();
+  await page.getByRole('textbox', { name: '视图名称' }).fill(value);
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  const reload = filtered();
+  await page.reload();
+  expect((await reload).ok()).toBeTruthy();
+  const refresh = filtered();
+  await tools.getByRole('button', { name: '刷新列表', exact: true }).click();
+  expect((await refresh).ok()).toBeTruthy();
+  await expect(page).toHaveURL((url) => url.searchParams.get('keyword') === value);
+  await expect(tools.locator('.ant-tag')).toHaveCount(0);
+  await expect(tools.getByRole('button', { name: '清空筛选' })).toHaveCount(0);
+  await ledger.getByTestId('filter-reset-btn').click();
+  const cleared = (url: URL) => !url.searchParams.has('keyword');
+  await expect(page).toHaveURL(cleared);
+  await tools.getByRole('combobox', { name: '保存的视图', exact: true }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('keyword') === value && !url.searchParams.has('page'),
+  );
+  await tools.getByRole('button', { name: '删除视图', exact: true }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(cleared);
+  await page.goForward();
+  await expect(page).toHaveURL((url) => url.searchParams.get('keyword') === value);
+});

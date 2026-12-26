@@ -1,3 +1,4 @@
+import { activeSelectDropdown } from './support/antd-select';
 import { clearAntdSelect, selectAntdOption, resolveAntdSelect } from './antd-helpers';
 import { expectDescription } from './support/ledgerLayout';
 import { chooseListOptions } from './support/listFilters';
@@ -145,28 +146,32 @@ test('下拉随页面及嵌套滚动对齐，选项可独立滚动，锚点离�
   await page.goto('/revenue');
   await chooseActor(page, ids.admin);
   const region = page.getByRole('form', { name: '计收筛选' });
-  const trigger = region.getByRole('button', { name: '省份／具体组织' });
-  const panel = page.getByRole('group', { name: '省份／具体组织', exact: true });
-  const choices = panel.getByRole('dialog', { name: '省份／具体组织选项', exact: true });
+  const input = region.getByRole('combobox', { name: '省份／具体组织' });
+  const trigger = resolveAntdSelect(region, input);
+  const content = page.locator('#main-content');
   await expect(trigger).toBeVisible();
-  await page.locator('#main-content').evaluate((element) => {
-    element.style.minHeight = '200vh';
+  await content.evaluate((element) => {
+    const spacer = document.createElement('div');
+    spacer.style.cssText = 'min-height:200vh;flex:none';
+    element.append(spacer);
   });
-  await trigger.click();
-  await expect(panel).toBeVisible();
+  await input.click();
+  const panel = await activeSelectDropdown(page, input);
   await expect.poll(() => gap(trigger, panel)).toBeLessThanOrEqual(6);
-  await expect(choices.getByRole('checkbox', { name: '广东省', exact: true })).toHaveCount(1);
-  await choices.evaluate((element) => {
-    element.scrollTop = 120;
-  });
+  await input.fill('广东省');
+  await expect(panel.getByTitle('广东省', { exact: true })).toHaveCount(1);
+  await input.fill('');
+  const choices = panel.locator('.ant-select-dropdown-list-holder');
+  await choices.hover();
+  await page.mouse.wheel(0, 120);
   await expect.poll(() => choices.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  await page.evaluate(() => window.scrollBy(0, 30));
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBe(0);
+  await content.evaluate((element) => element.scrollBy(0, 30));
+  await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect.poll(() => gap(trigger, panel)).toBeLessThanOrEqual(6);
-  await trigger.press('Escape');
-  await expect(panel).toHaveCount(0);
-
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await input.press('Escape');
+  await expect(panel).toBeHidden();
+  await content.evaluate((element) => element.scrollTo(0, 0));
   await region.evaluate((element) => {
     Object.assign(element.style, { height: '180px', overflow: 'auto' });
     const spacer = document.createElement('div');
@@ -174,20 +179,78 @@ test('下拉随页面及嵌套滚动对齐，选项可独立滚动，锚点离�
     Object.assign(spacer.style, { height: '600px', gridColumn: '1 / -1' });
     element.append(spacer);
   });
-  await trigger.click();
+  await input.click();
   await expect(panel).toBeVisible();
   await region.evaluate((element) => {
     element.scrollTop += 25;
   });
   await expect.poll(() => gap(trigger, panel)).toBeLessThanOrEqual(6);
+  await expect(trigger).toBeInViewport();
+  await expect(trigger).not.toBeInViewport({ ratio: 1 });
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
   await page.screenshot({ path: info.outputPath('anchored-select.png'), fullPage: false });
-  await region.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
+  // 只让锚点刚好离开，避免把仍然打开的浮层一起滚出视口。
+  const offset = (await trigger.boundingBox())!;
+  await region.evaluate((element, bottom) => {
+    element.scrollTop += bottom - element.getBoundingClientRect().top + 10;
+  }, offset.y + offset.height);
   await expect
     .poll(async () => (await region.boundingBox())!.y - (await trigger.boundingBox())!.y)
     .toBeGreaterThan((await trigger.boundingBox())!.height);
-  await expect(panel).toHaveCount(0);
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel).toBeHidden();
+  await region.evaluate((element) => element.scrollTo(0, 0));
+  await input.click();
+  await expect(panel).toBeVisible();
+  await input.press('Escape');
+  await expect(panel).toBeHidden();
+});
+
+test('自然长表滚轮使筛选框离开主内容区后关闭下拉', async ({ page, request }) => {
+  const prefix = '滚动验收-' + randomUUID();
+  await Promise.all(
+    Array.from({ length: 24 }, (_, i) =>
+      add(request, '/revenue/entries', {
+        source: {
+          ...requiredRevenueFields,
+          月账期: '202610',
+          项目名称: prefix + i,
+          合同编号: prefix + i,
+          三化分类: i % 2 ? '数字化' : '智能化',
+          条款编号: '1',
+          条款金额: '100',
+          '产品本月计收不含税额/标品含税收入': '30',
+        },
+      }),
+    ),
+  );
+  await page.goto(
+    '/revenue?month=2026-09&month=2026-10&category=数字化&category=智能化&search=' +
+      encodeURIComponent(prefix),
+  );
+  await chooseActor(page, ids.admin);
+  await expect(
+    page.getByRole('table', { name: '计收明细清单' }).locator('tbody tr.ant-table-row'),
+  ).toHaveCount(20);
+  const input = page
+    .getByRole('form', { name: '计收筛选' })
+    .getByRole('combobox', { name: '省份／具体组织' });
+  const trigger = resolveAntdSelect(page, input);
+  const content = page.locator('#main-content');
+  await input.click();
+  const panel = await activeSelectDropdown(page, input);
+  await page.mouse.move(255, 455);
+  await page.mouse.wheel(0, 30);
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => gap(trigger, panel)).toBeLessThanOrEqual(6);
+  const rect = (await trigger.boundingBox())!;
+  await page.mouse.wheel(
+    0,
+    Math.ceil(rect.y + rect.height - (await content.boundingBox())!.y + 10),
+  );
+  await expect(trigger).not.toBeInViewport();
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel).toBeHidden();
 });
 
 test('排产详情可直达，金额边线和响应式分组在查看与新增一致', async ({ page, request }, info) => {
@@ -210,7 +273,6 @@ test('排产详情可直达，金额边线和响应式分组在查看与新增�
   await expect(list.locator('tfoot')).toContainText('28.00');
   await expect(page).toHaveURL(new RegExp('month=2026-11'));
   await page.goto('/scheduling/' + entry.id);
-  await chooseActor(page, ids.admin);
   await expectDescription(page, '产品简介', '—');
   await expectDescription(page, '备注', '—');
   const product = page.getByRole('region', { name: '产品金额（万元）', exact: true });
@@ -241,7 +303,7 @@ test('排产详情可直达，金额边线和响应式分组在查看与新增�
 test('弹窗内的下拉跟随滚动并拦截 Escape，关闭下拉后仍可编辑', async ({ page }) => {
   await page.goto('/capability/gewu');
   await chooseActor(page, ids.admin);
-  await page.getByRole('button', { name: '新增部署', exact: true }).click();
+  await page.getByRole('button', { name: /^(?:plus )?新增部署$/ }).click();
   const dialog = page.getByRole('dialog', { name: '新增格物部署' });
   await dialog.locator('.ant-modal-body').evaluate((element) => {
     element.style.maxHeight = '350px';
@@ -371,7 +433,7 @@ test('详情定时刷新后，编辑仍使用开始编辑时的版本', async ({
   const endpoint = api + '/production/plans/' + id;
   await page.goto('/scheduling/' + id + '?mode=edit');
   await chooseActor(page, ids.admin);
-  const remark = page.getByLabel('备注', { exact: true });
+  const remark = page.getByRole('dialog').getByRole('textbox', { name: '备注', exact: true });
   await remark.fill('详情里的修改');
   const changed = await request.put(endpoint, {
     headers: as(ids.admin),

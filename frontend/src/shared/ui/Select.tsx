@@ -145,6 +145,7 @@ export function Select({
         {children}
       </select>
       <AntdSelect<string>
+        data-testid="shared-select-control"
         allowClear={
           !rest.required && visibleOptions.some((option) => option.value === '' && !option.disabled)
             ? undefined

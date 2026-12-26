@@ -1,7 +1,7 @@
 import { accountAction } from '../antd-helpers';
-import { expect, test } from '@playwright/test';
+import { expect, type Browser, type Page, type TestInfo } from '@playwright/test';
 
-test('管理员保存角色权限、刷新核对及恢复升级默认', async ({ page }, testInfo) => {
+export async function saveAndResetPermissions({ page }: { page: Page }, testInfo: TestInfo) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/admin/permissions');
   await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
@@ -21,8 +21,12 @@ test('管理员保存角色权限、刷新核对及恢复升级默认', async ({
       page.getByRole('checkbox', { name: label + ' - 编辑/维护', exact: true }),
     ).toBeDisabled();
   }
-  const view = page.getByRole('checkbox', { name: '项目列表与详情 - 页面访问', exact: true });
-  const create = page.getByRole('checkbox', { name: '项目列表与详情 - 新增', exact: true });
+  const view = page
+    .getByRole('checkbox', { name: '项目列表与详情 - 页面访问', exact: true })
+    .and(page.getByTestId('permission-formal-projects-ledger-view'));
+  const create = page
+    .getByRole('checkbox', { name: '项目列表与详情 - 新增', exact: true })
+    .and(page.getByTestId('permission-formal-projects-ledger-create'));
   await expect(view).toBeChecked();
   await expect(create).toBeChecked();
   await expect(page.getByRole('checkbox', { name: /允许发起|允许审批/ })).toHaveCount(0);
@@ -45,9 +49,12 @@ test('管理员保存角色权限、刷新核对及恢复升级默认', async ({
   await expect(view).toBeChecked();
   await expect(create).toBeChecked();
   await expect(confirm).toHaveCount(0);
-});
+}
 
-test('在线排产表单撤权返回403，重新登录使用新权限', async ({ page, browser }, testInfo) => {
+export async function revokeOnline(
+  { page, browser }: { page: Page; browser: Browser },
+  testInfo: TestInfo,
+) {
   await page.setViewportSize({ width: 1280, height: 800 });
   async function login(target: typeof page, path: string, account: string) {
     await target.goto(path);
@@ -107,9 +114,9 @@ test('在线排产表单撤权返回403，重新登录使用新权限', async ({
   } finally {
     await adminContext.close();
   }
-});
+}
 
-test('快捷勾选四项仅修改草稿，刷新丢弃，保存失败保留并可重试持久化', async ({ page }) => {
+export async function retryPermissionDraft({ page }: { page: Page }) {
   await page.goto('/admin/permissions');
   await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
@@ -194,4 +201,4 @@ test('快捷勾选四项仅修改草稿，刷新丢弃，保存失败保留并�
     });
     expect(restored.ok()).toBeTruthy();
   }
-});
+}
