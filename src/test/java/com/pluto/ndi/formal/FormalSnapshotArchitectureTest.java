@@ -18,8 +18,9 @@ class FormalSnapshotArchitectureTest {
     private static final String TABLE = "formal_merge_snapshot";
 
     @Test void migrationNeedsNoTrigger() throws Exception {
-        var ddl = Files.readString(Path.of("src/main/resources/db/migration/V93__formal_project_merge.sql"));
-        assertFalse(ddl.toLowerCase(Locale.ROOT).contains("trigger"));
+        var ddl = Files.readString(Path.of("src/main/resources/db/migration/V1__baseline.sql"));
+        assertTrue(ddl.contains("CREATE TABLE `formal_merge_snapshot`"));
+        assertFalse(ddl.toLowerCase(Locale.ROOT).matches("(?s).*\\bcreate\\s+trigger\\b.*"));
     }
 
     @Test void onlyMergeWriterAndHistoryQueriesMayReferenceSnapshots() throws Exception {
