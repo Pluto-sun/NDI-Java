@@ -177,13 +177,14 @@ export function ApprovalDetailPage({
             status={statusLabels[item.status]}
           />
           {!!item.fieldChanges?.length && (
-            <div className="table-scroll">
+            <div className="table-scroll" data-testid="approvals-field-changes-table">
               <Table
                 aria-label="重大变更字段对照"
                 size="small"
                 style={{ minHeight: 120, fontVariantNumeric: 'tabular-nums' }}
                 pagination={false}
-                scroll={{ x: 'max-content' }}
+                tableLayout="fixed"
+                scroll={{ x: 720 }}
                 locale={{ emptyText: '暂无数据' }}
                 rowKey={(field) => field.fieldCode}
                 dataSource={item.fieldChanges}
@@ -191,6 +192,7 @@ export function ApprovalDetailPage({
                   {
                     title: '变更字段',
                     key: '变更字段',
+                    width: 144,
                     render: (_, field) => <>{changeFieldLabels[field.fieldCode]}</>,
                   },
                   {
