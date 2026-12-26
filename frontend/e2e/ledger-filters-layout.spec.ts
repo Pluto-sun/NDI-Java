@@ -24,7 +24,7 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
   await page.setViewportSize({ width: 1140, height: 800 });
   const filter = page.getByTestId('projects-filter-form');
   await filter.getByRole('button', { name: /展开/ }).click();
-  const province = resolveAntdSelect(page, '归属省分');
+  const province = resolveAntdSelect(filter, filter.getByRole('combobox', { name: /^归属省分/ }));
   const search = province.getByRole('combobox');
   await search.click();
   releaseSummary();
@@ -37,8 +37,9 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
   await search.press('ArrowDown');
   await search.press('Enter');
   await search.press('Escape');
-  await chooseListOptions(page, '归属省分', ['广东省', '江西省'], true);
-  await expect(resolveAntdSelect(page, '归属地市／区县').getByRole('combobox')).toBeDisabled();
+  await expect(province).toContainText('广东省');
+  await selectAntdMultiOptions(page, province, ['广东省', '江西省'], { clear: true });
+  await expect(resolveAntdSelect(page, '归属地市').getByRole('combobox')).toBeDisabled();
   await chooseListOptions(page, '当前阶段', ['方案交流', '已签约（旧）']);
   await filter.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL(
@@ -46,11 +47,12 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
   );
   await page.reload();
   await filter.getByRole('button', { name: /展开/ }).click();
-  await expect(resolveAntdSelect(page, '归属省分')).toContainText('广东省');
-  await expect(resolveAntdSelect(page, '归属省分')).toContainText('江西省');
+  await expect(province).toContainText('广东省');
+  await expect(province).toContainText('江西省');
   await expect(resolveAntdSelect(page, '当前阶段')).toContainText('方案交流');
   await expect(resolveAntdSelect(page, '当前阶段')).toContainText('已签约（旧）');
-  await chooseListOptions(page, '归属省分', [], true);
+  await selectAntdMultiOptions(page, province, [], { clear: true });
+  await expect(province).not.toContainText(/广东省|江西省/);
   await expect(resolveAntdSelect(page, '当前阶段')).toContainText('方案交流');
   await page.screenshot({ path: info.outputPath('multiselect-desktop.png') });
   for (const [path, label, value, param, expected] of [
@@ -69,7 +71,7 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
     );
     await page.reload();
     if (path.startsWith('/capability/'))
-      await expect(resolveAntdSelect(page, label).locator('.ant-select-selection-item')).toHaveText(
+      await expect(resolveAntdSelect(page, label).getByTitle(value, { exact: true })).toHaveText(
         value,
       );
     else await expect(page.locator('.ant-picker-multiple')).toContainText(value);
@@ -113,31 +115,36 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   const table = page.getByRole('table', { name: '计收明细清单' });
   const scroller = page
     .getByRole('region', { name: '计收明细横向滚动区域' })
-    .locator('.ant-table-content');
-  const slider = scroller;
+    .locator('.ant-table-body');
+  const content = page.locator('#main-content');
+  const header = page
+    .getByRole('region', { name: '计收明细横向滚动区域' })
+    .getByRole('columnheader', { name: '操作', exact: true });
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 880 });
     await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(20);
-    await scroller.scrollIntoViewIfNeeded();
+    await expect(scroller).toBeInViewport();
+    await scroller.hover();
     await scroller.focus();
     await scroller.press('ArrowRight');
     await scroller.evaluate((el) => {
       el.scrollLeft = el.scrollWidth;
     });
     await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-    await scroller.evaluate((el) => {
-      el.scrollTop = 230;
-    });
+    await content.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect
+      .poll(async () =>
+        Math.abs((await header.boundingBox())!.y - (await content.boundingBox())!.y),
+      )
+      .toBeLessThan(3);
     const bounds = (await scroller.boundingBox())!;
-    const head = (await table
-      .getByRole('columnheader', { name: '操作', exact: true })
-      .boundingBox())!;
-    expect(Math.abs(head.y - bounds.y)).toBeLessThan(3);
+    const head = (await header.boundingBox())!;
     expect(Math.abs(head.x + head.width - bounds.x - bounds.width)).toBeLessThan(24);
-    await expect(slider).toBeInViewport();
+    await expect(scroller).toBeInViewport();
     await page.screenshot({ path: info.outputPath('ledger-scroll-' + width + '.png') });
   }
-  await scroller.evaluate((el) => {
+  await content.evaluate((el) => {
     el.scrollTop = 0;
   });
   const first = table.locator('tbody tr.ant-table-row').first();
@@ -158,7 +165,7 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   expect(page.url()).toBe(location);
   await expect(first.getByRole('button', { name: '认定', exact: true })).toHaveCount(0);
   await first.getByRole('button', { name: '详情' }).click();
-  await expectDescription(page, '商机名称');
+  await expectDescription(page, '项目名称', prefix + entries.indexOf(id!));
   const detail = page
     .getByRole('dialog')
     .filter({ has: page.getByTestId('revenue-detail-drawer') });

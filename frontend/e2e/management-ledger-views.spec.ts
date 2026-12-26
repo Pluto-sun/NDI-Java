@@ -46,10 +46,15 @@ for (const [route, key, fixed] of [
     await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
     await expect(tools.locator('.ant-tag')).toHaveCount(0);
     await expect(tools.getByRole('button', { name: '清空筛选' })).toHaveCount(0);
+    const cleared = (url: URL) =>
+      url.pathname === route &&
+      (route === '/revenue/organizations'
+        ? url.searchParams.get(key) === ''
+        : !url.searchParams.has(key));
     if (route === '/opportunities' || route === '/revenue/organizations')
       await page.getByRole('form').getByRole('button', { name: /^重置/ }).click();
     else await page.goto(route);
-    await expect(page).toHaveURL((url) => !url.searchParams.has(key));
+    await expect(page).toHaveURL(cleared);
     await page
       .getByRole('group', { name: '列表视图工具' })
       .getByRole('combobox', { name: '保存的视图', exact: true })
@@ -64,7 +69,7 @@ for (const [route, key, fixed] of [
       .getByRole('button', { name: '删除视图', exact: true })
       .click();
     await page.goBack();
-    await expect(page).toHaveURL((url) => !url.searchParams.has(key));
+    await expect(page).toHaveURL(cleared);
     await page.goForward();
     await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
   });

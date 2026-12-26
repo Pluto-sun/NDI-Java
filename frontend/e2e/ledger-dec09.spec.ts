@@ -57,6 +57,13 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
       url.searchParams.get('search') === prefix,
   );
   await expect(page.locator('.ledger-modal-backdrop-list tr.ant-table-row')).toHaveCount(1);
+  // 首次关闭结束编辑，第二次才从同一条详情返回列表。
+  const detailPath = new URL(page.url()).pathname;
+  expect(detailPath).toMatch(/^\/scheduling\/[^/]+$/);
+  await page.getByRole('dialog').locator('.ant-drawer-close').click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === detailPath && url.search === new URL(original).search,
+  );
   await page.getByRole('dialog').locator('.ant-drawer-close').click();
   await expect(page).toHaveURL(original);
   await expect(edit).toBeVisible();
