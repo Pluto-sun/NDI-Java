@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.revenue.domain.RevenueImport;
 
+import com.pluto.ndi.revenue.service.RevenueService;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -38,6 +40,31 @@ class RevenueFieldsTest {
         result.putIfAbsent("业务号码/项目编号", "000042");
         result.put("自然客户名称", "验收自然客户");
         return result;
+    }
+
+    @Test
+    void importGuideListsSevenFieldsAndExemptsNetwork() throws Exception {
+        var reference = new RevenueService.Reference(java.util.List.of(), java.util.List.of(),
+                RevenueFields.FIELDS, java.util.List.of(), true, Map.of());
+        try (var book = new XSSFWorkbook(new java.io.ByteArrayInputStream(RevenueExcel.template(reference)))) {
+            assertThat(book.getSheet("填写说明")).anySatisfy(row ->
+                    assertThat(row.getCell(0).getStringCellValue())
+                            .contains("网络化不参与重复校验", "产品编码＋产品名称七字段", "空字符串参与判重"));
+        }
+    }
+
+    @Test
+    void productNameCompletesTheKeyWithoutChangingRequiredFields() {
+        var input = source();
+        input.put("产品名称", "  Ab  中文  ");
+        assertThat(fields.normalize(input).businessKey()).containsExactly(
+                "2026-10", "HT001", "", "000042", "验收自然客户", "", "Ab  中文");
+        for (String name : new String[]{null, "--", " N/A ", "n/a", "—", "  "}) {
+            input.put("产品名称", name);
+            assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("产品名称");
+            var historical = new RevenueFields.Source(input, null, null, false, "", "", null, null);
+            assertThat(historical.businessKey().get(6)).isEmpty();
+        }
     }
 
     @Test

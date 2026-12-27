@@ -21,16 +21,17 @@ class ApplicationHarnessIT extends ApplicationMySqlIT {
         jdbc.update("INSERT INTO organization_province VALUES(UUID_TO_BIN(UUID()),?,'隔离验证',TRUE)", CODE);
         assertThat(count()).isEqualTo(1);
     }
-    @Test @Order(2) void nextTestStartsWithMigratedReferenceData() {
+    @Test @Order(2) void nextTestStartsWithMigratedReferenceData(@Autowired org.springframework.core.env.Environment environment) {
+        assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
         assertThat(count()).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_monthly_snapshot_control", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("application_it");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM organization_province", Integer.class)).isEqualTo(34);
         assertThat(jdbc.queryForList("""
                 SELECT script FROM flyway_schema_history
-                WHERE version='1' AND type='SQL' AND success=TRUE
-                """, String.class)).containsExactly("V1__baseline.sql");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history", Integer.class)).isOne();
+                WHERE version IN ('1','2') AND type='SQL' AND success=TRUE ORDER BY installed_rank
+                """, String.class)).containsExactly("V1__baseline.sql", "V2__revenue_product_name_business_key.sql");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=FALSE", Integer.class)).isZero();
     }
 
     @Test @Order(3) void baselineRequiresNoPrivilegedTriggerSupport() {

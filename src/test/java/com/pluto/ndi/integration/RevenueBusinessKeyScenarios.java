@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.pluto.ndi.NdiApplication;
 import com.pluto.ndi.formal.mapper.FormalRevenueSyncMapper;
+import com.pluto.ndi.revenue.domain.Revenue.Recognition;
 import com.pluto.ndi.revenue.service.RevenueImportService;
 import com.pluto.ndi.revenue.service.RevenueService;
 import com.pluto.ndi.revenue.util.RevenueFields;
@@ -27,7 +28,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** 六字段唯一键在手工创建、导入和并发写入中使用相同口径。 */
+/** 七字段唯一键在手工创建、导入和并发写入中使用相同口径。 */
 @SpringBootTest(classes = NdiApplication.class)
 @Testcontainers(disabledWithoutDocker = true)
 abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
@@ -89,7 +90,7 @@ abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
                     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='revenue_entry'
                       AND INDEX_NAME='uk_revenue_business' AND NON_UNIQUE=0 ORDER BY SEQ_IN_INDEX
                     """, String.class)).containsExactly("fee_month_key", "contract_number_key", "clause_number_key",
-                    "business_number_hash", "natural_customer_name_hash", "product_code_hash", "business_unique_active_key");
+                    "business_number_hash", "natural_customer_name_hash", "product_code_hash", "product_name_hash", "business_unique_active_key");
         }
     }
 
@@ -125,6 +126,51 @@ abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
         var result = new LinkedHashMap<>(source);
         result.put("业务号码/项目编号", number);
         return result;
+    }
+
+    @Test
+    void productNameSeparatesActiveEntriesAcrossReviewedCategories() {
+        var values = source();
+        values.put("产品名称", "  产品A  ");
+        var first = service.create(admin, values);
+        values.put("三化分类", "智能化");
+        values.put("产品名称", "产品a");
+        service.create(admin, values);
+        values.put("产品名称", "产品A");
+        assertThatThrownBy(() -> service.create(admin, values))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("产品名称").hasMessageNotContaining("月账期");
+        service.delete(admin, first.id(), first.version());
+        assertThat(service.create(admin, values).id()).isNotEqualTo(first.id());
+    }
+
+    @Test
+    void invalidCandidatesStillCompareTheSeventhField() {
+        var values = source();
+        service.create(admin, values);
+        values.put(RevenueFields.SOURCE_AMOUNT, "invalid");
+        assertThat(service.duplicate(service.duplicateCandidate(values))).isTrue();
+        values.put("产品名称", "N/A");
+        assertThat(service.duplicate(service.duplicateCandidate(values))).isFalse();
+    }
+
+    @Test
+    void networkCreationAllowsRepeatedNamesAndNumbers() {
+        var values = source();
+        values.put("三化分类", "网络化");
+        var province = UUID.fromString(jdbc.queryForObject(
+                "SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code='320000'", String.class));
+        var recognition = new Recognition(java.math.BigDecimal.ONE, "网络化项目", "", province);
+        var first = service.create(admin, values, recognition, null);
+        assertThat(service.create(admin, values, recognition, null).id()).isNotEqualTo(first.id());
+    }
+
+    @Test
+    void differentNamesCanWinConcurrently() throws Exception {
+        var first = source();
+        var second = new LinkedHashMap<>(first);
+        second.put("产品名称", "不同产品");
+        assertThat(concurrent(first, second)).containsExactly(true, true);
     }
 
     @Test
@@ -171,7 +217,7 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
     }
 
     @Test
-    void importChecksFourFieldsAgainstBothWorkbookAndExistingRecords() throws Exception {
+    void importChecksSevenFieldsAgainstBothWorkbookAndExistingRecords() throws Exception {
         var source = source();
         service.create(admin, withBusiness(source, "EXISTING"));
         var rows =
@@ -182,7 +228,7 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
                         withBusiness(source, "EXISTING"),
                         withBusiness(source, "000004"),
                         withBusiness(source, ""));
-        var task = imports.upload(admin, "四字段唯一键.xlsx", workbook(rows), null, null);
+        var task = imports.upload(admin, "七字段唯一键.xlsx", workbook(rows), null, null);
         var mapping = new LinkedHashMap<String, String>();
         RevenueFields.FIELDS.forEach(field -> mapping.put(field, field));
         var config = new Configuration("来源数据", 1, mapping);
@@ -190,14 +236,14 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
         var preview = imports.save(admin, task.id(), second.version(), 3, config, null);
         assertThat(preview.batch().validRows()).isEqualTo(4);
         assertThat(preview.batch().failedRows()).isEqualTo(2);
-        assertThat(preview.batch().rows().get(2).errorsJson()).contains("文件内前序记录重复");
-        assertThat(preview.batch().rows().get(3).errorsJson()).contains("系统内已存在");
+        assertThat(preview.batch().rows().get(2).errorsJson()).contains("文件内前序记录重复", "产品编码与产品名称七项相同");
+        assertThat(preview.batch().rows().get(3).errorsJson()).contains("系统内已存在", "产品编码与产品名称七项相同");
         assertThat(preview.batch().rows().get(5).status()).isEqualTo("READY");
         // 预检后发生外部写入，最终确认仍重新检查，不能重复落库。
         service.create(admin, source);
         assertThatThrownBy(
                         () -> imports.confirm(admin, preview.batch().batchId(), List.of(2, 3, 6)))
-                .isInstanceOf(BusinessException.class);
+                .isInstanceOf(BusinessException.class).hasMessageContaining("产品编码与产品名称七项相同");
         var refreshed = imports.current(admin);
         var revised =
                 imports.revise(
@@ -206,6 +252,57 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
         var completed = imports.confirm(admin, preview.batch().batchId(), List.of(2, 3, 6));
         assertThat(completed.importedRows()).isEqualTo(3);
         assertThat(imports.current(admin)).isNull();
+    }
+
+    @Test
+    void importRechecksNamesAfterRevisionAndAcrossLookupBlocks() throws Exception {
+        var base = source();
+        base.put("产品名称", "产品A");
+        var smart = new LinkedHashMap<>(base);
+        smart.put("三化分类", "智能化");
+        smart.put("产品名称", "产品a");
+        var same = new LinkedHashMap<>(smart);
+        same.put("产品名称", "  产品A  ");
+        var mapping = new LinkedHashMap<String, String>();
+        RevenueFields.FIELDS.forEach(field -> mapping.put(field, field));
+        var config = new Configuration("来源数据", 1, mapping);
+        var task = imports.upload(admin, "产品.xlsx", workbook(List.of(base, smart, same)), null, null);
+        task = imports.save(admin, task.id(), task.version(), 2, config, null);
+        var batch = imports.save(admin, task.id(), task.version(), 3, config, null).batch();
+        assertThat(batch.validRows()).isEqualTo(2);
+        assertThat(batch.rows().get(2).errorsJson()).contains("文件内前序记录重复", "产品名称七项相同");
+        var revised = imports.revise(admin, batch.batchId(), 4, 0, Map.of("产品名称", "产品B"));
+        assertThat(revised.validRows()).isEqualTo(3);
+        assertThat(imports.confirm(admin, batch.batchId(), List.of(2, 3, 4)).importedRows()).isEqualTo(3);
+
+        // Direct import bypasses preview, exercising the unique index as the final guard.
+        assertThatThrownBy(() -> service.importEntry(admin, same))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("产品编码与产品名称七项相同")
+                .hasMessageNotContaining("月账期").hasMessageNotContaining("六字段");
+
+        var rows = new ArrayList<Map<String, String>>();
+        for (int i = 0; i < 500; i++) {
+            var other = new LinkedHashMap<>(base);
+            other.put("产品名称", "新品" + i);
+            rows.add(other);
+        }
+        rows.add(same);
+        rows.add(smart);
+        for (String name : new String[]{null, "--", "N/A"}) {
+            var missing = new LinkedHashMap<>(base);
+            missing.put("产品名称", name);
+            rows.add(missing);
+        }
+        task = imports.upload(admin, "跨批.xlsx", workbook(rows), null, null);
+        task = imports.save(admin, task.id(), task.version(), 2, config, null);
+        batch = imports.save(admin, task.id(), task.version(), 3, config, null).batch();
+        assertThat(batch.validRows()).isEqualTo(500);
+        for (int i : List.of(500, 501))
+            assertThat(batch.rows().get(i).errorsJson()).contains("系统内已存在", "产品名称七项相同");
+        assertThat(batch.rows().get(502).errorsJson()).contains("产品名称必填").doesNotContain("重复");
+        for (int i : List.of(503, 504))
+            assertThat(batch.rows().get(i).errorsJson()).contains("产品名称必填", "文件内前序记录重复", "产品名称七项相同");
     }
 
     byte[] workbook(List<Map<String, String>> rows) throws Exception {
@@ -336,7 +433,7 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
         var task =
                 imports.upload(
                         admin,
-                        "六字段.xlsx",
+                        "七字段.xlsx",
                         workbook(List.of(first, otherCustomer, otherProduct, first, base)),
                         null,
                         null);
@@ -415,6 +512,7 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
                                         service.create(admin, values);
                                         return true;
                                     } catch (BusinessException e) {
+                                        assertThat(e).hasMessageContaining("产品名称").hasMessageNotContaining("月账期");
                                         return false;
                                     }
                                 }));

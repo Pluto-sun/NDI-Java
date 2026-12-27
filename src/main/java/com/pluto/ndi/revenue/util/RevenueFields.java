@@ -74,7 +74,17 @@ public class RevenueFields {
             return List.of(fields.getOrDefault("费用账期", ""), contractNo, clauseNo,
                     fields.getOrDefault("业务号码/项目编号", ""),
                     fields.getOrDefault("自然客户名称", ""),
-                    fields.getOrDefault("产品编码", ""));
+                    fields.getOrDefault("产品编码", ""), productNameKey());
+        }
+
+        private String productNameKey() {
+            // Historical JSON may bypass input cleaning. MySQL TRIM removes only ASCII spaces.
+            String name = Objects.toString(fields.get("产品名称"), "");
+            int start = 0, end = name.length();
+            while (start < end && name.charAt(start) == ' ') start++;
+            while (end > start && name.charAt(end - 1) == ' ') end--;
+            String trimmed = name.substring(start, end);
+            return missingMarker(trimmed) ? "" : trimmed;
         }
     }
 
@@ -160,7 +170,11 @@ public class RevenueFields {
 
     private static boolean missingRequired(String field, String value) {
         if (field.equals("省份名称") && value.equals("--")) return false;
-        return value.isBlank() || value.matches("[-–—－]+") || value.equalsIgnoreCase("N/A");
+        return value.isBlank() || missingMarker(value);
+    }
+
+    private static boolean missingMarker(String value) {
+        return value.matches("[-–—－]+") || value.equalsIgnoreCase("N/A");
     }
 
     public Revenue.Recognition recognition(Revenue.Recognition value) {

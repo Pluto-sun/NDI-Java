@@ -27,6 +27,11 @@ import { type ReferenceData } from '../src/shared/projects/types';
 import { type AnnualOverview } from '../src/features/revenue-cockpit/annualOverview';
 import { checkLedgerViewport, scrollLedger } from './support/ledgerViewport';
 
+const duplicateReason =
+  '数字化、智能化计收的费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码与产品名称七项相同，不能重复录入';
+const fileDuplicate = '与文件内前序记录重复：' + duplicateReason;
+const existingDuplicate = '系统内已存在相同记录：' + duplicateReason;
+
 test.describe('revenue', () => {
   const root = 'http://127.0.0.1:18080/api/v1/revenue/entries';
   const reviewer = '55555555-5555-4555-8555-555555555555';
@@ -253,7 +258,7 @@ test.describe('revenue', () => {
       .getByRole('row')
       .filter({ has: page.getByRole('button', { name: '查看／修正第 5 行', exact: true }) });
     await expect(row5).toContainText('产品名称必填');
-    await expect(row5).toContainText('与文件内前序记录重复：业务唯一键相同');
+    await expect(row5).not.toContainText('与文件内前序记录重复');
     await page.getByRole('button', { name: '查看／修正第 5 行', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '修正第 5 行', exact: true });
     await expect(
@@ -360,6 +365,8 @@ test.describe('revenue', () => {
         { ...first, '业务号码/项目编号': '000011' },
         { ...first, 自然客户名称: '新增自然客户' },
         { ...first, 产品编码: '000012' },
+        { ...first, 产品名称: '另一产品' },
+        { ...first, 产品名称: '  另一产品  ' },
         { ...first, 费用账期: '202607' },
         { ...first, 费用账期: '2026-07' },
         { ...first, '业务号码/项目编号': '000011' },
@@ -367,10 +374,8 @@ test.describe('revenue', () => {
     });
     await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
     await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-    await expect(page.getByText('系统内已存在相同业务唯一键的记录', { exact: true })).toBeVisible();
-    await expect(
-      page.getByText('与文件内前序记录重复：业务唯一键相同', { exact: true }).first(),
-    ).toBeVisible();
+    await expect(page.getByText(existingDuplicate, { exact: true })).toBeVisible();
+    await expect(page.getByText(fileDuplicate, { exact: true })).toHaveCount(3);
     await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
     const locationDialog = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
     const province = locationDialog.getByRole('combobox', { name: '省份名称', exact: true });
@@ -389,12 +394,12 @@ test.describe('revenue', () => {
     await page.getByRole('button', { name: '导出预检失败原始数据' }).click();
     expect((await download).suggestedFilename()).toMatch(/预检失败原始数据\.xlsx$/);
     await page.screenshot({ path: testInfo.outputPath('seven-key-preview.png'), fullPage: true });
-    await page.getByRole('button', { name: '确认导入 4 行并结束任务', exact: true }).click();
+    await page.getByRole('button', { name: '确认导入 5 行并结束任务', exact: true }).click();
     await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
     await page.goto('/revenue?search=' + contract);
     await expect(
       getAntdTableRows(page.getByRole('table', { name: '计收明细清单', exact: true })),
-    ).toHaveCount(6);
+    ).toHaveCount(7);
   });
 
   test('数科固定组织、无审签日期与导入修正使用一致选项', async ({ page, request }, testInfo) => {
@@ -551,10 +556,8 @@ test.describe('revenue', () => {
     });
     await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
     await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-    await expect(
-      page.getByText('与文件内前序记录重复：业务唯一键相同', { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText('系统内已存在相同业务唯一键的记录', { exact: true })).toBeVisible();
+    await expect(page.getByText(fileDuplicate, { exact: true })).toBeVisible();
+    await expect(page.getByText(existingDuplicate, { exact: true })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('clause-date-normalization.png'),
       fullPage: true,
@@ -2055,7 +2058,7 @@ test.describe('draft-deletion-network-import', () => {
     );
     await expect(
       page.getByText(
-        '网络化不参与重复校验；数字化、智能化按费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码六字段判重，选填键为空仍参与判重。',
+        '网络化不参与重复校验；数字化、智能化按费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码、产品名称七字段判重，选填键为空仍参与判重。',
         { exact: true },
       ),
     ).toHaveCount(2);

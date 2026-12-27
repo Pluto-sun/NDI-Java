@@ -1524,6 +1524,99 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
     }
 
     @Test
+    void sourceKeyExcludesSelfAndAllowsDifferentProductNameAcrossCategories() {
+        var first = service.create(admin, source());
+        var other = service.create(admin, source());
+        var target = new LinkedHashMap<>(first.source());
+        target.put("三化分类", "智能化");
+        target.put("产品名称", "产品A");
+        var changed = sourceChanges.update(admin, other.id(), other.version(), target, null);
+        assertThat(changed.source()).containsEntry("产品名称", "产品A");
+        assertThat(sourceChanges.update(admin, changed.id(), changed.version(), changed.source(), null))
+                .isEqualTo(changed);
+        target.put("产品名称", " 验收产品 ");
+        assertThatThrownBy(() -> sourceChanges.update(admin, changed.id(), changed.version(), target, null))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("产品编码与产品名称七项");
+    }
+
+    @Test
+    void sourceKeyRechecksPendingNameAndLeavesRequestWithdrawableOnConflict() {
+        var original = service.create(admin, source(), value("12"), null);
+        var target = new LinkedHashMap<>(original.source());
+        target.put("产品名称", "产品A");
+        var pending = sourceChanges.update(reporter, original.id(), original.version(), target, group);
+        var request = service.requests(group, original.id()).getFirst();
+        var before = service.detail(group, original.id());
+        var history = service.history(group, original.id());
+        service.create(admin, target);
+        assertThatThrownBy(() -> service.decide(group, request.id(), pending.version(), request.version(), "APPROVED", ""))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("产品编码与产品名称七项")
+                .hasMessageContaining("请撤销申请并修正");
+        assertThat(service.detail(group, original.id())).isEqualTo(before);
+        assertThat(service.requests(group, original.id())).containsExactly(request);
+        assertThat(service.history(group, original.id())).isEqualTo(history);
+        var withdrawn = service.decide(reporter, request.id(), pending.version(), request.version(), "WITHDRAWN", "");
+        assertThatThrownBy(() -> sourceChanges.update(reporter, original.id(), withdrawn.version(), target, group))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("产品编码与产品名称七项");
+        assertThat(service.requests(group, original.id())).hasSize(1);
+        target.put("产品名称", "产品a");
+        var next = sourceChanges.update(reporter, original.id(), withdrawn.version(), target, group);
+        var nextRequest = service.requests(group, original.id()).stream()
+                .filter(r -> r.id().equals(next.pendingRequestId())).findFirst().orElseThrow();
+        var approved = service.decide(group, nextRequest.id(), next.version(), nextRequest.version(), "APPROVED", "");
+        assertThat(approved.source()).containsEntry("产品名称", "产品a");
+        assertThat(approved.recognition()).isEqualTo(original.recognition());
+    }
+
+    @Test
+    void sourceKeyAllowsNetworkDuplicatesButChecksSwitchBackToDigital() {
+        var first = entry();
+        var other = entry();
+        var target = new LinkedHashMap<>(first.source());
+        target.put("三化分类", "网络化");
+        var network = sourceChanges.update(admin, other.id(), other.version(), target, null);
+        var third = entry();
+        var duplicate = sourceChanges.update(admin, third.id(), third.version(), target, null);
+        assertThat(duplicate.source()).isEqualTo(network.source());
+        assertThatThrownBy(() -> sourceChanges.update(admin, network.id(), network.version(), first.source(), null))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("产品编码与产品名称七项");
+    }
+
+    @Test
+    void sourceKeyDirectEditAndApprovalRaceHasExactlyOneWinner() throws Exception {
+        var original = service.create(admin, source(), value("12"), null);
+        var other = entry();
+        var target = new LinkedHashMap<>(original.source());
+        target.put("产品名称", "竞争产品");
+        var pending = sourceChanges.update(reporter, original.id(), original.version(), target, group);
+        var request = service.requests(group, original.id()).getFirst();
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var approval = pool.submit(() -> sourceWrite(start, () ->
+                    service.decide(group, request.id(), pending.version(), request.version(), "APPROVED", "")));
+            var edit = pool.submit(() -> sourceWrite(start, () ->
+                    sourceChanges.update(admin, other.id(), other.version(), target, null)));
+            boolean approved = approval.get(15, TimeUnit.SECONDS);
+            assertThat(edit.get(15, TimeUnit.SECONDS)).isNotEqualTo(approved);
+            assertThat(service.detail(admin, original.id()).source()).isEqualTo(approved ? target : original.source());
+            assertThat(service.detail(admin, other.id()).source()).isEqualTo(approved ? other.source() : target);
+            assertThat(service.requests(group, original.id()).getFirst().status())
+                    .isEqualTo(approved ? "APPROVED" : "PENDING");
+        }
+    }
+
+    private boolean sourceWrite(CyclicBarrier start, Runnable write) throws Exception {
+        start.await(5, TimeUnit.SECONDS);
+        try {
+            write.run();
+            return true;
+        } catch (BusinessException conflict) {
+            assertThat(conflict).hasMessageContaining("产品编码与产品名称七项");
+            return false;
+        }
+    }
+
+    @Test
     void sourceEditingUsesLocalScopeAndKeepsRecognitionUntilDesignatedGroupApproval() {
         var e = service.create(admin,source());
         var change = new LinkedHashMap<>(e.source());change.put("项目名称","省分直接维护");
@@ -1595,6 +1688,8 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         var data=source();data.put("三化分类","网络化");data.put("认定金额","-1.25");data.put("对应省分（集成）",provinceName);
         var e=service.importEntry(admin,data);
         var changed=new LinkedHashMap<>(e.source());changed.put("产品名称","网络化来源修改");
+        var other = entry();
+        sourceChanges.update(admin, other.id(), other.version(), changed, null);
         var pending=sourceChanges.update(reporter,e.id(),e.version(),changed,group);
         var request=service.requests(group,e.id()).getFirst();
         var done=service.decide(group,request.id(),pending.version(),request.version(),"APPROVED","");

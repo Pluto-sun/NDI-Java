@@ -19,6 +19,7 @@ import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 
 @Service
 @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
@@ -117,7 +118,7 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
     if(e.version()!=version || e.pendingRequestId()!=null)throw new BusinessException(CommonErrorCode.CONFLICT);
     targetScope(actor,source);
     if (e.recognition() != null) requireAttribution(source, e.recognition());
-    if(sources.duplicate(id,source))throw invalid("费用账期、合同、条款、业务号码、自然客户和产品编码组合已存在");
+    if(sources.duplicate(id,source))throw invalid(RevenueError.DUPLICATE_BUSINESS_KEY);
     if(e.source().equals(source.fields()))return e;
     var at=clock.instant();
     if(e.recognition()!=null && !direct(actor)) {
@@ -188,13 +189,21 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
               reviewer, ApprovalOperationType.REVENUE_RECOGNITION, snapshot, afterProvince, null, request.initiatorId());
     }
     if (!canApprove) throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-    if(sources.duplicate(e.id(),proposed))throw invalid("修改后的六字段组合已存在，请撤销申请并修正");
+    if(sources.duplicate(e.id(),proposed))throw invalid(approvalDuplicateMessage());
     apply(reviewer,e,proposed,request.id());
+  }
+  private static String approvalDuplicateMessage() {
+    return RevenueError.DUPLICATE_BUSINESS_KEY + "，请撤销申请并修正";
   }
   private void apply(UUID actor,Entry before,RevenueFields.Source source,UUID request) {
     if (before.recognition() != null) requireAttribution(source, before.recognition());
     var oldRef = entries.syncRef(before.id());
     try { sources.update(before.id(),source,clock.instant()); }
+    catch(DuplicateKeyException failure) {
+      var conflict = CommonErrorCode.CONFLICT;
+      throw new BusinessException(new RevenueError(conflict.status(), conflict.code(),
+          request == null ? RevenueError.DUPLICATE_BUSINESS_KEY : approvalDuplicateMessage()));
+    }
     catch(DataIntegrityViolationException failure) { throw new BusinessException(CommonErrorCode.CONFLICT); }
     if (before.recognition() != null) sync.syncByRefs(actor, List.of(RevenueService.syncKey(oldRef),
         RevenueService.syncKey(entries.syncRef(before.id()))));
