@@ -49,6 +49,19 @@ class FormalRevenueSyncCalculatorTest {
     class FilteringAndSyncRef {
 
         @Test
+        void missingYearPreservesAmountButDoesNotEnterSortedUniqueYears() {
+            var items = List.of(
+                    item(true, CATEGORY_DIGITAL, "格物平台", "项目", "10", 2025, PROV_A, "广东省", T1),
+                    item(true, CATEGORY_DIGITAL, "格物平台", "项目", "20", null, PROV_A, "广东省", T1),
+                    item(true, CATEGORY_DIGITAL, "格物平台", "项目", "-5", 2023, PROV_A, "广东省", T2),
+                    item(true, CATEGORY_DIGITAL, "格物平台", "项目", "5", 2025, PROV_A, "广东省", T2));
+            var result = calculate("HT-001", ExistingProjectState.absent(), items, Map.of());
+            assertEquals(List.of(2023, 2025), result.revenueYears());
+            assertEquals(4, result.effectiveEntryCount());
+            assertEquals(0, new BigDecimal("0.003").compareTo(result.revenueTotal()));
+        }
+
+        @Test
         void filtersOnlyEffectiveNonZeroItemsIncludingNegativeOffsets() {
             assertTrue(isEffective(item(true, CATEGORY_DIGITAL, "格物平台", "项目A", "100.00", 2026, PROV_A, "广东省", T1)));
             assertTrue(isEffective(item(true, CATEGORY_DIGITAL, "格物平台", "项目A", "-50.25", 2026, PROV_A, "广东省", T1)));

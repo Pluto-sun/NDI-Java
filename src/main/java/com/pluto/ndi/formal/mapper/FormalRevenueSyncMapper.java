@@ -23,8 +23,10 @@ public class FormalRevenueSyncMapper {
 
     static final String EFFECTIVE_REVENUE_SELECT = """
             SELECT BIN_TO_UUID(e.id) AS entry_id,
-                   DATE_FORMAT(e.account_month, '%Y-%m') AS fee_month,
-                   YEAR(e.account_month) AS revenue_year,
+                   CASE WHEN e.fee_month_key REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'
+                        THEN e.fee_month_key END AS fee_month,
+                   CASE WHEN e.fee_month_key REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'
+                        THEN CAST(LEFT(e.fee_month_key, 4) AS UNSIGNED) END AS revenue_year,
                    CASE WHEN JSON_TYPE(JSON_EXTRACT(e.source_fields, '$."三化分类"')) = 'NULL' THEN NULL
                         ELSE JSON_UNQUOTE(JSON_EXTRACT(e.source_fields, '$."三化分类"')) END AS category,
                    e.contract_no,
@@ -341,11 +343,10 @@ public class FormalRevenueSyncMapper {
         String provinceIdStr = rs.getString("attribution_province_id");
         Timestamp recognizedTs = rs.getTimestamp("recognized_at");
         Timestamp effectiveTs = rs.getTimestamp("effective_at");
-        int year = rs.getInt("revenue_year");
         return new RevenueSyncSourceRow(
                 UUID.fromString(rs.getString("entry_id")),
                 rs.getString("fee_month"),
-                rs.wasNull() ? null : year,
+                rs.getObject("revenue_year", Integer.class),
                 rs.getString("category"),
                 rs.getString("contract_no"),
                 rs.getString("biz_no"),
