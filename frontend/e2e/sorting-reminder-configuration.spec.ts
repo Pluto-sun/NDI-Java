@@ -98,7 +98,10 @@ test('督办配置支持集团和省分多人候选、保存和非管理员拦�
   await expect
     .poll(async () => {
       const a = (await dialog.boundingBox())?.height ?? 0;
-      await page.waitForTimeout(120);
+      await dialog.evaluate(async (element) => {
+        await Promise.all(element.getAnimations().map((animation) => animation.finished));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
       const b = (await dialog.boundingBox())?.height ?? 0;
       return Math.abs(a - b) < 1 && b > 0;
     })

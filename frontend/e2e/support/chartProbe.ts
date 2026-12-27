@@ -10,25 +10,29 @@ export function mapPoint(host: HTMLElement, coordinates: number[]) {
 export function inspect(host: HTMLElement) {
   const chart = getInstanceByDom(host);
   if (!chart) throw Error('图表尚未初始化');
-  const { series, dataZoom } = chart.getOption() as {
+  const { series, dataZoom, geo } = chart.getOption() as {
+    geo?: { map: string; center?: number[]; zoom?: number; roam?: boolean }[];
     series: {
       name: string;
       zoom: number;
       roam?: boolean;
       center: number[];
       map?: string;
+      geoIndex?: number;
       data: unknown[];
     }[];
     dataZoom?: { type: string }[];
   };
   const first = series[0];
+  const layer = first?.geoIndex === undefined ? undefined : geo?.[first.geoIndex];
+  const map = layer?.map ?? first?.map;
   return {
-    zoom: first?.zoom ?? 1,
-    roam: first?.roam,
-    center: first?.center ?? null,
+    zoom: layer?.zoom ?? first?.zoom ?? 1,
+    roam: layer?.roam ?? first?.roam,
+    center: layer?.center ?? first?.center ?? null,
     names: series.map((s) => s.name),
     data: first?.data,
-    geo: first?.map ? getMap(first.map)?.geoJSON : undefined,
+    geo: map ? getMap(map)?.geoJSON : undefined,
     zoomTypes: dataZoom?.map((d) => d.type),
   };
 }

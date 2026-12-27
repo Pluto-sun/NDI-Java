@@ -1,5 +1,5 @@
 """Exact current names. Spec stems are relative to frontend/e2e in each mode.
-Select golden specs only after their scenarios have migrated.
+Seven domain suites and their shared desktop checks run before SESSION.
 """
 
 # domain -> application IT, golden spec stem
@@ -20,8 +20,7 @@ SPECIAL = {
 BASES = {'ApplicationMySqlIT', 'SharedMySqlIT'}
 SESSION_GOLDEN = 'session/session'
 
-# Shared changes expand via --impact. A normal domain run includes its shared
-# checks without recursively pulling in all other consumers.
+# Shared L1 consumers. Explicit --impact also selects shared browser checks.
 SHARED = {
     'sorting': 'opportunities formal revenue scheduling capability admin workflow',
     'export': 'opportunities formal revenue scheduling capability',
@@ -66,6 +65,8 @@ UNIT = {
         ImportTemplateConfigurationServiceTest ScopedImportTemplateTest''',
 }
 FRONTEND = {
+    'opportunities': 'opportunities',
+    'workflow': 'workflow',
     'admin': 'admin',
     'formal': 'formal',
     'cockpit': 'cockpit-drill cockpit provinces',
@@ -76,50 +77,52 @@ FRONTEND = {
     'capability': 'wangwu-metrics',
 }
 LOCAL_ACTOR = {
-    'opportunities': '''
-        attribution-workbench collaboration-province dashboard design-changes disabled-leader
-        draft-deletion-network-import historical-snapshots import-projects lifecycle map-attribution-range
-        map-stage-filter project-dates project-filters project-list-summary project-list-viewport
-        project-region-filters project-ui-layout read-only-documents recent-activities workbench
-        workbench-history workbench-refresh''',
-    'opportunities formal': 'benchmark-mappings',
-    'opportunities revenue capability': 'november-requirements',
-    'formal': DOMAINS['formal'][1],
-    'revenue': '''
-        revenue revenue-category-and-month-filter revenue-cockpit revenue-list-design
-        revenue-network-duplicates revenue-source-search''',
-    'revenue capability': 'import-revenue-device-dec07',
-    'scheduling': 'production scheduling-cockpit',
-    'capability': '''
-        capability-ledger-views gewu-archives gewu-cockpit-link gewu-devices-agent-reviews
-        intelligence-capability monthly-token-failure-export wangwu-cockpit''',
-    'admin': 'http-crypto management-ledger-views',
-    'admin formal revenue': 'admin-permissions-columns-product-filter',
-    'workflow opportunities': 'approval-records drafts-and-decisions inactivity major-change',
-    'workflow opportunities revenue': 'message-center notifications unified-approval-policy',
-    'cockpit': 'cockpit-polish module-dashboards',
-    # The admin golden suite includes both shared permission and column checks.
-    'permission': 'batch-delete-and-topbar ' + DOMAINS['admin'][1],
-    'sorting': 'list-column-pagination sorting-reminder-configuration',
-    'export': 'export-fields ledger-dec09',
-    'import': 'import-limits import-preview-pagination import-templates',
-    'shell': '''
-        antd-overlays blocking-overlay compact-ledgers design-consistency ledger-details-and-anchored-filters
-        ledger-filters-layout module-navigation overlay-history pack1-antd-health pack2-antd-health''',
+    **{domain: golden for domain, (_, golden) in DOMAINS.items() if domain not in ("opportunities", "admin")},
+    'opportunities': 'opportunities overlay-history',
+    'admin': 'admin http-crypto import-templates',
+    'admin formal': 'admin-permissions-columns-product-filter',
+    'shared': """
+        antd-overlays batch-delete-and-topbar blocking-overlay cockpit-polish compact-ledgers
+        design-consistency export-fields import-preview-pagination ledger-dec09 ledger-details-and-anchored-filters
+        ledger-filters-layout list-column-pagination management-ledger-views module-navigation
+        pack1-antd-health pack2-antd-health shared-ledger-filters sorting-reminder-configuration""",
 }
-# SESSION is a mode, not an eighth domain. Admin owns the whole auth suite.
 SESSION = {
     'admin': 'administration insecure-http-auth provinces',
-    'permission': SESSION_GOLDEN.split('/', 1)[1],
-    'sorting': 'column-order',
-    'capability': 'agent-promote gewu-archives',
-    'opportunities workflow revenue': 'approval-self-review',
+    'shared': 'column-order session',
     'opportunities formal': 'import-wizard',
-    'opportunities': 'project-export-download reviewer-provinces',
-    'workflow': 'inactivity-administration role-permission-messages',
-    'scheduling': 'production scheduling-cockpit',
-    'revenue': 'revenue revenue-cockpit',
+    **{domain: domain for domain in ('opportunities', 'workflow', 'revenue', 'scheduling', 'capability')},
 }
+
+# Mixed files use title prefixes. The mode table supplies the default when present.
+# A file without a default requires explicit ownership for every new case.
+MIXED = {
+    'opportunities': {'七张列表': 'shared', '五类导入深链接': 'shared'},
+    'admin': {'十一张表': 'shared', '较窄 PC 窗口': 'shared'},
+    'benchmark-mappings': {'标杆分配': 'formal opportunities', '数字化产品映射': 'admin'},
+    'import-limits': {'项目 Excel': 'opportunities', '计收导入': 'revenue', '2001和4200': 'scheduling',
+                      '月度 Token': 'capability'},
+    'module-dashboards': {'原排产': 'scheduling', '计收费用': 'revenue', '能力统计': 'capability'},
+    'batch-delete-and-topbar': {'排产跨页': 'scheduling', '四个能力指标': 'capability',
+                                '管理员勾选并删除': 'opportunities'},
+    'ledger-dec09': {'设备父项': 'capability'},
+    'ledger-details-and-anchored-filters': {'组织归属管理': 'revenue', '产品筛选': 'opportunities',
+                                            '排产详情': 'scheduling', '详情定时刷新': 'scheduling'},
+    'sorting-reminder-configuration': {'督办配置': 'admin workflow', '集团失败': 'workflow',
+                                       '集团配置': 'workflow', '管理员五类': 'admin'},
+    'workflow': {'未填完整项目': 'workflow opportunities', '撤销与驳回': 'workflow opportunities',
+                 '审批规则保存': 'workflow revenue opportunities'},
+    'session/approval-self-review': {'真实会话动态授权': 'workflow opportunities',
+                                     '真实接口人': 'workflow revenue'},
+    SESSION_GOLDEN: {'正式登录': 'admin', '管理员保存': 'admin', '快捷勾选': 'admin',
+                     '管理员创建': 'admin', '在线排产': 'scheduling admin'},
+}
+SHARED_PATHS = (
+    'frontend/src/shared/', 'frontend/src/app/', 'frontend/src/styles/', 'frontend/src/index.css',
+    'frontend/src/main.tsx', 'frontend/e2e/support/', 'frontend/e2e/antd-helpers.ts',
+    'frontend/playwright.config.', 'frontend/package', 'frontend/vite.config.',
+    'src/main/java/com/pluto/ndi/shared/',
+)
 
 # The existing specs explicitly skip these three titles on matrix projects.
 DESKTOP_ONLY = {

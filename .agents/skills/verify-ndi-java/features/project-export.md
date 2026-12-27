@@ -11,10 +11,10 @@
 ## Driving it with Playwright
 
 ```sh
-NDI_E2E_AUTH_MODE=SESSION .agents/skills/verify-ndi-java/helpers/run.sh project-export-download.spec.ts --project=desktop
+NDI_E2E_AUTH_MODE=SESSION .agents/skills/verify-ndi-java/helpers/run.sh opportunities.spec.ts --grep 'project-export-download' --project=desktop
 ```
 
-复用 `frontend/e2e/session/project-export-download.spec.ts`，分别覆盖 127.0.0.1 与 localhost 入口。点击“查询”后结果行必须含种子项目；点击“按当前条件导出 CSV”“生成导出文件”，等待“导出任务：COMPLETED”，再点击“下载 CSV”。
+复用 `frontend/e2e/session/opportunities.spec.ts`，分别覆盖 127.0.0.1 与 localhost 入口。点击“查询”后结果行必须含种子项目；点击“按当前条件导出 CSV”“生成导出文件”，等待“导出任务：COMPLETED”，再点击“下载 CSV”。
 
 验证下载请求同源、200、text/csv、没有 Location 跳转，文件名 projects-UUID.csv，真实下载文件内容含“隔离历史项目”，列表 URL 保持且仅一个页面。使用匿名 request 重试相同下载地址必须 401。trace 覆盖动作及响应；Playwright 下载临时文件会被清理，若任务要求交付文件证据，应在现有用例中增加 download.saveAs(testInfo.outputPath(...)) 再运行。
 

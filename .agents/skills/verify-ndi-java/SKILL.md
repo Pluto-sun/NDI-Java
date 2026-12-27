@@ -14,7 +14,7 @@ description: 验证 NDI-Java 的 PC Web 用户流程。用于项目、导入、�
 默认 LOCAL_ACTOR 项目主链路：
 
 ```sh
-.agents/skills/verify-ndi-java/helpers/run.sh lifecycle.spec.ts --project=desktop
+.agents/skills/verify-ndi-java/helpers/run.sh opportunities.spec.ts --grep 'lifecycle' --project=desktop
 ```
 
 核心冒烟同时覆盖一条真实 SESSION 链路（独立启动第二次）：
@@ -58,12 +58,12 @@ NDI_E2E_AUTH_MODE=SESSION node .agents/skills/verify-ndi-java/helpers/doctor.mjs
 选择 [features/README.md](features/README.md) 中的旅程；优先复用真实 E2E selectors。不要用 API 写入或内部状态设置替代待验证的用户操作。`--grep` 按实际中文测试标题筛选，不允许 `--pass-with-no-tests`。默认只跑 Chromium desktop（1440×850）；QA 终验或大样式修改运行三浏览器 desktop：
 
 ```sh
-NDI_E2E_BROWSER_MATRIX=1 .agents/skills/verify-ndi-java/helpers/run.sh lifecycle.spec.ts
+NDI_E2E_BROWSER_MATRIX=1 .agents/skills/verify-ndi-java/helpers/run.sh opportunities.spec.ts --grep 'lifecycle'
 ```
 
 矩阵模式不要加 `--project=desktop`，项目名为 chrome/firefox/edge。PC 窄窗口需求按具体任务增加桌面 viewport，不恢复手机矩阵。
 
-域回归先用 `bash scripts/verify-gate.sh formal,admin --list` 检查全库登记与选择清单（Python 3.9+），域名和共享扩域见 `--help` 与[旅程索引](features/README.md)。共享影响不明确时按 all 规划。仅在获准后去掉 --list 执行单测、IT、前端纯测、格式及构建。加 --e2e 时串行启动 LOCAL_ACTOR、SESSION，自动检查本轮 XML 和 JSON。admin 覆盖完整 SESSION，其他域带本域及共享会话。门禁不替代 helper 的截图与 trace 留证。
+域回归先用 `bash scripts/verify-gate.sh formal,admin --list` 检查全库登记与选择清单（Python 3.9+），域名和共享扩域见 `--help` 与[旅程索引](features/README.md)。共享影响不明确时按 all 规划。仅在获准后去掉 --list 执行单测、IT、前端纯测、格式及构建。加 --e2e 时串行启动 LOCAL_ACTOR、SESSION，自动检查本轮 XML 和 JSON。日常按域运行核心场景，公共组件变更自动追加 shared。可用 `bash scripts/verify-gate.sh shared --e2e` 单跑共享前端及两种浏览器模式。终验用 `bash scripts/verify-gate.sh all --e2e` 覆盖七域和全部共享旅程。加 --e2e --list 可核对实际收集身份。门禁不替代 helper 的截图与 trace 留证。
 
 单类定点回归优先通过 `bash scripts/test-compact.sh` 包装执行（如 `bash scripts/test-compact.sh ./mvnw -q -Dtest=XxxTest test`、`bash scripts/test-compact.sh ./mvnw -DskipUnitTests -Dit.test=XxxIT verify`、`bash scripts/test-compact.sh bash -lc 'cd frontend && npm run format:check && npm run build'`）。全量 `*IT` 回归留给 GitHub CI；`package-release.sh --verify` 留给发版终审，不属于日常 Skill；文档预算与高危变更门禁由工程规则负责。
 

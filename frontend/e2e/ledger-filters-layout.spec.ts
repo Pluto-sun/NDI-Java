@@ -106,16 +106,34 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
   await chooseActor(page, reviewer);
   await chooseListOptions(page, '三化分类', ['数字化', '智能化']);
   await chooseListOptions(page, '费用账期', ['2026-09', '2026-10']);
+  const table = page.getByRole('table', { name: '计收明细清单' });
+  const scroller = page
+    .getByRole('region', { name: '计收明细横向滚动区域' })
+    .locator('.ant-table-body');
+  // 旧表也有 20 行，必须等本次查询替换表格后再滚动。
+  const previousBody = await scroller.elementHandle();
+  const filteredList = page.waitForResponse((response) => {
+    const { pathname, searchParams } = new URL(response.url());
+    const matches = (key: string, ...expected: string[]) => {
+      const values = searchParams.getAll(key);
+      return values.length === expected.length && expected.every((value) => values.includes(value));
+    };
+    return (
+      response.request().method() === 'GET' &&
+      pathname === '/api/v1/revenue/entries' &&
+      matches('search', prefix) &&
+      matches('category', '数字化', '智能化') &&
+      matches('feeMonth', '2026-09', '2026-10')
+    );
+  });
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.getAll('month').length === 2 &&
       url.searchParams.getAll('category').length === 2,
   );
-  const table = page.getByRole('table', { name: '计收明细清单' });
-  const scroller = page
-    .getByRole('region', { name: '计收明细横向滚动区域' })
-    .locator('.ant-table-body');
+  expect((await filteredList).ok()).toBe(true);
+  await expect.poll(() => previousBody.evaluate((el) => el.isConnected)).toBe(false);
   const content = page.locator('#main-content');
   const header = page
     .getByRole('region', { name: '计收明细横向滚动区域' })
@@ -124,6 +142,9 @@ test('长表的表头、固定操作和横轴同步，行内提交计收认定',
     await page.setViewportSize({ width, height: 880 });
     await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(20);
     await expect(scroller).toBeInViewport();
+    await expect
+      .poll(() => scroller.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeGreaterThan(0);
     await scroller.hover();
     await scroller.focus();
     await scroller.press('ArrowRight');
