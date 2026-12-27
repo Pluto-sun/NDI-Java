@@ -271,7 +271,18 @@ def playwright_results(report, names, mode, matrix, cases=None):
 
 def step(label, command, validate=None, **env):
     start = time.monotonic()
-    result = subprocess.run(['bash', 'scripts/test-compact.sh', *command], env={**os.environ, **env})
+    evidence = os.getenv('NDI_FAILURE_EVIDENCE') == '1' and label in ('LOCAL_ACTOR', 'SESSION')
+    # Compact failure snippets can contain assertion values. Keep raw browser logs local.
+    sink = subprocess.DEVNULL if evidence else None
+    result = subprocess.run(['bash', 'scripts/test-compact.sh', *command], env={**os.environ, **env},
+                            stdout=sink, stderr=sink)
+    if evidence and result.returncode:
+        # The JSON report belongs to main's TemporaryDirectory. Consume before unwind.
+        try:
+            subprocess.run([sys.executable, '-I', 'scripts/ci_evidence.py', label,
+                            env['PLAYWRIGHT_JSON_OUTPUT_FILE']], stdout=sink, stderr=sink, timeout=60, check=True)
+        except (OSError, KeyError, subprocess.SubprocessError):
+            print('Browser evidence unavailable', file=sys.stderr)
     if result.returncode:
         print(f'{label} FAIL ({result.returncode})', file=sys.stderr)
         sys.exit(result.returncode)

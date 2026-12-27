@@ -84,8 +84,22 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk
 
       - name: Verify shared desktop journeys
+        id: journeys
+        env:
+          NDI_FAILURE_EVIDENCE: "1"
         if: steps.shared.outputs.run == 'true'
         run: bash scripts/verify-gate.sh shared --e2e
+
+      - name: Upload sanitized browser failures
+        if: failure() && steps.journeys.outcome == 'failure' && steps.journeys.outputs.evidence != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ steps.journeys.outputs.evidence }}/*/trace.zip
+            ${{ steps.journeys.outputs.evidence }}/*/layout.png
+          retention-days: 1
+          if-no-files-found: ignore
 
   # Keep the original required check: both independent jobs must pass.
   verify:
