@@ -1,9 +1,10 @@
-import { build } from 'esbuild';
+import { test } from 'node:test';
+import { build, frontendRoot } from './support/unitBuild.mts';
 import { execFileSync } from 'node:child_process';
-
-const result = await build({
-  stdin: {
-    contents: `
+test('格物设备确认后仅提交选中记录版本', async () => {
+  const result = await build({
+    stdin: {
+      contents: `
   import {renderToStaticMarkup} from 'react-dom/server';
   import {Children, isValidElement} from 'react';
   import assert from 'node:assert/strict';
@@ -42,17 +43,19 @@ const result = await build({
   assert.deepEqual(sent,[{path:'/api/v1/record-deletions/GEWU_DEVICE', method:'POST',
     body:{records:[{id:'selected', version:7}]}}]);
  `,
-    loader: 'tsx',
-    resolveDir: process.cwd(),
-  },
-  loader: { '.css': 'empty' },
-  platform: 'node',
-  packages: 'external',
-  bundle: true,
-  write: false,
-  jsx: 'automatic',
-});
-execFileSync(process.execPath, [], {
-  input: result.outputFiles[0].text,
-  stdio: ['pipe', 'inherit', 'inherit'],
+      loader: 'tsx',
+      resolveDir: frontendRoot,
+    },
+    loader: { '.css': 'empty' },
+    platform: 'node',
+    packages: 'external',
+    bundle: true,
+    write: false,
+    jsx: 'automatic',
+  });
+  execFileSync(process.execPath, [], {
+    cwd: frontendRoot,
+    input: result.outputFiles[0].text,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
 });

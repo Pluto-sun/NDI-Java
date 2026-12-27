@@ -30,7 +30,10 @@ createRoot(document.getElementById('root')).render(<App><div style={{height:500,
 });
 const js = result.outputFiles.find((f) => f.path.endsWith('.js')).text;
 const css = result.outputFiles.find((f) => f.path.endsWith('.css')).text;
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.NDI_COMPONENT_CHANNEL,
+});
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
   const errors = [];

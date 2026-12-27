@@ -309,6 +309,8 @@ def run(layers, files, temp, cases):
          lambda: len(xml_cases(xml)))
     step('frontend', ['bash', '-ec', 'cd frontend && npm run format:check && npm run build'])
     if cases:
+        if 'cockpit.unit.mts' in layers['frontend-unit']:
+            step('cockpit-components', ['npm', '--prefix', 'frontend', 'run', 'test:cockpit-components'])
         for mode in ('LOCAL_ACTOR', 'SESSION'):
             names = layers[mode]
             report = temp / (mode + '.json')

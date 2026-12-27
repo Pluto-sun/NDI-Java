@@ -1,8 +1,10 @@
-import { build } from 'esbuild';
+import { test } from 'node:test';
+import { build, frontendRoot } from './support/unitBuild.mts';
 import { execFileSync } from 'node:child_process';
-const result = await build({
-  stdin: {
-    contents: `
+test('PNG 导出主题、三倍密度和失败释放', async () => {
+  const result = await build({
+    stdin: {
+      contents: `
     import assert from 'node:assert/strict';
     import {chartPng} from './src/shared/cockpit/chartExport';
     const screen={getWidth:()=>640,getHeight:()=>360,getOption:()=>({series:[{type:'bar',data:[3]}]})};
@@ -19,16 +21,18 @@ const result = await build({
     assert.throws(()=>chartPng(screen,true,()=>({setOption(){throw Error('render failed');},dispose(){disposed++;}})),/render failed/);
     assert.equal(disposed,1);
   `,
-    resolveDir: process.cwd(),
-  },
-  bundle: true,
-  write: false,
-  platform: 'node',
-  format: 'cjs',
-  packages: 'external',
+      resolveDir: frontendRoot,
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    packages: 'external',
+  });
+  execFileSync(process.execPath, [], {
+    cwd: frontendRoot,
+    input: result.outputFiles[0].text,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  console.log('PNG export format, 3x density, theme background and cleanup passed.');
 });
-execFileSync(process.execPath, [], {
-  input: result.outputFiles[0].text,
-  stdio: ['pipe', 'inherit', 'inherit'],
-});
-console.log('PNG export format, 3x density, theme background and cleanup passed.');

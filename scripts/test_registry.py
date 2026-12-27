@@ -65,16 +65,19 @@ UNIT = {
         ImportTemplateConfigurationServiceTest ScopedImportTemplateTest''',
 }
 FRONTEND = {
-    'opportunities': 'opportunities',
-    'workflow': 'workflow',
-    'admin': 'admin',
-    'formal': 'formal',
-    'cockpit': 'cockpit-drill cockpit provinces',
-    'import': 'import-templates',
-    'sorting': 'list-columns',
+    'opportunities': 'opportunities opportunity workbench-access-revocation workbench-contract-alignment',
+    'opportunities formal': 'benchmark-provinces',
+    'workflow': 'workflow message-titles',
+    'admin': 'admin agent-promotion-permissions',
+    'formal': 'formal formal-projects merge-governance',
+    'cockpit': 'cockpit-drill cockpit provinces chart-export map-fixture',
+    'import': 'import-templates import-header-mapping import-province import-route-modal',
+    'sorting': 'list-columns list-column-catalog table-header-sort',
+    'permission': 'permission-coverage session-destination-revoked',
     'revenue': 'revenue-precision revenue-source revenue-trend',
-    'shell': 'shell',
-    'capability': 'wangwu-metrics',
+    'shell': '''shell ledger-drawer ledger-height ledger-state modal-cancel-boundary navigation
+                overlay-guard shell-recovery shell-test-ids''',
+    'capability': 'wangwu-metrics capability-ledger agent-review-decision device-delete',
 }
 LOCAL_ACTOR = {
     **{domain: golden for domain, (_, golden) in DOMAINS.items() if domain not in ("opportunities", "admin")},

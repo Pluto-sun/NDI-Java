@@ -1,8 +1,10 @@
-import { build } from 'esbuild';
+import { test } from 'node:test';
+import { build, frontendRoot } from './support/unitBuild.mts';
 import { inlineRequire } from './inline-antd.mjs';
-const result = await build({
-  stdin: {
-    contents: String.raw`
+test('五类导入深链只打开一个弹窗并保留列表', async () => {
+  const result = await build({
+    stdin: {
+      contents: String.raw`
       import React from 'react';
       import { renderToStaticMarkup } from 'react-dom/server';
       import { MemoryRouter } from 'react-router-dom';
@@ -19,15 +21,16 @@ const result = await build({
         assert.match(html, /列表/);
       }
     `,
-    resolveDir: process.cwd(),
-    loader: 'tsx',
-  },
-  packages: 'external',
-  bundle: true,
-  write: false,
-  platform: 'node',
-  format: 'cjs',
-  loader: { '.css': 'empty', '.svg': 'dataurl' },
-  jsx: 'automatic',
+      resolveDir: frontendRoot,
+      loader: 'tsx',
+    },
+    packages: 'external',
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    loader: { '.css': 'empty', '.svg': 'dataurl' },
+    jsx: 'automatic',
+  });
+  new Function('require', result.outputFiles[0].text)(inlineRequire());
 });
-new Function('require', result.outputFiles[0].text)(inlineRequire());

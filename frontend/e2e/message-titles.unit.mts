@@ -1,8 +1,10 @@
-import { build } from 'esbuild';
+import { test } from 'node:test';
+import { build, frontendRoot } from './support/unitBuild.mts';
 import { execFileSync } from 'node:child_process';
-const result = await build({
-  stdin: {
-    contents: `
+test('顶栏权限组合、消息标题与说明', async () => {
+  const result = await build({
+    stdin: {
+      contents: `
       import { renderToStaticMarkup } from 'react-dom/server';
       import { RevenuePending, RevenueNotices } from './src/shared/revenue/RevenueSignals';
       import { ProjectInactivityNotices } from './src/shared/projects/ProjectInactivityNotices';
@@ -37,16 +39,18 @@ const result = await build({
         });
       }
     `,
-    loader: 'tsx',
-    resolveDir: process.cwd(),
-  },
-  bundle: true,
-  write: false,
-  platform: 'node',
-  jsx: 'automatic',
-  loader: { '.css': 'empty', '.svg': 'dataurl' },
-});
-execFileSync(process.execPath, [], {
-  input: result.outputFiles[0].text,
-  stdio: ['pipe', 'inherit', 'inherit'],
+      loader: 'tsx',
+      resolveDir: frontendRoot,
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    jsx: 'automatic',
+    loader: { '.css': 'empty', '.svg': 'dataurl' },
+  });
+  execFileSync(process.execPath, [], {
+    cwd: frontendRoot,
+    input: result.outputFiles[0].text,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
 });

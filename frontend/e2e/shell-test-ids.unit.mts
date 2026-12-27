@@ -1,4 +1,4 @@
-import { build } from 'esbuild';
+import { build, frontendRoot } from './support/unitBuild.mts';
 import { createRequire } from 'node:module';
 import { createElement as h } from 'react';
 
@@ -31,6 +31,7 @@ const result = await build({
       import {LedgerPagination} from './src/shared/ui/LedgerPagination';
       import {DetailDrawerShell, FormModalShell, FormFooter} from './src/shared/ui/OverlayShell';
 
+      function pagination(root){return [root,...['next','page-1','page-2','prev','size'].map(id=>root+'-'+id)]}
       function ids(node) {
         return [...renderToStaticMarkup(node).matchAll(/data-testid="([^"]+)"/g)].map(m => m[1]).sort();
       }
@@ -41,9 +42,9 @@ const result = await build({
           const props = {testIdPrefix:prefix};
           const p = fallback => prefix ? 'my-orders' : fallback;
           assert.deepEqual(ids(<FilterForm {...props} items={items}/>),
-            ['query','reset','toggle'].map(action=>p('filter')+'-'+action+'-btn'));
+            ['field-a','field-b','field-c','form','query-btn','reset-btn','toggle-btn'].map(id=>p('filter')+'-'+id));
           assert.deepEqual(ids(<LedgerPageShell {...props} pagination={<LedgerPagination {...page}/>}>rows</LedgerPageShell>),
-            [p('ledger')+'-pagination',p('ledger')+'-table']);
+            [...pagination(p('ledger')+'-pagination'),p('ledger')+'-table']);
           assert.deepEqual(ids(<DetailDrawerShell {...props} open extra={<Space><Button>编辑</Button></Space>}
             footer={<FormFooter form="record" submit="保存"/>}/>),
             [p('detail')+'-drawer',p('drawer')+'-edit-btn',p('drawer')+'-save-btn',p('drawer')+'-cancel-btn'].sort());
@@ -53,7 +54,7 @@ const result = await build({
       }
       test('explicit identifiers survive prefixes and custom action slots',()=>{
         const props={testIdPrefix:'order','data-testid':'old-root'};
-        assert.deepEqual(ids(<LedgerPagination {...page} {...props}/>),['old-root']);
+        assert.deepEqual(ids(<LedgerPagination {...page} {...props}/>),pagination('old-root'));
         assert.deepEqual(ids(<LedgerPageShell {...props}>rows</LedgerPageShell>),['old-root','order-table']);
         assert.deepEqual(ids(<FilterForm {...props} items={[{...items[0],'data-testid':'old-field'}]}/>),
           ['old-field','old-root','order-query-btn','order-reset-btn']);
@@ -65,7 +66,7 @@ const result = await build({
           ['old-root','old-submit','order-cancel-btn']);
       });
     `,
-    resolveDir: process.cwd(),
+    resolveDir: frontendRoot,
     loader: 'tsx',
   },
   packages: 'external',

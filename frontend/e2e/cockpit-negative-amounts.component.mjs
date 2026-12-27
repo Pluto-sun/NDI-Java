@@ -44,7 +44,10 @@ const result = await build({
   define: { 'process.env.NODE_ENV': '"development"' },
   loader: { '.css': 'css' },
 });
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.NDI_COMPONENT_CHANNEL,
+});
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
@@ -57,9 +60,7 @@ try {
     await page.locator(`#${id}`).getByRole('button', { name: '广东省', exact: true }).focus();
   }
   await expect(page.locator('#revenue [aria-live=polite]')).toHaveText('广东省 · -20.00 万元');
-  await expect(page.locator('#scheduling [aria-live=polite]')).toContainText(
-    '计收 -2,000.00 万元',
-  );
+  await expect(page.locator('#scheduling [aria-live=polite]')).toContainText('计收 -2,000.00 万元');
   const revenue = await page.evaluate(() => window.negativeBar('全国各省计收金额柱状图', 0));
   const scheduling = await page.evaluate(() => window.negativeBar('各省排产与计收双柱折线图', 1));
   assert.equal(revenue.value, -20, 'Revenue adjustments must retain their sign');

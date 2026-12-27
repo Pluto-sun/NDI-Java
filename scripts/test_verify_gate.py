@@ -198,6 +198,16 @@ class GateTest(unittest.TestCase):
                          ['unit', 'integration', 'frontend-unit', 'frontend', 'LOCAL_ACTOR', 'SESSION'])
         self.assertEqual(step.call_args_list[-1].kwargs['NDI_E2E_AUTH_MODE'], 'SESSION')
 
+    def test_cockpit_components_only_with_browser_layer(self):
+        layers, files = gate.plan({'shared'})
+        self.assertIn('shell-test-ids.unit.mts', layers['frontend-unit'])
+        self.assertIn('workbench-contract-alignment.unit.mts', gate.plan({'opportunities'})[0]['frontend-unit'])
+        cases = {mode: {'case': 'title'} for mode in ('LOCAL_ACTOR', 'SESSION')}
+        for selected, count in (({}, 0), (cases, 1)):
+            with TemporaryDirectory() as folder, patch.object(gate, 'step') as step:
+                gate.run(layers, files, Path(folder), selected)
+            self.assertEqual(sum('test:cockpit-components' in call.args[1] for call in step.call_args_list), count)
+
     def test_current_xml_and_nested(self):
         with TemporaryDirectory() as folder, patch.object(gate, 'REPORTS', Path(folder)):
             path = Path(folder) / 'ExampleIT.java'

@@ -17,7 +17,8 @@ test('six capability ledgers whitelist only their own filters and preserve pagin
     assert.equal(result.invalid, true);
     assert.equal(result.params.get('page'), '2');
     assert.equal(result.params.has('unknown'), false);
-    for (const [key, value] of new URLSearchParams(query)) assert.equal(result.params.get(key), value);
+    for (const [key, value] of new URLSearchParams(query))
+      assert.equal(result.params.get(key), value);
   }
 });
 test('capability months, review states and deployment boolean reject malformed URL values', () => {

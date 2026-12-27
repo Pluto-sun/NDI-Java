@@ -1,4 +1,4 @@
-import { build } from 'esbuild';
+import { build, frontendRoot } from './support/unitBuild.mts';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 test('Antd 台账空表与有数据表显示操作列且不锁定纵向滚动', async () => {
@@ -18,7 +18,7 @@ for(const rows of [[],[{id:'one'}]]) {
  assert.ok(wrapper);
  assert.doesNotMatch(wrapper,/height:100vh|overflow-y:hidden/);
 }`,
-      resolveDir: process.cwd(),
+      resolveDir: frontendRoot,
       loader: 'tsx',
     },
     packages: 'external',
@@ -28,7 +28,10 @@ for(const rows of [[],[{id:'one'}]]) {
     format: 'cjs',
     loader: { '.css': 'empty' },
   });
-  execFileSync(process.execPath, ['-e', result.outputFiles[0].text], { stdio: 'pipe' });
+  execFileSync(process.execPath, ['-e', result.outputFiles[0].text], {
+    cwd: frontendRoot,
+    stdio: 'pipe',
+  });
 });
 
 // 评审视图组的实际计算边距由 e2e/pack2-antd-health.spec.ts 在三视口断言。
