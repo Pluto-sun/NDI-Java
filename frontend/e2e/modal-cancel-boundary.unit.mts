@@ -1,8 +1,10 @@
-import { build } from 'esbuild';
+import { test } from 'node:test';
+import { build, frontendRoot } from './support/unitBuild.mts';
 import { execFileSync } from 'node:child_process';
-const result = await build({
-  stdin: {
-    contents: String.raw`
+test('嵌套弹窗忙闲状态下的 Escape 边界', async () => {
+  const result = await build({
+    stdin: {
+      contents: String.raw`
     import assert from 'node:assert/strict';
     import { AppModal } from './src/shared/ui/AppModal';
 
@@ -16,18 +18,20 @@ const result = await build({
       assert.equal(closed,busy?0:1);
     }
   `,
-    resolveDir: process.cwd(),
-    loader: 'tsx',
-  },
-  bundle: true,
-  write: false,
-  platform: 'node',
-  format: 'cjs',
-  jsx: 'automatic',
-  packages: 'external',
+      resolveDir: frontendRoot,
+      loader: 'tsx',
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    jsx: 'automatic',
+    packages: 'external',
+  });
+  execFileSync(process.execPath, [], {
+    cwd: frontendRoot,
+    input: result.outputFiles[0].text,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  console.log('Nested modal Escape preserves the parent dialog.');
 });
-execFileSync(process.execPath, [], {
-  input: result.outputFiles[0].text,
-  stdio: ['pipe', 'inherit', 'inherit'],
-});
-console.log('Nested modal Escape preserves the parent dialog.');

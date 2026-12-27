@@ -1437,6 +1437,9 @@ test.describe('wangwu-cockpit', () => {
     await expect(metrics.locator('[tabindex], [role=button], [onclick]')).toHaveCount(0);
     await metrics.scrollIntoViewIfNeeded();
     await expect(metrics).toBeInViewport();
+    expect(await page.pageErrors({ filter: 'since-navigation' })).toEqual([]);
+    const messages = await page.consoleMessages({ filter: 'since-navigation' });
+    expect(messages.filter((m) => m.type() === 'error').map((m) => m.text())).toEqual([]);
     await assertFrozenCockpit(page, 'wangwu-board');
   });
 });

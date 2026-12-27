@@ -1425,6 +1425,7 @@ test.describe('revenue-cockpit', () => {
         gewu: null,
       },
     ];
+    annual.nationalProvinces = annual.regions;
     await page.route('**/revenue/entries/annual-overview', (route) =>
       route.fulfill({ json: result }),
     );
@@ -1449,7 +1450,16 @@ test.describe('revenue-cockpit', () => {
         .getByText('-25.00', { exact: true })
         .first(),
     ).toBeVisible();
+    const bars = page.getByRole('region', { name: '全国各省计收金额', exact: true });
+    await expect(
+      bars.getByRole('img', { name: '全国各省计收金额柱状图' }).locator('svg'),
+    ).toBeVisible();
+    const guangdong = bars.getByTestId('chart-category').filter({ hasText: '广东省' });
+    await guangdong.focus();
+    await expect(guangdong).toBeFocused();
+    await expect(bars.locator('[aria-live=polite]')).toHaveText('广东省 · -25.00 万元');
     await page.screenshot({ path: info.outputPath('revenue-negative-trend.png') });
+    expect(await page.pageErrors()).toEqual([]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { installNationalBoundary, assertStageReachable } from './support/workbench';
+import { installNationalBoundary, assertStageReachable, inspectChart } from './support/workbench';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { chooseActor, ids } from './support/projects';
@@ -58,6 +58,19 @@ for (const [kind, board, label, target, parameter] of [
         );
         expect(province).toBeTruthy();
         {
+          const empty = kind === 'revenue' && width === 1440;
+          if (empty) {
+            const overview = await request.get(root + '/annual-overview', {
+              headers: { 'X-NDI-Actor-Id': ids.admin },
+            });
+            expect(overview.ok()).toBeTruthy();
+            const result = await overview.json();
+            result.data.regions = [];
+            result.data.nationalProvinces = [];
+            await page.route('**/revenue/entries/annual-overview', (route) =>
+              route.fulfill({ json: result }),
+            );
+          }
           await page.goto(`/workbench/${kind}`);
           const chart =
             surface === 'map'
@@ -67,6 +80,8 @@ for (const [kind, board, label, target, parameter] of [
                   exact: true,
                 });
           await expect(chart.locator('svg')).toBeVisible();
+          if (empty && surface === 'bar')
+            expect((await inspectChart(chart)).data).toEqual(Array(31).fill(0));
           const point = await chart.evaluate(async (el, surface) => {
             const url = '/e2e/support/chartProbe.ts';
             const probe: typeof import('./support/chartProbe') = await import(url);
@@ -98,6 +113,15 @@ for (const [kind, board, label, target, parameter] of [
           });
           // Always settle the listener when a real click fails to navigate.
           const responseResult = listing.catch(() => null);
+          // 每次下钻先查一次省分。台账挂载后的引用数据请求不计入点击。
+          let drills = 0;
+          if (empty) {
+            const source = page.url();
+            page.on('request', (req) => {
+              if (page.url() === source && new URL(req.url()).pathname === root + '/reference-data')
+                drills++;
+            });
+          }
           await page.mouse.click(point.x, point.y);
           await expect(page).toHaveURL(new RegExp(target + '\\?'));
           const params = new URL(page.url()).searchParams;
@@ -111,6 +135,7 @@ for (const [kind, board, label, target, parameter] of [
             );
           const response = await responseResult;
           expect(response?.ok()).toBe(true);
+          if (empty) expect(drills).toBe(1);
           await expect(page.getByTestId('app-shell')).toBeVisible();
         }
         await page.reload();

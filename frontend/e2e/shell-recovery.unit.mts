@@ -1,9 +1,10 @@
-import { build } from 'esbuild';
+import { test } from 'node:test';
+import { build, frontendRoot } from './support/unitBuild.mts';
 import { execFileSync } from 'node:child_process';
-
-const result = await build({
-  stdin: {
-    contents: `
+test('路由异常重试和认证页结构', async () => {
+  const result = await build({
+    stdin: {
+      contents: `
       import assert from 'node:assert/strict';
       import { RouteErrorBoundary } from './src/app/RouteErrorBoundary';
       import { AuthSplitShell } from './src/shared/ui/AuthSplitShell';
@@ -25,18 +26,20 @@ const result = await build({
       assert.match(html, /品牌标题/);
       assert.match(html, /选择账号/);
     `,
-    resolveDir: process.cwd(),
-    loader: 'tsx',
-  },
-  bundle: true,
-  write: false,
-  platform: 'node',
-  format: 'cjs',
-  jsx: 'automatic',
-  packages: 'external',
+      resolveDir: frontendRoot,
+      loader: 'tsx',
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    jsx: 'automatic',
+    packages: 'external',
+  });
+  execFileSync(process.execPath, [], {
+    cwd: frontendRoot,
+    input: result.outputFiles[0].text,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  console.log('Route fallback/retry and shared authentication shell checks passed.');
 });
-execFileSync(process.execPath, [], {
-  input: result.outputFiles[0].text,
-  stdio: ['pipe', 'inherit', 'inherit'],
-});
-console.log('Route fallback/retry and shared authentication shell checks passed.');

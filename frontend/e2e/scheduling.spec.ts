@@ -19,7 +19,7 @@ import {
   assertStageReachable,
   assertFrozenCockpit,
 } from './support/workbench';
-import { formatMoney } from '../src/features/scheduling-cockpit/overview';
+import { formatMoney, type Overview } from '../src/features/scheduling-cockpit/overview';
 import { requiredRevenueFields } from './support/revenue';
 import { type ReferenceData } from '../src/shared/projects/types';
 
@@ -747,7 +747,8 @@ test.describe('scheduling-cockpit', () => {
       { headers },
     );
     expect(snapshot.ok()).toBeTruthy();
-    const data = (await snapshot.json()).data;
+    const result = await snapshot.json();
+    const data: Overview = result.data;
     expect(data.provinces).toHaveLength(31);
     const recognized = data.provinces.map((row: { total: { recognized: string } }) =>
       Number(row.total.recognized),
@@ -763,6 +764,20 @@ test.describe('scheduling-cockpit', () => {
     expect(formatMoney('150.125')).toBe('150.13');
     expect(formatMoney('-0.001')).toBe('0.00');
     await expect(third.locator('[aria-live=polite]')).toContainText('万元');
+    // 复用本年度快照，仅替换广东柱图读数，切换年份仍走真实接口。
+    const guangdong = data.provinces.find((p) => p.name === '广东省')!;
+    guangdong.total = { planned: '10000', recognized: '-2000', gap: '12000', rate: '-20' };
+    await page.route('**/production/cockpit/overview' + range, (route) =>
+      route.fulfill({ json: result }),
+    );
+    await page.reload();
+    await expect(
+      third.getByRole('img', { name: '各省排产与计收双柱折线图' }).locator('svg'),
+    ).toBeVisible();
+    await graphItem.focus();
+    await expect(graphItem).toBeFocused();
+    await expect(third.locator('[aria-live=polite]')).toContainText('计收 -2,000.00 万元');
+    expect(await page.pageErrors()).toEqual([]);
     await chooseYear(page, String(new Date().getFullYear() - 1));
     await expect(page).toHaveURL(/year=\d{4}/);
     await expect(

@@ -3106,6 +3106,9 @@ test.describe('project-ui-layout', () => {
     await expect(detail).toBeHidden();
     await table.locator('..').screenshot({ path: testInfo.outputPath('dashboard-activity.png') });
     await link.click();
+    expect(await page.pageErrors({ filter: 'since-navigation' })).toEqual([]);
+    const messages = await page.consoleMessages({ filter: 'since-navigation' });
+    expect(messages.filter((m) => m.type() === 'error').map((m) => m.text())).toEqual([]);
     await detail.getByRole('link', { name: '查看商机台账' }).click();
     await expect(page).toHaveURL(new RegExp('/opportunities/' + project.id + '$'));
   });
