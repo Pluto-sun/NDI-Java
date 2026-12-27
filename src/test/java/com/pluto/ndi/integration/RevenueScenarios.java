@@ -187,7 +187,7 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
     }
 
     RevenueMapper.Filter filter(String state) {
-        return new RevenueMapper.Filter("2026-10", province.toString(), "", state, 0, 100);
+        return new RevenueMapper.Filter("2026-09", province.toString(), "", state, 0, 100);
     }
 
     @Test
@@ -420,6 +420,55 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
     }
 
     @Test
+    void feeMonthControlsLegacyFiltersExportDeletionAndDefaultOrder() throws Exception {
+        var row = source();
+        row.put("月账期", "202701");
+        row.put("费用账期", "202612");
+        var december = service.create(admin, row);
+        row.put("月账期", "202612");
+        row.put("费用账期", "202701");
+        var january = service.create(admin, row);
+        var legacy = new RevenueMapper.Filter("202612", null, null, null, 0, 10);
+        assertThat(service.list(admin, legacy).items()).extracting(Entry::id).containsExactly(december.id());
+        assertThat(service.exportRows(admin, legacy).items()).extracting(Entry::month).containsExactly("2027-01");
+        var all = new RevenueMapper.Filter(null, null, row.get("合同编号"), null, 0, 10);
+        assertThat(service.list(admin, all).items()).extracting(Entry::id).containsExactly(january.id(), december.id());
+        jdbc.update("""
+                INSERT INTO list_column_configuration(list_id, fixed_fields, sortable_fields)
+                VALUES ('REVENUE', JSON_ARRAY(), JSON_ARRAY('month'))
+                ON DUPLICATE KEY UPDATE sortable_fields=JSON_ARRAY('month')
+                """);
+        var manual = new RevenueMapper.Filter(List.of(), List.of(), row.get("合同编号"), List.of(), 0, 10,
+                null, List.of(), List.of(), "month", "DESC");
+        assertThat(service.list(admin, manual).items()).extracting(Entry::id).containsExactly(december.id(), january.id());
+        String query = "month=2026-12";
+        var preview = deletion(admin, "preview", query, Map.of(), 200);
+        assertThat(preview.path("total").asInt()).isOne();
+        deletion(admin, "filtered", query,
+                Map.of("token", preview.path("token").asText(), "confirmation", "确认删除"), 200);
+        assertThat(service.list(admin, all).items()).extracting(Entry::id).containsExactly(january.id());
+    }
+
+    @Test
+    void invalidHistoricalFeesNeverContributeToPeriodReports() {
+        var row = source();
+        row.put("费用账期", "2089-06");
+        approve(reviewer, service.create(admin, row), value("10"));
+        for (String invalid : List.of("", "2089-00", "2089-13", "2089-0X", "2089-1a")) {
+            var entry = approve(reviewer, entry(), value("99"));
+            jdbc.update("""
+                    UPDATE revenue_entry SET source_fields=JSON_SET(source_fields,'$."费用账期"',?)
+                    WHERE id=UUID_TO_BIN(?)
+                    """, invalid, entry.id().toString());
+        }
+        var access = revenueAccess.require(admin);
+        assertThat(mapper.annualRecognitions(access, 2089)).hasSize(1);
+        assertThat(schedulingOverview.load(admin, "2089-01", "2089-12").total().recognized()).isEqualTo("0.001");
+        assertThat(service.dashboard(admin, "2089-01", "2089-12").count()).isOne();
+        assertThat(service.dashboard(admin, null, null).amount()).isEqualTo("10");
+    }
+
+    @Test
     void dashboardCountsHistoricalUnclassifiedAndOnlyEffectiveRecognition() {
         var source = source();
         source.put("费用账期", "2089-06");
@@ -520,7 +569,7 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         assertThatThrownBy(() -> service.recognize(reviewer, entry.id(), entry.version(), value("1"), group))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.approvers(reviewer, entry.id())).isInstanceOf(BusinessException.class);
-        var list = service.list(reporter, new RevenueMapper.Filter("2026-10", province.toString(),
+        var list = service.list(reporter, new RevenueMapper.Filter("2026-09", province.toString(),
                 "", "RECOGNIZED", 0, 1, null, "网络化"));
         assertThat(list.items()).extracting(Entry::id).containsExactly(entry.id());
         assertThat(list.totalElements()).isEqualTo(1);

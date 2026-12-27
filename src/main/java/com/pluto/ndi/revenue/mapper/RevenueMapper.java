@@ -102,9 +102,12 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
             int size,
             Summary summary) {}
 
+    private static final String VALID_FEE_MONTH =
+            " AND e.fee_month_key REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'";
+
     public DashboardSummary dashboard(Access access, DashboardSummary.MonthRange months) {
         var base = where(access, new Filter(null, null, null, null, 0, 1));
-        var sql = new StringBuilder(base.sql());
+        var sql = new StringBuilder(base.sql()).append(VALID_FEE_MONTH);
         var args = base.args().addValue("digitalTech", com.pluto.ndi.revenue.util.RevenueSourceOptions.DIGITAL_TECH);
         if (months.from() != null) {
             sql.append(" AND e.fee_month_key>=:start");
@@ -140,10 +143,9 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
         return DashboardSummary.amounts(List.copyOf(categories.values()), List.copyOf(provinces.values()));
     }
 
-    private static final String RECOGNIZED_FEE_RANGE = " " + """
+    private static final String RECOGNIZED_FEE_RANGE = VALID_FEE_MONTH + " " + """
             AND e.recognition IS NOT NULL
             AND e.fee_month_key BETWEEN :start AND :finish
-            AND e.fee_month_key REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'
             """;
 
     public List<AnnualRecognition> annualRecognitions(Access access, int year) {
@@ -264,8 +266,8 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
         var args = new MapSqlParameterSource();
         sql.append(" AND ").append(readScope(a, args));
         if (!f.months().isEmpty()) {
-            sql.append(" AND e.account_month IN (:months)");
-            args.addValue("months", f.months().stream().map(month -> month + "-01").toList());
+            sql.append(" AND e.fee_month_key IN (:months)");
+            args.addValue("months", f.months());
         }
         if (!f.feeMonths().isEmpty()) {
             sql.append(" AND e.fee_month_key IN (:feeMonths)");
@@ -386,7 +388,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
                 jdbc.query(
                         SELECT.formatted(recognitionScope(recognition, w.args()), "TRUE")
                                 + w.sql()
-                                + " ORDER BY " + sorting.sql("REVENUE", f.sortField(), f.sortDirection(), "e.account_month DESC,e.created_at DESC,e.id", "e.id") + " LIMIT"
+                                + " ORDER BY " + sorting.sql("REVENUE", f.sortField(), f.sortDirection(), "e.fee_month_key DESC,e.created_at DESC,e.id", "e.id") + " LIMIT"
                                 + " :limit OFFSET :offset",
                         w.args(),
                         (r, n) -> entry(r));

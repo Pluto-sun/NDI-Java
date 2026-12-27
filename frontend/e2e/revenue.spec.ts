@@ -1054,13 +1054,14 @@ test.describe('revenue-category-and-month-filter', () => {
     const table = page.locator('.ant-table').first();
     await expect(table).toContainText(projectName + '智能化2026-09');
     await expect(table.getByRole('columnheader', { name: '费用账期' })).toBeVisible();
-    await expect(table.getByRole('cell', { name: '2026-09', exact: true })).toBeVisible();
-    await expect(table.getByRole('cell', { name: '2026-10', exact: true })).toHaveCount(0);
+    await expect(table.locator('td[data-column-id="fee-month"]')).toHaveText('2026-09');
+    await expect(table).not.toContainText(projectName + '智能化2026-10');
     await expect(page.locator('[aria-label="当前筛选汇总"]')).toContainText('明细数');
     await expect(page.locator('[aria-label="当前筛选汇总"]')).toContainText('1');
 
     await table.getByRole('button', { name: '详情', exact: true }).first().click();
     await expect(page.getByTestId('revenue-detail-drawer')).toBeVisible();
+    await expect(page.getByText('月账期 2026-10', { exact: true })).toBeVisible();
     await closeAllOverlays(page);
     await expect(resolveAntdSelect(filters, '三化分类')).toContainText('智能化');
     await expect(getAntdTableRows(page)).toHaveCount(1);
