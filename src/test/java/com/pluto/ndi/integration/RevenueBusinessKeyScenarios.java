@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.pluto.ndi.NdiApplication;
 import com.pluto.ndi.formal.mapper.FormalRevenueSyncMapper;
+import com.pluto.ndi.revenue.domain.Revenue.Recognition;
 import com.pluto.ndi.revenue.service.RevenueImportService;
 import com.pluto.ndi.revenue.service.RevenueService;
 import com.pluto.ndi.revenue.util.RevenueFields;
@@ -27,7 +28,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** 六字段唯一键在手工创建、导入和并发写入中使用相同口径。 */
+/** 七字段唯一键在手工创建、导入和并发写入中使用相同口径。 */
 @SpringBootTest(classes = NdiApplication.class)
 @Testcontainers(disabledWithoutDocker = true)
 abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
@@ -89,7 +90,7 @@ abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
                     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='revenue_entry'
                       AND INDEX_NAME='uk_revenue_business' AND NON_UNIQUE=0 ORDER BY SEQ_IN_INDEX
                     """, String.class)).containsExactly("fee_month_key", "contract_number_key", "clause_number_key",
-                    "business_number_hash", "natural_customer_name_hash", "product_code_hash", "business_unique_active_key");
+                    "business_number_hash", "natural_customer_name_hash", "product_code_hash", "product_name_hash", "business_unique_active_key");
         }
     }
 
@@ -125,6 +126,51 @@ abstract class RevenueBusinessKeyScenarios extends ApplicationMySqlIT {
         var result = new LinkedHashMap<>(source);
         result.put("业务号码/项目编号", number);
         return result;
+    }
+
+    @Test
+    void productNameSeparatesActiveEntriesAcrossReviewedCategories() {
+        var values = source();
+        values.put("产品名称", "  产品A  ");
+        var first = service.create(admin, values);
+        values.put("三化分类", "智能化");
+        values.put("产品名称", "产品a");
+        service.create(admin, values);
+        values.put("产品名称", "产品A");
+        assertThatThrownBy(() -> service.create(admin, values))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("产品名称").hasMessageNotContaining("月账期");
+        service.delete(admin, first.id(), first.version());
+        assertThat(service.create(admin, values).id()).isNotEqualTo(first.id());
+    }
+
+    @Test
+    void invalidCandidatesStillCompareTheSeventhField() {
+        var values = source();
+        service.create(admin, values);
+        values.put(RevenueFields.SOURCE_AMOUNT, "invalid");
+        assertThat(service.duplicate(service.duplicateCandidate(values))).isTrue();
+        values.put("产品名称", "N/A");
+        assertThat(service.duplicate(service.duplicateCandidate(values))).isFalse();
+    }
+
+    @Test
+    void networkCreationAllowsRepeatedNamesAndNumbers() {
+        var values = source();
+        values.put("三化分类", "网络化");
+        var province = UUID.fromString(jdbc.queryForObject(
+                "SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code='320000'", String.class));
+        var recognition = new Recognition(java.math.BigDecimal.ONE, "网络化项目", "", province);
+        var first = service.create(admin, values, recognition, null);
+        assertThat(service.create(admin, values, recognition, null).id()).isNotEqualTo(first.id());
+    }
+
+    @Test
+    void differentNamesCanWinConcurrently() throws Exception {
+        var first = source();
+        var second = new LinkedHashMap<>(first);
+        second.put("产品名称", "不同产品");
+        assertThat(concurrent(first, second)).containsExactly(true, true);
     }
 
     @Test
@@ -415,6 +461,7 @@ SELECT UUID_TO_BIN(?),account_month,province_id,specific_organization,contract_n
                                         service.create(admin, values);
                                         return true;
                                     } catch (BusinessException e) {
+                                        assertThat(e).hasMessageContaining("产品名称").hasMessageNotContaining("月账期");
                                         return false;
                                     }
                                 }));

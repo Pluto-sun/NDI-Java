@@ -472,7 +472,8 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
                     clause_no VARCHAR(200) PATH '$[2]',
                     business_no VARCHAR(2000) PATH '$[3]',
                     customer_name VARCHAR(2000) PATH '$[4]',
-                    product_code VARCHAR(2000) PATH '$[5]'
+                    product_code VARCHAR(2000) PATH '$[5]',
+                    product_name VARCHAR(2000) PATH '$[6]'
                 )) k
                 JOIN revenue_entry e ON e.business_unique_active_key=1
                     AND e.contract_number_key=CONVERT(k.contract_no USING utf8mb4) COLLATE utf8mb4_bin
@@ -480,6 +481,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
                     AND e.business_number_hash=UNHEX(SHA2(CONVERT(k.business_no USING utf8mb4),256))
                     AND e.natural_customer_name_hash=UNHEX(SHA2(CONVERT(k.customer_name USING utf8mb4),256))
                     AND e.product_code_hash=UNHEX(SHA2(CONVERT(k.product_code USING utf8mb4),256))
+                    AND e.product_name_hash=UNHEX(SHA2(CONVERT(k.product_name USING utf8mb4),256))
                     AND e.fee_month_key=CONVERT(k.fee_month USING utf8mb4) COLLATE utf8mb4_bin
                 """, Map.of("keys", encode(keys)), Integer.class);
         matched.forEach(index -> duplicates.add(sources.get(index - 1)));

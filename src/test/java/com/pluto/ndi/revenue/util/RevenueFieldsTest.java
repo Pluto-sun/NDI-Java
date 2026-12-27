@@ -41,6 +41,20 @@ class RevenueFieldsTest {
     }
 
     @Test
+    void productNameCompletesTheKeyWithoutChangingRequiredFields() {
+        var input = source();
+        input.put("产品名称", "  Ab  中文  ");
+        assertThat(fields.normalize(input).businessKey()).containsExactly(
+                "2026-10", "HT001", "", "000042", "验收自然客户", "", "Ab  中文");
+        for (String name : new String[]{null, "--", " N/A ", "n/a", "—", "  "}) {
+            input.put("产品名称", name);
+            assertThatThrownBy(() -> fields.normalize(input)).hasMessageContaining("产品名称");
+            var historical = new RevenueFields.Source(input, null, null, false, "", "", null, null);
+            assertThat(historical.businessKey().get(6)).isEmpty();
+        }
+    }
+
+    @Test
     void allCategoriesRequireAtLeastOneNumber() {
         var input = source();
         input.put("三化分类", " 网络化 ");
