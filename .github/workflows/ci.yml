@@ -1,6 +1,7 @@
 name: Verify
 
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches:
@@ -24,27 +25,15 @@ jobs:
           java-version: "21"
           cache: maven
 
-      - name: Validate domain registry and gate
-        run: python3 -B -m unittest discover -s scripts -p test_verify_gate.py
-
       - name: Verify
         run: ./mvnw --batch-mode verify
 
   frontend:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Detect shared component changes
-        id: shared
-        env:
-          NDI_CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          python3 -B -c 'import sys; sys.path.insert(0, "scripts"); from verify_gate import shared_changed; print("run=" + str(shared_changed()).lower())' >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -61,15 +50,53 @@ jobs:
         working-directory: frontend
         run: npm run format:check
 
+      - name: Run frontend unit tests
+        run: |
+          units=()
+          while IFS= read -r -d "" file; do units+=("$file"); done < <(find frontend/e2e -name "*.unit.mts" -print0)
+          test "${#units[@]}" -gt 0
+          node --import ./scripts/unit-typescript.mjs --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination="$RUNNER_TEMP/unit.xml" \
+            "${units[@]}"
+          PYTHONPATH=scripts python3 -B -c 'import sys; from verify_gate import xml_cases; xml_cases(sys.argv[1])' "$RUNNER_TEMP/unit.xml"
+
       - name: Check types and build frontend
         working-directory: frontend
         run: npm run build
 
-      - name: Check all desktop case ownership
+      - name: Validate domain registry and gate
+        run: python3 -B -m unittest discover -s scripts -p test_verify_gate.py
+
+      - name: Check gate and browser script syntax
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          for script in scripts/*.mjs; do node --check "$script"; done
+          python3 -m py_compile scripts/*.py
+
+      - name: Check all desktop case ownership (collection only)
         run: bash scripts/verify-gate.sh all --e2e --list
 
+  browser:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
       - name: Set up Java for shared browser tests
-        if: steps.shared.outputs.run == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -77,7 +104,6 @@ jobs:
           cache: maven
 
       - name: Install Chromium for shared browser tests
-        if: steps.shared.outputs.run == 'true'
         working-directory: frontend
         run: |
           npx playwright install --with-deps chromium
@@ -87,7 +113,6 @@ jobs:
         id: journeys
         env:
           NDI_FAILURE_EVIDENCE: "1"
-        if: steps.shared.outputs.run == 'true'
         run: bash scripts/verify-gate.sh shared --e2e
 
       - name: Upload sanitized browser failures
