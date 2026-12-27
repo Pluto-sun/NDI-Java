@@ -69,6 +69,14 @@ public abstract class TabularImportEngine<C> {
 
     protected abstract Object duplicateKey(C value);
 
+    protected String fileDuplicateMessage() { return "与文件内前序记录重复：业务唯一键相同"; }
+
+    protected String existingDuplicateMessage() { return "系统内已存在相同业务唯一键的记录"; }
+
+    protected String confirmationFailureMessage(boolean existingDuplicate) {
+        return "所选行已不满足导入条件，请重新预检";
+    }
+
     protected boolean duplicate(C value) {
         return false;
     }
@@ -379,7 +387,8 @@ public abstract class TabularImportEngine<C> {
         if (selection.stream()
                 .anyMatch(
                         n -> !byNumber.containsKey(n) || !"READY".equals(byNumber.get(n).status())))
-            throw invalid("所选行已不满足导入条件，请重新预检");
+            throw invalid(confirmationFailureMessage(selection.stream()
+                    .map(checked.commands()::get).filter(Objects::nonNull).anyMatch(checked.duplicates()::contains)));
         var selectedRows = Set.copyOf(selection);
         var confirmContext = beforeConfirm(actor, batch, fresh.rows(), selectedRows, confirmOptions);
         var result = new ArrayList<Row>();
@@ -444,7 +453,7 @@ public abstract class TabularImportEngine<C> {
         return completed;
     }
 
-    private record Validation<C>(Batch batch, Map<Integer, C> commands) {}
+    private record Validation<C>(Batch batch, Map<Integer, C> commands, Set<C> duplicates) {}
 
     private Batch validateRows(UUID actor, UUID batch, List<Row> source) {
         return checkRows(actor, batch, source).batch();
@@ -461,14 +470,14 @@ public abstract class TabularImportEngine<C> {
             try {
                 var command = validator.apply(cells(row));
                 var key = duplicateKey(command);
-                if (key != null && !seen.add(key)) errors.add("与文件内前序记录重复：业务唯一键相同");
+                if (key != null && !seen.add(key)) errors.add(fileDuplicateMessage());
                 commands.put(row.rowNumber(), command);
             } catch (BusinessException | IllegalArgumentException e) {
                 errors.addAll(Arrays.asList(e.getMessage().split("；")));
                 var candidate = duplicateCandidate(actor, cells(row));
                 if (candidate != null) {
                     var key = duplicateKey(candidate);
-                    if (key != null && !seen.add(key)) errors.add("与文件内前序记录重复：业务唯一键相同");
+                    if (key != null && !seen.add(key)) errors.add(fileDuplicateMessage());
                     commands.put(row.rowNumber(), candidate);
                 }
             }
@@ -480,7 +489,7 @@ public abstract class TabularImportEngine<C> {
         for (var row : source) {
             var errors = validationErrors.get(row.rowNumber());
             if (commands.containsKey(row.rowNumber()) && duplicates.contains(commands.get(row.rowNumber())))
-                errors.add("系统内已存在相同业务唯一键的记录");
+                errors.add(existingDuplicateMessage());
             if (errors.isEmpty()) valid++;
             result.add(
                     new Row(
@@ -502,7 +511,7 @@ public abstract class TabularImportEngine<C> {
                 0,
                 null,
                 result);
-        return new Validation<>(enrichPreviewBatch(actor, previewBatch), commands);
+        return new Validation<>(enrichPreviewBatch(actor, previewBatch), commands, duplicates);
     }
 
     private ImportTaskStore.Stored require(UUID actor, UUID id, long version) {

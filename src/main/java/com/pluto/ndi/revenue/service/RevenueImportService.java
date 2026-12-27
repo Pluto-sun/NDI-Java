@@ -69,6 +69,21 @@ public class RevenueImportService extends TabularImportEngine<RevenueFields.Sour
     }
 
     @Override
+    protected String fileDuplicateMessage() {
+        return "与文件内前序记录重复：" + RevenueError.DUPLICATE_BUSINESS_KEY;
+    }
+
+    @Override
+    protected String existingDuplicateMessage() {
+        return "系统内已存在相同记录：" + RevenueError.DUPLICATE_BUSINESS_KEY;
+    }
+
+    @Override
+    protected String confirmationFailureMessage(boolean existingDuplicate) {
+        return existingDuplicate ? existingDuplicateMessage() + "，请重新预检" : super.confirmationFailureMessage(false);
+    }
+
+    @Override
     protected Set<RevenueFields.Source> existingDuplicates(List<RevenueFields.Source> sources) {
         return entries.existingDuplicates(sources);
     }
