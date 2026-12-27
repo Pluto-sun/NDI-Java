@@ -5,7 +5,9 @@ test('正式会话使用预置全国省市目录，旧新增接口也不能绕�
   await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
   await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '账号与组织', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '账号与组织', exact: true, level: 1 }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: '新增省分', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '新增地市', exact: true })).toHaveCount(0);
   const configuration = await page.request.get('/api/v1/admin/configuration');
