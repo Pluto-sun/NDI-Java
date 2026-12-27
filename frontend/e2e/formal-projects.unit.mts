@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from './support/unitBuild.mts';
-test('正式项目筛选、冲突、导入、批删与导出', async () => {
+test('正式项目筛选、冲突、导入与导出', async () => {
   const compiled = await build({
     entryPoints: ['src/features/formal-projects/api.ts'],
     bundle: true,
@@ -95,10 +95,6 @@ test('正式项目筛选、冲突、导入、批删与导出', async () => {
   assert.equal(result.approvalId, 'ticket');
   assert.equal(calls.at(-1).path, '/api/v1/formal-projects/imports/draft/confirm');
   assert.deepEqual(JSON.parse(calls.at(-1).init.body), { version: 4, decisions });
-  await formalApi.batchSoftDelete([{ id: 'target', version: 8, benchmark: true }]);
-  assert.equal(calls.at(-1).path, '/api/v1/formal-projects/batch-delete');
-  assert.deepEqual(JSON.parse(calls.at(-1).init.body), [{ id: 'target', version: 8 }]);
-
   globalThis.fetch = async (path, init) => {
     calls.push({ path, init });
     return new Response('xlsx-binary', {

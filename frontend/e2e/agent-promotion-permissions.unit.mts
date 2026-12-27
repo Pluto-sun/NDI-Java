@@ -1,32 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import ts from 'typescript';
+import { build } from './support/unitBuild.mts';
 
-// Execute the real TypeScript modules without adding a test framework dependency.
-function moduleUrl(path) {
-  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
-  return (
-    'data:text/javascript;base64,' +
-    Buffer.from(
-      ts.transpileModule(source, {
-        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-      }).outputText,
-    ).toString('base64')
-  );
-}
-const permissionsUrl = moduleUrl('../src/shared/auth/permissions.ts');
-const source = readFileSync(
-  new URL('../src/features/admin/agentPromotionPermissions.ts', import.meta.url),
-  'utf8',
-);
-const compiled = ts
-  .transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  })
-  .outputText.replace('../../shared/auth/permissions', permissionsUrl);
+const { outputFiles } = await build({
+  entryPoints: ['src/features/admin/agentPromotionPermissions.ts'],
+  bundle: true,
+  format: 'esm',
+  write: false,
+});
 const { selectAgentPromotionPermissions } = await import(
-  'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
+  'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 );
 
 test('shortcut adds exactly the four required permissions and preserves unrelated draft changes', () => {

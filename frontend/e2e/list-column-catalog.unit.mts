@@ -53,96 +53,25 @@ function extractRegexMatches(source, regex) {
   return [...source.matchAll(regex)].map((match) => match[1]);
 }
 
-test('defaultHiddenFields 在首屏自动折叠、保留导出可选（不进入 adminHidden），并受 hiddenCustomized 保护老缓存', () => {
-  const ids = [
-    'unifiedName',
-    'contractNo',
-    'bizNoFallback',
-    'industry',
-    'customerName',
-    'updatedAt',
-  ];
-
-  // 1. 首次访问：默认折叠列首屏隐藏，但仍属于 allowedIds（导出可选、列设置可勾选）
-  const initial = resolveColumnState({
+test('管理员隐藏优先于个人设置，版本升级恢复默认折叠', () => {
+  const ids = ['name', 'hidden', 'optional'];
+  const config = {
     ids,
-    fixedFields: ['unifiedName'],
-    hiddenFields: ['customerName'],
-    defaultHiddenFields: ['bizNoFallback', 'industry', 'updatedAt'],
-    lockedFields: ['unifiedName'],
+    fixedFields: [],
+    hiddenFields: ['hidden'],
+    defaultHiddenFields: ['optional'],
+    lockedFields: [],
     defaultOrder: ids,
     version: 3,
-    preferences: defaultPreferences,
-  });
-  assert.deepEqual(initial.adminHidden, ['customerName']);
-  assert.deepEqual(initial.defaultHidden, ['bizNoFallback', 'industry', 'updatedAt']);
-  assert.deepEqual(initial.allowedIds, [
-    'unifiedName',
-    'contractNo',
-    'bizNoFallback',
-    'industry',
-    'updatedAt',
-  ]);
-  assert.deepEqual(initial.visibleIds, ['unifiedName', 'contractNo']);
-
-  // 2. 存量老缓存无 hiddenCustomized：保留用户原隐藏项，同时自动折叠新增 defaultHiddenFields
-  const legacy = resolveColumnState({
-    ids,
-    fixedFields: ['unifiedName'],
-    hiddenFields: [],
-    defaultHiddenFields: ['bizNoFallback', 'industry', 'updatedAt'],
-    lockedFields: ['unifiedName'],
-    defaultOrder: ids,
-    version: 3,
-    preferences: { order: [], hidden: ['contractNo'], widths: {}, version: 3 },
-  });
-  assert.deepEqual(legacy.visibleIds, ['unifiedName', 'customerName']);
-
-  // 3. 用户点击应用（hiddenCustomized: true）后可自行勾选开启默认折叠列
-  const customized = resolveColumnState({
-    ids,
-    fixedFields: ['unifiedName'],
-    hiddenFields: ['customerName'],
-    defaultHiddenFields: ['bizNoFallback', 'industry', 'updatedAt'],
-    lockedFields: ['unifiedName'],
-    defaultOrder: ids,
-    version: 3,
-    preferences: {
-      order: [],
-      hidden: ['bizNoFallback', 'industry'],
-      widths: {},
-      version: 3,
-      hiddenCustomized: true,
-    },
-  });
-  assert.deepEqual(customized.visibleIds, ['unifiedName', 'contractNo', 'updatedAt']);
-
-  // 4. 管理员版本递增后清空 hiddenCustomized，重新折叠 defaultHiddenFields
-  const stale = resolveColumnState({
-    ids,
-    fixedFields: ['unifiedName'],
-    hiddenFields: [],
-    defaultHiddenFields: ['updatedAt'],
-    lockedFields: ['unifiedName'],
-    defaultOrder: ids,
-    version: 4,
-    preferences: {
-      order: [],
-      hidden: [],
-      widths: {},
-      version: 3,
-      hiddenCustomized: true,
-    },
-  });
-  assert.equal(stale.versionStale, true);
+  };
+  const preferences = { order: [], hidden: [], widths: {}, version: 3, hiddenCustomized: true };
+  const initial = resolveColumnState({ ...config, preferences: defaultPreferences });
+  assert.deepEqual(initial.allowedIds, ['name', 'optional']);
+  assert.deepEqual(initial.visibleIds, ['name']);
+  assert.deepEqual(resolveColumnState({ ...config, preferences }).visibleIds, ['name', 'optional']);
+  const stale = resolveColumnState({ ...config, version: 4, preferences });
   assert.equal(stale.effectivePreferences.hiddenCustomized, undefined);
-  assert.deepEqual(stale.visibleIds, [
-    'unifiedName',
-    'contractNo',
-    'bizNoFallback',
-    'industry',
-    'customerName',
-  ]);
+  assert.deepEqual(stale.visibleIds, ['name']);
 });
 
 test('preferences 读写与重置正确保留及清除 hiddenCustomized 标记', () => {

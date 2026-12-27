@@ -4,12 +4,15 @@ import { inlineRequire } from './inline-antd.mjs';
 import { build, frontendRoot } from './support/unitBuild.mts';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-test('导入省市归一、行修订和权限错误', async () => {
+test('导入背景列表、省市归一、行修订和权限错误', async () => {
   // Render the actual row dialog inline on Node, without a browser portal target.
 
   const { outputFiles } = await build({
     stdin: {
       contents: `export * from './src/shared/imports/ImportRowDialog';
+      export { LedgerRouteModal } from './src/shared/ui/LedgerRouteModal';
+      export { ImportWizardPage } from './src/shared/imports/ImportWizardPage';
+      export { MemoryRouter } from 'react-router-dom';
       export * from './src/shared/imports/context';
       export * from './src/shared/imports/importWizard';
       export * from './src/features/revenue/sourceOptions';
@@ -44,6 +47,23 @@ test('导入省市归一、行修订和权限错误', async () => {
   );
 
   const api = output.exports;
+  const wizard = h(api.ImportWizardPage, {
+    config: { title: '项目', backTo: '/projects', api: {} },
+  });
+  const modal = h(
+    api.LedgerRouteModal,
+    {
+      contentOwnsModal: true,
+      title: '项目导入',
+      fallbackPath: '/projects',
+      background: h('div', null, '背景列表'),
+    },
+    wizard,
+  );
+  const modalHtml = renderToStaticMarkup(h(api.MemoryRouter, null, modal));
+  assert.match(modalHtml, /role="dialog"/);
+  assert.match(modalHtml, /背景列表/);
+
   const names = ['吉林省', '广西壮族自治区', '北京市'];
   const config = {
     province: { field: '省分', secondaryField: '协作省份', names, cityField: '地市' },

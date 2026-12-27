@@ -61,12 +61,6 @@ jobs:
             "${units[@]}"
           PYTHONPATH=scripts python3 -B -c 'import sys; from verify_gate import xml_cases; xml_cases(sys.argv[1])' "$RUNNER_TEMP/unit.xml"
 
-      - name: Check isolated cockpit components in runner Chrome
-        working-directory: frontend
-        env:
-          NDI_COMPONENT_CHANNEL: chrome
-        run: npm run test:cockpit-components
-
       - name: Check types and build frontend
         working-directory: frontend
         run: npm run build

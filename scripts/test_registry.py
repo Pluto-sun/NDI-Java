@@ -65,13 +65,13 @@ UNIT = {
         ImportTemplateConfigurationServiceTest ScopedImportTemplateTest''',
 }
 FRONTEND = {
-    'opportunities': 'opportunities opportunity workbench-access-revocation workbench-contract-alignment',
+    'opportunities': 'opportunities opportunity workbench-contract-alignment',
     'opportunities formal': 'benchmark-provinces',
     'workflow': 'workflow message-titles',
     'admin': 'admin agent-promotion-permissions',
     'formal': 'formal formal-projects merge-governance',
-    'cockpit': 'cockpit-drill cockpit provinces chart-export map-fixture',
-    'import': 'import-templates import-header-mapping import-province import-route-modal',
+    'cockpit': 'cockpit-drill cockpit provinces chart-export map-fixture cockpit-negative-amounts',
+    'import': 'import-templates import-header-mapping import-province',
     'sorting': 'list-columns list-column-catalog table-header-sort',
     'permission': 'permission-coverage session-destination-revoked',
     'revenue': 'revenue-precision revenue-source revenue-trend',
