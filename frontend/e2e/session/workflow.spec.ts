@@ -29,7 +29,9 @@ test.describe('inactivity-administration', () => {
     await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
     await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '督办管理', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: '督办管理', exact: true, level: 1 }),
+    ).toBeVisible();
     await expectRule(page, '演练规则说明', '会发送真实站内通知');
     const request = page.context().request;
     const csrf = (await (await request.get('/api/v1/auth/csrf')).json()).data.token;
@@ -85,7 +87,8 @@ test.describe('inactivity-administration', () => {
       await page.getByLabel('项目名称', { exact: true }).fill(name);
       await page.getByRole('button', { name: /^(?:search )?查询督办项目$/ }).click();
       const select = page.getByRole('combobox', { name: '测试项目', exact: true });
-      await select.click();
+      await expect(page.getByRole('navigation', { name: '督办项目分页' })).toContainText('共 1 条');
+      await select.press('ArrowDown');
       const popup = page.locator('.ant-select-dropdown:visible');
       await expect(popup.locator('.ant-select-item-option')).toHaveCount(2);
       await popup.locator('.ant-select-item-option').filter({ hasText: name }).click();

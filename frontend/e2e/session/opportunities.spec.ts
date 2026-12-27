@@ -14,7 +14,10 @@ test.describe('project-export-download', () => {
       await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
       await page.getByRole('button', { name: '登录', exact: true }).click();
 
+      await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeEnabled();
       await page.getByText('全部阶段', { exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('stageMode') === 'all');
+      await expect(page.getByRole('radio', { name: '全部阶段', exact: true })).toBeChecked();
       await page.getByRole('textbox', { name: /商机名称/ }).fill('隔离历史项目');
       await page.getByRole('button', { name: '查询', exact: true }).click();
       await expect(page.getByRole('row').filter({ hasText: '隔离历史项目' }).first()).toBeVisible();
@@ -212,7 +215,9 @@ test.describe('reviewer-provinces', () => {
       await page.getByLabel('账号', { exact: true }).fill('e2e_admin');
       await page.getByLabel('密码', { exact: true }).fill('e2e-session-password');
       await page.getByRole('button', { name: '登录', exact: true }).click();
-      await expect(page.getByRole('heading', { name: '接口人范围', exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: '接口人范围', exact: true, level: 1 }),
+      ).toBeVisible();
       await expectRule(page, '接口人范围交接规则', '审批期限保持不变');
       const first = page.getByRole('row').filter({ hasText: '演示省分接口人' });
       const second = page.getByRole('row').filter({ hasText: `范围验收接口人-${nonce}` });

@@ -141,8 +141,10 @@ test.describe('production', () => {
     await amount('格物工业互联网平台', order).fill('');
     await amount('格物工业互联网平台', revenue).fill('123.45');
     await save.click();
+    await expect(dialog.getByRole('button', { name: '编辑', exact: true })).toBeVisible();
     await expect(dialog.getByText('基本信息', { exact: true })).toBeVisible();
     await dialog.locator('.ant-drawer-close').click();
+    await expect(dialog).toHaveCount(0);
     await expect(page).toHaveURL((url) => url.searchParams.get('search') === name);
     await expect.soft.poll(() => body.evaluate((element) => element.scrollLeft)).toBe(left);
     await expect(row.locator('td.numeric')).toHaveText(['0', '123.45', '—', '—']);
