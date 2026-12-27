@@ -677,9 +677,10 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var province = service.reference(admin).provinces().getFirst().id();
             var target = automatic(admin, province, "PRE-A");
             var source = automatic(admin, province, "PRE-B");
-            insertEffectiveRevenue(admin, "2025-12", province, false, "", "C1",
+            var aliasEntry=insertEffectiveRevenue(admin, "2025-12", province, false, "", "C1",
                     "网络化", "OLD-B", "专网", "旧项目", "测试省", "公司",
                     new BigDecimal("10000"), province, Instant.now());
+            feeMonth(aliasEntry,"2023-09");
             var old = revenueSync.syncByRef(admin, "BIZ", "OLD-B").projectId();
             jdbc.update("""
                     INSERT INTO formal_project_merge(id,merge_no,target_id,source_id,ref_type,ref_no,
@@ -702,7 +703,8 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     .andExpect(jsonPath("$.data.items[0].sources[0].refNo").value("OLD-B"));
             jdbc.update("UPDATE formal_project SET deleted_at=UTC_TIMESTAMP() WHERE id=UUID_TO_BIN(?)", old.toString());
             preview(admin, target, source).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.mergedPreview.revenueYears[0]").value(2025))
+                    .andExpect(jsonPath("$.data.mergedPreview.revenueYears[0]").value(2023))
+                    .andExpect(jsonPath("$.data.recalculatedRevenues[*].feeMonth",org.hamcrest.Matchers.hasItem("2023-09")))
                     .andExpect(jsonPath("$.data.mergedPreview.revenueTotal").value("1.0000000000000000002"))
                     .andExpect(jsonPath("$.data.recalculatedRevenues.length()").value(3));
             jdbc.update("""
@@ -1144,11 +1146,13 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var reporter=user("PROVINCE_REPORTER",other);
             var bad=insertEffectiveRevenue(admin,"2026-02",home,false,"","A","网络化","X".repeat(101),
                     "5G","项目","省","公司",new BigDecimal("-1.000000000000001"),home,Instant.now());
+            feeMonth(bad,"2024-08");
             var missing=insertEffectiveRevenue(admin,"2026-02",null,true,"GOV-C","B","数字化",null,
                     "格物工业互联网平台","项目","具体组织","未知组织",BigDecimal.TEN,null,Instant.now());
             mvc.perform(get(url+"overview").header(header,admin))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.invalidBizNo").value(1))
                     .andExpect(jsonPath("$.data.invalidBizNo[0].entryId").value(bad.toString()))
+                    .andExpect(jsonPath("$.data.invalidBizNo[0].feeMonth").value("2024-08"))
                     .andExpect(jsonPath("$.data.counts.missingProvince").value(1));
             mvc.perform(get(url+"overview").header(header,reporter))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.invalidBizNo").value(0))
@@ -1168,6 +1172,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.project.provinceId").value(home.toString()));
             mvc.perform(get(url+"overview").header(header,admin).param("province",home.toString()))
                     .andExpect(jsonPath("$.data.counts.invalidBizNo").value(0))
+                    .andExpect(jsonPath("$.data.negativeNet[0].entries[0].feeMonth").value("2024-08"))
                     .andExpect(jsonPath("$.data.counts.negativeNet").value(1));
             var id=revenueSync.syncByRef(admin,"BIZ","GOV-VALID").projectId();
             String recalc=url+"negative-net/"+id+"/recalculate";
@@ -1292,6 +1297,13 @@ class FormalProjectIT extends ApplicationMySqlIT {
         }
     }
 
+    private void feeMonth(UUID id, String month) {
+        jdbc.update("""
+                UPDATE revenue_entry SET source_fields=JSON_SET(source_fields,'$."费用账期"',?)
+                WHERE id=UUID_TO_BIN(?)
+                """,month,id.toString());
+    }
+
     private UUID insertEffectiveRevenue(
             UUID actor,
             String accountMonth,
@@ -1335,7 +1347,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     created_by, created_at, updated_at
                 ) VALUES (
                     ?, ?, UUID_TO_BIN(?), ?, UUID_TO_BIN(?), ?, ?, ?,
-                    ?, ?, CAST(? AS JSON), CAST(? AS JSON),
+                    ?, ?, JSON_SET(CAST(? AS JSON), '$."费用账期"', ?), CAST(? AS JSON),
                     ?, UUID_TO_BIN(?), ?,
                     UUID_TO_BIN(?), ?, ?
                 )
@@ -1348,7 +1360,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                 clauseNo,
                 recognizedAmountYuan.abs(),
                 recognizedAmountYuan.abs(),
-                sourceFields,
+                sourceFields, accountMonth,
                 recognition,
                 recognizedAmountYuan,
                 actor.toString(),
@@ -1361,6 +1373,68 @@ class FormalProjectIT extends ApplicationMySqlIT {
 
     @Nested
     class RevenueSyncAndBackfill {
+        @Test void migrateFeeYearsFromV2AndReplayWithoutChangingRows() throws Exception {
+            var db=isolatedDatabase("formal_year_upgrade");
+            var ds=new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    db.getJdbcUrl(),db.getUsername(),db.getPassword());
+            org.flywaydb.core.Flyway.configure().dataSource(ds).target("2").load().migrate();
+            var sql=new JdbcTemplate(ds);
+            for (String ref:List.of("A","B","C")) {
+                sql.update("""
+                        INSERT INTO formal_project(id,ref_type,ref_no,source_org,source_province,province_id,
+                            unified_name,auto_created,revenue_years,created_by,created_at,updated_by,updated_at)
+                        SELECT UUID_TO_BIN(UUID()),'CONTRACT',?,'公司','省',id,'项目',TRUE,JSON_ARRAY(1999),
+                            UUID_TO_BIN(UUID()),NOW(),UUID_TO_BIN(UUID()),NOW() FROM organization_province LIMIT 1
+                        """,ref);
+            }
+            sql.update("""
+                    INSERT INTO formal_ref_alias(id,ref_no,owner_id,created_at,deleted_at)
+                    SELECT UUID_TO_BIN(UUID()),'OLD',id,NOW(),NULL FROM formal_project WHERE ref_no='A'
+                    UNION ALL
+                    SELECT UUID_TO_BIN(UUID()),'DEAD',id,NOW(),NOW() FROM formal_project WHERE ref_no='A'
+                    """);
+            sql.update("""
+                    INSERT INTO revenue_entry(id,specific_organization,account_month,contract_no,sync_candidate,
+                        clause_no,source_fields,recognition,recognized_amount,created_by,created_at,updated_at,deleted_at)
+                    SELECT UUID_TO_BIN(UUID()),TRUE,'2026-01-01',ref,ref,UUID(),JSON_OBJECT('费用账期',fee),
+                        IF(fee='2019-01',NULL,JSON_OBJECT()),amount,UUID_TO_BIN(UUID()),NOW(),NOW(),
+                        IF(fee='2018-01',NOW(),NULL)
+                    FROM (SELECT 'A' ref,'2025-12' fee,1 amount UNION ALL SELECT 'A','202501',1
+                        UNION ALL SELECT 'OLD','2023-01',-1 UNION ALL SELECT 'DEAD','2022-01',1
+                        UNION ALL SELECT 'A','2021-01',0 UNION ALL SELECT 'A','2020-01',NULL
+                        UNION ALL SELECT 'A','2019-01',1 UNION ALL SELECT 'A','2018-01',1
+                        UNION ALL SELECT 'B','2024-13',1 UNION ALL SELECT 'B','2024-00',1
+                        UNION ALL SELECT 'B','w024-01',1 UNION ALL SELECT 'B','',1 UNION ALL SELECT 'B',NULL,1) e
+                    """);
+            org.flywaydb.core.Flyway.configure().dataSource(ds).target("3").load().migrate();
+            assertEquals(List.of("[2023, 2025]","[]","[]"),
+                    sql.queryForList("SELECT revenue_years FROM formal_project ORDER BY ref_no",String.class));
+            var migration=new org.springframework.core.io.ClassPathResource(
+                    "db/migration/V3__formal_revenue_fee_years.sql");
+            assertEquals(0,sql.update(migration.getContentAsString(java.nio.charset.StandardCharsets.UTF_8)));
+            assertEquals(13,sql.queryForObject("SELECT COUNT(*) FROM revenue_entry",Integer.class));
+        }
+
+        @Test void invalidMonthsKeepAmountsAndEntriesWithoutInventingYears() {
+            var admin=user("SYSTEM_ADMIN",null);
+            var home=service.reference(admin).provinces().getFirst().id();
+            int count=0;
+            for (String month:new String[]{null,"","2024-00","2024-13","x024-01","2024/01","2024-1"}) {
+                var entry=insertEffectiveRevenue(admin,"2026-05",home,false,"INVALID","C"+(++count),
+                        "数字化",null,"产品","项目","省","公司",BigDecimal.TEN,home,Instant.now());
+                feeMonth(entry,month);
+            }
+            var project=revenueSync.syncByRef(admin,"CONTRACT","INVALID").projectId();
+            var detail=service.detail(admin,project);
+            assertEquals(List.of(),detail.get("revenueYears"));
+            assertEquals(count,detail.get("revenueEntryCount"));
+            assertEquals(0,new BigDecimal("0.007").compareTo(new BigDecimal((String)detail.get("revenueTotal"))));
+            var summary=(FormalData.LinkedRevenueSummary)detail.get("linkedRevenueSummary");
+            assertEquals(count,summary.entries().size());
+            summary.entries().forEach(e -> assertNull(e.feeMonth()));
+        }
+
+
         @Test void interruptedRunReclaimsAndSweepsOrphansWithoutLosingAliasOwner() {
             UUID actor=user("SYSTEM_ADMIN",null);
             UUID province=service.reference(actor).provinces().getFirst().id();
@@ -1418,6 +1492,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var entry = insertEffectiveRevenue(admin, "2026-05", province.id(), false, "READ-01", "C1",
                     "数字化", null, "格物平台", "自动项目", province.name(), "测试分公司",
                     new BigDecimal("0.000000000000001"), province.id(), instant);
+            feeMonth(entry,"202412");
             var project = revenueSync.syncByRef(admin, "CONTRACT", "READ-01").projectId();
             var mvc = MockMvcBuilders.webAppContextSetup(webContext)
                     .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class))
@@ -1425,14 +1500,14 @@ class FormalProjectIT extends ApplicationMySqlIT {
             String path = "/api/v1/formal-projects";
             String header = "X-NDI-Actor-Id";
             mvc.perform(get(path).header(header, admin).param("attributionConflict", "false")
-                            .param("revenueStatus", "已计收（无签约额）").param("revenueYear", "2026"))
+                            .param("revenueStatus", "已计收（无签约额）").param("revenueYear", "2024"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.totalElements").value(1))
                     .andExpect(jsonPath("$.data.items[0].autoCreated").value(true))
                     .andExpect(jsonPath("$.data.items[0].manuallyEdited").value(false))
                     .andExpect(jsonPath("$.data.items[0].attributionConflict").value(false))
                     .andExpect(jsonPath("$.data.items[0].revenueName").value("自动项目"))
-                    .andExpect(jsonPath("$.data.items[0].revenueYears[0]").value(2026))
+                    .andExpect(jsonPath("$.data.items[0].revenueYears[0]").value(2024))
                     .andExpect(jsonPath("$.data.items[0].revenueTotal").value("0.0000000000000000001"))
                     .andExpect(jsonPath("$.data.items[0].products").value(org.hamcrest.Matchers.nullValue()))
                     .andExpect(jsonPath("$.data.items[0].pendingRevenue").value(org.hamcrest.Matchers.nullValue()))
@@ -1443,7 +1518,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     .andExpect(jsonPath("$.data.linkedRevenueSummary.effectiveEntryCount").value(1))
                     .andExpect(jsonPath("$.data.linkedRevenueSummary.hasNegativeOffset").value(false))
                     .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].entryId").value(entry.toString()))
-                    .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].feeMonth").value("2026-05"))
+                    .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].feeMonth").value("2024-12"))
                     .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].mappedPlatform").value("格物工业互联网平台"))
                     .andExpect(jsonPath("$.data.linkedRevenueSummary.entries[0].recognizedAmountYuan").value("0.000000000000001"));
             mvc.perform(get(path + "/national-kpis").header(header, admin))
@@ -1713,6 +1788,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     "格物工业互联网平台", "缺省分脏数据", "具体组织", "未知组织",
                     new BigDecimal("15000"), null, Instant.parse("2026-02-17T08:00:00Z"));
 
+            feeMonth(emptyBizEntry,"2023-04");
             // 启动一次性幂等回填
             var firstStartup = backfillService.runStartupIfNeeded();
             assertTrue(firstStartup.isPresent());
@@ -1723,7 +1799,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(1, report1.createdProjectCount());
             assertEquals(2, report1.skippedCount());
             assertTrue(report1.skippedItems().stream().anyMatch(
-                    i -> i.entryId().equals(emptyBizEntry) && "MISSING_REFERENCE".equals(i.reasonCode())));
+                    i -> i.entryId().equals(emptyBizEntry) && "2023-04".equals(i.feeMonth()) && "MISSING_REFERENCE".equals(i.reasonCode())));
             assertTrue(report1.skippedItems().stream().anyMatch(
                     i -> i.entryId().equals(missingProvEntry) && "MISSING_ATTRIBUTION_PROVINCE".equals(i.reasonCode())));
             assertEquals(1, jdbc.queryForObject(
