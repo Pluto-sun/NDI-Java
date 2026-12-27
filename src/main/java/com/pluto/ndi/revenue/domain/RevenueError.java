@@ -5,6 +5,9 @@ import com.pluto.ndi.shared.web.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public record RevenueError(HttpStatus status, String code, String message) implements ErrorCode {
+    public static final String DUPLICATE_BUSINESS_KEY =
+            "数字化、智能化计收的费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码与产品名称七项相同，不能重复录入";
+
     public String title() {
         return message;
     }
@@ -21,7 +24,7 @@ public record RevenueError(HttpStatus status, String code, String message) imple
         return new RevenueError(
                 HttpStatus.CONFLICT,
                 "REVENUE_CONFLICT",
-                "记录或任务已变化，请刷新重试。数字化、智能化计收的费用账期、合同编号、条款编号、业务号码/项目编号、自然客户名称、产品编码与产品名称七项相同，不能重复录入");
+                "记录或任务已变化，请刷新重试。" + DUPLICATE_BUSINESS_KEY);
     }
 
     public static RevenueError notFound() {

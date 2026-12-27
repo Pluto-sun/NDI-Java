@@ -33,7 +33,9 @@ public class RevenueSourceMapper {
        AND fee_month_key=:fee AND contract_number_key=:contract AND clause_number_key=:clause
        AND business_number_hash=UNHEX(SHA2(:business,256))
        AND natural_customer_name_hash=UNHEX(SHA2(:customer,256)) AND product_code_hash=UNHEX(SHA2(:product,256))
-      """,Map.of("id",except.toString(),"fee",key.get(0),"contract",key.get(1),"clause",key.get(2),"business",key.get(3),"customer",key.get(4),"product",key.get(5)),Long.class)>0;
+       AND product_name_hash=UNHEX(SHA2(CONVERT(:productName USING utf8mb4),256))
+      """,Map.of("id",except.toString(),"fee",key.get(0),"contract",key.get(1),"clause",key.get(2),"business",key.get(3),"customer",key.get(4),"product",key.get(5),
+          "productName",key.get(6)),Long.class)>0;
   }
   public void markRequest(UUID request, Map<String,String> before, Source source) {
     jdbc.update("UPDATE revenue_recognition_request SET request_type='SOURCE_CHANGE',before_source=CAST(:before AS JSON),proposed_source=CAST(:after AS JSON) WHERE id=UUID_TO_BIN(:id)",
