@@ -100,7 +100,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         var provinces = organizations.findEnabledProvinces();
         var filterProvinces = rights.national() ? provinces : provinces.stream().filter(province ->
                 rights.reviewer() && rights.user().reviewerProvinceIds().contains(province.id())
-                || rights.local() && province.id().equals(rights.user().provinceId())).toList();
+                || (rights.provinceScoped() || rights.cityScoped()) && province.id().equals(rights.user().provinceId())).toList();
         return reference(actor, provinces, organizations.findEnabledCities(), filterProvinces,
                 rights.national() || rights.reviewer(), RevenueSourceOptions.FIXED_ORGANIZATIONS);
     }
@@ -111,8 +111,8 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         var user = rights.user();
         var locations = ImportLocations.enabled(organizations, (province, city) ->
                 rights.national() || rights.reviewer() && user.reviewerProvinceIds().contains(province)
-                || rights.local() && province.equals(user.provinceId())
-                    && (rights.readsAssignedOrganizations() || city != null && city.equals(user.cityId())));
+                || rights.provinceScoped() && province.equals(user.provinceId())
+                || rights.cityScoped() && province.equals(user.provinceId()) && city != null && city.equals(user.cityId()));
         // 省级角色只能写入映射到本省的具体组织，固定数科来源仅限全国或接口人。
         boolean fixed = rights.national() || rights.reviewer();
         return reference(actor, locations.provinces(), locations.cities(), locations.provinces(),
@@ -163,7 +163,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public RevenueFields.Source validate(UUID actor, Map<String, String> values) {
         var rights = access.create(actor);
-        var source = fields.normalize(values);
+        var source = mapper.applyCityFallback(rights, fields.normalize(values));
         requireSourceScope(rights, source);
         return source;
     }
@@ -189,8 +189,11 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         sourceValues.keySet().removeAll(List.of(RevenueImport.AMOUNT, RevenueImport.PROJECT, RevenueImport.STATUS, RevenueImport.PROVINCE));
         var rights = access.importAccess(actor);
         var errors = new com.pluto.ndi.shared.imports.ValidationErrors();
-        var source = errors.get("来源字段", () -> fields.normalizeImport(sourceValues));
-        if (source != null) errors.get("导入权限", () -> { requireSourceScope(rights, source); return true; });
+        var normalized = errors.get("来源字段", () -> fields.normalizeImport(sourceValues));
+        var source = normalized == null ? null : mapper.applyCityFallback(rights, normalized);
+        if (source != null && !mapper.canWriteSource(rights, source)) {
+            errors.add("导入权限", importScopeErrorMessage(rights, source));
+        }
         var network = Revenue.NETWORK.equals(Objects.toString(values.get(Revenue.CATEGORY_FIELD), "").strip());
         if (network && source != null && !directRecognition(actor, source))
             errors.add("导入权限", "网络化条目仅允许系统管理员或集团导入");
@@ -235,6 +238,26 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
     private void requireSourceScope(RevenueAccessService.Access rights, RevenueFields.Source source) {
         if (!mapper.canWriteSource(rights, source))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    }
+
+    static String importScopeErrorMessage(RevenueAccessService.Access rights, RevenueFields.Source source) {
+        boolean cityRoleOnly = !rights.national() && !rights.provinceScoped()
+                && rights.user().roleCodes().contains("CITY_REPORTER");
+        if (cityRoleOnly) {
+            if (!rights.cityScoped()) {
+                return "当前地市账号未配置完整的省市归属，无法导入计收记录";
+            }
+            if (source.organization()) {
+                return "地市账号仅可导入本省本市来源记录，不支持具体组织或数科记录";
+            }
+            if (!rights.user().provinceId().equals(source.provinceId())) {
+                return "地市账号仅可导入本省本市来源记录，请将省份名称修改为本省";
+            }
+            if (source.cityId() != null && !rights.user().cityId().equals(source.cityId())) {
+                return "地市/组织名称匹配到本省其他地市，请修正为本市名称或留空";
+            }
+        }
+        return "当前账号无权导入该省份或组织来源的计收记录，请修正省份名称或地市/组织名称";
     }
 
     public List<Approver> creationApprovers(UUID actor) {
@@ -293,7 +316,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
     }
 
     static RevenueFields.Source sourceOf(Entry entry) {
-        return new RevenueFields.Source(entry.source(), entry.month(), entry.provinceId(),
+        return new RevenueFields.Source(entry.source(), entry.month(), entry.provinceId(), entry.cityId(),
                 entry.specificOrganization(), entry.contractNo(), entry.clauseNo(), entry.clauseAmount(), entry.sourceAmount());
     }
 
@@ -649,8 +672,8 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
 
     @Transactional(readOnly = true)
     public List<Request> pending(UUID actor) {
-        access.action(actor, "approvals:view");
-        return mapper.allPendingRequests().stream()
+        var rights = access.action(actor, "approvals:view");
+        return mapper.allPendingRequests(rights).stream()
                 .filter(row -> canApprovePendingRow(actor, row))
                 .map(RevenueMapper.PendingRow::request)
                 .toList();
@@ -674,7 +697,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         long unread = access.optional(actor, "notifications:view")
                 .map(mapper::unreadCount).orElse(0L);
         long pending = access.optional(actor, "approvals:view")
-                .map(ignored -> mapper.allPendingRequests().stream()
+                .map(rights -> mapper.allPendingRequests(rights).stream()
                         .filter(row -> canApprovePendingRow(actor, row))
                         .count())
                 .orElse(0L);

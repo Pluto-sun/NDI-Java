@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 
-/** 省市可查看本省来源记录；接口人按既有办理范围发起认定。 */
+/** 计收按全国/接口人/省级/地市四类角色范围隔离，多角色按实时授权取并集。 */
 @Service
 public class RevenueAccessService implements RevenueListAccess {
     private final IdentityDirectory identities;
@@ -18,13 +18,27 @@ public class RevenueAccessService implements RevenueListAccess {
         this.identities = identities;
     }
 
+    private static final Set<String> NATIONAL_ROLES = Set.of(
+            "SYSTEM_ADMIN", "GROUP_REVIEWER", "DS_TECH", "DS_INTELLIGENCE", "GD_DPASS");
     private static final Set<String> PROVINCE_ROLES = Set.of(
             "PROVINCE_REPORTER", "PROVINCE_DIGITAL_LEADER", "PROVINCE_INTELLIGENT_LEADER");
 
     public record Access(
-            ProjectUser user, boolean national, boolean creator, boolean reviewer, boolean local) {
+            ProjectUser user, boolean national, boolean reviewer, boolean province, boolean city) {
+        public static Access nationalOf(ProjectUser user) {
+            return new Access(user, true, false, false, false);
+        }
+
+        public boolean provinceScoped() {
+            return province && user.provinceId() != null;
+        }
+
+        public boolean cityScoped() {
+            return city && user.provinceId() != null && user.cityId() != null;
+        }
+
         public boolean readsAssignedOrganizations() {
-            return user.provinceId() != null && user.roleCodes().stream().anyMatch(PROVINCE_ROLES::contains);
+            return provinceScoped();
         }
 
         public boolean groupApprover() {
@@ -55,15 +69,14 @@ public class RevenueAccessService implements RevenueListAccess {
         return identities.findProjectUser(actor).map(user -> scoped(user, roles));
     }
 
-    private Access scoped(ProjectUser user, List<String> roles) {
+    static Access scoped(ProjectUser user, List<String> roles) {
         var scopedUser = new ProjectUser(user.id(), user.displayName(), user.provinceId(), user.cityId(),
                 roles, user.reviewerProvinceIds());
-        boolean national = roles.stream().anyMatch(Set.of(
-                "SYSTEM_ADMIN", "GROUP_REVIEWER", "DS_TECH", "DS_INTELLIGENCE", "GD_DPASS")::contains);
+        boolean national = roles.stream().anyMatch(NATIONAL_ROLES::contains);
         boolean reviewer = roles.contains("INTERFACE_REVIEWER");
-        boolean local = user.provinceId() != null && (roles.stream().anyMatch(PROVINCE_ROLES::contains)
-                || roles.contains("CITY_REPORTER"));
-        return new Access(scopedUser, national, national || local, reviewer, local);
+        boolean province = user.provinceId() != null && roles.stream().anyMatch(PROVINCE_ROLES::contains);
+        boolean city = user.provinceId() != null && user.cityId() != null && roles.contains("CITY_REPORTER");
+        return new Access(scopedUser, national, reviewer, province, city);
     }
 
     public Access create(UUID actor) {

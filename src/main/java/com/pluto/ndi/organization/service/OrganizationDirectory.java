@@ -35,5 +35,10 @@ public interface OrganizationDirectory {
 
     Optional<String> findEnabledCityName(UUID provinceId, String name);
 
+    /** 省内地市三级智能归一化，供计收与正式项目等模块复用。 */
+    default Optional<UUID> matchEnabledCityId(UUID provinceId, String rawCityText) {
+        return Optional.empty();
+    }
+
     List<CityOption> findEnabledCities();
 }

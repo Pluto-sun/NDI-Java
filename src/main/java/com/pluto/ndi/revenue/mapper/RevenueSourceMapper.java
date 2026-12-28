@@ -42,14 +42,16 @@ public class RevenueSourceMapper {
         Map.of("id",request.toString(),"before",encode(before),"after",encode(source.fields())));
   }
   public void update(UUID id, Source source, Instant at) {
+    UUID cityId = source.organization() || source.provinceId() == null ? null : source.cityId();
     var args=new MapSqlParameterSource("id",id.toString()).addValue("month",source.month()==null?null:source.month()+"-01")
-        .addValue("province",source.provinceId()==null?null:source.provinceId().toString()).addValue("organization",source.organization())
+        .addValue("province",source.provinceId()==null?null:source.provinceId().toString())
+        .addValue("city",cityId==null?null:cityId.toString()).addValue("organization",source.organization())
         .addValue("candidate",source.reference().candidate()).addValue("fallback",source.reference().fallback())
         .addValue("contract",source.contractNo()).addValue("clause",source.clauseNo()).addValue("clauseAmount",source.clauseAmount())
         .addValue("sourceAmount",source.sourceAmount()).addValue("source",encode(source.fields())).addValue("at",java.sql.Timestamp.from(at))
         .addValue("key",source.organization() && "具体组织".equals(source.fields().get("省份名称"))?RevenueOrganizationNames.key(source.fields().get("地市/组织名称")):null,Types.BINARY);
     jdbc.update("""
-        UPDATE revenue_entry SET account_month=:month,province_id=UUID_TO_BIN(:province),specific_organization=:organization,
+        UPDATE revenue_entry SET account_month=:month,province_id=UUID_TO_BIN(:province),city_id=UUID_TO_BIN(:city),specific_organization=:organization,
          sync_candidate=:candidate,sync_fallback=:fallback,contract_no=:contract,clause_no=:clause,clause_amount=:clauseAmount,source_amount=:sourceAmount,
          source_fields=CAST(:source AS JSON),source_organization_key=:key,updated_at=:at WHERE id=UUID_TO_BIN(:id)
         """,args);

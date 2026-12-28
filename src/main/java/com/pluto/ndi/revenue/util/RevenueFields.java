@@ -62,11 +62,29 @@ public class RevenueFields {
             Map<String, String> fields,
             String month,
             UUID provinceId,
+            UUID cityId,
             boolean organization,
             String contractNo,
             String clauseNo,
             BigDecimal clauseAmount,
             BigDecimal sourceAmount) {
+        public Source(
+                Map<String, String> fields,
+                String month,
+                UUID provinceId,
+                boolean organization,
+                String contractNo,
+                String clauseNo,
+                BigDecimal clauseAmount,
+                BigDecimal sourceAmount) {
+            this(fields, month, provinceId, null, organization, contractNo, clauseNo, clauseAmount, sourceAmount);
+        }
+
+        public Source withCityId(UUID resolvedCityId) {
+            return new Source(fields, month, provinceId, resolvedCityId, organization,
+                    contractNo, clauseNo, clauseAmount, sourceAmount);
+        }
+
         public RevenueReference reference() {
             return RevenueReference.of(contractNo,fields.get("业务号码/项目编号"));
         }
@@ -129,6 +147,7 @@ public class RevenueFields {
             if (fee != null) values.put("费用账期", fee);
         }
         UUID provinceId = null;
+        UUID cityId = null;
         if (organization) {
             if (fixedOrganization != null) {
                 if (!values.get(cityField).equals(fixedOrganization)) errors.add(cityField, province + "仅允许选择" + fixedOrganization);
@@ -144,7 +163,10 @@ public class RevenueFields {
                 provinceId = found.get().id();
                 values.put("省份名称", found.get().name());
                 var city = values.get(cityField);
-                if (!city.isBlank()) organizations.findEnabledCityName(provinceId, city).ifPresent(name -> values.put(cityField, name));
+                if (!city.isBlank()) {
+                    cityId = organizations.matchEnabledCityId(provinceId, city).orElse(null);
+                    organizations.findEnabledCityName(provinceId, city).ifPresent(name -> values.put(cityField, name));
+                }
             }
         }
         for (var field : List.of("合同编号", "条款编号"))
@@ -156,7 +178,7 @@ public class RevenueFields {
         var date = errors.get("审签日期", () -> RevenueSourceNormalizer.signatureDate(values.get("审签日期")));
         if (date != null) values.put("审签日期", date);
         errors.throwIfAny(RevenueFields::invalid);
-        return new Source(Collections.unmodifiableMap(values), month, provinceId, organization,
+        return new Source(Collections.unmodifiableMap(values), month, provinceId, cityId, organization,
                 values.get("合同编号"), values.get("条款编号"), clause, source);
     }
 

@@ -37,6 +37,7 @@ public final class Revenue {
             String month,
             String feeMonth,
             UUID provinceId,
+            @com.fasterxml.jackson.annotation.JsonIgnore UUID cityId,
             boolean specificOrganization,
             String contractNo,
             String clauseNo,

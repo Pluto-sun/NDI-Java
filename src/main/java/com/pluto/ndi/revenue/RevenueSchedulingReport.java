@@ -27,7 +27,7 @@ public class RevenueSchedulingReport {
     /** Aggregate-only exception authorized by production list view, with no row-level output. */
     public Result nationalForProduction(UUID actor, MonthRange range) {
         var permitted = access.action(actor, "production:view");
-        var national = new RevenueAccessService.Access(permitted.user(), true, false, false, false);
+        var national = RevenueAccessService.Access.nationalOf(permitted.user());
         return new Result(true, revenue.schedulingOverview(national, range));
     }
 

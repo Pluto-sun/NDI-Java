@@ -47,7 +47,7 @@ public class RevenueMapper {
     private static final String SELECT =
             """
 SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BIN_TO_UUID(e.province_id) province,
- BIN_TO_UUID(e.recognized_by) recognizer,
+ BIN_TO_UUID(e.city_id) city, BIN_TO_UUID(e.recognized_by) recognizer,
  (SELECT BIN_TO_UUID(r.id) FROM revenue_recognition_request r WHERE r.entry_id=e.id AND r.status='PENDING') pending
  FROM revenue_entry e
 """;
@@ -160,7 +160,7 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
                     BIN_TO_UUID(v.id) AS province_id, v.province_name
                 FROM revenue_entry e
                 LEFT JOIN organization_province v
-                  ON BIN_TO_UUID(v.id)=JSON_VALUE(e.recognition,'$.integratedProvinceId')
+                  ON v.id=e.recognized_province_id
                 """ + base.sql() + RECOGNIZED_FEE_RANGE, args, (rs, index) -> new AnnualRecognition(rs.getInt("fee_month"),
                 rs.getString("category"), rs.getString("contract_number_key"), rs.getString("reported_name"),
                 rs.getString("integrated_org"), rs.getString("province_id"), rs.getString("province_name"),
@@ -207,9 +207,10 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
                    WHERE m.organization_key=e.source_organization_key AND m.province_id=UUID_TO_BIN(%s))
             """;
 
-    private static String provinceScope(String parameter, boolean includeOrganizations) {
-        String sources = "(e.province_id=UUID_TO_BIN(" + parameter + ") AND e.specific_organization=FALSE)";
-        return includeOrganizations ? "(" + sources + " OR " + ASSIGNED_PROVINCE.formatted(parameter) + ")" : sources;
+    private static String provinceReadScope(String parameter) {
+        return "(e.specific_organization=FALSE AND e.province_id=UUID_TO_BIN(" + parameter + "))"
+                + " OR " + ASSIGNED_PROVINCE.formatted(parameter)
+                + " OR e.recognized_province_id=UUID_TO_BIN(" + parameter + ")";
     }
 
     // 办理范围只取接口人责任省份和来源归属，独立的全国读取角色不能扩大该范围。
@@ -242,16 +243,30 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
                 """.formatted(readScope(access, args)), args, (rs, n) -> UUID.fromString(rs.getString(1))));
     }
 
-    private static String readScope(Access access, MapSqlParameterSource args) {
+    public static String readScope(Access access, MapSqlParameterSource args) {
         return readScope(access, args, "");
     }
 
-    private static String readScope(Access access, MapSqlParameterSource args, String prefix) {
+    static String readScope(Access access, MapSqlParameterSource args, String prefix) {
         if (access.national()) return "TRUE";
-        String reviewer = reviewerScope(access, args, prefix);
-        if (!access.local() || access.user().provinceId() == null) return reviewer;
-        args.addValue(prefix + "scope", str(access.user().provinceId()));
-        return "(" + reviewer + " OR " + provinceScope(":" + prefix + "scope", access.readsAssignedOrganizations()) + ")";
+        var clauses = new ArrayList<String>();
+        if (access.reviewer()) {
+            clauses.add(reviewerScope(access, args, prefix));
+        }
+        if (access.provinceScoped()) {
+            String provinceParam = ":" + prefix + "scopeProvince";
+            args.addValue(prefix + "scopeProvince", str(access.user().provinceId()));
+            clauses.add("(" + provinceReadScope(provinceParam) + ")");
+        } else if (access.cityScoped()) {
+            String provinceParam = ":" + prefix + "scopeProvince";
+            String cityParam = ":" + prefix + "scopeCity";
+            args.addValue(prefix + "scopeProvince", str(access.user().provinceId()));
+            args.addValue(prefix + "scopeCity", str(access.user().cityId()));
+            clauses.add("(e.specific_organization=FALSE AND e.province_id=UUID_TO_BIN(" + provinceParam
+                    + ") AND e.city_id=UUID_TO_BIN(" + cityParam + "))");
+        }
+        if (clauses.isEmpty()) return "FALSE";
+        return clauses.size() == 1 ? clauses.getFirst() : "(" + String.join(" OR ", clauses) + ")";
     }
 
     private static String recognitionScope(Access rights, MapSqlParameterSource args) {
@@ -422,6 +437,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
     private Entry entry(ResultSet r) throws SQLException {
         if (!r.getBoolean("row_readable")) throw RevenueAccessService.forbidden();
         var province = uuid(r.getString("province"));
+        var city = uuid(r.getString("city"));
         boolean org = r.getBoolean("specific_organization");
         var value = decode(r.getString("recognition"), Recognition.class);
         var pending = uuid(r.getString("pending"));
@@ -436,6 +452,7 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
                 r.getDate("account_month") == null ? null : r.getDate("account_month").toLocalDate().toString().substring(0, 7),
                 r.getString("fee_month_key"),
                 province,
+                city,
                 org,
                 r.getString("contract_no"),
                 r.getString("clause_no"),
@@ -499,19 +516,42 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
         return mapped.isEmpty() || access.user().reviewerProvinceIds().contains(mapped.getFirst());
     }
 
+    /** 地市角色新增/导入/编辑来源时，若目标来源为本省且未识别出其他地市，自动兜底绑定本市 city_id。 */
+    public Source applyCityFallback(Access access, Source source) {
+        if (access.national() || access.provinceScoped() || !access.cityScoped()) return source;
+        if (source.organization() || source.cityId() != null) return source;
+        if (!access.user().provinceId().equals(source.provinceId())) return source;
+        if (access.reviewer() && canCreateInScope(access, source)) return source;
+        return source.withCityId(access.user().cityId());
+    }
+
     public boolean canWriteSource(Access access, Source source) {
         if (access.national() || canCreateInScope(access, source)) return true;
-        if (!access.local()) return false;
-        var province = access.user().provinceId();
-        if (!source.organization()) return province != null && province.equals(source.provinceId());
-        if (!access.readsAssignedOrganizations()
-                || !"具体组织".equals(source.fields().get("省份名称"))) return false;
-        var key = RevenueOrganizationNames.key(source.fields().get("地市/组织名称"));
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM revenue_organization_province
-                WHERE organization_key=:key AND province_id=UUID_TO_BIN(:province))
-                """, new MapSqlParameterSource().addValue("key", key, Types.BINARY)
-                .addValue("province", str(province)), Boolean.class));
+        if (access.provinceScoped()) {
+            var province = access.user().provinceId();
+            if (!source.organization()) {
+                if (province.equals(source.provinceId())) return true;
+            } else if ("具体组织".equals(source.fields().get("省份名称"))) {
+                var key = RevenueOrganizationNames.key(source.fields().get("地市/组织名称"));
+                if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                        SELECT EXISTS(SELECT 1 FROM revenue_organization_province
+                        WHERE organization_key=:key AND province_id=UUID_TO_BIN(:province))
+                        """, new MapSqlParameterSource().addValue("key", key, Types.BINARY)
+                        .addValue("province", str(province)), Boolean.class))) {
+                    return true;
+                }
+            }
+        }
+        if (access.cityScoped()) {
+            var province = access.user().provinceId();
+            var city = access.user().cityId();
+            if (!source.organization()
+                    && province.equals(source.provinceId())
+                    && city.equals(source.cityId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean canProcess(Access access, UUID id) {
@@ -530,12 +570,13 @@ SELECT COUNT(*) total, COALESCE(SUM(e.recognition IS NULL),0) unrecognized,
     public void insert(UUID id, UUID actor, Source c, Instant at) {
         jdbc.update(
                 """
-INSERT INTO revenue_entry(sync_candidate,sync_fallback,id,account_month,province_id,specific_organization,contract_no,clause_no,clause_amount,source_amount,source_fields,source_organization_key,created_by,created_at,updated_at)
-VALUES(:candidate,:fallback,UUID_TO_BIN(:id),:month,UUID_TO_BIN(:province),:org,:contract,:clause,:amount,:sourceAmount,CAST(:source AS JSON),:orgKey,UUID_TO_BIN(:actor),:at,:at)
+INSERT INTO revenue_entry(sync_candidate,sync_fallback,id,account_month,province_id,city_id,specific_organization,contract_no,clause_no,clause_amount,source_amount,source_fields,source_organization_key,created_by,created_at,updated_at)
+VALUES(:candidate,:fallback,UUID_TO_BIN(:id),:month,UUID_TO_BIN(:province),UUID_TO_BIN(:city),:org,:contract,:clause,:amount,:sourceAmount,CAST(:source AS JSON),:orgKey,UUID_TO_BIN(:actor),:at,:at)
 """,
                 new MapSqlParameterSource("id", str(id))
                         .addValue("month", c.month() == null ? null : c.month() + "-01")
                         .addValue("province", str(c.provinceId()))
+                        .addValue("city", c.organization() || c.provinceId() == null ? null : str(c.cityId()))
                         .addValue("org", c.organization())
                         .addValue("contract", c.contractNo())
                         .addValue("candidate",c.reference().candidate()).addValue("fallback",c.reference().fallback())
@@ -637,7 +678,8 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
         }
     }
 
-    public List<PendingRow> allPendingRequests() {
+    public List<PendingRow> allPendingRequests(Access access) {
+        var args = new MapSqlParameterSource();
         return jdbc.query(
                 """
 SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
@@ -651,10 +693,11 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
  JOIN identity_user_account a ON a.id=r.approver_id
  LEFT JOIN revenue_organization_province m
    ON e.specific_organization AND m.organization_key=e.source_organization_key
- WHERE r.status='PENDING' AND e.active_key=1
+ WHERE r.status='PENDING' AND e.active_key=1 AND """ + readScope(access, args) + """
+
  ORDER BY r.created_at,r.id
 """,
-                Map.of(),
+                args,
                 (r, n) -> new PendingRow(
                         request(r),
                         uuid(r.getString("entry_province")),

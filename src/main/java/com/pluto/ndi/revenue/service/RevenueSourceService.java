@@ -78,9 +78,7 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
     if (rights == null) return false;
     if(rights.national())return true;
     if(rights.reviewer() && entries.canProcess(rights,entry.id()))return true;
-    var source=new RevenueFields.Source(entry.source(),entry.month(),entry.provinceId(),entry.specificOrganization(),entry.contractNo(),entry.clauseNo(),entry.clauseAmount(),entry.sourceAmount());
-    return rights.local() && (!source.organization() || rights.readsAssignedOrganizations())
-        && sources.assignedProvince(source).filter(p->p.equals(rights.user().provinceId())).isPresent();
+    return entries.canWriteSource(rights, RevenueService.sourceOf(entry));
   }
   @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
   public void requireAttribution(RevenueFields.Source source, Recognition recognition) {
@@ -90,10 +88,7 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
 
   private void targetScope(UUID actor,RevenueFields.Source source) {
     var rights=access.action(actor, "revenue:edit");
-    if(rights.national() || rights.reviewer() && entries.canCreateInScope(rights,source))return;
-    if(rights.local() && (!source.organization() || rights.readsAssignedOrganizations())
-        && sources.assignedProvince(source).filter(p->p.equals(rights.user().provinceId())).isPresent())return;
-    throw RevenueAccessService.forbidden();
+    if(!entries.canWriteSource(rights,source))throw RevenueAccessService.forbidden();
   }
   public record Permissions(boolean canEdit,boolean approvalRequired,List<RevenueService.Approver> approvers) {}
   @Transactional(readOnly=true)
@@ -110,7 +105,8 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
   public Entry update(UUID actor,UUID id,long version,Map<String,String> proposed,UUID approver) {
     var initial=find(actor,id,false);
     if(!allowed(actor,initial))throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-    var source=fields.normalizeImport(proposed);
+    var editRights=access.action(actor, "revenue:edit");
+    var source=entries.applyCityFallback(editRights, fields.normalizeImport(proposed));
     sync.lockReferences(List.of(RevenueService.syncKey(entries.syncRef(id)),
         new FormalRevenueSyncService.SyncRefKey("CONTRACT",source.reference().candidate())));
     var e=find(actor,id,true);
@@ -170,7 +166,8 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
   public void approve(UUID reviewer,Entry e,Request request) {
     var original=find(request.initiatorId(),e.id(),false);
     if(!allowed(request.initiatorId(),original))throw RevenueAccessService.forbidden();
-    var proposed=fields.normalizeImport(request.proposedSource());
+    var initiatorRights=access.action(request.initiatorId(), "revenue:edit");
+    var proposed=entries.applyCityFallback(initiatorRights, fields.normalizeImport(request.proposedSource()));
     targetScope(request.initiatorId(),proposed);
     var snapshot = approvalPolicies.fromJson(entries.requestPolicyJson(request.id()));
     var beforeProvince = sources.assignedProvince(RevenueService.sourceOf(original)).orElse(null);

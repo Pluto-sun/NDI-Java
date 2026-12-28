@@ -26,7 +26,7 @@ class RevenueNationalSummaryTest {
   void listPermissionLoadsNationwideTotalsWithoutCockpitOrProjectPermission() {
     var local = new RevenueAccessService.Access(
         new ProjectUser(actor, "地市用户", UUID.randomUUID(), UUID.randomUUID(), List.of("CITY_REPORTER")),
-        false, true, false, true);
+        false, false, false, true);
     when(access.action(actor, "revenue:view")).thenReturn(local);
     when(mapper.annualRecognitions(any(), eq(2026))).thenAnswer(call -> {
       assertThat(((RevenueAccessService.Access) call.getArgument(0)).national()).isTrue();
@@ -61,7 +61,7 @@ class RevenueNationalSummaryTest {
   void gewuAggregatesSignedProjectsWithoutRoundingOrMatchingAnnualRevenueByName() {
     var local = new RevenueAccessService.Access(
         new ProjectUser(actor, "地市用户", UUID.randomUUID(), UUID.randomUUID(), List.of("CITY_REPORTER")),
-        false, true, false, true);
+        false, false, false, true);
     when(access.action(actor, "cockpit.revenue:view")).thenReturn(local);
     when(contracts.load(actor, 2026)).thenReturn(new FormalGewuReport.Result(
         com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY, List.of(

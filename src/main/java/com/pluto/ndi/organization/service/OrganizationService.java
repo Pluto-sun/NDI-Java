@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.pluto.ndi.organization.domain.entity.CityEntity;
+import com.pluto.ndi.organization.domain.entity.ProvinceEntity;
 import com.pluto.ndi.organization.repository.CityRepository;
 import com.pluto.ndi.organization.repository.ProvinceRepository;
 import org.springframework.stereotype.Service;
@@ -51,6 +52,23 @@ class OrganizationService implements OrganizationDirectory {
     @Override
     public Optional<String> findEnabledCityName(UUID provinceId, String name) {
         return matchCity(provinceId, name).map(CityEntity::cityName);
+    }
+
+    @Override
+    public Optional<UUID> matchEnabledCityId(UUID provinceId, String rawCityText) {
+        if (provinceId == null || rawCityText == null || rawCityText.isBlank()) {
+            return Optional.empty();
+        }
+        var province = provinceRepository.findById(provinceId)
+                .filter(ProvinceEntity::enabled)
+                .orElse(null);
+        if (province == null) {
+            return Optional.empty();
+        }
+        var candidates = cityRepository.findByProvinceIdAndEnabledTrueOrderByCityNameAsc(provinceId).stream()
+                .map(city -> new ProvinceCityMatcher.CityCandidate(city.id(), city.cityName()))
+                .toList();
+        return ProvinceCityMatcher.match(province.provinceName(), candidates, rawCityText);
     }
 
     private Optional<CityEntity> matchCity(UUID provinceId, String name) {

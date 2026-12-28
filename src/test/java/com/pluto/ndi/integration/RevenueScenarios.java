@@ -352,7 +352,16 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         plans.delete(admin, deleted.id(), deleted.version());
         assertThat(plan.bigDataAmount()).isEqualByComparingTo("1.5");
 
-        var first = cockpitRecognition("2090-01", provinceName, "30000", sameName);
+        String cityName = jdbc.queryForObject(
+                "SELECT city_name FROM organization_city WHERE id=UUID_TO_BIN(?)", String.class, city.toString());
+        var firstSource = source();
+        firstSource.put("月账期", "2090-11");
+        firstSource.put("费用账期", "2090-01");
+        firstSource.put("省份名称", provinceName);
+        firstSource.put("地市/组织名称", cityName);
+        firstSource.put(RevenueFields.SOURCE_AMOUNT, "30000");
+        firstSource.put("项目名称", sameName + UUID.randomUUID());
+        var first = service.create(admin, firstSource);
         var applied = approve(reviewer, first, new Recognition(new BigDecimal("30000"), sameName, "实施中", province));
         service.recognize(reviewer, first.id(), applied.version(), value("100000000"), group);
 
@@ -492,7 +501,8 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
             assertThat(metric.count()).isEqualTo(1);
             assertThat(metric.amount()).isEqualTo("12.34");
         });
-        assertThat(service.dashboard(cityReporter, "2089-06", "2089-06").count()).isEqualTo(1);
+        assertThat(service.dashboard(reporter, "2089-06", "2089-06").count()).isEqualTo(1);
+        assertThat(service.dashboard(cityReporter, "2089-06", "2089-06").count()).isZero();
         assertThat(service.dashboard(admin, "2089-07", "2089-07").count()).isZero();
 
         var invalid = source();
@@ -713,7 +723,9 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         bad.put("条款金额", "0");
         bad.put("月账期", "202613");
         assertThatThrownBy(() -> service.create(admin, bad)).hasMessageContaining("账期");
-        assertThat(service.detail(cityReporter, e.id()).id()).isEqualTo(e.id());
+        assertThat(service.detail(reporter, e.id()).id()).isEqualTo(e.id());
+        assertThatThrownBy(() -> service.detail(cityReporter, e.id()))
+                .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.detail(otherReviewer, e.id()))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.detail(outsider, e.id()))
@@ -1667,7 +1679,9 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
 
     @Test
     void sourceEditingUsesLocalScopeAndKeepsRecognitionUntilDesignatedGroupApproval() {
-        var e = service.create(admin,source());
+        var initial = source();
+        initial.put("地市/组织名称", "测试地市");
+        var e = service.create(admin, initial);
         var change = new LinkedHashMap<>(e.source());change.put("项目名称","省分直接维护");
         e = sourceChanges.update(reporter,e.id(),e.version(),change,null);
         assertThat(e.source()).containsEntry("项目名称","省分直接维护");
@@ -1777,6 +1791,7 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
     @Test
     void filteredDeletionCleansOnlyMatchesAndAllowsReimport() throws Exception {
         var row = source();
+        row.put("地市/组织名称", "测试地市");
         var first = approve(reviewer, service.create(admin, row), value("2"));
         var change = new LinkedHashMap<>(first.source());
         change.put("项目名称", "待审来源");
