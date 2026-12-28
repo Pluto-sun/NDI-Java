@@ -43,6 +43,237 @@ class FormalProjectIT extends ApplicationMySqlIT {
     @Nested
     class DeletionPreview {
         private static final String URL = "/api/v1/formal-projects/delete-preview";
+        private static final String MATCH = "?keyword=MATCH";
+
+        private String token(UUID actor) throws Exception {
+            var response = preview(actor, MATCH).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.token").isNotEmpty()).andReturn().getResponse();
+            return json.readTree(response.getContentAsByteArray()).at("/data/token").asText();
+        }
+
+        private org.springframework.test.web.servlet.ResultActions execute(UUID actor, String params, String body)
+                throws Exception {
+            return MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(post("/api/v1/formal-projects/delete-filtered" + params)
+                            .header("X-NDI-Actor-Id", actor).contentType("application/json").content(body));
+        }
+
+        private String confirmed(String token) throws Exception {
+            return json.writeValueAsString(Map.of("confirmation", "确认删除", "token", token));
+        }
+
+        @Test void deletesAllMatchesOnceAndAuditsFilter() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var first = project(province, "MATCH-A");
+            project(province, "MATCH-B");
+            project(province, "OTHER");
+            var linked = opportunity(admin, province);
+            jdbc.update("UPDATE formal_project SET opportunity_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                    linked.toString(), first.toString());
+            jdbc.update("UPDATE formal_project SET sign_date=MAKEDATE(?,1)", service.kpi(admin).year());
+            assertEquals(3, service.kpi(admin).projectCount());
+            var filter = new FormalData.Filter("MATCH", null, null, null, null, null, null, null, null);
+            assertEquals(2, service.list(admin, filter, 0, 1).totalPages());
+            var body = confirmed(token(admin));
+            execute(admin, MATCH, body).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.deleted").value(2));
+            execute(admin, MATCH, body).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("FORMAL_PREVIEW_EXPIRED"));
+            assertEquals(0, service.list(admin, filter, 0, 1).totalElements());
+            assertEquals(1, service.kpi(admin).projectCount());
+            assertEquals(linked.toString(), jdbc.queryForObject(
+                    "SELECT BIN_TO_UUID(opportunity_id) FROM formal_project WHERE id=UUID_TO_BIN(?)",
+                    String.class, first.toString()));
+            assertEquals(2, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event WHERE resource_type='FORMAL_PROJECT' AND event_type='DELETE'
+                    """, Integer.class));
+            assertEquals(2, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM formal_project WHERE ref_no LIKE 'MATCH%' AND deleted_at IS NOT NULL
+                    """, Integer.class));
+            assertEquals(1, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM formal_project WHERE ref_no='OTHER' AND deleted_at IS NULL
+                    """, Integer.class));
+            assertEquals(1, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?)
+                      AND event_type='FORMAL_FILTERED_DELETED' AND detail->>'$.filter.keyword'='MATCH'
+                      AND detail->>'$.deleted'='2'
+                    """, Integer.class, admin.toString()));
+        }
+
+        @Test void validatesActorFilterAndExactConfirmationBeforeTakingTicket() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            project(service.reference(admin).provinces().getFirst().id(), "MATCH-A");
+            var body = confirmed(token(admin));
+            execute(user("GROUP_REVIEWER", null), MATCH, "{").andExpect(status().isForbidden());
+            execute(user("SYSTEM_ADMIN", null), MATCH, body).andExpect(status().isConflict());
+            execute(admin, "?keyword=OTHER", body).andExpect(status().isConflict());
+            execute(admin, "", body).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("请至少应用一个有效筛选条件"));
+            execute(admin, MATCH, confirmed("made-up")).andExpect(status().isConflict());
+            for (var invalid : List.of("", "{", "{}", confirmed(" "), body + "{}", body.replace("确认删除", "确认删除 "))) {
+                execute(admin, MATCH, invalid).andExpect(status().isBadRequest());
+            }
+            for (var key : List.of("projects:view", "projects:delete")) {
+                jdbc.update("""
+                        UPDATE identity_role_permission_grant SET deleted_at=NOW()
+                        WHERE role_code='SYSTEM_ADMIN' AND permission_key=?
+                        """, key);
+                execute(admin, MATCH, body).andExpect(status().isForbidden());
+                jdbc.update("""
+                        UPDATE identity_role_permission_grant SET deleted_at=NULL
+                        WHERE role_code='SYSTEM_ADMIN' AND permission_key=?
+                        """, key);
+            }
+            execute(admin, MATCH, body).andExpect(status().isOk());
+        }
+
+        @Test void onlyOneConcurrentRequestConsumesTicket() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            project(service.reference(admin).provinces().getFirst().id(), "MATCH-A");
+            var body = confirmed(token(admin));
+            var gate = new java.util.concurrent.CyclicBarrier(2);
+            try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                java.util.concurrent.Callable<Integer> attempt = () -> {
+                    gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                    return execute(admin, MATCH, body).andReturn().getResponse().getStatus();
+                };
+                var results = pool.invokeAll(List.of(attempt, attempt));
+                assertEquals(java.util.Set.of(200, 409), java.util.Set.of(results.getFirst().get(), results.getLast().get()));
+            }
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM formal_approval WHERE kind='DELETE'", Integer.class));
+        }
+
+        @Test void equalCountSwapAndLateAliasRejectWholeBatch() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var first = project(province, "MATCH-A");
+            project(province, "MATCH-B");
+            var body = confirmed(token(admin));
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                jdbc.update("UPDATE formal_project SET ref_no='OTHER' WHERE id=UUID_TO_BIN(?)", first.toString());
+                project(province, "MATCH-C");
+            });
+            execute(admin, MATCH, body).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("FORMAL_PREVIEW_EXPIRED"));
+            var next = confirmed(token(admin));
+            jdbc.update("""
+                    INSERT INTO formal_ref_alias(id,ref_no,owner_id,created_at)
+                    SELECT UUID_TO_BIN(UUID()),'OLD',id,NOW() FROM formal_project WHERE ref_no='MATCH-C'
+                    """);
+            execute(admin, MATCH, next).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("FORMAL_CONFLICT"));
+            assertNoDeletion();
+        }
+
+        private void assertNoDeletion() {
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM formal_project WHERE deleted_at IS NOT NULL", Integer.class));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM formal_approval WHERE kind='DELETE'", Integer.class));
+            assertEquals(0, jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM system_audit_event WHERE resource_type IN ('FORMAL_PROJECT','FORMAL_APPROVAL')
+                    """, Integer.class));
+        }
+
+        @Test void failureOnSecondUpdateRollsBackFirstAndConsumesTicket() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var a = project(province, "MATCH-A");
+            var b = project(province, "MATCH-B");
+            var second = a.compareTo(b) < 0 ? b : a;
+            jdbc.update("UPDATE formal_project SET manual_revision=? WHERE id=UUID_TO_BIN(?)",
+                    Long.MAX_VALUE, second.toString());
+            var body = confirmed(token(admin));
+            execute(admin, MATCH, body).andExpect(status().isInternalServerError());
+            assertNoDeletion();
+            execute(admin, MATCH, body).andExpect(status().isConflict());
+        }
+
+        @Test void batchAuditConstraintFailureRollsBackDeletesApprovalsAndIndividualAudits() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            project(province, "MATCH-A");
+            project(province, "MATCH-B");
+            var body = confirmed(token(admin));
+            var writer = (org.springframework.aop.framework.Advised)
+                    webContext.getBean(com.pluto.ndi.shared.audit.AuditWriter.class);
+            // Exercise the real NOT NULL constraint only on this actor's final audit insert.
+            org.aopalliance.intercept.MethodInterceptor fault = invocation -> {
+                var args = invocation.getArguments();
+                if (args.length == 5 && admin.equals(args[0]) && "FORMAL_FILTERED_DELETED".equals(args[3])) {
+                    assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM formal_project WHERE deleted_at IS NOT NULL", Integer.class));
+                    args[3] = null;
+                }
+                return invocation.proceed();
+            };
+            writer.addAdvice(fault);
+            try {
+                execute(admin, MATCH, body).andExpect(status().isInternalServerError());
+            } finally {
+                writer.removeAdvice(fault);
+            }
+            assertNoDeletion();
+            execute(admin, MATCH, body).andExpect(status().isConflict());
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"add", "remove", "version", "completed", "pending", "revoke"})
+        void rechecksFullPredicateAndAccessAfterActualLockWait(String change) throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var id = project(province, "MATCH-A").toString();
+            project(province, "MATCH-B");
+            var body = confirmed(token(admin));
+            try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+                var request = new TransactionTemplate(transactionManager).execute(tx -> {
+                    jdbc.queryForObject("SELECT 1 FROM formal_project WHERE id=UUID_TO_BIN(?) FOR UPDATE", Integer.class, id);
+                    var waiting = pool.submit(() -> execute(admin, MATCH, body));
+                    awaitRowWait();
+                    switch (change) {
+                        case "add" -> project(province, "MATCH-C");
+                        case "remove" -> jdbc.update("UPDATE formal_project SET ref_no='OTHER' WHERE id=UUID_TO_BIN(?)", id);
+                        case "version" -> jdbc.update("UPDATE formal_project SET version_no=version_no+1 WHERE id=UUID_TO_BIN(?)", id);
+                        case "completed" -> jdbc.update("UPDATE formal_project SET revenue_status='计收完成' WHERE id=UUID_TO_BIN(?)", id);
+                        case "pending" -> pending(admin, id);
+                        case "revoke" -> jdbc.update("""
+                                UPDATE identity_role_permission_grant SET deleted_at=NOW()
+                                WHERE role_code='SYSTEM_ADMIN' AND permission_key='projects:delete'
+                                """);
+                        default -> fail(change);
+                    }
+                    return waiting;
+                });
+                var result = request.get(15, java.util.concurrent.TimeUnit.SECONDS);
+                if ("revoke".equals(change)) result.andExpect(status().isForbidden());
+                else result.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FORMAL_PREVIEW_EXPIRED"))
+                        .andExpect(jsonPath("$.detail").value("预检已失效或命中记录有变化，请重新预检"));
+            }
+            assertNoDeletion();
+        }
+
+        private void awaitRowWait() {
+            var connection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
+            var observer = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    MYSQL.getJdbcUrl(), "root", MYSQL.getPassword()));
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() ->
+                    observer.queryForObject("""
+                            SELECT EXISTS(SELECT 1 FROM performance_schema.data_lock_waits w
+                              JOIN performance_schema.threads t ON t.thread_id=w.blocking_thread_id
+                              WHERE t.processlist_id=?)
+                            """, Boolean.class, connection));
+        }
+
+        private void pending(UUID admin, String id) {
+            var ticket = UUID.randomUUID().toString();
+            jdbc.update("""
+                    INSERT INTO formal_approval(id,kind,status,applicant_id,submitted_at)
+                    VALUES(UUID_TO_BIN(?),'EDIT','PENDING',UUID_TO_BIN(?),UTC_TIMESTAMP())
+                    """, ticket, admin.toString());
+            jdbc.update("""
+                    INSERT INTO formal_approval_item(approval_id,row_no,action_code,project_id,ref_type,ref_no)
+                    VALUES(UUID_TO_BIN(?),1,'EDIT',UUID_TO_BIN(?),'CONTRACT','MATCH-A')
+                    """, ticket, id);
+        }
 
         private UUID project(UUID province, String ref) {
             var id = UUID.randomUUID();
@@ -90,19 +321,11 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     INSERT INTO formal_ref_alias(id,ref_no,owner_id,created_at)
                     VALUES(UUID_TO_BIN(UUID()),'OLD',UUID_TO_BIN(?),NOW())
                     """, id);
-            preview(admin, "?keyword=MATCH").andExpect(status().isConflict())
+            preview(admin, MATCH).andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("FORMAL_CONFLICT"));
-            var ticket = UUID.randomUUID().toString();
-            jdbc.update("""
-                    INSERT INTO formal_approval(id,kind,status,applicant_id,submitted_at)
-                    VALUES(UUID_TO_BIN(?),'EDIT','PENDING',UUID_TO_BIN(?),UTC_TIMESTAMP())
-                    """, ticket, admin.toString());
-            jdbc.update("""
-                    INSERT INTO formal_approval_item(approval_id,row_no,action_code,project_id,ref_type,ref_no)
-                    VALUES(UUID_TO_BIN(?),1,'EDIT',UUID_TO_BIN(?),'CONTRACT','MATCH-A')
-                    """, ticket, id);
+            pending(admin, id);
             jdbc.update("UPDATE formal_project SET revenue_status='计收完成' WHERE id=UUID_TO_BIN(?)", id);
-            preview(admin, "?keyword=MATCH").andExpect(status().isOk())
+            preview(admin, MATCH).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.total").value(2)).andExpect(jsonPath("$.data.completed").value(1))
                     .andExpect(jsonPath("$.data.pending").value(1))
                     .andExpect(jsonPath("$.data.token").doesNotHaveJsonPath())
@@ -115,16 +338,18 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var actor = user("PROVINCE_REPORTER", provinces.getFirst().id());
             jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'SYSTEM_ADMIN')", actor.toString());
             jdbc.update("INSERT INTO identity_role_permission_grant VALUES('PROVINCE_REPORTER','projects:delete',NULL)");
+            project(provinces.getFirst().id(), "MATCH-A");
+            project(provinces.getLast().id(), "MATCH-B");
+            var body = confirmed(token(actor));
             jdbc.update("""
                     UPDATE identity_role_permission_grant SET deleted_at=NOW()
                     WHERE role_code='SYSTEM_ADMIN' AND permission_key='projects:delete'
                     """);
-            project(provinces.getFirst().id(), "MATCH-A");
-            project(provinces.getLast().id(), "MATCH-B");
             preview(actor, "?keyword=MATCH-A").andExpect(status().isOk());
-            preview(actor, "?keyword=MATCH").andExpect(status().isForbidden());
+            preview(actor, MATCH).andExpect(status().isForbidden());
+            execute(actor, MATCH, body).andExpect(status().isForbidden());
+            assertNoDeletion();
         }
-
 
         private org.springframework.test.web.servlet.ResultActions preview(UUID actor, String params) throws Exception {
             return MockMvcBuilders.webAppContextSetup(webContext)

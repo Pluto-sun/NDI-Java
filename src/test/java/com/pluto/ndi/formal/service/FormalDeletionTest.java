@@ -19,6 +19,31 @@ import org.junit.jupiter.api.Test;
 import org.springframework.util.LinkedMultiValueMap;
 
 class FormalDeletionTest {
+    @Test void requiresOneExactTextConfirmationAndNonblankStringToken() {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var valid = "{\"token\":\"abc\",\"confirmation\":\"确认删除\"}";
+        assertEquals("abc", FormalDeletionRules.confirmation(json, valid.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        for (var invalid : List.of(valid + "{}", valid.replace("确认删除", "确认删除 "),
+                valid.replace("\"abc\"", "123"), valid.replace("abc", " "),
+                valid.replace("{", "{\"confirmation\":\"no\","))) {
+            assertThrows(BusinessException.class, () -> FormalDeletionRules.confirmation(json,
+                    invalid.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        }
+    }
+
+    @Test void changingReferenceOrOwnershipWithoutVersionInvalidatesTicket() {
+        when(clock.instant()).thenReturn(Instant.EPOCH);
+        var selected = row(1, "未计收", false);
+        var query = filter("a");
+        var ticket = tickets.take(actor, query, tickets.preview(actor, query, List.of(selected)).token());
+        for (var changed : List.of(
+                new Match(actor, "NEW", actor, null, 1, "未计收", false, false),
+                new Match(actor, "REF", actor, actor, 1, "未计收", false, false))) {
+            var error = assertThrows(BusinessException.class, () -> tickets.verify(ticket, List.of(changed)));
+            assertEquals("FORMAL_PREVIEW_EXPIRED", error.errorCode().code());
+        }
+    }
+
     @Test
     void emptyOrBlankSelectionIsRejectedButFalseCounts() {
         var query = new LinkedMultiValueMap<String, String>();

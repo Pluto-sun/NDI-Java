@@ -70,6 +70,7 @@ final class FormalDeletionTickets {
                 // Prefix variable-width text with its length to keep record boundaries unambiguous.
                 String status = row.revenueStatus();
                 String entry = row.id() + ":" + row.version() + ":" + row.pending() + ":"
+                        + row.provinceId() + ":" + row.cityId() + ":" + row.refNo().length() + ":" + row.refNo() + ":"
                         + status.length() + ":" + status;
                 hash.update(entry.getBytes(StandardCharsets.UTF_8));
             });

@@ -10,6 +10,8 @@ public final class FormalDeletion {
     public record Match(UUID id, String refNo, UUID provinceId, UUID cityId, long version,
                         String revenueStatus, boolean pending, boolean activeAlias) {}
 
+    public record Result(int deleted) {}
+
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Preview(int total, long completed, long pending, String token, Instant expiresAt) {}
 }

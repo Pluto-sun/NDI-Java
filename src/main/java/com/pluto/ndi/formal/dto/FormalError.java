@@ -12,6 +12,7 @@ public enum FormalError implements ErrorCode {
     NUMBER_PENDING(HttpStatus.CONFLICT, "合同编号已被待审批申请占用"),
     ALIAS_LOCKED(HttpStatus.CONFLICT, "该编号已被合并/补录锁定为历史别名，不可复用"),
     EMPTY_FILTER(HttpStatus.BAD_REQUEST, "请至少应用一个有效筛选条件"),
+    INVALID_CONFIRMATION(HttpStatus.BAD_REQUEST, "请预检并输入确认删除"),
     INVALID_FILTER(HttpStatus.BAD_REQUEST, "查询条件无效"),
     PREVIEW_EXPIRED(HttpStatus.CONFLICT, "预检已失效或命中记录有变化，请重新预检"),
     INVALID(HttpStatus.BAD_REQUEST, "请检查项目编号、名称、金额、来源省分与归属地市"),

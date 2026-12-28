@@ -2,8 +2,11 @@ package com.pluto.ndi.formal.service;
 
 import static com.pluto.ndi.formal.dto.FormalError.*;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.FormalData.Filter;
 import com.pluto.ndi.formal.dto.FormalData.NumberStatus;
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -14,6 +17,22 @@ final class FormalDeletionRules {
     private static final Set<String> STATUSES = Set.of("未计收", "部分计收", "计收完成", "已计收（无签约额）", "计收异常");
 
     private FormalDeletionRules() {}
+
+    static String confirmation(ObjectMapper json, byte[] body) {
+        if (body == null) throw INVALID_CONFIRMATION.error();
+        try {
+            var input = json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                    .readTree(body);
+            if (input != null && "确认删除".equals(input.path("confirmation").textValue())) {
+                var token = input.path("token").textValue();
+                if (token != null && !token.isBlank()) return token;
+            }
+        } catch (IOException ignored) {
+            // Reject malformed input after live authorization without logging credentials.
+        }
+        throw INVALID_CONFIRMATION.error();
+    }
 
     static Filter filter(MultiValueMap<String, String> query) {
         var products = query.getOrDefault("products", List.of()).stream().filter(s -> !s.isBlank()).toList();
