@@ -1,3 +1,5 @@
+import { DeleteFilteredProjects } from './DeleteFilteredProjects';
+import { mayDeleteFiltered } from './deletion';
 import { downloadBlob } from '../../shared/util/downloadAttachment';
 import { useRef } from 'react';
 import { useFormalReference } from './useFormalReference';
@@ -57,7 +59,15 @@ const LEDGER_RULES: LedgerRules = {
   sortDirection: ['asc', 'desc', 'ASC', 'DESC'],
 };
 
-export function FormalProjectsPage({ userId, isBypass }: { userId: string; isBypass: boolean }) {
+export function FormalProjectsPage({
+  userId,
+  isBypass,
+  isAdmin,
+}: {
+  userId: string;
+  isBypass: boolean;
+  isAdmin: boolean;
+}) {
   const reference = useFormalReference();
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
@@ -521,6 +531,22 @@ export function FormalProjectsPage({ userId, isBypass }: { userId: string; isByp
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               共 <strong className="tabular-nums">{total}</strong> 条正式项目
             </Typography.Text>
+            {mayDeleteFiltered(isAdmin, hasPermission('projects:view'), canDelete) && (
+              <DeleteFilteredProjects
+                key={userId + ':' + searchParams.toString()}
+                filter={filter}
+                fields={filterItems}
+                disabled={loading}
+                onDeleted={(count) => {
+                  void message.success('已软删 ' + count + ' 条正式项目');
+                  setSelectedKeys([]);
+                  if (!page) return void loadData();
+                  const next = new URLSearchParams(searchParams);
+                  next.delete('page');
+                  setSearchParams(next, { replace: true });
+                }}
+              />
+            )}
             <LedgerViewTools
               accountId={userId}
               route="/projects"

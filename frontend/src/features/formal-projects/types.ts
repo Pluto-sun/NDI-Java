@@ -105,3 +105,11 @@ export interface FormalProjectFilter {
   sortField?: string;
   sortDirection?: string;
 }
+
+export interface FormalDeletionPreview {
+  total: number;
+  completed: number;
+  pending: number;
+  token?: string;
+  expiresAt?: string;
+}

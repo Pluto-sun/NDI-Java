@@ -120,6 +120,7 @@ test('正式项目批量软删只提交勾选项及其版本', async ({ page, re
   }
   await page.keyboard.press('Escape');
   await row.getByRole('checkbox').check();
+  await expect(page.getByTestId('formal-projects-delete-filtered-action')).toBeEnabled();
   await expect(page.getByTestId('formal-projects-merge-btn')).toBeDisabled();
   await page.getByRole('button', { name: /批量软删（免审直通）/ }).click();
   const deletion = page.waitForRequest('**/formal-projects/batch-delete');
@@ -371,4 +372,26 @@ test('/projects saved view, URL history, filters and refresh', async ({ page }, 
   await expect(page).toHaveURL(cleared);
   await page.goForward();
   await expect(page).toHaveURL((url) => url.searchParams.get('keyword') === value);
+});
+
+test('正式项目按已应用筛选强确认软删后刷新列表', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  const prefix = randomUUID();
+  const [first] = await createFormalPair(request, prefix);
+  await page.goto('/projects?keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  const row = page.getByRole('row').filter({ hasText: first.refNo });
+  await expect(row).toBeVisible();
+  await page.getByTestId('filter-field-keyword').fill('尚未应用');
+  await page.getByTestId('formal-projects-delete-filtered-action').click();
+  const dialog = page.getByTestId('formal-projects-delete-filtered-modal');
+  await expect(dialog).toContainText('共命中 2 条');
+  await expect(dialog).toContainText(prefix);
+  const submit = dialog.getByRole('button', { name: '确认删除' });
+  await expect(submit).toBeDisabled();
+  await dialog.getByTestId('formal-projects-delete-filtered-confirmation').fill('确认删除');
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByText('已软删 2 条正式项目')).toBeVisible();
 });
