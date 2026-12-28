@@ -113,7 +113,7 @@ class GateTest(unittest.TestCase):
             self.assertIn(domain + '.unit.mts', gate.plan({domain})[0]['frontend-unit'])
         self.assertIn('revenue-precision.unit.mts', gate.plan({'revenue'})[0]['frontend-unit'])
         self.assertIn('wangwu-metrics.unit.mts', gate.plan({'capability'})[0]['frontend-unit'])
-        for domain in ('opportunities', 'workflow', 'revenue', 'scheduling', 'capability'):
+        for domain in ('opportunities', 'formal', 'workflow', 'revenue', 'scheduling', 'capability'):
             self.assertIn('session/' + domain + '.spec.ts', gate.plan({domain})[0]['SESSION'])
         self.assertIn('shared-ledger-filters.spec.ts', shared['LOCAL_ACTOR'])
 
