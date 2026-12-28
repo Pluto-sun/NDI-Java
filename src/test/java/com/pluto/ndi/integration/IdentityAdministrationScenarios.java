@@ -81,6 +81,37 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         assertThat(changes.path("after").path("cityId").isNull()).isTrue();
     }
 
+    @Test void accountRegionFiltersShareTheSamePageAndCountPredicates() throws Exception {
+        UUID otherCity = UUID.randomUUID();
+        jdbc.update("INSERT INTO organization_city (id,province_id,city_code,city_name,enabled) VALUES (UUID_TO_BIN(?),UUID_TO_BIN(?),?,'管理另一市',true)",
+                otherCity.toString(), province.toString(), otherCity.toString().replace("-", ""));
+        var first = admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+        admin.create(administrator, command("139" + phone.substring(3), "CITY_REPORTER", province, otherCity), password);
+        var cookie = loginCookie("admin-test", "admin-test-password");
+        String path = "/api/v1/admin/users";
+        mvc.perform(get(path).cookie(cookie).param("provinceId", province.toString())
+                        .param("role", "CITY_REPORTER").param("size", "1").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.items[0].cityId").value(otherCity.toString()));
+        mvc.perform(get(path).cookie(cookie).param("provinceId", province.toString())
+                        .param("cityId", city.toString()).param("role", "CITY_REPORTER")
+                        .param("enabled", "true").param("search", "测试负责人").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(first.id().toString()));
+        assertThat(admin.list(administrator, phone, true, 0, 20, null, province, otherCity)).isEmpty();
+        assertThat(admin.list(administrator, "", false, 0, 20, null, province, city)).isEmpty();
+        var otherProvince = admin.configuration(administrator).provinces().stream()
+                .filter(item -> !item.id().equals(province)).findFirst().orElseThrow().id();
+        for (String invalid : List.of("bad-uuid", city.toString(), UUID.randomUUID().toString(), otherProvince.toString())) {
+            mvc.perform(get(path).cookie(cookie).param("provinceId", invalid).param("cityId", city.toString()))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(path).cookie(cookie).param("provinceId", province.toString()).param("cityId", "bad-uuid"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(path).cookie(cookie).param("cityId", city.toString())).andExpect(status().isBadRequest());
+    }
+
     @Test void rejectsDuplicateNamesEmailsInvalidPhonesRolesAndCrossProvinceScope() {
         var first = admin.create(administrator, new AdminAccountCommand(phone, "测试", phone + "@example.test", List.of("CITY_REPORTER"), province, city), password);
         assertCode(() -> admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password), "IDENTITY_ACCOUNT_CONFLICT");

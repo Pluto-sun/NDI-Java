@@ -53,10 +53,20 @@ export const adminApi = {
       }),
     }),
   configuration: () => requestAt<AdminConfiguration>(root, '/configuration'),
-  accounts: (search: string, enabled: string, page: number, role?: string, size = 20) => {
+  accounts: (
+    search: string,
+    enabled: string,
+    page: number,
+    role?: string,
+    size = 20,
+    provinceId?: string,
+    cityId?: string,
+  ) => {
     const query = new URLSearchParams({ search, page: String(page), size: String(size) });
     if (enabled) query.set('enabled', enabled);
     if (role) query.set('role', role);
+    if (provinceId) query.set('provinceId', provinceId);
+    if (cityId) query.set('cityId', cityId);
     return requestAt<Page<AdminAccount>>(root, `/users?${query}`);
   },
   create: (account: AccountValues, password: string) =>
