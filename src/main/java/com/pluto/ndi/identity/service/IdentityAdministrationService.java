@@ -60,29 +60,28 @@ public class IdentityAdministrationService {
     @Transactional(readOnly = true)
     public Page<AdminAccountView> list(
             UUID actorId, String search, Boolean enabled, int page, int size) {
-        return list(actorId, search, enabled, page, size, null);
+        return list(actorId, search, enabled, page, size, null, null, null);
     }
 
     @Transactional(readOnly = true)
     public Page<AdminAccountView> list(
-            UUID actorId, String search, Boolean enabled, int page, int size, String role) {
+            UUID actorId, String search, Boolean enabled, int page, int size, String role,
+            UUID provinceId, UUID cityId) {
         requireAdministrator(actorId);
         if (page < 0 || size < 1 || size > 100 || search != null && search.length() > 100) {
             throw new BusinessException(IdentityErrorCode.ACCOUNT_INVALID);
         }
         String term = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
         String pattern = "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-        if (role != null
-                && Arrays.stream(AccountRole.values())
-                        .noneMatch(item -> item.name().equals(role))) {
-            throw new BusinessException(IdentityErrorCode.ROLE_SCOPE_INVALID);
-        }
+        validateRegionFilter(role, provinceId, cityId);
         var result =
                 accounts.search(
                         term,
                         pattern,
                         enabled,
                         role,
+                        provinceId,
+                        cityId,
                         PageRequest.of(page, size, Sort.by("loginName", "id")));
         var ids = result.getContent().stream().map(UserAccountEntity::id).toList();
         var mapped = reviewers.assignments(ids);
@@ -102,6 +101,22 @@ public class IdentityAdministrationService {
                                 user,
                                 assignments.getOrDefault(user.id(), List.of()),
                                 mapped.getOrDefault(user.id(), List.of())));
+    }
+
+    private void validateRegionFilter(String role, UUID provinceId, UUID cityId) {
+        AccountRole.Scope scope = role == null ? null : Arrays.stream(AccountRole.values())
+                .filter(item -> item.name().equals(role))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(IdentityErrorCode.ROLE_SCOPE_INVALID))
+                .scope();
+        if (provinceId == null && cityId == null) return;
+        if (provinceId == null
+                || scope == AccountRole.Scope.NATIONAL
+                || scope == AccountRole.Scope.REVIEWER
+                || (scope == AccountRole.Scope.PROVINCE && cityId != null)
+                || organizations.findOptionalCityLocation(provinceId, cityId).isEmpty()) {
+            throw new BusinessException(IdentityErrorCode.ROLE_SCOPE_INVALID);
+        }
     }
 
     @Transactional(readOnly = true)

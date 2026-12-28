@@ -36,9 +36,12 @@ public class IdentityAdministrationController {
             @RequestParam(required = false) Boolean enabled,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) String role) {
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) UUID provinceId,
+            @RequestParam(required = false) UUID cityId) {
         return responses.success(
-                PageResponse.from(service.list(actorId(auth), search, enabled, page, size, role)));
+                PageResponse.from(
+                        service.list(actorId(auth), search, enabled, page, size, role, provinceId, cityId)));
     }
 
     @GetMapping("/configuration")

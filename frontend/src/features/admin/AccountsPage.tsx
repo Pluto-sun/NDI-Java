@@ -29,6 +29,8 @@ export function AccountsPage({
   const { success } = useFeedback();
   const ledger = useManagementLedger(myId, {
     role: 'id',
+    provinceId: 'id',
+    cityId: 'id',
     appliedSearch: 'text',
     enabled: ['true', 'false'],
   });
@@ -36,6 +38,28 @@ export function AccountsPage({
   const setParams = ledger.change;
   const role = params.get('role') || 'CITY_REPORTER';
   const [configuration, setConfiguration] = useState<AdminConfiguration | null>(null);
+  const scope = configuration?.roles.find((item) => item.code === role)?.scope;
+  const showProvince = scope === 'PROVINCE' || scope === 'CITY';
+  const provinceId = ledger.get('provinceId');
+  const cityId = ledger.get('cityId');
+  const cities = configuration?.cities.filter((city) => city.provinceId === provinceId);
+  function changeFilters(changes: Record<string, string>) {
+    const next = new URLSearchParams(params);
+    next.delete('page');
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    setParams(next);
+  }
+  function changeRole(nextRole: string) {
+    const nextScope = configuration?.roles.find((item) => item.code === nextRole)?.scope;
+    changeFilters({
+      role: nextRole,
+      provinceId: nextScope === 'PROVINCE' || nextScope === 'CITY' ? provinceId : '',
+      cityId: nextScope === 'CITY' ? cityId : '',
+    });
+  }
   const [result, setResult] = useState<Page<AdminAccount> | null>(null);
   const appliedSearch = ledger.get('appliedSearch');
   const setAppliedSearch = (value: string) => ledger.set('appliedSearch', value);
@@ -54,38 +78,54 @@ export function AccountsPage({
   useEffect(() => {
     if (error) errorSummary.current?.focus();
   }, [error]);
+  const fetchAccounts = useCallback(
+    () =>
+      adminApi.accounts(appliedSearch, enabled, page, role, ledger.pageSize, provinceId, cityId),
+    [appliedSearch, enabled, page, role, ledger.pageSize, provinceId, cityId],
+  );
   const load = useCallback(async () => {
-    const accounts = await adminApi.accounts(appliedSearch, enabled, page, role, ledger.pageSize);
+    const accounts = await fetchAccounts();
     setResult(accounts);
     setError('');
-  }, [appliedSearch, enabled, page, role, ledger.pageSize]);
+  }, [fetchAccounts]);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
-    queueMicrotask(() => {
+    async function refresh() {
       if (!active) return;
-      Promise.all([
-        adminApi.configuration(),
-        adminApi.accounts(appliedSearch, enabled, page, role, ledger.pageSize),
-      ])
-        .then(([config, accounts]) => {
-          if (active) {
-            setConfiguration(config);
-            setResult(accounts);
-          }
-        })
-        .catch((cause) => {
-          if (active) setError(cause instanceof Error ? cause.message : '管理数据加载失败');
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    });
+      try {
+        const config = await adminApi.configuration();
+        if (!active) return;
+        setConfiguration(config);
+        const currentScope = config.roles.find((item) => item.code === role)?.scope;
+        const validProvince =
+          (currentScope === 'PROVINCE' || currentScope === 'CITY') &&
+          config.provinces.some((province) => province.id === provinceId);
+        const validCity =
+          validProvince &&
+          currentScope === 'CITY' &&
+          config.cities.some((city) => city.id === cityId && city.provinceId === provinceId);
+        if ((provinceId && !validProvince) || (cityId && !validCity)) {
+          changeFilters({ provinceId: validProvince ? provinceId : '', cityId: '' });
+          return;
+        }
+        const accounts = await fetchAccounts();
+        if (active) setResult(accounts);
+      } catch (cause) {
+        if (active) {
+          setResult(null);
+          setError(cause instanceof Error ? cause.message : '管理数据加载失败');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    queueMicrotask(refresh);
     return () => {
       active = false;
     };
-  }, [appliedSearch, enabled, page, role, ledger.pageSize]);
+  }, [fetchAccounts]);
 
   async function changeStatus(user: AdminAccount) {
     if (busy || user.id === myId) return;
@@ -144,10 +184,7 @@ export function AccountsPage({
               style={{ width: 210 }}
               value={role}
               disabled={!configuration || busy}
-              onChange={(event) => {
-                setPage(0);
-                setParams({ role: event.target.value });
-              }}
+              onChange={(event) => changeRole(event.target.value)}
             >
               {configuration?.roles.map((item) => (
                 <option key={item.code} value={item.code}>
@@ -174,10 +211,9 @@ export function AccountsPage({
         </div>
       )}
       <form
-        style={{ display: 'flex', gap: 12, alignItems: 'end', marginBottom: 12 }}
+        style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end', marginBottom: 12 }}
         onSubmit={(event) => {
           event.preventDefault();
-          setPage(0);
           setAppliedSearch(search);
         }}
       >
@@ -195,16 +231,50 @@ export function AccountsPage({
           <Select
             aria-label="账号状态"
             value={enabled}
-            onChange={(event) => {
-              setEnabled(event.target.value);
-              setPage(0);
-            }}
+            onChange={(event) => setEnabled(event.target.value)}
           >
             <option value="">全部状态</option>
             <option value="true">已启用</option>
             <option value="false">已停用</option>
           </Select>
         </label>
+        {showProvince && (
+          <label className="filter-w-sm">
+            省份
+            <Select
+              aria-label="筛选省份"
+              data-testid="admin-accounts-province-select"
+              value={provinceId}
+              onChange={(event) => changeFilters({ provinceId: event.target.value, cityId: '' })}
+            >
+              <option value="">全部省份</option>
+              {configuration?.provinces.map((province) => (
+                <option key={province.id} value={province.id}>
+                  {province.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
+        {scope === 'CITY' && (
+          <label className="filter-w-sm">
+            地市
+            <Select
+              aria-label="筛选地市"
+              data-testid="admin-accounts-city-select"
+              disabled={!provinceId}
+              value={cityId}
+              onChange={(event) => ledger.set('cityId', event.target.value)}
+            >
+              <option value="">全部地市</option>
+              {cities?.map((city) => (
+                <option key={city.id} value={city.id}>
+                  {city.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <div className="filter-actions">
           <ActionButton kind="query" htmlType="submit" disabled={loading}>
             查询账号
@@ -224,12 +294,15 @@ export function AccountsPage({
             >
               <AccountTable
                 resetEmpty={
-                  appliedSearch || enabled
+                  appliedSearch || enabled || provinceId || cityId
                     ? () => {
-                        const next = new URLSearchParams(params);
-                        for (const key of ['page', 'enabled', 'appliedSearch']) next.delete(key);
                         setSearch('');
-                        setParams(next);
+                        changeFilters({
+                          enabled: '',
+                          appliedSearch: '',
+                          provinceId: '',
+                          cityId: '',
+                        });
                       }
                     : undefined
                 }
