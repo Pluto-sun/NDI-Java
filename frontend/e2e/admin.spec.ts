@@ -67,6 +67,45 @@ for (const route of ['/admin/backups', '/admin/list-columns']) {
   });
 }
 
+test('账号筛选按角色和省份联动，刷新保留省市，切换清除隐藏条件', async ({ page }) => {
+  await page.goto('/admin/accounts');
+  await chooseActor(page, ids.admin);
+  await page.goto('/admin/accounts?page=2');
+  const province = page.getByTestId('admin-accounts-province-select');
+  const city = page.getByTestId('admin-accounts-city-select');
+  await expect(city).toBeDisabled();
+  await selectAntdOption(page, '筛选省份', '广东省');
+  await expect(page).toHaveURL((url) => !url.searchParams.has('page'));
+  const loaded = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/v1/admin/users' && url.searchParams.has('cityId');
+  });
+  await selectAntdOption(page, '筛选地市', '广州市');
+  const response = await loaded;
+  expect(response.status()).toBe(200);
+  const request = new URL(response.url());
+  const provinceId = request.searchParams.get('provinceId')!;
+  const cityId = request.searchParams.get('cityId')!;
+  await page.reload();
+  await expect(province).toHaveValue(provinceId);
+  await expect(city).toHaveValue(cityId);
+  await selectAntdOption(page, '筛选省份', '本地演示省');
+  await expect(city).toHaveValue('');
+  await expect(city.locator('option').filter({ hasText: '广州市' })).toHaveCount(0);
+  await expect(page).toHaveURL((url) => !url.searchParams.has('cityId'));
+  await selectAntdOption(page, '筛选地市', '本地演示市');
+  await selectAntdOption(page, '管理角色', '省分三化负责人');
+  await expect(city).toHaveCount(0);
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.has('provinceId') && !url.searchParams.has('cityId'),
+  );
+  await selectAntdOption(page, '管理角色', '系统管理员');
+  await expect(province).toHaveCount(0);
+  await expect(page).toHaveURL(
+    (url) => !url.searchParams.has('provinceId') && !url.searchParams.has('cityId'),
+  );
+});
+
 test('后台权限恢复取消保留当前角色', async ({ page }) => {
   await page.goto('/admin/permissions');
   await chooseActor(page, ids.admin);
