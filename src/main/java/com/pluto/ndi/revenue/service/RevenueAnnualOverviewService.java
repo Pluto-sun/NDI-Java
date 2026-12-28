@@ -45,7 +45,7 @@ public class RevenueAnnualOverviewService {
     private com.pluto.ndi.revenue.dto.RevenueNationalSummary national(RevenueAccessService.Access permitted) {
         var now = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
         // This aggregate-only path is an explicit PRD exception to row-level scope.
-        var scope = new RevenueAccessService.Access(permitted.user(), true, false, false, false);
+        var scope = RevenueAccessService.Access.nationalOf(permitted.user());
         var total = new Totals();
         var grouped = new HashMap<String, Totals>();
         for (var row : revenue.annualRecognitions(scope, now.getYear())) {

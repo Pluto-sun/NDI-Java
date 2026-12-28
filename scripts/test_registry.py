@@ -43,7 +43,7 @@ UNIT = {
     'formal': 'FormalDeletionTest FormalExportTest FormalMergeRulesTest FormalRulesTest FormalSnapshotArchitectureTest FormalWorkbookTest',
     'formal revenue': 'FormalRevenueSyncCalculatorTest',
     'revenue': '''
-        RevenueDeletionTest RevenueFieldsTest RevenueImportReferenceTest RevenueNationalSummaryTest
+        RevenueAccessScopeTest RevenueDeletionTest RevenueFieldsTest RevenueImportReferenceTest RevenueNationalSummaryTest
         RevenueSourceNormalizerTest RevenueSourceOptionsTest''',
     'scheduling': '''
         ProductionImportMonthTest ProductionImportReferenceTest ProductionOverviewControllerTest
@@ -53,7 +53,7 @@ UNIT = {
         GewuArchiveServiceTest MonthlyTokenImportTest MonthlyTokenWorkbookTest WangwuCockpitServiceTest''',
     'admin': '''
         BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
-        RecordDeletionTest RemovedDeletionRouteTest RestoreSafetyTest TestSchedulingConfigurationTest''',
+        ProvinceCityMatcherTest RecordDeletionTest RemovedDeletionRouteTest RestoreSafetyTest TestSchedulingConfigurationTest''',
     'admin opportunities capability': 'BrowserStorageEndpointResolverTest MinioObjectStorageSigningTest',
     'workflow opportunities revenue': 'ApprovalPolicyServiceTest ProjectApprovalInboxServiceTest UnifiedApprovalTest',
     'shell': 'ApiWebContractTest ApplicationArchitectureTest TestDatabaseIsolationTest PageResponseTest RegionAdcodeCatalogTest',

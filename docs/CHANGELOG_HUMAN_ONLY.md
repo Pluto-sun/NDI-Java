@@ -243,3 +243,9 @@
 - **核心变更**：切换省份清空原地市，切换角色清除不适用的条件，刷新保留筛选。
 - **架构与迁移注意点**：用户列表接口新增可选 provinceId 和 cityId，校验省市归属，分页与总数共用筛选条件。无数据库迁移。
 - **验收结论**：QA 通过，P0/P1/P2 均为 0。admin 单测 124、IT 79、前端 47，格式、构建及 Chromium、Firefox 定向用例通过。
+
+### 2026-12-29 | [标准闭环] 计收角色省市区域隔离与公共地市归一化
+- **分支 / 需求目录**：`feat/2026-12-revenue-region-scope`（`docs/spec/features/2026-12-revenue-region-scope`）
+- **核心变更**：落地计收省/市角色区域隔离：新增公共三级地市归一化器 ProvinceCityMatcher，CITY_REPORTER 仅读写本省本市非具体组织记录且写入口地市留空自动兜底本市、跨省/具体组织/他市拦截，省级角色按来源本省/组织映射本省/认定归属省三路并集可读且跨省认定归属记录只读，保留全国角色、INTERFACE_REVIEWER 与全国汇总例外。
+- **架构与迁移注意点**：新增 Flyway V4__revenue_region_scope.sql：为 revenue_entry 幂等增设 city_id、STORED 生成列 recognized_province_id、复合索引与外键（零触发器）；读范围分支零 JSON 提取与零 LIKE 扫描。
+- **验收结论**：QA 于 347b871 签署验收通过（AC-01~AC-08 全绿，后端单测 152/152、集测 166/166、前端单测 72/72 与构建全绿，获负责人免审批直接合入 main 授权）。
