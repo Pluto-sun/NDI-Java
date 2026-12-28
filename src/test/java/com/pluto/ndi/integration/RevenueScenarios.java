@@ -1050,8 +1050,11 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         assertThatThrownBy(() -> service.detail(hubeiLeader, item.id())).isInstanceOf(BusinessException.class);
         var otherLeader = user("PROVINCE_REPORTER", otherProvince, null);
         assertThat(service.detail(otherLeader, item.id()).id()).isEqualTo(item.id());
+        assertThat(service.detail(otherLeader, future.id()).id()).isEqualTo(future.id());
         organizationAssignments.update(admin, key, null);
-        assertThatThrownBy(() -> service.detail(otherLeader, item.id())).isInstanceOf(BusinessException.class);
+        // 未认定的具体组织记录在解除组织指派后不再对 otherLeader 可见；已认定归属 otherProvince 的 item 仍按认定归属省保持只读可见
+        assertThatThrownBy(() -> service.detail(otherLeader, future.id())).isInstanceOf(BusinessException.class);
+        assertThat(service.detail(otherLeader, item.id()).id()).isEqualTo(item.id());
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM system_audit_event
                 WHERE event_type='REVENUE_ORGANIZATION_PROVINCE_CHANGED' AND actor_id=UUID_TO_BIN(?)

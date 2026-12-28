@@ -672,8 +672,8 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
 
     @Transactional(readOnly = true)
     public List<Request> pending(UUID actor) {
-        var rights = access.action(actor, "approvals:view");
-        return mapper.allPendingRequests(rights).stream()
+        access.action(actor, "approvals:view");
+        return mapper.allPendingRequests().stream()
                 .filter(row -> canApprovePendingRow(actor, row))
                 .map(RevenueMapper.PendingRow::request)
                 .toList();
@@ -697,7 +697,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         long unread = access.optional(actor, "notifications:view")
                 .map(mapper::unreadCount).orElse(0L);
         long pending = access.optional(actor, "approvals:view")
-                .map(rights -> mapper.allPendingRequests(rights).stream()
+                .map(ignored -> mapper.allPendingRequests().stream()
                         .filter(row -> canApprovePendingRow(actor, row))
                         .count())
                 .orElse(0L);

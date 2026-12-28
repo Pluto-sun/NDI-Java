@@ -283,10 +283,10 @@ class RevenueIT extends SharedMySqlIT {
             assertThat(sourceChanges.permissions(jsProvinceUser, crossProvinceId).canEdit()).isTrue();
 
             // AC-04: 地市角色新增/导入/编辑来源留空或未匹配自由文本自动兜底本市；跨省/具体组织/异市拦截
-            jdbc.update("INSERT INTO identity_role_permission(role_code,permission_key) VALUES('CITY_REPORTER','revenue:create') ON DUPLICATE KEY UPDATE permission_key=permission_key");
-            jdbc.update("INSERT INTO identity_role_permission(role_code,permission_key) VALUES('CITY_REPORTER','revenue:import') ON DUPLICATE KEY UPDATE permission_key=permission_key");
-            jdbc.update("INSERT INTO identity_role_permission(role_code,permission_key) VALUES('CITY_REPORTER','revenue:delete') ON DUPLICATE KEY UPDATE permission_key=permission_key");
-            jdbc.update("INSERT INTO identity_role_permission(role_code,permission_key) VALUES('PROVINCE_REPORTER','revenue:create') ON DUPLICATE KEY UPDATE permission_key=permission_key");
+            jdbc.update("INSERT INTO identity_role_permission_grant(role_code,permission_key,deleted_at) VALUES('CITY_REPORTER','revenue:create',NULL) ON DUPLICATE KEY UPDATE deleted_at=NULL");
+            jdbc.update("INSERT INTO identity_role_permission_grant(role_code,permission_key,deleted_at) VALUES('CITY_REPORTER','revenue:import',NULL) ON DUPLICATE KEY UPDATE deleted_at=NULL");
+            jdbc.update("INSERT INTO identity_role_permission_grant(role_code,permission_key,deleted_at) VALUES('CITY_REPORTER','revenue:delete',NULL) ON DUPLICATE KEY UPDATE deleted_at=NULL");
+            jdbc.update("INSERT INTO identity_role_permission_grant(role_code,permission_key,deleted_at) VALUES('PROVINCE_REPORTER','revenue:create',NULL) ON DUPLICATE KEY UPDATE deleted_at=NULL");
 
             var gzBlankCreated = service.create(gzCityUser, row("广东省", ""));
             assertThat(dbCityId(gzBlankCreated.id())).isEqualTo(gz);
@@ -319,14 +319,16 @@ class RevenueIT extends SharedMySqlIT {
             service.delete(gzCityUser, gzBlankCreated.id(), gzBlankCreated.version());
 
             // AC-06: 多角色并集（接口人[江苏] + 地市[广东广州]）
+            assertThat(service.list(jsReviewer, filter).items()).extracting(Revenue.Entry::id)
+                    .contains(jsSourceEntry.id());
+            jdbc.update("DELETE FROM identity_reviewer_province WHERE reviewer_id=UUID_TO_BIN(?)",
+                    jsReviewer.toString());
             UUID dualUser = user("CITY_REPORTER", gd, gz);
             jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'INTERFACE_REVIEWER')", dualUser.toString());
             scope(dualUser, js);
             assertThat(service.list(dualUser, filter).items()).extracting(Revenue.Entry::id)
                     .contains(gzEntry.id(), jsSourceEntry.id())
                     .doesNotContain(szEntry.id(), hqEntry.id());
-            assertThat(service.list(jsReviewer, filter).items()).extracting(Revenue.Entry::id)
-                    .contains(jsSourceEntry.id());
 
             // AC-07: 全国汇总例外（national-summary 与驾驶舱 nationalProvinces）不受行级隔离影响
             http.perform(get("/api/v1/revenue/national-summary").header("X-NDI-Actor-Id", gzCityUser.toString()))

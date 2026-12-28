@@ -678,8 +678,7 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
         }
     }
 
-    public List<PendingRow> allPendingRequests(Access access) {
-        var args = new MapSqlParameterSource();
+    public List<PendingRow> allPendingRequests() {
         return jdbc.query(
                 """
 SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
@@ -693,11 +692,10 @@ SELECT r.*,BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.entry_id) entry,
  JOIN identity_user_account a ON a.id=r.approver_id
  LEFT JOIN revenue_organization_province m
    ON e.specific_organization AND m.organization_key=e.source_organization_key
- WHERE r.status='PENDING' AND e.active_key=1 AND """ + readScope(access, args) + """
-
+ WHERE r.status='PENDING' AND e.active_key=1
  ORDER BY r.created_at,r.id
 """,
-                args,
+                Map.of(),
                 (r, n) -> new PendingRow(
                         request(r),
                         uuid(r.getString("entry_province")),
