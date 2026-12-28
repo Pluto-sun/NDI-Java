@@ -145,6 +145,7 @@ test('双选送审、冻结预览、旧号新增计收、刷新回源笔数、�
   await chooseActor(page, ids.reporter);
   const row = (value: string) => page.getByRole('row').filter({ hasText: value });
   for (const item of items) await row(item.refNo).getByRole('checkbox').check();
+  await expect(page.getByTestId('formal-projects-delete-filtered-action')).toHaveCount(0);
   await page.getByTestId('formal-projects-merge-btn').click();
   const drawer = page.getByTestId('formal-project-merge-drawer');
   await expect(drawer).toContainText('双方均有签约额');
@@ -374,24 +375,119 @@ test('/projects saved view, URL history, filters and refresh', async ({ page }, 
   await expect(page).toHaveURL((url) => url.searchParams.get('keyword') === value);
 });
 
-test('正式项目按已应用筛选强确认软删后刷新列表', async ({ page, request }) => {
+const filtered = 'formal-projects-delete-filtered';
+
+test('正式项目按已应用筛选强确认软删后刷新列表，1440×850 跨页', async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
   const prefix = randomUUID();
-  const [first] = await createFormalPair(request, prefix);
+  await createFormalBatch(request, prefix, false, 21);
+  await page.goto('/projects?size=20&keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  const table = page.getByTestId('formal-project-table');
+  const rows = table.getByRole('row').filter({ hasText: prefix });
+  await expect(rows).toHaveCount(20);
+  const content = page.locator('#main-content');
+  await expect
+    .poll(() =>
+      table.getByRole('table').evaluate((el) => {
+        for (
+          let parent = el.parentElement;
+          parent && parent.id !== 'main-content';
+          parent = parent.parentElement
+        ) {
+          if (['auto', 'scroll'].includes(getComputedStyle(parent).overflowX)) {
+            parent.scrollLeft = parent.scrollWidth;
+            if (parent.scrollLeft > 0) return parent.scrollLeft;
+          }
+        }
+        return 0;
+      }),
+    )
+    .toBeGreaterThan(0);
+  await content.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const next = page.getByTestId('ledger-pagination-next');
+  await expect(next).toBeInViewport();
+  await next.click();
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole('checkbox').check();
+  await page.getByTestId('filter-field-keyword').fill('尚未应用');
+  const action = page.getByTestId(filtered + '-action');
+  await action.scrollIntoViewIfNeeded();
+  await expect(action).toBeInViewport({ ratio: 1 });
+  await action.click();
+  const dialog = page.getByTestId(filtered + '-modal');
+  await expect(dialog).toContainText('共命中 21 条');
+  await expect(dialog).toContainText(prefix);
+  await expect(dialog).toContainText('预检有效期为 5 分钟');
+  const submit = dialog.getByRole('button', { name: '确认删除' });
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await expect(submit).toBeDisabled();
+  const input = dialog.getByTestId(filtered + '-confirmation');
+  await input.fill('确认删除!');
+  await expect(submit).toBeDisabled();
+  await input.fill('确认删除');
+  const refresh = page.waitForResponse('**/formal-projects/national-kpis');
+  await submit.click();
+  await expect(page.getByText('已软删 21 条正式项目')).toBeVisible();
+  await expect(dialog).toBeHidden();
+  expect((await refresh).ok()).toBeTruthy();
+  await expect(page).not.toHaveURL(/[?&]page=/);
+  await expect(page.getByTestId('ledger-pagination')).toContainText('共 0 条');
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByTestId('formal-projects-merge-btn')).toHaveCount(0);
+  const remaining = await request.get(root + '?keyword=' + prefix, { headers: admin });
+  expect((await remaining.json()).data.totalElements).toBe(0);
+});
+
+test('正式项目筛选删除遇在途审批整批阻断', async ({ page, request }) => {
+  const prefix = randomUUID();
+  const [target, source] = await createFormalBatch(request, prefix, false, 3);
+  const pending = await request.post(root + '/merges', {
+    headers: { 'X-NDI-Actor-Id': ids.reporter },
+    data: {
+      targetId: target.id,
+      sourceIds: [source.id],
+      adoptSourceName: false,
+      mergeReason: '同一项目',
+    },
+  });
+  expect((await pending.json()).data.status).toBe('PENDING');
   await page.goto('/projects?keyword=' + prefix);
   await chooseActor(page, ids.admin);
-  const row = page.getByRole('row').filter({ hasText: first.refNo });
-  await expect(row).toBeVisible();
-  await page.getByTestId('filter-field-keyword').fill('尚未应用');
-  await page.getByTestId('formal-projects-delete-filtered-action').click();
-  const dialog = page.getByTestId('formal-projects-delete-filtered-modal');
+  await page.getByTestId(filtered + '-action').click();
+  const dialog = page.getByTestId(filtered + '-modal');
+  await expect(dialog).toContainText('共命中 3 条');
+  await expect(dialog).toContainText('整批不可删除');
+  await expect(dialog).toContainText('计收完成 0 条，在途审批 2 条');
+  await expect(dialog.getByRole('button', { name: '确认删除' })).toBeDisabled();
+  await expect(dialog.getByTestId(filtered + '-confirmation')).toHaveCount(0);
+  await dialog.getByTestId(filtered + '-cancel-btn').click();
+  await expect(page.getByRole('row').filter({ hasText: prefix })).toHaveCount(3);
+});
+
+test('正式项目筛选删除命中变化后保留弹窗并重新预检', async ({ page, request }) => {
+  const prefix = randomUUID();
+  await createFormalPair(request, prefix + '1');
+  await page.goto('/projects?keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  await page.getByTestId(filtered + '-action').click();
+  const dialog = page.getByTestId(filtered + '-modal');
   await expect(dialog).toContainText('共命中 2 条');
-  await expect(dialog).toContainText(prefix);
+  await createFormalPair(request, prefix + '2');
+  const input = dialog.getByTestId(filtered + '-confirmation');
+  await input.fill('确认删除');
+  const conflict = page.waitForResponse('**/formal-projects/delete-filtered?**');
+  await dialog.getByRole('button', { name: '确认删除' }).click();
+  expect((await conflict).status()).toBe(409);
+  await expect(dialog).toContainText('预检已失效或命中记录有变化');
+  await dialog.getByRole('button', { name: '重新预检' }).click();
+  await expect(dialog).toContainText('共命中 4 条');
+  await expect(input).toHaveValue('');
   const submit = dialog.getByRole('button', { name: '确认删除' });
   await expect(submit).toBeDisabled();
-  await dialog.getByTestId('formal-projects-delete-filtered-confirmation').fill('确认删除');
+  await input.fill('确认删除');
   await submit.click();
-  await expect(dialog).toBeHidden();
-  await expect(row).toHaveCount(0);
-  await expect(page.getByText('已软删 2 条正式项目')).toBeVisible();
+  await expect(page.getByText('已软删 4 条正式项目')).toBeVisible();
+  await expect(page.getByTestId('ledger-pagination')).toContainText('共 0 条');
 });
