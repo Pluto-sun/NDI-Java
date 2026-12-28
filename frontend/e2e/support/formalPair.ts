@@ -8,6 +8,7 @@ export async function workbook(
   prefix: string,
   city = '',
   withFallback = false,
+  count = withFallback ? 3 : 2,
 ) {
   const reference = await request.get(root + '/reference', { headers: admin });
   expect(reference.ok()).toBeTruthy();
@@ -19,7 +20,7 @@ export async function workbook(
     name: '正式项目.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: importWorkbook(
-      (withFallback ? ['A', 'B', 'C'] : ['A', 'B']).map((suffix) => ({
+      Array.from({ length: count }, (_, i) => String.fromCharCode(65 + i)).map((suffix) => ({
         统一项目名称: prefix + suffix,
         合同编号: withFallback && suffix === 'A' ? '' : prefix + suffix,
         业务编号: withFallback && suffix === 'A' ? '　' + prefix + suffix + '　' : '',
@@ -51,10 +52,11 @@ export async function createFormalBatch(
   request: APIRequestContext,
   prefix: string,
   withFallback = false,
+  count = withFallback ? 3 : 2,
 ) {
   const response = await request.post(root + '/imports/preview', {
     headers: admin,
-    multipart: { file: await workbook(request, prefix, '本地演示市', withFallback) },
+    multipart: { file: await workbook(request, prefix, '本地演示市', withFallback, count) },
   });
   const draft = (await response.json()).data;
   const created = await request.post(root + '/imports/' + draft.id + '/confirm', {
@@ -63,11 +65,11 @@ export async function createFormalBatch(
   });
   expect((await created.json()).data).toMatchObject({
     status: 'APPLIED',
-    affected: withFallback ? 3 : 2,
+    affected: count,
   });
-  const list = await request.get(root + '?keyword=' + prefix, { headers: admin });
+  const list = await request.get(root + '?size=100&keyword=' + prefix, { headers: admin });
   const items = (await list.json()).data.items as { id: string; version: number; refNo: string }[];
-  expect(items).toHaveLength(withFallback ? 3 : 2);
+  expect(items).toHaveLength(count);
   return items;
 }
 export function createFormalPair(request: APIRequestContext, prefix: string) {

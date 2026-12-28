@@ -1,5 +1,7 @@
+import { query } from './deletion';
 import { requestAt, requestBlobAt, jsonBody, type Page } from '../../shared/api/http';
 import type {
+  FormalDeletionPreview,
   FormalProjectItem,
   FormalProjectFilter,
   FormalProjectNationalKpi,
@@ -56,20 +58,6 @@ export interface Result {
   projectId?: string;
   approvalId?: string;
 }
-function query(filter: FormalProjectFilter) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filter)) {
-    const paramKey = key === 'province' ? 'provinceId' : key === 'industry' ? 'industryCode' : key;
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (item) params.append(paramKey, item);
-      }
-    } else if (value) {
-      params.set(paramKey, value);
-    }
-  }
-  return params;
-}
 export const formalApi = {
   template: () => requestBlobAt(root, '/imports/template'),
   preview(file: File, signal?: AbortSignal) {
@@ -81,6 +69,13 @@ export const formalApi = {
     requestAt<Result>(root, '/imports/' + encodeURIComponent(id) + '/confirm', {
       method: 'POST',
       ...jsonBody({ version, decisions }),
+    }),
+  previewFormalProjectDeletion: (params: string) =>
+    requestAt<FormalDeletionPreview>(root, '/delete-preview?' + params, { method: 'POST' }),
+  deleteFilteredFormalProjects: (params: string, token: string, confirmation: string) =>
+    requestAt<{ deleted: number }>(root, '/delete-filtered?' + params, {
+      method: 'POST',
+      ...jsonBody({ token, confirmation }),
     }),
   batchSoftDelete: (selection: Pick<FormalProjectItem, 'id' | 'version'>[]) =>
     requestAt<Result>(root, '/batch-delete', {

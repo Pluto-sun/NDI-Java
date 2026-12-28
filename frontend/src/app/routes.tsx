@@ -79,7 +79,7 @@ export function AppRoutes({
     <ProductionListPage accountId={me.id} admin={can('production:delete')} />
   ) : null;
   const formalProjectsListBg = can('projects:view') ? (
-    <FormalProjectsPage userId={me.id} isBypass={isBypass} />
+    <FormalProjectsPage isAdmin={isAdmin} userId={me.id} isBypass={isBypass} />
   ) : null;
   const opportunitiesListBg = can('opportunities:view') ? (
     <ProjectsPage userId={me.id} reference={reference} admin={can('opportunities:delete')} />
@@ -213,7 +213,7 @@ export function AppRoutes({
         path="/projects"
         element={guard(
           can('projects:view'),
-          <FormalProjectsPage userId={me.id} isBypass={isBypass} />,
+          <FormalProjectsPage isAdmin={isAdmin} userId={me.id} isBypass={isBypass} />,
         )}
       />
       <Route

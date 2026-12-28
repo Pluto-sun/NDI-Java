@@ -40,7 +40,7 @@ UNIT = {
         ProjectExportRowServiceTest ProjectExportServiceTest ProjectHistoryServiceTest ProjectImportAttributesTest
         ProjectImportWorkbookWriterTest ProjectNameMatcherTest ProjectNarrativeTextTest ProjectNationalSummaryTest
         ProjectPlanningFieldsTest ProjectQueryTest ProjectServiceTest''',
-    'formal': 'FormalExportTest FormalMergeRulesTest FormalRulesTest FormalSnapshotArchitectureTest FormalWorkbookTest',
+    'formal': 'FormalDeletionTest FormalExportTest FormalMergeRulesTest FormalRulesTest FormalSnapshotArchitectureTest FormalWorkbookTest',
     'formal revenue': 'FormalRevenueSyncCalculatorTest',
     'revenue': '''
         RevenueDeletionTest RevenueFieldsTest RevenueImportReferenceTest RevenueNationalSummaryTest
@@ -94,7 +94,7 @@ SESSION = {
     'admin': 'administration insecure-http-auth provinces',
     'shared': 'column-order session',
     'opportunities formal': 'import-wizard',
-    **{domain: domain for domain in ('opportunities', 'workflow', 'revenue', 'scheduling', 'capability')},
+    **{domain: domain for domain in ('opportunities', 'formal', 'workflow', 'revenue', 'scheduling', 'capability')},
 }
 
 # Mixed files use title prefixes. The mode table supplies the default when present.
