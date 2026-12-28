@@ -41,6 +41,116 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 class FormalProjectIT extends ApplicationMySqlIT {
     @Nested
+    class DeletionPreview {
+        private static final String URL = "/api/v1/formal-projects/delete-preview";
+
+        private UUID project(UUID province, String ref) {
+            var id = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO formal_project(id,ref_type,ref_no,source_org,source_province,province_id,
+                        unified_name,industry_code,sign_date,contract_amount,net5g,gewu,big_data,wangwu,
+                        revenue_years,created_by,created_at,updated_by,updated_at)
+                    VALUES(UUID_TO_BIN(?),'CONTRACT',?,'公司','省',UUID_TO_BIN(?),'项目',
+                        (SELECT MIN(industry_code) FROM project_industry_reference),'2025-02-01',1,0,1,0,0,
+                        JSON_ARRAY(2026),UUID_TO_BIN(UUID()),NOW(),UUID_TO_BIN(UUID()),NOW())
+                    """, id.toString(), ref, province.toString());
+            return id;
+        }
+
+        @Test void allTenFiltersMatchListAcrossPages() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var provinces = service.reference(admin).provinces();
+            var province = provinces.getFirst().id();
+            project(province, "MATCH-A");
+            project(province, "MATCH-B");
+            project(provinces.getLast().id(), "MATCH-C");
+            project(province, "OTHER");
+            var industry = jdbc.queryForObject("SELECT MIN(industry_code) FROM project_industry_reference", String.class);
+            var params = "?keyword=MATCH&provinceId=" + province + "&industryCode=" + industry
+                    + "&benchmark=false&attributionConflict=false&signYear=2025&revenueYear=2026"
+                    + "&numberStatus=CONTRACT&products=NET5G&products=GEWU&revenueStatus=未计收";
+            MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(get("/api/v1/formal-projects" + params + "&size=1").header("X-NDI-Actor-Id", admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalPages").value(2))
+                    .andExpect(jsonPath("$.data.totalElements").value(2));
+            preview(admin, params).andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(2))
+                    .andExpect(jsonPath("$.data.token").isNotEmpty()).andExpect(jsonPath("$.data.expiresAt").isNotEmpty());
+            preview(admin, "?keyword=NONE").andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0))
+                    .andExpect(jsonPath("$.data.token").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.data.expiresAt").doesNotHaveJsonPath());
+        }
+
+        @Test void aliasBlocksOnlyAfterOverlappingRestrictionsHaveBeenReported() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst().id();
+            var id = project(province, "MATCH-A").toString();
+            project(province, "MATCH-B");
+            jdbc.update("""
+                    INSERT INTO formal_ref_alias(id,ref_no,owner_id,created_at)
+                    VALUES(UUID_TO_BIN(UUID()),'OLD',UUID_TO_BIN(?),NOW())
+                    """, id);
+            preview(admin, "?keyword=MATCH").andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("FORMAL_CONFLICT"));
+            var ticket = UUID.randomUUID().toString();
+            jdbc.update("""
+                    INSERT INTO formal_approval(id,kind,status,applicant_id,submitted_at)
+                    VALUES(UUID_TO_BIN(?),'EDIT','PENDING',UUID_TO_BIN(?),UTC_TIMESTAMP())
+                    """, ticket, admin.toString());
+            jdbc.update("""
+                    INSERT INTO formal_approval_item(approval_id,row_no,action_code,project_id,ref_type,ref_no)
+                    VALUES(UUID_TO_BIN(?),1,'EDIT',UUID_TO_BIN(?),'CONTRACT','MATCH-A')
+                    """, ticket, id);
+            jdbc.update("UPDATE formal_project SET revenue_status='计收完成' WHERE id=UUID_TO_BIN(?)", id);
+            preview(admin, "?keyword=MATCH").andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.total").value(2)).andExpect(jsonPath("$.data.completed").value(1))
+                    .andExpect(jsonPath("$.data.pending").value(1))
+                    .andExpect(jsonPath("$.data.token").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.data.expiresAt").doesNotHaveJsonPath());
+        }
+
+        @Test void narrowerDeleteScopeRejectsEntireVisibleSet() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var provinces = service.reference(admin).provinces();
+            var actor = user("PROVINCE_REPORTER", provinces.getFirst().id());
+            jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'SYSTEM_ADMIN')", actor.toString());
+            jdbc.update("INSERT INTO identity_role_permission_grant VALUES('PROVINCE_REPORTER','projects:delete',NULL)");
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NOW()
+                    WHERE role_code='SYSTEM_ADMIN' AND permission_key='projects:delete'
+                    """);
+            project(provinces.getFirst().id(), "MATCH-A");
+            project(provinces.getLast().id(), "MATCH-B");
+            preview(actor, "?keyword=MATCH-A").andExpect(status().isOk());
+            preview(actor, "?keyword=MATCH").andExpect(status().isForbidden());
+        }
+
+
+        private org.springframework.test.web.servlet.ResultActions preview(UUID actor, String params) throws Exception {
+            return MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(webContext.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build()
+                    .perform(post(URL + params).header("X-NDI-Actor-Id", actor));
+        }
+
+        @Test void liveAuthorizationPrecedesParsing() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            preview(admin, "?keyword=").andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("请至少应用一个有效筛选条件"));
+            preview(user("GROUP_REVIEWER", null), "?benchmark=bad").andExpect(status().isForbidden());
+            for (var key : List.of("projects:view", "projects:delete")) {
+                jdbc.update("""
+                        UPDATE identity_role_permission_grant SET deleted_at=UTC_TIMESTAMP(6)
+                        WHERE role_code='SYSTEM_ADMIN' AND permission_key=?
+                        """, key);
+                preview(admin, "?benchmark=bad").andExpect(status().isForbidden());
+                jdbc.update("""
+                        UPDATE identity_role_permission_grant SET deleted_at=NULL
+                        WHERE role_code='SYSTEM_ADMIN' AND permission_key=?
+                        """, key);
+            }
+        }
+    }
+    @Nested
     class Batch extends FormalBatchScenarios {}
 
     @Autowired FormalMergeMapper merges;

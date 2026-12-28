@@ -40,7 +40,7 @@ UNIT = {
         ProjectExportRowServiceTest ProjectExportServiceTest ProjectHistoryServiceTest ProjectImportAttributesTest
         ProjectImportWorkbookWriterTest ProjectNameMatcherTest ProjectNarrativeTextTest ProjectNationalSummaryTest
         ProjectPlanningFieldsTest ProjectQueryTest ProjectServiceTest''',
-    'formal': 'FormalExportTest FormalMergeRulesTest FormalRulesTest FormalSnapshotArchitectureTest FormalWorkbookTest',
+    'formal': 'FormalDeletionTest FormalExportTest FormalMergeRulesTest FormalRulesTest FormalSnapshotArchitectureTest FormalWorkbookTest',
     'formal revenue': 'FormalRevenueSyncCalculatorTest',
     'revenue': '''
         RevenueDeletionTest RevenueFieldsTest RevenueImportReferenceTest RevenueNationalSummaryTest

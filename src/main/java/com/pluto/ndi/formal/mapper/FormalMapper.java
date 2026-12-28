@@ -122,6 +122,21 @@ public class FormalMapper {
                 .addValue("provinces", provinces).addValue("city", str(city));
     }
 
+    public List<FormalDeletion.Match> deletionMatches(Filter filter, Scope scope) {
+        return jdbc.query("""
+                SELECT BIN_TO_UUID(p.id) pid, p.ref_no, BIN_TO_UUID(p.province_id) province,
+                       BIN_TO_UUID(p.city_id) city, p.version_no, p.revenue_status,
+                       EXISTS(SELECT 1 FROM formal_approval_item a WHERE a.project_id=p.id AND a.pending_key=1) pending,
+                       EXISTS(SELECT 1 FROM formal_ref_alias r WHERE r.owner_id=p.id AND r.active_key=1) active_alias
+                FROM formal_project p WHERE p.active_key=1
+                """ + FILTER, params(filter, scope), (rs, index) -> new FormalDeletion.Match(
+                        UUID.fromString(rs.getString("pid")), rs.getString("ref_no"),
+                        UUID.fromString(rs.getString("province")),
+                        rs.getString("city") == null ? null : UUID.fromString(rs.getString("city")),
+                        rs.getLong("version_no"), rs.getString("revenue_status"),
+                        rs.getBoolean("pending"), rs.getBoolean("active_alias")));
+    }
+
     public long count(Filter f, Scope scope) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM formal_project p WHERE p.active_key=1 " + FILTER,
                 params(f, scope), Long.class);
