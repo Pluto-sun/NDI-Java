@@ -15,6 +15,8 @@ import com.pluto.ndi.shared.web.BusinessException;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static org.assertj.core.api.Assertions.*;
@@ -99,6 +101,66 @@ class AccountImportServiceTest {
         assertThatThrownBy(() -> imports.confirm(actor,id,List.of(3))).isInstanceOf(BusinessException.class);
         verifyNoInteractions(encoder,audit);
         verify(tasks,never()).delete(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "【填写说明】请勿在此填写密码,测试,test@example.org",
+            "【填写说明】旧版说明,密码安全专员,test@example.org",
+            "【填写说明】旧版说明,测试,password.ops@example.com"
+    })
+    void acceptsTemplateNotesAndAccountValues(String note, String name, String email) throws Exception {
+        when(files.storeFor(eq("account"), any(), any())).thenReturn(new ImportSourceStore.Stored("bucket", "key"));
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(imports.template(actor)));
+                var output = new java.io.ByteArrayOutputStream()) {
+            var sheet = book.getSheetAt(0);
+            sheet.getRow(1).getCell(0).setCellValue(note);
+            var row = sheet.createRow(2);
+            row.createCell(0).setCellValue("13800000001");
+            row.createCell(1).setCellValue(name);
+            row.createCell(2).setCellValue("数科");
+            row.createCell(5).setCellValue(email);
+            book.write(output);
+            var bytes = output.toByteArray();
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                assertThat(imports.upload(actor, "accounts.xlsx", bytes, null, null).step()).isOne();
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+            var config = new Configuration(sheet.getSheetName(), 1,
+                    Map.of("loginName","登录名","displayName","姓名","roleCodes","角色","email","邮箱"));
+            assertThat(imports.read(bytes, config)).extracting(ExcelWorkbook.Line::number).containsExactly(3);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "0,0,5,初 始 密 码",
+            "0,2,1,Ｐａｓｓ＿Ｗｏｒｄ",
+            "0,2,6,p-w-d",
+            "1,110,0,初始密码",
+            "2,1,0,【填写说明】初始密码"
+    })
+    void rejectsPasswordHeadersAcrossSheetsBeforeStorage(int sheetIndex, int rowIndex,
+            int column, String label) throws Exception {
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(imports.template(actor)));
+                var output = new java.io.ByteArrayOutputStream()) {
+            book.cloneSheet(0);
+            book.setSheetHidden(2, true);
+            var sheet = book.getSheetAt(sheetIndex);
+            var row = sheet.getRow(rowIndex);
+            if (row == null) row = sheet.createRow(rowIndex);
+            row.createCell(column).setCellValue(label);
+            sheet.createRow(rowIndex + 1).createCell(column).setCellValue("secret-marker");
+            book.write(output);
+            assertThatThrownBy(() -> imports.upload(actor, "accounts.xlsx", output.toByteArray(), null, null))
+                    .isInstanceOf(BusinessException.class).hasMessage("请删除密码列后重新上传");
+            verifyNoInteractions(files, audit);
+            verify(tasks, never()).save(any(), any());
+        }
     }
 
     @Test void rejectsPasswordColumnBeforeStorage() throws Exception {

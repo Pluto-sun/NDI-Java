@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.util.*;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -82,7 +83,10 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
         var configured = columns();
         var keys = configured.stream().map(ImportTemplateFieldConfig::fieldKey).toList();
         return ExcelWorkbook.inspect(fileName, data, keys, sourceHeaders(), false, book -> {
+            var labels = new HashMap<String, String>();
+            configured.forEach(field -> labels.put(field.label(), field.fieldKey()));
             for (var sheet : book) {
+                var layout = templateLayout(sheet, labels);
                 for (var row : sheet) {
                     for (var cell : row) {
                         var type = cell.getCellType() == CellType.FORMULA
@@ -91,7 +95,7 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
                         var header = java.text.Normalizer.normalize(cell.getStringCellValue(),
                                 java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", "");
                         if ((header.contains("密码") || header.contains("password") || header.equals("pwd"))
-                                && !isConfiguredNote(cell, configured))
+                                && !isTemplateContent(cell, layout))
                             throw invalid("请删除密码列后重新上传");
                     }
                 }
@@ -99,23 +103,39 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
         });
     }
 
-    // 仅放行与生效模板逐列匹配的备注，伪造说明前缀不能隐藏额外密码列。
-    private boolean isConfiguredNote(Cell cell, List<ImportTemplateFieldConfig> configured) {
-        int index = cell.getColumnIndex();
-        if (cell.getRowIndex() != 1 || index >= configured.size() || cell.getCellType() != CellType.STRING
-                || !ExcelTemplateStyles.isNoteRow(cell.getRow())) return false;
-        var sheet = cell.getSheet();
+    // 以文件自身的完整表头定位字段，兼容下载后调整列序或备注的旧模板。
+    private static Map<String, Integer> templateLayout(Sheet sheet, Map<String, String> labels) {
         var book = sheet.getWorkbook();
-        int sheetIndex = book.getSheetIndex(sheet);
-        if (book.isSheetHidden(sheetIndex) || book.isSheetVeryHidden(sheetIndex)) return false;
-        var header = sheet.getRow(0) == null ? null : sheet.getRow(0).getCell(index);
-        var field = configured.get(index);
-        if (header == null || header.getCellType() != CellType.STRING
-                || !field.label().equals(header.getStringCellValue())) return false;
-        var expected = Objects.toString(field.customNote(), "").strip();
-        if (index == 0 && !expected.startsWith(ExcelTemplateStyles.NOTE_PREFIX))
-            expected = ExcelTemplateStyles.NOTE_PREFIX + expected;
-        return expected.equals(cell.getStringCellValue());
+        int index = book.getSheetIndex(sheet);
+        var header = sheet.getRow(0);
+        if (book.isSheetHidden(index) || book.isSheetVeryHidden(index)
+                || header == null || header.getLastCellNum() != labels.size()) return Map.of();
+        var layout = new HashMap<String, Integer>();
+        for (var cell : header) {
+            if (cell.getCellType() != CellType.STRING) return Map.of();
+            var key = labels.get(cell.getStringCellValue().strip());
+            if (key == null) return Map.of();
+            layout.put(key, cell.getColumnIndex());
+        }
+        return layout.size() == labels.size() ? layout : Map.of();
+    }
+
+    private static boolean isTemplateContent(Cell cell, Map<String, Integer> layout) {
+        var row = cell.getRow();
+        if (layout.isEmpty() || cell.getCellType() != CellType.STRING
+                || row.getRowNum() == 0 || row.getLastCellNum() > layout.size()) return false;
+        if (row.getRowNum() == 1 && ExcelTemplateStyles.isNoteRow(row)) return true;
+        // 仅账号数据行的姓名、邮箱可含关键词，重复表头和孤立的列名仍需拦截。
+        int column = cell.getColumnIndex();
+        if (column != layout.get("displayName") && column != layout.get("email")) return false;
+        var login = row.getCell(layout.get("loginName"));
+        if (login == null) return false;
+        return switch (login.getCellType()) {
+            case STRING -> login.getStringCellValue().strip().matches("1[0-9]{10}");
+            case NUMERIC -> java.math.BigDecimal.valueOf(login.getNumericCellValue())
+                    .stripTrailingZeros().toPlainString().matches("1[0-9]{10}");
+            default -> false;
+        };
     }
 
     @Override protected List<ExcelWorkbook.Line> read(byte[] data, Configuration config) throws IOException {
