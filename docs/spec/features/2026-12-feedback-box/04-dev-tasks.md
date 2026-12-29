@@ -11,8 +11,8 @@
 
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及表与前端文件 | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `SLICE-01` 后端整包 | 无 | AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08，接口组 U、M 全部 | 增量迁移 system_feedback、document_object、system_audit_event，feedback、documents、shared、backup、SecurityConfig | 纯 JUnit + AdministrationIT 嵌套分组及存储、备份回归 | [~] |
-| `SLICE-02` 前端含静态 E2E 整包 | SLICE-01 | AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08，接口组 U、M 全部 | AppHeader、app 路由菜单、features/feedback、shared/ui/InlineAsyncSelect.tsx、frontend/e2e | 组件纯测、静态编写并登记 Playwright 用例，联调留收尾 | [ ] |
+| `SLICE-01` 后端整包 | 无 | AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08，接口组 U、M 全部 | 增量迁移 system_feedback、document_object、system_audit_event，feedback、documents、shared、backup、SecurityConfig | 纯 JUnit + AdministrationIT 嵌套分组及存储、备份回归 | [OK] |
+| `SLICE-02` 前端含静态 E2E 整包 | SLICE-01 | AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08，接口组 U、M 全部 | AppHeader、app 路由菜单、features/feedback、shared/ui/InlineAsyncSelect.tsx、frontend/e2e | 组件纯测、静态编写并登记 Playwright 用例，联调留收尾 | [OK] |
 
 ### 接口锚点（02-openapi.yaml）
 - U：`reserveFeedbackUpload`、`beginFeedbackImage`、`completeFeedbackImage`、`removeFeedbackImage`、`submitFeedback`、`listMyFeedback`、`getMyFeedback`、`downloadMyFeedbackImage`。
