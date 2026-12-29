@@ -6,14 +6,14 @@ import { chooseActor, ids } from './support/projects';
 const api = 'http://127.0.0.1:18080/api/v1';
 const adminHeaders = { 'X-NDI-Actor-Id': ids.admin };
 
-test('权限矩阵新增两行与十一项锁定页、列配置默认折叠/不可排序提示、正式项目表头排序与所属产品多选筛选', async ({
+test('权限矩阵新增两行与十二项锁定页、列配置默认折叠/不可排序提示、正式项目表头排序与所属产品多选筛选', async ({
   page,
   request,
 }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 850 });
 
-  // 1. /admin/permissions：新两行（合并记录、异常计收治理）与 10 锁定系统页清单
+  // 1. /admin/permissions：新两行（合并记录、异常计收治理）与 12 锁定系统页清单
   await page.goto('/admin/permissions');
   await chooseActor(page, ids.admin);
   await expect(
@@ -31,7 +31,8 @@ test('权限矩阵新增两行与十一项锁定页、列配置默认折叠/不�
 
   const lockedCard = page.getByTestId('permission-matrix-locked-admin-pages');
   await expect(lockedCard).toBeVisible();
-  await expect(lockedCard).toContainText('共 11 项');
+  await expect(lockedCard).toContainText('共 12 项');
+  await expect(lockedCard).toContainText('意见收集（/admin/feedback）');
   await expect(lockedCard).toContainText('账号导入（/admin/accounts/import）');
   await expect(lockedCard).toContainText('审批规则配置（/admin/approval-policies）');
   await expect(lockedCard).toContainText('列表列配置（/admin/list-columns）');

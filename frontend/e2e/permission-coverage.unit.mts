@@ -71,7 +71,8 @@ test('侧边栏全部业务菜单路由均归属 PERMISSION_MODULE_GROUPS 或 LO
   assert.equal(new Set(configurableRoutes).size, configurableRoutes.length);
   assert.equal(new Set(lockedRoutes).size, lockedRoutes.length);
   assert.equal(configurableRoutes.length, 21);
-  assert.equal(lockedRoutes.length, 11);
+  assert.equal(lockedRoutes.length, 12);
+  assert.ok(lockedRoutes.includes('/admin/feedback'));
 
   const configurableSet = new Set(configurableRoutes);
   const lockedSet = new Set(lockedRoutes);

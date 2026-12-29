@@ -7,6 +7,7 @@ import {
   DashboardOutlined,
   ProjectOutlined,
   ScheduleOutlined,
+  SettingOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import {
@@ -257,6 +258,22 @@ export function ModuleNavigation({
       });
     }
 
+    if (admin)
+      groups.push({
+        key: 'system',
+        label: '系统管理',
+        icon: <SettingOutlined />,
+        children: [
+          {
+            key: '/admin/feedback',
+            label: (
+              <NavLink to="/admin/feedback" data-testid="feedback-admin-link">
+                意见收集
+              </NavLink>
+            ),
+          },
+        ],
+      });
     const personalChildren: MenuItem[] = [
       {
         key: '/account',

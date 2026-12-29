@@ -69,7 +69,7 @@ FRONTEND = {
     'opportunities': 'opportunities opportunity workbench-contract-alignment',
     'opportunities formal': 'benchmark-provinces',
     'workflow': 'workflow message-titles',
-    'admin': 'admin agent-promotion-permissions account-import',
+    'admin': 'admin agent-promotion-permissions account-import feedback',
     'formal': 'formal formal-projects merge-governance',
     'cockpit': 'cockpit-drill cockpit provinces chart-export map-fixture cockpit-negative-amounts',
     'import': 'import-templates import-header-mapping import-province',
@@ -77,13 +77,13 @@ FRONTEND = {
     'permission': 'permission-coverage session-destination-revoked',
     'revenue': 'revenue-precision revenue-source revenue-trend',
     'shell': '''shell ledger-drawer ledger-height ledger-state modal-cancel-boundary navigation
-                overlay-guard shell-recovery shell-test-ids''',
+                overlay-guard shell-recovery shell-test-ids inline-async-select''',
     'capability': 'wangwu-metrics capability-ledger agent-review-decision device-delete',
 }
 LOCAL_ACTOR = {
     **{domain: golden for domain, (_, golden) in DOMAINS.items() if domain not in ("opportunities", "admin")},
     'opportunities': 'opportunities overlay-history',
-    'admin': 'admin http-crypto import-templates account-import',
+    'admin': 'admin http-crypto import-templates account-import feedback',
     'admin formal': 'admin-permissions-columns-product-filter',
     'shared': """
         antd-overlays batch-delete-and-topbar blocking-overlay cockpit-polish compact-ledgers
