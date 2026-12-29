@@ -19,6 +19,7 @@
         proxy_send_timeout 300s;
         proxy_read_timeout 300s;
         proxy_hide_header Set-Cookie;
+        proxy_hide_header X-Content-Type-Options;
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy no-referrer always;
         add_header Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" always;

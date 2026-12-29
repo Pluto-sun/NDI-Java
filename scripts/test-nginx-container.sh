@@ -57,7 +57,7 @@ printf 'console.log("test");\n' > /opt/ndi/shared/assets/test-hash.js
 # 用独立的 Nginx server 充当上游，验证 URI、Host 和查询参数是否保留。
 printf '%s\n' \
   'server { listen 127.0.0.1:8080; location /api/v1/auth/mode { return 200 "SESSION:$request_uri:$http_host:$http_x_forwarded_proto"; } location / { return 401; } }' \
-  'server { listen 127.0.0.1:9000; client_max_body_size 100m; location / { add_header Set-Cookie "upstream=deny"; return 200 "$request_uri:$http_host:$http_cookie:$http_authorization:$http_x_xsrf_token:$http_x_ndi_actor_id"; } }' > /test-nginx/upstream.conf
+  'server { listen 127.0.0.1:9000; client_max_body_size 100m; location = /ndi-documents/with-header { add_header X-Content-Type-Options nosniff; return 200 "ok"; } location / { add_header Set-Cookie "upstream=deny"; return 200 "$request_uri:$http_host:$http_cookie:$http_authorization:$http_x_xsrf_token:$http_x_ndi_actor_id"; } }' > /test-nginx/upstream.conf
 printf '%s\n' 'pid /test-nginx/nginx.pid;' 'error_log /test-nginx/error.log;' 'events {}' \
   'http { include /etc/nginx/mime.types; include /test-nginx/ndi.conf; include /test-nginx/http.conf; include /test-nginx/nat.conf; include /test-nginx/upstream.conf; }' > /test-nginx/nginx.conf
 nginx -t -c /test-nginx/nginx.conf
@@ -89,7 +89,15 @@ result=$(curl "${app_curl[@]}" -D /test-nginx/headers -H 'Cookie: ndi_session=x'
   -H 'X-XSRF-TOKEN: x' -H 'X-NDI-Actor-Id: x' "https://app.example.test$path")
 [[ "$result" == "$path:127.0.0.1:9000::::" ]]
 if grep -qi '^Set-Cookie:' /test-nginx/headers; then exit 1; fi
-grep -qi 'nosniff' /test-nginx/headers
+assert_single_nosniff() {
+  local values
+  values=$(grep -i '^X-Content-Type-Options:' "$1" | tr -d '\r' | cut -d ' ' -f 2-)
+  [[ "$values" == nosniff ]] || { echo "期望单个 nosniff，实际为 [$values]" >&2; exit 1; }
+}
+assert_single_nosniff /test-nginx/headers
+curl --noproxy '*' -fsS -D /test-nginx/with-header -o /dev/null \
+  "http://127.0.0.1:9088/ndi-documents/with-header?X-Amz-Signature=$sig"
+assert_single_nosniff /test-nginx/with-header
 grep -qi 'no-referrer' /test-nginx/headers
 grep -qi "default-src 'none'" /test-nginx/headers
 [[ "$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:9088/ndi-documents/a)" == 403 ]]
