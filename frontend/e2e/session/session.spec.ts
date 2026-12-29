@@ -2,6 +2,7 @@ import { login, logout } from '../support/account';
 import { accountLifecycle } from './account';
 import { saveAndResetPermissions, revokeOnline, retryPermissionDraft } from './permissions';
 import { backupDownload } from './backups';
+import { signedProxy } from './signedProxy';
 import { fileEntries } from './fileEntries';
 import { accountAction } from '../antd-helpers';
 import { closeOpenDialogs } from '../support/modals';
@@ -123,3 +124,5 @@ test('在线排产表单撤权返回403，重新登录使用新权限', revokeOn
 test('快捷勾选四项仅修改草稿，刷新丢弃，保存失败保留并可重试持久化', retryPermissionDraft);
 test('管理员创建完整备份、核对摘要并下载；非管理员拒绝访问且失败校验不下载', backupDownload);
 test('两套登录入口分别同源上传下载，导入任务跨入口恢复且无未登记签名入口', fileEntries);
+
+test('同源对象代理跨端口大文件、中文新窗口预览、过期与错误 Host', signedProxy);

@@ -65,6 +65,7 @@ cp "$repo_dir/deploy/deploy.sh" "$release_dir/deploy.sh"
 cp "$repo_dir/scripts/check-server-env.sh" "$release_dir/check-env.sh"
 mkdir -p "$release_dir/gewu"
 for file in render.sh isolated.sh inspect.sh routes.example README.md; do cp "$repo_dir/deploy/gewu/$file" "$release_dir/gewu/"; done
+cp "$repo_dir/deploy/minio-upgrade.md" "$release_dir/"
 cp -R "$repo_dir/deploy/templates" "$release_dir/templates"
 cp "$repo_dir/deploy/deploy.conf.example" "$repo_dir/deploy/application.env.example" "$repo_dir/deploy/minio-cors.xml.example" "$release_dir/"
 cp "$repo_dir/deploy/minio-app-policy.json.example" "$release_dir/"
@@ -93,4 +94,4 @@ tar -C "$workspace" -czf "$archive" "ndi-release-$release_id"
 build_complete=true
 echo "打包完成：$archive"
 echo "后端测试模式：${test_mode}；浏览器测试未在本脚本执行，见 release.txt。"
-echo '上传后先执行 sudo bash deploy.sh --init-config，填写服务器配置，再执行 --check 与 --deploy。'
+echo '首次安装先执行 sudo bash deploy.sh --init-config 并填写配置。升级保留现有配置，参见 minio-upgrade.md，依次执行 --check 与 --deploy。'

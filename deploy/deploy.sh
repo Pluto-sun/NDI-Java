@@ -89,7 +89,7 @@ GEWU_ENABLED=no GEWU_ROUTES_CONFIRMED=no GEWU_TARGET_FILE=/etc/ndi/gewu.url GEWU
 GEWU_HTTP_CONFIG='' GEWU_SERVER_CONFIG='location = /external/gewu/ { default_type text/plain; charset utf-8; return 503 "格物驾驶舱暂不可用，请联系管理员。"; }'
 DEPLOY_MODE=https PUBLIC_IP='' WEB_PORT=8088 FILES_PORT=9002 PUBLIC_WEB_PORT='' PUBLIC_FILES_PORT=''
 shared_http_port=false
-MINIO_WEB_ROUTE='' MINIO_FILE_SERVER='' MINIO_BUCKET_PATTERN='' APP_ENTRY_HOSTS=''
+MINIO_WEB_ROUTE='' MINIO_FILE_SERVER='' MINIO_BUCKET='' MINIO_SIGNED_HOST='' APP_ENTRY_HOSTS=''
 browser_entry_mode=false
 browser_origins_value=''
 source "$config_file"
@@ -160,13 +160,18 @@ awk '
   !/^[A-Z][A-Z0-9_]*=/ {exit 1}
   {key=$0; sub(/=.*/,"",key); if(seen[key]++)exit 1}
 ' "$app_env" || fail 'application.env 存在重复键、export、BOM 或非 KEY=value 行。'
-for key in NDI_DATASOURCE_URL NDI_DATASOURCE_USERNAME NDI_DATASOURCE_PASSWORD NDI_MINIO_ENDPOINT NDI_MINIO_PUBLIC_ENDPOINT NDI_MINIO_ACCESS_KEY NDI_MINIO_SECRET_KEY NDI_MINIO_BUCKET; do
+for key in NDI_DATASOURCE_URL NDI_DATASOURCE_USERNAME NDI_DATASOURCE_PASSWORD NDI_MINIO_ENDPOINT NDI_MINIO_ACCESS_KEY NDI_MINIO_SECRET_KEY NDI_MINIO_BUCKET; do
   value="$(env_value "$key")"
   [[ -n "$value" && "$value" != *CHANGE_ME* && "$value" != *'${'* ]] || fail "缺少真实配置：$key（不输出值）"
 done
 [[ "$(env_value SPRING_PROFILES_ACTIVE)" == prod && "$(env_value NDI_AUTH_MODE)" == SESSION && "$(env_value NDI_SECURE_COOKIE)" == "$secure_cookie" ]] || fail '必须使用 prod、SESSION；HTTP 的 NDI_SECURE_COOKIE=false，HTTPS 则为 true。'
 [[ "$(env_value NDI_MINIO_ENDPOINT)" == "http://$MINIO_UPSTREAM" ]] || fail '应用内网 MinIO 地址需与代理上游一致。'
-[[ "$(env_value NDI_MINIO_PUBLIC_ENDPOINT)" == "$files_origin" ]] || fail 'MinIO 公共地址必须匹配对象代理入口，且不附加路径。'
+same_origin="$(env_value NDI_MINIO_SAME_ORIGIN)"
+same_origin=${same_origin:-true}
+[[ "$same_origin" == true || "$same_origin" == false ]] || fail 'NDI_MINIO_SAME_ORIGIN 仅支持 true/false。'
+if [[ "$same_origin" == false ]]; then
+  [[ "$(env_value NDI_MINIO_PUBLIC_ENDPOINT)" == "$files_origin" ]] || fail 'MinIO 公共地址必须匹配对象代理入口，且不附加路径。'
+fi
 browser_origins_value="$(env_value NDI_MINIO_BROWSER_ORIGINS)"
 if [[ -n "$browser_origins_value" ]]; then
   browser_entry_mode=true
@@ -186,12 +191,23 @@ if [[ -n "$browser_origins_value" ]]; then
   done
   [[ "$browser_primary_found" == true ]] || fail '文件浏览器入口必须包含当前应用公网 Origin。'
 fi
-if [[ "$shared_http_port" == true || "$browser_entry_mode" == true ]]; then
+web_bucket=false
+if [[ "$same_origin" == true || "$shared_http_port" == true || "$browser_entry_mode" == true ]]; then
+  web_bucket=true
+  MINIO_SIGNED_HOST='$http_host'
   signing_region="$(env_value NDI_MINIO_SIGNING_REGION)"
+  if [[ "$same_origin" == true ]]; then
+    signing_region=${signing_region:-us-east-1}
+    # SDK 将默认 HTTP 端口规范化，并使用小写主机名。
+    MINIO_SIGNED_HOST="$(printf '%s' "${MINIO_UPSTREAM%:80}" | tr '[:upper:]' '[:lower:]')"
+  fi
   [[ "$signing_region" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]] || fail '同源文件代理须设置 NDI_MINIO_SIGNING_REGION 为桶的实际 Region。'
-  bucket="$(env_value NDI_MINIO_BUCKET)"
-  [[ "$bucket" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ && "$bucket" != *..* ]] || fail '同源文件代理需要有效的 MinIO 桶名。'
-  MINIO_BUCKET_PATTERN=${bucket//./[.]}
+  MINIO_BUCKET="$(env_value NDI_MINIO_BUCKET)"
+  [[ "$MINIO_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ && "$MINIO_BUCKET" != *..* && ! "$MINIO_BUCKET" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || fail '同源文件代理需要有效的 MinIO 桶名。'
+  case "$MINIO_BUCKET" in
+    api|assets|actuator|licenses|src|minio|files|index.html|external|account|admin|approvals|benchmarks|capability|login|notifications|opportunities|projects|revenue|scheduling|workbench)
+      fail 'MinIO 桶路径与应用入口冲突。' ;;
+  esac
 fi
 [[ "$(env_value NDI_DATASOURCE_URL)" == jdbc:mysql://* ]] || fail '数据库 URL 必须使用 jdbc:mysql://。'
 if [[ -n "$(env_value NDI_BOOTSTRAP_ADMIN_LOGIN)" || -n "$(env_value NDI_BOOTSTRAP_ADMIN_PASSWORD)" ]]; then
@@ -235,11 +251,11 @@ done < <(find "$bundle_dir" -type f)
 release_id="$(awk -F= '$1=="RELEASE_ID" {print $2}' "$bundle_dir/release.txt")"
 [[ "$release_id" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{7,40}$ ]] || fail '发布版本号无效。'
 required_files=(gewu/render.sh backend/app.jar frontend/index.html templates/ndi.service.template deploy.sh release.txt)
-if [[ "$browser_entry_mode" == true ]]; then required_files+=(templates/ndi.nginx.http.bucket.template); fi
+if [[ "$web_bucket" == true ]]; then required_files+=(templates/ndi.nginx.http.bucket.template); fi
 if [[ "$DEPLOY_MODE" == https ]]; then
   required_files+=(templates/ndi.nginx.conf.template)
 elif [[ "$shared_http_port" == true ]]; then
-  required_files+=(templates/ndi.nginx.http.conf.template templates/ndi.nginx.http.bucket.template)
+  required_files+=(templates/ndi.nginx.http.conf.template)
 else
   required_files+=(templates/ndi.nginx.http.conf.template templates/ndi.nginx.http.files.template)
 fi
@@ -307,7 +323,7 @@ fi
 render() {
   local content key
   content="$(< "$1")"
-  for key in GEWU_HTTP_CONFIG GEWU_SERVER_CONFIG MINIO_WEB_ROUTE MINIO_FILE_SERVER APP_HOST FILES_HOST APP_CERT APP_KEY FILES_CERT FILES_KEY JAVA_BIN APP_PORT MINIO_UPSTREAM PUBLIC_IP WEB_PORT FILES_PORT MINIO_BUCKET_PATTERN APP_ENTRY_HOSTS; do
+  for key in GEWU_HTTP_CONFIG GEWU_SERVER_CONFIG MINIO_WEB_ROUTE MINIO_FILE_SERVER APP_HOST FILES_HOST APP_CERT APP_KEY FILES_CERT FILES_KEY JAVA_BIN APP_PORT MINIO_UPSTREAM PUBLIC_IP WEB_PORT FILES_PORT MINIO_BUCKET MINIO_SIGNED_HOST APP_ENTRY_HOSTS; do
     content=${content//@@$key@@/"${!key}"}
   done
   [[ "$content" != *'@@'* ]] || fail '存在未替换的模板变量。'
@@ -315,12 +331,10 @@ render() {
 }
 render "$bundle_dir/templates/ndi.service.template" "$stage_dir/ndi.service"
 nginx_template=ndi.nginx.conf.template
-if [[ "$browser_entry_mode" == true ]]; then MINIO_WEB_ROUTE="$(< "$bundle_dir/templates/ndi.nginx.http.bucket.template")"; fi
+if [[ "$web_bucket" == true ]]; then MINIO_WEB_ROUTE="$(< "$bundle_dir/templates/ndi.nginx.http.bucket.template")"; fi
 if [[ "$DEPLOY_MODE" == http ]]; then
   nginx_template=ndi.nginx.http.conf.template
-  if [[ "$shared_http_port" == true ]]; then
-    MINIO_WEB_ROUTE="$(< "$bundle_dir/templates/ndi.nginx.http.bucket.template")"
-  else
+  if [[ "$shared_http_port" != true ]]; then
     MINIO_FILE_SERVER="$(< "$bundle_dir/templates/ndi.nginx.http.files.template")"
   fi
 fi
@@ -449,6 +463,11 @@ done < <(grep -oE '/assets/[A-Za-z0-9._/-]+\.(js|css)' "$release_dir/frontend/in
 curl "${curl_base[@]}" "$probe_origin/api/v1/auth/mode" | grep -q 'SESSION' || fail '代理未连接到 SESSION 后端。'
 status="$(curl "${curl_base[@]}" --no-fail -o /dev/null -w '%{http_code}' "$probe_origin/api/v1/projects")"
 [[ "$status" == 401 ]] || fail '未登录业务接口未返回 401，请检查代理和认证。'
+if [[ "$web_bucket" == true ]]; then
+  curl "${curl_base[@]}" "$probe_origin/minio/health/ready" >/dev/null || fail '应用站点 MinIO 未就绪。'
+  status="$(curl "${curl_base[@]}" --no-fail -o /dev/null -w '%{http_code}' "$probe_origin/$MINIO_BUCKET/ndi-probe")"
+  [[ "$status" == 403 ]] || fail '应用站点未拦截无签名对象请求。'
+fi
 curl "${files_curl[@]}" "$probe_files_origin/minio/health/ready" >/dev/null || fail 'MinIO 对外入口验收失败。'
 printf 'DEPLOYED_AT=%s\n' "$(date -u +%FT%TZ)" > "$release_dir/deployed.txt"
 echo "部署完成：$release_id；应用入口：$app_origin"

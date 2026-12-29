@@ -54,7 +54,7 @@ docker build -f docker/Dockerfile -t ndi:local .
 
 ## IP 与端口部署
 
-无域名、无证书时使用 `DEPLOY_MODE=http`，默认应用端口 8088、对象代理端口 9002。
+无域名、无证书时使用 `DEPLOY_MODE=http`，默认应用及附件共用 8088，9002 保留给旧链接。见 [附件同源升级和回滚](deploy/minio-upgrade.md)。
 服务器数据库及 MinIO 凭据在 `/etc/ndi/application.env` 修改。
 只读环境检测：`sudo bash scripts/check-server-env.sh`（交付包中名为 `check-env.sh`）。
 完整步骤见 [IP 与 HTTP 部署说明](tmp/ip-http-server-readiness-and-deployment-2026-10-23.md)。

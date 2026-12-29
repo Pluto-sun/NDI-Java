@@ -18,7 +18,7 @@ prefixes=(); pattern=''; covered=no
 while IFS= read -r prefix || [[ -n "$prefix" ]]; do
  [[ -z "$prefix" || "$prefix" == \#* ]] && continue
  [[ "$prefix" =~ ^/([a-zA-Z0-9_-]+/)+$ ]] || fail '路由须为以斜杠结束的独立命名空间。'
- case "$prefix" in /api/*|/assets/*|/external/*|/workbench/*|/projects/*|/revenue/*|/scheduling/*|/capability/*|/admin/*|/actuator/*|/login/*|/files/*|/notifications/*|/approvals/*|/account/*|/_ndi/*) fail '路径与 NDI 保留路由冲突，需要独立站点方案。';; esac
+ case "$prefix" in /api/*|/minio/*|/assets/*|/external/*|/workbench/*|/projects/*|/revenue/*|/scheduling/*|/capability/*|/admin/*|/actuator/*|/login/*|/files/*|/notifications/*|/approvals/*|/account/*|/_ndi/*) fail '路径与 NDI 保留路由冲突，需要独立站点方案。';; esac
  if [[ -n "${GEWU_RESERVED_PREFIX:-}" ]]; then [[ "$prefix" != "$GEWU_RESERVED_PREFIX"* && "$GEWU_RESERVED_PREFIX" != "$prefix"* ]] || fail '路径与对象存储入口冲突。'; fi
  # 兼容旧版 Bash：set -u 下空数组须先判断是否存在元素，再展开。
  for old in ${prefixes[@]+"${prefixes[@]}"}; do [[ "$old" != "$prefix"* && "$prefix" != "$old"* ]] || fail '路径重复或嵌套。'; done

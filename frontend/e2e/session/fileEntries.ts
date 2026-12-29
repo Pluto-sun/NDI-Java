@@ -10,7 +10,11 @@ export async function startEntries() {
   for (const entry of entries) {
     const server = createServer((req, res) => {
       // 两个入口共用 Vite 的桶代理，覆盖真实的 Host 改写和请求头过滤。
-      const target = req.url?.startsWith('/api/') ? 18080 : 15173;
+      const target = req.url?.startsWith('/api/')
+        ? 18080
+        : process.env.NDI_E2E_NGINX === '1' && req.url?.startsWith('/ndi-documents/')
+          ? 19173
+          : 15173;
       const headers = { ...req.headers, 'x-forwarded-proto': 'http' };
       const upstream = proxyRequest(
         { hostname: '127.0.0.1', port: target, path: req.url, method: req.method, headers },
@@ -93,6 +97,11 @@ async function checkEntries(browser: Browser, info: TestInfo) {
       expect(await file.failure()).toBeNull();
       // Chromium may dispatch attachment downloads without a page request event.
       expect(file.url().startsWith(entry + '/ndi-documents/')).toBeTruthy();
+      const signed = new URL(file.url());
+      const other = entries[1 - index] + signed.pathname + signed.search;
+      const replay = await context.request.get(other);
+      expect(replay.status()).toBe(200);
+      expect((await replay.body()).subarray(0, 2).toString()).toBe('PK');
       expect(fileRequests.map((r) => r.method)).toContain('PUT');
       expect(
         fileRequests.every(({ url }) => url.startsWith(entry + '/ndi-documents/')),
@@ -101,6 +110,15 @@ async function checkEntries(browser: Browser, info: TestInfo) {
       await page.screenshot({ path: info.outputPath(`files-entry-${index + 1}.png`) });
       const listing = await context.request.get(entry + '/api/v1/capability/gewu-archives');
       const id = (await listing.json()).data.items[0].id;
+      const anonymous = await browser.newContext();
+      try {
+        const denied = await anonymous.request.get(
+          entry + '/api/v1/capability/gewu-archives/' + id + '/download',
+        );
+        expect(denied.status()).toBe(401);
+      } finally {
+        await anonymous.close();
+      }
       const hostile = await context.request.get(
         entry + '/api/v1/capability/gewu-archives/' + id + '/download',
         { headers: { Host: 'unregistered.example:16173' } },

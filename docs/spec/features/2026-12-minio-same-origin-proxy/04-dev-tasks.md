@@ -14,4 +14,4 @@
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 改动范围 | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | `SLICE-01` | 无 | `AC-01` | 无表变更，MinioObjectStorage、DocumentService、shared、Vite | 签名、回滚、入口拒绝、附件安全与模拟上游 | `[v]` |
-| `SLICE-02` | `SLICE-01` | `AC-02` | Nginx、deploy.sh、配置检查与升级说明 | 双入口复用同一签名、错误 Host、回滚、预览和上传下载自动化 | `[ ]` |
+| `SLICE-02` | `SLICE-01` | `AC-02` | Nginx、deploy.sh、配置检查与升级说明 | 双入口复用同一签名、错误 Host、回滚、预览和上传下载自动化（已过配置定测，浏览器待收尾） | `[v]` |

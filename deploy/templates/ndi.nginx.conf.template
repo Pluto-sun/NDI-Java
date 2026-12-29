@@ -51,6 +51,11 @@ server {
     location / { try_files $uri $uri/ /index.html; }
 }
 
+map $http_authorization $ndi_file_auth_tls {
+    default "";
+    ~^AWS4-HMAC-SHA256\s $http_authorization;
+}
+
 server {
     listen 443 ssl;
     server_name @@FILES_HOST@@;
@@ -69,6 +74,13 @@ server {
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Forwarded "";
+        # 旧文件入口可能与应用共用 Cookie 域，保留 CORS 及 MinIO 区域探测。
+        proxy_set_header Authorization $ndi_file_auth_tls;
+        proxy_set_header Cookie "";
+        proxy_set_header X-XSRF-TOKEN "";
+        proxy_set_header X-CSRF-Token "";
+        proxy_set_header X-NDI-Actor-Id "";
+        proxy_hide_header Set-Cookie;
         proxy_request_buffering off;
         proxy_buffering off;
         proxy_read_timeout 120s;
