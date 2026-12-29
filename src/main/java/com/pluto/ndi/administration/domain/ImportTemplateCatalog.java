@@ -12,13 +12,20 @@ import static com.pluto.ndi.shared.excel.ImportTemplateFieldRequirement.CONDITIO
 import static com.pluto.ndi.shared.excel.ImportTemplateFieldRequirement.OPTIONAL;
 import static com.pluto.ndi.shared.excel.ImportTemplateFieldRequirement.REQUIRED;
 
-/** 全站 11 套导入模板的默认字段目录与必填锁定真源。 */
+/** 全站导入模板的默认字段目录与必填锁定真源。 */
 public final class ImportTemplateCatalog {
     public static final int MAX_NOTE_LENGTH = 200;
 
     private static final Map<ImportTemplateKey, List<ImportTemplateFieldConfig>> DEFAULTS = new EnumMap<>(ImportTemplateKey.class);
 
     static {
+        DEFAULTS.put(ImportTemplateKey.ACCOUNTS, List.of(
+                new ImportTemplateFieldConfig("loginName", "登录名", REQUIRED, true, true, "11 位手机号"),
+                new ImportTemplateFieldConfig("displayName", "姓名", REQUIRED, true, true, "1～100 个字符"),
+                new ImportTemplateFieldConfig("roleCodes", "角色", REQUIRED, true, true, "角色名或编码，省分多角色用顿号分隔，禁止系统管理员"),
+                new ImportTemplateFieldConfig("province", "所属省分", CONDITIONAL, true, true, "省分及地市角色必填，支持简称"),
+                new ImportTemplateFieldConfig("city", "所属地市", CONDITIONAL, true, true, "仅地市角色必填，省分角色须留空"),
+                new ImportTemplateFieldConfig("email", "邮箱", OPTIONAL, true, true, "有效邮箱地址", false)));
         DEFAULTS.put(ImportTemplateKey.FORMAL_PROJECTS, List.of(
                 f("统一项目名称", REQUIRED, "与合同/立项全称保持一致，不含首尾空格"),
                 f("合同编号", CONDITIONAL, "与业务编号至少填写一项，同时填写优先合同编号，最多100字符，示例 HT-001"),

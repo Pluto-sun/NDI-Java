@@ -417,6 +417,27 @@ public abstract class TabularImportEngine<C> {
                                 null));
         }
         afterConfirm(actor, batch, fresh.rows(), selectedRows, confirmOptions, confirmContext);
+        return complete(actor, stored, fresh, result);
+    }
+
+    /** 调用方先取得业务管理锁。仅允许复核当前批次中已通过预检的选中行。 */
+    protected final ImportTaskStore.Stored lockSelection(UUID actor, UUID batch, List<Integer> selection) {
+        tasks.lock(actor);
+        var stored = batchTask(actor, batch);
+        var task = stored.task();
+        if (task.step() != 3 || !"PREVIEWED".equals(task.batch().status())) throw conflict();
+        if (selection == null || selection.isEmpty() || !ImportWorkflow.validSelection(selection))
+            throw invalid("请选择不重复的有效行");
+        var ready = new HashSet<Integer>();
+        for (var row : task.batch().rows())
+            if ("READY".equals(row.status())) ready.add(row.rowNumber());
+        if (!ready.containsAll(selection)) throw invalid("只能选择已通过预检的行");
+        return stored;
+    }
+
+    protected final Batch complete(UUID actor, ImportTaskStore.Stored stored, Batch fresh, List<Row> result) {
+        var old = stored.task();
+        var batch = fresh.batchId();
         int imported = (int) result.stream().filter(row -> "IMPORTED".equals(row.status())).count();
         var completed =
                 new Batch(
@@ -455,7 +476,7 @@ public abstract class TabularImportEngine<C> {
 
     private record Validation<C>(Batch batch, Map<Integer, C> commands, Set<C> duplicates) {}
 
-    private Batch validateRows(UUID actor, UUID batch, List<Row> source) {
+    protected Batch validateRows(UUID actor, UUID batch, List<Row> source) {
         return checkRows(actor, batch, source).batch();
     }
 
@@ -542,7 +563,7 @@ public abstract class TabularImportEngine<C> {
         }
     }
 
-    private String encode(Object value) {
+    protected final String encode(Object value) {
         try {
             return json.writeValueAsString(value);
         } catch (Exception e) {

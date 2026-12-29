@@ -52,7 +52,7 @@ UNIT = {
         ArchiveUploadPolicyTest CapabilityImportDayTest CapabilityImportReferenceTest CapabilityTemplateTest
         GewuArchiveServiceTest MonthlyTokenImportTest MonthlyTokenWorkbookTest WangwuCockpitServiceTest''',
     'admin': '''
-        BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
+        AccountImportRulesTest AccountImportServiceTest BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
         ProvinceCityMatcherTest RecordDeletionTest RemovedDeletionRouteTest RestoreSafetyTest TestSchedulingConfigurationTest''',
     'admin opportunities capability': 'BrowserStorageEndpointResolverTest MinioObjectStorageSigningTest',
     'workflow opportunities revenue': 'ApprovalPolicyServiceTest ProjectApprovalInboxServiceTest UnifiedApprovalTest',

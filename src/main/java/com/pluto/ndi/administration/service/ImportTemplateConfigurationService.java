@@ -72,8 +72,7 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
         if (request == null || request.version() == null || request.fields() == null) {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         }
-        mapper.lock(key);
-        var before = current(key);
+        var before = resolve(key, mapper.lock(key));
         if (before.version() != request.version()) {
             throw new BusinessException(CommonErrorCode.CONFLICT);
         }
@@ -99,7 +98,11 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
             if (note.length() > ImportTemplateCatalog.MAX_NOTE_LENGTH) {
                 throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
             }
-            stored.add(new ImportTemplateConfigurationMapper.StoredField(item.fieldKey(), item.enabled(), note));
+            boolean configurable = key == ImportTemplateKey.ACCOUNTS && "email".equals(item.fieldKey());
+            if (!configurable && item.configuredRequired() != null)
+                throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
+            stored.add(new ImportTemplateConfigurationMapper.StoredField(
+                    item.fieldKey(), item.enabled(), note, item.configuredRequired()));
         }
         var numbers=numberFields(key);
         if (!numbers.isEmpty() && stored.stream().noneMatch(f->numbers.contains(f.fieldKey()) && f.enabled()))
@@ -118,8 +121,9 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
     @Transactional
     public ImportTemplateConfig resetDefault(UUID actor, ImportTemplateKey key, Long version) {
         requireAdmin(actor);
-        mapper.lock(key);
-        var before = current(key);
+        var before = resolve(key, mapper.lock(key));
+        if (key == ImportTemplateKey.ACCOUNTS && version == null)
+            throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         if (version != null && before.version() != version) {
             throw new BusinessException(CommonErrorCode.CONFLICT);
         }
@@ -143,7 +147,10 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
     }
 
     private ImportTemplateConfig current(ImportTemplateKey key) {
-        var stored = mapper.read(key);
+        return resolve(key, mapper.read(key));
+    }
+
+    private ImportTemplateConfig resolve(ImportTemplateKey key, ImportTemplateConfigurationMapper.StoredConfig stored) {
         var defaultsByKey = defaultFieldMap(key);
         var numbers=numberFields(key);
         boolean bothDisabled=!numbers.isEmpty() && numbers.stream().allMatch(n->stored.fields().stream()
@@ -165,7 +172,9 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
                     spec.requirement(),
                     enabled,
                     spec.locked(),
-                    note));
+                    note,
+                    key == ImportTemplateKey.ACCOUNTS && "email".equals(spec.fieldKey())
+                            ? Boolean.TRUE.equals(saved.configuredRequired()) : null));
         }
         for (var spec : defaultsByKey.values()) {
             if (seen.add(spec.fieldKey())) {

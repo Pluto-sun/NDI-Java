@@ -130,6 +130,10 @@ public final class ExcelTemplateStyles {
     }
 
     public static void appendColorLegend(XSSFWorkbook wb, Sheet guide) {
+        appendColorLegend(wb, guide, false);
+    }
+
+    static void appendColorLegend(XSSFWorkbook wb, Sheet guide, boolean configuredRequired) {
         var headerStyles = headerStyles(wb);
         var legend = List.of(
                 Map.entry(
@@ -137,7 +141,9 @@ public final class ExcelTemplateStyles {
                         new String[] {"【色标图例】必填（浅红底红字）", "系统必填字段，不可为空，模板配置中锁定不可隐藏"}),
                 Map.entry(
                         ImportTemplateFieldRequirement.CONDITIONAL,
-                        new String[] {"【色标图例】条件必填（浅琥珀底橙字）", "满足特定业务条件时必填，请参考表头下方第 2 行填写说明"}),
+                        configuredRequired
+                                ? new String[] {"【色标图例】配置必填（浅琥珀底橙字）", "管理员配置的必填字段，不可为空"}
+                                : new String[] {"【色标图例】条件必填（浅琥珀底橙字）", "满足特定业务条件时必填，请参考表头下方第 2 行填写说明"}),
                 Map.entry(
                         ImportTemplateFieldRequirement.OPTIONAL,
                         new String[] {"【色标图例】选填（浅灰蓝底蓝字）", "按实际业务情况选填"}));
