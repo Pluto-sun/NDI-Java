@@ -51,5 +51,5 @@ public class FeedbackEntity {
     public String userAgent() { return userAgent; }
     public String status() { return status; }
     public String adminReply() { return adminReply; }
-    public long versionNo() { return versionNo; }
+    public Long versionNo() { return versionNo; }
 }
