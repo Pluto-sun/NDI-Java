@@ -23,7 +23,7 @@ public final class FormalMerge {
                           String operator,String reviewer,Instant appliedAt,String status,Instant rolledBackAt,
                           String rolledBackBy,String rollbackReason,boolean aliasActive,int aliasRoutedEntryCount,int newAliasEntryCount,
                           boolean rollbackable,String rollbackBlockCode,String rollbackBlockReason,Snapshot snapshot) {}
-    public record Location(UUID province,UUID city) {}
+    public record Location(UUID province,UUID city,FormalRegion source) {}
     public record Edge(UUID id,String mergeNo,UUID target,List<UUID> sources,String reason,String operator,String reviewer,
                        Instant applied,String status,Instant rolled,String by,String rollbackReason,
                        long original,long current,boolean later,List<Location> locations) {

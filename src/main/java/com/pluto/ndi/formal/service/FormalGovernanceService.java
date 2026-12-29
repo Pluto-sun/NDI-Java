@@ -1,6 +1,7 @@
 package com.pluto.ndi.formal.service;
 
 import com.pluto.ndi.formal.dto.RevenueReference;
+import com.pluto.ndi.formal.dto.FormalRegion;
 
 import com.pluto.ndi.formal.dto.FormalData.Filter;
 import com.pluto.ndi.formal.dto.FormalGovernance.*;
@@ -219,7 +220,7 @@ public class FormalGovernanceService {
         if (execution.projectId()!=null) {
             var row=projects.detail(execution.projectId(),false);
             if (identity.findPermissionScope(actor,"projects.governance:view")
-                    .filter(s -> s.contains((UUID)row.get("provinceId"),(UUID)row.get("cityId"))).isPresent())
+                    .filter(s -> FormalRegion.visible(s,row)).isPresent())
                 project=FormalMergeService.snapshot(row);
         }
         var detail=new LinkedHashMap<String,Object>();

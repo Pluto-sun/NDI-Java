@@ -51,7 +51,8 @@ public class FormalHistoryService {
 
     public PageResponse<History> list(UUID actor,HistoryFilter filter,int page,int size) {
         var scope=identity.findPermissionScope(actor,"projects.merges:view").orElseThrow(DENIED::error);
-        var matches=history.headers(filter,null).stream().filter(e -> allowed(scope,e))
+        var matches=history.headers(filter,null).stream().filter(e -> e.locations().stream()
+                .allMatch(l -> l.source().readable(scope,l.province(),l.city())))
                 .filter(e -> filter.rollbackable()==null || filter.rollbackable()==(e.active() && block(e)==null)).toList();
         var opportunities=identity.findPermissionScope(actor,"opportunities:view");
         var items=matches.stream().skip((long)page*size).limit(size).map(e -> item(actor,e,opportunities)).toList();
@@ -169,7 +170,7 @@ public class FormalHistoryService {
         rows.forEach(r -> ids.add(r.entryId()));
         var sync=FormalMergeRules.recalculate(row,rows.stream().map(FormalRevenueSyncService::toRevenueItem).toList(),mappings);
         if (revenues.updateSyncedFields(id,actor,(String)row.get("unifiedName"),(String)row.get("revenueName"),
-                (UUID)row.get("provinceId"),(String)row.get("sourceProvince"),sync.revenueTotal(),sync.revenueNet5g(),
+                (UUID)row.get("provinceId"),(String)row.get("sourceProvince"),(String)row.get("sourceOrg"),sync.revenueTotal(),sync.revenueNet5g(),
                 sync.revenueGewu(),sync.revenueBigData(),sync.revenueWangwu(),sync.revenueStatus(),
                 merges.encode(sync.revenueYears()),AttributionBaseline.conflict(revenues,id,(UUID)row.get("provinceId"),rows,
                         sync.attributionConflict(),true),sync.effectiveEntryCount())!=1) throw CONFLICT.error();

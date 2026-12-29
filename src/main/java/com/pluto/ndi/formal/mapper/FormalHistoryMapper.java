@@ -3,6 +3,7 @@ package com.pluto.ndi.formal.mapper;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.pluto.ndi.formal.dto.FormalMerge.*;
+import com.pluto.ndi.formal.dto.FormalRegion;
 import java.util.*;
 import java.time.*;
 import java.sql.ResultSet;
@@ -44,8 +45,11 @@ public class FormalHistoryMapper {
         return s==null || s.equals("null") ? null : UUID.fromString(s);
     }
 
-    private static Location location(ResultSet r,String key) throws SQLException {
-        return new Location(uuid(r.getString(key+"p")),uuid(r.getString(key+"c")));
+    private static Location location(ResultSet r,String key,FormalRegion.Catalog catalog) throws SQLException {
+        var source = key.length()==1 || r.getBoolean(key+"ids")
+                ? new FormalRegion(uuid(r.getString(key+"sp")),uuid(r.getString(key+"sc")))
+                : catalog.resolve(r.getString(key+"name"),r.getString(key+"org"));
+        return new Location(uuid(r.getString(key+"p")),uuid(r.getString(key+"c")),source);
     }
 
     // 先筛选轻量表头，权限和可撤销性过滤后再加载本页大快照。
@@ -55,6 +59,7 @@ public class FormalHistoryMapper {
                 .addValue("province",Objects.toString(filter.province(),null))
                 .addValue("status",filter.status()).addValue("start",utc(filter.appliedFrom())).addValue("end",utc(filter.appliedTo()));
         var headers=new LinkedHashMap<UUID,Edge>();
+        var catalog=FormalRegionMapper.catalog(jdbc);
         jdbc.query("""
                 SELECT BIN_TO_UUID(m.id) mid,m.merge_no,BIN_TO_UUID(m.target_id) tid,BIN_TO_UUID(a.source_id) sid,
                        m.merge_reason,u.display_name applicant,v.display_name reviewer,m.applied_at,m.status,
@@ -64,15 +69,36 @@ public class FormalHistoryMapper {
                                   WHERE x.merge_id=n.id AND x.source_id=m.target_id AND x.active_key=1))) later_edge,
                        BIN_TO_UUID(t.province_id) tp,BIN_TO_UUID(t.city_id) tc,
                        BIN_TO_UUID(s.province_id) sp,BIN_TO_UUID(s.city_id) sc,
-                       i.before_json->>'$.target.province_id' btp,i.before_json->>'$.target.city_id' btc,
-                       b.province bsp,b.city bsc,
-                       i.after_json->>'$.target.province_id' atp,i.after_json->>'$.target.city_id' atc
+                       BIN_TO_UUID(t.source_province_id) tsp,BIN_TO_UUID(t.source_city_id) tsc,
+                       BIN_TO_UUID(s.source_province_id) ssp,BIN_TO_UUID(s.source_city_id) ssc,
+                       bt.province btp,bt.city btc,bt.has_ids btids,bt.sp btsp,bt.sc btsc,bt.prov_name btname,bt.org btorg,
+                       atg.province atp,atg.city atc,atg.has_ids atids,atg.sp atsp,atg.sc atsc,atg.prov_name atname,atg.org atorg,
+                       bs.province bsp,bs.city bsc,bs.has_ids bsids,bs.sp bssp,bs.sc bssc,bs.prov_name bsname,bs.org bsorg,
+                       asrc.province postp,asrc.city postc,asrc.has_ids postids,asrc.sp postsp,asrc.sc postsc,
+                       asrc.prov_name postname,asrc.org postorg
                 FROM formal_project_merge m JOIN formal_merge_snapshot i ON i.merge_id=m.id
                 JOIN formal_project t ON t.id=m.target_id
                 JOIN formal_ref_alias a ON a.merge_id=m.id JOIN formal_project s ON s.id=a.source_id
+                JOIN JSON_TABLE(i.before_json->'$.target',
+                     '$' COLUMNS(pid CHAR(36) PATH '$.id',province CHAR(36) PATH '$.province_id',
+                         city CHAR(36) PATH '$.city_id',has_ids INT EXISTS PATH '$.source_province_id',
+                         sp CHAR(36) PATH '$.source_province_id',sc CHAR(36) PATH '$.source_city_id',
+                         prov_name VARCHAR(100) PATH '$.source_province',org VARCHAR(200) PATH '$.source_org')) bt ON TRUE
+                JOIN JSON_TABLE(i.after_json->'$.target',
+                     '$' COLUMNS(pid CHAR(36) PATH '$.id',province CHAR(36) PATH '$.province_id',
+                         city CHAR(36) PATH '$.city_id',has_ids INT EXISTS PATH '$.source_province_id',
+                         sp CHAR(36) PATH '$.source_province_id',sc CHAR(36) PATH '$.source_city_id',
+                         prov_name VARCHAR(100) PATH '$.source_province',org VARCHAR(200) PATH '$.source_org')) atg ON TRUE
                 JOIN JSON_TABLE(COALESCE(i.before_json->'$.sources',JSON_ARRAY(i.before_json->'$.source')),
                      '$[*]' COLUMNS(pid CHAR(36) PATH '$.id',province CHAR(36) PATH '$.province_id',
-                                    city CHAR(36) PATH '$.city_id')) b ON UUID_TO_BIN(b.pid)=s.id
+                         city CHAR(36) PATH '$.city_id',has_ids INT EXISTS PATH '$.source_province_id',
+                         sp CHAR(36) PATH '$.source_province_id',sc CHAR(36) PATH '$.source_city_id',
+                         prov_name VARCHAR(100) PATH '$.source_province',org VARCHAR(200) PATH '$.source_org')) bs ON UUID_TO_BIN(bs.pid)=s.id
+                JOIN JSON_TABLE(COALESCE(i.after_json->'$.sources',JSON_ARRAY(i.after_json->'$.source')),
+                     '$[*]' COLUMNS(pid CHAR(36) PATH '$.id',province CHAR(36) PATH '$.province_id',
+                         city CHAR(36) PATH '$.city_id',has_ids INT EXISTS PATH '$.source_province_id',
+                         sp CHAR(36) PATH '$.source_province_id',sc CHAR(36) PATH '$.source_city_id',
+                         prov_name VARCHAR(100) PATH '$.source_province',org VARCHAR(200) PATH '$.source_org')) asrc ON UUID_TO_BIN(asrc.pid)=s.id
                 JOIN identity_user_account u ON u.id=m.operator_id
                 LEFT JOIN identity_user_account v ON v.id=m.reviewer_id
                 LEFT JOIN identity_user_account w ON w.id=m.rolled_back_by
@@ -94,12 +120,13 @@ public class FormalHistoryMapper {
                         instant(r,"applied_at"),r.getString("status"),instant(r,"rolled_back_at"),
                         r.getString("rollback_user"),r.getString("rollback_reason"),r.getLong("target_manual_revision"),
                         r.getLong("manual_revision"),r.getBoolean("later_edge"),
-                        new ArrayList<>(List.of(location(r,"t"),location(r,"bt"),location(r,"at"))));
+                        new ArrayList<>(List.of(location(r,"t",catalog),location(r,"bt",catalog),location(r,"at",catalog))));
                 headers.put(id,edge);
             }
             edge.sources().add(uuid(r.getString("sid")));
-            edge.locations().add(location(r,"s"));
-            edge.locations().add(location(r,"bs"));
+            edge.locations().add(location(r,"s",catalog));
+            edge.locations().add(location(r,"bs",catalog));
+            edge.locations().add(location(r,"post",catalog));
         });
         return List.copyOf(headers.values());
     }
@@ -201,14 +228,17 @@ public class FormalHistoryMapper {
         if (!new HashSet<>(members(e)).equals(rows.stream().map(r->r.get("id").asText())
                 .collect(java.util.stream.Collectors.toSet()))) throw CONFLICT.error();
         for (var row:rows) {
-            for (String key : List.of("city_id","province_id","source_province","opportunity_id","unified_name",
+            for (String key : List.of("city_id","province_id","source_province","source_org","opportunity_id","unified_name",
                     "opportunity_name","contract_name","report_name","revenue_name","contract_amount","net5g",
                     "gewu","big_data","wangwu")) args.addValue(key,row.path(key).asText(null));
+            FormalRegionMapper.bind(args,FormalRegionMapper.catalog(jdbc).resolve(
+                    row.path("source_province").asText(null),row.path("source_org").asText(null)));
             args.addValue("edited",row.path("manually_edited").asBoolean()).addValue("locked",row.get("name_locked").asBoolean()).addValue("benchmark",row.get("benchmark").asBoolean())
                     .addValue("pid",row.get("id").asText());
             check(jdbc.update("""
                     UPDATE formal_project SET manually_edited=:edited,merged_by_id=NULL,deleted_at=NULL,city_id=UUID_TO_BIN(:city_id),
-                        province_id=UUID_TO_BIN(:province_id),source_province=:source_province,
+                        province_id=UUID_TO_BIN(:province_id),source_province=:source_province,source_org=:source_org,
+                        source_province_id=:sourceProvinceId,source_city_id=:sourceCityId,
                         opportunity_id=UUID_TO_BIN(:opportunity_id),unified_name=:unified_name,name_locked=:locked,
                         opportunity_name=:opportunity_name,contract_name=:contract_name,report_name=:report_name,
                         revenue_name=:revenue_name,benchmark=:benchmark,contract_amount=:contract_amount,

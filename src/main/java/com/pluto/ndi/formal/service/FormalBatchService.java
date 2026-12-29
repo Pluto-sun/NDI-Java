@@ -55,7 +55,7 @@ public class FormalBatchService {
             if (w==null) { result.add(row); continue; }
             var errors=new ArrayList<String>();
             Map<String,Object> existing=null;
-            if (!validator.validate(w).isEmpty() || ref.provinces().stream().noneMatch(p->p.name().equals(w.sourceProvince())))
+            if (!validator.validate(w).isEmpty() || rows.regions().province(w.sourceProvince()).isEmpty())
                 errors.add("请检查名称、来源组织、来源省分和字段长度");
             if (!scope.contains(w.provinceId(),w.cityId())) errors.add("归属超出导入范围");
             if (duplicates.contains(row.rowNo())) errors.add("文件内编号重复");
@@ -66,9 +66,7 @@ public class FormalBatchService {
                 var match=rows.existing(w.refType(),w.refNo());
                 if (match.isPresent()) {
                     var old=rows.detail(match.get(),false);
-                    var province=(UUID)old.get("provinceId");
-                    var city=(UUID)old.get("cityId");
-                    if (!view.contains(province,city) || !scope.contains(province,city)) {
+                    if (!FormalRegion.visible(view,old)) {
                         errors.add(NUMBER_EXISTS.message());
                     } else {
                         existing=old;
@@ -124,7 +122,7 @@ public class FormalBatchService {
         for (var row:selected) {
             UUID target=row.existing()==null?null:targetId(row);
             var old=locked.get(target);
-            if (old!=null && !formal.scope(actor,"projects:view").contains((UUID)old.get("provinceId"),(UUID)old.get("cityId")))
+            if (old!=null && !FormalRegion.visible(formal.scope(actor,"projects:view"),old))
                 throw DENIED.error();
             var w=row.incoming();
             if (target!=null && !rows.existing(w.refType(),w.refNo()).filter(target::equals).isPresent())

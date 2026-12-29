@@ -135,7 +135,7 @@ public class FormalService {
     public Map<String,Object> detail(UUID actor, UUID id) {
         var s=scope(actor,"projects:view");
         var item=rows.detail(id,false);
-        if (!contains(s,item)) throw DENIED.error();
+        if (!FormalRegion.visible(s,item)) throw DENIED.error();
         editAccess(actor).accept(item);
         identity.findPermissionScope(actor,"opportunities:view").ifPresent(scope ->
                 item.put("linkedOpportunities",rows.mergeOpportunities(id).stream()
@@ -185,7 +185,7 @@ public class FormalService {
         var id=rows.existing(ref.refType(),ref.refNo());
         if (id.isEmpty()) return Map.of();
         var item=rows.detail(id.get(),false);
-        if (!contains(s,item)) throw numbers.collision(actor,item);
+        if (!FormalRegion.visible(s,item)) throw numbers.collision(actor,item);
         return Map.of("existing",detail(actor,id.get()));
     }
 
@@ -202,14 +202,17 @@ public class FormalService {
     }
 
     private void authorize(UUID actor, Change change, boolean pending,String kind) {
-        boolean mergeAutoCreate = "CREATE".equals(kind) && change.projectId() != null
-                && change.before() != null && change.before().data().contractAmount() == null;
+        boolean mergeAutoCreate = false;
+        if (("CREATE".equals(kind) || "IMPORT".equals(kind)) && change.projectId()!=null) {
+            var live = rows.detail(change.projectId(),true);
+            if (!FormalRegion.visible(scope(actor,"projects:view"),live)) throw DENIED.error();
+            mergeAutoCreate = isMergeableAutoCreated(live);
+            if ("CREATE".equals(kind) && !mergeAutoCreate) throw CONFLICT.error();
+        }
         var action=(change.projectId()==null || mergeAutoCreate) ? "projects:create" : "projects:edit";
         if ("DELETE".equals(kind)) action="projects:delete";
         if ("IMPORT".equals(kind)) {
-            boolean importMergeAuto = change.projectId() != null
-                    && change.before() != null && change.before().data().contractAmount() == null;
-            if (change.projectId()!=null && !importMergeAuto && !covers(scope(actor,"projects:edit"),change))
+            if (change.projectId()!=null && !mergeAutoCreate && !covers(scope(actor,"projects:edit"),change))
                 throw DENIED.error();
             action="projects:import";
         }
@@ -218,7 +221,7 @@ public class FormalService {
         } else if (!covers(scope(actor,action),change)) {
             throw DENIED.error();
         }
-        if (change.after()!=null && "OVERWRITE".equals(change.after().data().action())
+        if (!mergeAutoCreate && change.after()!=null && "OVERWRITE".equals(change.after().data().action())
                 && !covers(scope(actor,"projects:create"),change)) throw DENIED.error();
         numbers.authorize(actor,change,kind);
         if (pending) require(actor,"approvals:view");
@@ -239,7 +242,7 @@ public class FormalService {
         w.products().checkedTotal(w.contractAmount());
         org.findOptionalCityLocation(w.provinceId(),w.cityId()).orElseThrow(INVALID::error);
         if (w.industryCode()!=null && !rows.industries().containsKey(w.industryCode())) throw INVALID.error();
-        return org.findEnabledProvinceByName(w.sourceProvince().strip()).orElseThrow(INVALID::error).name();
+        return rows.regions().province(w.sourceProvince()).orElseThrow(INVALID::error).name();
     }
 
     Snapshot proposal(FormalWrite w, Map<String,Object> row) {
@@ -324,8 +327,7 @@ public class FormalService {
         if (existingId.isPresent()) {
             var existingRow = rows.detail(existingId.get(), true);
             if (isMergeableAutoCreated(existingRow)) {
-                if (!contains(scope(actor,"projects:create"),existingRow)
-                        || !contains(scope(actor,"projects:view"),existingRow)) throw numbers.collision(actor,existingRow);
+                if (!FormalRegion.visible(scope(actor,"projects:view"),existingRow)) throw numbers.collision(actor,existingRow);
                 if (Boolean.TRUE.equals(existingRow.get("pendingApproval"))) throw CONFLICT.error();
                 var change = new Change(existingId.get(), (Long) existingRow.get("version"),
                         before(existingRow), proposal(w, existingRow));

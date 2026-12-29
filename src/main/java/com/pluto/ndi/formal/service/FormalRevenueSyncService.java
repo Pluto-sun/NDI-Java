@@ -254,6 +254,7 @@ public class FormalRevenueSyncService {
                 revenueName,
                 provinceId,
                 sourceProvince,
+                existing.sourceOrg(),
                 result.revenueTotal(),
                 result.revenueNet5g(),
                 result.revenueGewu(),
