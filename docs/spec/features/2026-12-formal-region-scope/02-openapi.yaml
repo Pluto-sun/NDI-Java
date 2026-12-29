@@ -1,0 +1,105 @@
+openapi: 3.0.3
+info:
+  title: 正式项目区域可见性增量
+  version: '2026-12'
+  description: |
+    沿用原认证、请求、响应封装与业务状态码。仅列范围变化及相关拒绝语义。
+    各操作按自身实时权限取范围。全国不限，省市按归属 OR 来源并集，双命中只计一次。
+    原筛选仍按原字段与范围取交集。来源 ID 仅供内部鉴权，不新增响应或导出列。
+    只因来源可见且无归属写权时，列表及详情 canEdit、canEditNumber 均为 false。
+    写入沿用原动作和归属权限，含锁内复核。纯自动建项补录按 AC-03 的写入链路及 PRD B 例外执行。
+servers:
+  - url: /api/v1
+paths:
+  /formal-projects:
+    get:
+      operationId: listFormalProjects
+      responses:
+        '200': {description: 'projects:view 过滤后分页，total 与列表同范围，保留原编辑及改号条件'}
+        '403': {$ref: '#/components/responses/Denied'}
+    post:
+      operationId: createFormalProject
+      responses:
+        '200': {description: 新建或符合条件的纯自动项目补录，按原策略生效或送审}
+        '403': {$ref: '#/components/responses/Denied'}
+  /formal-projects/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      operationId: getFormalProject
+      responses:
+        '200': {description: 'projects:view 可见，关联商机另按 opportunities:view 过滤'}
+        '403': {$ref: '#/components/responses/Denied'}
+    put:
+      operationId: updateFormalProject
+      responses:
+        '200': {description: 编辑或改号沿用原归属及动作限制}
+        '403': {$ref: '#/components/responses/Denied'}
+  /formal-projects/export:
+    get:
+      operationId: exportFormalProjects
+      responses:
+        '200': {description: '按 projects:export 的范围返回既有 XLSX'}
+        '403': {$ref: '#/components/responses/Denied'}
+  /formal-projects/check-conflict:
+    post:
+      operationId: checkFormalConflict
+      responses:
+        '200': {description: 可见冲突返回 existing 详情及相同只读标记，无冲突返回空对象}
+        '409': {description: 范围外冲突不返回目标，别名和预留仍按原规则处理}
+        '403': {$ref: '#/components/responses/Denied'}
+  /formal-projects/governance/overview:
+    get:
+      operationId: getFormalGovernance
+      responses:
+        '200': {description: 'projects.governance:view 限定正式项目异常及计数，独立计收过滤不变'}
+        '403': {$ref: '#/components/responses/Denied'}
+  /formal-projects/merges:
+    get:
+      operationId: listFormalMerges
+      responses:
+        '200': {description: 'projects.merges:view 覆盖全部参与项目及历史位置后再分页'}
+        '403': {$ref: '#/components/responses/Denied'}
+    post:
+      operationId: submitFormalMerge
+      responses:
+        '200': {description: 按原策略合并或送审}
+        '403': {$ref: '#/components/responses/Denied'}
+  /formal-projects/merges/preview:
+    post:
+      operationId: previewFormalMerge
+      responses:
+        '200': {description: '逐个校验主项目与所有源项目 projects.merges:view，关联商机单独裁剪'}
+        '403': {$ref: '#/components/responses/Denied'}
+  /formal-projects/merges/{id}/rollback:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      operationId: rollbackFormalMerge
+      responses:
+        '200': {description: 按原归属授权整批撤销并恢复来源}
+        '403': {$ref: '#/components/responses/Denied'}
+  /revenue/entries/annual-overview:
+    get:
+      operationId: getRevenueAnnualOverview
+      responses:
+        '200': {$ref: '#/components/responses/Annual'}
+        '403': {$ref: '#/components/responses/Denied'}
+  /revenue/cockpit/annual-overview:
+    get:
+      operationId: getCockpitAnnualOverview
+      responses:
+        '200': {$ref: '#/components/responses/Annual'}
+        '403': {$ref: '#/components/responses/Denied'}
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Annual:
+      description: '保留 cockpit.revenue:view，格物正式项目部分按 projects:view 双口径，归属分组及计收范围不变'
+    Denied:
+      description: 缺少所需权限或范围不足，来源命中不授予任何写权，写入整笔拒绝且不生成审批单

@@ -190,6 +190,7 @@ public class FormalRevenueSyncMapper {
         jdbc.update("""
                 INSERT INTO formal_project (
                     id, ref_type, ref_no, biz_no_fallback, source_org, source_province, province_id, city_id,
+                    source_province_id, source_city_id,
                     unified_name, name_locked, revenue_name,
                     contract_amount, net5g, gewu, big_data, wangwu,
                     revenue_total, revenue_net5g, revenue_gewu, revenue_big_data, revenue_wangwu,
@@ -198,6 +199,7 @@ public class FormalRevenueSyncMapper {
                     version_no, created_by, created_at, updated_by, updated_at
                 ) VALUES (
                     UUID_TO_BIN(:id), :refType, :refNo, :fallback, :sourceOrg, :sourceProvince, UUID_TO_BIN(:provinceId), NULL,
+                    :sourceProvinceId, :sourceCityId,
                     :unifiedName, FALSE, :revenueName,
                     NULL, NULL, NULL, NULL, NULL,
                     :revenueTotal, :revenueNet5g, :revenueGewu, :revenueBigData, :revenueWangwu,
@@ -205,7 +207,7 @@ public class FormalRevenueSyncMapper {
                     FALSE, TRUE, FALSE, :attributionConflict, :revenueEntryCount,
                     0, UUID_TO_BIN(:actor), UTC_TIMESTAMP(6), UUID_TO_BIN(:actor), UTC_TIMESTAMP(6)
                 )
-                """, new MapSqlParameterSource("id", id.toString())
+                """, regionParams(id,sourceProvince,sourceOrg)
                 .addValue("refType", refType)
                 .addValue("refNo", refNo).addValue("fallback",fallback)
                 .addValue("sourceOrg", sourceOrg)
@@ -225,6 +227,11 @@ public class FormalRevenueSyncMapper {
                 .addValue("actor", actorId.toString()));
     }
 
+    private MapSqlParameterSource regionParams(UUID id,String province,String org) {
+        return FormalRegionMapper.bind(new MapSqlParameterSource("id",id.toString()),
+                FormalRegionMapper.catalog(jdbc).resolve(province,org));
+    }
+
     public int updateSyncedFields(
             UUID id,
             UUID actorId,
@@ -232,6 +239,7 @@ public class FormalRevenueSyncMapper {
             String revenueName,
             UUID provinceId,
             String sourceProvince,
+            String sourceOrg,
             BigDecimal revenueTotal,
             BigDecimal revenueNet5g,
             BigDecimal revenueGewu,
@@ -247,6 +255,7 @@ public class FormalRevenueSyncMapper {
                     revenue_name = :revenueName,
                     province_id = UUID_TO_BIN(:provinceId),
                     source_province = :sourceProvince,
+                    source_province_id = :sourceProvinceId, source_city_id = :sourceCityId,
                     revenue_total = :revenueTotal,
                     revenue_net5g = :revenueNet5g,
                     revenue_gewu = :revenueGewu,
@@ -260,7 +269,7 @@ public class FormalRevenueSyncMapper {
                     updated_by = UUID_TO_BIN(:actor),
                     updated_at = UTC_TIMESTAMP(6)
                 WHERE id = UUID_TO_BIN(:id) AND active_key = 1
-                """, new MapSqlParameterSource("id", id.toString())
+                """, regionParams(id,sourceProvince,sourceOrg)
                 .addValue("actor", actorId.toString())
                 .addValue("unifiedName", unifiedName)
                 .addValue("revenueName", revenueName)

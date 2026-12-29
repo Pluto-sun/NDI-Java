@@ -31,7 +31,7 @@ final class FormalNumbers {
     }
 
     BusinessException collision(UUID actor, Map<String,Object> item) {
-        boolean visible=identity.findPermissionScope(actor,"projects:view").filter(s->contains(s,item)).isPresent();
+        boolean visible=identity.findPermissionScope(actor,"projects:view").filter(s->FormalRegion.visible(s,item)).isPresent();
         Map<String,Object> fields=new LinkedHashMap<>();
         fields.put("inScope",visible);
         boolean editable=visible && identity.findPermissionScope(actor,"projects:edit").filter(s->contains(s,item)).isPresent();

@@ -87,7 +87,7 @@ public class ConversionLedger {
 
     private boolean visible(UUID actor, Map<String,Object> row) {
         return identity.findPermissionScope(actor,"projects:view")
-                .filter(s->s.contains((UUID)row.get("provinceId"),(UUID)row.get("cityId"))).isPresent();
+                .filter(s->FormalRegion.visible(s,row)).isPresent();
     }
 
     public void release(UUID request) { locks.release(request); }

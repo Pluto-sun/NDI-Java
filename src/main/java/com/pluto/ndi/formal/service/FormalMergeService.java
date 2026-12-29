@@ -1,6 +1,7 @@
 package com.pluto.ndi.formal.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pluto.ndi.formal.dto.FormalRegion;
 import com.pluto.ndi.formal.dto.FormalData.*;
 import com.pluto.ndi.formal.dto.Decision;
 import com.pluto.ndi.formal.mapper.FormalApprovalMapper;
@@ -229,7 +230,7 @@ public class FormalMergeService {
         if (approval==null) audit.record(actor,"FORMAL_PROJECT_MERGE",id,"SUBMIT",details);
         merges.apply(id,number,actor,reviewer,approval,request.mergeReason(),from,merged);
         if (revenues.updateSyncedFields(to,reviewer==null?actor:reviewer,(String)merged.get("unifiedName"),
-                (String)merged.get("revenueName"),(UUID)merged.get("provinceId"),(String)merged.get("sourceProvince"),
+                (String)merged.get("revenueName"),(UUID)merged.get("provinceId"),(String)merged.get("sourceProvince"),(String)merged.get("sourceOrg"),
                 sync.revenueTotal(),sync.revenueNet5g(),sync.revenueGewu(),sync.revenueBigData(),sync.revenueWangwu(),
                 sync.revenueStatus(),merges.encode(sync.revenueYears()),AttributionBaseline.conflict(revenues,to,(UUID)merged.get("provinceId"),rows,
                         sync.attributionConflict(),true),sync.effectiveEntryCount())!=1)
@@ -251,7 +252,7 @@ public class FormalMergeService {
         rows.put(pair.targetId(),projects.detail(pair.targetId(),false));
         for (var id:ids) rows.put(id,projects.detail(id,false));
         for (var row : rows.values()) {
-            if (!scope.contains((UUID)row.get("provinceId"), (UUID)row.get("cityId"))) throw DENIED.error();
+            if (!FormalRegion.visible(scope,row)) throw DENIED.error();
             if (refs.occupied(Ref.of(row))) throw CONFLICT.error();
         }
         return preview(actor,pair,rows,false);
