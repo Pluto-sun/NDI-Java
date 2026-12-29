@@ -37,6 +37,7 @@ info:
 
 ndi:
   storage:
+    same-origin: ${NDI_MINIO_SAME_ORIGIN:true}
     browser-access:
       origins: ${NDI_MINIO_BROWSER_ORIGINS:}
   backup:

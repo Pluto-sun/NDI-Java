@@ -46,6 +46,7 @@ case "$url" in
  */minio/health/ready) [[ ! -f /test-control/fail-minio ]] ;;
  */api/v1/auth/mode) echo '\''{"data":{"mode":"SESSION"}}'\'' ;;
  */api/v1/projects) printf 401 ;;
+ */ndi-probe) printf 403 ;;
  *) echo '\''<html><div id="root"></div></html>'\'' ;;
 esac
 '
@@ -147,6 +148,10 @@ run_deploy --check
 run_deploy --deploy
 grep -q 'listen 8088;' /etc/nginx/conf.d/ndi.conf
 grep -q 'listen 9002;' /etc/nginx/conf.d/ndi.conf
+grep -Fq 'proxy_set_header Host 127.0.0.1:9000;' /etc/nginx/conf.d/ndi.conf
+sed -i '/^NDI_MINIO_PUBLIC_ENDPOINT=/d' /etc/ndi/application.env
+run_deploy --check
+echo NDI_MINIO_PUBLIC_ENDPOINT=http://192.0.2.10:9002 >> /etc/ndi/application.env
 ! grep -q ssl_certificate /etc/nginx/conf.d/ndi.conf
 sed -i 's/NDI_SECURE_COOKIE=false/NDI_SECURE_COOKIE=true/' /etc/ndi/application.env
 expect_failure --check 'COOKIE'
@@ -155,15 +160,17 @@ echo '通过：HTTP 双端口无证书部署，以及 Cookie 协议不匹配拦�
 
 sed -i 's/FILES_PORT=9002/FILES_PORT=8088/' /etc/ndi/deploy.conf
 sed -i 's@192.0.2.10:9002@192.0.2.10:8088@' /etc/ndi/application.env
+run_deploy --check
+echo NDI_MINIO_SAME_ORIGIN=false >> /etc/ndi/application.env
 expect_failure --check 'NDI_MINIO_SIGNING_REGION'
 printf '%s\n' 'NDI_MINIO_SIGNING_REGION=us-east-1' >> /etc/ndi/application.env
 run_deploy --check
 run_deploy --deploy
 [[ "$(grep -c 'listen 8088;' /etc/nginx/conf.d/ndi.conf)" == 1 ]]
 ! grep -q 'listen 9002;' /etc/nginx/conf.d/ndi.conf
-grep -Fq 'location ~ ^/ndi-documents(?:/|$)' /etc/nginx/conf.d/ndi.conf
+grep -Fq 'location ^~ /ndi-documents/' /etc/nginx/conf.d/ndi.conf
 grep -Fq 'proxy_set_header Host $http_host;' /etc/nginx/conf.d/ndi.conf
-echo '通过：HTTP 同端口部署、MinIO 路由、签名 Region 必填。'
+echo '通过：回滚 HTTP 同端口部署、MinIO 路由、签名 Region 必填。'
 
 # 外网 8010 映射本机 8088：签名及对外 Origin 使用公网端口，Nginx 继续监听本机端口。
 new_bundle
@@ -192,6 +199,7 @@ sed -i '/^PUBLIC_WEB_PORT=/d; /^PUBLIC_FILES_PORT=/d; s/PUBLIC_IP=198.51.100.10/
 sed -i 's@http://198.51.100.10:8010@http://192.0.2.10:8088@' /etc/ndi/application.env
 
 
+sed -i '/^NDI_MINIO_SAME_ORIGIN=/d' /etc/ndi/application.env
 # 明确登记双入口时，应用站点具备桶代理，别名严格来自配置。
 new_bundle
 printf '%s\n' 'NDI_MINIO_BROWSER_ORIGINS=http://192.0.2.10:8088,http://100.127.25.120:8088' >> /etc/ndi/application.env
@@ -205,7 +213,7 @@ expect_failure --check '必须包含当前应用公网'
 sed -i 's@NDI_MINIO_BROWSER_ORIGINS=.*@NDI_MINIO_BROWSER_ORIGINS=http://192.0.2.10:8088,http://100.127.25.120:8088@' /etc/ndi/application.env
 run_deploy --deploy
 grep -q 'server_name 192.0.2.10 .*100.127.25.120' /etc/nginx/conf.d/ndi.conf
-grep -Fq 'location ~ ^/ndi-documents(?:/|$)' /etc/nginx/conf.d/ndi.conf
+grep -Fq 'location ^~ /ndi-documents/' /etc/nginx/conf.d/ndi.conf
 sed -i '/^NDI_MINIO_BROWSER_ORIGINS=/d' /etc/ndi/application.env
 echo '通过：文件双入口代理、明确域名登记及非法入口拒绝。'
 

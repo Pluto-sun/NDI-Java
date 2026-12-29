@@ -214,7 +214,7 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
 
   void put(UploadIntent upload, byte[] data) throws Exception {
     var req =
-        HttpRequest.newBuilder(URI.create(upload.uploadUrl()))
+        HttpRequest.newBuilder(storageUri(upload.uploadUrl()))
             .header("Content-Type", upload.requiredHeaders().get("Content-Type"))
             .PUT(HttpRequest.BodyPublishers.ofByteArray(data))
             .build();
@@ -858,7 +858,7 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
     assertThatThrownBy(() -> archives.download(leader, intent.documentId())).isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> archives.delete(group, intent.documentId())).isInstanceOf(BusinessException.class);
     var client = HttpClient.newHttpClient();
-    assertThat(client.send(HttpRequest.newBuilder(URI.create(intent.uploadUrl())).header("Content-Type", "application/octet-stream")
+    assertThat(client.send(HttpRequest.newBuilder(storageUri(intent.uploadUrl())).header("Content-Type", "application/octet-stream")
         .PUT(HttpRequest.BodyPublishers.ofByteArray(content)).build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
     var complete = archives.complete(reporter, intent.documentId());
     assertThat(archives.complete(reporter, intent.documentId()).id()).isEqualTo(complete.id());
@@ -872,7 +872,7 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
     var downloaded = archives.download(group, intent.documentId());
     var prefix = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_").withZone(java.time.ZoneId.of("Asia/Shanghai")).format(complete.completedAt());
     assertThat(downloaded.fileName()).isEqualTo(prefix + "待解密.ZIP");
-    var response = client.send(HttpRequest.newBuilder(URI.create(downloaded.attachmentUrl())).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+    var response = client.send(HttpRequest.newBuilder(storageUri(downloaded.attachmentUrl())).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
     assertThat(response.body()).isEqualTo(content);
     assertThat(response.headers().firstValue("Content-Disposition").orElseThrow()).contains(prefix);
     assertThatThrownBy(() -> archives.delete(group, intent.documentId())).isInstanceOf(BusinessException.class);
@@ -894,7 +894,7 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
     var hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content));
     var intent = archives.begin(leader, new UploadCommand(null, "伪装.zip", null, content.length, hash));
     var client = HttpClient.newHttpClient();
-    client.send(HttpRequest.newBuilder(URI.create(intent.uploadUrl())).header("Content-Type", "application/octet-stream")
+    client.send(HttpRequest.newBuilder(storageUri(intent.uploadUrl())).header("Content-Type", "application/octet-stream")
         .PUT(HttpRequest.BodyPublishers.ofByteArray(content)).build(), HttpResponse.BodyHandlers.discarding());
     assertThatThrownBy(() -> archives.complete(leader, intent.documentId())).isInstanceOf(BusinessException.class);
     assertThat(archives.list(leader, 0, 10).items()).isEmpty();

@@ -54,7 +54,7 @@ class MinioObjectStorageIT {
 
         storage.ensureBucket("ndi-it-documents");
         var uploadUrl = storage.signUpload("ndi-it-documents", stagingKey);
-        var upload = HttpRequest.newBuilder(URI.create(uploadUrl))
+        var upload = HttpRequest.newBuilder(URI.create(endpoint).resolve(uploadUrl))
                 .header("Content-Type", "application/pdf")
                 .PUT(HttpRequest.BodyPublishers.ofByteArray(original)).build();
         assertThat(http.send(upload, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
@@ -62,11 +62,11 @@ class MinioObjectStorageIT {
         assertThat(storage.sealAndVerify("ndi-it-documents", stagingKey, objectKey,
                 original.length, "application/pdf", expectedHash)).isNotBlank();
         var downloadUrl = storage.signDownload("ndi-it-documents", objectKey);
-        assertThat(http.send(HttpRequest.newBuilder(URI.create(downloadUrl)).GET().build(),
+        assertThat(http.send(HttpRequest.newBuilder(URI.create(endpoint).resolve(downloadUrl)).GET().build(),
                 HttpResponse.BodyHandlers.ofByteArray()).body()).isEqualTo(original);
 
         var filename = "原始材料 01.pdf";
-        var attachment = http.send(HttpRequest.newBuilder(URI.create(
+        var attachment = http.send(HttpRequest.newBuilder(URI.create(endpoint).resolve(
                 storage.signAttachment("ndi-it-documents", objectKey, filename))).GET().build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(attachment.statusCode()).isEqualTo(200);
@@ -76,7 +76,7 @@ class MinioObjectStorageIT {
         assertThat(disposition.isAttachment()).isTrue();
         assertThat(disposition.getFilename()).isEqualTo(filename);
 
-        var overwritten = HttpRequest.newBuilder(URI.create(uploadUrl))
+        var overwritten = HttpRequest.newBuilder(URI.create(endpoint).resolve(uploadUrl))
                 .header("Content-Type", "application/pdf")
                 .PUT(HttpRequest.BodyPublishers.ofString("替换内容")).build();
         assertThat(http.send(overwritten, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
@@ -87,7 +87,7 @@ class MinioObjectStorageIT {
                 replacement.length, "application/pdf", replacementHash));
         assertThat(invalidContent).isInstanceOf(BusinessException.class);
         assertThat(((BusinessException) invalidContent).errorCode()).isEqualTo(DocumentErrorCode.INTEGRITY_FAILED);
-        assertThat(http.send(HttpRequest.newBuilder(URI.create(downloadUrl)).GET().build(),
+        assertThat(http.send(HttpRequest.newBuilder(URI.create(endpoint).resolve(downloadUrl)).GET().build(),
                 HttpResponse.BodyHandlers.ofByteArray()).body()).isEqualTo(original);
     }
 
@@ -128,7 +128,7 @@ class MinioObjectStorageIT {
             var hash=HexFormat.of().formatHex(digest.digest());
             storage.ensureBucket("ndi-it-documents");
             var key="staging/"+UUID.randomUUID(); var target="objects/"+UUID.randomUUID();
-            var response=HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(storage.signUpload("ndi-it-documents",key))).header("Content-Type","application/octet-stream").PUT(HttpRequest.BodyPublishers.ofFile(path)).build(),HttpResponse.BodyHandlers.discarding());
+            var response=HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(endpoint).resolve(storage.signUpload("ndi-it-documents",key))).header("Content-Type","application/octet-stream").PUT(HttpRequest.BodyPublishers.ofFile(path)).build(),HttpResponse.BodyHandlers.discarding());
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(storage.sealAndVerify("ndi-it-documents",key,target,java.nio.file.Files.size(path),"application/octet-stream",hash)).isNotBlank();
             storage.remove("ndi-it-documents",key);storage.remove("ndi-it-documents",target);
@@ -136,7 +136,7 @@ class MinioObjectStorageIT {
     }
 
     @Test
-    void registeredEntriesUploadAndDownloadSameObjectThroughRealProxyWithoutRewritingSignature() throws Exception {
+    void legacyRegisteredEntriesUploadAndDownloadSameObjectThroughRealProxyWithoutRewritingSignature() throws Exception {
         try(var network=org.testcontainers.containers.Network.newNetwork();
             var backend=new GenericContainer<>(DockerImageName.parse("netiedge/minio:RELEASE.2025-01-20T14-49-07Z"))
                 .withTmpFs(java.util.Map.of("/data", "rw,size=256m"))
@@ -151,7 +151,7 @@ class MinioObjectStorageIT {
             proxy.start();
             String first="http://"+proxy.getHost()+":"+proxy.getMappedPort(8088);
             String second="http://"+proxy.getHost()+":"+proxy.getMappedPort(8010);
-            var props=new StorageProperties("http://"+backend.getHost()+":"+backend.getMappedPort(9000),first,"ndi_dual_test","ndi_dual_test_password","ndi-documents",true,"us-east-1");
+            var props=new StorageProperties("http://"+backend.getHost()+":"+backend.getMappedPort(9000),first,"ndi_dual_test","ndi_dual_test_password","ndi-documents",true,"us-east-1",false);
             var storage=new MinioObjectStorage(props,new BrowserStorageEndpointResolver(props,new com.pluto.ndi.documents.config.BrowserStorageProperties(java.util.List.of(first,second))));
             storage.ensureBucket("ndi-documents");
             byte[] body="%PDF-1.7\n双入口验收".getBytes(StandardCharsets.UTF_8);

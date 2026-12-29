@@ -118,7 +118,8 @@ MIXED = {
                  '审批规则保存': 'workflow revenue opportunities'},
     'session/approval-self-review': {'真实会话动态授权': 'workflow opportunities',
                                      '真实接口人': 'workflow revenue'},
-    SESSION_GOLDEN: {'正式登录': 'admin', '管理员保存': 'admin', '快捷勾选': 'admin',
+    SESSION_GOLDEN: {'两套登录入口': 'shared capability', '同源对象代理': 'shared capability',
+                     '正式登录': 'admin', '管理员保存': 'admin', '快捷勾选': 'admin',
                      '管理员创建': 'admin', '在线排产': 'scheduling admin'},
 }
 SHARED_PATHS = (

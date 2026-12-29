@@ -55,6 +55,18 @@ class BrowserStorageEndpointResolverTest {
   }
 
   @Test
+  void sameOriginSigningStillRejectsUnregisteredHosts() {
+    var resolver = new BrowserStorageEndpointResolver(
+        storage, new BrowserStorageProperties(List.of("https://app.example")));
+    var signer = new MinioObjectStorage(storage, resolver);
+    request("app.example", "https", "127.0.0.1", null);
+    assertThat(signer.signUpload("ndi-documents", "staging/key")).startsWith("/ndi-documents/");
+    request("evil.example", "https", "127.0.0.1", null);
+    assertThatThrownBy(() -> signer.signAttachment("ndi-documents", "objects/key", "资料.pdf"))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
   void supportsTrustedTlsProxyButNeverTrustsRemoteForwardedProtocol() {
     var resolver =
         new BrowserStorageEndpointResolver(
@@ -88,7 +100,7 @@ class BrowserStorageEndpointResolverTest {
             () ->
                 new BrowserStorageEndpointResolver(
                     new StorageProperties(
-                        "http://x", "http://y", "a", "b", "ndi-documents", false, null),
+                        "http://x", "http://y", "a", "b", "ndi-documents", false, null, false),
                     new BrowserStorageProperties(List.of("http://x"))))
         .isInstanceOf(IllegalArgumentException.class);
   }

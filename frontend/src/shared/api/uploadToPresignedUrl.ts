@@ -20,6 +20,9 @@ export async function uploadToPresignedUrl(
 ): Promise<void> {
   const response = await fetch(target.uploadUrl, {
     method: target.method,
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
     headers: target.requiredHeaders,
     body,
     signal: options?.signal,

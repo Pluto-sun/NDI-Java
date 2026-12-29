@@ -157,7 +157,7 @@ done
 
 NDI_DATASOURCE_URL='jdbc:mysql://127.0.0.1:13317/ndi?serverTimezone=UTC' \
 NDI_DATASOURCE_USERNAME=ndi NDI_DATASOURCE_PASSWORD=ndi_e2e_password \
-NDI_MINIO_ENDPOINT=http://127.0.0.1:19000 NDI_MINIO_PUBLIC_ENDPOINT=http://127.0.0.1:19000 \
+NDI_MINIO_SAME_ORIGIN=true NDI_MINIO_BUCKET=ndi-documents NDI_MINIO_ENDPOINT=http://127.0.0.1:19000 NDI_MINIO_PUBLIC_ENDPOINT=http://127.0.0.1:19000 \
 NDI_MINIO_ACCESS_KEY=ndi_e2e_admin NDI_MINIO_SECRET_KEY=ndi_e2e_minio_password \
 NDI_APPROVAL_REMINDERS_ENABLED=false NDI_PROJECT_INACTIVITY_ENABLED=false \
 NDI_BACKUP_ENABLED=true NDI_BACKUP_DIRECTORY="${backup_directory}" \
@@ -197,7 +197,7 @@ fi
 
 if [[ -n "$custom_cmd" ]]; then
   cd frontend
-  NDI_DEV_API_TARGET=http://127.0.0.1:18080 NDI_FRONTEND_HOST=127.0.0.1 \
+  NDI_MINIO_ENDPOINT=http://127.0.0.1:19000 NDI_MINIO_BUCKET=ndi-documents NDI_DEV_API_TARGET=http://127.0.0.1:18080 NDI_FRONTEND_HOST=127.0.0.1 \
     node node_modules/vite/bin/vite.js --port 15173 --strictPort \
     > "${log_directory}/frontend.log" 2>&1 &
   frontend_pid=$!

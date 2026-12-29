@@ -6,8 +6,11 @@ export async function openProjectDocument(projectId: string, documentId: string)
   if (preview) preview.opener = null;
   try {
     const { downloadUrl } = await projectsApi.downloadUrl(projectId, documentId);
-    if (preview) preview.location.href = downloadUrl;
-    else window.location.assign(downloadUrl);
+    // about:blank 新窗口没有可用的源地址，按发起页面解析根路径，并保留旧绝对链接。
+    const target = new URL(downloadUrl, window.location.origin);
+    if (!['http:', 'https:'].includes(target.protocol)) throw new Error('资料预览地址无效');
+    if (preview) preview.location.replace(target.href);
+    else window.location.assign(target.href);
   } catch (cause) {
     preview?.close();
     throw cause;

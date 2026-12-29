@@ -1,18 +1,33 @@
-    # 保留原始路径、查询参数和 Host，供 MinIO 校验预签名。
-    location ~ ^/@@MINIO_BUCKET_PATTERN@@(?:/|$) {
+    location ^~ /@@MINIO_BUCKET@@/ {
+        if ($request_method !~ ^(GET|HEAD|PUT)$) { return 405; }
+        if ($args !~ "(^|&)X-Amz-Signature=[a-f0-9]{64}(&|$)") { return 403; }
         client_max_body_size 100m;
+        client_body_timeout 300s;
+        send_timeout 300s;
+        # 不附加 URI 或 rewrite，保留原始路径、百分号编码及完整查询串。
         proxy_pass http://@@MINIO_UPSTREAM@@;
         proxy_http_version 1.1;
-        proxy_set_header Host $http_host;
-        proxy_set_header Cookie "";
-        proxy_set_header Authorization "";
+        proxy_pass_request_headers off;
+        proxy_set_header Host @@MINIO_SIGNED_HOST@@;
+        proxy_set_header Content-Type $http_content_type;
+        proxy_set_header Range $http_range;
+        proxy_set_header If-Range $http_if_range;
+        proxy_set_header If-None-Match $http_if_none_match;
+        proxy_set_header If-Modified-Since $http_if_modified_since;
         proxy_request_buffering off;
         proxy_buffering off;
-        proxy_read_timeout 120s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header X-Content-Type-Options;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+        add_header Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" always;
     }
 
     location = /minio/health/ready {
         allow 127.0.0.1;
         deny all;
         proxy_pass http://@@MINIO_UPSTREAM@@;
+        proxy_pass_request_headers off;
     }

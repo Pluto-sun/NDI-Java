@@ -57,7 +57,7 @@ for file in "$deploy_conf" "$app_env"; do
     if [[ "$(stat -c %u "$file")" == 0 && "$(stat -c %a "$file")" == 600 ]]; then report PASS "配置权限：$file"; else report FAIL "配置需 root 所有、0600：$file"; fi
   else report UNKNOWN "配置尚未初始化或不可读：$file"; fi
 done
-for key in NDI_DATASOURCE_URL NDI_DATASOURCE_USERNAME NDI_DATASOURCE_PASSWORD NDI_MINIO_ENDPOINT NDI_MINIO_PUBLIC_ENDPOINT NDI_MINIO_BUCKET NDI_MINIO_ACCESS_KEY NDI_MINIO_SECRET_KEY; do
+for key in NDI_DATASOURCE_URL NDI_DATASOURCE_USERNAME NDI_DATASOURCE_PASSWORD NDI_MINIO_ENDPOINT NDI_MINIO_BUCKET NDI_MINIO_ACCESS_KEY NDI_MINIO_SECRET_KEY; do
   value=$(read_value "$app_env" "$key")
   if [[ -n "$value" && "$value" != *CHANGE_ME* ]]; then report PASS "已填写：$key（值不展示）"; else report UNKNOWN "待填写：$key"; fi
 done
@@ -83,18 +83,22 @@ fi
 shared_http_port=false
 if [[ "$deploy_mode" == http && "$web_port" == "$files_port" ]]; then
   shared_http_port=true
-  if [[ -n "$public_ip" && "$(read_value "$app_env" NDI_MINIO_PUBLIC_ENDPOINT)" == "http://$public_ip:$public_files_port" ]]; then
-    report PASS 'MinIO 公共地址与配置的 HTTP 公网文件入口一致。'
-  else
-    report FAIL 'HTTP 同监听端口模式的 MinIO 公共地址必须匹配配置的公网文件入口。'
-  fi
-  if [[ "$(read_value "$app_env" NDI_MINIO_SIGNING_REGION)" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]]; then
-    report PASS '已配置 MinIO 签名 Region（需与桶实际区域一致）。'
-  else
-    report FAIL 'HTTP 同端口模式需配置 NDI_MINIO_SIGNING_REGION。'
-  fi
 fi
-# 双入口模式按页面入口分别签名，不能再用默认文件站点推断浏览器跨域。
+same_origin=$(read_value "$app_env" NDI_MINIO_SAME_ORIGIN)
+same_origin=${same_origin:-true}
+region=$(read_value "$app_env" NDI_MINIO_SIGNING_REGION)
+if [[ "$same_origin" == true ]]; then
+  region=${region:-us-east-1}
+elif [[ "$same_origin" == false ]]; then
+  expected_files="http://$public_ip:$public_files_port"
+  [[ "$deploy_mode" != https ]] || expected_files="https://$(read_value "$deploy_conf" FILES_HOST)"
+  [[ "$(read_value "$app_env" NDI_MINIO_PUBLIC_ENDPOINT)" == "$expected_files" ]] || report FAIL '回滚模式需匹配 MinIO 公共地址。'
+else
+  report FAIL 'NDI_MINIO_SAME_ORIGIN 仅支持 true/false。'
+fi
+if [[ "$same_origin" == true || "$shared_http_port" == true ]]; then
+  [[ "$region" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]] || report FAIL '请核对 NDI_MINIO_SIGNING_REGION。'
+fi
 browser_entry_mode=false
 browser_origins_value=$(read_value "$app_env" NDI_MINIO_BROWSER_ORIGINS)
 if [[ -n "$browser_origins_value" ]]; then
@@ -112,7 +116,7 @@ if [[ -n "$browser_origins_value" ]]; then
     else browser_entries_valid=false; fi
     [[ "$entry" != "$expected_app_origin" ]] || browser_primary_found=true
   done
-  if [[ "$browser_entries_valid" == true && "$browser_primary_found" == true && "$(read_value "$app_env" NDI_MINIO_SIGNING_REGION)" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]]; then
+  if [[ "$browser_entries_valid" == true && "$browser_primary_found" == true && "$region" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ ]]; then
     browser_entry_mode=true
     report PASS '已登记的浏览器入口使用同源文件签名；仍须实际验证每个入口代理。'
   else report FAIL '文件浏览器入口或签名 Region 无效，入口须包含应用公网 Origin。'; fi
@@ -127,7 +131,9 @@ for port in "${ports[@]}"; do
     if [[ -z "$listener" ]]; then report PASS "TCP $port 未占用。"; else report WARN "TCP $port 已监听；部署 --check 将核对是否由 NDI/Nginx 托管。"; fi
   fi
 done
-endpoint=$(read_value "$app_env" NDI_MINIO_ENDPOINT); endpoint=${endpoint:-http://127.0.0.1:9000}
+endpoint=$(read_value "$app_env" NDI_MINIO_ENDPOINT)
+upstream=$(read_value "$deploy_conf" MINIO_UPSTREAM)
+[[ "$endpoint" == "http://${upstream:-127.0.0.1:9000}" ]] || report FAIL '应用内网 MinIO 地址需与代理上游一致。'
 if [[ "$endpoint" =~ ^https?://[a-zA-Z0-9.:-]+$ ]] && curl --noproxy '*' -fsS --connect-timeout 3 --max-time 8 "$endpoint/minio/health/ready" >/dev/null 2>&1; then report PASS 'MinIO 就绪探针通过（不代表 Bucket/应用权限正确）。'; else report FAIL 'MinIO 就绪探针失败或内网地址无效。'; fi
 db_url=$(read_value "$app_env" NDI_DATASOURCE_URL)
 if [[ "$db_url" =~ ^jdbc:mysql://([a-zA-Z0-9.-]+):([0-9]+)/([a-zA-Z0-9_]+)(\?.*)?$ ]]; then
@@ -146,7 +152,7 @@ if [[ -n "$minio_alias" && "$minio_alias" =~ ^[a-zA-Z0-9_-]+$ && "$bucket" =~ ^[
   if policy=$(timeout 10 mc anonymous get "$minio_alias/$bucket" 2>/dev/null) && [[ "$policy" =~ (^|[^[:alnum:]_])private[^[:alnum:]_]*$ ]]; then report PASS 'Bucket 匿名策略为私有。'; else report UNKNOWN '未确认 Bucket 匿名策略为私有，请人工核对。'; fi
   expected_origin="http://$public_ip:$public_web_port"
   if [[ "$deploy_mode" == https ]]; then expected_origin="https://$(read_value "$deploy_conf" APP_HOST)"; fi
-  if [[ "$browser_entry_mode" == true || "$deploy_mode" == http && "$same_origin_http" == true ]]; then report PASS '应用与附件同源。'
+  if [[ "$same_origin" == true || "$browser_entry_mode" == true || "$deploy_mode" == http && "$same_origin_http" == true ]]; then report PASS '应用与附件同源。'
   elif cors=$(timeout 10 mc cors get "$minio_alias/$bucket" 2>/dev/null) && [[ "$cors" == *"<AllowedOrigin>$expected_origin</AllowedOrigin>"* ]]; then report PASS 'CORS 包含应用精确 Origin（完整规则及浏览器上传仍需验收）。'; else report UNKNOWN 'CORS 未确认包含应用精确 Origin，需人工核对。'; fi
 else report UNKNOWN '未验证 Bucket、私有策略及 CORS；可提供已有 --minio-alias。'; fi
 if command -v getenforce >/dev/null && [[ "$(getenforce)" == Enforcing ]]; then
