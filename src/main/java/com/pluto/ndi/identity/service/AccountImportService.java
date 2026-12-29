@@ -95,7 +95,7 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
                         var header = java.text.Normalizer.normalize(cell.getStringCellValue(),
                                 java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", "");
                         if ((header.contains("密码") || header.contains("password") || header.equals("pwd"))
-                                && !isTemplateContent(cell, layout))
+                                && !isTemplateContent(cell, layout, labels.keySet()))
                             throw invalid("请删除密码列后重新上传");
                     }
                 }
@@ -120,22 +120,29 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
         return layout.size() == labels.size() ? layout : Map.of();
     }
 
-    private static boolean isTemplateContent(Cell cell, Map<String, Integer> layout) {
+    private static boolean isTemplateContent(Cell cell, Map<String, Integer> layout,
+            Set<String> labels) {
         var row = cell.getRow();
         if (layout.isEmpty() || cell.getCellType() != CellType.STRING
                 || row.getRowNum() == 0 || row.getLastCellNum() > layout.size()) return false;
-        if (row.getRowNum() == 1 && ExcelTemplateStyles.isNoteRow(row)) return true;
-        // 仅账号数据行的姓名、邮箱可含关键词，重复表头和孤立的列名仍需拦截。
+        // 重复表头可能再次换序或替换列名。只看模板标签和单元格位置，业务字段留给预检。
+        int headerLabels = 0;
+        int populated = 0;
+        for (var other : row) {
+            if (other.getCellType() == CellType.BLANK) continue;
+            if (other.getCellType() == CellType.STRING) {
+                String text = other.getStringCellValue().strip();
+                if (text.isEmpty()) continue;
+                if (labels.contains(text)) headerLabels++;
+            }
+            populated++;
+        }
+        if (headerLabels >= 2) return false;
+        if (ExcelTemplateStyles.isNoteRow(row)) return row.getRowNum() == 1;
         int column = cell.getColumnIndex();
         if (column != layout.get("displayName") && column != layout.get("email")) return false;
-        var login = row.getCell(layout.get("loginName"));
-        if (login == null) return false;
-        return switch (login.getCellType()) {
-            case STRING -> login.getStringCellValue().strip().matches("1[0-9]{10}");
-            case NUMERIC -> java.math.BigDecimal.valueOf(login.getNumericCellValue())
-                    .stripTrailingZeros().toPlainString().matches("1[0-9]{10}");
-            default -> false;
-        };
+        // 除当前关键词外只有空格或模板列名时，按独立列名或局部表头拦截。
+        return populated > headerLabels + 1;
     }
 
     @Override protected List<ExcelWorkbook.Line> read(byte[] data, Configuration config) throws IOException {

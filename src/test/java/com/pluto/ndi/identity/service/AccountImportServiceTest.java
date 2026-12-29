@@ -105,11 +105,13 @@ class AccountImportServiceTest {
 
     @ParameterizedTest
     @CsvSource({
-            "【填写说明】请勿在此填写密码,测试,test@example.org",
-            "【填写说明】旧版说明,密码安全专员,test@example.org",
-            "【填写说明】旧版说明,测试,password.ops@example.com"
+            "【填写说明】请勿在此填写密码,13800000001,测试,test@example.org",
+            "【填写说明】旧版说明,13800000001,密码安全专员,test@example.org",
+            "【填写说明】旧版说明,13800000001,测试,password.ops@example.com",
+            "【填写说明】旧版说明,12345,密码安全专员,test@example.org",
+            "【填写说明】旧版说明,,测试,password.ops@example.com"
     })
-    void acceptsTemplateNotesAndAccountValues(String note, String name, String email) throws Exception {
+    void acceptsTemplateNotesAndAccountValues(String note, String phone, String name, String email) throws Exception {
         when(files.storeFor(eq("account"), any(), any())).thenReturn(new ImportSourceStore.Stored("bucket", "key"));
         try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new java.io.ByteArrayInputStream(imports.template(actor)));
@@ -117,10 +119,14 @@ class AccountImportServiceTest {
             var sheet = book.getSheetAt(0);
             sheet.getRow(1).getCell(0).setCellValue(note);
             var row = sheet.createRow(2);
-            row.createCell(0).setCellValue("13800000001");
+            if (phone != null) row.createCell(0).setCellValue(phone);
             row.createCell(1).setCellValue(name);
             row.createCell(2).setCellValue("数科");
             row.createCell(5).setCellValue(email);
+            var valid = sheet.createRow(3);
+            valid.createCell(0).setCellValue("13900002105");
+            valid.createCell(1).setCellValue("有效账号");
+            valid.createCell(2).setCellValue("数科");
             book.write(output);
             var bytes = output.toByteArray();
             TransactionSynchronizationManager.initSynchronization();
@@ -131,13 +137,21 @@ class AccountImportServiceTest {
             }
             var config = new Configuration(sheet.getSheetName(), 1,
                     Map.of("loginName","登录名","displayName","姓名","roleCodes","角色","email","邮箱"));
-            assertThat(imports.read(bytes, config)).extracting(ExcelWorkbook.Line::number).containsExactly(3);
+            assertThat(imports.read(bytes, config)).extracting(ExcelWorkbook.Line::number).containsExactly(3, 4);
         }
     }
 
     @ParameterizedTest
     @CsvSource({
+            "0,0,6,密码",
+            "0,0,6,初始密码",
+            "0,0,6,password",
+            "0,0,5,密码",
             "0,0,5,初 始 密 码",
+            "0,0,1,ＰＡＳＳＷＯＲＤ",
+            "0,0,5,pass-word",
+            "0,2,5,密码（必填）",
+            "0,3,1,【填写说明】初始密码",
             "0,2,1,Ｐａｓｓ＿Ｗｏｒｄ",
             "0,2,6,p-w-d",
             "1,110,0,初始密码",
@@ -158,6 +172,24 @@ class AccountImportServiceTest {
             book.write(output);
             assertThatThrownBy(() -> imports.upload(actor, "accounts.xlsx", output.toByteArray(), null, null))
                     .isInstanceOf(BusinessException.class).hasMessage("请删除密码列后重新上传");
+            verifyNoInteractions(files, audit);
+            verify(tasks, never()).save(any(), any());
+        }
+    }
+
+    @Test void rejectsRepeatedHeaderReplacingNameEvenAfterNotes() throws Exception {
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(imports.template(actor)));
+                var output = new java.io.ByteArrayOutputStream()) {
+            var sheet = book.getSheetAt(0);
+            var repeated = sheet.createRow(3);
+            for (var cell : sheet.getRow(0))
+                repeated.createCell(cell.getColumnIndex()).setCellValue(cell.getStringCellValue());
+            repeated.getCell(1).setCellValue("初始密码");
+            sheet.createRow(4).createCell(1).setCellValue("secret-marker");
+            book.write(output);
+            assertThatThrownBy(() -> imports.upload(actor, "accounts.xlsx", output.toByteArray(), null, null))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("密码列");
             verifyNoInteractions(files, audit);
             verify(tasks, never()).save(any(), any());
         }

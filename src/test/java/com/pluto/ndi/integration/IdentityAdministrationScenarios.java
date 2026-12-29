@@ -18,6 +18,8 @@ import com.pluto.ndi.shared.imports.ImportSourceStore;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import com.pluto.ndi.shared.web.BusinessException;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -902,6 +904,47 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         assertCode(() -> imports.confirmAccounts(administrator,id,new Confirm(List.of(3),password)), "IDENTITY_ADMIN_REQUIRED");
         jdbc.update("UPDATE identity_user_account SET enabled=false WHERE id=UUID_TO_BIN(?)", owner.id().toString());
         assertCode(() -> imports.current(owner.id()), "IDENTITY_ADMIN_REQUIRED");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"12345,false", "'',true"})
+    void accountImportPreviewsKeywordRowsWithInvalidPhones(String invalidPhone, boolean reordered) throws Exception {
+        try (var workbook = new XSSFWorkbook(new java.io.ByteArrayInputStream(imports.template(administrator)));
+                var output = new java.io.ByteArrayOutputStream()) {
+            var sheet = workbook.getSheetAt(0);
+            int login = reordered ? 5 : 0;
+            int email = reordered ? 0 : 5;
+            sheet.getRow(0).getCell(login).setCellValue("登录名");
+            sheet.getRow(0).getCell(email).setCellValue("邮箱");
+            var invalid = sheet.createRow(2);
+            invalid.createCell(login).setCellValue(invalidPhone);
+            invalid.createCell(1).setCellValue("密码安全专员");
+            invalid.createCell(2).setCellValue("数科");
+            invalid.createCell(email).setCellValue("password.ops@example.com");
+            var valid = sheet.createRow(3);
+            valid.createCell(login).setCellValue(phone);
+            valid.createCell(1).setCellValue("有效账号");
+            valid.createCell(2).setCellValue("数科");
+            workbook.write(output);
+            var task = imports.upload(administrator, "accounts.xlsx", output.toByteArray(), null, null);
+            var config = new Configuration(sheet.getSheetName(), 1, Map.of("loginName","登录名",
+                    "displayName","姓名","roleCodes","角色","email","邮箱"));
+            imports.save(administrator, task.id(), 0, 2, config, null);
+            var batch = imports.save(administrator, task.id(), 1, 3, config, null).batch();
+            assertThat(batch.rows()).extracting(Row::status).containsExactly("FAILED", "READY");
+            assertThat(batch.rows().getFirst().errorsJson()).contains("11 位手机号");
+            var id = batch.batchId();
+            if (reordered) {
+                var revised = imports.revise(administrator, id, 3, 0, Map.of("loginName", SECOND));
+                assertThat(revised.validRows()).isEqualTo(2);
+                assertThat(revised.rows().getFirst().sourceCellsJson()).contains("密码安全专员", "password.ops@example.com");
+            }
+            var result = imports.confirmAccounts(administrator, id, new Confirm(List.of(4), password));
+            assertThat(result.importedRows()).isOne();
+            assertThat(result.toString()).doesNotContain(password);
+            assertThat(admin.list(administrator, SECOND, true, 0, 10)).isEmpty();
+            assertThat(sessions.login(phone, password).user()).isNotNull();
+        }
     }
 
     @Test void accountImportChecksOnlySelectionAndCleansSourceAfterCommit() throws Exception {
