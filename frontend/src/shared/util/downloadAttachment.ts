@@ -2,6 +2,8 @@
 export function downloadAttachment(url: string, fileName = '') {
   const link = document.createElement('a');
   link.href = url;
+  link.referrerPolicy = 'no-referrer';
+  link.rel = 'noopener noreferrer';
   link.download = fileName;
   document.body.append(link);
   link.click();

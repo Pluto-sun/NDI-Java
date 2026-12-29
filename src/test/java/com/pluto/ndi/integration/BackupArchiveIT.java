@@ -407,7 +407,7 @@ class BackupArchiveIT extends SharedMySqlIT {
             var available=documents.listAvailable("PROJECT",project);
             assertThat(available).hasSize(2);
             var download=documents.download("PROJECT",project,available.getFirst().id());
-            var file=java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(download.downloadUrl())).GET().build(),java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+            var file=java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(endpoint(RESTORED_MINIO)).resolve(download.downloadUrl())).GET().build(),java.net.http.HttpResponse.BodyHandlers.ofByteArray());
             assertThat(file.statusCode()).isEqualTo(200);assertThat(hex(file.body())).isEqualTo(available.getFirst().sha256Hex());
         }
     }

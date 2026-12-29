@@ -829,6 +829,7 @@ test.describe('intelligence-capability', () => {
         });
         expect(init.ok(), await init.text()).toBeTruthy();
         const intent = (await init.json()).data;
+        expect(intent.uploadUrl).toMatch(/^\/ndi-documents\/staging\//);
         expect(
           (
             await request.put(intent.uploadUrl, { headers: intent.requiredHeaders, data: png })

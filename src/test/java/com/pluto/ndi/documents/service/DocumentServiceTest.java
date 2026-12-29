@@ -73,6 +73,21 @@ class DocumentServiceTest {
     }
 
     @Test
+    void historicalActiveContentIsOnlyOfferedAsAttachment() {
+        var project = UUID.randomUUID();
+        var document = DocumentEntity.pending(UUID.randomUUID(), "PROJECT", project, "GENERAL",
+                "ndi-documents", "staging/test", "objects/test", "旧资料.svg", "image/svg+xml",
+                3, "a".repeat(64), UUID.randomUUID(), Instant.now(clock));
+        document.markAvailable("etag", Instant.now(clock));
+        when(repository.findById(document.id())).thenReturn(Optional.of(document));
+        when(storage.signAttachment("ndi-documents", "objects/test", "旧资料.svg"))
+                .thenReturn("/ndi-documents/objects/test?attachment");
+        var intent = service.download("PROJECT", project, document.id());
+        assertThat(intent.downloadUrl()).isEqualTo("/ndi-documents/objects/test?attachment");
+        assertThat(intent.attachmentUrl()).isEqualTo(intent.downloadUrl());
+    }
+
+    @Test
     void softDeletePreventsReadAndUploadCompletion() {
         var projectId = UUID.randomUUID();
         var actorId = UUID.randomUUID();

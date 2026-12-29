@@ -51,24 +51,30 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
         this.properties = properties;
         this.endpoints = endpoints;
         this.internalClient = signer(properties.endpoint());
-        this.publicSigner = signer(properties.publicEndpoint());
+        this.publicSigner = properties.sameOrigin() ? internalClient : signer(properties.publicEndpoint());
         var clients = new java.util.LinkedHashMap<String, MinioClient>();
-        for (String origin : endpoints.approvedOrigins()) clients.put(origin, signer(origin));
+        if (!properties.sameOrigin()) {
+            for (String origin : endpoints.approvedOrigins()) clients.put(origin, signer(origin));
+        }
         browserSigners = java.util.Map.copyOf(clients);
     }
 
     private MinioClient signer(String endpoint) {
         var builder = MinioClient.builder().endpoint(endpoint)
                 .credentials(properties.accessKey(), properties.secretKey());
-        // 每个入口独立签名且固定 Region，不通过浏览器入口探测桶区域。
+        // 固定 Region，签名无需通过浏览器入口探测桶。
         if (properties.signingRegion() != null && !properties.signingRegion().isBlank())
             builder.region(properties.signingRegion().strip());
         return builder.build();
     }
 
-    private MinioClient browserSigner() {
-        String endpoint = endpoints.endpoint();
-        return browserSigners.getOrDefault(endpoint, publicSigner);
+    private String presign(GetPresignedObjectUrlArgs args) throws MinioException {
+        // 两种模式均校验入口。默认签名只绑定内部 Host，代理须原样转发路径及查询串。
+        String entry = endpoints.endpoint();
+        if (!properties.sameOrigin())
+            return browserSigners.getOrDefault(entry, publicSigner).getPresignedObjectUrl(args);
+        var signed = java.net.URI.create(internalClient.getPresignedObjectUrl(args));
+        return signed.getRawPath() + "?" + signed.getRawQuery();
     }
 
     @Override
@@ -95,7 +101,7 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
     @Override
     public String signUpload(String bucket, String stagingObjectKey) {
         try {
-            return browserSigner().getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            return presign(GetPresignedObjectUrlArgs.builder()
                     .method(Http.Method.PUT).bucket(bucket).object(stagingObjectKey)
                     .expiry(10, TimeUnit.MINUTES).build());
         } catch (MinioException exception) {
@@ -144,12 +150,13 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
     public String signAttachment(String bucket, String objectKey, String filename) {
         var disposition = org.springframework.http.ContentDisposition.attachment()
                 .filename(filename, java.nio.charset.StandardCharsets.UTF_8).build().toString();
-        return signGet(bucket, objectKey, java.util.Map.of("response-content-disposition", disposition));
+        return signGet(bucket, objectKey, java.util.Map.of(
+                "response-content-disposition", disposition, "response-content-type", "application/octet-stream"));
     }
 
     private String signGet(String bucket, String objectKey, java.util.Map<String, String> responseHeaders) {
         try {
-            return browserSigner().getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            return presign(GetPresignedObjectUrlArgs.builder()
                     .method(Http.Method.GET).bucket(bucket).object(objectKey)
                     .extraQueryParams(responseHeaders)
                     .expiry(5, TimeUnit.MINUTES).build());

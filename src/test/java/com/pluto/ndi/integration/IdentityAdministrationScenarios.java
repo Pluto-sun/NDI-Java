@@ -14,7 +14,6 @@ import com.pluto.ndi.NdiApplication;
 import com.pluto.ndi.feedback.service.FeedbackService;
 import com.pluto.ndi.feedback.dto.FeedbackModels.*;
 import java.net.http.*;
-import java.net.URI;
 import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.identity.dto.AccountImportRequest.Confirm;
 import com.pluto.ndi.shared.imports.ImportModels.*;
@@ -1122,7 +1121,7 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         assertCode(() -> feedback.submit(owner, submit, null), "DOCUMENT_INVALID_UPLOAD");
         assertCode(() -> feedback.remove(owner, second, doc), "DOCUMENT_NOT_FOUND");
         assertCode(() -> feedback.complete(administrator, first, doc), "COMMON_NOT_FOUND");
-        var put = HttpRequest.newBuilder(URI.create(intent.uploadUrl())).PUT(HttpRequest.BodyPublishers.ofByteArray(bytes));
+        var put = HttpRequest.newBuilder(storageUri(intent.uploadUrl())).PUT(HttpRequest.BodyPublishers.ofByteArray(bytes));
         intent.requiredHeaders().forEach(put::header);
         try (var http = HttpClient.newHttpClient()) {
             assertThat(http.send(put.build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
@@ -1148,7 +1147,7 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
                 Integer.class, first.toString())).isZero();
         var signed = feedback.downloadAdmin(administrator, first, doc);
         try (var http = HttpClient.newHttpClient()) {
-            var getImage = HttpRequest.newBuilder(URI.create(signed.downloadUrl())).GET().build();
+            var getImage = HttpRequest.newBuilder(storageUri(signed.downloadUrl())).GET().build();
             assertThat(http.send(getImage, HttpResponse.BodyHandlers.ofByteArray()).body()).isEqualTo(bytes);
             feedback.delete(administrator, first, version);
             assertThat(http.send(getImage, HttpResponse.BodyHandlers.discarding()).statusCode()).isNotEqualTo(200);

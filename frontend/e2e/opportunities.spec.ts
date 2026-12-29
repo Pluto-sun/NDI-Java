@@ -3174,7 +3174,10 @@ test.describe('read-only-documents', () => {
 
     const signed = await signEvent;
     expect(signed.ok(), await signed.text()).toBeTruthy();
-    const download = await request.get((await signed.json()).data.downloadUrl);
+    const { downloadUrl, attachmentUrl } = (await signed.json()).data;
+    expect(downloadUrl).toMatch(/^\/ndi-documents\/objects\//);
+    expect(attachmentUrl).toContain('response-content-disposition=');
+    const download = await request.get(downloadUrl);
     expect(download.ok()).toBeTruthy();
     expect(await download.body()).toEqual(bytes);
 

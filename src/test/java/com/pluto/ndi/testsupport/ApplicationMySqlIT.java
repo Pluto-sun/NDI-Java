@@ -39,6 +39,11 @@ public abstract class ApplicationMySqlIT extends SharedMySqlIT {
         storage.start(); // Ryuk owns shutdown and container/volume cleanup after all cached Spring contexts have closed.
         return storage;
     }
+    // 测试夹具无 Web 代理，用同一签名主机解析根路径。
+    protected static java.net.URI storageUri(String path) {
+        return java.net.URI.create("http://" + STORAGE.getHost() + ":" + STORAGE.getMappedPort(9000)).resolve(path);
+    }
+
     @DynamicPropertySource
     static void sharedProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);

@@ -177,11 +177,15 @@ class DocumentService implements DocumentDirectory {
     }
 
     private DownloadIntent sign(DocumentEntity document, String fileName) {
-        return new DownloadIntent(
-                storage.signDownload(document.bucketName(), document.objectKey()),
-                storage.signAttachment(document.bucketName(), document.objectKey(), fileName == null ? document.originalName() : fileName),
-                Instant.now(clock).plusSeconds(300)
-        );
+        var attachment = storage.signAttachment(document.bucketName(), document.objectKey(),
+                fileName == null ? document.originalName() : fileName);
+        // 未列入预览白名单的历史类型和压缩包只允许作为附件下载。
+        var preview = switch (document.mediaType()) {
+            case "application/pdf", "image/png", "image/jpeg", "image/webp" ->
+                    storage.signDownload(document.bucketName(), document.objectKey());
+            default -> attachment;
+        };
+        return new DownloadIntent(preview, attachment, Instant.now(clock).plusSeconds(300));
     }
 
     @Override

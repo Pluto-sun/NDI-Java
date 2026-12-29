@@ -9,13 +9,9 @@ const servers: Server[] = [];
 export async function startEntries() {
   for (const entry of entries) {
     const server = createServer((req, res) => {
-      const files = req.url?.startsWith('/ndi-documents/');
-      const target = files ? 19000 : req.url?.startsWith('/api/') ? 18080 : 15173;
+      // 两个入口共用 Vite 的桶代理，覆盖真实的 Host 改写和请求头过滤。
+      const target = req.url?.startsWith('/api/') ? 18080 : 15173;
       const headers = { ...req.headers, 'x-forwarded-proto': 'http' };
-      if (files) {
-        delete headers.cookie;
-        delete headers.authorization;
-      }
       const upstream = proxyRequest(
         { hostname: '127.0.0.1', port: target, path: req.url, method: req.method, headers },
         (response) => {
