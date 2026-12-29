@@ -108,6 +108,24 @@ class AccountImportServiceTest {
         verifyNoInteractions(files);
     }
 
+    @Test void acceptsConfiguredPasswordReminderButRejectsExtraPasswordColumn() throws Exception {
+        var fields = new ArrayList<>(ImportTemplateCatalog.defaultFields(ImportTemplateKey.ACCOUNTS));
+        var email = fields.removeLast();
+        fields.add(new ImportTemplateFieldConfig("email", email.label(), email.requirement(),
+                true, true, "请勿在此填写密码", false));
+        var service = new AccountImportService(admin, key -> new ImportTemplateConfig(key, key.title(),
+                key.routeHint(), 1, fields), tasks, encoder, files, json, clock, audit);
+        var bytes = service.template(actor);
+        service.inspect("accounts.xlsx", bytes);
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes));
+                var output = new java.io.ByteArrayOutputStream()) {
+            book.getSheetAt(0).getRow(1).createCell(6).setCellValue("初始密码");
+            book.write(output);
+            assertThatThrownBy(() -> service.inspect("accounts.xlsx", output.toByteArray()))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("密码列");
+        }
+    }
+
     @Test void configuredEmailUsesDistinctColorAndCustomOrderWithSkippedNotes() throws Exception {
         var fields = new ArrayList<>(ImportTemplateCatalog.defaultFields(ImportTemplateKey.ACCOUNTS));
         var email = fields.removeLast();

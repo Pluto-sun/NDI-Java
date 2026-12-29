@@ -386,8 +386,7 @@ export function ImportTemplateConfigTab() {
             <TemplateHeaderLegend account={selectedKey === 'ACCOUNTS'} />
             {selectedKey === 'ACCOUNTS' && (
               <Typography.Text>
-                六列均不可隐藏。省分、地市按角色校验，不可设为全局必填。备注请避免使用“密码”、password
-                或单独的 pwd，以免上传时被识别为密码列。
+                六列均不可隐藏。省分、地市按角色校验，不可设为全局必填。请保留下载模板的备注行，勿添加密码列。
               </Typography.Text>
             )}
           </Space>

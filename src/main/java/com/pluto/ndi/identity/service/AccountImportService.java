@@ -13,6 +13,7 @@ import com.pluto.ndi.shared.web.*;
 import java.io.*;
 import java.time.Clock;
 import java.util.*;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -78,7 +79,9 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
 
     @Override protected ExcelWorkbook.Inspection inspect(String fileName, byte[] data) throws IOException {
         // 检查隐藏工作表及被通用表头候选过滤的行，存入对象存储之前拒绝密码列。
-        return ExcelWorkbook.inspect(fileName, data, fields(), sourceHeaders(), false, book -> {
+        var configured = columns();
+        var keys = configured.stream().map(ImportTemplateFieldConfig::fieldKey).toList();
+        return ExcelWorkbook.inspect(fileName, data, keys, sourceHeaders(), false, book -> {
             for (var sheet : book) {
                 for (var row : sheet) {
                     for (var cell : row) {
@@ -87,12 +90,32 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
                         if (type != CellType.STRING) continue;
                         var header = java.text.Normalizer.normalize(cell.getStringCellValue(),
                                 java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", "");
-                        if (header.contains("密码") || header.contains("password") || header.equals("pwd"))
+                        if ((header.contains("密码") || header.contains("password") || header.equals("pwd"))
+                                && !isConfiguredNote(cell, configured))
                             throw invalid("请删除密码列后重新上传");
                     }
                 }
             }
         });
+    }
+
+    // 仅放行与生效模板逐列匹配的备注，伪造说明前缀不能隐藏额外密码列。
+    private boolean isConfiguredNote(Cell cell, List<ImportTemplateFieldConfig> configured) {
+        int index = cell.getColumnIndex();
+        if (cell.getRowIndex() != 1 || index >= configured.size() || cell.getCellType() != CellType.STRING
+                || !ExcelTemplateStyles.isNoteRow(cell.getRow())) return false;
+        var sheet = cell.getSheet();
+        var book = sheet.getWorkbook();
+        int sheetIndex = book.getSheetIndex(sheet);
+        if (book.isSheetHidden(sheetIndex) || book.isSheetVeryHidden(sheetIndex)) return false;
+        var header = sheet.getRow(0) == null ? null : sheet.getRow(0).getCell(index);
+        var field = configured.get(index);
+        if (header == null || header.getCellType() != CellType.STRING
+                || !field.label().equals(header.getStringCellValue())) return false;
+        var expected = Objects.toString(field.customNote(), "").strip();
+        if (index == 0 && !expected.startsWith(ExcelTemplateStyles.NOTE_PREFIX))
+            expected = ExcelTemplateStyles.NOTE_PREFIX + expected;
+        return expected.equals(cell.getStringCellValue());
     }
 
     @Override protected List<ExcelWorkbook.Line> read(byte[] data, Configuration config) throws IOException {
