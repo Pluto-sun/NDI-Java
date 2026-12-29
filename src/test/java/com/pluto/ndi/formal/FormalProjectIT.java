@@ -1916,12 +1916,13 @@ class FormalProjectIT extends ApplicationMySqlIT {
             sql.update("UPDATE organization_city SET enabled=FALSE WHERE city_code='440300'");
             sql.update("""
                     INSERT INTO formal_project(id,ref_type,ref_no,source_org,source_province,province_id,
+                            contract_amount,net5g,gewu,big_data,wangwu,
                             unified_name,version_no,created_by,created_at,updated_by,updated_at,deleted_at)
                     WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<800)
                     SELECT UUID_TO_BIN(UUID()),'CONTRACT',CONCAT('R',n),
                         CASE n WHEN 3 THEN '深圳' ELSE '广州分公司' END,
                         CASE WHEN n<=3 THEN '广东' WHEN n=4 THEN '江苏省' ELSE '未知' END,
-                        p.id,'历史',17,UUID_TO_BIN(UUID()),NOW(),UUID_TO_BIN(UUID()),NOW(6),IF(n=2,NOW(),NULL)
+                        p.id,10,0,8,0,0,'历史',17,UUID_TO_BIN(UUID()),NOW(),UUID_TO_BIN(UUID()),NOW(6),IF(n=2,NOW(),NULL)
                     FROM seq JOIN organization_province p ON p.province_code='110000'
                     """);
             String business="SELECT ref_no,source_org,source_province,updated_at,version_no,deleted_at FROM formal_project ORDER BY id";
