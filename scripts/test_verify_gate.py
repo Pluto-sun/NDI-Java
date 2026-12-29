@@ -90,8 +90,6 @@ class GateTest(unittest.TestCase):
         shared = gate.plan({'shared'})[0]
         self.assertIn('management-ledger-views.spec.ts', shared['LOCAL_ACTOR'])
         self.assertIn('session/column-order.spec.ts', shared['SESSION'])
-        self.assertIn('session/session.spec.ts', shared['SESSION'])
-        self.assertIn('session/session.spec.ts', gate.plan({'admin'})[0]['SESSION'])
         for mode in ('LOCAL_ACTOR', 'SESSION'):
             union = set()
             for domain in groups:
@@ -102,8 +100,10 @@ class GateTest(unittest.TestCase):
                     self.assertNotIn('session/column-order.spec.ts', names)
                 if domain not in ('admin', 'shared'):
                     self.assertNotIn('admin.spec.ts', names)
-                    if domain != 'scheduling':
-                        self.assertNotIn('session/session.spec.ts', names)
+                if mode == 'SESSION' and domain in ('admin', 'shared', 'scheduling', 'capability'):
+                    self.assertIn('session/session.spec.ts', names)
+                else:
+                    self.assertNotIn('session/session.spec.ts', names)
             self.assertEqual(sorted(union), all_layers[mode])
         for domain in ('opportunities', 'formal'):
             self.assertIn('session/import-wizard.spec.ts', gate.plan({domain})[0]['SESSION'])
@@ -166,6 +166,8 @@ class GateTest(unittest.TestCase):
         self.assertEqual(gate.owners('import-limits.spec.ts', '月度 Token 拒绝超限源行'), {'capability'})
         self.assertEqual(gate.owners('session/session.spec.ts', '管理员创建完整备份'), {'admin'})
         self.assertEqual(gate.owners('session/session.spec.ts', '取消保持会话'), {'shared'})
+        for title in ('两套登录入口分别同源上传下载', '同源对象代理跨端口大文件'):
+            self.assertEqual(gate.owners('session/session.spec.ts', title), {'shared', 'capability'})
 
     def test_mixed_shared_scenarios_stay_out_of_core(self):
         self.assertEqual(gate.owners('opportunities.spec.ts', '七张列表在桌面视口下保持布局健康'), {'shared'})
