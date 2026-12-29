@@ -219,6 +219,12 @@ class BackupArchiveIT extends SharedMySqlIT {
 
     @Nested
     class RequiredAttachments {
+        @Test void skipsCleanedFeedbackImage() throws Exception {
+            var id = document("DELETED", PDF, false);
+            jdbc.update("UPDATE document_object SET scope_type='FEEDBACK_IMAGE' WHERE id=UUID_TO_BIN(?)", id.toString());
+            assertThat(engine(20_000_000).create(UUID.randomUUID()).manifest().objects()).isEmpty();
+        }
+
         @Test void deletionCommittedAfterSnapshotMustFailUntilNextBackup() throws Exception {
             var id = scopedDocument("GEWU_ARCHIVE");
             var properties = new BackupProperties(directory, 20_000_000, 10000, 120);
@@ -240,7 +246,7 @@ class BackupArchiveIT extends SharedMySqlIT {
         @org.junit.jupiter.params.provider.CsvSource({
                 "PROJECT,DELETED", "AGENT_TOKEN_SCREENSHOT,DELETED", "GEWU_DEVICE_OTHER,DELETED",
                 "gewu_archive,DELETED", "GEWU_ARCHIVE,AVAILABLE", "GEWU_DEVICE_PHOTO,AVAILABLE",
-                "GEWU_DEVICE_MATERIAL,AVAILABLE", "AGENT_REVIEW_MATERIAL,AVAILABLE"
+                "GEWU_DEVICE_MATERIAL,AVAILABLE", "AGENT_REVIEW_MATERIAL,AVAILABLE", "FEEDBACK_IMAGE,AVAILABLE"
         })
         void requiresObjectEvenWhenOtherAttachmentsCanBeCleaned(String scope, String status) throws Exception {
             var id = document(status, PDF, false);

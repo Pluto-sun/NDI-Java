@@ -1,4 +1,4 @@
--- V7__system_feedback.sql，基于 main V6。落地前若版本被占用，顺延并同步本文。
+-- system_feedback 增量迁移，按 main 最新版本顺延。
 -- 首次上传时预留本人记录，submitted_at 为空仅供上传，正式提交才写正文并进入台账。
 CREATE TABLE system_feedback (
     id BINARY(16) NOT NULL,

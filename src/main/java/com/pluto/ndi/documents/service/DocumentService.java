@@ -30,7 +30,7 @@ class DocumentService implements DocumentDirectory {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             "image/png",
-            "image/jpeg"
+            "image/jpeg", "image/webp"
     );
 
     private final DocumentRepository repository;
@@ -48,6 +48,11 @@ class DocumentService implements DocumentDirectory {
     @Override
     @Transactional
     public UploadIntent beginUpload(String scopeType, UUID scopeId, UUID actorId, UploadCommand command) {
+        requireUncontrolled(scopeType);
+        return begin(scopeType, scopeId, actorId, command);
+    }
+
+    private UploadIntent begin(String scopeType, UUID scopeId, UUID actorId, UploadCommand command) {
         validate(scopeType, scopeId, actorId, command);
         var id = UUID.randomUUID();
         var stagingKey = "staging/" + id;
@@ -67,6 +72,7 @@ class DocumentService implements DocumentDirectory {
     @Override
     @Transactional
     public UUID storeImage(String scopeType, UUID scopeId, UUID actorId, String mediaType, byte[] content) {
+        requireUncontrolled(scopeType);
         var png = java.util.HexFormat.of().parseHex("89504e470d0a1a0a");
         var jpeg = java.util.HexFormat.of().parseHex("ffd8ff");
         var signature = switch (mediaType) {
@@ -106,12 +112,17 @@ class DocumentService implements DocumentDirectory {
     @Override
     @Transactional
     public DocumentSummary completeUpload(String scopeType, UUID scopeId, UUID actorId, UUID documentId) {
+        requireUncontrolled(scopeType);
         var document = repository.findLockedById(documentId)
                 .orElseThrow(() -> new BusinessException(DocumentErrorCode.NOT_FOUND));
         requireScope(document, scopeType, scopeId);
         if (!actorId.equals(document.uploadedBy())) {
             throw new BusinessException(DocumentErrorCode.ACCESS_FORBIDDEN);
         }
+        return complete(document);
+    }
+
+    private DocumentSummary complete(DocumentEntity document) {
         if (document.status() == DocumentStatus.AVAILABLE) {
             return DocumentSummary.from(document);
         }
@@ -128,6 +139,7 @@ class DocumentService implements DocumentDirectory {
     @Override
     @Transactional(readOnly = true)
     public boolean isUsable(String scopeType, UUID scopeId, UUID documentId, String purposeCode) {
+        requireUncontrolled(scopeType);
         if (documentId == null) {
             return false;
         }
@@ -148,6 +160,7 @@ class DocumentService implements DocumentDirectory {
     @Override
     @Transactional(readOnly = true)
     public DownloadIntent downloadNamed(String scopeType, UUID scopeId, UUID documentId, String fileName) {
+        requireUncontrolled(scopeType);
         if (fileName != null && (fileName.isBlank() || fileName.contains("/") || fileName.contains("\\")
                 || fileName.chars().anyMatch(Character::isISOControl)))
             throw new BusinessException(DocumentErrorCode.INVALID_UPLOAD);
@@ -160,6 +173,10 @@ class DocumentService implements DocumentDirectory {
         if (document.status() != DocumentStatus.AVAILABLE) {
             throw new BusinessException(DocumentErrorCode.NOT_AVAILABLE);
         }
+        return sign(document, fileName);
+    }
+
+    private DownloadIntent sign(DocumentEntity document, String fileName) {
         return new DownloadIntent(
                 storage.signDownload(document.bucketName(), document.objectKey()),
                 storage.signAttachment(document.bucketName(), document.objectKey(), fileName == null ? document.originalName() : fileName),
@@ -170,14 +187,16 @@ class DocumentService implements DocumentDirectory {
     @Override
     @Transactional(readOnly = true)
     public List<DocumentSummary> listAvailable(String scopeType, UUID scopeId) {
+        requireUncontrolled(scopeType);
         return repository.findByScopeTypeAndScopeIdAndStatusOrderByCreatedAtDesc(
                         scopeType, scopeId, DocumentStatus.AVAILABLE)
-                .stream().map(DocumentSummary::from).toList();
+                .stream().filter(d -> scopeType.equals(d.scopeType())).map(DocumentSummary::from).toList();
     }
 
     @Override
     @Transactional
     public void delete(String scopeType, UUID scopeId, UUID documentId) {
+        requireUncontrolled(scopeType);
         var document = repository.findLockedById(documentId)
                 .orElseThrow(() -> new BusinessException(DocumentErrorCode.NOT_FOUND));
         requireScope(document, scopeType, scopeId);
@@ -191,12 +210,101 @@ class DocumentService implements DocumentDirectory {
     @Override
     @Transactional
     public void deleteScope(String scopeType, UUID scopeId) {
+        requireUncontrolled(scopeType);
         for (var document : repository.findByScopeTypeAndScopeId(scopeType, scopeId)) {
-            if (document.status() != DocumentStatus.DELETED) {
+            if (scopeType.equals(document.scopeType()) && document.status() != DocumentStatus.DELETED) {
                 document.markDeleted();
                 cleanupAfterCommit(document);
             }
         }
+    }
+
+    private static void requireUncontrolled(String type) {
+        if (ControlledScope.FEEDBACK_IMAGE.equalsIgnoreCase(type))
+            throw new BusinessException(DocumentErrorCode.ACCESS_FORBIDDEN);
+    }
+
+    private static void requireBinding(ControlledScope scope, UUID owner, DocumentEntity document) {
+        if (!scope.type().equals(document.scopeType()) || !scope.id().equals(document.scopeId())
+                || !scope.type().equals(document.purposeCode()) || !owner.equals(document.uploadedBy())
+                || document.status() == DocumentStatus.DELETED)
+            throw new BusinessException(DocumentErrorCode.NOT_FOUND);
+    }
+
+    // 使用当前读，避免等待父行锁之前建立的快照漏掉并发上传。
+    private List<DocumentEntity> active(ControlledScope scope, UUID owner) {
+        var rows = repository.lockActive(scope.type(), scope.id());
+        rows.forEach(row -> requireBinding(scope, owner, row));
+        return rows;
+    }
+
+    @Override
+    @Transactional
+    public UploadIntent beginUpload(ControlledScope scope, UploadCommand command, int limit) {
+        var owner = scope.owner();
+        if (!scope.type().equals(command.purposeCode()) || active(scope, owner).size() >= limit)
+            throw new BusinessException(DocumentErrorCode.INVALID_UPLOAD);
+        return begin(scope.type(), scope.id(), owner, command);
+    }
+
+    @Override
+    @Transactional
+    public void requireComplete(ControlledScope scope, int limit) {
+        var rows = active(scope, scope.owner());
+        if (rows.size() > limit || rows.stream().anyMatch(d -> d.status() != DocumentStatus.AVAILABLE))
+            throw new BusinessException(DocumentErrorCode.INVALID_UPLOAD);
+    }
+
+    private DocumentEntity locked(ControlledScope scope, UUID id) {
+        var owner = scope.owner();
+        var document = repository.findLockedById(id)
+                .orElseThrow(() -> new BusinessException(DocumentErrorCode.NOT_FOUND));
+        requireBinding(scope, owner, document);
+        return document;
+    }
+
+    @Override
+    @Transactional
+    public DocumentSummary completeUpload(ControlledScope scope, UUID id) {
+        return complete(locked(scope, id));
+    }
+
+    @Override
+    @Transactional
+    public void delete(ControlledScope scope, UUID id) {
+        var document = locked(scope, id);
+        document.markDeleted();
+        cleanupAfterCommit(document);
+    }
+
+    @Override
+    @Transactional
+    public void deleteScope(ControlledScope scope) {
+        for (var document : active(scope, scope.owner())) {
+            document.markDeleted();
+            cleanupAfterCommit(document);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DocumentSummary> listAvailable(ControlledScope scope) {
+        var owner = scope.owner();
+        return repository.findByScopeTypeAndScopeIdAndStatusOrderByCreatedAtDesc(
+                scope.type(), scope.id(), DocumentStatus.AVAILABLE).stream().map(document -> {
+                    requireBinding(scope, owner, document);
+                    return DocumentSummary.from(document);
+                }).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DownloadIntent download(ControlledScope scope, UUID id) {
+        var owner = scope.owner();
+        var document = repository.findById(id).filter(d -> d.status() == DocumentStatus.AVAILABLE)
+                .orElseThrow(() -> new BusinessException(DocumentErrorCode.NOT_FOUND));
+        requireBinding(scope, owner, document);
+        return sign(document, null);
     }
 
     private void cleanupAfterCommit(DocumentEntity document) {

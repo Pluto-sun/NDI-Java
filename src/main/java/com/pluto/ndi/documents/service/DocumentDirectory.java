@@ -25,4 +25,12 @@ public interface DocumentDirectory {
 
     /** 业务记录删除时同时废弃可用及尚未完成的附件。 */
     void deleteScope(String scopeType, UUID scopeId);
+
+    UploadIntent beginUpload(ControlledScope scope, UploadCommand command, int limit);
+    DocumentSummary completeUpload(ControlledScope scope, UUID documentId);
+    void delete(ControlledScope scope, UUID documentId);
+    void deleteScope(ControlledScope scope);
+    void requireComplete(ControlledScope scope, int limit);
+    List<DocumentSummary> listAvailable(ControlledScope scope);
+    DownloadIntent download(ControlledScope scope, UUID documentId);
 }

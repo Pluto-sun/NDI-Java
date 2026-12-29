@@ -43,6 +43,12 @@ public class IdentityProfileService {
                 .orElseThrow(() -> new BusinessException(IdentityErrorCode.SESSION_INVALID)));
     }
 
+    /** 历史记录保留停用账号的提交人信息，不改变会话的启用校验。 */
+    @Transactional(readOnly = true)
+    public Optional<IdentityUserView> historicalProfile(UUID id) {
+        return accounts.findById(id).map(this::view);
+    }
+
     public IdentityUserView update(UUID id, String displayName, String email) {
         var user = requireLocked(id);
         String name = displayName == null ? "" : displayName.strip();

@@ -21,4 +21,8 @@ public interface DocumentRepository extends JpaRepository<DocumentEntity, UUID> 
 
     List<DocumentEntity> findByScopeTypeAndScopeIdAndStatusOrderByCreatedAtDesc(
             String scopeType, UUID scopeId, DocumentStatus status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from DocumentEntity d where d.scopeType = :type and d.scopeId = :id and d.status <> com.pluto.ndi.documents.domain.DocumentStatus.DELETED")
+    List<DocumentEntity> lockActive(String type, UUID id);
 }

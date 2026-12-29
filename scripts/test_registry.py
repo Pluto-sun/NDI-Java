@@ -33,13 +33,14 @@ SHARED = {
 # Group keys can name a shared dependency or multiple direct consumers.
 UNIT = {
     'opportunities': '''
-        AllocationPermissionTest AttributionBaselineTest ConversionTest DocumentServiceTest
+        AllocationPermissionTest AttributionBaselineTest ConversionTest
         HistoricalSnapshotOverwriteTest OpportunityContractTest OpportunityRulesTest ProjectActivityServiceTest
         ProjectAttributionFilterTest ProjectContextServiceTest ProjectCsvWriterTest ProjectDraftServiceTest
         ProjectDuplicateServiceTest ProjectExcelReaderTest ProjectExpertNamesTest ProjectExportFieldTest
         ProjectExportRowServiceTest ProjectExportServiceTest ProjectHistoryServiceTest ProjectImportAttributesTest
         ProjectImportWorkbookWriterTest ProjectNameMatcherTest ProjectNarrativeTextTest ProjectNationalSummaryTest
         ProjectPlanningFieldsTest ProjectQueryTest ProjectServiceTest''',
+    'opportunities admin': 'DocumentServiceTest',
     'formal': 'FormalDeletionTest FormalExportTest FormalMergeRulesTest FormalRulesTest FormalRegionTest FormalSnapshotArchitectureTest FormalWorkbookTest',
     'formal revenue': 'FormalRevenueSyncCalculatorTest',
     'revenue': '''
@@ -52,7 +53,7 @@ UNIT = {
         ArchiveUploadPolicyTest CapabilityImportDayTest CapabilityImportReferenceTest CapabilityTemplateTest
         GewuArchiveServiceTest MonthlyTokenImportTest MonthlyTokenWorkbookTest WangwuCockpitServiceTest''',
     'admin': '''
-        AccountImportRulesTest AccountImportServiceTest BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
+        FeedbackRulesTest AccountImportRulesTest AccountImportServiceTest BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
         ProvinceCityMatcherTest RecordDeletionTest RemovedDeletionRouteTest RestoreSafetyTest TestSchedulingConfigurationTest''',
     'admin opportunities capability': 'BrowserStorageEndpointResolverTest MinioObjectStorageSigningTest',
     'workflow opportunities revenue': 'ApprovalPolicyServiceTest ProjectApprovalInboxServiceTest UnifiedApprovalTest',

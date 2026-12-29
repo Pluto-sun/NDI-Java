@@ -34,6 +34,7 @@ class SecurityConfig {
             RestAccessDeniedHandler accessDeniedHandler,
             ObjectProvider<LocalActorAuthenticationFilter> localActorAuthenticationFilter,
             ObjectProvider<ActorSessionDirectory> actorSessions,
+            ObjectProvider<SystemAdminAccess> systemAdmin,
             ObjectProvider<AccountImportAccess> accountAccess,
             AuthenticationProperties properties, Environment environment,
             CookieCsrfTokenRepository csrfRepository
@@ -60,6 +61,11 @@ class SecurityConfig {
                                 "/api/v1/approvals/formal-projects", "/api/v1/approvals/formal-projects/**").authenticated()
                         .requestMatchers("/api/v1/notifications/unified/**", "/api/v1/approvals/unified/**").authenticated()
                         .requestMatchers("/api/v1/auth/**").authenticated()
+                        .requestMatchers("/api/v1/feedback", "/api/v1/feedback/**").authenticated()
+                        .requestMatchers("/api/v1/admin/feedback", "/api/v1/admin/feedback/**")
+                        .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+                                authentication.get().getPrincipal() instanceof ActorPrincipal actor
+                                        && systemAdmin.getObject().isSystemAdministrator(actor.userId())))
                         .requestMatchers("/api/v1/admin/users/import/**", "/api/v1/import-templates/ACCOUNTS",
                                 "/api/v1/admin/import-templates/ACCOUNTS/**")
                         .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(

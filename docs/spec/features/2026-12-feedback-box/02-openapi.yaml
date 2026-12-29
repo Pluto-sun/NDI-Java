@@ -3,6 +3,7 @@ info:
   title: 意见收集箱增量契约
   version: 1.0.0
   description: |
+    下列 JSON 成功响应 schema 描述统一 ApiResponse 的 data 字段，两个 DELETE 成功返回 204 无响应体。
     SESSION 复用现有 Cookie 与写请求 CSRF，LOCAL_ACTOR 沿用本地认证。用户路径始终限本人，即使是管理员。
     管理路径逐请求校验 SYSTEM_ADMIN。除上传操作外，所有读写限 submitted_at 非空且 deleted_at 为空。
     documents 公共受控入口强制执行业务归属断言，服务端固定 scopeType 和 purposeCode 为 FEEDBACK_IMAGE，
@@ -16,7 +17,7 @@ paths:
   /feedback/uploads:
     post:
       operationId: reserveFeedbackUpload
-      description: 有图片时首张前调用一次，服务端生成 UUID 并绑定当前用户。占位不可查询，放弃后由过期清理回收。
+      description: 有图片时首张前调用一次，服务端生成 UUID 并绑定当前用户。占位不可查询，放弃后的回收策略待确认。
       responses:
         '201': {description: 上传归属, content: {application/json: {schema: {type: object, required: [id], properties: {id: {$ref: '#/components/schemas/Id'}}}}}}
         default: &error {$ref: '#/components/responses/Error'}
@@ -28,6 +29,7 @@ paths:
         所有上传操作经 documents 受控入口，锁定本人未删未提交占位，串行校验，已提交拒绝。
         待完成和已完成合计不超过五张。文件名遵循公共校验，后缀 png/jpg/jpeg/webp 与 MIME 匹配。
         使用返回的 requiredHeaders 和 uploadUrl 向 MinIO PUT，不携带平台凭据。
+        已签发 PUT 过期前仍可写暂存键，移除或提交后不能再完成绑定，不能覆盖正式对象。
       requestBody:
         required: true
         content:
@@ -112,7 +114,7 @@ paths:
       operationId: downloadMyFeedbackImage
       responses:
         '200': &download
-          description: 临时预览及附件链接，禁止持久化
+          description: 临时预览及附件链接，禁止持久化。删除后停止签发，已签发链接在对象清理或链接到期前仍可能有效
           content:
             application/json:
               schema:

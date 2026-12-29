@@ -11,7 +11,9 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.UUID;
 
 import com.pluto.ndi.documents.config.StorageProperties;
@@ -21,6 +23,7 @@ import com.pluto.ndi.documents.domain.entity.DocumentEntity;
 import com.pluto.ndi.documents.repository.DocumentRepository;
 import com.pluto.ndi.shared.web.BusinessException;
 import org.junit.jupiter.api.Test;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.mockito.ArgumentCaptor;
 
 class DocumentServiceTest {
@@ -102,4 +105,76 @@ class DocumentServiceTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.beginUpload("PROJECT", id, actor, new UploadCommand("GENERAL", "图.png", "image/png", 20L*1024*1024+1, "a".repeat(64)))).isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    void feedbackCannotUseUncontrolledDirectoryEvenWithKnownParent() {
+        var id = UUID.randomUUID();
+        var type = "FEEDBACK_IMAGE";
+        assertThat(catchThrowable(() -> service.listAvailable(type, id))).isInstanceOf(BusinessException.class);
+        assertThat(catchThrowable(() -> service.deleteScope(type, id))).isInstanceOf(BusinessException.class);
+        assertThat(catchThrowable(() -> service.beginUpload(type, id, id,
+                new UploadCommand(type, "x.png", "image/png", 8, "a".repeat(64))))).isInstanceOf(BusinessException.class);
+        org.mockito.Mockito.verifyNoInteractions(repository, storage);
+    }
+
+    @Test
+    void everyControlledOperationRequiresAnAuthorizedOwner() {
+        var id = UUID.randomUUID();
+        var type = ControlledScope.FEEDBACK_IMAGE;
+        var denied = new ControlledScope(type, id, key -> null);
+        var command = new UploadCommand(type, "foo.png", "image/png", 8, "a".repeat(64));
+        for (var call : List.<ThrowingCallable>of(
+                () -> service.beginUpload(denied, command, 5), () -> service.requireComplete(denied, 5),
+                () -> service.completeUpload(denied, id), () -> service.delete(denied, id),
+                () -> service.deleteScope(denied), () -> service.listAvailable(denied), () -> service.download(denied, id))) {
+            assertThat(catchThrowable(call)).isInstanceOfSatisfying(BusinessException.class,
+                    ex -> assertThat(ex.errorCode()).isEqualTo(DocumentErrorCode.NOT_FOUND));
+        }
+        org.mockito.Mockito.verifyNoInteractions(repository, storage);
+    }
+
+    @Test
+    void wrongPurposeOwnerOrParentCannotReadOrRemoveImage() {
+        var actor = UUID.randomUUID();
+        var type = ControlledScope.FEEDBACK_IMAGE;
+        var id = UUID.randomUUID();
+        var scope = new ControlledScope(type, id, key -> actor);
+        for (int mismatch = 0; mismatch < 4; mismatch++) {
+            var doc = DocumentEntity.pending(UUID.randomUUID(), mismatch == 0 ? "PROJECT" : type,
+                    mismatch == 1 ? UUID.randomUUID() : id, mismatch == 2 ? "OTHER" : type,
+                    "bucket", "stage", "object", "a.png", "image/png", 8, "a".repeat(64),
+                    mismatch == 3 ? UUID.randomUUID() : actor, clock.instant());
+            doc.markAvailable("etag", clock.instant());
+            when(repository.findById(doc.id())).thenReturn(Optional.of(doc));
+            when(repository.findLockedById(doc.id())).thenReturn(Optional.of(doc));
+            assertThat(catchThrowable(() -> service.download(scope, doc.id()))).isInstanceOf(BusinessException.class);
+            assertThat(catchThrowable(() -> service.delete(scope, doc.id()))).isInstanceOf(BusinessException.class);
+            assertThat(doc.status()).isEqualTo(DocumentStatus.AVAILABLE);
+        }
+        org.mockito.Mockito.verifyNoInteractions(storage);
+    }
+
+    @Test
+    void singleImageCleanupWaitsForCommitAndContinuesAfterStorageFailure() {
+        var actor = UUID.randomUUID();
+        var type = ControlledScope.FEEDBACK_IMAGE;
+        var id = UUID.randomUUID();
+        var scope = new ControlledScope(type, id, key -> actor);
+        var doc = DocumentEntity.pending(UUID.randomUUID(), type, id, type, "bucket", "stage", "object",
+                "a.webp", "image/webp", 8, "a".repeat(64), actor, clock.instant());
+        when(repository.findLockedById(doc.id())).thenReturn(Optional.of(doc));
+        org.mockito.Mockito.doThrow(new IllegalStateException()).when(storage).remove("bucket", "stage");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.delete(scope, doc.id());
+            assertThat(doc.status()).isEqualTo(DocumentStatus.DELETED);
+            org.mockito.Mockito.verifyNoInteractions(storage);
+            var callbacks = TransactionSynchronizationManager.getSynchronizations();
+            assertThat(callbacks).hasSize(1);
+            callbacks.getFirst().afterCommit();
+            verify(storage).remove("bucket", "stage");
+            verify(storage).remove("bucket", "object");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
 }

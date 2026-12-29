@@ -11,7 +11,7 @@
 
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及表与前端文件 | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `SLICE-01` 后端整包 | 无 | AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08，接口组 U、M 全部 | V7 system_feedback、document_object、system_audit_event，feedback、documents、shared、backup、SecurityConfig | 纯 JUnit + AdministrationIT 嵌套分组及存储、备份回归 | [ ] |
+| `SLICE-01` 后端整包 | 无 | AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08，接口组 U、M 全部 | 增量迁移 system_feedback、document_object、system_audit_event，feedback、documents、shared、backup、SecurityConfig | 纯 JUnit + AdministrationIT 嵌套分组及存储、备份回归 | [~] |
 | `SLICE-02` 前端含静态 E2E 整包 | SLICE-01 | AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08，接口组 U、M 全部 | AppHeader、app 路由菜单、features/feedback、shared/ui/InlineAsyncSelect.tsx、frontend/e2e | 组件纯测、静态编写并登记 Playwright 用例，联调留收尾 | [ ] |
 
 ### 接口锚点（02-openapi.yaml）
@@ -20,7 +20,7 @@
 
 ### 串行实施与 QA 重点
 - 01：核实 Flyway 最新版本。管理规则置于宽泛 admin 匹配前，服务层复核角色。documents 的 DocumentDirectory/DocumentService 受控封装覆盖所有图片读写，公共 ALLOWED_MEDIA_TYPES 增 image/webp。测试跨人、跨省、错作用域、错图 ID、已删除及管理员走本人入口。
-- 01：首张并发共用一个占位，父行先加锁。验证第六张并发、提交后补图、重复完成和回滚。建议按创建时间 24 小时回收未提交占位，回收与提交互斥，同软删走 deleteScope。单图移除同步扩展 delete 的提交后清理范围。MysqlBackupMapper 仅排除 DELETED 的 FEEDBACK_IMAGE，验证有效图仍可备份。
+- 01：首张并发共用一个占位，父行先加锁。验证第六张并发、提交后补图、重复完成和回滚。未提交占位回收策略待确认，本期不自动清理。单图移除同步扩展 delete 的提交后清理范围。MysqlBackupMapper 仅排除 DELETED 的 FEEDBACK_IMAGE，验证有效图仍可备份。
 - 01：shared 截断测 null、边界、超长及非 BMP 字符。验证上海日期跨日、四态双向切换及清空、行内不覆盖回复、并发 409、审计原子性、回滚不删对象及 afterCommit 故障仅 WARN。
 - 02：复用浅色 LedgerPageShell、FilterForm、DetailDrawerShell、useDirtyFormGuard、confirmDanger 和 MinIO uploadToPresignedUrl。检查脏表单切页签、关闭与返回，三种上传、预览移除、重复提交、无消息权限入口及 LOCKED_ADMIN_PAGES 路由回退。
 - 02：管理列表复用通用 InlineAsyncSelect。覆盖空值占位、行级 loading/disabled、失败和冲突恢复旧值并提示，重取最新版本，详情冲突保留未保存输入。补 feedback-* 测试标识，不接 workflow。
