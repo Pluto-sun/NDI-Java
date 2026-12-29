@@ -18,18 +18,22 @@ export function ImportReview({
   batchUpdated,
 }: ImportState) {
   if (!batch) return null;
+  const warningCount = batch.rows.filter((row) => row.warnings?.length).length;
   return (
     <section aria-label="预检与导入">
       <h2 tabIndex={-1}>第三步：预检与导入</h2>
       <Alert
         showIcon
-        type={batch.failedRows ? 'warning' : 'success'}
+        type={batch.failedRows || warningCount ? 'warning' : 'success'}
         title={
           <>
             {' '}
             <strong>
               总计 {batch.totalRows} 行 · 字段通过 {batch.validRows} 行 · 失败 {batch.failedRows} 行
             </strong>
+            {warningCount > 0 && (
+              <span data-testid="import-preview-warnings"> · 警告 {warningCount} 行</span>
+            )}
             <span> · 已选 {selected.size} 行</span>
           </>
         }

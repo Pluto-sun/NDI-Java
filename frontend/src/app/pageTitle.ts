@@ -41,6 +41,7 @@ const pageTitles: Record<string, string> = {
   '/approvals/:id': '申请详情',
   '/notifications': '消息通知',
   '/account': '个人设置',
+  '/admin/accounts/import': '账号导入',
   '/admin/accounts': '账号与组织',
   '/admin/permissions': '角色权限配置',
   '/admin/approval-policies': '审批规则配置',

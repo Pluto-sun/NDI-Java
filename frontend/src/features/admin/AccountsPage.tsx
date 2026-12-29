@@ -1,6 +1,6 @@
 import { DetailDrawerShell, FormModalShell } from '../../shared/ui/OverlayShell';
 import { useFeedback } from '../../shared/ui/feedbackService';
-import { ActionButton } from '../../shared/ui/ActionButton';
+import { ActionButton, ActionLink } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
 import { Button, Input } from 'antd';
@@ -160,14 +160,23 @@ export function AccountsPage({
     <LedgerPageShell
       title="账号与组织"
       headerExtra={
-        <ActionButton
-          kind="create"
-
-          disabled={!configuration || busy}
-          onClick={() => begin({ type: 'edit', user: null })}
-        >
-          新建账号
-        </ActionButton>
+        <>
+          <ActionButton
+            kind="create"
+            data-testid="admin-accounts-create-button"
+            disabled={!configuration || busy}
+            onClick={() => begin({ type: 'edit', user: null })}
+          >
+            新建账号
+          </ActionButton>
+          <ActionLink
+            kind="import"
+            to="/admin/accounts/import"
+            data-testid="admin-accounts-import-button"
+          >
+            批量导入
+          </ActionLink>
+        </>
       }
       compact
       className="settings-ledger management-ledger"

@@ -261,7 +261,16 @@ const normalized = (value: string) =>
     .toLowerCase()
     .replace(/[\s\p{P}\p{S}]/gu, '')
     .replace(/万元|万/g, '');
+export const accountFieldLabels: Record<string, string> = {
+  loginName: '登录名',
+  displayName: '姓名',
+  roleCodes: '角色',
+  province: '所属省分',
+  city: '所属地市',
+  email: '邮箱',
+};
 const aliases: Record<string, string[]> = {
+  ...Object.fromEntries(Object.entries(accountFieldLabels).map(([name, label]) => [name, [label]])),
   是否在计收表中出现: ['是否在子辉的计收表出现', '是否同步到计收表'],
   '万悟平台排产（万元）': [
     '万悟工业智能体平台-政企运营平台预计下单金额',

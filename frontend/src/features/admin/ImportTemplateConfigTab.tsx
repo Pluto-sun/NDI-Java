@@ -32,6 +32,7 @@ import {
   TemplateHeaderLegend,
   type TemplateFieldRequirement,
 } from '../../shared/imports/templateHeaderColors';
+import { headerLevel } from '../../shared/imports/importTemplateState';
 import { Feedback } from '../../shared/ui/Feedback';
 import { useFeedback } from '../../shared/ui/feedbackService';
 
@@ -190,7 +191,7 @@ export function ImportTemplateConfigTab() {
       key: 'label',
       width: 210,
       render: (label: string, record) => {
-        const meta = TEMPLATE_HEADER_COLORS[record.requirement];
+        const meta = TEMPLATE_HEADER_COLORS[headerLevel(selectedKey, record)];
         return (
           <Space size={6} wrap={false}>
             <span
@@ -209,7 +210,7 @@ export function ImportTemplateConfigTab() {
               {label}
             </span>
             {record.locked && (
-              <Tooltip title="系统必填字段锁定不可隐藏">
+              <Tooltip title="此字段不可隐藏">
                 <LockOutlined style={{ color: '#CF1322', fontSize: 12 }} />
               </Tooltip>
             )}
@@ -223,6 +224,31 @@ export function ImportTemplateConfigTab() {
       key: 'requirement',
       width: 150,
       render: (requirement: TemplateFieldRequirement, record) => {
+        if (selectedKey === 'ACCOUNTS') {
+          if (record.fieldKey === 'email')
+            return (
+              <Switch
+                aria-label="邮箱配置必填"
+                data-testid="admin-accounts-email-required"
+                checkedChildren="配置必填"
+                unCheckedChildren="选填"
+                disabled={busy}
+                checked={!!record.configuredRequired}
+                onChange={(checked) =>
+                  updateFields((items) =>
+                    items.map((item) =>
+                      item.fieldKey === 'email' ? { ...item, configuredRequired: checked } : item,
+                    ),
+                  )
+                }
+              />
+            );
+          return (
+            <span>
+              {requirement === 'REQUIRED' ? '系统必填' : '按角色动态校验（条件必填）'} · 锁定
+            </span>
+          );
+        }
         const meta = TEMPLATE_HEADER_COLORS[requirement];
         return (
           <Tag
@@ -245,7 +271,7 @@ export function ImportTemplateConfigTab() {
       width: 96,
       align: 'center',
       render: (enabled: boolean, record) => (
-        <Tooltip title={record.locked ? '系统必填字段不可隐藏' : enabled ? '已启用' : '已隐藏'}>
+        <Tooltip title={record.locked ? '此字段不可隐藏' : enabled ? '已启用' : '已隐藏'}>
           <Switch
             size="small"
             checked={enabled}
@@ -357,7 +383,13 @@ export function ImportTemplateConfigTab() {
                 {selectedKey === 'REVENUE' && '计收中的 -- 视为空值。'}
               </Typography.Text>
             )}
-            <TemplateHeaderLegend />
+            <TemplateHeaderLegend account={selectedKey === 'ACCOUNTS'} />
+            {selectedKey === 'ACCOUNTS' && (
+              <Typography.Text>
+                六列均不可隐藏。省分、地市按角色校验，不可设为全局必填。备注请避免使用“密码”、password
+                或单独的 pwd，以免上传时被识别为密码列。
+              </Typography.Text>
+            )}
           </Space>
         }
       />
@@ -383,7 +415,7 @@ export function ImportTemplateConfigTab() {
               <tr>
                 <th className="template-preview-rownum">行号</th>
                 {enabledFields.map((field) => {
-                  const meta = TEMPLATE_HEADER_COLORS[field.requirement];
+                  const meta = TEMPLATE_HEADER_COLORS[headerLevel(selectedKey, field)];
                   return (
                     <th
                       key={field.fieldKey}

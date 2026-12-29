@@ -337,6 +337,7 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
 
 export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '账号与组织', route: '/admin/accounts' },
+  { label: '账号导入', route: '/admin/accounts/import' },
   { label: '角色权限配置', route: '/admin/permissions' },
   { label: '审批规则配置', route: '/admin/approval-policies' },
   { label: '列表列配置', route: '/admin/list-columns' },

@@ -1,3 +1,4 @@
+import { AccountImportPage } from '../features/admin/AccountImportPage';
 import type { ReactNode } from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import { HistoricalSnapshotsPage } from '../features/admin/HistoricalSnapshotsPage';
@@ -96,6 +97,11 @@ export function renderAdminAndAccountRoutes({
       key="admin-approval-policies"
       path="/admin/approval-policies"
       element={guard(isAdmin, <ApprovalPoliciesPage />)}
+    />,
+    <Route
+      key="admin-accounts-import"
+      path="/admin/accounts/import"
+      element={guard(isAdmin, <AccountImportPage />)}
     />,
     <Route
       key="admin-accounts"

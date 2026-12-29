@@ -45,14 +45,30 @@ export const TEMPLATE_HEADER_LEVELS: TemplateFieldRequirement[] = [
   'OPTIONAL',
 ];
 
-export function TemplateHeaderLegend({ compact = false }: { compact?: boolean }) {
+export function TemplateHeaderLegend({
+  compact = false,
+  account = false,
+}: {
+  compact?: boolean;
+  account?: boolean;
+}) {
   return (
     <Space size={compact ? 8 : 12} wrap align="center" data-testid="import-template-color-legend">
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         表头色标图例：
       </Typography.Text>
       {TEMPLATE_HEADER_LEVELS.map((level) => {
-        const meta = TEMPLATE_HEADER_COLORS[level];
+        const meta = account
+          ? {
+              ...TEMPLATE_HEADER_COLORS[level],
+              label: {
+                REQUIRED: '系统必填',
+                CONDITIONAL: '配置必填',
+                OPTIONAL: '选填或按角色校验',
+              }[level],
+              description: '账号模板六列均不可隐藏',
+            }
+          : TEMPLATE_HEADER_COLORS[level];
         return (
           <span
             key={level}

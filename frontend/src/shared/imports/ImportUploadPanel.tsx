@@ -5,6 +5,7 @@ import type { ImportTemplateFieldNote } from './context';
 import { TEMPLATE_HEADER_COLORS, TemplateHeaderLegend } from './templateHeaderColors';
 
 export interface ImportUploadPanelProps {
+  account?: boolean;
   disabled?: boolean;
   busy?: boolean;
   uploadAriaLabel?: string;
@@ -24,6 +25,7 @@ export interface ImportUploadPanelProps {
  * 统一提供拖拽上传区、蓝色折叠说明栏、三色表头图例（必填/条件必填/选填）与管理员自定义字段备注区。
  */
 export function ImportUploadPanel({
+  account,
   disabled = false,
   busy = false,
   uploadAriaLabel = 'Excel 文件',
@@ -62,7 +64,7 @@ export function ImportUploadPanel({
             <summary>导入规则与模板填写说明（支持 .xlsx，最大 20 MB）</summary>
             <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 6 }}>
               <p style={{ margin: 0 }}>{uploadHint}</p>
-              <TemplateHeaderLegend compact />
+              <TemplateHeaderLegend account={account} compact />
               {!!fieldNotes?.length && (
                 <div
                   data-testid="import-template-field-notes"
