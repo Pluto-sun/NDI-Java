@@ -232,6 +232,11 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
         return switch (mediaType) {
             case "application/pdf" -> startsWith(prefix, new int[]{0x25, 0x50, 0x44, 0x46, 0x2D});
             case "image/png" -> startsWith(prefix, new int[]{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+            case "image/webp" -> prefix.length >= 16
+                    && startsWith(prefix, new int[]{'R', 'I', 'F', 'F'})
+                    && startsWith(java.util.Arrays.copyOfRange(prefix, 8, 16),
+                            new int[]{'W', 'E', 'B', 'P', 'V', 'P', '8'})
+                    && (prefix[15] == ' ' || prefix[15] == 'L' || prefix[15] == 'X');
             case "image/jpeg" -> startsWith(prefix, new int[]{0xFF, 0xD8, 0xFF});
             case "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     "application/vnd.openxmlformats-officedocument.presentationml.presentation" ->

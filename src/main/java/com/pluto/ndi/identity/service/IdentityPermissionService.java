@@ -17,7 +17,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
-class IdentityPermissionService implements IdentityDirectory {
+class IdentityPermissionService implements IdentityDirectory, com.pluto.ndi.shared.security.SystemAdminAccess {
 
     private static final Set<String> PROVINCE_LEADER_ROLES =
             Set.of("PROVINCE_REPORTER", "PROVINCE_DIGITAL_LEADER", "PROVINCE_INTELLIGENT_LEADER");

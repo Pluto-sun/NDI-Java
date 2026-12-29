@@ -7,7 +7,7 @@ import {
 } from './antd-helpers';
 import { chooseActor, ids } from './support/projects';
 
-test('六个模块与顶栏消息、多级菜单、占位页及个人中心可用', async ({ page }, testInfo) => {
+test('管理员七个模块与顶栏消息、多级菜单、占位页及个人中心可用', async ({ page }, testInfo) => {
   const guard = attachAntdConsoleGuard(page);
   await page.goto('/');
   await expect(page.getByRole('img', { name: '联通格物', exact: true })).toBeVisible();
@@ -16,8 +16,16 @@ test('六个模块与顶栏消息、多级菜单、占位页及个人中心可�
 
   const nav = page.getByTestId('app-nav-menu');
   await expect(nav).toBeVisible();
-  await expect(nav.locator('.ant-menu-submenu-title')).toHaveCount(6);
-  for (const title of ['驾驶舱', '项目管理', '计收管理', '排产管理', '能力指标管理', '个人中心']) {
+  await expect(nav.locator('.ant-menu-submenu-title')).toHaveCount(7);
+  for (const title of [
+    '驾驶舱',
+    '项目管理',
+    '计收管理',
+    '排产管理',
+    '能力指标管理',
+    '系统管理',
+    '个人中心',
+  ]) {
     await expect(nav.locator('.ant-menu-submenu-title').filter({ hasText: title })).toBeVisible();
   }
   await expect(page.getByRole('button', { name: /^消息与审批，共/ })).toBeVisible();

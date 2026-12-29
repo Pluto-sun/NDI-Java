@@ -1,3 +1,4 @@
+import { FeedbackPage } from '../features/feedback/FeedbackPage';
 import { AccountImportPage } from '../features/admin/AccountImportPage';
 import type { ReactNode } from 'react';
 import { Navigate, Route } from 'react-router-dom';
@@ -69,6 +70,11 @@ export function renderAdminAndAccountRoutes({
       key="admin-list-columns"
       path="/admin/list-columns"
       element={guard(isAdmin, <ListColumnAdministrationPage />)}
+    />,
+    <Route
+      key="admin-feedback"
+      path="/admin/feedback"
+      element={guard(isAdmin, <FeedbackPage key={me.id} />)}
     />,
     <Route
       key="admin-backups"

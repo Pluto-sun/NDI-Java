@@ -1,3 +1,4 @@
+import { FeedbackBox } from '../features/feedback/FeedbackBox';
 import { usePermissions } from '../shared/auth/PermissionContext';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Avatar, Dropdown, Button, Layout, Modal } from 'antd';
@@ -82,6 +83,7 @@ export function AppHeader({
           )}
         </div>
         <div className="account">
+          <FeedbackBox key={me.id + location.key} />
           <TopbarMessageCenter
             actorId={me.id}
             canViewApprovals={canViewApprovals}

@@ -108,6 +108,10 @@ export async function requestAt<T>(
     init.signal?.throwIfAborted();
     throw new ApiError('NETWORK_ERROR', '无法连接 Java 服务，请确认 8080 端口已启动。', 0);
   }
+  if (response.status === 204 && init.method === 'DELETE') {
+    init.signal?.throwIfAborted();
+    return undefined as T;
+  }
   const body = (await response.json().catch(() => null)) as (ApiEnvelope<T> & ProblemBody) | null;
   init.signal?.throwIfAborted();
   if (!response.ok || !body || body.code !== 'OK') {

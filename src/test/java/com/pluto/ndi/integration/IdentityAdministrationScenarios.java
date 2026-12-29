@@ -11,6 +11,10 @@ import java.util.concurrent.*;
 import jakarta.servlet.http.Cookie;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.NdiApplication;
+import com.pluto.ndi.feedback.service.FeedbackService;
+import com.pluto.ndi.feedback.dto.FeedbackModels.*;
+import java.net.http.*;
+import java.net.URI;
 import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.identity.dto.AccountImportRequest.Confirm;
 import com.pluto.ndi.shared.imports.ImportModels.*;
@@ -1046,5 +1050,152 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
             assertThat(admin.list(administrator,phone,true,0,10)).isEmpty();
             assertThat(imports.batch(administrator,id).status()).isEqualTo("PREVIEWED");
         }
+    }
+
+    @Autowired FeedbackService feedback;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+
+    @Test void feedbackSessionIsolationAndVersionedHandling() throws Exception {
+        admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+        var owner = loginCookie(phone, password);
+        var manager = loginCookie("admin-test", "admin-test-password");
+        var mine = "/api/v1/feedback";
+        var all = "/api/v1/admin/feedback";
+        mvc.perform(get(all).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(post(mine).cookie(owner)).andExpect(status().isForbidden());
+        var draft = mvc.perform(csrf(post(mine + "/uploads")).cookie(owner)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        var id = json.readTree(draft).at("/data/id").asText();
+        var path = "/" + "x".repeat(300);
+        var request = json.writeValueAsBytes(Map.of("category", "BUG", "content", "  需要改进%_  ",
+                "uploadId", id, "pagePath", path));
+        mvc.perform(get(all + "/" + id).cookie(manager)).andExpect(status().isNotFound());
+        mvc.perform(csrf(post(mine)).cookie(manager).contentType("application/json").content(request))
+                .andExpect(status().isNotFound());
+        mvc.perform(csrf(post(mine)).cookie(owner).header("User-Agent", "X".repeat(600))
+                .contentType("application/json").content(request)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.content").value("需要改进%_"))
+                .andExpect(jsonPath("$.data.status").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.userAgent").doesNotExist());
+        mvc.perform(csrf(post(mine)).cookie(owner).contentType("application/json").content(request))
+                .andExpect(status().isConflict());
+        mvc.perform(get(mine + "/" + id).cookie(manager)).andExpect(status().isNotFound());
+        mvc.perform(get(mine).cookie(manager)).andExpect(jsonPath("$.data.totalElements").value(0));
+        var list = mvc.perform(get(all).cookie(manager).param("status", "PENDING").param("keyword", phone)
+                .param("size", "1")).andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].pagePath").value(path.substring(0, 255)))
+                .andExpect(jsonPath("$.data.items[0].userAgent").value("X".repeat(512)))
+                .andReturn().getResponse().getContentAsString();
+        long version = json.readTree(list).at("/data/items/0/versionNo").asLong();
+        var url = all + "/" + id;
+        mvc.perform(csrf(patch(url)).cookie(manager).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("status", "EVALUATING", "versionNo", version, "adminReply", "已收到"))))
+                .andExpect(status().isOk());
+        var stale = "{\"status\":null,\"versionNo\":" + version + "}";
+        mvc.perform(csrf(patch(url)).cookie(manager).contentType("application/json").content(stale))
+                .andExpect(status().isConflict());
+        mvc.perform(csrf(delete(url)).cookie(manager).param("versionNo", Long.toString(version)))
+                .andExpect(status().isConflict());
+        for (var state : List.of("\"ADOPTED\"", "\"RESOLVED\"", "\"REJECTED\"", "null")) {
+            mvc.perform(csrf(patch(url)).cookie(manager).contentType("application/json")
+                    .content("{\"status\":" + state + ",\"versionNo\":" + (++version) + "}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.adminReply").value("已收到"));
+        }
+        mvc.perform(get(mine + "/" + id).cookie(owner)).andExpect(jsonPath("$.data.adminReply").value("已收到"));
+        mvc.perform(csrf(delete(url)).cookie(manager).param("versionNo", Long.toString(version + 1)))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(mine + "/" + id).cookie(owner)).andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("select count(*) from system_audit_event where resource_id=uuid_to_bin(?)",
+                Integer.class, id)).isEqualTo(6);
+    }
+
+    @Test void feedbackWebpOwnershipRollbackAndDeletion() throws Exception {
+        var owner = admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password).id();
+        var first = feedback.reserve(owner).id();
+        var second = feedback.reserve(owner).id();
+        var bytes = Base64.getDecoder().decode("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
+        var hash = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        var body = new Upload("test.webp", "image/webp", bytes.length, hash);
+        var intent = feedback.begin(owner, first, body);
+        var doc = intent.documentId();
+        var submit = new Submit(first, "SUGGESTION", "改进图片上传", null);
+        assertCode(() -> feedback.submit(owner, submit, null), "DOCUMENT_INVALID_UPLOAD");
+        assertCode(() -> feedback.remove(owner, second, doc), "DOCUMENT_NOT_FOUND");
+        assertCode(() -> feedback.complete(administrator, first, doc), "COMMON_NOT_FOUND");
+        var put = HttpRequest.newBuilder(URI.create(intent.uploadUrl())).PUT(HttpRequest.BodyPublishers.ofByteArray(bytes));
+        intent.requiredHeaders().forEach(put::header);
+        try (var http = HttpClient.newHttpClient()) {
+            assertThat(http.send(put.build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+        }
+        var image = feedback.complete(owner, first, doc);
+        assertThat(feedback.complete(owner, first, doc)).isEqualTo(image);
+        var extra = feedback.begin(owner, first, body);
+        feedback.remove(owner, first, extra.documentId());
+        assertThat(feedback.submit(owner, submit, null).images()).containsExactly(image);
+        feedback.submit(owner, new Submit(second, "BUG", "第二个测试记录", null), null);
+        assertCode(() -> feedback.begin(owner, first, body), "COMMON_CONFLICT");
+        assertCode(() -> feedback.remove(owner, first, doc), "COMMON_CONFLICT");
+        assertCode(() -> feedback.downloadMine(administrator, first, doc), "COMMON_NOT_FOUND");
+        assertCode(() -> feedback.downloadAdmin(owner, first, doc), "AUTH_FORBIDDEN");
+        assertCode(() -> feedback.downloadAdmin(administrator, second, doc), "DOCUMENT_NOT_FOUND");
+        assertThat(feedback.downloadMine(owner, first, doc).downloadUrl()).isNotBlank();
+        var version = feedback.getAdmin(administrator, first).versionNo();
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            feedback.delete(administrator, first, version);
+            tx.setRollbackOnly();
+        });
+        assertThat(jdbc.queryForObject("select count(*) from system_audit_event where resource_id=uuid_to_bin(?)",
+                Integer.class, first.toString())).isZero();
+        var signed = feedback.downloadAdmin(administrator, first, doc);
+        try (var http = HttpClient.newHttpClient()) {
+            var getImage = HttpRequest.newBuilder(URI.create(signed.downloadUrl())).GET().build();
+            assertThat(http.send(getImage, HttpResponse.BodyHandlers.ofByteArray()).body()).isEqualTo(bytes);
+            feedback.delete(administrator, first, version);
+            assertThat(http.send(getImage, HttpResponse.BodyHandlers.discarding()).statusCode()).isNotEqualTo(200);
+        }
+        assertCode(() -> feedback.downloadMine(owner, first, doc), "COMMON_NOT_FOUND");
+        assertCode(() -> feedback.downloadAdmin(administrator, first, doc), "COMMON_NOT_FOUND");
+    }
+
+    @Test void feedbackConcurrentUploadReservesOnlyOneLastSlot() throws Exception {
+        var draft = feedback.reserve(administrator).id();
+        var upload = new Upload("test.png", "image/png", 12, "a".repeat(64));
+        for (int i = 0; i < 4; i++) feedback.begin(administrator, draft, upload);
+        var gate = new CyclicBarrier(2);
+        Callable<String> attempt = () -> {
+            gate.await(10, TimeUnit.SECONDS);
+            try {
+                feedback.begin(administrator, draft, upload);
+                return "OK";
+            } catch (BusinessException ex) {
+                return ex.errorCode().code();
+            }
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var left = pool.submit(attempt);
+            var right = pool.submit(attempt);
+            assertThat(List.of(left.get(), right.get())).containsExactlyInAnyOrder("OK", "DOCUMENT_INVALID_UPLOAD");
+        }
+    }
+
+    @Test void feedbackConcurrentManagersCannotOverwriteOneAnother() throws Exception {
+        var id = feedback.submit(administrator, new Submit(null, "BUG", "提交并发处理意见", null), null).id();
+        var gate = new CyclicBarrier(2);
+        Callable<String> attempt = () -> {
+            var command = json.readValue("{\"status\":\"ADOPTED\",\"versionNo\":0}", Handle.class);
+            gate.await(10, TimeUnit.SECONDS);
+            try {
+                feedback.handle(administrator, id, command);
+                return "OK";
+            } catch (BusinessException ex) {
+                return ex.errorCode().code();
+            }
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var left = pool.submit(attempt);
+            var right = pool.submit(attempt);
+            assertThat(List.of(left.get(), right.get())).containsExactlyInAnyOrder("OK", "COMMON_CONFLICT");
+        }
+        assertThat(feedback.getAdmin(administrator, id).versionNo()).isEqualTo(1);
     }
 }

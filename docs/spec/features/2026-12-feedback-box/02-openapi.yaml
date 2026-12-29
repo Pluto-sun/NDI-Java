@@ -1,0 +1,243 @@
+openapi: 3.0.3
+info:
+  title: 意见收集箱增量契约
+  version: 1.0.0
+  description: |
+    下列 JSON 成功响应 schema 描述统一 ApiResponse 的 data 字段，两个 DELETE 成功返回 204 无响应体。
+    SESSION 复用现有 Cookie 与写请求 CSRF，LOCAL_ACTOR 沿用本地认证。用户路径始终限本人，即使是管理员。
+    管理路径逐请求校验 SYSTEM_ADMIN。除上传操作外，所有读写限 submitted_at 非空且 deleted_at 为空。
+    documents 公共受控入口强制执行业务归属断言，服务端固定 scopeType 和 purposeCode 为 FEEDBACK_IMAGE，
+    scopeId 为意见 ID。嵌套图片、列表、计数、签发链接均须授权并匹配作用域，只读 AVAILABLE，不得裸调 listAvailable/download。
+    无权读取的记录或图片统一 404。管理变更按 id、未删、已提交和 version_no 原子更新，成功版本加一，
+    记录 updated_by/at，处理时另记 handled_by/at，变更与 system_audit_event 同事务，冲突 409。
+    分页按 submitted_at DESC, id DESC。时间返回 UTC。V1 不发 workflow 消息。
+servers: [{url: /api/v1}]
+security: [{session: []}]
+paths:
+  /feedback/uploads:
+    post:
+      operationId: reserveFeedbackUpload
+      description: 有图片时首张前调用一次，服务端生成 UUID 并绑定当前用户。占位不可查询，放弃后的回收策略待确认。
+      responses:
+        '201': {description: 上传归属, content: {application/json: {schema: {type: object, required: [id], properties: {id: {$ref: '#/components/schemas/Id'}}}}}}
+        default: &error {$ref: '#/components/responses/Error'}
+  /feedback/uploads/{id}/images:
+    parameters: &parent [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: beginFeedbackImage
+      description: |
+        所有上传操作经 documents 受控入口，锁定本人未删未提交占位，串行校验，已提交拒绝。
+        待完成和已完成合计不超过五张。文件名遵循公共校验，后缀 png/jpg/jpeg/webp 与 MIME 匹配。
+        使用返回的 requiredHeaders 和 uploadUrl 向 MinIO PUT，不携带平台凭据。
+        已签发 PUT 过期前仍可写暂存键，移除或提交后不能再完成绑定，不能覆盖正式对象。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [originalName, mediaType, byteSize, sha256Hex]
+              properties:
+                originalName: {type: string, minLength: 1, maxLength: 255}
+                mediaType: {type: string, enum: [image/png, image/jpeg, image/webp]}
+                byteSize: {type: integer, minimum: 1, maximum: 5242880}
+                sha256Hex: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
+      responses:
+        '200':
+          description: UploadIntent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentId, method, uploadUrl, requiredHeaders, expiresAt]
+                properties:
+                  documentId: &uuid {$ref: '#/components/schemas/Id'}
+                  method: {type: string, enum: [PUT]}
+                  uploadUrl: {type: string, format: uri}
+                  requiredHeaders: {type: object, additionalProperties: {type: string}}
+                  expiresAt: &time {type: string, format: date-time}
+        default: *error
+  /feedback/uploads/{id}/images/{documentId}/complete:
+    parameters: &imageParams [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/DocumentId'}]
+    post:
+      operationId: completeFeedbackImage
+      description: 同上传锁与归属校验，核对上传者、大小、类型及 SHA-256，重复完成返回同图。
+      responses:
+        '200': {description: 已完成, content: {application/json: {schema: {$ref: '#/components/schemas/Image'}}}}
+        default: *error
+  /feedback/uploads/{id}/images/{documentId}:
+    parameters: *imageParams
+    delete:
+      operationId: removeFeedbackImage
+      description: 同上传锁与归属校验，仅移除本次占位下本人未提交的待传或已完成图片。
+      responses:
+        '204': {description: 已移除}
+        default: *error
+  /feedback:
+    post:
+      operationId: submitFeedback
+      description: |
+        无占位直接创建，否则锁定本人有效占位，全部未删图片须已完成且不超过五张，重复提交 409。
+        同事务写入 submitted_at，初始状态为空。服务端 shared 工具按 Unicode 码点安全截断 pagePath 至 255、
+        请求头 User-Agent 至 512，null 安全，二者超长不返回 400。正文去首尾空白后校验。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, content]
+              properties:
+                uploadId: *uuid
+                category: &category {type: string, enum: [BUG, SUGGESTION]}
+                content: {type: string, description: 去空白后 5 至 2000 字}
+                pagePath: {type: string, nullable: true, description: 打开时 pathname + search}
+      responses:
+        '201': &one {description: 本人意见, content: {application/json: {schema: {$ref: '#/components/schemas/Feedback'}}}}
+        default: *error
+    get:
+      operationId: listMyFeedback
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}]
+      responses:
+        '200': {description: 本人分页, content: {application/json: {schema: {$ref: '#/components/schemas/MyPage'}}}}
+        default: *error
+  /feedback/{id}:
+    parameters: *parent
+    get:
+      operationId: getMyFeedback
+      responses:
+        '200': *one
+        default: *error
+  /feedback/{id}/images/{documentId}/download:
+    parameters: *imageParams
+    get:
+      operationId: downloadMyFeedbackImage
+      responses:
+        '200': &download
+          description: 临时预览及附件链接，禁止持久化。删除后停止签发，已签发链接在对象清理或链接到期前仍可能有效
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [downloadUrl, attachmentUrl, expiresAt]
+                properties:
+                  downloadUrl: {type: string, format: uri}
+                  attachmentUrl: {type: string, format: uri}
+                  expiresAt: *time
+        default: *error
+  /admin/feedback:
+    get:
+      operationId: listAdminFeedback
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - {in: query, name: keyword, description: 描述或提交人姓名或登录名的字面子串, schema: {type: string}}
+        - {in: query, name: category, schema: *category}
+        - {in: query, name: status, description: 不传为全部，PENDING 仅查询 NULL, schema: {type: string, enum: [PENDING, EVALUATING, ADOPTED, RESOLVED, REJECTED]}}
+        - {in: query, name: from, description: 上海时区起日含当天, schema: {type: string, format: date}}
+        - {in: query, name: to, description: 上海时区止日次日零点前，逆序 400, schema: {type: string, format: date}}
+      responses:
+        '200': {description: 管理分页，摘要与图片数由 content 和 images 派生, content: {application/json: {schema: {$ref: '#/components/schemas/AdminPage'}}}}
+        default: *error
+  /admin/feedback/{id}:
+    parameters: *parent
+    get:
+      operationId: getAdminFeedback
+      responses:
+        '200': &admin {description: 最新意见, content: {application/json: {schema: {$ref: '#/components/schemas/AdminFeedback'}}}}
+        default: *error
+    patch:
+      operationId: handleFeedback
+      description: 行内仅传状态与版本，省略回复保留原文。详情同时保存，回复显式 null 或空白清空。状态可任意切换含清空。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, versionNo]
+              properties:
+                status: &status {type: string, nullable: true, enum: [null, EVALUATING, ADOPTED, RESOLVED, REJECTED], description: 空为待处理，其余依次为评估中、已采纳、已解决、未采纳}
+                versionNo: &version {type: integer, format: int64, minimum: 0}
+                adminReply: &reply {type: string, nullable: true, maxLength: 1000}
+      responses:
+        '200': *admin
+        '409': *error
+        default: *error
+    delete:
+      operationId: deleteFeedback
+      description: 同事务软删并调用 DocumentService.deleteScope，afterCommit 尽力清理 MinIO，失败仅 WARN 不回滚。
+      parameters: [{in: query, name: versionNo, required: true, schema: *version}]
+      responses:
+        '204': {description: 已软删}
+        '409': *error
+        default: *error
+  /admin/feedback/{id}/images/{documentId}/download:
+    parameters: *imageParams
+    get:
+      operationId: downloadAdminFeedbackImage
+      responses:
+        '200': *download
+        default: *error
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: ndi_session}
+  parameters:
+    Id: {in: path, name: id, required: true, schema: *uuid}
+    DocumentId: {in: path, name: documentId, required: true, schema: *uuid}
+    Page: {in: query, name: page, schema: {type: integer, minimum: 0, default: 0}}
+    Size: {in: query, name: size, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+  responses:
+    Error:
+      description: 400 输入或附件不合法，401 未认证，403 非管理员或 CSRF 失败，404 不可见，409 版本或提交冲突
+      content:
+        application/problem+json:
+          schema: {type: object, properties: {status: {type: integer}, detail: {type: string}}}
+  schemas:
+    Id: {type: string, format: uuid}
+    Image:
+      type: object
+      required: [id, originalName]
+      properties:
+        id: *uuid
+        originalName: {type: string}
+    Feedback:
+      type: object
+      required: [id, submittedAt, category, content, status, adminReply, images]
+      properties:
+        id: *uuid
+        submittedAt: *time
+        category: *category
+        content: {type: string}
+        status: *status
+        adminReply: *reply
+        images: {type: array, maxItems: 5, items: {$ref: '#/components/schemas/Image'}}
+    AdminFeedback:
+      allOf:
+        - {$ref: '#/components/schemas/Feedback'}
+        - type: object
+          required: [versionNo, displayName, loginName, roleLabels, organizationScopeLabel]
+          properties:
+            versionNo: *version
+            displayName: {type: string}
+            loginName: {type: string}
+            roleLabels: {type: array, items: {type: string}}
+            organizationScopeLabel: {type: string}
+            pagePath: {type: string, nullable: true, maxLength: 255}
+            userAgent: {type: string, nullable: true, maxLength: 512}
+    Page:
+      type: object
+      required: [page, size, totalElements, totalPages]
+      properties:
+        page: {type: integer}
+        size: {type: integer}
+        totalElements: {type: integer, format: int64}
+        totalPages: {type: integer}
+    MyPage:
+      allOf:
+        - {$ref: '#/components/schemas/Page'}
+        - {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Feedback'}}}}
+    AdminPage:
+      allOf:
+        - {$ref: '#/components/schemas/Page'}
+        - {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/AdminFeedback'}}}}

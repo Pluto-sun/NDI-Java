@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type Page } from './http';
 
 export function usePagedList<P extends Page<unknown>>(
@@ -23,9 +23,7 @@ export function usePagedList<P extends Page<unknown>>(
     setLastSortKey(sortKey);
     if (page !== 0) setPage(0);
   }
-  function refresh() {
-    setRevision((n) => n + 1);
-  }
+  const refresh = useCallback(() => setRevision((n) => n + 1), []);
   function search(values: Record<string, unknown>) {
     setFilters(values);
     setPage(0);
@@ -79,6 +77,7 @@ export function usePagedList<P extends Page<unknown>>(
     saving,
     search,
     mutate,
+    refresh,
     pagination: {
       page,
       pageSize: size,

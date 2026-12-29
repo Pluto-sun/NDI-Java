@@ -75,6 +75,7 @@ const routes = [
   '/admin/reviewer-provinces',
   '/admin/inactivity',
   '/admin/backups',
+  '/admin/feedback',
   '/admin/historical-snapshots',
   '/admin/historical-snapshots/import',
 ];
