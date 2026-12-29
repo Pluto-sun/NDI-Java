@@ -67,7 +67,7 @@ export function ImportPreviewTable({
       },
       { title: '原行号', dataIndex: 'rowNumber', width: 80 },
       {
-        title: '项目与归属',
+        title: config.templateKey === 'ACCOUNTS' ? '账号与归属' : '项目与归属',
         key: 'source',
         width: 320,
         render: (_, row) => {
@@ -139,6 +139,7 @@ export function ImportPreviewTable({
                           : '失败'}
               </Tag>{' '}
               <small>
+                {row.warnings?.length ? <Tag color="warning">{row.warnings.join('；')}</Tag> : null}
                 {errors.length
                   ? errors.join('；')
                   : row.nameReview?.level !== 'NONE' && row.nameReview

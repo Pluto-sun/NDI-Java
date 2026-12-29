@@ -49,9 +49,16 @@ public final class ExcelWorkbook {
 
     public static Inspection inspect(String fileName, byte[] data, List<String> fields,
             Predicate<String> includeHeader, boolean distinguishDuplicateHeaders) throws IOException {
+        return inspect(fileName, data, fields, includeHeader, distinguishDuplicateHeaders, workbook -> {});
+    }
+
+    public static Inspection inspect(String fileName, byte[] data, List<String> fields,
+            Predicate<String> includeHeader, boolean distinguishDuplicateHeaders,
+            Consumer<XSSFWorkbook> validateWorkbook) throws IOException {
         try (var wb = open(data)) {
             var sheets = new ArrayList<SheetInfo>();
             if (wb.getNumberOfSheets() > 50) throw new IllegalArgumentException("工作表不能超过 50 个");
+            validateWorkbook.accept(wb);
             for (var sheet : wb) {
                 int index = wb.getSheetIndex(sheet);
                 if (wb.isSheetHidden(index) || wb.isSheetVeryHidden(index)) continue;
@@ -208,6 +215,15 @@ public final class ExcelWorkbook {
             Set<String> textFields,
             List<String> instructions,
             Consumer<ExcelDropdowns> configureDropdowns) throws IOException {
+        return guidedTemplate(columns, textFields, instructions, configureDropdowns, false);
+    }
+
+    public static byte[] guidedTemplate(
+            List<ExcelTemplateStyles.ColumnSpec> columns,
+            Set<String> textFields,
+            List<String> instructions,
+            Consumer<ExcelDropdowns> configureDropdowns,
+            boolean configuredRequiredLegend) throws IOException {
         try (var wb = new XSSFWorkbook();
                 var out = new ByteArrayOutputStream()) {
             var sheet = wb.createSheet("导入数据");
@@ -218,7 +234,7 @@ public final class ExcelWorkbook {
             }
             var guide = wb.createSheet("填写说明");
             guide.createRow(0).createCell(0).setCellValue("Excel 文件最大 20 MB。请从“导入数据”工作表第 3 行开始填写（第 2 行为填写说明行）。");
-            ExcelTemplateStyles.appendColorLegend(wb, guide);
+            ExcelTemplateStyles.appendColorLegend(wb, guide, configuredRequiredLegend);
             int width = 58 * 256;
             for (String instruction : instructions) {
                 guide.createRow(guide.getLastRowNum() + 1).createCell(0).setCellValue(instruction);

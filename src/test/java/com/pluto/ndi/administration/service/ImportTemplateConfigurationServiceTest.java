@@ -42,6 +42,7 @@ class ImportTemplateConfigurationServiceTest {
     @BeforeEach
     void setUp() {
         service = new ImportTemplateConfigurationService(identity, mapper, audit);
+        lenient().when(mapper.lock(any())).thenAnswer(invocation -> mapper.read(invocation.getArgument(0)));
         lenient().when(identity.findProjectActor(adminId)).thenReturn(Optional.of(new ProjectActor(adminId, null, null, true)));
         lenient().when(identity.findProjectUser(adminId)).thenReturn(Optional.of(new ProjectUser(adminId, "管理员", null, null, List.of("SYSTEM_ADMIN"))));
         lenient().when(identity.findProjectActor(userId)).thenReturn(Optional.of(new ProjectActor(userId, null, null, true)));
@@ -61,14 +62,14 @@ class ImportTemplateConfigurationServiceTest {
     }
 
     @Test
-    void catalogCoversAllElevenTemplatesWithRequiredLockedFields() {
-        assertThat(ImportTemplateKey.values()).hasSize(11);
+    void catalogCoversAllTemplatesWithRequiredLockedFields() {
+        assertThat(ImportTemplateKey.values()).hasSize(12);
         for (var key : ImportTemplateKey.values()) {
             var fields = ImportTemplateCatalog.defaultFields(key);
             assertThat(fields).as(key.name()).isNotEmpty();
             assertThat(fields).allSatisfy(field -> {
                 assertThat(field.enabled()).isTrue();
-                assertThat(field.locked()).isEqualTo(field.requirement() == ImportTemplateFieldRequirement.REQUIRED);
+                assertThat(field.locked()).isEqualTo(key.name().equals("ACCOUNTS") || field.requirement() == ImportTemplateFieldRequirement.REQUIRED);
             });
         }
     }
@@ -158,5 +159,27 @@ class ImportTemplateConfigurationServiceTest {
         assertThat(reset.version()).isEqualTo(2);
         assertThat(reset.enabledFields()).hasSize(defaults.size());
         verify(audit).record(eq(adminId), eq("IMPORT_TEMPLATE_CONFIGURATION"), any(), eq("IMPORT_TEMPLATE_RESET"), any());
+    }
+
+    @Test void accountsOnlyEmailCanBeConfiguredRequired() {
+        var key = ImportTemplateKey.ACCOUNTS;
+        when(mapper.read(key)).thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(List.of(), 0));
+        assertThatThrownBy(() -> service.readActive(userId,key)).isInstanceOf(BusinessException.class);
+        var fields = service.readActive(adminId,key).fields();
+        assertThat(fields).hasSize(6);
+        for (var target : fields) {
+            var items = fields.stream().map(f -> new ImportTemplateRequest.FieldItem(f.fieldKey(),
+                    true, "自定义", f == target ? true : null)).toList();
+            var request = new ImportTemplateRequest.Save(items,0L);
+            if (target.fieldKey().equals("email")) service.save(adminId,key,request);
+            else assertThatThrownBy(() -> service.save(adminId,key,request)).isInstanceOf(BusinessException.class);
+            var hidden = fields.stream().map(f -> new ImportTemplateRequest.FieldItem(f.fieldKey(),f != target,"")).toList();
+            assertThatThrownBy(() -> service.save(adminId,key,new ImportTemplateRequest.Save(hidden,0L)))
+                    .isInstanceOf(BusinessException.class);
+        }
+        assertThatThrownBy(() -> service.resetDefault(adminId,key,null)).isInstanceOf(BusinessException.class);
+        verify(mapper).save(eq(key),org.mockito.ArgumentMatchers.argThat(saved ->
+                saved.stream().anyMatch(f -> f.fieldKey().equals("email") && Boolean.TRUE.equals(f.configuredRequired()))),
+                eq(adminId));
     }
 }

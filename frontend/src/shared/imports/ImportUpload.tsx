@@ -32,6 +32,7 @@ export function ImportUpload({
     <section aria-label="上传与工作表">
       <h2 tabIndex={-1}>第一步：上传文件与确定工作表</h2>
       <ImportUploadPanel
+        account={config.templateKey === 'ACCOUNTS'}
         disabled={saving > 0}
         busy={busy}
         topBanner={config.uploadBanner}

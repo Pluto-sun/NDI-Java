@@ -19,6 +19,7 @@ export interface ImportBatch {
     rowNumber: number;
     status: string;
     errorsJson: string;
+    warnings?: string[];
     projectId?: string | null;
     recordId?: string | null;
     sourceCellsJson: string | null;

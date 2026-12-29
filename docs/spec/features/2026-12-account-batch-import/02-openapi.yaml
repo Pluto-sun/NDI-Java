@@ -1,0 +1,304 @@
+openapi: 3.0.3
+info:
+  title: 账号批量导入增量
+  version: '1.0'
+  description: |
+    全部操作实时校验已启用 SYSTEM_ADMIN，非管理员 403，SESSION 写请求沿用 CSRF。
+    任务和批次仅本人可读写。JSON 返回既有 ApiResponse<T>，错误 data 为空，message 可读且脱敏。
+    复用 shared.imports.ImportModels，账号行增加 warnings，既有模板接口仅描述 ACCOUNTS 增量。
+security:
+  - session: []
+  - localActor: []
+paths:
+  /api/v1/admin/users/import/template:
+    get:
+      operationId: downloadAccountTemplate
+      description: 按生效配置输出六列三色表头与第二行备注，无密码列。
+      responses: &book
+        '200':
+          description: Excel 工作簿
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: {type: string, format: binary}
+        '403': &forbidden {description: 无管理员权限}
+        default: &error
+          description: 400 参数或业务校验失败，401 未认证，409 任务、版本或唯一性冲突
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  <<: &meta
+                    code: {type: string}
+                    message: {type: string}
+                    requestId: {type: string}
+                    timestamp: {type: string, format: date-time}
+                  data: {nullable: true, type: object}
+  /api/v1/admin/users/import/task:
+    get:
+      operationId: getAccountImportTask
+      responses: &task
+        '200':
+          description: 当前任务，无任务时查询返回 data=null
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  <<: *meta
+                  data: {$ref: '#/components/schemas/Task'}
+        '403': *forbidden
+        default: *error
+    post:
+      operationId: uploadAccountImport
+      description: 首传省略两个期望值，仅步骤 1 可携双值替换。只接受无密码列的 xlsx。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                expectedTaskId: &uuid {type: string, format: uuid}
+                expectedVersion: &version {type: integer, format: int64, minimum: 0}
+      responses: *task
+    put:
+      operationId: saveAccountImportTask
+      description: |
+        相邻步骤流转或保存，内部 step 2→3 触发全批预检，跳过模板备注行。
+        库内及批内重复、管理员（含中文及混填）、非法角色组织均 FAILED。
+        全国及接口人多填省市时清空并告警，警告不影响 READY。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedTaskId, expectedVersion, step, configuration]
+              properties:
+                expectedTaskId: *uuid
+                expectedVersion: *version
+                step: &step {type: integer, minimum: 1, maximum: 3}
+                configuration: &config
+                  type: object
+                  required: [fieldMapping]
+                  properties:
+                    sheetName: {type: string}
+                    headerRowNo: {type: integer}
+                    fieldMapping: &mapping {type: object, additionalProperties: {type: string}}
+                selectedRowNumbers: &selection {type: array, uniqueItems: true, items: {type: integer, minimum: 1}}
+      responses: *task
+    delete:
+      operationId: discardAccountImportTask
+      parameters:
+        - {in: query, name: expectedTaskId, required: true, schema: *uuid}
+        - {in: query, name: expectedVersion, required: true, schema: *version}
+      responses:
+        '200': {description: 已清除任务，ApiResponse 的 data 为空}
+        '403': *forbidden
+        default: *error
+  /api/v1/admin/users/import/{id}:
+    parameters: &batchId
+      - &id {in: path, name: id, required: true, schema: *uuid, description: batchId}
+    get:
+      operationId: getAccountImportBatch
+      responses: &batch
+        '200':
+          description: 批次及逐行结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  <<: *meta
+                  data: {$ref: '#/components/schemas/Batch'}
+        '403': *forbidden
+        default: *error
+  /api/v1/admin/users/import/{id}/failed-rows/original:
+    parameters: *batchId
+    get:
+      operationId: downloadAccountFailedRows
+      responses: *book
+  /api/v1/admin/users/import/{id}/rows/{row}:
+    parameters:
+      - *id
+      - {in: path, name: row, required: true, schema: {type: integer, minimum: 1}}
+    put:
+      operationId: reviseAccountImportRow
+      description: 仅接受六个模板字段的修正，按行版本校验并自动全批重检。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedRevision, changes]
+              properties:
+                expectedRevision: *version
+                changes: *mapping
+      responses: *batch
+  /api/v1/admin/users/import/{id}/confirm:
+    parameters: *batchId
+    post:
+      operationId: confirmAccountImport
+      description: |
+        仅当前 PREVIEWED 批次的 READY 行。事务内先获管理锁并重验管理员，再锁本人任务。
+        仅选中行复核角色（含 SYSTEM_ADMIN 禁令）、组织、配置与选中集内及库内唯一性。
+        全成功返回 COMPLETED，未选 SKIPPED，清除任务。失败全回滚，保留预检可修正。
+        密码仅限本请求内存，禁止任务、快照、日志、审计、响应及其他持久化出现明文。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [selectedRowNumbers, initialPassword]
+              properties:
+                selectedRowNumbers: {<<: *selection, minItems: 1}
+                initialPassword:
+                  type: string
+                  format: password
+                  writeOnly: true
+                  minLength: 6
+                  maxLength: 128
+                  description: 非全空白，原值按 IdentityProfileService.validPassword 校验，二次输入仅浏览器比对。
+      responses: *batch
+  /api/v1/admin/import-templates:
+    get:
+      operationId: listAdminImportTemplates
+      responses:
+        '200':
+          description: 列表新增账号导入
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  <<: *meta
+                  data: {type: array, items: {type: object, description: 既有 ImportTemplateConfig，新增项见 AccountTemplate}}
+        '403': *forbidden
+        default: *error
+  /api/v1/import-templates/ACCOUNTS:
+    get:
+      operationId: readAccountTemplate
+      responses: &template
+        '200':
+          description: 账号模板配置
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  <<: *meta
+                  data: {$ref: '#/components/schemas/AccountTemplate'}
+        '403': *forbidden
+        default: *error
+  /api/v1/admin/import-templates/ACCOUNTS:
+    get:
+      operationId: getAdminAccountTemplate
+      responses: *template
+    put:
+      operationId: saveAdminAccountTemplate
+      description: 六字段各一次，数组顺序即列序。仅 email 可传 configuredRequired，禁止隐藏列或修改锁定规则。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, fields]
+              properties:
+                version: *version
+                fields:
+                  type: array
+                  minItems: 6
+                  maxItems: 6
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [fieldKey, enabled]
+                    properties: &field
+                      fieldKey: {type: string, enum: [loginName, displayName, roleCodes, province, city, email]}
+                      enabled: {type: boolean, enum: [true]}
+                      customNote: {type: string, nullable: true}
+                      configuredRequired: {type: boolean, default: false, description: 仅 email，默认选填}
+      responses: *template
+  /api/v1/admin/import-templates/ACCOUNTS/reset-default:
+    post:
+      operationId: resetAdminAccountTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: *version
+      responses: *template
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: ndi_session}
+    localActor: {type: apiKey, in: header, name: X-NDI-Actor-Id, description: 仅 LOCAL_ACTOR 模式}
+  schemas:
+    AccountTemplate:
+      type: object
+      description: |
+        六列 enabled/locked 均为 true（显隐锁定）。loginName、displayName、roleCodes 为 REQUIRED。
+        province、city 为 CONDITIONAL，按角色动态校验。email 为 OPTIONAL，由 configuredRequired 单独决定配置必填。
+        导出与解析按生效配置执行，省市保留条件备注，配置必填色仅用于开启必填的邮箱。
+      properties:
+        templateKey: {type: string, enum: [ACCOUNTS]}
+        title: {type: string, enum: [账号导入]}
+        routeHint: {type: string}
+        version: *version
+        fields:
+          type: array
+          items:
+            type: object
+            properties:
+              <<: *field
+              label: {type: string}
+              locked: {type: boolean, enum: [true]}
+              requirement: {type: string, enum: [REQUIRED, CONDITIONAL, OPTIONAL]}
+    Task:
+      type: object
+      nullable: true
+      properties:
+        id: *uuid
+        version: *version
+        step: *step
+        fileName: {type: string}
+        inspection: {type: object, description: ExcelWorkbook.Inspection}
+        configuration: *config
+        selectedRows: *selection
+        batch: {$ref: '#/components/schemas/Batch'}
+        updatedAt: {type: string, format: date-time}
+        fieldRules: {type: array, items: {type: object, description: ImportModels.Rule}}
+    Batch:
+      type: object
+      nullable: true
+      properties:
+        batchId: *uuid
+        status: {type: string, enum: [PREVIEWED, COMPLETED]}
+        totalRows: &count {type: integer, minimum: 0}
+        validRows: *count
+        failedRows: *count
+        importedRows: *count
+        skippedRows: *count
+        confirmedAt: {type: string, format: date-time, nullable: true}
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              rowNumber: {type: integer, minimum: 1}
+              status: {type: string, enum: [READY, FAILED, IMPORTED, SKIPPED]}
+              errorsJson: {type: string}
+              warnings: {type: array, items: {type: string}}
+              recordId: {<<: *uuid, nullable: true}
+              sourceCellsJson: {type: string}
+              revisionNo: *version

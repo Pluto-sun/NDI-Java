@@ -530,7 +530,7 @@ export default function ListColumnAdministrationPage() {
   return (
     <LedgerPageShell
       title="列表列配置"
-      subtitle="统一维护全站 11 张业务台账列配置与 11 套导入模板字段及三色表头规范（仅系统管理员可见）"
+      subtitle="统一维护全站 11 张业务台账列配置与 12 套导入模板字段及三色表头规范（仅系统管理员可见）"
       headerExtra={
         activeTab === 'lists' ? (
           <Button data-testid="list-columns-refresh-btn" onClick={() => setRevision((v) => v + 1)}>
@@ -555,7 +555,7 @@ export default function ListColumnAdministrationPage() {
           {
             key: 'templates',
             label: (
-              <span data-testid="list-columns-tab-import-templates">导入模板字段配置（11 套）</span>
+              <span data-testid="list-columns-tab-import-templates">导入模板字段配置（12 套）</span>
             ),
             children: <ImportTemplateConfigTab />,
           },

@@ -25,7 +25,13 @@ public class ImportModels {
             UUID recordId,
             String sourceCellsJson,
             long revisionNo,
-            Object nameReview) {}
+            Object nameReview,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> warnings) {
+        public Row(int rowNumber, String status, String errorsJson, UUID recordId,
+                String sourceCellsJson, long revisionNo, Object nameReview) {
+            this(rowNumber, status, errorsJson, recordId, sourceCellsJson, revisionNo, nameReview, null);
+        }
+    }
 
     public record Batch(
             UUID batchId,

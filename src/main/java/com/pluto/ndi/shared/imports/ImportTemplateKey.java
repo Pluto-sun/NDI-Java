@@ -1,7 +1,8 @@
 package com.pluto.ndi.shared.imports;
 
-/** 全站 11 套业务导入模板唯一标识。 */
+/** 全站业务导入模板唯一标识。 */
 public enum ImportTemplateKey {
+    ACCOUNTS("账号导入", "/admin/accounts/import", null, true),
     FORMAL_PROJECTS("正式项目导入", "/projects/import", "projects:import", false),
     OPPORTUNITIES("商机导入", "/opportunities/import", "opportunities:import", false),
     HISTORICAL_SNAPSHOTS("历史快照导入", "/admin/historical-snapshots/import", null, true),

@@ -12,8 +12,14 @@ import jakarta.servlet.http.Cookie;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.NdiApplication;
 import com.pluto.ndi.identity.service.*;
+import com.pluto.ndi.identity.dto.AccountImportRequest.Confirm;
+import com.pluto.ndi.shared.imports.ImportModels.*;
+import com.pluto.ndi.shared.imports.ImportSourceStore;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import com.pluto.ndi.shared.web.BusinessException;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -639,10 +645,10 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         mvc.perform(get("/api/v1/admin/import-templates").cookie(reporter)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/import-templates/FORMAL_PROJECTS").cookie(reporter)).andExpect(status().isForbidden());
 
-        // 2. 管理员读取全部 11 套模板配置
+        // 2. 管理员读取全部 12 套模板配置
         var listResp = mvc.perform(get("/api/v1/admin/import-templates").cookie(manager))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(11))
+                .andExpect(jsonPath("$.data.length()").value(12))
                 .andReturn();
         assertThat(listResp.getResponse().getContentAsString()).contains("FORMAL_PROJECTS", "AGENT_REVIEWS");
 
@@ -853,5 +859,192 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         return mvc.perform(csrf(post("/api/v1/auth/sessions")).contentType("application/json")
                 .content(json.writeValueAsString(Map.of("loginName", loginName, "password", value))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getCookie("ndi_session");
+    }
+
+    @Autowired AccountImportService imports;
+    @Autowired ImportSourceStore sources;
+    private static final String IMPORT = "/api/v1/admin/users/import";
+    private static final String SECOND = "13711112222";
+
+    private Batch preview(String... roles) throws Exception {
+        try (var workbook = new XSSFWorkbook(new java.io.ByteArrayInputStream(imports.template(administrator)));
+                var output = new java.io.ByteArrayOutputStream()) {
+            var sheet = workbook.getSheetAt(0);
+            for (int i = 0; i < roles.length; i++) {
+                var row = sheet.createRow(i + 2);
+                row.createCell(0).setCellValue(i == 0 ? phone : SECOND);
+                row.createCell(1).setCellValue("导入测试");
+                row.createCell(2).setCellValue(roles[i]);
+                row.createCell(3).setCellValue("管理测试");
+            }
+            workbook.write(output);
+            var task = imports.upload(administrator, "accounts.xlsx", output.toByteArray(), null, null);
+            var config = new Configuration(sheet.getSheetName(), 1, Map.of("loginName","登录名",
+                    "displayName","姓名","roleCodes","角色","province","所属省分","email","邮箱"));
+            imports.save(administrator, task.id(), 0, 2, config, null);
+            return imports.save(administrator, task.id(), 1, 3, config, null).batch();
+        }
+    }
+
+    @Test void accountImportRejectsNonAdminForEveryRouteAndRechecksRevocation() throws Exception {
+        var actor = admin.create(administrator, command(phone, "GROUP_REVIEWER", null, null), password);
+        var cookie = loginCookie(phone, password);
+        String batch = IMPORT + "/" + UUID.randomUUID();
+        for (var request : List.of(get(IMPORT+"/task"), get(IMPORT+"/template"), get(batch),
+                get(batch+"/failed-rows/original"), get("/api/v1/import-templates/ACCOUNTS"),
+                csrf(post(IMPORT+"/task")), csrf(put(IMPORT+"/task")), csrf(delete(IMPORT+"/task")),
+                csrf(put(batch+"/rows/3")), csrf(post(batch+"/confirm"))))
+            mvc.perform(request.cookie(cookie)).andExpect(status().isForbidden());
+        var owner = admin.create(administrator, command(SECOND, "SYSTEM_ADMIN", null, null), password);
+        var id = preview("数科").batchId();
+        assertThat(imports.current(owner.id())).isNull();
+        assertCode(() -> imports.batch(owner.id(), id), "COMMON_CONFLICT");
+        assertCode(() -> imports.confirmAccounts(actor.id(), id, new Confirm(List.of(3),password)), "IDENTITY_ADMIN_REQUIRED");
+        jdbc.update("DELETE FROM identity_user_role WHERE user_id=UUID_TO_BIN(?)", administrator.toString());
+        assertCode(() -> imports.confirmAccounts(administrator,id,new Confirm(List.of(3),password)), "IDENTITY_ADMIN_REQUIRED");
+        jdbc.update("UPDATE identity_user_account SET enabled=false WHERE id=UUID_TO_BIN(?)", owner.id().toString());
+        assertCode(() -> imports.current(owner.id()), "IDENTITY_ADMIN_REQUIRED");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"12345,false", "'',true"})
+    void accountImportPreviewsKeywordRowsWithInvalidPhones(String invalidPhone, boolean reordered) throws Exception {
+        try (var workbook = new XSSFWorkbook(new java.io.ByteArrayInputStream(imports.template(administrator)));
+                var output = new java.io.ByteArrayOutputStream()) {
+            var sheet = workbook.getSheetAt(0);
+            int login = reordered ? 5 : 0;
+            int email = reordered ? 0 : 5;
+            sheet.getRow(0).getCell(login).setCellValue("登录名");
+            sheet.getRow(0).getCell(email).setCellValue("邮箱");
+            var invalid = sheet.createRow(2);
+            invalid.createCell(login).setCellValue(invalidPhone);
+            invalid.createCell(1).setCellValue("密码安全专员");
+            invalid.createCell(2).setCellValue("数科");
+            invalid.createCell(email).setCellValue("password.ops@example.com");
+            var valid = sheet.createRow(3);
+            valid.createCell(login).setCellValue(phone);
+            valid.createCell(1).setCellValue("有效账号");
+            valid.createCell(2).setCellValue("数科");
+            workbook.write(output);
+            var task = imports.upload(administrator, "accounts.xlsx", output.toByteArray(), null, null);
+            var config = new Configuration(sheet.getSheetName(), 1, Map.of("loginName","登录名",
+                    "displayName","姓名","roleCodes","角色","email","邮箱"));
+            imports.save(administrator, task.id(), 0, 2, config, null);
+            var batch = imports.save(administrator, task.id(), 1, 3, config, null).batch();
+            assertThat(batch.rows()).extracting(Row::status).containsExactly("FAILED", "READY");
+            assertThat(batch.rows().getFirst().errorsJson()).contains("11 位手机号");
+            var id = batch.batchId();
+            if (reordered) {
+                var revised = imports.revise(administrator, id, 3, 0, Map.of("loginName", SECOND));
+                assertThat(revised.validRows()).isEqualTo(2);
+                assertThat(revised.rows().getFirst().sourceCellsJson()).contains("密码安全专员", "password.ops@example.com");
+            }
+            var result = imports.confirmAccounts(administrator, id, new Confirm(List.of(4), password));
+            assertThat(result.importedRows()).isOne();
+            assertThat(result.toString()).doesNotContain(password);
+            assertThat(admin.list(administrator, SECOND, true, 0, 10)).isEmpty();
+            assertThat(sessions.login(phone, password).user()).isNotNull();
+        }
+    }
+
+    @Test void accountImportChecksOnlySelectionAndCleansSourceAfterCommit() throws Exception {
+        var batch = preview("数科","接口人");
+        assertThat(batch.validRows()).isEqualTo(2);
+        assertThat(batch.rows().getFirst().warnings()).isNotEmpty();
+        assertThat(batch.rows().getFirst().sourceCellsJson()).doesNotContain("管理测试");
+        admin.create(administrator, command(SECOND, "SYSTEM_ADMIN", null, null), password);
+        var source = jdbc.queryForMap("SELECT bucket_name,object_key,task_json FROM account_import_task");
+        assertThat(source.get("task_json").toString()).doesNotContain(password);
+        var id = batch.batchId();
+        assertCode(() -> imports.confirmAccounts(administrator, UUID.randomUUID(),new Confirm(List.of(3),password)), "COMMON_CONFLICT");
+        assertCode(() -> imports.confirmAccounts(administrator,id,new Confirm(List.of(3,4),password)), "IDENTITY_ACCOUNT_CONFLICT");
+        assertThat(admin.list(administrator,phone,true,0,10)).isEmpty();
+        var response = mvc.perform(csrf(post(IMPORT+"/"+id+"/confirm")).cookie(loginCookie("admin-test","admin-test-password"))
+                        .contentType("application/json").content(json.writeValueAsBytes(Map.of(
+                                "selectedRowNumbers",List.of(3),"initialPassword",password))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.importedRows").value(1))
+                .andExpect(jsonPath("$.data.rows[1].status").value("SKIPPED")).andReturn();
+        assertThat(response.getResponse().getContentAsString()).doesNotContain(password);
+        var user = sessions.login(phone,password).user();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM identity_user_account WHERE id=UUID_TO_BIN(?) AND enabled
+                AND province_id IS NULL AND city_id IS NULL AND password_hash<>?
+                """,Integer.class,user.id().toString(),password)).isOne();
+        var detail = jdbc.queryForObject("""
+                SELECT detail FROM system_audit_event WHERE event_type='IDENTITY_ACCOUNT_CREATED'
+                AND resource_id=UUID_TO_BIN(?)
+                """,String.class,user.id().toString());
+        assertThat(detail).contains(id.toString()).doesNotContain(password);
+        assertThat(imports.current(administrator)).isNull();
+        assertThatThrownBy(() -> sources.read(source.get("bucket_name").toString(),
+                source.get("object_key").toString())).isInstanceOf(BusinessException.class);
+    }
+
+    @Test void forgedReadyAdminAndPasswordlessConfirmAreBlocked() throws Exception {
+        var batch = preview("系统管理员","SYSTEM_ADMIN");
+        assertThat(batch.failedRows()).isEqualTo(2);
+        var id = batch.batchId();
+        jdbc.update("UPDATE account_import_task SET task_json=JSON_SET(task_json,'$.batch.rows[0].status','READY')");
+        assertCode(() -> imports.confirm(administrator, id, List.of(3)), "IDENTITY_IMPORT_INVALID");
+        for (List<Integer> selection : List.of(List.<Integer>of(),List.of(3,3),List.of(3),List.of(4)))
+            assertCode(() -> imports.confirmAccounts(administrator,id,new Confirm(selection,password)), "IDENTITY_IMPORT_INVALID");
+        assertThat(admin.list(administrator,phone,true,0,10)).isEmpty();
+        assertThat(imports.revise(administrator,id,3,0,Map.of("roleCodes","省分三化负责人")).validRows()).isOne();
+    }
+
+    @Test void simultaneousAccountConfirmationsCreateOnce() throws Exception {
+        var id = preview("数科").batchId();
+        var barrier = new CyclicBarrier(2);
+        Callable<String> submit = () -> {
+            barrier.await(10, TimeUnit.SECONDS);
+            try {
+                return imports.confirmAccounts(administrator,id,new Confirm(List.of(3),password)).status();
+            } catch (BusinessException failure) { return failure.errorCode().code(); }
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(submit);
+            var two = pool.submit(submit);
+            assertThat(List.of(one.get(20,TimeUnit.SECONDS),two.get(20,TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder("COMPLETED","COMMON_CONFLICT");
+        }
+    }
+
+    @Test void databaseUniqueConstraintRollsBackEarlierRowsAndAudit() throws Exception {
+        var id = preview("数科","集团").batchId();
+        // MySQL 默认 ai_ci 唯一索引还会折叠重音，第二行写入时触发约束。
+        imports.revise(administrator,id,3,0,Map.of("email","a@example.com"));
+        imports.revise(administrator,id,4,0,Map.of("email","á@example.com"));
+        assertCode(() -> imports.confirmAccounts(administrator,id,new Confirm(List.of(3,4),password)), "IDENTITY_ACCOUNT_CONFLICT");
+        assertThat(admin.list(administrator,phone,true,0,10)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE detail->>'$.batchId'=?",
+                Integer.class,id.toString())).isZero();
+        imports.revise(administrator,id,4,1,Map.of("email","b@example.com"));
+        assertThat(imports.confirmAccounts(administrator,id,new Confirm(List.of(3,4),password)).importedRows()).isEqualTo(2);
+    }
+
+    @Test void concurrentManualCreationIsVisibleAfterManagementLock(
+            @Autowired org.springframework.transaction.PlatformTransactionManager transactions) throws Exception {
+        var id = preview("数科","接口人").batchId();
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var started = new CountDownLatch(1);
+            var result = new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status -> {
+                admin.create(administrator, command(SECOND,"GROUP_REVIEWER",null,null),password);
+                var pending = pool.submit(() -> {
+                    started.countDown();
+                    return imports.confirmAccounts(administrator,id,new Confirm(List.of(3,4),password));
+                });
+                try {
+                    assertThat(started.await(5,TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(failure);
+                }
+                return pending;
+            });
+            assertThatThrownBy(() -> result.get(20,TimeUnit.SECONDS)).hasCauseInstanceOf(BusinessException.class)
+                    .hasRootCauseMessage("账号或邮箱已被占用，请刷新后重试");
+            assertThat(admin.list(administrator,phone,true,0,10)).isEmpty();
+            assertThat(imports.batch(administrator,id).status()).isEqualTo("PREVIEWED");
+        }
     }
 }

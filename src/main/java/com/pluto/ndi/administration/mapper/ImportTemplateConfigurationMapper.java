@@ -21,7 +21,11 @@ public class ImportTemplateConfigurationMapper {
         this.json = json;
     }
 
-    public record StoredField(String fieldKey, boolean enabled, String customNote) {}
+    public record StoredField(String fieldKey, boolean enabled, String customNote, Boolean configuredRequired) {
+        public StoredField(String fieldKey, boolean enabled, String customNote) {
+            this(fieldKey, enabled, customNote, null);
+        }
+    }
 
     public record StoredConfig(List<StoredField> fields, long version) {}
 

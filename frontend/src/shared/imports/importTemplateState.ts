@@ -1,4 +1,5 @@
 export type ImportTemplateKey =
+  | 'ACCOUNTS'
   | 'FORMAL_PROJECTS'
   | 'OPPORTUNITIES'
   | 'HISTORICAL_SNAPSHOTS'
@@ -15,6 +16,7 @@ export type ImportTemplateRequirement = 'REQUIRED' | 'CONDITIONAL' | 'OPTIONAL';
 
 export interface ImportTemplateFieldConfig {
   fieldKey: string;
+  configuredRequired?: boolean | null;
   label: string;
   requirement: ImportTemplateRequirement;
   enabled: boolean;
@@ -33,6 +35,7 @@ export interface ImportTemplateConfig {
 
 export interface ImportTemplateFieldSaveItem {
   fieldKey: string;
+  configuredRequired?: boolean | null;
   enabled: boolean;
   customNote: string;
 }
@@ -51,17 +54,25 @@ export interface ImportTemplateNoteItem {
 export function buildImportTemplateSavePayload(
   fields: ImportTemplateFieldConfig[],
   version: number,
+  key?: ImportTemplateKey,
 ): ImportTemplateSavePayload {
   return {
     version,
     fields: fields.map((field) => ({
       fieldKey: field.fieldKey,
+      ...(key === 'ACCOUNTS' && field.fieldKey === 'email'
+        ? { configuredRequired: !!field.configuredRequired }
+        : {}),
       enabled: field.locked ? true : field.enabled,
       customNote: field.customNote.trim(),
     })),
   };
 }
 
+export function headerLevel(key: ImportTemplateKey, field: ImportTemplateFieldConfig) {
+  if (key !== 'ACCOUNTS' || field.requirement === 'REQUIRED') return field.requirement;
+  return field.fieldKey === 'email' && field.configuredRequired ? 'CONDITIONAL' : 'OPTIONAL';
+}
 export function toTemplateFieldNotes(
   config: ImportTemplateConfig | null | undefined,
 ): ImportTemplateNoteItem[] {
@@ -70,7 +81,7 @@ export function toTemplateFieldNotes(
     .filter((field) => field.enabled && field.customNote.trim().length > 0)
     .map((field) => ({
       label: field.label,
-      requirement: field.requirement,
+      requirement: headerLevel(config.templateKey, field),
       customNote: field.customNote.trim(),
     }));
 }

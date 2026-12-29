@@ -6,7 +6,7 @@ import { chooseActor, ids } from './support/projects';
 const api = 'http://127.0.0.1:18080/api/v1';
 const adminHeaders = { 'X-NDI-Actor-Id': ids.admin };
 
-test('权限矩阵新增两行与十项锁定页、列配置默认折叠/不可排序提示、正式项目表头排序与所属产品多选筛选', async ({
+test('权限矩阵新增两行与十一项锁定页、列配置默认折叠/不可排序提示、正式项目表头排序与所属产品多选筛选', async ({
   page,
   request,
 }) => {
@@ -31,8 +31,8 @@ test('权限矩阵新增两行与十项锁定页、列配置默认折叠/不可�
 
   const lockedCard = page.getByTestId('permission-matrix-locked-admin-pages');
   await expect(lockedCard).toBeVisible();
-  await expect(lockedCard).toContainText('共 10 项');
-  await expect(lockedCard.locator('.ant-tree-node-content-wrapper')).toHaveCount(10);
+  await expect(lockedCard).toContainText('共 11 项');
+  await expect(lockedCard).toContainText('账号导入（/admin/accounts/import）');
   await expect(lockedCard).toContainText('审批规则配置（/admin/approval-policies）');
   await expect(lockedCard).toContainText('列表列配置（/admin/list-columns）');
 

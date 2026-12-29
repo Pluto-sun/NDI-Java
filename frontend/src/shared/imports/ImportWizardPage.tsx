@@ -114,8 +114,10 @@ function ImportWizardContent({ renderHeading }: { renderHeading?: ImportHeading 
               ) : (
                 <Button
                   type="primary"
+                  data-testid="import-wizard-confirm"
                   disabled={busy || saving > 0 || !canConfirm}
                   onClick={() =>
+                    config.renderConfirmation ||
                     config.confirmationMessage ||
                     (batch && config.strongConfirmation?.(batch, selected))
                       ? setConfirming(true)
@@ -222,7 +224,10 @@ function ImportWizardContent({ renderHeading }: { renderHeading?: ImportHeading 
               )}
               {step === 3 && <ImportReview {...state} />}{' '}
               {step === 2 && missing.length > 0 && (
-                <Feedback tone="error">请先映射必填字段：{missing.join('、')}</Feedback>
+                <Feedback tone="error">
+                  请先映射必填字段：
+                  {missing.map((field) => config.fieldLabel?.(field) ?? field).join('、')}
+                </Feedback>
               )}
               {step === 3 && !canConfirm && selected.size > 0 && batch?.status === 'PREVIEWED' && (
                 <p className="subtle">
@@ -235,6 +240,16 @@ function ImportWizardContent({ renderHeading }: { renderHeading?: ImportHeading 
       </ImportWizardModal>
       {confirming &&
         (() => {
+          if (config.renderConfirmation)
+            return config.renderConfirmation({
+              count: selected.size,
+              disabled: busy || !canConfirm,
+              cancel: () => setConfirming(false),
+              submit: (payload) => {
+                setConfirming(false);
+                void confirm(payload);
+              },
+            });
           const strong = batch ? config.strongConfirmation?.(batch, selected) : null;
           return (
             <AppModal

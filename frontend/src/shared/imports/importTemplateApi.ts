@@ -29,7 +29,7 @@ export const importTemplatesApi = {
   save: (templateKey: ImportTemplateKey, fields: ImportTemplateFieldConfig[], version: number) =>
     requestAt<ImportTemplateConfig>('/api/v1/admin/import-templates', '/' + templateKey, {
       method: 'PUT',
-      ...jsonBody(buildImportTemplateSavePayload(fields, version)),
+      ...jsonBody(buildImportTemplateSavePayload(fields, version, templateKey)),
     }),
   resetDefault: (templateKey: ImportTemplateKey, version?: number) =>
     requestAt<ImportTemplateConfig>(

@@ -193,10 +193,10 @@ export function useImportTask() {
       setSelected(new Set());
     });
   }
-  async function confirm() {
+  async function confirm(payload?: Record<string, unknown>) {
     if (!current.current?.batch) return;
     const activeBatch = current.current.batch;
-    const extraBody = config.confirmPayload?.(activeBatch, selectedRef.current);
+    const extraBody = payload ?? config.confirmPayload?.(activeBatch, selectedRef.current);
     await action(async (signal) => {
       const result = await projectsApi.confirmImport(
         activeBatch.batchId,

@@ -71,6 +71,12 @@ export interface ImportWizardConfig {
   beforeConfirm?: ReactNode;
   renderBeforeConfirm?: (batch: ImportBatch, selected: ReadonlySet<number>) => ReactNode;
   selectionError?: (batch: ImportBatch, selected: ReadonlySet<number>) => string;
+  renderConfirmation?: (props: {
+    count: number;
+    disabled: boolean;
+    cancel: () => void;
+    submit: (payload: Record<string, unknown>) => void;
+  }) => ReactNode;
   confirmationMessage?: string;
   strongConfirmation?: (
     batch: ImportBatch,

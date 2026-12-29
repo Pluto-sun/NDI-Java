@@ -71,7 +71,7 @@ test('侧边栏全部业务菜单路由均归属 PERMISSION_MODULE_GROUPS 或 LO
   assert.equal(new Set(configurableRoutes).size, configurableRoutes.length);
   assert.equal(new Set(lockedRoutes).size, lockedRoutes.length);
   assert.equal(configurableRoutes.length, 21);
-  assert.equal(lockedRoutes.length, 10);
+  assert.equal(lockedRoutes.length, 11);
 
   const configurableSet = new Set(configurableRoutes);
   const lockedSet = new Set(lockedRoutes);
@@ -91,10 +91,11 @@ test('侧边栏全部业务菜单路由均归属 PERMISSION_MODULE_GROUPS 或 LO
     .filter((route) => !configurableSet.has(route) && !lockedSet.has(route));
   assert.deepEqual(uncovered, [], `Uncovered sidebar routes: ${uncovered.join(', ')}`);
 
-  // 除顶栏消息图标入口（/approvals, /notifications）外，其余所有权限矩阵与锁定页路由均应在侧边栏存在
-  const topbarOnlyRoutes = new Set(['/approvals', '/notifications']);
+  assert.ok(lockedSet.has('/admin/accounts/import'));
+  // 消息页和账号导入分别从顶栏与台账进入。
+  const nonSidebarRoutes = new Set(['/approvals', '/notifications', '/admin/accounts/import']);
   const missingFromSidebar = [...configurableSet, ...lockedSet].filter(
-    (route) => !topbarOnlyRoutes.has(route) && !sidebarRoutes.has(route),
+    (route) => !nonSidebarRoutes.has(route) && !sidebarRoutes.has(route),
   );
   assert.deepEqual(
     missingFromSidebar,

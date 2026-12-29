@@ -34,6 +34,7 @@ class SecurityConfig {
             RestAccessDeniedHandler accessDeniedHandler,
             ObjectProvider<LocalActorAuthenticationFilter> localActorAuthenticationFilter,
             ObjectProvider<ActorSessionDirectory> actorSessions,
+            ObjectProvider<AccountImportAccess> accountAccess,
             AuthenticationProperties properties, Environment environment,
             CookieCsrfTokenRepository csrfRepository
     ) throws Exception {
@@ -59,6 +60,11 @@ class SecurityConfig {
                                 "/api/v1/approvals/formal-projects", "/api/v1/approvals/formal-projects/**").authenticated()
                         .requestMatchers("/api/v1/notifications/unified/**", "/api/v1/approvals/unified/**").authenticated()
                         .requestMatchers("/api/v1/auth/**").authenticated()
+                        .requestMatchers("/api/v1/admin/users/import/**", "/api/v1/import-templates/ACCOUNTS",
+                                "/api/v1/admin/import-templates/ACCOUNTS/**")
+                        .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+                                authentication.get().getPrincipal() instanceof ActorPrincipal actor
+                                        && accountAccess.getObject().canImportAccounts(actor.userId())))
                         .requestMatchers("/api/v1/admin/**", "/api/v1/list-columns/**", "/api/v1/import-templates/**", "/api/v1/record-deletions/**").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET,
                                 "/api/v1/opportunities", "/api/v1/opportunities/{id:[0-9a-fA-F-]+}",

@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Transactional
-public class IdentityAdministrationService {
+public class IdentityAdministrationService implements com.pluto.ndi.shared.security.AccountImportAccess {
     private final UserAccountRepository accounts;
     private final UserRoleRepository roles;
     private final UserSessionRepository sessions;
@@ -366,17 +366,18 @@ public class IdentityAdministrationService {
 
     public record ReviewerMappingCommand(UUID reviewerId, long version, List<UUID> provinceIds) {}
 
-    private void requireAdministrator(UUID id) {
-        var user =
-                accounts.findById(id)
-                        .filter(UserAccountEntity::enabled)
-                        .orElseThrow(() -> new BusinessException(IdentityErrorCode.ADMIN_REQUIRED));
-        if (!roles.findRoleCodesByUserId(user.id()).contains("SYSTEM_ADMIN")) {
-            throw new BusinessException(IdentityErrorCode.ADMIN_REQUIRED);
-        }
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canImportAccounts(UUID id) {
+        return accounts.findById(id).filter(UserAccountEntity::enabled).isPresent()
+                && roles.findRoleCodesByUserId(id).contains("SYSTEM_ADMIN");
     }
 
-    private void lockAdministrator(UUID id) {
+    void requireAdministrator(UUID id) {
+        if (!canImportAccounts(id)) throw new BusinessException(IdentityErrorCode.ADMIN_REQUIRED);
+    }
+
+    void lockAdministrator(UUID id) {
         // 管理锁先于账号锁，跨实例管理操作串行；取得锁后重新检查操作者资格。
         accounts.lockAdministration();
         accounts.lockById(id)
@@ -428,6 +429,12 @@ public class IdentityAdministrationService {
         } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(IdentityErrorCode.ACCOUNT_CONFLICT);
         }
+    }
+
+    AdminAccountCommand validateImport(AdminAccountCommand command) {
+        if (command.roleCodes().contains(AccountRole.SYSTEM_ADMIN.name()))
+            throw new BusinessException(IdentityErrorCode.ROLE_SCOPE_INVALID);
+        return validate(command, null);
     }
 
     private AdminAccountCommand validate(AdminAccountCommand command, UserAccountEntity existing) {

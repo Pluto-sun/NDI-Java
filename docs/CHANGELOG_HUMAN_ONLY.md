@@ -249,3 +249,9 @@
 - **核心变更**：落地计收省/市角色区域隔离：新增公共三级地市归一化器 ProvinceCityMatcher，CITY_REPORTER 仅读写本省本市非具体组织记录且写入口地市留空自动兜底本市、跨省/具体组织/他市拦截，省级角色按来源本省/组织映射本省/认定归属省三路并集可读且跨省认定归属记录只读，保留全国角色、INTERFACE_REVIEWER 与全国汇总例外。
 - **架构与迁移注意点**：新增 Flyway V4__revenue_region_scope.sql：为 revenue_entry 幂等增设 city_id、STORED 生成列 recognized_province_id、复合索引与外键（零触发器）；读范围分支零 JSON 提取与零 LIKE 扫描。
 - **验收结论**：QA 于 347b871 签署验收通过（AC-01~AC-08 全绿，后端单测 152/152、集测 166/166、前端单测 72/72 与构建全绿，获负责人免审批直接合入 main 授权）。
+
+### 2026-12-29 | [标准闭环] 系统管理支持账号批量导入
+- **分支 / 需求目录**：`feat/2026-12-account-batch-import`（`docs/spec/features/2026-12-account-batch-import`）
+- **核心变更**：管理员可下载配置化模板、预检修正、勾选并统一设置初始密码后创建账号，数科角色名称同步更新。
+- **架构与迁移注意点**：Flyway V5 增加 account_import_task 和 account_import_lock，MinIO 使用 account-imports/。账号导入及模板仅限启用的系统管理员，事务复核并逐账号审计。高危变更已获事项 7 e128 批准。
+- **验收结论**：第三轮验收通过，P0/P1 清零，保留一项 P2，单格含密码关键词的残缺行可能触发整表拦截。

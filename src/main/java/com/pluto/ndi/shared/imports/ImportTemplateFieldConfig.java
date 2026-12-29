@@ -9,4 +9,10 @@ public record ImportTemplateFieldConfig(
         ImportTemplateFieldRequirement requirement,
         boolean enabled,
         boolean locked,
-        String customNote) {}
+        String customNote,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        Boolean configuredRequired) {
+    public ImportTemplateFieldConfig(String fieldKey, String label, ImportTemplateFieldRequirement requirement, boolean enabled, boolean locked, String customNote) {
+        this(fieldKey, label, requirement, enabled, locked, customNote, null);
+    }
+}
