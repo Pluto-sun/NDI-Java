@@ -6,14 +6,6 @@ const sortRules: LedgerRules = {
 };
 
 export const capabilityRules: Record<string, LedgerRules> = {
-  gewu: {
-    ...sortRules,
-    provinceId: 'id',
-    cityId: 'id',
-    deploymentVersion: 'text',
-    connected: ['是', '否'],
-    search: 'text',
-  },
   'gewu-devices': {
     ...sortRules,
     from: 'month',

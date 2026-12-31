@@ -102,12 +102,12 @@ SESSION = {
 # A file without a default requires explicit ownership for every new case.
 MIXED = {
     'opportunities': {'七张列表': 'shared', '五类导入深链接': 'shared'},
-    'admin': {'十一张表': 'shared', '较窄 PC 窗口': 'shared'},
+    'admin': {'十张表': 'shared', '较窄 PC 窗口': 'shared'},
     'benchmark-mappings': {'标杆分配': 'formal opportunities', '数字化产品映射': 'admin'},
     'import-limits': {'项目 Excel': 'opportunities', '计收导入': 'revenue', '2001和4200': 'scheduling',
                       '月度 Token': 'capability'},
     'module-dashboards': {'原排产': 'scheduling', '计收费用': 'revenue', '能力统计': 'capability'},
-    'batch-delete-and-topbar': {'排产跨页': 'scheduling', '四个能力指标': 'capability',
+    'batch-delete-and-topbar': {'排产跨页': 'scheduling', '三个能力指标': 'capability',
                                 '管理员勾选并删除': 'opportunities'},
     'ledger-dec09': {'设备父项': 'capability'},
     'ledger-details-and-anchored-filters': {'组织归属管理': 'revenue', '产品筛选': 'opportunities',
@@ -131,7 +131,7 @@ SHARED_PATHS = (
 
 # The existing specs explicitly skip these three titles on matrix projects.
 DESKTOP_ONLY = {
-    ('batch-delete-and-topbar.spec.ts', '管理员可批量删除六个台账，非管理员与过期版本被拒绝'),
+    ('batch-delete-and-topbar.spec.ts', '管理员可批量删除五个台账，非管理员与过期版本被拒绝'),
     ('batch-delete-and-topbar.spec.ts', '排产跨页只删除当前页勾选项且不拉取分页快照'),
     ('import-limits.spec.ts', '月度 Token 拒绝超限源行，分批导入2001行并允许2004条展开记录'),
 }

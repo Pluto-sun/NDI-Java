@@ -3,21 +3,6 @@ import { lazy } from 'react';
 export const ListColumnAdministrationPage = lazy(
   () => import('../features/admin/ListColumnAdministrationPage'),
 );
-export const GewuDeploymentDetailPage = lazy(() =>
-  import('../features/capabilities/GewuDeployments').then((m) => ({
-    default: m.GewuDeploymentDetailPage,
-  })),
-);
-export const GewuDeploymentsPage = lazy(() =>
-  import('../features/capabilities/GewuDeployments').then((m) => ({
-    default: m.GewuDeploymentsPage,
-  })),
-);
-export const ImportGewuDeploymentsPage = lazy(() =>
-  import('../features/capabilities/GewuDeployments').then((m) => ({
-    default: m.ImportGewuDeploymentsPage,
-  })),
-);
 export const ProductionListPage = lazy(() =>
   import('../features/production/ProductionListPage').then((m) => ({
     default: m.ProductionListPage,

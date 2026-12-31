@@ -57,7 +57,6 @@ test('筛选搜索、键盘、独立清空与多值 URL 恢复', async ({ page }
   await page.screenshot({ path: info.outputPath('multiselect-desktop.png') });
   for (const [path, label, value, param, expected] of [
     ['/scheduling', '排产月份', '2026-10', 'month', '2026-10'],
-    ['/capability/gewu', '上一周期设备接入', '是', 'connected', '是'],
     ['/capability/wangwu', '部署进度', '已部署', 'progress', '已部署'],
     ['/capability/agents-live', '省分', '广东省', 'provinceId', ''],
     ['/capability/agents-development', '省分', '江西省', 'provinceId', ''],

@@ -71,7 +71,7 @@ export function ImportGewuDevicesPage() {
         rowLocationFields: ['所属省分', '所属地市'],
         noDuplicateMessage: '设备明细不做业务判重，重复导入将新增明细。',
         uploadHint:
-          '统计月份为 YYYY-MM；按省市、客户名称与项目名称精确匹配已有部署项目。只导入文字与设备字段，不读取图片、链接及附件。重复导入将新增明细。',
+          '统计月份为 YYYY-MM；按项目名称匹配已有项目，未命中时自动建档。同名项目须与已有项目的省分、地市、客户名称一致且在导入权限范围内。只导入文字与设备字段，不读取图片、链接及附件。重复导入将新增明细。',
         previewHint: '确认后新增所选设备明细，其他行放弃。',
         fieldOptions: (f, v) =>
           f === '设备是否可直接连网'

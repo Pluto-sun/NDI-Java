@@ -45,7 +45,7 @@ function parseBackendCatalog() {
     const ids = rawColumns.split('|').map((item) => item.split(':', 2)[0]);
     catalog.set(listId, ids);
   }
-  assert.equal(catalog.size, 11, 'ListColumnCatalog.java must define 11 ledgers');
+  assert.equal(catalog.size, 10, 'ListColumnCatalog.java must define 10 ledgers');
   return catalog;
 }
 
@@ -108,7 +108,7 @@ test('preferences 读写与重置正确保留及清除 hiddenCustomized 标记',
   }
 });
 
-test('全站 11 张台账前端列定义与后端 ListColumnCatalog 键名严格一致', () => {
+test('全站 10 张台账前端列定义与后端 ListColumnCatalog 键名严格一致', () => {
   const catalog = parseBackendCatalog();
 
   // 1. FORMAL_PROJECTS
@@ -147,31 +147,9 @@ test('全站 11 张台账前端列定义与后端 ListColumnCatalog 键名严格
   ).filter((id) => id !== 'actions');
   assert.deepEqual(benchmarkIds, catalog.get('BENCHMARKS'));
 
-  // 6. GEWU
-  const deploymentModelSrc = readRepoFile('frontend/src/features/capabilities/deploymentModel.ts');
-  const gewuDeploySrc = readRepoFile('frontend/src/features/capabilities/GewuDeployments.tsx');
-  const primaryMatch = deploymentModelSrc.match(/export const primary = \[([\s\S]*?)\];/);
-  const countersMatch = deploymentModelSrc.match(/export const counters = \[([\s\S]*?)\];/);
-  const optionalMatch = deploymentModelSrc.match(/export const optional = \[([\s\S]*?)\];/);
-  assert.ok(primaryMatch && countersMatch && optionalMatch);
-  const primaryList = extractRegexMatches(primaryMatch[1], /'([^']+)'/g);
-  const countersList = extractRegexMatches(countersMatch[1], /'([^']+)'/g);
-  const optionalList = extractRegexMatches(optionalMatch[1], /'([^']+)'/g);
-  const gewuIds = [
-    '项目名称',
-    '客户名称',
-    '省份',
-    '地市',
-    '接口人',
-    ...primaryList.slice(5),
-    ...countersList,
-    ...optionalList,
-  ];
-  assert.match(gewuDeploySrc, /id:\s*'updated-at'/);
-  gewuIds.push('updated-at');
-  assert.deepEqual(gewuIds, catalog.get('GEWU'));
+  assert.equal(catalog.has('GEWU'), false);
 
-  // 7. GEWU_DEVICE
+  // 6. GEWU_DEVICE
   const deviceModelSrc = readRepoFile('frontend/src/features/capabilities/deviceModel.ts');
   const deviceColsSrc = readRepoFile('frontend/src/features/capabilities/deviceColumns.tsx');
   const deviceFieldsMatch = deviceModelSrc.match(/export const deviceFields = \[([\s\S]*?)\];/);
@@ -190,7 +168,7 @@ test('全站 11 张台账前端列定义与后端 ListColumnCatalog 键名严格
   deviceIds.push('updated-at');
   assert.deepEqual(deviceIds, catalog.get('GEWU_DEVICE'));
 
-  // 8-10. WANGWU / AGENTS_LIVE / AGENTS_DEVELOPMENT (RecordList uses reference.fields + updated-at without filtering 智能体功能简述)
+  // 7-9. WANGWU / AGENTS_LIVE / AGENTS_DEVELOPMENT (RecordList uses reference.fields + updated-at without filtering 智能体功能简述)
   const recordListSrc = readRepoFile('frontend/src/features/capabilities/RecordList.tsx');
   assert.doesNotMatch(recordListSrc, /filter\([^)]*智能体功能简述/);
   assert.match(recordListSrc, /id:\s*'updated-at'/);
@@ -198,7 +176,7 @@ test('全站 11 张台账前端列定义与后端 ListColumnCatalog 键名严格
   assert.ok(catalog.get('AGENTS_LIVE').includes('智能体功能简述'));
   assert.ok(catalog.get('AGENTS_DEVELOPMENT').includes('智能体功能简述'));
 
-  // 11. AGENT_REVIEWS
+  // 10. AGENT_REVIEWS
   const reviewModelSrc = readRepoFile('frontend/src/features/capabilities/reviewModel.ts');
   const resultFieldsMatch = reviewModelSrc.match(/export const resultFields = \[([\s\S]*?)\];/);
   assert.ok(resultFieldsMatch);

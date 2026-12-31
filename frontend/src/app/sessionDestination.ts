@@ -28,6 +28,7 @@ export function takeLogoutDestination(): { userId: string; path: string } | null
 export async function resumeDestination(user: CurrentProjectUser, path: string) {
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return home;
   const { pathname } = new URL(path, window.location.origin);
+  if (matchPath('/capability/gewu/:id?', pathname)) return '/capability/gewu-devices';
   if (!pageTitle(pathname)) return home;
   if (pathname.startsWith('/admin/') && !user.roleCodes.includes('SYSTEM_ADMIN')) return home;
   const canCreate = user.permissions.includes('opportunities:create');
@@ -72,9 +73,8 @@ export async function resumeDestination(user: CurrentProjectUser, path: string) 
       if (approval) await projectsApi.approval(approval);
       if (revenue) await revenueApi.detail(revenue);
       if (capability?.kind) {
-        const kind = capability.kind === 'gewu' ? 'gewu-deployments' : capability.kind;
         await requestAt(
-          '/api/v1/capability/' + kind,
+          '/api/v1/capability/' + capability.kind,
           capability.id && capability.id !== 'import' ? '/' + capability.id : '/reference-data',
         );
       }

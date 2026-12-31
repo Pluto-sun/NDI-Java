@@ -12,7 +12,6 @@ type Register =
   | 'PROJECTS'
   | 'REVENUE'
   | 'PRODUCTION'
-  | 'GEWU'
   | 'GEWU_DEVICE'
   | 'WANGWU'
   | 'AGENTS_LIVE'

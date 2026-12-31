@@ -1,6 +1,6 @@
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { FormSection, formColumns } from '../../shared/ui/FormSection';
-import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
+import { OverlayActions } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Form, Button } from 'antd';
 import { useState } from 'react';
 
@@ -11,22 +11,20 @@ import { Select } from '../../shared/ui/Select';
 
 import { counts, Device, deviceFields, required } from './deviceModel';
 export function DeviceEditor({
-  inline = false,
   item,
   onClose,
   save,
 }: {
-  inline?: boolean;
-  item: Device | null;
+  item: Device;
   onClose: () => void;
   save: (input: { month: string; fields: Record<string, string> }) => Promise<void>;
 }) {
   const { success } = useFeedback();
-  const [month, setMonth] = useState(item?.month ?? ''),
-    [values, setValues] = useState(item?.fields ?? {}),
+  const [month, setMonth] = useState(item.month),
+    [values, setValues] = useState(item.fields),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  const form = (
+  return (
     <form
       id="device-editor"
       onSubmit={async (e) => {
@@ -110,25 +108,16 @@ export function DeviceEditor({
         </div>
       </FormSection>
       <OverlayActions values={[month, values]} busy={busy} onCancel={onClose}>
-        <Button form="device-editor" htmlType="submit" type="primary" disabled={busy}>
+        <Button
+          data-testid="gewu-device-save-btn"
+          form="device-editor"
+          htmlType="submit"
+          type="primary"
+          disabled={busy}
+        >
           {busy ? '保存中…' : '保存明细'}
         </Button>
       </OverlayActions>
     </form>
-  );
-  return inline ? (
-    form
-  ) : (
-    <FormModalShell
-      open
-      footer={null}
-      width={960}
-      title={item ? '修改设备明细' : '新增设备明细'}
-
-      submitting={busy}
-      onCancel={onClose}
-    >
-      {form}
-    </FormModalShell>
   );
 }

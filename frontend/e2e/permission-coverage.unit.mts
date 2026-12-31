@@ -70,7 +70,7 @@ test('侧边栏全部业务菜单路由均归属 PERMISSION_MODULE_GROUPS 或 LO
 
   assert.equal(new Set(configurableRoutes).size, configurableRoutes.length);
   assert.equal(new Set(lockedRoutes).size, lockedRoutes.length);
-  assert.equal(configurableRoutes.length, 21);
+  assert.equal(configurableRoutes.length, 20);
   assert.equal(lockedRoutes.length, 12);
   assert.ok(lockedRoutes.includes('/admin/feedback'));
 
@@ -158,4 +158,13 @@ test('路由守卫消费新权限码且 /admin/reminder-recipients 使用统一 
     false,
     '/admin/reminder-recipients must not hardcode /workbench fallback',
   );
+});
+
+test('旧清单授权不再生成菜单或成为落点，设备与驾驶舱独立可达', () => {
+  const snapshot = new Set(['capability.gewu:view']);
+  assert.equal(firstAccessibleRoute(snapshot), '/account');
+  snapshot.add('cockpit.gewu:view');
+  assert.equal(firstAccessibleRoute(snapshot), '/external/gewu/');
+  snapshot.add('capability.gewu_devices:view');
+  assert.equal(firstAccessibleRoute(snapshot), '/capability/gewu-devices');
 });

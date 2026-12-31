@@ -9,11 +9,7 @@ test('排产编辑双向保留多月、分页、排序和搜索原文', () => {
   assert.equal(listSearch('/scheduling', '?mode=edit'), '');
 });
 
-test('格物仅移除新增明细标记，设备起始月保留', () => {
-  assert.equal(
-    listSearch('/capability/gewu', '?device=new&page=1&devicePage=2&deviceMonth=2026-12'),
-    '?page=1',
-  );
+test('格物明细返回列表保留起始月和分页', () => {
   assert.equal(
     listSearch('/capability/gewu-devices', '?from=2026-02&page=1'),
     '?from=2026-02&page=1',

@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { capabilityRules } from '../src/features/capabilities/capabilityLedger.ts';
 import { cleanLedgerQuery } from '../src/shared/ui/ledgerState.ts';
 
-test('six capability ledgers whitelist only their own filters and preserve pagination', () => {
+test('five capability ledgers whitelist only their own filters and preserve pagination', () => {
   const samples = {
-    gewu: 'connected=是&deploymentVersion=1.0',
     'gewu-devices': 'from=2026-12&project=测试',
     wangwu: 'reviewer=测试&progress=已部署',
     'agents-live': 'provinceId=gd&reviewer=测试',
     'agents-development': 'provinceId=gd&reviewer=测试',
     'agent-reviews': 'view=DRAFT&search=测试',
   };
+  assert.deepEqual(Object.keys(capabilityRules).sort(), Object.keys(samples).sort());
   for (const [kind, query] of Object.entries(samples)) {
     const result = cleanLedgerQuery(query + '&page=2&unknown=x', capabilityRules[kind]);
     assert.equal(result.invalid, true);
@@ -21,15 +21,13 @@ test('six capability ledgers whitelist only their own filters and preserve pagin
       assert.equal(result.params.get(key), value);
   }
 });
-test('capability months, review states and deployment boolean reject malformed URL values', () => {
+test('capability months and review states reject malformed URL values', () => {
   assert.equal(cleanLedgerQuery('from=2026-13', capabilityRules['gewu-devices']).params.size, 0);
   assert.equal(cleanLedgerQuery('view=ADMIN', capabilityRules['agent-reviews']).params.size, 0);
-  assert.equal(cleanLedgerQuery('connected=maybe', capabilityRules.gewu).params.size, 0);
 });
 
-test('all six capability ledgers preserve sortField (including Chinese field ids) and sortDirection', () => {
+test('all five capability ledgers preserve sortField (including Chinese field ids) and sortDirection', () => {
   const sortSamples = {
-    gewu: '项目名称',
     'gewu-devices': '当月新增接入设备数量',
     wangwu: 'updated-at',
     'agents-live': '智能体名称',

@@ -126,8 +126,8 @@ test('Pack 2/3 未迁移代表页面过渡兼容冒烟正常且零页面报错',
       },
     },
     {
-      path: '/capability/gewu',
-      heading: '已部署格物项目清单',
+      path: '/capability/gewu-devices',
+      heading: '已部署格物项目明细',
       interact: async () => {
         await expect(page.locator('.ant-table').first()).toBeVisible();
         await expect(page.getByRole('button', { name: '列设置', exact: true })).toBeEnabled();

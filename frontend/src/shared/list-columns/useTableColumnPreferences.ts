@@ -19,7 +19,7 @@ export interface TableColumnPreferencesOptions {
 }
 
 /**
- * 全站 11 张台账共用的列偏好状态管理 Hook：
+ * 全站 10 张台账共用的列偏好状态管理 Hook：
  * 自动读取服务端 list-columns 配置（fixedFields / hiddenFields / lockedFields / defaultOrder / version），
  * 严格落实「全局硬约束 + 个人偏好 + 版本递增回退最新全局基线」两层解耦规则。
  */

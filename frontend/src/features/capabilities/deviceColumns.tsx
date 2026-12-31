@@ -1,6 +1,6 @@
 import { TruncatedText } from '../../shared/ui/TruncatedText';
 import { Row } from './deviceListModel';
-import { deviceFields } from './GewuDeviceDetails';
+import { deviceFields } from './deviceModel';
 import { timestamp } from './intelligenceModel';
 const value = (row: Row, field: string) =>
   ({
