@@ -18,4 +18,11 @@ class ProjectExportFieldTest {
             assertThatThrownBy(() -> ProjectExportField.select(values)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> ProjectExportField.select(java.util.Arrays.asList((String) null))).isInstanceOf(BusinessException.class);
     }
+
+    @Test void hiddenAliasesRejectPhysicalFieldsAndAllHiddenDefaultsFailClosed() {
+        assertThatThrownBy(() -> ProjectExportField.select(List.of("city"), List.of("location")))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> ProjectExportField.select(null, ProjectExportField.defaultCodes()))
+                .isInstanceOf(BusinessException.class);
+    }
 }

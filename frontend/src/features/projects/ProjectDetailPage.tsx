@@ -47,6 +47,7 @@ export function ProjectDetailPage({
     location.state?.editOpportunity ? id : undefined,
   );
   const [converting, setConverting] = useState(false);
+  const [profileDirty, setProfileDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const cancelEdit = useRef<(() => void) | null>(null);
   const formId = useId();
@@ -108,6 +109,7 @@ export function ProjectDetailPage({
 
   return (
     <DetailDrawerShell
+      maskClosable={!profileDirty && !hasDraft && !busy && !model.saving}
       open
       size={920}
       title={drawerTitle}
@@ -162,6 +164,7 @@ export function ProjectDetailPage({
       />
       {editing && detail && (
         <ProjectProfileForm
+          onDirty={setProfileDirty}
           project={detail}
           reference={reference}
           formId={formId}

@@ -25,10 +25,13 @@ const eventLabels: Record<string, string> = {
 
 const stageName = (code: string | null) => STAGE_LABELS[code ?? ''] ?? '—';
 
+import { useImperativeHandle, type Ref } from 'react';
 export function DashboardActivities({
+  refreshRef,
   filter,
   stageLabel,
 }: {
+  refreshRef: Ref<() => void>;
   filter: DashboardFilter;
   stageLabel: string;
 }) {
@@ -38,7 +41,14 @@ export function DashboardActivities({
     (signal: AbortSignal) => dashboardApi.activities(filter, signal),
     [filter],
   );
-  const { data, busy, error } = useLiveQuery(load, '近期变动加载失败');
+  const { data, busy, error, refresh } = useLiveQuery(load, '近期变动加载失败');
+  useImperativeHandle(
+    refreshRef,
+    () => () => {
+      if (!busy) void refresh();
+    },
+    [refresh, busy],
+  );
 
   const rows = (data ?? []).map((row) => {
     const products = dashboardProducts.filter((item) =>

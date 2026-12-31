@@ -55,4 +55,46 @@ class FilteredCsvExportTest {
     assertThatThrownBy(() -> service.download(UUID.randomUUID(), "REVENUE", "REVENUE", spec, hiddenQuery,
         page -> List.of())).isInstanceOf(BusinessException.class);
   }
+
+  @Test void rejectsAllHiddenDefaultsBeforeLoadingRows() {
+    var service = new FilteredCsvExport(mock(AuditWriter.class));
+    service.setHiddenProvider(id -> Set.of("name"));
+    assertThatThrownBy(() -> service.download(UUID.randomUUID(), "TEST", "TEST",
+        ExportColumnSelector.Spec.of(List.of("name")), new LinkedMultiValueMap<>(), page -> List.of()))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test void xlsxProjectsAllPagesAsTextAndAuditsOnce() throws Exception {
+    var audit = mock(AuditWriter.class);
+    var actor = UUID.randomUUID();
+    var query = new LinkedMultiValueMap<String, String>();
+    query.add("format", "xlsx");
+    query.add("fields", "code,name");
+    var result = new FilteredCsvExport(audit).download(actor, "TEST", "TEST",
+        ExportColumnSelector.Spec.of(List.of("name", "code", "other")), query,
+        page -> Collections.nCopies(page == 0 ? 100 : 1, Map.of("code", "001", "name", "=1+" + page)));
+    assertThat(result.getHeaders().getCacheControl()).isEqualTo("no-store");
+    assertThat(result.getHeaders().getContentDisposition().getFilename()).isEqualTo("test.xlsx");
+    try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(result.getBody()))) {
+      var sheet = book.getSheetAt(0);
+      assertThat(sheet.getRow(0).getLastCellNum()).isEqualTo((short) 2);
+      assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("code");
+      assertThat(sheet.getRow(101).getCell(0).getStringCellValue()).isEqualTo("001");
+      assertThat(sheet.getRow(101).getCell(1).getStringCellValue()).isEqualTo("=1+1");
+    }
+    verify(audit).record(actor, "TEST", null, "EXPORTED", Map.of("count", 101, "fieldCount", 2, "format", "xlsx"));
+    verifyNoMoreInteractions(audit);
+  }
+
+  @Test void rejectsInvalidFormatsWithoutAudit() {
+    var audit = mock(AuditWriter.class);
+    for (var formats : List.of(List.of(""), List.of("CSV"), List.of("xls"), List.of("csv", "csv"))) {
+      var query = new LinkedMultiValueMap<String, String>();
+      query.put("format", formats);
+      assertThatThrownBy(() -> new FilteredCsvExport(audit).download(UUID.randomUUID(), "TEST", "TEST",
+          ExportColumnSelector.Spec.of(List.of("code")), query, page -> List.of()))
+          .isInstanceOf(BusinessException.class);
+    }
+    verifyNoInteractions(audit);
+  }
 }

@@ -2599,6 +2599,14 @@ class FormalProjectIT extends ApplicationMySqlIT {
                 assertEquals(2, sheet.getLastRowNum());
             }
 
+            var csv = mvc.perform(get("/api/v1/formal-projects/export").param("format", "csv")
+                            .param("keyword", "PROD-FP-").param("products", "NET5G", "WANGWU")
+                            .param("fields", "contractNo").header("X-NDI-Actor-Id", admin.toString()))
+                    .andExpect(status().isOk()).andReturn().getResponse()
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(csv.contains("PROD-FP-001") && csv.contains("PROD-FP-003"));
+            assertFalse(csv.contains("PROD-FP-002"));
+
             // 非法值与空串元素返回 400（列表与导出）
             for (String bad : List.of("INVALID", "net5g", "NET5G,")) {
                 mvc.perform(get("/api/v1/formal-projects")

@@ -1,5 +1,7 @@
 package com.pluto.ndi.backup.mapper;
 
+import com.pluto.ndi.shared.excel.ExportFormat;
+
 import static com.pluto.ndi.backup.domain.BackupFailure.Reason.*;
 
 import com.pluto.ndi.backup.config.BackupProperties;
@@ -100,15 +102,18 @@ ORDER BY id
         try (var query = connection.createStatement();
                 var rows =
                         query.executeQuery(
-                                "SELECT BIN_TO_UUID(id) FROM project_export_task WHERE status ="
-                                        + " 'COMPLETED' ORDER BY id")) {
+                                """
+                                SELECT BIN_TO_UUID(id), JSON_UNQUOTE(JSON_EXTRACT(filter_json, '$._exportFormat'))
+                                FROM project_export_task WHERE status = 'COMPLETED' ORDER BY id
+                                """)) {
             while (rows.next()) {
-                var location = objects.projectExportLocation(UUID.fromString(rows.getString(1)));
+                var format = ExportFormat.parse(Objects.requireNonNullElse(rows.getString(2), "csv"));
+                var location = objects.projectExportLocation(UUID.fromString(rows.getString(1)), format);
                 result.add(
                         new ObjectRef(
                                 location.bucket(),
                                 location.objectKey(),
-                                "text/csv; charset=utf-8",
+                                format.mediaType().toString(),
                                 -1,
                                 null));
                 if (result.size() > properties.maxObjects())

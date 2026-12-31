@@ -9,7 +9,6 @@ import com.pluto.ndi.organization.service.*;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.capabilities.util.CapabilityHeaders;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
-import com.pluto.ndi.shared.excel.TabularWorkbook;
 import com.pluto.ndi.shared.filter.ListSorting;
 import com.pluto.ndi.shared.imports.ValidationErrors;
 import com.pluto.ndi.shared.web.*;
@@ -452,28 +451,5 @@ public class GewuDeviceLedgerService {
       }
     }
     return devices.saveImported(actor, parent.id(), command.input());
-  }
-
-  public byte[] export(UUID actor, Filter f) throws java.io.IOException {
-    var rows = new ArrayList<Map<String, String>>();
-    for (int page = 0; ; page++) {
-      var result =
-          exportRows(actor,
-              new Filter(f.from(), f.to(), f.provinceId(), f.project(), f.customer(), page, 100));
-      for (var row : result.items()) {
-        var values = new LinkedHashMap<>(row.fields());
-        values.put("统计月份", row.month());
-        values.put("所属省分", row.provinceName());
-        values.put("所属地市", row.cityName());
-        values.put("客户名称", row.customerName());
-        values.put("项目名称", row.projectName());
-        values.put("接口人", row.reviewerName());
-        values.put("所属行业", row.industry());
-        rows.add(values);
-      }
-      if (page + 1 >= result.totalPages()) break;
-    }
-    audit.record(actor, "GEWU_DEVICE", null, "EXPORTED", Map.of("count", rows.size()));
-    return TabularWorkbook.write(FIELDS, rows);
   }
 }

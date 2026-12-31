@@ -1,7 +1,8 @@
 package com.pluto.ndi.projects.controller;
 
+import com.pluto.ndi.projects.dto.ProjectExportSubmission;
+
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import com.pluto.ndi.projects.domain.ProjectErrorCode;
@@ -17,7 +18,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,8 +42,9 @@ public class ProjectExportController {
     @PostMapping({"/api/v1/projects/exports", "/api/v1/opportunities/exports"})
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ApiResponse<ProjectExportSummary> submit(Authentication authentication,
-                                                    @Valid @RequestBody ProjectExportRequest request) {
-        return responses.success(service.submit(actorId(authentication), request.toQuery(), request.fields()));
+                                                    @Valid @RequestBody ProjectExportSubmission submission) {
+        var request = submission.request();
+        return responses.success(service.submit(actorId(authentication), request.toQuery(), request.fields(), submission.format()));
     }
 
     @GetMapping("/api/v1/projects/exports/fields")
@@ -63,7 +64,7 @@ public class ProjectExportController {
         var content = new InputStreamResource(file.content().getInputStream());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .contentType(file.format().mediaType())
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.fileName())
                         .build().toString())
                 .body(content);

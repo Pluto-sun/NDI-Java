@@ -87,7 +87,7 @@ LOCAL_ACTOR = {
     'admin formal': 'admin-permissions-columns-product-filter',
     'shared': """
         antd-overlays batch-delete-and-topbar blocking-overlay cockpit-polish compact-ledgers
-        design-consistency export-fields import-preview-pagination ledger-dec09 ledger-details-and-anchored-filters
+        design-consistency system-ux export-fields import-preview-pagination ledger-dec09 ledger-details-and-anchored-filters
         ledger-filters-layout list-column-pagination management-ledger-views module-navigation
         pack1-antd-health pack2-antd-health shared-ledger-filters sorting-reminder-configuration""",
 }
@@ -111,7 +111,7 @@ MIXED = {
                                 '管理员勾选并删除': 'opportunities'},
     'ledger-dec09': {'设备父项': 'capability'},
     'ledger-details-and-anchored-filters': {'组织归属管理': 'revenue', '产品筛选': 'opportunities',
-                                            '排产详情': 'scheduling', '详情定时刷新': 'scheduling'},
+                                            '排产详情': 'scheduling', '详情切窗不重拉': 'scheduling'},
     'sorting-reminder-configuration': {'督办配置': 'admin workflow', '集团失败': 'workflow',
                                        '集团配置': 'workflow', '管理员五类': 'admin'},
     'workflow': {'未填完整项目': 'workflow opportunities', '撤销与驳回': 'workflow opportunities',

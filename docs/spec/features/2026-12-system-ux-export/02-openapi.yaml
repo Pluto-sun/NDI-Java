@@ -1,0 +1,240 @@
+openapi: 3.0.3
+info:
+  title: 现役台账导出增量契约
+  version: '1.0.0'
+  description: |
+    仅列变更参数和响应。原认证、CSRF、筛选及排序参数、错误体沿用各 Controller。
+    8 张同步表有 9 条 GET，格物两址同表。显式 format 优先于路径后缀，省略沿用各址默认。
+    仅接受单值小写 csv 或 xlsx，空串、重复格式参数、显式 null 或其他值返回 400，不生成文件或任务。
+    两格式复用同一筛选与列投影，按当前条件取全部匹配行，不受 UI 页码限制，保留原行数上限。
+    每次按本域 export 权实时取获授权角色的组织 Scope，禁止借用 view 或全国汇总范围。
+    省略选列沿用原默认并排除管理员隐藏列（无剩余列返回 400），显式空列表、空项、重复、未知、隐藏列及其别名返回 400。
+    同步成功只审计一次，保留原 CSV_EXPORTED 和格物 Excel EXPORTED，新增路径用 EXPORTED，
+    记录原模块、操作者、format、count、fieldCount 到 system_audit_event，不记录行内容。
+paths:
+  /api/v1/formal-projects/export:
+    get:
+      operationId: exportFormalProjects
+      parameters:
+        - $ref: '#/components/parameters/FormatXlsx'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/revenue/entries/export.csv:
+    get:
+      operationId: exportRevenue
+      parameters:
+        - $ref: '#/components/parameters/FormatCsv'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/production/plans/export.csv:
+    get:
+      operationId: exportProduction
+      parameters:
+        - $ref: '#/components/parameters/FormatCsv'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/capability/gewu-devices/export:
+    get:
+      operationId: exportGewuDevices
+      parameters:
+        - $ref: '#/components/parameters/FormatXlsx'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/capability/gewu-devices/export.csv:
+    get:
+      operationId: exportGewuDevicesLegacyCsv
+      parameters:
+        - $ref: '#/components/parameters/FormatCsv'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/capability/wangwu/export.csv:
+    get:
+      operationId: exportWangwu
+      parameters:
+        - $ref: '#/components/parameters/FormatCsv'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/capability/agents-live/export.csv:
+    get:
+      operationId: exportLiveAgents
+      parameters:
+        - $ref: '#/components/parameters/FormatCsv'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/capability/agents-development/export.csv:
+    get:
+      operationId: exportDevelopmentAgents
+      parameters:
+        - $ref: '#/components/parameters/FormatCsv'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/capability/agent-reviews/export.csv:
+    get:
+      operationId: exportAgentReviews
+      parameters:
+        - $ref: '#/components/parameters/FormatCsv'
+        - $ref: '#/components/parameters/Selected'
+        - $ref: '#/components/parameters/Fields'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/projects/exports:
+    post:
+      operationId: submitProjectExport
+      requestBody:
+        $ref: '#/components/requestBodies/Submit'
+      responses:
+        '202': { $ref: '#/components/responses/Task' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/opportunities/exports:
+    post:
+      operationId: submitOpportunityExport
+      requestBody:
+        $ref: '#/components/requestBodies/Submit'
+      responses:
+        '202': { $ref: '#/components/responses/Task' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '403': { $ref: '#/components/responses/Denied' }
+  /api/v1/projects/exports/{exportId}:
+    get:
+      operationId: getProjectExport
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/Task' }
+        '403': { $ref: '#/components/responses/Denied' }
+        '404': { $ref: '#/components/responses/Missing' }
+  /api/v1/projects/exports/{exportId}/download:
+    get:
+      operationId: downloadProjectExport
+      description: |
+        仅 COMPLETED，按任务格式读取 exports/projects/{exportId}.{format}，附件名 projects-{exportId}.{format}。
+        不允许请求覆盖格式或对象键，不探测另一后缀。沿用 project_export_download 逐次登记。
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '403': { $ref: '#/components/responses/Denied' }
+        '404': { $ref: '#/components/responses/Missing' }
+        '409': { description: PROJECT_EXPORT_NOT_READY 或缺失对象 DOCUMENT_NOT_AVAILABLE }
+components:
+  parameters:
+    FormatCsv:
+      in: query
+      name: format
+      schema: { type: string, enum: [csv, xlsx], default: csv }
+    FormatXlsx:
+      in: query
+      name: format
+      schema: { type: string, enum: [csv, xlsx], default: xlsx }
+    Selected:
+      in: query
+      name: selectedFields
+      description: 按序重复参数，兼容逗号分隔。展开别名后按首次出现顺序投影。
+      style: form
+      explode: true
+      schema: { $ref: '#/components/schemas/Columns' }
+    Fields:
+      in: query
+      name: fields
+      description: 同 selectedFields，二者同时出现沿用 fields 优先。
+      style: form
+      explode: true
+      schema: { $ref: '#/components/schemas/Columns' }
+    Id:
+      in: path
+      name: exportId
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Columns:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      items: { type: string, minLength: 1 }
+  requestBodies:
+    Submit:
+      required: true
+      description: |
+        ProjectExportRequest 顶层增加 format，沿用 toQuery 的 filter 与平铺条件优先级。
+        fields 与 JSON 别名 selectedFields 任选其一，沿用 ProjectExportField.MAX_FIELDS。
+        以 opportunities:export 的 Scope 计数，最多 1000 行，任务与选列留痕沿用 project_export_task。
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              format: { type: string, enum: [csv, xlsx], default: csv }
+              fields: { $ref: '#/components/schemas/Columns' }
+              selectedFields: { $ref: '#/components/schemas/Columns' }
+  responses:
+    Task:
+      description: |
+        原 ApiResponse<ProjectExportSummary> 保留全部字段，提交和查询均补 data.format。
+        旧任务无格式返回 csv。查询和下载限本人且实时 Scope 与任务快照一致。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [id, status, format]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [PENDING, RUNNING, COMPLETED, FAILED] }
+                  format: { type: string, enum: [csv, xlsx] }
+    File:
+      description: 按实际格式返回原始文件流，CSV 使用 UTF-8，Excel 使用真实 OOXML 工作簿。
+      headers:
+        Content-Disposition:
+          description: attachment，安全文件名以实际 .csv 或 .xlsx 结尾，原有文件名主干保留。
+          schema: { type: string }
+        Cache-Control:
+          schema: { type: string, enum: [no-store] }
+      content:
+        text/csv; charset=UTF-8:
+          schema: { type: string, format: binary }
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema: { type: string, format: binary }
+    Invalid:
+      description: 非法格式、选列、筛选或商机超限，沿用域错误体。
+    Denied:
+      description: 无导出权限、越权任务、任务 Scope 变化或文件包含当前隐藏列。
+    Missing:
+      description: PROJECT_EXPORT_NOT_FOUND

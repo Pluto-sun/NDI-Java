@@ -1,4 +1,5 @@
-import { App, Button, Table, type TableColumnsType } from 'antd';
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
+import { App, Button, type TableColumnsType } from 'antd';
 import { useMemo, useState } from 'react';
 import type { Dayjs } from 'dayjs';
 import { ApiError } from '../../shared/api/http';
@@ -7,7 +8,7 @@ import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
 import { FilterForm } from '../../shared/ui/FilterForm';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
-import { TableToolbar } from '../../shared/ui/TableToolbar';
+
 import { InlineAsyncSelect } from '../../shared/ui/InlineAsyncSelect';
 import { AppModal } from '../../shared/ui/AppModal';
 import { confirmDanger } from '../../shared/ui/feedbackService';
@@ -176,13 +177,6 @@ export function FeedbackPage() {
           onReset={() => search({})}
         />
       }
-      toolbar={
-        <TableToolbar>
-          <Button data-testid="feedback-admin-refresh" onClick={refresh} disabled={loading}>
-            刷新列表
-          </Button>
-        </TableToolbar>
-      }
       pagination={<LedgerPagination label="意见收集" {...pagination} />}
       overlays={
         <>
@@ -208,7 +202,8 @@ export function FeedbackPage() {
         </>
       }
     >
-      <Table
+      <ManagementTable
+        scope="FeedbackPage"
         data-testid="feedback-admin-table"
         size="small"
         rowKey="id"

@@ -10,8 +10,8 @@ test('嵌套弹窗忙闲状态下的 Escape 边界', async () => {
 
     for(const busy of [false,true]) {
       let closed=0, stopped=false, prevented=false;
-      const dialog=AppModal({open:true,title:'截图预览',children:null,submitting:busy,onCancel(){closed++}});
-      assert.equal(dialog.props.keyboard,!busy);
+      const dialog=AppModal({open:true,title:'截图预览',children:null,maskClosable:true,submitting:busy,onCancel(){closed++}});
+      assert.equal(dialog.props.keyboard,!busy);assert.equal(dialog.props.mask.closable,!busy);
       dialog.props.onCancel({preventDefault(){prevented=true},stopPropagation(){stopped=true}});
       assert.equal(stopped,true,'Escape cancellation must not reach the parent ledger dialog');
       assert.equal(prevented,true);

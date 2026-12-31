@@ -16,16 +16,12 @@ export function LedgerViewTools({
   query,
   rules,
   onChange,
-  onRefresh,
-  loading,
 }: {
   accountId: string;
   route: string;
   query: string;
   rules: LedgerRules;
   onChange: (params: URLSearchParams) => void;
-  onRefresh: () => void;
-  loading: boolean;
 }) {
   const key = viewStorageKey(accountId, route);
   const selectionKey = key + ':selected';
@@ -132,9 +128,6 @@ export function LedgerViewTools({
           }}
         >
           删除视图
-        </Button>
-        <Button size="small" loading={loading} onClick={onRefresh}>
-          刷新列表
         </Button>
       </Space>
     </TableToolbar>

@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ConflictTag, FormalRevenue } from './FormalRevenue';
 import { FormalProjectMergeDrawer } from './FormalProjectMergeDrawer';
 import { FormSection } from '../../shared/ui/FormSection';
-import { DetailDrawerShell, StatusTag } from '../../shared/ui/OverlayShell';
+import { DetailDrawerShell, StatusTag, useDirtyFormGuard } from '../../shared/ui/OverlayShell';
 import type { FormalProjectDetail } from './types';
 import { formalApi } from './api';
 
@@ -25,6 +25,17 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
   const [loading, setLoading] = useState(true);
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
+  const [locking, setLocking] = useState(false);
+  const nameChanged = editingName && draftName !== (item?.unifiedName ?? '');
+  const cancelName = useDirtyFormGuard(
+    nameChanged,
+    locking,
+    () => {
+      setEditingName(false);
+      setDraftName(item?.unifiedName ?? '');
+    },
+    false,
+  );
   const [mergeOpen, setMergeOpen] = useState(false);
 
   useEffect(() => {
@@ -54,7 +65,8 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
   const handleClose = () => navigate({ pathname: '/projects', search: location.search });
 
   const handleLockName = async () => {
-    if (!item || !draftName.trim()) return;
+    if (locking || !item || !draftName.trim()) return;
+    setLocking(true);
     try {
       const result = await formalApi.lockUnifiedName(item.id, item.version, draftName.trim());
       setEditingName(false);
@@ -66,6 +78,8 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
       setDraftName(current.unifiedName);
     } catch (e) {
       message.error((e as Error).message);
+    } finally {
+      setLocking(false);
     }
   };
 
@@ -74,6 +88,8 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
 
   return (
     <DetailDrawerShell
+      dirty={nameChanged}
+      submitting={locking}
       testIdPrefix="formal-project"
       data-testid="formal-project-detail-drawer"
       open
@@ -126,10 +142,21 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
             extra={
               editingName ? (
                 <Space size={6}>
-                  <Button size="small" onClick={() => setEditingName(false)}>
+                  <Button
+                    size="small"
+                    data-testid="formal-name-cancel"
+                    disabled={locking}
+                    onClick={cancelName}
+                  >
                     取消
                   </Button>
-                  <Button size="small" type="primary" onClick={() => void handleLockName()}>
+                  <Button
+                    size="small"
+                    type="primary"
+                    data-testid="formal-name-save"
+                    loading={locking}
+                    onClick={() => void handleLockName()}
+                  >
                     保存并锁定
                   </Button>
                 </Space>
@@ -138,6 +165,7 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
                   disabled={!item.canEdit}
                   size="small"
                   icon={<LockOutlined />}
+                  data-testid="formal-name-edit"
                   onClick={() => setEditingName(true)}
                 >
                   {item.nameLocked ? '修改已锁定名称' : '人工确认并锁定'}
@@ -148,6 +176,8 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
           >
             {editingName && (
               <Input
+                data-testid="formal-name-input"
+                disabled={locking}
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 style={{ marginBottom: 10 }}

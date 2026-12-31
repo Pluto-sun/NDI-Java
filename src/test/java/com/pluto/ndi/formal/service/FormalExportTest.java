@@ -126,4 +126,15 @@ class FormalExportTest {
             assertThat(data.getCell(12).getStringCellValue()).isEqualTo("2026-06-15 09:02:03");
         }
     }
+
+    @Test
+    void csvUsesTheSameProductProjectionAndProtectsFormulaText() {
+        var row = new LinkedHashMap<String, Object>();
+        row.put("unifiedName", "=1+1");
+        row.put("products", new Products(BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ZERO));
+        var bytes = FormalExport.write(List.of(row), List.of("格物（万元）", "统一项目名称"),
+                com.pluto.ndi.shared.excel.ExportFormat.CSV);
+        assertThat(new String(bytes, java.nio.charset.StandardCharsets.UTF_8))
+                .isEqualTo("\uFEFF\"格物（万元）\",\"统一项目名称\"\r\n\"10\",\"'=1+1\"\r\n");
+    }
 }

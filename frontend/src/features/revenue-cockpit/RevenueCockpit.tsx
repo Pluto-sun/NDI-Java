@@ -1,3 +1,4 @@
+import { useCockpitRefresh } from '../../shared/api/useCockpitRefresh';
 import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
 import { Alert, Collapse } from 'antd';
 import {
@@ -104,6 +105,9 @@ export default function RevenueCockpit() {
     '工业三化计收驾驶舱数据加载失败。',
   );
 
+  useCockpitRefresh(() => {
+    if (!busy) void refresh();
+  });
   const drill = useLedgerDrill('revenue', data?.year);
   return (
     <CockpitScreen
@@ -120,6 +124,7 @@ export default function RevenueCockpit() {
             className="ndi-ck-icon-btn"
             disabled={busy}
             title="刷新数据"
+            data-testid="revenue-cockpit-refresh"
             aria-label="刷新数据"
             onClick={() => void refresh()}
           >

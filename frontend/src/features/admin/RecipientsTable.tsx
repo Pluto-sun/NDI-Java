@@ -1,4 +1,5 @@
-import { Button, Table } from 'antd';
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
+import { Button } from 'antd';
 import type { Configuration } from './ReminderRecipientsPage';
 export function RecipientsTable({
   data,
@@ -10,7 +11,8 @@ export function RecipientsTable({
   edit: (item: Configuration) => void;
 }) {
   return (
-    <Table
+    <ManagementTable
+      scope="RecipientsTable"
       sticky
       aria-label={label}
       size="small"

@@ -22,7 +22,7 @@ test('顶栏权限组合、消息标题与说明', async () => {
               </MemoryRouter>,
             );
             if (!approvals && !notifications) assert.equal(html, '');
-            else assert.ok(html.includes('aria-label="消息与审批数量加载中"'));
+            else {assert.ok(html.includes('aria-label="消息与审批数量加载中"'));assert.ok(html.includes('消息与审批</span>'));assert.ok(html.includes('font-size:16px'));assert.ok(html.includes('data-testid="message-count"'))}
           });
         }
       }

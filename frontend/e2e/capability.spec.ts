@@ -56,10 +56,12 @@ test.describe('capability-ledger-views', () => {
       await page.reload();
       await expect(list.getByRole('form')).toBeVisible();
       await verifyValue();
-      await page
-        .getByRole('group', { name: '列表视图工具' })
-        .getByRole('button', { name: '刷新列表', exact: true })
-        .click();
+      await expect(
+        page
+          .getByRole('group', { name: '列表视图工具' })
+          .getByRole('button', { name: '刷新列表', exact: true }),
+      ).toHaveCount(0);
+      await page.reload();
       await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
       await list.getByRole('form').getByRole('button', { name: '重置', exact: true }).click();
       await expect(page).toHaveURL((url) => !url.searchParams.has(key));
@@ -1529,7 +1531,8 @@ test.describe('import-revenue-device-dec07', () => {
     await page.getByRole('dialog').last().locator('.ant-drawer-close').click();
     await expect(page).toHaveURL(/from=2026-10/);
     const download = page.waitForEvent('download');
-    await page.getByTestId('gewu-device-export-btn').click();
+    await page.getByTestId('gewu-device-export-btn').getByRole('button').click();
+    await page.getByRole('button', { name: '确认导出', exact: true }).click();
     expect((await download).suggestedFilename()).toContain('已部署格物项目明细');
     expect(page.context().pages()).toHaveLength(1);
     await page.goto('/capability/gewu-devices/import');

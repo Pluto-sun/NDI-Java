@@ -1,5 +1,7 @@
 package com.pluto.ndi.documents.service;
 
+import com.pluto.ndi.shared.excel.ExportFormat;
+
 import com.pluto.ndi.documents.config.StorageProperties;
 import com.pluto.ndi.documents.domain.DocumentErrorCode;
 import com.pluto.ndi.documents.util.ObjectStorageKeys;
@@ -28,7 +30,7 @@ class MinioBackupObjectDirectory implements BackupObjectDirectory {
         try { return reader.getObject(GetObjectArgs.builder().bucket(bucket).object(objectKey).build()); }
         catch (MinioException failure) { throw new BusinessException(DocumentErrorCode.STORAGE_UNAVAILABLE); }
     }
-    @Override public ObjectLocation projectExportLocation(UUID exportId) {
-        return new ObjectLocation(properties.bucket(), ObjectStorageKeys.projectExport(exportId));
+    @Override public ObjectLocation projectExportLocation(UUID exportId, ExportFormat format) {
+        return new ObjectLocation(properties.bucket(), ObjectStorageKeys.projectExport(exportId, format));
     }
 }

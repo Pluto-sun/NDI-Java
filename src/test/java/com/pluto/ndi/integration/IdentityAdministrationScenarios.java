@@ -729,6 +729,66 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         assertThat(auditAfter).isEqualTo(auditBefore + 2);
     }
 
+    @Autowired RolePermissionConfigurationService exportPermissions;
+
+    @Test void nineExportRoutesRespectFormatHeadersAndViewOnlySessions() throws Exception {
+        var manager = loginCookie("admin-test", "admin-test-password");
+        var routes = Map.of(
+                "/formal-projects/export", "客户名称,统一项目名称",
+                "/production/plans/export.csv", "客户名称,项目名称",
+                "/revenue/entries/export.csv", "办理状态,费用账期",
+                "/capability/gewu-devices/export", "更新时间,项目名称",
+                "/capability/gewu-devices/export.csv", "所属省分,项目名称",
+                "/capability/wangwu/export.csv", "更新时间,具体名称",
+                "/capability/agents-live/export.csv", "省分,智能体名称",
+                "/capability/agents-development/export.csv", "状态,智能体名称",
+                "/capability/agent-reviews/export.csv", "评审材料是否提交,智能体应用项目名称");
+        var role = exportPermissions.get(administrator, "CITY_REPORTER");
+        var views = com.pluto.ndi.identity.domain.RolePermissionKey.configurableKeys().stream()
+                .filter(key -> key.endsWith(":view")).toList();
+        var saved = exportPermissions.replace(administrator, role.roleCode(),
+                new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), views));
+        try {
+            admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+            var viewer = loginCookie(phone, password);
+            for (var entry : routes.entrySet()) {
+                var path = "/api/v1" + entry.getKey();
+                mvc.perform(get(path).cookie(viewer)).andExpect(status().isForbidden());
+                mvc.perform(get(path).cookie(manager).param("format", "csv", "xlsx")).andExpect(status().isBadRequest());
+                mvc.perform(get(path).cookie(manager).param("format", "xls")).andExpect(status().isBadRequest());
+                for (var requested : List.of("default", "csv", "xlsx")) {
+                    var request = get(path).cookie(manager).param("selectedFields", entry.getValue());
+                    if (!requested.equals("default")) request.param("format", requested);
+                    var format = requested.equals("default") ? (path.endsWith(".csv") ? "csv" : "xlsx") : requested;
+                    var file = mvc.perform(request).andExpect(status().isOk())
+                            .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse();
+                    assertThat(file.getHeader("Content-Disposition")).startsWith("attachment;").endsWith("." + format);
+                    var labels = entry.getValue().split(",");
+                    if ("csv".equals(format)) {
+                        assertThat(file.getContentType()).isEqualTo("text/csv;charset=UTF-8");
+                        assertThat(file.getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                                .startsWith("\uFEFF\"" + labels[0] + "\",\"" + labels[1] + "\"\r\n");
+                    } else {
+                        assertThat(file.getContentType()).isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                        try (var book = new XSSFWorkbook(new java.io.ByteArrayInputStream(file.getContentAsByteArray()))) {
+                            var header = book.getSheetAt(0).getRow(0);
+                            assertThat(header.getLastCellNum()).isEqualTo((short) 2);
+                            assertThat(header.getCell(0).getStringCellValue()).isEqualTo(labels[0]);
+                            assertThat(header.getCell(1).getStringCellValue()).isEqualTo(labels[1]);
+                        }
+                    }
+                }
+            }
+            for (var path : List.of("/api/v1/projects/exports", "/api/v1/opportunities/exports")) {
+                mvc.perform(csrf(post(path)).cookie(viewer).contentType("application/json").content("{}"))
+                        .andExpect(status().isForbidden());
+            }
+        } finally {
+            exportPermissions.replace(administrator, role.roleCode(),
+                    new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(saved.version(), role.permissions()));
+        }
+    }
+
     @Test void exportColumnSelectionEnforcesWhitelistOrderHiddenFieldsAndScope() throws Exception {
         var manager = loginCookie("admin-test", "admin-test-password");
 

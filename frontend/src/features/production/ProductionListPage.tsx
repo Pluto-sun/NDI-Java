@@ -172,8 +172,6 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       query={rawQuery}
       rules={filterRules}
       onChange={setParams}
-      onRefresh={() => setReload((value) => value + 1)}
-      loading={loading}
     />
   );
   return (

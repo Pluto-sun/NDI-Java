@@ -183,10 +183,14 @@ public class AgentReviewController extends ImportControllerBase {
 
     @GetMapping("/export.csv")
     public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
-        @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
+        @RequestParam org.springframework.util.MultiValueMap<String,String> q,
+        @RequestParam(required = false) UUID provinceId) {
       @SuppressWarnings("unchecked")
       var provinces = (List<com.pluto.ndi.organization.service.ProvinceOption>) service.reference(actor(auth), "export").get("provinces");
-      return csv.download(actor(auth),"AGENT_REVIEW","AGENT_REVIEWS",EXPORT_SPEC,q,page -> service.exportRows(actor(auth),Objects.toString(q.getFirst("view"),"REVIEWED"),q.getFirst("provinceId")==null||q.getFirst("provinceId").isBlank()?null:UUID.fromString(q.getFirst("provinceId")),Objects.toString(q.getFirst("search"),""),page,100).items().stream().map(e -> {
+      return csv.download(actor(auth), "AGENT_REVIEW", "AGENT_REVIEWS", EXPORT_SPEC, q,
+          page -> service.exportRows(actor(auth), Objects.toString(q.getFirst("view"), "REVIEWED"),
+              provinceId, Objects.toString(q.getFirst("search"), ""), page, 100,
+              q.getFirst("sortField"), q.getFirst("sortDirection")).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.fields());row.putAll(e.result());
         row.put("省分",provinces.stream().filter(p -> p.id().equals(e.provinceId())).map(p -> p.name()).findFirst().orElse(""));
         row.put("评审材料是否提交",e.materialSubmitted()?"是":"否");

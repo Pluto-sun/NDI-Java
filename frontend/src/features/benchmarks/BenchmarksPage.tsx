@@ -1,3 +1,4 @@
+import { ResizableTable } from '../../shared/list-columns/ResizableTable';
 import { HistoryOutlined } from '@ant-design/icons';
 import { Button, Form, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -79,6 +80,7 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
     setSelected([]);
     return mutate(async () => {
       const { affected, skipped } = await benchmarksApi.assign(targets, value);
+      if (auditOpen) audit.refresh();
       return `已${value ? '设为' : '取消'}标杆项目 ${affected} 项，跳过 ${skipped} 项`;
     });
   }
@@ -311,6 +313,11 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
                 list="BENCHMARKS"
               />
             )}
+            {colPrefs.error && (
+              <Button data-testid="benchmark-columns-retry" onClick={() => void colPrefs.refresh()}>
+                重试加载列设置
+              </Button>
+            )}
             <ColumnSettingsPopover
               disabled={!colPrefs.ready}
               ids={colPrefs.ids}
@@ -376,7 +383,8 @@ export function BenchmarksPage({ accountId = 'current' }: { accountId?: string }
         </DetailDrawer>
       }
     >
-      <Table<BenchmarkRow>
+      <ResizableTable<BenchmarkRow>
+        binding={colPrefs}
         rowKey={rowKey}
         size="small"
         loading={loading}

@@ -45,3 +45,11 @@ test('empty filter values from reset are ignored without an invalid-URL warning'
   assert.equal(result.params.size, 0);
   assert.equal(result.invalid, false);
 });
+
+test('业务页无自动刷新，驾驶舱间隔三十分钟', async () => {
+  const { refreshPolicy, scheduleRefresh } = await import('../src/shared/api/refreshPolicy.ts');
+  assert.equal(refreshPolicy.ledger, null);
+  const stop = scheduleRefresh('ledger', () => assert.fail('列表不应自动拉取'));
+  stop();
+  assert.equal(refreshPolicy.cockpit, 1800000);
+});

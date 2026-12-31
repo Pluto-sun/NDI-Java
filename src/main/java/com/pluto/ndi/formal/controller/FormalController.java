@@ -3,7 +3,7 @@ package com.pluto.ndi.formal.controller;
 import com.pluto.ndi.formal.dto.*;
 import com.pluto.ndi.formal.dto.FormalData.*;
 import com.pluto.ndi.formal.service.FormalService;
-import com.pluto.ndi.shared.excel.ExportColumnSelector;
+import org.springframework.http.ResponseEntity;
 import com.pluto.ndi.shared.security.ActorPrincipal;
 import com.pluto.ndi.shared.web.*;
 import jakarta.validation.Valid;
@@ -46,10 +46,10 @@ public class FormalController {
         return api.success(service.detail(actor.userId(),id));
     }
 
-    @GetMapping(value="/formal-projects/export",produces="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    public byte[] export(@AuthenticationPrincipal ActorPrincipal actor, @ModelAttribute Filter filter,
-                         @RequestParam org.springframework.util.MultiValueMap<String, String> query) {
-        return service.export(actor.userId(), filter, ExportColumnSelector.parseQueryFields(query));
+    @GetMapping("/formal-projects/export")
+    public ResponseEntity<byte[]> export(@AuthenticationPrincipal ActorPrincipal actor, @ModelAttribute Filter filter,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> query) {
+        return service.download(actor.userId(), filter, query);
     }
 
     @PostMapping("/formal-projects/check-conflict")

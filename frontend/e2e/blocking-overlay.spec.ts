@@ -83,6 +83,8 @@ test('阻塞层入场及动画结束后隔离键盘与双击，结束时恢复�
   await chooseActor(page, ids.admin);
   const heading = page.getByRole('heading', { name: '第一步：上传文件与确定工作表' });
   await expect(heading).toBeFocused();
+  await page.mouse.click(4, 4);
+  await expect(heading).toBeVisible();
   const rules = page.getByTestId('import-template-guide-alert').locator('details');
   const open = await rules.evaluate((element) => element.hasAttribute('open'));
   const stage = page.getByRole('dialog', { name: '正在处理' });
@@ -97,6 +99,9 @@ test('阻塞层入场及动画结束后隔离键盘与双击，结束时恢复�
     await paused;
     await route.fulfill({ status: 400, json: { message: '焦点恢复验收' } });
   });
+  // 遮罩点击可能使标题失焦，上传前重新建立要恢复的焦点。
+  await heading.focus();
+  await expect(heading).toBeFocused();
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '焦点验收.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -132,4 +137,6 @@ test('阻塞层入场及动画结束后隔离键盘与双击，结束时恢复�
   await expect(stage).toHaveCount(0);
   await expect(page.getByText('焦点恢复验收')).toBeVisible();
   await expect(heading).toBeFocused();
+  await page.mouse.click(4, 4);
+  await expect(heading).toBeVisible();
 });

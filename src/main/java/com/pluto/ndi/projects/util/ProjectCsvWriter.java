@@ -1,5 +1,7 @@
 package com.pluto.ndi.projects.util;
 
+import com.pluto.ndi.shared.excel.ExportFormat;
+
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.time.ZoneId;
@@ -28,6 +30,16 @@ public final class ProjectCsvWriter {
             csv.append(fields.stream().map(field -> cell(value(project, field))).collect(Collectors.joining(","))).append("\r\n");
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    public static byte[] render(List<ProjectExportRow> projects, List<ProjectExportField> fields, ExportFormat format) {
+        if (format == ExportFormat.CSV) return writeRows(projects, fields);
+        var labels = fields.stream().map(ProjectExportField::label).toList();
+        return format.render(labels, projects.stream().map(project -> {
+            java.util.Map<String, String> row = new java.util.LinkedHashMap<>();
+            for (var field : fields) row.put(field.label(), value(project, field));
+            return row;
+        }).toList());
     }
 
     private static String value(ProjectExportRow row, ProjectExportField field) {

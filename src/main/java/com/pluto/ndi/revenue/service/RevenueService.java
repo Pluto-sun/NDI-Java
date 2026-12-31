@@ -133,6 +133,12 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
     }
 
     @Transactional(readOnly = true)
+    public List<ProvinceOption> exportProvinces(UUID actor) {
+        access.action(actor, "revenue:export");
+        return organizations.findEnabledProvinces();
+    }
+
+    @Transactional(readOnly = true)
     public RevenueMapper.Listing exportRows(UUID actor, RevenueMapper.Filter f) {
         return list(access.action(actor, "revenue:export"), null, f);
     }

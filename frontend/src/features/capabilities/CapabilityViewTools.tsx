@@ -2,17 +2,7 @@ import { useLocation } from 'react-router-dom';
 import { LedgerViewTools } from '../../shared/ui/LedgerViewTools';
 import { capabilityRules } from './capabilityLedger';
 import { useCapabilityQuery } from './useCapabilityQuery';
-export function CapabilityViewTools({
-  kind,
-  accountId,
-  loading,
-  onRefresh,
-}: {
-  kind: string;
-  accountId: string;
-  loading: boolean;
-  onRefresh: () => void;
-}) {
+export function CapabilityViewTools({ kind, accountId }: { kind: string; accountId: string }) {
   const [, setParams, query] = useCapabilityQuery(kind);
   const { pathname } = useLocation();
   return (
@@ -22,8 +12,6 @@ export function CapabilityViewTools({
       query={query}
       rules={capabilityRules[kind]}
       onChange={setParams}
-      onRefresh={onRefresh}
-      loading={loading}
     />
   );
 }

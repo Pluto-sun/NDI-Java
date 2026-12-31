@@ -25,15 +25,13 @@ export function useManagementLedger(accountId: string, rules: LedgerRules) {
     get: (key: string, fallback = '') => params.get(key) ?? fallback,
     set,
     change,
-    tools: (refresh: () => void, loading = false) => (
+    tools: () => (
       <LedgerViewTools
         accountId={accountId}
         route={location.pathname}
         query={raw.toString()}
         rules={rules}
         onChange={change}
-        onRefresh={refresh}
-        loading={loading}
       />
     ),
   };

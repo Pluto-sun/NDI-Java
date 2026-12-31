@@ -9,7 +9,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** 从持久化任务表领取并生成有界 CSV 文件。 */
+/** 从持久化任务表领取并生成有界导出文件。 */
 @Component
 public class ProjectExportWorker {
 
@@ -41,9 +41,10 @@ public class ProjectExportWorker {
                 if (page.getTotalElements() > ProjectExportService.MAX_ROWS) {
                     throw new IllegalStateException("项目导出结果超过行数限制");
                 }
-                var content = ProjectCsvWriter.writeRows(rows.rows(page.getContent(), work.fields()), work.fields());
+                var content = ProjectCsvWriter.render(rows.rows(page.getContent(), work.fields()),
+                        work.fields(), work.format());
                 exportService.verifyScope(work);
-                files.storeCsv(work.id(), content);
+                files.storeExport(work.id(), work.format(), content);
                 exportService.complete(work.id(), page.getNumberOfElements());
             } catch (RuntimeException exception) {
                 LOGGER.error("项目导出任务失败，任务编号：{}", work.id(), exception);

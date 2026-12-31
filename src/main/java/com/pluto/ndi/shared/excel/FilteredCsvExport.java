@@ -27,7 +27,7 @@ public class FilteredCsvExport {
   @org.springframework.transaction.annotation.Transactional
   public ResponseEntity<byte[]> download(UUID actor, String module, List<String> fields,
       IntFunction<List<Map<String, String>>> page) {
-    return downloadSelected(actor, module, fields, page);
+    return downloadSelected(actor, module, fields, ExportFormat.CSV, module.toLowerCase(Locale.ROOT), page);
   }
 
   @org.springframework.transaction.annotation.Transactional
@@ -38,13 +38,22 @@ public class FilteredCsvExport {
       ExportColumnSelector.Spec spec,
       MultiValueMap<String, String> query,
       IntFunction<List<Map<String, String>>> page) {
+    return download(actor, module, listId, spec, query, ExportFormat.CSV, module.toLowerCase(Locale.ROOT), page);
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public ResponseEntity<byte[]> download(UUID actor, String module, String listId,
+      ExportColumnSelector.Spec spec, MultiValueMap<String, String> query, ExportFormat fallback,
+      String stem, IntFunction<List<Map<String, String>>> page) {
+    var format = ExportFormat.from(query, fallback);
     var requested = ExportColumnSelector.parseQueryFields(query);
     var hidden = hiddenProvider == null ? Set.<String>of() : hiddenProvider.hiddenFields(listId);
     var selectedFields = ExportColumnSelector.select(spec, requested, hidden);
-    return downloadSelected(actor, module, selectedFields, page);
+    return downloadSelected(actor, module, selectedFields, format, stem, page);
   }
 
   private ResponseEntity<byte[]> downloadSelected(UUID actor, String module, List<String> fields,
+      ExportFormat format, String stem,
       IntFunction<List<Map<String, String>>> page) {
     var rows = new ArrayList<Map<String, String>>();
     for (int index = 0;; index++) {
@@ -52,11 +61,10 @@ public class FilteredCsvExport {
       rows.addAll(batch);
       if (batch.size() < 100) break;
     }
-    var bytes = write(fields, rows);
-    audit.record(actor, module, null, "CSV_EXPORTED", Map.of("count", rows.size(), "fieldCount", fields.size()));
-    return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
-        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + module.toLowerCase(Locale.ROOT) + ".csv")
-        .body(bytes);
+    var bytes = format.render(fields, rows);
+    audit.record(actor, module, null, format == ExportFormat.CSV ? "CSV_EXPORTED" : "EXPORTED",
+        Map.of("format", format.extension(), "count", rows.size(), "fieldCount", fields.size()));
+    return format.attachment(stem, bytes);
   }
 
   public static byte[] write(List<String> fields, List<Map<String, String>> rows) {

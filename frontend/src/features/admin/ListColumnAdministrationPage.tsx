@@ -1,3 +1,4 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -12,7 +13,6 @@ import {
   Skeleton,
   Space,
   Switch,
-  Table,
   Tabs,
   Tag,
   Tooltip,
@@ -41,7 +41,7 @@ function defaultFieldsOrder(fields: Field[]): string[] {
 
 function formatAdminError(cause: unknown, actionLabel: string): string {
   if (cause instanceof ApiError && cause.status === 409) {
-    return `配置已被其他管理员更新（版本冲突 409），请点击「刷新列表」获取最新配置后再${actionLabel}。`;
+    return `配置已被其他管理员更新（版本冲突 409），请点击「刷新配置」获取最新配置后再${actionLabel}。`;
   }
   return cause instanceof Error ? cause.message : `${actionLabel}失败，请重试。`;
 }
@@ -485,7 +485,8 @@ export default function ListColumnAdministrationPage() {
         description="「默认折叠」列首屏不默认展示，但用户可在表格「列设置」自行勾选开启，且默认保留导出可选；管理员「全局隐藏」为硬约束（全员列表不可见、不可在个人列设置勾选，且导出强制剔除）；主键/操作列锁定必显。默认顺序与默认固定列作为初始基线，全局配置版本递增时个人偏好自动回退最新基线。"
       />
 
-      <Table<ColumnRow>
+      <ManagementTable<ColumnRow>
+        scope="ListColumnAdministrationPage"
         size="small"
         rowKey="id"
         columns={columns}
@@ -534,7 +535,7 @@ export default function ListColumnAdministrationPage() {
       headerExtra={
         activeTab === 'lists' ? (
           <Button data-testid="list-columns-refresh-btn" onClick={() => setRevision((v) => v + 1)}>
-            刷新列表
+            刷新配置
           </Button>
         ) : undefined
       }

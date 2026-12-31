@@ -31,6 +31,11 @@ public final class ExportColumnSelector {
             this.aliases = Map.copyOf(copiedAliases);
         }
 
+        public Spec withDefaults(List<String> columns) {
+            if (!allowedColumns.containsAll(columns)) throw invalid("默认导出字段无效");
+            return new Spec(columns, allowedColumns, aliases);
+        }
+
         public List<String> defaultColumns() {
             return defaultColumns;
         }
@@ -139,7 +144,8 @@ public final class ExportColumnSelector {
             var defaults = spec.defaultColumns().stream()
                     .filter(column -> !hiddenColumns.contains(column))
                     .toList();
-            return defaults.isEmpty() ? spec.defaultColumns() : defaults;
+            if (defaults.isEmpty()) throw invalid("无可导出字段");
+            return defaults;
         }
 
         if (requested.isEmpty()) {

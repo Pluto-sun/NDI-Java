@@ -100,14 +100,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
     result.data?.items ?? [],
     result.refresh,
   );
-  const viewTools = (
-    <CapabilityViewTools
-      kind={'agent-reviews'}
-      accountId={accountId}
-      loading={result.busy}
-      onRefresh={result.refresh}
-    />
-  );
+  const viewTools = <CapabilityViewTools kind={'agent-reviews'} accountId={accountId} />;
   return (
     <LedgerPageShell
       compact

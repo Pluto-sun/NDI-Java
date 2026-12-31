@@ -39,7 +39,10 @@ export async function backupDownload(
   await page.getByRole('button', { name: '确认创建', exact: true }).click();
   const task = (await (await accepted).json()).data;
   const row = page.getByRole('listitem').filter({ hasText: task.backupCode });
-  await expect(row).toContainText('状态：已完成', { timeout: 30000 });
+  await expect(async () => {
+    await page.getByTestId('admin-backups-refresh').click();
+    await expect(row).toContainText('状态：已完成', { timeout: 1500 });
+  }).toPass({ timeout: 30000 });
   const response = await page.request.get(`/api/v1/admin/backups/${task.id}`);
   expect(response.ok()).toBeTruthy();
   const ready = (await response.json()).data;
@@ -67,10 +70,12 @@ export async function backupDownload(
     }),
   );
   await row.getByRole('button', { name: '下载归档', exact: true }).click();
-  await expect(alerts.filter({ hasNotText: warning })).toContainText('归档校验失败，请核查存储');
+  const failure = alerts.filter({ hasText: '归档校验失败，请核查存储' });
+  await expect(failure).toBeVisible();
   expect(downloads).toBe(1);
   await page.unroute(`**/api/v1/admin/backups/${task.id}/download-check`);
   await page.getByRole('button', { name: '刷新备份记录', exact: true }).click();
+  await expect(failure).toHaveCount(0);
   await expect(alerts).toHaveCount(1);
   await expect(alerts).toContainText(warning);
   expect(downloads).toBe(1);

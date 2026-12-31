@@ -117,9 +117,7 @@ export default function ReminderRecipientsPage({ accountId }: { accountId: strin
       compact
       className="settings-ledger management-ledger reminder-config-page"
     >
-      {ledger.tools(() => {
-        void load().catch((c) => setError(c.message));
-      }, !rows)}
+      {ledger.tools()}
       {error && <Feedback tone="error">{error}</Feedback>}
       {!rows ? (
         <Skeleton active paragraph={{ rows: 8 }} />

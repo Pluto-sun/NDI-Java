@@ -69,7 +69,7 @@ test('Pack 1 三视口布局健康、抽屉/弹窗/弹层交互正常且零 Antd
         await popover.getByRole('button', { name: '取消', exact: true }).click();
 
         // Verify Export AppModal footer reachability
-        await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
+        await page.getByRole('button', { name: '导出', exact: true }).click();
         await expect(page.locator('.ant-modal-wrap:visible [role="dialog"]')).toBeVisible();
         await assertDesktopLayoutHealth(page, { checkPagination: false });
         await closeAllOverlays(page);

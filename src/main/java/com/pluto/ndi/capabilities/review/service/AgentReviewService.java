@@ -153,8 +153,9 @@ public class AgentReviewService {
     return list(actor, view, province, search, page, size, sortField, sortDirection, "view");
   }
 
-  public Listing exportRows(UUID actor, String view, UUID province, String search, int page, int size) {
-    return list(actor, view, province, search, page, size, null, null, "export");
+  public Listing exportRows(UUID actor, String view, UUID province, String search, int page, int size,
+      String sortField, String sortDirection) {
+    return list(actor, view, province, search, page, size, sortField, sortDirection, "export");
   }
 
   private Listing list(

@@ -18,7 +18,13 @@ test('新增项目保留查询串，后退可继续编辑，改回原值后直�
   await expect(page).toHaveURL(
     (url) => url.pathname === '/opportunities/new' && url.search === new URL(list).search,
   );
+  await page.mouse.click(6, 6);
+  await expect(page).toHaveURL(list);
+  await open.click();
   await name.fill('保留输入');
+  await page.mouse.click(6, 6);
+  await expect(name).toHaveValue('保留输入');
+  await expect(page.getByRole('button', { name: '放弃修改' })).toHaveCount(0);
   await page.goBack();
   await page.getByRole('button', { name: '继续编辑', exact: true }).click();
   await expect(name).toHaveValue('保留输入');

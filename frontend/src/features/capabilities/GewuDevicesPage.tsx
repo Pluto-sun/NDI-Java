@@ -1,6 +1,6 @@
 import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { withLedgerSize } from '../../shared/ui/ledgerFilters';
-import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
+import { ActionLink } from '../../shared/ui/ActionButton';
 import { fitVisibleColumn } from './visibleColumn';
 import '../../shared/ui/managementLedger.css';
 import './capabilityLedger.css';
@@ -8,11 +8,11 @@ import { CapabilitySummary } from './CapabilitySummary';
 import { CapabilityViewTools } from './CapabilityViewTools';
 import { useCapabilityQuery, useCapabilityList } from './useCapabilityQuery';
 import { Skeleton } from 'antd';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { requestAt, requestBlobAt } from '../../shared/api/http';
+import { requestAt } from '../../shared/api/http';
 import { usePermissions } from '../../shared/auth/PermissionContext';
-import { downloadWorkbook } from '../../shared/imports/importWizard';
+
 import { PersonalizedTable } from '../../shared/list-columns/PersonalizedTable';
 import { CsvExportButton } from '../../shared/ui/CsvExportButton';
 import { Feedback } from '../../shared/ui/Feedback';
@@ -45,32 +45,12 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
     [query],
   );
   const result = useCapabilityList(load, '设备明细加载失败');
-  const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
   const scroll = useLedgerScroll(accountId, !result.busy && !!result.data);
   const data = result.data?.[0],
     reference = result.data?.[1];
   const batch = useBatchDelete(canDelete, 'GEWU_DEVICE', query, data?.items ?? [], result.refresh);
-  const exportRows = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      downloadWorkbook(await requestBlobAt(root, '/export?' + query), '已部署格物项目明细.xlsx');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '导出失败');
-    } finally {
-      setBusy(false);
-    }
-  };
   const exportScopeHint = `导出范围：${params.get('from') || '不限起月'} 至 ${params.get('to') || '不限止月'}，包含两端月份及当前筛选，附件不导出。`;
-  const viewTools = (
-    <CapabilityViewTools
-      kind={'gewu-devices'}
-      accountId={accountId}
-      loading={result.busy}
-      onRefresh={result.refresh}
-    />
-  );
+  const viewTools = <CapabilityViewTools kind={'gewu-devices'} accountId={accountId} />;
   return (
     <LedgerPageShell
       compact
@@ -80,18 +60,9 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
       headerExtra={
         <div className="inline-actions">
           {canEdit && <GewuArchiveUpload key={accountId} />}
-          {canExport && <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />}
           {canExport && (
-            <span className="title-with-tip">
-              <ActionButton
-                data-testid="gewu-device-export-btn"
-                kind="export"
-                disabled={busy || !data}
-                title={exportScopeHint}
-                onClick={exportRows}
-              >
-                导出 Excel
-              </ActionButton>
+            <span className="title-with-tip" data-testid="gewu-device-export-btn">
+              <CsvExportButton root={root} query={query} filename="已部署格物项目明细" />
               <InfoTooltip content={exportScopeHint} label="导出范围说明" align="right" />
             </span>
           )}
@@ -111,7 +82,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
         <DeviceFilters reference={reference} loading={result.busy} />
         {result.busy && result.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
         {!data && viewTools}
-        {(error || result.error) && <Feedback tone="error">{error || result.error}</Feedback>}
+        {result.error && <Feedback tone="error">{result.error}</Feedback>}
         {data ? (
           <section style={{ minHeight: 280, minWidth: 0 }}>
             <PersonalizedTable

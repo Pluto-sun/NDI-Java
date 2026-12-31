@@ -1,3 +1,6 @@
+export function canCloseMask(dirty: boolean, busy: boolean) {
+  return !dirty && !busy;
+}
 // Optional fields may be absent until the first edit. Keep false and zero distinct.
 export function formSnapshot(value: unknown): string {
   return (

@@ -1,7 +1,7 @@
 import { DownloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Spin } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
-import { getActiveTableExportMeta } from '../../../shared/list-columns/visibleColumnsStore';
+import { useTableMeta } from '../../../shared/list-columns/visibleColumnsStore';
 import { projectsApi } from '../../../shared/projects/api';
 import type { ExportFieldOption, ExportTask } from '../../../shared/projects/types';
 import { ColumnExportModal, type ExportColumnOption } from '../../../shared/ui/ColumnExportModal';
@@ -51,7 +51,7 @@ export function ProjectExportModal({
   selectedFields?: string[] | null;
   onChangeFields?: (fields: string[] | null) => void;
   onReady: (ready: boolean) => void;
-  onSubmit: (fields: string[]) => void;
+  onSubmit: (fields: string[], format: ExportTask['format']) => void;
   onClose: () => void;
 }) {
   const [options, setOptions] = useState<ExportFieldOption[] | null>(null);
@@ -59,6 +59,7 @@ export function ProjectExportModal({
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    setOptions(null);
     if (!open) return;
     let active = true;
     onReady(false);
@@ -78,7 +79,7 @@ export function ProjectExportModal({
     };
   }, [open, revision, onReady]);
 
-  const tableMeta = open ? getActiveTableExportMeta('PROJECTS') : undefined;
+  const tableMeta = useTableMeta('PROJECTS');
 
   const hiddenExportCodes = useMemo(() => {
     const hidden = new Set<string>();
@@ -93,15 +94,16 @@ export function ProjectExportModal({
     return hidden;
   }, [tableMeta?.hiddenFields]);
 
+  const allHidden = tableMeta?.visibleIds.length === 0;
   const columns = useMemo<ExportColumnOption[]>(
     () =>
       (options ?? []).map((field) => ({
         id: field.code,
         label: field.label,
         defaultSelected: field.defaultSelected,
-        lockedHidden: hiddenExportCodes.has(field.code),
+        lockedHidden: allHidden || hiddenExportCodes.has(field.code),
       })),
-    [options, hiddenExportCodes],
+    [options, hiddenExportCodes, allHidden],
   );
 
   const defaultColumnIds = useMemo(
@@ -109,7 +111,7 @@ export function ProjectExportModal({
       (options ?? [])
         .filter((field) => field.defaultSelected && !hiddenExportCodes.has(field.code))
         .map((field) => field.code),
-    [options, hiddenExportCodes],
+    [options, hiddenExportCodes, allHidden],
   );
 
   // 将当前商机列表可见列映射到导出白名单字段（无直接匹配时自动回退服务端默认列）
@@ -146,7 +148,11 @@ export function ProjectExportModal({
       showIcon
       title={loadError}
       action={
-        <Button size="small" onClick={() => setRevision((value) => value + 1)}>
+        <Button
+          data-testid="projects-export-fields-retry"
+          size="small"
+          onClick={() => setRevision((value) => value + 1)}
+        >
           重试加载导出字段
         </Button>
       }
@@ -161,17 +167,16 @@ export function ProjectExportModal({
     <ColumnExportModal
       open={open}
       title="配置商机导出"
-      formatLabel="CSV (.csv) · 异步任务"
       columns={columns}
       visibleColumnIds={visibleColumnIds}
       defaultColumnIds={defaultColumnIds}
       description={description}
-      loading={!options}
+      loading={!options || !tableMeta}
       submitting={busy}
       error={error}
       okText={busy ? '提交中…' : '生成导出文件'}
       onCancel={onClose}
-      onConfirm={(fields) => onSubmit(fields)}
+      onConfirm={onSubmit}
       data-testid="projects-export-modal"
     />
   );
@@ -180,9 +185,11 @@ export function ProjectExportModal({
 export function ProjectExportStatusBar({
   task,
   onDownload,
+  downloading,
 }: {
   task: ExportTask | null;
   onDownload: () => void;
+  downloading: boolean;
 }) {
   if (!task) return null;
   const type =
@@ -205,9 +212,10 @@ export function ProjectExportStatusBar({
             size="small"
             icon={<DownloadOutlined aria-hidden="true" />}
             data-testid="projects-export-download-btn"
+            loading={downloading}
             onClick={onDownload}
           >
-            下载 CSV
+            下载 {task.format === 'xlsx' ? 'Excel' : 'CSV'}
           </Button>
         ) : undefined
       }

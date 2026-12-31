@@ -188,8 +188,6 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
       query={rawQuery}
       rules={filterRules}
       onChange={setParams}
-      onRefresh={() => setReload((value) => value + 1)}
-      loading={loading}
     />
   );
   return (

@@ -1,5 +1,7 @@
 package com.pluto.ndi.documents.service;
 
+import com.pluto.ndi.shared.excel.ExportFormat;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -100,6 +102,17 @@ class MinioObjectStorageIT {
         var content = "\uFEFF项目编号\r\nNDI-1\r\n".getBytes(StandardCharsets.UTF_8);
 
         storage.storeCsv(exportId, content);
+        try (var stream = storage.openCsv(exportId)) {
+            assertThat(stream.readAllBytes()).isEqualTo(content);
+        }
+        assertThatThrownBy(() -> storage.openExport(exportId, ExportFormat.XLSX))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.errorCode()).isEqualTo(DocumentErrorCode.NOT_AVAILABLE));
+        var workbook = ExportFormat.XLSX.render(java.util.List.of("项目编号"), java.util.List.of());
+        storage.storeExport(exportId, ExportFormat.XLSX, workbook);
+        try (var stream = storage.openExport(exportId, ExportFormat.XLSX)) {
+            assertThat(stream.readAllBytes()).isEqualTo(workbook);
+        }
         try (var stream = storage.openCsv(exportId)) {
             assertThat(stream.readAllBytes()).isEqualTo(content);
         }

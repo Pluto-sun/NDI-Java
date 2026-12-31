@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { DetailDrawer, type DetailDrawerProps } from './DetailDrawer';
 import { AppModal, type AppModalProps } from './AppModal';
-import { formSnapshot } from './overlayGuard';
+import { canCloseMask, formSnapshot } from './overlayGuard';
 import { useHistoryGuard } from './OverlayHistory';
 import { confirmDanger } from './feedbackService';
 
@@ -85,13 +85,28 @@ export function OverlayActions({
     changed.current = () => dirty ?? initial.current !== read();
   });
   const hasCancel = !!onCancel;
+  const [modified, setModified] = useState(false);
+  useLayoutEffect(() => {
+    setModified(changed.current());
+  });
+  useLayoutEffect(() => {
+    if (!formId) return;
+    const form = document.getElementById(formId);
+    const check = () => setModified(changed.current());
+    form?.addEventListener('input', check);
+    form?.addEventListener('change', check);
+    return () => {
+      form?.removeEventListener('input', check);
+      form?.removeEventListener('change', check);
+    };
+  }, [formId]);
   useLayoutEffect(() => {
     register?.({
       changed: () => changed.current(),
       busy,
       cancel: hasCancel ? () => latest.current?.() : undefined,
     });
-  }, [register, busy, hasCancel]);
+  }, [register, busy, hasCancel, modified]);
   useLayoutEffect(() => () => register?.(null), [register]);
   const actions = (
     <Flex gap={8} justify="end" align="center" wrap>
@@ -104,7 +119,13 @@ export function OverlayActions({
   return context ? context.host && createPortal(actions, context.host) : actions;
 }
 
-function useOverlay(open: boolean, busy: boolean, leave: () => void, values?: unknown) {
+function useOverlay(
+  open: boolean,
+  busy: boolean,
+  leave: () => void,
+  values?: unknown,
+  externalDirty = false,
+) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const snapshot = formSnapshot(values);
@@ -118,7 +139,8 @@ function useOverlay(open: boolean, busy: boolean, leave: () => void, values?: un
   const cancel = useDirtyFormGuard(
     () =>
       open &&
-      (editor?.changed() ?? (initial.current !== undefined && initial.current !== snapshot)),
+      (externalDirty ||
+        (editor?.changed() ?? (initial.current !== undefined && initial.current !== snapshot))),
     open && submitting,
     editor?.cancel ?? leave,
   );
@@ -142,15 +164,31 @@ function useOverlay(open: boolean, busy: boolean, leave: () => void, values?: un
       </SelectPlaceholder.Provider>
     </FooterContext.Provider>
   );
-  return { cancel, wrap, active: !!editor, footer: <div ref={setHost} /> };
+  const dirty =
+    externalDirty ||
+    (editor?.changed() ?? (initial.current !== undefined && initial.current !== snapshot));
+  return {
+    maskClosable: canCloseMask(dirty, submitting),
+    cancel,
+    wrap,
+    active: !!editor,
+    footer: <div ref={setHost} />,
+  };
 }
 
 export function DetailDrawerShell({
+  dirty,
+  submitting,
   testIdPrefix,
   ...props
-}: Omit<DetailDrawerProps, 'onClose'> & { testIdPrefix?: string; onClose?: () => void }) {
+}: Omit<DetailDrawerProps, 'onClose'> & {
+  dirty?: boolean;
+  submitting?: boolean;
+  testIdPrefix?: string;
+  onClose?: () => void;
+}) {
   const { token } = theme.useToken();
-  const shell = useOverlay(props.open, false, () => props.onClose?.());
+  const shell = useOverlay(props.open, !!submitting, () => props.onClose?.(), undefined, dirty);
   const prefix = shellPrefix(testIdPrefix, 'drawer');
   const ids = {
     edit: prefix + '-edit-btn',
@@ -177,7 +215,7 @@ export function DetailDrawerShell({
             </>
           )
         }
-        maskClosable={false}
+        maskClosable={props.maskClosable !== false && shell.maskClosable}
         styles={{
           header: { borderColor: token.colorBorderSecondary },
           body: {
@@ -194,16 +232,18 @@ export function DetailDrawerShell({
   );
 }
 export function FormModalShell({
+  dirty,
   testIdPrefix,
   values,
   ...props
 }: Omit<AppModalProps, 'onCancel'> & {
+  dirty?: boolean;
   testIdPrefix?: string;
   values?: unknown;
   onCancel?: () => void;
 }) {
   const { token } = theme.useToken();
-  const shell = useOverlay(props.open, !!props.submitting, () => props.onCancel?.(), values);
+  const shell = useOverlay(props.open, !!props.submitting, () => props.onCancel?.(), values, dirty);
   const border = '1px solid ' + token.colorBorderSecondary;
   const prefix = shellPrefix(testIdPrefix, 'modal');
   const ids = { submit: prefix + '-submit-btn', cancel: prefix + '-cancel-btn' };
@@ -223,7 +263,7 @@ export function FormModalShell({
               ? props.footer
               : actionIds(props.footer, ids)
         }
-        maskClosable={false}
+        maskClosable={props.maskClosable !== false && shell.maskClosable}
         styles={{
           header: { borderBottom: border, paddingBottom: 12, marginBottom: 12 },
           body: {

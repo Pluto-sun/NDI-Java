@@ -1,4 +1,5 @@
-import { Button, Form, Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
+import { Button, Form, Input, Select, Space, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMemo, useState } from 'react';
 import { ActionButton } from '../../shared/ui/ActionButton';
@@ -229,7 +230,8 @@ export function DigitalProductMappingsPage() {
         </AppModal>
       }
     >
-      <Table<DigitalProductMapping>
+      <ManagementTable<DigitalProductMapping>
+        scope="DigitalProductMappingsPage"
         rowKey="id"
         size="small"
         loading={loading}

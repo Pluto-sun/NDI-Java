@@ -1,3 +1,4 @@
+import { useCockpitRefresh } from '../../shared/api/useCockpitRefresh';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Empty } from 'antd';
@@ -283,6 +284,9 @@ export default function SchedulingCockpit() {
   const [view, setView] = useState<{ key: string; data?: Overview; error?: string }>({ key: '' });
   const [attempt, setAttempt] = useState(0);
   const key = year + ':' + attempt;
+  useCockpitRefresh(() => {
+    if (view.key === key) setAttempt((n) => n + 1);
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -312,16 +316,29 @@ export default function SchedulingCockpit() {
       title={title}
       subtitle="INDUSTRIAL SCHEDULING COCKPIT"
       controls={
-        <CockpitSelect
-          aria-label="统计年份"
-          style={{ width: 108 }}
-          value={year}
-          onChange={(nextYear) => setSearch({ year: nextYear }, { replace: true })}
-          options={Array.from(new Set([...yearOptions, year])).map((value) => ({
-            value,
-            label: value + ' 年',
-          }))}
-        />
+        <>
+          {' '}
+          <button
+            type="button"
+            className="ndi-ck-icon-btn"
+            data-testid="scheduling-cockpit-refresh"
+            aria-label="刷新数据"
+            disabled={view.key !== key}
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            刷新
+          </button>{' '}
+          <CockpitSelect
+            aria-label="统计年份"
+            style={{ width: 108 }}
+            value={year}
+            onChange={(nextYear) => setSearch({ year: nextYear }, { replace: true })}
+            options={Array.from(new Set([...yearOptions, year])).map((value) => ({
+              value,
+              label: value + ' 年',
+            }))}
+          />
+        </>
       }
       footer={
         result && (

@@ -27,14 +27,16 @@ export function FeedbackBox() {
   const [path, setPath] = useState<string>();
   return (
     <>
-      <Tooltip title="意见收集箱">
+      <Tooltip title="意见箱">
         <Button
           type="text"
-          aria-label="意见收集箱"
+          aria-label="意见箱"
           data-testid="feedback-box-open"
-          icon={<CommentOutlined />}
+          icon={<CommentOutlined style={{ fontSize: 16 }} />}
           onClick={() => setPath(location.pathname + location.search)}
-        />
+        >
+          意见箱
+        </Button>
       </Tooltip>
       {path && <BoxDrawer path={path} close={() => setPath(undefined)} />}
     </>
@@ -131,7 +133,7 @@ function BoxDrawer({ path, close }: { path: string; close: () => void }) {
     <DetailDrawerShell
       open
       testIdPrefix="feedback-box"
-      title="意见收集箱"
+      title="意见箱"
       size={680}
       onClose={close}
       extra={

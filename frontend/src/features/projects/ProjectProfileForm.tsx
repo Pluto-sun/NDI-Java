@@ -1,6 +1,6 @@
 import { industryProductOptions } from '../../shared/projects/industryProduct';
 import { Alert, App, Checkbox, Col, Form, Input, Row, Select } from 'antd';
-import { useImperativeHandle, type Ref, useId, useState } from 'react';
+import { useLayoutEffect, useImperativeHandle, type Ref, useId, useState } from 'react';
 import { FormSection, useDirtyFormGuard } from '../../shared/ui/OverlayShell';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
 import { projectsApi } from '../../shared/projects/api';
@@ -15,11 +15,13 @@ export function ProjectProfileForm({
   busy,
   setBusy,
   cancelRef,
+  onDirty,
   onCancel,
 }: {
   formId: string;
   busy: boolean;
   setBusy: (value: boolean) => void;
+  onDirty: (value: boolean) => void;
   cancelRef: Ref<() => void>;
   onCancel: () => void;
   project: ProjectDetail;
@@ -56,6 +58,10 @@ export function ProjectProfileForm({
     plannedBidMonth !== (project.plannedBidMonth?.slice(0, 7) ?? '') ||
     JSON.stringify(applicationScenarioCodes) !==
       JSON.stringify(project.applicationScenarioCodes ?? []);
+  useLayoutEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [onDirty, dirty]);
   const cancel = useDirtyFormGuard(dirty, busy, onCancel);
   useImperativeHandle(cancelRef, () => cancel);
   const needId = useId();

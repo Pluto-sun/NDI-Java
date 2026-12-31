@@ -118,7 +118,7 @@ export function InactivityAdministrationPage({ accountId }: { accountId: string 
       compact
       className="settings-ledger management-ledger inactivity-admin"
     >
-      {ledger.tools(() => setRevision((v) => v + 1), loading)}
+      {ledger.tools()}
       {error && (
         <div ref={summary} tabIndex={-1}>
           <Feedback tone="error">{error}</Feedback>

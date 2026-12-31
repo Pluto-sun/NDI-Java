@@ -1,3 +1,4 @@
+import { ResizableTable } from './ResizableTable';
 import { EmptyState } from '../ui/OverlayShell';
 import { Button, Empty, Space, Table } from 'antd';
 import type { TableColumnsType, TableProps } from 'antd';
@@ -155,13 +156,14 @@ function ColumnTable<Row extends { id: string }>({
   const columnLookup = useMemo(() => new Map(columns.map((col) => [col.id, col])), [columns]);
 
   useEffect(() => {
-    setActiveTableExportMeta(list, {
+    if (!data || error) return;
+    return setActiveTableExportMeta(list, {
       columns: columns.map(({ id, label }) => ({ id, label })),
       visibleIds,
       defaultOrder: defaultOrder.length ? defaultOrder : allowedIds,
       hiddenFields: adminHidden,
     });
-  }, [list, columns, visibleIds, defaultOrder, allowedIds, adminHidden]);
+  }, [data, error, list, columns, visibleIds, defaultOrder, allowedIds, adminHidden]);
 
   const tableColumns = useMemo<TableColumnsType<Row>>(() => {
     const result: TableColumnsType<Row> = [];
@@ -265,7 +267,8 @@ function ColumnTable<Row extends { id: string }>({
         aria-label={scrollLabel}
         style={{ width: '100%', minWidth: 0 }}
       >
-        <Table<Row>
+        <ResizableTable<Row>
+          binding={colPrefs}
           size="small"
           rowKey="id"
           sticky={sticky}
