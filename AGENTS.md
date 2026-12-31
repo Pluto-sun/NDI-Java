@@ -35,7 +35,7 @@
 - **测试分层**：纯逻辑、计算、状态机必写无 Spring 纯 JUnit `*Test`。`*IT` 按业务域聚合并在类内使用 JUnit 5 `@Nested` 分组，禁止按需求名碎片新增。新增 MySQL `*IT` 必须继承 `testsupport/ApplicationMySqlIT`（普通应用测试）或 `testsupport/SharedMySqlIT`（迁移、恢复专测）；普通库只迁移一次，专测在同容器的独立 schema 保留必要迁移并单独统计；禁止不必要的 `@DirtiesContext`、独立 `@TestPropertySource` 和 `@MockitoBean` 造成上下文分裂。测试默认关闭实际定时调度，仅调度专测局部开启。
 - **后端分层与命名**：新模块严格使用 `controller / service / repository / mapper / entity / dto` 分包；`controller/` 只放 `*Controller` 且禁止直连 Repository/Mapper，请求与响应 DTO 统一放入 `dto/`；单文件尽量不超过 400 行。
 - **后端数据访问双轨**：简单 CRUD/单表操作走 Spring Data JPA (`*Repository`，实体带 `deleted_at`/`active_key` 软删规范)；复杂报表、多表聚合或批量导入走 `JdbcTemplate` (`*Mapper` / `*QueryDao`)，**禁止混用且禁止拼接 SQL**（一律命名参数/占位符）。
-- **后端安全与表结构**：新接口必须显式配鉴权（默认 `anyRequest().denyAll()`）；变更表结构必须新增 Flyway 迁移脚本（`ddl-auto=validate`），并按高风险路径上报审批。
+- **后端安全与表结构**：新接口必须显式配鉴权（默认 `anyRequest().denyAll()`）；变更表结构必须新增 Flyway 迁移脚本（`ddl-auto=validate`），按第 7 节记录高危变更。
 - **前端架构与离线**：React 19 + TS 5.7（`strict: true`），严禁 `any`；目录遵循 `src/app`（外壳/路由）、`src/features/<domain>`（页面/API/类型）、`src/shared`（通用组件/工具），禁止跨 feature 直接互引内部文件。
 - **前端离线与端型**：仅面向 PC 桌面端，禁止引入任何公网 CDN/外部字体/远程脚本；接口请求统一走封装客户端（保留 CSRF 失效自动重试），提交前必过 `npm run format:check && npm run build`。
 - **详细规范按需查 Skill**：写后端代码前读 `backend-standards`；写 React 前端代码前读 `frontend-react-standards`。
@@ -65,3 +65,10 @@
 - 业务模块根包为 `com.pluto.ndi.<domain>`，架构守护测试为 `ApplicationArchitectureTest`（历史遗留白名单：`projects.controller.*Request`、`capabilities` 根目录、`administration.RecordDeletionController`，不顺手挪动）。
 - 关键业务审计统一写入 `system_audit_event`；全局异常由 `shared/web/ApiExceptionHandler` 统一捕获。
 
+
+## 7. 迁移版本、高危变更与并发合入
+- 已合入的 Flyway 迁移（含历史整数版 SQL 和 Java）禁止改名、修改和删除。新增仅允许 `src/main/resources/db/migration/VYYYYMMDDHHMM__<desc>.sql`，使用有效的年月日时分，版本唯一，无需连续。撞号由尚未合入方换用新时间戳。应用与测试统一 `spring.flyway.out-of-order=true`，迁移须兼容按版本顺序初始化和存量库乱序补跑。执行 `python3 scripts/check-migrations.py origin/main`，CI 对 PR 合并结果和主线推送执行同一检查。
+- 执行 `bash scripts/check-high-risk.sh main`。常规高危变更默认放行，复制模板到当前需求目录的 `06-high-risk-confirm.md`（≤50 行），记录命中文件、影响面、可逆性与回滚、隔离验证实证，并将结论写入 PR 描述。破坏性操作（如删库删表、不可逆数据清理、降低鉴权或隔离强度）仍须事前取得负责人明确批准，禁止自动放行。
+- 合入 main 前保持工作树干净，先 `git fetch origin main`，再 `bash scripts/check-merge-safety.sh`。异常或缺失结果立即停止。脚本只比较已提交快照，静态表名检查无法识别动态 SQL。
+- `MERGE_CHECK=CLEAN` 表示基线已包含在 HEAD。`MERGE_CHECK=SAFE_TO_SYNC` 时直接合并 origin/main 并推送，交由 CI 验证，免二轮 QA。仅 `MERGE_CHECK=NEED_REVIEW` 或 CI 失败时由 Dev 介入，按交集或失败项复核、修复并定向复验。实际合并冲突立即中止并上报。
+- 等待最新 PR 头的必跑 CI 全绿，合入前再次刷新并检查基线，若前进则重复以上流程。仅允许对干净且处于 main 的主工作区执行快进同步。

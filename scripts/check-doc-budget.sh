@@ -9,7 +9,7 @@ check_max() {
   local file="$1" max="$2"
   [ -f "$file" ] || return 0
   local lines
-  lines=$(wc -l < "$file" | tr -d ' ')
+  lines=$(awk 'END {print NR}' "$file")
   if [ "$lines" -gt "$max" ]; then
     echo "❌ [文档超限] $file 当前 ${lines} 行（上限 ${max} 行），请精简散文、使用锚点引用或按域拆分。" >&2
     FAILED=1
@@ -33,6 +33,7 @@ if [ -n "${1:-}" ]; then
   check_max "$FEAT_DIR/01b-ui-spec.md" 100
   check_max "$FEAT_DIR/04-dev-tasks.md" 150
   check_max "$FEAT_DIR/05-qa-report.md" 120
+  check_max "$FEAT_DIR/06-high-risk-confirm.md" 50
 fi
 
 [ "$FAILED" -eq 0 ] || exit 1
