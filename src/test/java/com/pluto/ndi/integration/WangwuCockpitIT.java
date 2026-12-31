@@ -23,7 +23,7 @@ class WangwuCockpitIT extends SharedMySqlIT {
     static final TestDatabase MYSQL = isolatedDatabase("wangwucockpitit_mysql");
     @Test void sqlAppliesNationalProvinceInterfaceAndCityScopesBeforeAggregatingTokens() {
         var source=new DriverManagerDataSource(MYSQL.getJdbcUrl(),MYSQL.getUsername(),MYSQL.getPassword());
-        Flyway.configure().dataSource(source).load().migrate();
+        Flyway.configure().outOfOrder(true).dataSource(source).load().migrate();
         var jdbc=new JdbcTemplate(source);
         var gd=province(jdbc,"440000"); var jx=province(jdbc,"360000");
         var city=UUID.fromString(jdbc.queryForObject("SELECT BIN_TO_UUID(id) FROM organization_city WHERE province_id=UUID_TO_BIN(?) LIMIT 1",String.class,gd.toString()));

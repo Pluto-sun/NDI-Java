@@ -1906,7 +1906,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var database=isolatedDatabase("formal_region_upgrade");
             var ds=new org.springframework.jdbc.datasource.DriverManagerDataSource(
                     database.getJdbcUrl(),database.getUsername(),database.getPassword());
-            org.flywaydb.core.Flyway.configure().dataSource(ds).target("5").load().migrate();
+            org.flywaydb.core.Flyway.configure().outOfOrder(true).dataSource(ds).target("5").load().migrate();
             var sql=new JdbcTemplate(ds);
             sql.update("""
                     INSERT INTO organization_city
@@ -1927,7 +1927,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     """);
             String business="SELECT ref_no,source_org,source_province,updated_at,version_no,deleted_at FROM formal_project ORDER BY id";
             var before=sql.queryForList(business);
-            var flyway=org.flywaydb.core.Flyway.configure().dataSource(ds).load();
+            var flyway=org.flywaydb.core.Flyway.configure().outOfOrder(true).dataSource(ds).load();
             flyway.migrate();
             flyway.validate();
             assertEquals(List.of("440100","440100","-","region-copy"),sql.queryForList("""
@@ -1960,7 +1960,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             var db=isolatedDatabase("formal_year_upgrade");
             var ds=new org.springframework.jdbc.datasource.DriverManagerDataSource(
                     db.getJdbcUrl(),db.getUsername(),db.getPassword());
-            org.flywaydb.core.Flyway.configure().dataSource(ds).target("2").load().migrate();
+            org.flywaydb.core.Flyway.configure().outOfOrder(true).dataSource(ds).target("2").load().migrate();
             var sql=new JdbcTemplate(ds);
             for (String ref:List.of("A","B","C")) {
                 sql.update("""
@@ -1989,7 +1989,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
                         UNION ALL SELECT 'B','2024-13',1 UNION ALL SELECT 'B','2024-00',1
                         UNION ALL SELECT 'B','w024-01',1 UNION ALL SELECT 'B','',1 UNION ALL SELECT 'B',NULL,1) e
                     """);
-            org.flywaydb.core.Flyway.configure().dataSource(ds).target("3").load().migrate();
+            org.flywaydb.core.Flyway.configure().outOfOrder(true).dataSource(ds).target("3").load().migrate();
             assertEquals(List.of("[2023, 2025]","[]","[]"),
                     sql.queryForList("SELECT revenue_years FROM formal_project ORDER BY ref_no",String.class));
             var migration=new org.springframework.core.io.ClassPathResource(

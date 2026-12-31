@@ -51,7 +51,7 @@ class RevenueIT extends SharedMySqlIT {
         void upgradePreservesHistoricalJsonAndHashesNamesLikeJava() throws Exception {
             var db = isolatedDatabase("revenue_key_upgrade");
             var dataSource = new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword());
-            Flyway.configure().dataSource(dataSource).target("1").load().migrate();
+            Flyway.configure().outOfOrder(true).dataSource(dataSource).target("1").load().migrate();
             var jdbc = new JdbcTemplate(dataSource);
             String[] names = {null, null, " -- ", "N/A", "n/a", " — ", "  Ab  ", "ab", "A  B", "产品".repeat(1000)};
             for (int i = 0; i < names.length; i++) {
@@ -66,7 +66,7 @@ class RevenueIT extends SharedMySqlIT {
             }
             String snapshot = "SELECT CAST(source_fields AS CHAR) FROM revenue_entry ORDER BY contract_no";
             var before = jdbc.queryForList(snapshot, String.class);
-            Flyway.configure().dataSource(dataSource).target("2").load().migrate();
+            Flyway.configure().outOfOrder(true).dataSource(dataSource).target("2").load().migrate();
             assertThat(jdbc.queryForList(snapshot, String.class)).containsExactlyElementsOf(before);
             var digest = MessageDigest.getInstance("SHA-256");
             for (int i = 0; i < names.length; i++) {
@@ -86,7 +86,7 @@ class RevenueIT extends SharedMySqlIT {
         void v4AddsColumnsIndexesStoredRecognizedProvinceAndBackfillsCityIdIdempotently() {
             var db = isolatedDatabase("revenue_region_scope_upgrade");
             var dataSource = new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword());
-            Flyway.configure().dataSource(dataSource).target("3").load().migrate();
+            Flyway.configure().outOfOrder(true).dataSource(dataSource).target("3").load().migrate();
             var jdbc = new JdbcTemplate(dataSource);
 
             String gdId = jdbc.queryForObject(
@@ -132,7 +132,7 @@ class RevenueIT extends SharedMySqlIT {
             String snapshotSql = "SELECT CAST(source_fields AS CHAR) FROM revenue_entry ORDER BY contract_no";
             var beforeJson = jdbc.queryForList(snapshotSql, String.class);
 
-            Flyway.configure().dataSource(dataSource).target("4").load().migrate();
+            Flyway.configure().outOfOrder(true).dataSource(dataSource).target("4").load().migrate();
 
             assertThat(jdbc.queryForList(snapshotSql, String.class)).containsExactlyElementsOf(beforeJson);
             var indexes = jdbc.queryForList("""

@@ -24,7 +24,7 @@ public abstract class ApplicationMySqlIT extends SharedMySqlIT {
 
     private static TestDatabase migratedDatabase() {
         var database = isolatedDatabase("application_it");
-        Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword()).load().migrate();
+        Flyway.configure().outOfOrder(true).dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword()).load().migrate();
         database.captureBaseline();
         System.out.println("IT_BASELINE_MIGRATED application_it");
         return database;
