@@ -11,10 +11,10 @@
 
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及表与前端文件 | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| SLICE-01 | 无 | AC-02/03/04 · previewGewuDevices / confirmGewuDevices | capability_gewu_deployment、capability_gewu_device、GewuDevicesPage.tsx | 批内冲突、越权、补空、并发确认及回滚 | [~] |
-| SLICE-02 | 01 | AC-05/06 · deleteGewuDevice / deleteBusinessRegisterRecords / deleteRegisterRecords | 同上、GewuDeviceDetailPage.tsx | 锁主项、最后一条删除释放名称、附件及导出回归 | [~] |
-| SLICE-03 | 02 | AC-01/06 · downloadGewuDeviceTemplate | identity_role_permission_default/grant、src/app | 退役清单入口，保留明细、归档和驾驶舱 | [~] |
+| SLICE-01 | 无 | AC-02/03/04 · previewGewuDevices / confirmGewuDevices | capability_gewu_deployment、capability_gewu_device、GewuDevicesPage.tsx | 批内冲突、越权、补空、并发确认及回滚 | [v] |
+| SLICE-02 | 01 | AC-05/06 · deleteGewuDevice / deleteBusinessRegisterRecords / deleteRegisterRecords | 同上、GewuDeviceDetailPage.tsx | 锁主项、最后一条删除释放名称、附件及导出回归 | [v] |
+| SLICE-03 | 02 | AC-01/06 · downloadGewuDeviceTemplate | identity_role_permission_default/grant、src/app | 退役清单入口，保留明细、归档和驾驶舱 | [v] |
 
 纯规则接缝为 DeviceProject 的同名一致性校验和补空。域内集成接缝为 CapabilityIT。
 
-后端已实现，域内集成、前端接入和端到端验收待执行。
+本地自测通过。能力域及共享门禁覆盖 140 个后端单测、38 个集成测试和 62 个前端测试，格式及构建通过。隔离库核实 V9 清理旧授权并保留设备与驾驶舱权限。Chromium desktop 串行通过 LOCAL_ACTOR 9 例、SESSION 2 例，覆盖 AC-01 至 AC-06 的主要路径。未执行三浏览器 QA 终验。
