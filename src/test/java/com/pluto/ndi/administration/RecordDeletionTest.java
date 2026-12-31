@@ -31,7 +31,7 @@ class RecordDeletionTest {
     private final ProjectRecordDeletion projects = mock(ProjectRecordDeletion.class);
     private final CapabilityRecordDeletion capability = mock(CapabilityRecordDeletion.class);
     private final RegisterDeletionService service =
-            new RegisterDeletionService(revenue, null, projects, null, null, capability);
+            new RegisterDeletionService(revenue, null, projects, null, capability);
     private final ApiResponseFactory responses = new ApiResponseFactory(Clock.systemUTC());
     private final RecordDeletionController admin = new RecordDeletionController(identities, service, responses);
     private final RegisterDeletionController business = new RegisterDeletionController(service, responses);

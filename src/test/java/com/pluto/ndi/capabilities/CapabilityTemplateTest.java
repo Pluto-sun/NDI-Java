@@ -35,9 +35,7 @@ class CapabilityTemplateTest {
         String key = "capability." + module.replace("_admin", "") + ":import";
         when(identities.findPermissionScope(actor, key)).thenReturn(Optional.of(scope));
         when(identities.hasPermission(actor, key)).thenReturn(true);
-        var deployments = new GewuDeploymentService(identities, organizations, null, null, null, null);
-        if (module.equals("gewu"))
-            return new GewuDeploymentController(deployments, null, null, null, null).templateBytes(actor);
+        var deployments = new GewuDeploymentService(identities, organizations, null);
         if (regional)
             return new GewuDeviceLedgerService(null, identities, organizations, null, null, null).template(actor);
         if (module.startsWith("agent_reviews")) {
@@ -59,11 +57,10 @@ class CapabilityTemplateTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"gewu", "gewu_devices", "wangwu", "agents_live", "agents_development",
+    @ValueSource(strings = {"gewu_devices", "wangwu", "agents_live", "agents_development",
             "agent_reviews", "agent_reviews_admin"})
     void template(String module) throws Exception {
         var fields = switch (module) {
-            case "gewu" -> GewuDeploymentService.FIELDS;
             case "gewu_devices" -> GewuDeviceLedgerService.FIELDS;
             case "agent_reviews" -> AgentReviewFields.APPLICATION;
             case "agent_reviews_admin" -> AgentReviewFields.ALL;
@@ -74,7 +71,6 @@ class CapabilityTemplateTest {
             var header = sheet.getRow(0);
             assertThat((int) header.getLastCellNum()).isEqualTo(fields.size());
             var required = switch (module) {
-                case "gewu" -> Set.copyOf(fields.subList(0, 10));
                 case "gewu_devices" -> Set.of("统计月份", "所属省分", "所属地市", "客户名称", "项目名称",
                         "接入设备名称", "当月新增接入设备数量", "设备是否可直接连网", "设备连网方式",
                         "接入协议（平台侧）", "接入协议（设备侧）", "日均数据采集量（条）", "使用物模型名称");
@@ -106,6 +102,8 @@ class CapabilityTemplateTest {
             var notes = new StringBuilder();
             guide.forEach(row -> notes.append(row.getCell(0)));
             assertThat(notes.toString()).contains("常规");
+            if (module.equals("gewu_devices")) assertThat(notes.toString())
+                    .contains("未命中时自动建档", "导入权限范围内").doesNotContain("须精确匹配", "如填写须与项目一致");
             if (module.equals("agents_live")) assertThat(notes.toString()).contains("Token量（万）", "截图");
             if (module.equals("agents_development")) assertThat(notes.toString()).contains("50%");
             if (module.startsWith("agent_reviews")) assertThat(notes.toString()).contains("单引号");
@@ -140,20 +138,15 @@ class CapabilityTemplateTest {
         var dictionary = book.getSheet("导入选项");
         assertThat(book.isSheetHidden(book.getSheetIndex(dictionary))).isTrue();
         var expected = new HashMap<String, List<String>>();
-        var province = module.equals("gewu") ? "省份" : module.equals("gewu_devices") ? "所属省分" : "省分";
+        var province = module.equals("gewu_devices") ? "所属省分" : "省分";
         expected.put(province, empty ? List.of() : List.of("负责省"));
         switch (module) {
-            case "gewu" -> {
-                expected.put("上一周期是否已接设备", List.of("是", "否"));
-                expected.put("是否最新工具包", List.of("是", "否", "不涉及"));
-                expected.put("是否可升级工具包", List.of("是", "否", "不涉及"));
-            }
             case "gewu_devices" -> expected.put("设备是否可直接连网", List.of("是", "否"));
             case "agent_reviews", "agent_reviews_admin" -> expected.putAll(AgentReviewFields.OPTIONS);
             default -> expected.putAll(IntelligenceKind.OPTIONS);
         }
         expected.keySet().retainAll(fields);
-        var city = module.equals("gewu") ? "地市" : "所属地市";
+        var city = "所属地市";
         if (fields.contains(city)) expected.put(city, List.of());
         for (var validation : book.getSheetAt(0).getDataValidations()) {
             var region = validation.getRegions().getCellRangeAddress(0);

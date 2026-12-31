@@ -2,6 +2,8 @@ package com.pluto.ndi.capabilities.device.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.capabilities.device.domain.DeviceFields;
+import com.pluto.ndi.capabilities.device.domain.DeviceProject;
+import com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.Command;
 import com.pluto.ndi.capabilities.device.mapper.GewuDeviceImportStore;
 import com.pluto.ndi.documents.service.ImportWorkbookDirectory;
 import com.pluto.ndi.shared.audit.AuditWriter;
@@ -72,6 +74,24 @@ public class GewuDeviceImportService extends TabularImportEngine<GewuDeviceLedge
 
   protected Object duplicateKey(GewuDeviceLedgerService.Command command) {
     return null;
+  }
+
+  @Override
+  protected Set<Command> existingDuplicates(List<Command> values) {
+    var names = DeviceProject.conflicts(values.stream().map(Command::project).toList());
+    var conflicts = new HashSet<Command>();
+    for (var command : values) if (names.contains(command.project().name())) conflicts.add(command);
+    return conflicts;
+  }
+
+  @Override
+  protected String existingDuplicateMessage() {
+    return "项目名称：同批同名项目的省分、地市或客户名称冲突";
+  }
+
+  @Override
+  protected UUID createValidated(UUID actor, Map<String, String> cells, Command command) {
+    return ledger.createImported(actor, command);
   }
 
   protected UUID create(UUID actor, Map<String, String> cells) {

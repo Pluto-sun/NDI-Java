@@ -51,7 +51,7 @@ UNIT = {
         SchedulingOverviewServiceTest''',
     'capability': '''
         ArchiveUploadPolicyTest CapabilityImportDayTest CapabilityImportReferenceTest CapabilityTemplateTest
-        GewuArchiveServiceTest MonthlyTokenImportTest MonthlyTokenWorkbookTest WangwuCockpitServiceTest''',
+        DeviceProjectTest GewuArchiveServiceTest MonthlyTokenImportTest MonthlyTokenWorkbookTest WangwuCockpitServiceTest''',
     'admin': '''
         FeedbackRulesTest AccountImportRulesTest AccountImportServiceTest BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
         ProvinceCityMatcherTest RecordDeletionTest RemovedDeletionRouteTest RestoreSafetyTest TestSchedulingConfigurationTest''',

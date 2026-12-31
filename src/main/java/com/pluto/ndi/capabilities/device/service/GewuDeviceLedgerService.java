@@ -1,6 +1,8 @@
 package com.pluto.ndi.capabilities.device.service;
 
 import com.pluto.ndi.capabilities.device.domain.DeviceFields;
+import com.pluto.ndi.capabilities.device.domain.DeviceProject;
+import com.pluto.ndi.capabilities.device.mapper.DeviceProjectMapper;
 import com.pluto.ndi.capabilities.device.mapper.GewuDeviceMapper;
 import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.organization.service.*;
@@ -34,6 +36,7 @@ public class GewuDeviceLedgerService {
   private final AuditWriter audit;
   private final com.fasterxml.jackson.databind.ObjectMapper json;
   private final ListSorting sorting;
+  private final DeviceProjectMapper projects;
 
   @Autowired
   public GewuDeviceLedgerService(
@@ -43,7 +46,8 @@ public class GewuDeviceLedgerService {
       GewuDeviceService devices,
       AuditWriter audit,
       com.fasterxml.jackson.databind.ObjectMapper json,
-      ListSorting sorting) {
+      ListSorting sorting, DeviceProjectMapper projects) {
+    this.projects = projects;
     this.jdbc = jdbc;
     this.identity = identity;
     this.organizations = organizations;
@@ -60,7 +64,7 @@ public class GewuDeviceLedgerService {
       GewuDeviceService devices,
       AuditWriter audit,
       com.fasterxml.jackson.databind.ObjectMapper json) {
-    this(jdbc, identity, organizations, devices, audit, json, null);
+    this(jdbc, identity, organizations, devices, audit, json, null, null);
   }
 
   private static BusinessException invalid(String message) {
@@ -380,7 +384,7 @@ public class GewuDeviceLedgerService {
     return ExcelWorkbook.guidedTemplate(columns, Set.of(), List.of(
         "数据列为常规格式。统计月份填写年月，例如 2026-05。最多 2000 条数据行。",
         "先选所属省分再选所属地市，修改省分后请重新选择地市。设备是否可直接连网请从下拉列表选择。",
-        "所属省分、所属地市、客户名称、项目名称须精确匹配已有部署项目。接口人和所属行业如填写须与项目一致。",
+        "按项目名称匹配已有项目，未命中时自动建档。同名项目须与已有项目的省分、地市、客户名称一致且在导入权限范围内。",
         "当月新增接入设备数量和日均数据采集量（条）须为 1–2147483647 的正整数。",
         "重复导入将新增明细，仅导入文字和设备数据，不包含附件。"), d -> {
           d.dependent("所属省分", "所属地市", regions);
@@ -389,94 +393,65 @@ public class GewuDeviceLedgerService {
   }
 
   public java.util.function.Function<Map<String, String>, Command> batchValidator(UUID actor) {
-    authorizeImport(actor);
-    var cache = new HashMap<List<String>, Command>();
+    var granted = scope(actor, "import");
+    var parents = new HashMap<String, Optional<DeviceProjectMapper.Parent>>();
+    var locations = new HashMap<List<String>, Optional<OrganizationLocation>>();
     return cells -> {
-      var key = MATCH.stream().map(f -> Objects.toString(cells.get(f), "")).toList();
-      var cached = cache.get(key);
-      if (cached == null) {
-        var command = validate(actor, cells);
-        cache.put(key, command);
-        return command;
-      }
-      var input =
-          new DeviceFields.Input(
-              cells.get("统计月份"),
-              cells.entrySet().stream()
-                  .filter(e -> DeviceFields.FIELDS.contains(e.getKey()))
-                  .collect(
-                      java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
-      devices.validate(input);
-      validateParentLabels(cells, cached.parent());
-      return new Command(cached.parent(), input);
+      var errors = new ValidationErrors();
+      for (var key : MATCH) if (Objects.toString(cells.get(key), "").isBlank()) errors.add(key, "必填");
+      var input = new DeviceFields.Input(cells.get("统计月份"), cells.entrySet().stream()
+          .filter(e -> DeviceFields.FIELDS.contains(e.getKey()))
+          .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+      errors.get("设备信息", () -> devices.validate(input));
+      errors.throwIfAny(GewuDeviceLedgerService::invalid);
+
+      var names = List.of(cells.get("所属省分"), cells.get("所属地市"));
+      var location = locations.computeIfAbsent(names, pair ->
+          organizations.findEnabledLocationByNames(pair.getFirst(), pair.getLast()))
+          .orElseThrow(() -> invalid("所属省分/所属地市：请核对有效省市及其对应关系"));
+      if (!granted.contains(location.provinceId(), location.cityId()))
+        throw invalid("所属省分/所属地市：不在导入权限范围内");
+      var row = new DeviceProject(location.provinceId(), location.cityId(), cells.get("项目名称"),
+          cells.get("客户名称"), cells.get("接口人"), cells.get("所属行业"));
+      parents.computeIfAbsent(row.name(), name -> projects.find(name, false))
+          .ifPresent(parent -> checkParent(granted, row, parent.project()));
+      return new Command(row, input);
     };
   }
 
-  public record Command(UUID parent, DeviceFields.Input input) {}
+  private static void checkParent(ProjectDataScope granted, DeviceProject row, DeviceProject existing) {
+    if (!granted.contains(existing.province(), existing.city()) || !existing.matches(row))
+      throw invalid("项目名称：同名项目不在导入范围内或省分、地市、客户名称不一致");
+  }
+
+  public record Command(DeviceProject project, DeviceFields.Input input) {}
 
   @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
   public Command validate(UUID actor, Map<String, String> cells) {
-    authorizeImport(actor);
-    var errors = new ValidationErrors();
-    for (var key : MATCH) if (Objects.toString(cells.get(key), "").isBlank()) errors.add(key, "必填");
-    var input =
-        new DeviceFields.Input(
-            cells.get("统计月份"),
-            cells.entrySet().stream()
-                .filter(e -> DeviceFields.FIELDS.contains(e.getKey()))
-                .collect(
-                    java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
-    errors.get("设备信息", () -> devices.validate(input));
-    var location = organizations.findEnabledLocationByNames(cells.get("所属省分"), cells.get("所属地市"));
-    UUID parent = null;
-    if (location.isEmpty()) errors.add("所属省分/所属地市", "请核对有效省市及其对应关系");
-    else {
-      var args =
-          new MapSqlParameterSource("province", location.get().provinceId().toString())
-              .addValue("matchCity", location.get().cityId().toString())
-              .addValue("project", cells.get("项目名称"))
-              .addValue("customer", cells.get("客户名称"));
-      var ids =
-          jdbc.query(
-              "SELECT BIN_TO_UUID(p.id) FROM capability_gewu_deployment p WHERE p.deleted_at IS"
-                  + " NULL AND p.province_id=UUID_TO_BIN(:province) AND"
-                  + " p.city_id=UUID_TO_BIN(:matchCity) AND"
-                  + " CAST(JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"项目名称\"')) AS"
-                  + " BINARY)=CAST(:project AS BINARY) AND"
-                  + " CAST(JSON_UNQUOTE(JSON_EXTRACT(p.details,'$.\"客户名称\"')) AS"
-                  + " BINARY)=CAST(:customer AS BINARY)"
-                  + restriction(actor, args, "import"),
-              args,
-              (rs, n) -> UUID.fromString(rs.getString(1)));
-      if (ids.size() != 1) errors.add("所属部署项目", ids.isEmpty() ? "未找到有维护权限的匹配项目" : "匹配多个项目，请先核对主清单");
-      else {
-        parent = ids.getFirst();
-      }
-    }
-    if (parent != null) {
-      var matchedParent = parent;
-      errors.get("主项信息", () -> { validateParentLabels(cells, matchedParent); return true; });
-    }
-    errors.throwIfAny(GewuDeviceLedgerService::invalid);
-    return new Command(parent, input);
-  }
-
-  private void validateParentLabels(Map<String, String> cells, UUID parent) {
-    var fields = jdbc.queryForObject("SELECT details FROM capability_gewu_deployment WHERE id=UUID_TO_BIN(:id)", Map.of("id", parent.toString()), String.class);
-    try {
-      var values = json.readTree(fields);
-      var errors = new ValidationErrors();
-      for (var field : List.of("接口人", "所属行业")) {
-        var input = Objects.toString(cells.get(field), "").strip();
-        if (!input.isBlank() && !input.equals(values.path(field).asText(""))) errors.add(field, "与所属部署项目不一致，请核对主清单");
-      }
-      errors.throwIfAny(GewuDeviceLedgerService::invalid);
-    } catch (java.io.IOException failure) { throw new IllegalStateException(failure); }
+    return batchValidator(actor).apply(cells);
   }
 
   public UUID create(UUID actor, Map<String, String> cells) {
-    var c = validate(actor, cells);
-    return devices.saveImported(actor, c.parent(), c.input());
+    return createImported(actor, validate(actor, cells));
+  }
+
+  public UUID createImported(UUID actor, Command command) {
+    var row = command.project();
+    var granted = scope(actor, "import");
+    if (!granted.contains(row.province(), row.city())) throw RolePermissionService.forbidden();
+    var candidate = UUID.randomUUID();
+    var parent = projects.insertOrLock(candidate, row);
+    checkParent(granted, row, parent.project());
+    if (candidate.equals(parent.id())) {
+      audit.record(actor, "GEWU_DEPLOYMENT", parent.id(), "GEWU_DEPLOYMENT_CREATED", Map.of());
+    } else {
+      var filled = parent.project().fill(row);
+      if (!filled.equals(parent.project())) {
+        projects.updateLabels(parent.id(), filled);
+        audit.record(actor, "GEWU_DEPLOYMENT", parent.id(), "GEWU_DEPLOYMENT_UPDATED", Map.of());
+      }
+    }
+    return devices.saveImported(actor, parent.id(), command.input());
   }
 
   public byte[] export(UUID actor, Filter f) throws java.io.IOException {

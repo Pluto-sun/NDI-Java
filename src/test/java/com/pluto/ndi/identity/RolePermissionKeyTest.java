@@ -11,6 +11,14 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class RolePermissionKeyTest {
+    @Test
+    void existingSessionRetainsDeviceAndCockpitPermissionsWithoutRetiredKeys() {
+        var snapshot = List.of("capability.gewu:view", "capability.gewu_devices:view", "cockpit.gewu:view");
+        var identity = new com.pluto.ndi.identity.dto.CurrentIdentity(null, snapshot);
+        assertEquals(List.of("capability.gewu_devices:view", "cockpit.gewu:view"), identity.permissions());
+        assertEquals(3, snapshot.size());
+    }
+
 
     @Test
     void supportsFormalMergeAndGovernancePermissionKeysWithIndependentViewDependency() {
@@ -39,6 +47,9 @@ class RolePermissionKeyTest {
     @Test
     void everyConfigurableActionKeyHasMatchingViewKeyAndFullSetValidates() {
         var all = RolePermissionKey.configurableKeys();
+        assertTrue(all.stream().noneMatch(key -> key.startsWith("capability.gewu:")));
+        assertTrue(all.containsAll(List.of("capability.gewu_devices:import", "capability.gewu_devices:delete",
+                "capability.gewu_devices:edit", "capability.gewu_devices:export", "cockpit.gewu:view")));
         assertTrue(all.contains("projects.merges:view"));
         assertTrue(all.contains("projects.merges:edit"));
         assertTrue(all.contains("projects.governance:view"));

@@ -155,4 +155,18 @@ public class GewuDeviceMapper {
         WHERE deployment_id = UUID_TO_BIN(?) AND id = UUID_TO_BIN(?) AND version_no = ? AND deleted_at IS NULL
         """, timestamp, timestamp, actor.toString(), parent.toString(), id.toString(), version);
   }
+
+  // 调用方已持有主项行锁。当前读避免 REPEATABLE READ 快照漏掉并发提交的明细。
+  public boolean retireIfEmpty(UUID parent, Instant now) {
+    var remaining = jdbc.queryForObject("""
+        SELECT COUNT(*) FROM capability_gewu_device
+        WHERE deployment_id=UUID_TO_BIN(?) AND deleted_at IS NULL FOR UPDATE
+        """, Long.class, parent.toString());
+    if (remaining != 0) return false;
+    var timestamp = java.sql.Timestamp.from(now);
+    return jdbc.update("""
+        UPDATE capability_gewu_deployment SET deleted_at=?, updated_at=?, version_no=version_no+1
+        WHERE id=UUID_TO_BIN(?) AND deleted_at IS NULL
+        """, timestamp, timestamp, parent.toString()) == 1;
+  }
 }

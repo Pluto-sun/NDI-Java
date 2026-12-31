@@ -87,3 +87,19 @@ paths:
       responses:
         '200': {description: 沿用既有成功响应}
         default: {description: 沿用统一业务错误响应}
+  /record-deletions/{register}:
+    post:
+      operationId: deleteBusinessRegisterRecords
+      summary: GEWU_DEVICE 按 records 中 id 和 version 批量删除并清理归零主项，移除 GEWU
+      parameters:
+        - {name: register, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+      responses:
+        '200': {description: 沿用既有成功响应}
+        default: {description: 沿用统一业务错误响应}

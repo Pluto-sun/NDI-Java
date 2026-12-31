@@ -14,21 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class CapabilityImportReferenceTest {
     @Test
-    void deploymentTemplateAcceptsGrantedProvinceWithoutEnabledCities() throws Exception {
-        var actor = UUID.randomUUID();
-        var identities = mock(IdentityDirectory.class);
-        var organizations = mock(OrganizationDirectory.class);
-        var province = new ProvinceOption(UUID.randomUUID(), "负责省");
-        when(organizations.findEnabledProvinces()).thenReturn(List.of(province));
-        when(identities.findPermissionScope(actor, "capability.gewu:import"))
-                .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.PROVINCE, province.id())));
-        var deployments = new GewuDeploymentService(identities, organizations, null, null, null, null);
-        var controller = new GewuDeploymentController(deployments, null, null, null, null);
-        assertThat(controller.templateBytes(actor)).isNotEmpty();
-    }
-
-    @Test
-    void deviceDeploymentAndReviewKeepSeparateGrants() {
+    void deviceAndReviewKeepSeparateGrants() {
         var actor = UUID.randomUUID();
         var identities = mock(IdentityDirectory.class);
         var organizations = mock(OrganizationDirectory.class);
@@ -41,20 +27,16 @@ class CapabilityImportReferenceTest {
         when(identities.findPermissionScope(actor, "capability.gewu_devices:import"))
                 .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.CITY, city.id())))
                 .thenReturn(Optional.empty());
-        when(identities.findPermissionScope(actor, "capability.gewu:import"))
-                .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.PROVINCE, province.id())));
         when(identities.hasPermission(actor, "capability.agent_reviews:import")).thenReturn(true);
         when(identities.findPermissionScope(actor, "capability.agent_reviews:import"))
                 .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.PROVINCE, other.id())));
 
         var devices = new GewuDeviceLedgerService(null, identities, organizations, null, null, null);
-        var deployments = new GewuDeploymentService(identities, organizations, null, null, null, null);
         var review = new AgentReviewService(null, new AgentReviewAccess(identities, null, null), null,
                 organizations, null, null, null);
         var device = devices.importReference(actor);
         assertThat(device.get("cities")).isEqualTo(List.of(city));
         assertThat(device.get("provinces")).isEqualTo(List.of(province));
-        assertThat(deployments.reference(actor, "capability.gewu:import").cities()).containsExactly(city, sibling);
         assertThat(review.reference(actor, "import").get("provinces")).isEqualTo(List.of(other));
         assertThatThrownBy(() -> devices.importReference(actor)).isInstanceOf(BusinessException.class);
     }
@@ -74,7 +56,7 @@ class CapabilityImportReferenceTest {
         when(identities.findPermissionScope(actor, "capability.wangwu:import"))
                 .thenReturn(Optional.of(new ProjectDataScope(ProjectDataScope.Level.PROVINCE, province.id())))
                 .thenReturn(Optional.empty());
-        var deployments = new GewuDeploymentService(identities, organizations, null, null, null, null);
+        var deployments = new GewuDeploymentService(identities, organizations, null);
         var service = new IntelligenceService(deployments, organizations, null, null, null, null, null);
 
         assertThat(service.provinces(actor, IntelligenceKind.WANGWU, "view")).containsExactly(other);

@@ -32,7 +32,6 @@ import org.testcontainers.junit.jupiter.*;
 abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
 
   @Autowired JdbcTemplate jdbc;
-  @Autowired com.pluto.ndi.capabilities.GewuDeploymentService deployments;
   @Autowired com.pluto.ndi.capabilities.archive.service.GewuArchiveService archives;
   @Autowired GewuDeviceService devices;
   @Autowired com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService ledger;
@@ -751,6 +750,133 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
       assertThat((deletion.get() ? 1 : 0) + (submit.get() ? 1 : 0)).isEqualTo(1);
     }
   }
+  private Task previewPair(
+      Map<String, String> values, Map<String, String> secondValues) throws Exception {
+    byte[] file;
+    var mapping = new LinkedHashMap<String, String>();
+    try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(ledger.template(group)));var output=new java.io.ByteArrayOutputStream()) {
+      var sheet = book.getSheetAt(0);
+      var header = sheet.getRow(0);
+      var firstRow = sheet.createRow(1);
+      var secondRow = sheet.createRow(2);
+      for (var cell : header) {
+        var column = cell.getStringCellValue();
+        var field = ExcelHeader.title(column);
+        mapping.put(field, column);
+        var value = values.getOrDefault(field, "");
+        firstRow.createCell(cell.getColumnIndex()).setCellValue(value);
+        secondRow.createCell(cell.getColumnIndex()).setCellValue(secondValues.getOrDefault(field, ""));
+      }
+      assertThat(mapping).hasSize(header.getLastCellNum());
+      for (int index = 1; index <= 2; index++) {
+        assertThat(sheet.getRow(index).getCell(0).getStringCellValue()).isEqualTo("2098-01");
+      }
+      book.write(output); file=output.toByteArray();
+    }
+    var task=deviceImports.upload(group,"设备明细.xlsx",file,null,null);
+    assertThat(mapping.keySet()).containsExactlyElementsOf(
+        com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.FIELDS);
+    assertThat(mapping).containsEntry("统计月份", "统计月份（必填，例：2026-05）");
+    var config=new com.pluto.ndi.shared.imports.ImportModels.Configuration("导入数据",1,mapping);
+    task=deviceImports.save(group,task.id(),task.version(),2,config,null);task=deviceImports.save(group,task.id(),task.version(),3,config,null);
+    return task;
+  }
+
+  private Map<String, String> importRow(UUID provinceId, UUID cityId, String project, String customer) {
+    var values = new LinkedHashMap<>(device("2098-01").fields());
+    values.put("统计月份", "2098-01");
+    values.put("所属省分", jdbc.queryForObject("SELECT province_name FROM organization_province WHERE id=UUID_TO_BIN(?)",
+        String.class, provinceId.toString()));
+    values.put("所属地市", jdbc.queryForObject("SELECT city_name FROM organization_city WHERE id=UUID_TO_BIN(?)",
+        String.class, cityId.toString()));
+    values.put("客户名称", customer);
+    values.put("项目名称", project);
+    return values;
+  }
+
+  @Test
+  void newProjectConflictCorrectionAndLastDeviceReimport() throws Exception {
+    var name = "自动建档" + UUID.randomUUID();
+    var first = importRow(province, city, name, "客户甲");
+    var second = importRow(province, city, name, "客户乙");
+    first.put("所属行业", "制造");
+    second.put("所属行业", "能源");
+    second.put("接口人", "王工");
+    var preview = previewPair(first, second).batch();
+    assertThat(preview.failedRows()).isEqualTo(2);
+    assertThat(preview.rows()).allSatisfy(row -> assertThat(row.errorsJson()).contains("同批同名"));
+    var batch = preview.batchId();
+    assertThatThrownBy(() -> deviceImports.confirm(group, batch, List.of(2, 3)))
+        .isInstanceOf(BusinessException.class);
+    assertThat(deviceImports.revise(group, batch, 3, 0, Map.of("客户名称", "客户甲")).validRows()).isEqualTo(2);
+    assertThat(jdbc.queryForObject("""
+        SELECT COUNT(*) FROM capability_gewu_deployment WHERE business_key=UNHEX(SHA2(?,256))
+        """, Integer.class, name)).isZero();
+    var result = deviceImports.confirm(group, batch, List.of(2, 3));
+    assertThat(result.importedRows()).isEqualTo(2);
+    var left = ledger.view(admin, result.rows().getFirst().recordId());
+    var right = ledger.view(admin, result.rows().getLast().recordId());
+    var id = left.device().deploymentId();
+    assertThat(right.device().deploymentId()).isEqualTo(id);
+    assertThat(left.parentFields()).containsEntry("项目名称", name).containsEntry("客户名称", "客户甲")
+        .containsEntry("接口人", "王工").containsEntry("所属行业", "制造");
+    var corrected = importRow(otherProvince, otherCity, name, "更正客户");
+    var outside = user("CITY_REPORTER", otherProvince, otherCity);
+    assertThatThrownBy(() -> ledger.validate(outside, corrected)).isInstanceOf(BusinessException.class)
+        .hasMessageContaining("导入范围").hasMessageNotContaining("客户甲")
+        .hasMessageNotContaining(first.get("所属省分")).hasMessageNotContaining(first.get("所属地市"));
+    assertThatThrownBy(() -> ledger.validate(reporter, corrected)).hasMessageContaining("导入权限范围");
+    devices.delete(admin, id, left.device().id(), left.device().version());
+    assertThat(ledger.detail(admin, right.device().id()).deploymentId()).isEqualTo(id);
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .post("/api/v1/record-deletions/GEWU_DEVICE")
+            .header("X-NDI-Actor-Id", admin.toString()).contentType("application/json")
+            .content(json.writeValueAsString(Map.of("records",
+                List.of(new Selected(right.device().id(), right.device().version()))))))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+    assertThat(jdbc.queryForObject("""
+        SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?)
+        AND resource_type='GEWU_DEPLOYMENT' AND event_type='GEWU_DEPLOYMENT_DELETED'
+        """, Integer.class, id.toString())).isOne();
+    var rebuilt = ledger.view(admin, ledger.create(outside, corrected));
+    assertThat(rebuilt.device().deploymentId()).isNotEqualTo(id);
+    assertThat(rebuilt.parentFields()).containsEntry("客户名称", "更正客户");
+    devices.delete(admin, rebuilt.device().deploymentId(), rebuilt.device().id(), rebuilt.device().version());
+    assertThat(ledger.detail(admin, ledger.create(group, first)).deploymentId())
+        .isNotEqualTo(rebuilt.device().deploymentId());
+  }
+
+  @Test
+  void confirmationRechecksProjectsCreatedAfterPreviewAndRejectsTheWholeSelection() throws Exception {
+    var first = importRow(province, city, "尚未落库" + UUID.randomUUID(), "甲");
+    var second = importRow(province, city, "竞争建档" + UUID.randomUUID(), "乙");
+    var batch = previewPair(first, second).batch();
+    assertThat(batch.validRows()).isEqualTo(2);
+    second.put("客户名称", "另一客户");
+    ledger.create(reporter, second);
+    assertThatThrownBy(() -> deviceImports.confirm(group, batch.batchId(), List.of(2, 3)))
+        .isInstanceOf(BusinessException.class);
+    assertThat(jdbc.queryForObject("""
+        SELECT COUNT(*) FROM capability_gewu_deployment WHERE business_key=UNHEX(SHA2(?,256))
+        """, Integer.class, first.get("项目名称"))).isZero();
+    assertThat(deviceImports.current(group).batch().batchId()).isEqualTo(batch.batchId());
+  }
+
+  @Test
+  void concurrentAccountsReuseOneActiveParent() throws Exception {
+    var row = importRow(province, city, "并发建档" + UUID.randomUUID(), "客户");
+    var start = new java.util.concurrent.CountDownLatch(1);
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var one = pool.submit(() -> { start.await(); return ledger.create(group, row); });
+      var two = pool.submit(() -> { start.await(); return ledger.create(reporter, row); });
+      start.countDown();
+      var a = ledger.detail(admin, one.get(30, java.util.concurrent.TimeUnit.SECONDS));
+      var b = ledger.detail(admin, two.get(30, java.util.concurrent.TimeUnit.SECONDS));
+      assertThat(a.id()).isNotEqualTo(b.id());
+      assertThat(a.deploymentId()).isEqualTo(b.deploymentId());
+    }
+  }
+
   @Test
   void independentDeviceLedgerMatchesExistingParentAndPreservesScopeAndRepeatedDetails() throws Exception {
     jdbc.update("UPDATE capability_gewu_deployment SET details=JSON_SET(details,'$.\"客户名称\"','设备独立页客户','$.\"接口人\"','父项接口人','$.\"所属行业\"','装备制造') WHERE id=UUID_TO_BIN(?)",parent.toString());
@@ -767,39 +893,16 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
     assertThat(ledger.list(inter,filter).items().getFirst().reviewerName()).isEqualTo("父项接口人");
     assertThat(ledger.view(inter,first).parentFields()).containsEntry("所属行业","装备制造");
     var wrong = new LinkedHashMap<>(values); wrong.put("接口人","不匹配"); wrong.put("所属行业","其他行业");
-    assertThatThrownBy(() -> ledger.validate(group,wrong)).isInstanceOf(BusinessException.class).hasMessageContaining("接口人").hasMessageContaining("所属行业");
+    var reused = ledger.create(group, wrong);
+    assertThat(ledger.view(group, reused).parentFields()).containsEntry("接口人", "父项接口人").containsEntry("所属行业", "装备制造");
+    wrong.put("客户名称", "不同客户");
+    assertThatThrownBy(() -> ledger.validate(group, wrong)).isInstanceOf(BusinessException.class);
     values.put("接口人","父项接口人"); values.put("所属行业","装备制造");
     assertThat(ledger.list(inter,filter).items()).extracting(com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.Row::id).contains(first,second);
     var outsider=user("CITY_REPORTER",otherProvince,otherCity);
     assertThat(ledger.list(outsider,filter).items()).isEmpty();
     assertThatThrownBy(()->ledger.detail(outsider,first)).isInstanceOf(BusinessException.class);
-    byte[] file;
-    var mapping = new LinkedHashMap<String, String>();
-    try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(ledger.template(group)));var output=new java.io.ByteArrayOutputStream()) {
-      var sheet = book.getSheetAt(0);
-      var header = sheet.getRow(0);
-      var firstRow = sheet.createRow(1);
-      var secondRow = sheet.createRow(2);
-      for (var cell : header) {
-        var column = cell.getStringCellValue();
-        var field = ExcelHeader.title(column);
-        mapping.put(field, column);
-        var value = values.getOrDefault(field, "");
-        firstRow.createCell(cell.getColumnIndex()).setCellValue(value);
-        secondRow.createCell(cell.getColumnIndex()).setCellValue(value);
-      }
-      assertThat(mapping).hasSize(header.getLastCellNum());
-      for (int index = 1; index <= 2; index++) {
-        assertThat(sheet.getRow(index).getCell(0).getStringCellValue()).isEqualTo("2098-01");
-      }
-      book.write(output); file=output.toByteArray();
-    }
-    var task=deviceImports.upload(group,"设备明细.xlsx",file,null,null);
-    assertThat(mapping.keySet()).containsExactlyElementsOf(
-        com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.FIELDS);
-    assertThat(mapping).containsEntry("统计月份", "统计月份（必填，例：2026-05）");
-    var config=new com.pluto.ndi.shared.imports.ImportModels.Configuration("导入数据",1,mapping);
-    task=deviceImports.save(group,task.id(),task.version(),2,config,null);task=deviceImports.save(group,task.id(),task.version(),3,config,null);
+    var task = previewPair(values, values);
     var batch=task.batch().batchId();assertThat(task.batch().validRows()).isEqualTo(2);
     assertThat(deviceImports.confirm(group,batch,List.of(2,3)).importedRows()).isEqualTo(2);
     assertThatThrownBy(()->deviceImports.confirm(group,batch,List.of(2,3))).isInstanceOf(BusinessException.class);
@@ -904,26 +1007,16 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
   }
 
   @Test
-  void gewuWorkbookExportCanWriteAuditWithoutReadOnlyTransactionFailure() throws Exception {
-    byte[] bytes=deployments.export(admin,List.of(),List.of(),"","",List.of());
-    try(var workbook=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))) {
-      assertThat(workbook.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isNotBlank();
-    }
-    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND resource_type='GEWU_DEPLOYMENT' AND event_type='EXPORTED'",Integer.class,admin.toString())).isEqualTo(1);
-  }
-
-  @Test
   void gewuDeviceAndAgentReviewSupportWhitelistSortingAndSafeFallback() {
-    var dep = deployments.create(admin, new com.pluto.ndi.capabilities.GewuDeploymentService.Input(
-        province, city, Map.of(
-            "接口人", "王工", "省份", "广东", "地市", "广州", "客户名称", "排序客户",
-            "项目名称", "格物设备排序项目", "制造类型", "离散制造", "国民经济行业分类", "制造业",
-            "所属行业", "汽车", "部署版本", "V3", "上一周期是否已接设备", "是")));
-    devices.saveImported(admin, dep.id(), new DeviceFields.Input("2026-06", Map.of(
+    jdbc.update("""
+        UPDATE capability_gewu_deployment SET details=JSON_OBJECT('项目名称','格物设备排序项目','客户名称','排序客户')
+        WHERE id=UUID_TO_BIN(?)
+        """, parent.toString());
+    devices.saveImported(admin, parent, new DeviceFields.Input("2026-06", Map.of(
         "接入设备名称", "设备A", "当月新增接入设备数量", "5", "设备厂商名称", "厂商A",
         "设备是否可直接连网", "是", "设备连网方式", "5G", "接入协议（平台侧）", "MQTT",
         "接入协议（设备侧）", "Modbus", "日均数据采集量（条）", "100", "使用物模型名称", "模型A")));
-    devices.saveImported(admin, dep.id(), new DeviceFields.Input("2026-06", Map.of(
+    devices.saveImported(admin, parent, new DeviceFields.Input("2026-06", Map.of(
         "接入设备名称", "设备B", "当月新增接入设备数量", "25", "设备厂商名称", "厂商B",
         "设备是否可直接连网", "是", "设备连网方式", "5G", "接入协议（平台侧）", "MQTT",
         "接入协议（设备侧）", "Modbus", "日均数据采集量（条）", "200", "使用物模型名称", "模型B")));

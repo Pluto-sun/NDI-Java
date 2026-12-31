@@ -58,14 +58,6 @@ public class GewuDeviceService {
     if (!allows(actor, parents.deviceParent(parent, lock), action)) throw RolePermissionService.forbidden();
   }
 
-  /** 主列表已完成读取授权，一次读取设备动作的授权范围。 */
-  public Map<UUID, Boolean> permissions(UUID actor, List<GewuDeploymentService.Deployment> rows) {
-    var scope = grants.scope(actor, "capability.gewu_devices:edit");
-    var result = new HashMap<UUID, Boolean>();
-    for (var parent : rows) result.put(parent.id(), scope.contains(parent.provinceId(), parent.cityId()));
-    return result;
-  }
-
   private void lockFileWrite(UUID actor, UUID parent, UUID id) {
     requireParent(actor, parent, "edit", true);
     existing(parent, id, true);
@@ -170,8 +162,11 @@ public class GewuDeviceService {
     if (old.version() != version) throw new BusinessException(CommonErrorCode.CONFLICT);
     for (var scope : List.of("GEWU_DEVICE_PHOTO", "GEWU_DEVICE_MATERIAL"))
       documents.deleteScope(scope, id);
-    mapper.delete(parent, id, version, actor, clock.instant());
+    var now = clock.instant();
+    mapper.delete(parent, id, version, actor, now);
     audit.record(actor, "GEWU_DEVICE", id, "DELETED", Map.of("deploymentId", parent));
+    if (mapper.retireIfEmpty(parent, now))
+      audit.record(actor, "GEWU_DEPLOYMENT", parent, "GEWU_DEPLOYMENT_DELETED", Map.of("lastDeviceId", id));
   }
 
   private String scope(String kind) {

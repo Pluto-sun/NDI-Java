@@ -8,8 +8,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.pluto.ndi.capabilities.DevelopmentAgentController;
 import com.pluto.ndi.capabilities.IntelligenceKind;
 import com.pluto.ndi.capabilities.IntelligenceService;
-import com.pluto.ndi.capabilities.GewuDeploymentController;
-import com.pluto.ndi.capabilities.GewuImportService;
 import com.pluto.ndi.capabilities.LiveAgentController;
 import com.pluto.ndi.capabilities.WangwuController;
 import com.pluto.ndi.shared.excel.ExcelHeader;
@@ -24,8 +22,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.ByteArrayInputStream;
@@ -33,20 +29,12 @@ import java.io.ByteArrayOutputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @SpringBootTest
 @Testcontainers(disabledWithoutDocker = true)
 abstract class GewuImportScenarios extends ApplicationMySqlIT {
-    private static final List<String> HEADERS =
-            List.of("接口人", "省份", "地市", "客户名称", "项目名称", "制造类型",
-                    "国民经济行业分类", "所属行业", "部署版本", "上一周期是否已接设备");
-
     @Autowired IntelligenceService intelligence;
-    @Autowired GewuImportService imports;
     @Autowired JdbcTemplate jdbc;
-    @Autowired GewuDeploymentController gewu;
     @Autowired WangwuController wangwu;
     @Autowired LiveAgentController liveAgents;
     @Autowired DevelopmentAgentController developmentAgents;
@@ -66,76 +54,9 @@ abstract class GewuImportScenarios extends ApplicationMySqlIT {
     }
 
     @Test
-    void unmatchedLocationRemainsAnEditableRowError() throws Exception {
-        var actor = admin();
-        var uploaded = imports.upload(actor, "格物部署.xlsx", workbook(), null, null);
-        var configuration = new Configuration(
-                "格物部署", 1, HEADERS.stream().collect(Collectors.toMap(Function.identity(), Function.identity())));
-        var mapped = imports.save(actor, uploaded.id(), uploaded.version(), 2, configuration, null);
-        var preview = imports.save(actor, mapped.id(), mapped.version(), 3, configuration, null);
-
-        assertThat(preview.batch().validRows()).isEqualTo(1);
-        assertThat(preview.batch().failedRows()).isEqualTo(1);
-        assertThat(preview.batch().rows().get(1).errorsJson()).contains("省份和地市须匹配启用的组织");
-        assertThat(imports.current(actor).step()).isEqualTo(3);
-
-        var batch = preview.batch().batchId();
-        try (var exported = new XSSFWorkbook(new ByteArrayInputStream(imports.originalFailedRows(actor, batch)))) {
-            var sheet = exported.getSheetAt(0);
-            assertThat(sheet.getLastRowNum()).isEqualTo(1);
-            assertThat(sheet.getRow(0).getCell(2).getStringCellValue()).isEqualTo("地市");
-            assertThat(sheet.getRow(1).getCell(2).getStringCellValue()).isEqualTo("无效地市");
-            assertThat(sheet.getRow(1).getCell(10).getStringCellValue()).isEqualTo("来源行2");
-            int reasonColumn = sheet.getRow(0).getLastCellNum() - 1;
-            assertThat(sheet.getRow(0).getCell(reasonColumn).getStringCellValue()).isEqualTo("失败原因");
-            assertThat(sheet.getRow(1).getCell(reasonColumn).getStringCellValue())
-                    .isEqualTo("省份和地市须匹配启用的组织");
-        }
-        assertThatThrownBy(() -> imports.originalFailedRows(admin(), batch))
-                .isInstanceOf(BusinessException.class);
-        var invalid = imports.revise(actor, batch, 3, 0, Map.of("地市", "深圳市", "接口人", ""));
-        assertThat(invalid.failedRows()).isEqualTo(1);
-        var taskBeforeExport = imports.current(actor);
-        // 模拟旧任务仅保存失败状态、缺少原因明细。
-        jdbc.update("""
-                UPDATE capability_import_task SET task_json = JSON_SET(task_json, '$.batch.rows[1].errorsJson', '[]')
-                WHERE actor_id=UUID_TO_BIN(?)
-                """, actor.toString());
-        try (var exported = new XSSFWorkbook(new ByteArrayInputStream(imports.originalFailedRows(actor, batch)))) {
-            var sheet = exported.getSheetAt(0);
-            assertThat(sheet.getRow(1).getCell(2).getStringCellValue()).isEqualTo("无效地市");
-            assertThat(sheet.getRow(1).getCell(sheet.getRow(0).getLastCellNum() - 1).getStringCellValue())
-                    .contains("接口人").doesNotContain("省份和地市");
-        }
-        var afterExport = imports.current(actor);
-        assertThat(afterExport.version()).isEqualTo(taskBeforeExport.version());
-        assertThat(afterExport.step()).isEqualTo(3);
-        assertThat(afterExport.batch().rows().get(1).errorsJson()).isEqualTo("[]");
-        var corrected = imports.revise(actor, batch, 3, 1, Map.of("接口人", "导入验收接口人"));
-        assertThat(corrected.validRows()).isEqualTo(2);
-        assertThatThrownBy(() -> imports.originalFailedRows(actor, batch))
-                .hasMessageContaining("没有预检失败");
-        var competing = UUID.randomUUID().toString();
-        jdbc.update("""
-                INSERT INTO capability_gewu_deployment(id,province_id,city_id,details,updated_at)
-                SELECT UUID_TO_BIN(?),province_id,id,JSON_OBJECT('项目名称','测试部署2'),NOW(6)
-                FROM organization_city WHERE city_code='440300'
-                """, competing);
-        assertThatThrownBy(() -> imports.confirm(actor, batch, List.of(2, 3)))
-                .hasMessageContaining("已不满足导入条件");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM capability_gewu_deployment", Integer.class))
-                .isEqualTo(1);
-        jdbc.update("UPDATE capability_gewu_deployment SET deleted_at=NOW(6) WHERE id=UUID_TO_BIN(?)",
-                competing);
-        assertThat(imports.confirm(actor, batch, List.of(2, 3)).importedRows()).isEqualTo(2);
-        assertThat(imports.current(actor)).isNull();
-    }
-
-    @Test
     void allCapabilityTemplatesAndIntelligenceFailureExportsUseTheSharedWorkflow() throws Exception {
         var auth = new UsernamePasswordAuthenticationToken(new ActorPrincipal(admin()), null, List.of());
         var expected = Map.of(
-                gewu, List.of("省份", "地市", "上一周期是否已接设备", "是否最新工具包", "是否可升级工具包"),
                 wangwu, List.of("省分", "部署进度"),
                 liveAgents, List.of("省分", "环节", "是否为三方生态迁移", "是否计收", "是否在计收表中出现"),
                 developmentAgents, List.of("省分", "环节", "状态", "是否为三方生态迁移", "是否计收"));
@@ -153,7 +74,6 @@ abstract class GewuImportScenarios extends ApplicationMySqlIT {
                         ExcelHeader.title(header.getCell(rule.getRegions().getCellRangeAddresses()[0].getFirstColumn())
                                 .getStringCellValue())).containsExactlyInAnyOrderElementsOf(item.getValue());
                 assertThat(book.isSheetHidden(1)).isTrue();
-                if (controller == gewu) continue;
                 var row = sheet.createRow(1);
                 row.createCell(1).setCellValue("无效省分");
                 book.write(output);
@@ -249,27 +169,5 @@ abstract class GewuImportScenarios extends ApplicationMySqlIT {
         return UUID.fromString(jdbc.queryForObject(
                 "SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code=?",
                 String.class, code));
-    }
-
-    private byte[] workbook() throws Exception {
-        try (var workbook = new XSSFWorkbook(); var output = new ByteArrayOutputStream()) {
-            var sheet = workbook.createSheet("格物部署");
-            var header = sheet.createRow(0);
-            for (int column = 0; column < HEADERS.size(); column++) {
-                header.createCell(column).setCellValue(HEADERS.get(column));
-            }
-            header.createCell(10).setCellValue("来源标记");
-            for (int index = 1; index <= 2; index++) {
-                var row = sheet.createRow(index);
-                var values = List.of("测试接口人", "广东省", index == 1 ? "广州市" : "无效地市",
-                        "测试客户", "测试部署" + index, "离散制造", "制造业", "制造业", "1.0", "是");
-                row.createCell(10).setCellValue("来源行" + index);
-                for (int column = 0; column < values.size(); column++) {
-                    row.createCell(column).setCellValue(values.get(column));
-                }
-            }
-            workbook.write(output);
-            return output.toByteArray();
-        }
     }
 }

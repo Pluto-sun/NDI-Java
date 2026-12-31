@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.pluto.ndi.administration.domain.ListColumnCatalog;
-import com.pluto.ndi.capabilities.GewuDeploymentController;
 import com.pluto.ndi.capabilities.IntelligenceController;
 import com.pluto.ndi.capabilities.IntelligenceKind;
 import com.pluto.ndi.capabilities.device.controller.GewuDeviceLedgerController;
@@ -93,14 +92,13 @@ class ExportColumnSelectorTest {
                 ListColumnCatalog.PROJECTS, ProjectExportField.SPEC,
                 ListColumnCatalog.REVENUE, RevenueController.EXPORT_SPEC,
                 ListColumnCatalog.PRODUCTION, ProductionPlanController.EXPORT_SPEC,
-                ListColumnCatalog.GEWU, GewuDeploymentController.EXPORT_SPEC,
                 ListColumnCatalog.GEWU_DEVICE, GewuDeviceLedgerController.EXPORT_SPEC,
                 ListColumnCatalog.WANGWU, IntelligenceController.exportSpec(IntelligenceKind.WANGWU),
                 ListColumnCatalog.AGENTS_LIVE, IntelligenceController.exportSpec(IntelligenceKind.AGENTS_LIVE),
                 ListColumnCatalog.AGENTS_DEVELOPMENT, IntelligenceController.exportSpec(IntelligenceKind.AGENTS_DEVELOPMENT),
                 ListColumnCatalog.AGENT_REVIEWS, AgentReviewController.EXPORT_SPEC);
 
-        assertThat(specs).hasSize(10);
+        assertThat(specs).hasSize(9);
         specs.forEach((catalog, spec) -> {
             // 目录中每个字段都能被对应台账导出白名单识别
             for (var field : catalog.fields()) {

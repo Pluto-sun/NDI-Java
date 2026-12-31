@@ -136,19 +136,6 @@ public final class ListSortFields {
                 fields.put("benchmark", "b.benchmark");
                 fields.put("updatedAt", "b.updated_at");
             }
-            case "GEWU" -> {
-                fields.put("省份", "p.province_name");
-                fields.put("地市", "c.city_name");
-                for (var key : new String[]{"项目名称", "客户名称", "接口人", "制造类型", "国民经济行业分类",
-                        "所属行业", "部署版本", "上一周期是否已接设备", "是否最新工具包", "是否可升级工具包"}) {
-                    fields.put(key, text("d.details", key));
-                }
-                for (var key : new String[]{"物模型总数", "接入设备总数量", "协议数量", "日均上报数据量"}) {
-                    fields.put(key, "CAST(" + text("d.details", key) + " AS DECIMAL(30,6))");
-                }
-                fields.put("设备接入日期", "CAST(" + text("d.details", "设备接入日期") + " AS DATE)");
-                fields.put("updated-at", "d.updated_at");
-            }
             case "GEWU_DEVICE" -> {
                 fields.put("统计月份", "d.metric_month");
                 fields.put("接口人", text("p.details", "接口人"));
@@ -225,7 +212,6 @@ public final class ListSortFields {
             case "PROJECTS" -> Set.of("category", "owners", "supportExperts");
             case "REVENUE", "BENCHMARKS", "WANGWU" -> Set.of();
             case "PRODUCTION" -> Set.of("category", "introduction", "remark");
-            case "GEWU" -> Set.of("备注");
             case "GEWU_DEVICE" -> Set.of("物模型 TDL");
             case "AGENTS_LIVE", "AGENTS_DEVELOPMENT" -> Set.of("智能体功能简述");
             case "AGENT_REVIEWS" -> Set.of("评审说明");
