@@ -3603,6 +3603,7 @@ test.describe('workbench-refresh', () => {
     const before = Number((await count.innerText()).replaceAll(',', '').replace('个', ''));
     const name = `自动刷新-${randomUUID()}`;
     await createProject(request, name);
+    await expect(refresh).toBeEnabled();
     await page.clock.fastForward(1_800_000);
     await expect(count).toHaveText((before + 1).toLocaleString('zh-CN') + '个');
     const activities = page.getByTestId('dashboard-activities');
@@ -3610,6 +3611,8 @@ test.describe('workbench-refresh', () => {
       activities.getByRole('heading', { name: '近期商机变动情况', exact: true }),
     ).toBeVisible();
     await expect(activities.getByRole('listitem').filter({ hasText: name })).toBeVisible();
+    // 区域和趋势请求也结束后，下一轮定时刷新才会执行。
+    await expect(refresh).toBeEnabled();
     fail = true;
     await page.clock.fastForward(1_800_000);
     await expect(page.getByRole('alert')).toContainText('当前保留上次成功数据');
@@ -3617,6 +3620,7 @@ test.describe('workbench-refresh', () => {
     fail = false;
     await refresh.click();
     await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(refresh).toBeEnabled();
     await page.evaluate(() =>
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }),
     );

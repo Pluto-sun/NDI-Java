@@ -171,7 +171,7 @@ test('导出字段加载失败时展开错误并可重试，加载前不允许�
 
 import { execFileSync } from 'node:child_process';
 
-// Read actual workbook cell references and shared strings, including blank cells.
+// SXSSF uses inline strings, while XSSF uses the shared string table.
 function readRows(path: string, format: string): string[][] {
   return JSON.parse(
     execFileSync(
@@ -189,7 +189,13 @@ else:
         strings=[''.join(t.itertext()) for t in ET.fromstring(book.read('xl/sharedStrings.xml'))]
         sheet=ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
         assert sheet.find('.//{*}f') is None
-        rows=[[strings[int(c.findtext('{*}v'))] if c.get('t')=='s' else c.findtext('{*}v','') for c in r.findall('{*}c')] for r in sheet.findall('.//{*}row')]
+        def value(c):
+            if c.get('t')=='inlineStr':
+                return ''.join(c.find('{*}is').itertext())
+            if c.get('t')=='s':
+                return strings[int(c.findtext('{*}v'))]
+            return c.findtext('{*}v','')
+        rows=[[value(c) for c in r.findall('{*}c')] for r in sheet.findall('.//{*}row')]
 print(json.dumps(rows))
 `,
         path,
