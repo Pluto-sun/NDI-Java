@@ -42,7 +42,10 @@ test('组织归属管理允许设置和取消，筛选和详情保持来源原�
   expect(
     await provinceColumn.evaluate((element) => {
       const text = document.createRange();
-      text.selectNodeContents(element);
+      // 仅测标题文本，列宽拖动手柄也会在整格 Range 中贡献一个矩形。
+      const title = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+      if (title?.textContent !== '归属省份') throw new Error('未找到归属省份标题文本');
+      text.selectNodeContents(title);
       return text.getClientRects().length;
     }),
   ).toBe(1);

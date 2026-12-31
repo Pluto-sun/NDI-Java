@@ -70,10 +70,12 @@ export async function backupDownload(
     }),
   );
   await row.getByRole('button', { name: '下载归档', exact: true }).click();
-  await expect(alerts.filter({ hasNotText: warning })).toContainText('归档校验失败，请核查存储');
+  const failure = alerts.filter({ hasText: '归档校验失败，请核查存储' });
+  await expect(failure).toBeVisible();
   expect(downloads).toBe(1);
   await page.unroute(`**/api/v1/admin/backups/${task.id}/download-check`);
   await page.getByRole('button', { name: '刷新备份记录', exact: true }).click();
+  await expect(failure).toHaveCount(0);
   await expect(alerts).toHaveCount(1);
   await expect(alerts).toContainText(warning);
   expect(downloads).toBe(1);

@@ -143,7 +143,8 @@ test('账号切换隔离个人列宽并限制最小值', async ({ page }) => {
   const grip = page.getByTestId('table-column-resize').first();
   const field = await grip.getAttribute('data-field');
   const width = () => grip.evaluate((el) => el.closest('th')!.getBoundingClientRect().width);
-  await drag(page, -500);
+  // 越过最小宽度，同时保持 Firefox 的释放点在视口内。
+  await drag(page, -100);
   await expect.poll(width).toBeCloseTo(72, 0);
   await accountAction(page, '切换测试账号');
   await chooseActor(page, ids.reporter);

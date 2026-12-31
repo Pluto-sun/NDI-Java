@@ -162,6 +162,8 @@ test('导出字段加载失败时展开错误并可重试，加载前不允许�
   await expect(page.getByTestId('projects-export-modal')).toBeVisible();
   const retry = modal.getByRole('button', { name: '重试加载导出字段', exact: true });
   await expect(retry).toBeVisible();
+  await expect(modal.getByText('导出字段暂不可用')).toBeVisible();
+  await expect(modal.getByText('没有可导出的字段')).toHaveCount(0);
   await expect(modal.getByRole('button', { name: '生成导出文件', exact: true })).toBeDisabled();
   unavailable = false;
   await retry.click();
@@ -276,12 +278,19 @@ test('全局隐藏所有业务字段时不能回退全量导出', async ({ page 
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
   await page.route('**/api/v1/projects/exports/fields', (route) =>
-    route.fulfill({ json: { data: [] } }),
+    route.fulfill({ json: { code: 'OK', data: [] } }),
   );
   await page.goto('/opportunities');
   await page.getByTestId('projects-export-btn').click();
   const modal = page.getByTestId('projects-export-modal');
   await expect(modal.getByText('没有可导出的字段')).toBeVisible();
+  await expect(modal.getByTestId('projects-export-fields-retry')).toHaveCount(0);
+  const generate = modal.getByRole('button', { name: '生成导出文件' });
   await expect(modal.getByRole('checkbox')).toHaveCount(0);
-  await expect(modal.getByRole('button', { name: '生成导出文件' })).toBeDisabled();
+  await expect(generate).toBeDisabled();
+  for (const name of ['一键全选', '按当前显示列', '恢复默认']) {
+    await modal.getByRole('button', { name, exact: true }).click();
+    await expect(modal.getByRole('checkbox')).toHaveCount(0);
+    await expect(generate).toBeDisabled();
+  }
 });

@@ -99,6 +99,9 @@ test('阻塞层入场及动画结束后隔离键盘与双击，结束时恢复�
     await paused;
     await route.fulfill({ status: 400, json: { message: '焦点恢复验收' } });
   });
+  // 遮罩点击可能使标题失焦，上传前重新建立要恢复的焦点。
+  await heading.focus();
+  await expect(heading).toBeFocused();
   await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
     name: '焦点验收.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
