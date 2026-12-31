@@ -1,0 +1,89 @@
+openapi: 3.0.3
+info:
+  title: 格物明细增量契约
+  version: '1.0'
+  description: 下线 /api/v1/capability/gewu-deployments 清单及导入导出，仅保留其 /{parent}/devices 子树。归档与驾驶舱不变。管理配置移除 GEWU 和 GEWU_DEPLOYMENTS。
+servers:
+  - url: /api/v1
+paths:
+  /capability/gewu-devices/imports/template:
+    get:
+      operationId: downloadGewuDeviceTemplate
+      summary: 下载含自动建档说明的原列模板
+      responses:
+        '200': {description: 沿用既有成功响应}
+        default: {description: 沿用统一业务错误响应}
+  /capability/gewu-devices/imports/task:
+    put:
+      operationId: previewGewuDevices
+      summary: Save 第三步按项目名预检，冲突或越权行标记 FAILED
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedTaskId, expectedVersion, step, configuration]
+      responses:
+        '200': {description: 沿用既有成功响应}
+        default: {description: 沿用统一业务错误响应}
+  /capability/gewu-devices/imports/{id}/rows/{row}:
+    put:
+      operationId: reviseGewuDevice
+      summary: Revise 修正后重新校验整批
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: row, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedRevision, changes]
+      responses:
+        '200': {description: 沿用既有成功响应}
+        default: {description: 沿用统一业务错误响应}
+  /capability/gewu-devices/imports/{id}/confirm:
+    post:
+      operationId: confirmGewuDevices
+      summary: 按 selectedRowNumbers 同事务建档或补空并新增明细，失败全量回滚
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [selectedRowNumbers]
+      responses:
+        '200': {description: 沿用既有成功响应}
+        default: {description: 沿用统一业务错误响应}
+  /capability/gewu-deployments/{parent}/devices/{id}:
+    delete:
+      operationId: deleteGewuDevice
+      summary: 版本校验后删除并软删归零主项
+      parameters:
+        - {name: parent, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: version, in: query, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: 沿用既有成功响应}
+        default: {description: 沿用统一业务错误响应}
+  /admin/record-deletions/{register}:
+    post:
+      operationId: deleteRegisterRecords
+      summary: GEWU_DEVICE 按 records 中 id 和 version 批量删除并清理归零主项，移除 GEWU
+      parameters:
+        - {name: register, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+      responses:
+        '200': {description: 沿用既有成功响应}
+        default: {description: 沿用统一业务错误响应}
