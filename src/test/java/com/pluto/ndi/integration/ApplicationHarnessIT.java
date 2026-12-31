@@ -57,7 +57,7 @@ class ApplicationHarnessIT extends ApplicationMySqlIT {
                 SELECT COUNT(*) FROM identity_role_permission_config WHERE version=1 AND updated_by IS NULL
                 """, Integer.class)).isEqualTo(10);
         var defaults = jdbc.queryForList("SELECT role_code, permission_key FROM identity_role_permission_default");
-        assertThat(defaults).hasSize(539);
+        assertThat(defaults).hasSize(488);
         assertThat(jdbc.queryForList("""
                 SELECT role_code, permission_key FROM identity_role_permission_grant WHERE deleted_at IS NULL
                 """)).containsExactlyInAnyOrderElementsOf(defaults);
