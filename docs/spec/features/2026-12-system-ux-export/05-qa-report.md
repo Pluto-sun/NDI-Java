@@ -1,8 +1,9 @@
 # 测试验收报告（05-qa-report）
 
-- **测试轮次**：第 1 轮（需求包 3：系统级前端体验与导出治理）
+- **初验轮次**：第 1 轮（需求包 3：系统级前端体验与导出治理）
 - **分支 / 被测冻结 SHA**：`feat/2026-12-system-ux-export` / `5c661324b389c5383c40dafb5d715d442383f7c4`（JAR SHA256: `45f4f9b8475d1dfaeeae467b3d82a70ff3a548e89b8f9d25ec788372227b10b1`）
-- **验收结论**：**【打回整改】**（存在 1 项 P1 阻断缺陷 + 4 项 P2 缺陷）
+- **初验结论**：**【打回整改】**（存在 1 项 P1 阻断缺陷 + 4 项 P2 缺陷）
+- **收口结论**：负责人 e2041 接受纯测试修复后的定向复验，免二次 QA。初验五项均按测试问题关闭，未留 P0/P1。e2047 确认下列七项高危命中，批准文档、推送、PR 及应跑 CI 全绿后合入 main，不部署。未进行第二轮 QA 签署。
 - **高危初筛回执**（`bash scripts/check-high-risk.sh` 原样输出）：`HIGH_RISK=YES | 命中: AUTH/SEC:frontend/e2e/ledger-details-and-anchored-filters.spec.ts, AUTH/SEC:frontend/e2e/session/backups.ts, AUTH/SEC:frontend/e2e/session/opportunities.spec.ts, AUTH/SEC:frontend/src/features/formal-projects/DeleteFilteredProjects.tsx, AUTH/SEC:src/main/java/com/pluto/ndi/shared/excel/FilteredCsvExport.java, AUTH/SEC:src/test/java/com/pluto/ndi/integration/IdentityAdministrationScenarios.java, AUTH/SEC:src/test/java/com/pluto/ndi/shared/export/FilteredCsvExportTest.java`
 - **本地证据根目录（不入 Git）**：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/2026-12-system-ux-export/qa-artifacts/`
 
@@ -24,39 +25,27 @@
   - `collage-1`：`01` 顶栏「意见箱」「消息与审批+数字徽标」「账号菜单」图标与文字对齐清晰、无重叠，联通红按钮层级合规；`02` 导出完成后状态条与「下载 Excel」正常（注：该帧为导出完成后截图，非弹窗展开帧）；`03` 正式项目台账表头/滚动区与「列设置」浮层布局规整；`04` 标杆表结构清晰且无导入/导出入口。
   - `collage-2`：`05` 计收与 `06` 排产暗黑 16:9 驾驶舱 KPI、中国地图及南海诸岛小框、图表渲染清晰无遮挡（1440×850 下按 `CockpitShell` 16:9 舞台规则右侧留约 71px 横向滚动）；`07`/`08` 为测试离页释放与旧地址跳转重定向瞬态帧（显示「正在加载...」），未见样式破损。
 
-## 3. 当前未关闭缺陷清单（按严重度打包）
+## 3. 当前未关闭缺陷
+- 本次初验列出的五项均已关闭。未重跑全量矩阵，未覆盖 Edge 或生产部署。
 
-### P0（阻断）
-- 无。
+## 4. 初验问题与负责人放行依据
+`f714d97bb3397d960617915a9defa8d86d44b7f6` 仅修改五个 E2E 测试文件，业务代码与初验一致。以下为初验现象及复核结果。
 
-### P1（阻断合入，共 1 项）
-1. **`[前端逻辑缺陷]` 全局隐藏所有业务字段时，商机导出弹窗未展示「没有可导出的字段」提示**
-   - **影响范围**：Chromium `desktop` / Chrome / Firefox（LOCAL_ACTOR，3 浏览器必现），用例 `export-fields.spec.ts:275`（`全局隐藏所有业务字段时不能回退全量导出`）。
-   - **复现步骤**：切换管理员登录 -> 拦截 `GET /api/v1/projects/exports/fields` 返回 `{ "data": [] }` -> 进入 `/opportunities` 点击「导出」打开 `projects-export-modal`。
-   - **预期 vs 实际**：预期弹窗显示「没有可导出的字段」、0 个复选框且「生成导出文件」禁用；实际弹窗渲染红色错误告警「请求失败（200）」+「重试加载导出字段」及「无匹配字段」，未出现「没有可导出的字段」。
-   - **证据**：`run-0P8yClXA/results/export-fields-全局隐藏所有业务字段时不能回退全量导出-desktop/{test-failed-1.png,trace.zip}`；`run-rvfnpqPg/results/export-fields-全局隐藏所有业务字段时不能回退全量导出-{chrome,firefox}/{test-failed-1.png,trace.zip}`。
+| 初验项 | 测试修正与验证 |
+| --- | --- |
+| P1 商机空字段显示请求失败 | 模拟成功响应补齐 `code: OK`，区分失败与空数组。空态下切换选列方式仍无选项且不能生成。 |
+| P2 Firefox 列宽停在 96px | 在视口内释放拖柄，仍越过下限，验证最小宽度 72px。 |
+| P2 排产导入焦点未恢复 | 遮罩交互后、上传前重新聚焦并确认标题获得焦点，再验证阻塞结束后的恢复。 |
+| P2 归属省份疑似折行 | 仅测标题文本行盒，排除拖柄矩形，验证单行。 |
+| P2 备份下载告警冲突 | 按归档校验失败文案定位告警，排除同时存在的受理成功提示。 |
 
-### P2（一般缺陷，共 4 项）
-1. **`[前端逻辑缺陷]` Firefox 下 `/revenue` 表格列宽缩窄未收敛至最小值 72px**
-   - **影响范围**：Firefox（LOCAL_ACTOR，Chrome 通过），用例 `system-ux.spec.ts:138`（`账号切换隔离个人列宽并限制最小值`）。
-   - **复现步骤**：Firefox 以管理员进入 `/revenue` -> 拖拽首列（费用账期）列宽手柄向左 `-500px`。
-   - **预期 vs 实际**：预期表头 `th` 宽度收敛至 `72px`（±0.5px）；实际 Firefox 保持 `96px`（偏差 `24px`）。
-   - **证据**：`run-rvfnpqPg/results/system-ux-账号切换隔离个人列宽并限制最小值-firefox/{test-failed-1.png,trace.zip}`。
-2. **`[前端逻辑缺陷]` `/scheduling/import` 阻塞层结束后未恢复触发前焦点**
-   - **影响范围**：Chromium `desktop`（LOCAL_ACTOR），用例 `blocking-overlay.spec.ts:81`（`阻塞层入场及动画结束后隔离键盘与双击，结束时恢复焦点`）。
-   - **复现步骤**：进入 `/scheduling/import`（焦点在 `h2`「第一步：上传文件与确定工作表」）-> 上传触发阻塞层 -> 接口返回 400 结束阻塞层。
-   - **预期 vs 实际**：预期阻塞层卸载后焦点回到 `h2` 标题；实际 `h2` 持续为 `inactive`（未聚焦）。
-   - **证据**：`run-0P8yClXA/results/blocking-overlay-阻塞层入场及动画结束后隔离键盘与双击，结束时恢复焦点-desktop/{test-failed-1.png,trace.zip}`。
-3. **`[视觉偏移]` `/revenue/organizations`「归属省份」列头在 1440×850 桌面视口折行为 2 行**
-   - **影响范围**：Chromium `desktop`（LOCAL_ACTOR），用例 `ledger-details-and-anchored-filters.spec.ts:18`（`组织归属管理允许设置和取消，筛选和详情保持来源原值`）。
-   - **复现步骤**：1440×850 视口以管理员访问 `/revenue/organizations`，检查列头「归属省份」文本行盒数。
-   - **预期 vs 实际**：预期单行渲染（`getClientRects().length === 1`）；实际折为 `2` 行。
-   - **证据**：`run-0P8yClXA/results/ledger-details-and-anchore-0f7d9-s-组织归属管理允许设置和取消，筛选和详情保持来源原值-desktop/{test-failed-1.png,trace.zip}`。
-4. **`[前端逻辑缺陷]` `/admin/backups` 备份受理成功 Toast 与页面告警 `role="alert"` 冲突导致下载校验失败竞态**
-   - **影响范围**：Chrome（SESSION，Firefox 通过），用例 `session/session.spec.ts:125`（`backups.ts:73`）。
-   - **复现步骤**：真实会话管理员在 `/admin/backups` 创建备份并快速完成后，拦截 `/download-check` 返回 410 并点击「下载归档」。
-   - **预期 vs 实际**：预期页面唯一业务告警显示「归档校验失败，请核查存储」；实际 `ant-message-notice-success`（「备份任务已受理…」）仍带 `role="alert"` 驻留，导致出现 2 个 `role="alert"` 元素触发 strict mode 失败。
-   - **证据**：`run-AaEpk1Pr/results/session-管理员创建完整备份、核对摘要并下载；非管理员拒绝访问且失败校验不下载-chrome/{test-failed-1.png,trace.zip}`。
+证据位于主仓 `.orca-artifacts/verify-ndi-java/`。定向复验共 10/10，均退出 0。
 
-## 4. 本轮已关闭历史缺陷
-- 无（首轮回归验收）。
+| 证据目录 | 模式与范围 | 结果 |
+| --- | --- | --- |
+| `run-4YPMXCjy` | LOCAL_ACTOR Chromium desktop | 4/4 |
+| `run-7gzh94yq` | LOCAL_ACTOR Chrome、Firefox | 5/5 |
+| `run-qeRFXe4C` | SESSION Chrome 备份 | 1/1 |
+| `run-37241owT` | 另测真实 SESSION 商机列配置 | 全隐藏返回 400 且配置不变。隐藏其余 21 列成功，必须保留项目名称。请求隐藏字段返回 400，已恢复配置。 |
+
+空数组仅为模拟接口响应，真实商机配置无法通过全隐藏产生该状态。
