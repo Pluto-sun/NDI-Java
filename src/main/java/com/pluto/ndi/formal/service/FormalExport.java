@@ -2,6 +2,8 @@ package com.pluto.ndi.formal.service;
 
 import com.pluto.ndi.formal.dto.Products;
 import com.pluto.ndi.shared.excel.ExportColumnSelector;
+import com.pluto.ndi.shared.excel.ExportFormat;
+import com.pluto.ndi.shared.excel.FilteredCsvExport;
 import java.io.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -51,6 +53,15 @@ public final class FormalExport {
             .build();
 
     private FormalExport() {}
+
+    static byte[] write(List<Map<String, Object>> items, List<String> labels, ExportFormat format) {
+        if (format == ExportFormat.XLSX) return write(items, labels);
+        return format.render(labels, items.stream().map(item -> {
+            Map<String, String> row = new LinkedHashMap<>();
+            for (var label : labels) row.put(label, FilteredCsvExport.text(resolveValue(item, label)));
+            return row;
+        }).toList());
+    }
 
     static byte[] write(List<Map<String, Object>> items) {
         return write(items, DEFAULT_LABELS);

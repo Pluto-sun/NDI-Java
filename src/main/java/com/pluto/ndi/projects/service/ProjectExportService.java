@@ -1,5 +1,8 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.excel.ExportFormat;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Set;
 import com.pluto.ndi.projects.domain.ProjectExportField;
@@ -67,6 +70,11 @@ public class ProjectExportService {
 
     @Transactional
     public ProjectExportSummary submit(UUID actorId, ProjectQuery query, List<String> fields) {
+        return submit(actorId, query, fields, ExportFormat.CSV);
+    }
+
+    @Transactional
+    public ProjectExportSummary submit(UUID actorId, ProjectQuery query, List<String> fields, ExportFormat format) {
         var scope = currentScope(actorId);
         var selected = ProjectExportField.select(fields, hiddenFields()).stream().map(ProjectExportField::code).toList();
         var count = projectService.countProjects(scope, query);
@@ -74,8 +82,8 @@ public class ProjectExportService {
             throw new BusinessException(ProjectErrorCode.EXPORT_TOO_LARGE);
         }
         var task = ProjectExportTaskEntity.pending(UUID.randomUUID(), actorId, scope,
-                serialize(query), selected, Instant.now(clock));
-        return ProjectExportSummary.from(taskRepository.save(task));
+                serialize(query, format), selected, Instant.now(clock));
+        return ProjectExportSummary.from(taskRepository.save(task), format.extension());
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +101,8 @@ public class ProjectExportService {
 
     @Transactional(readOnly = true)
     public ProjectExportSummary find(UUID actorId, UUID exportId) {
-        return ProjectExportSummary.from(requireOwned(actorId, exportId));
+        var task = requireOwned(actorId, exportId);
+        return ProjectExportSummary.from(task, snapshot(task).format().extension());
     }
 
     @Transactional
@@ -102,8 +111,11 @@ public class ProjectExportService {
         if (task.status() != ProjectExportStatus.COMPLETED) {
             throw new BusinessException(ProjectErrorCode.EXPORT_NOT_READY);
         }
+        verifyFields(ProjectExportField.select(task.selectedFields()));
+        var format = snapshot(task).format();
         downloadRepository.save(ProjectExportDownloadEntity.create(exportId, actorId, Instant.now(clock)));
-        return new ProjectExportDownload(() -> files.openCsv(exportId), "projects-" + exportId + ".csv");
+        return new ProjectExportDownload(() -> files.openExport(exportId, format),
+                "projects-" + exportId + "." + format.extension(), format);
     }
 
     @Transactional
@@ -111,10 +123,11 @@ public class ProjectExportService {
         return taskRepository.findFirstByStatusOrderByRequestedAtAsc(ProjectExportStatus.PENDING)
                 .map(task -> {
                     try {
-                        var query = deserialize(task.filterJson());
+                        var snapshot = snapshot(task);
+                        var query = objectMapper.convertValue(snapshot.filter(), ProjectQuery.class).resumeExport();
                         var fields = ProjectExportField.select(task.selectedFields());
                         task.start(Instant.now(clock));
-                        return new ExportWork(task.id(), task.requestedBy(), task.scope(), query, fields);
+                        return new ExportWork(task.id(), task.requestedBy(), task.scope(), query, fields, snapshot.format());
                     } catch (RuntimeException exception) {
                         task.fail("导出任务条件无效，请重新提交", Instant.now(clock));
                         return null;
@@ -144,7 +157,14 @@ public class ProjectExportService {
     }
 
     public void verifyScope(ExportWork work) {
+        verifyFields(work.fields());
         if (!work.scope().equals(currentScope(work.actorId()))) {
+            throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
+        }
+    }
+
+    private void verifyFields(List<ProjectExportField> fields) {
+        if (!ProjectExportField.available(hiddenFields()).containsAll(fields)) {
             throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
         }
     }
@@ -163,17 +183,19 @@ public class ProjectExportService {
                 .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
     }
 
-    private String serialize(ProjectQuery query) {
-        try {
-            return objectMapper.writeValueAsString(query);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("项目导出条件无法序列化", exception);
-        }
+    private String serialize(ProjectQuery query, ExportFormat format) {
+        ObjectNode filter = objectMapper.valueToTree(query);
+        return filter.put("_exportFormat", format.extension()).toString();
     }
 
-    private ProjectQuery deserialize(String json) {
+    private record Snapshot(ObjectNode filter, ExportFormat format) {}
+
+    private Snapshot snapshot(ProjectExportTaskEntity task) {
         try {
-            return objectMapper.readValue(json, ProjectQuery.class).resumeExport();
+            var filter = objectMapper.readValue(task.filterJson(), ObjectNode.class);
+            if (filter == null) throw new IllegalArgumentException("导出条件为空");
+            var value = filter.remove("_exportFormat");
+            return new Snapshot(filter, value == null ? ExportFormat.CSV : ExportFormat.parse(value.textValue()));
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("项目导出条件无法解析", exception);
         }
@@ -181,6 +203,6 @@ public class ProjectExportService {
 
     /** 后台处理所需的最小任务快照。 */
     public record ExportWork(UUID id, UUID actorId, ProjectDataScope scope, ProjectQuery query,
-                             List<ProjectExportField> fields) {
+                             List<ProjectExportField> fields, ExportFormat format) {
     }
 }

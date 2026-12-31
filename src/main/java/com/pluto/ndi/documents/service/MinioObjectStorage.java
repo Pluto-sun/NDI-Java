@@ -1,5 +1,7 @@
 package com.pluto.ndi.documents.service;
 
+import com.pluto.ndi.shared.excel.ExportFormat;
+
 import com.pluto.ndi.documents.util.ArchiveUploadPolicy;
 import java.io.IOException;
 import java.io.ByteArrayInputStream;
@@ -166,8 +168,8 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
     }
 
     @Override
-    public void storeCsv(UUID exportId, byte[] content) {
-        store(properties.bucket(), exportKey(exportId), "text/csv; charset=utf-8", content);
+    public void storeExport(UUID exportId, ExportFormat format, byte[] content) {
+        store(properties.bucket(), exportKey(exportId, format), format.mediaType().toString(), content);
     }
 
     @Override
@@ -193,10 +195,10 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
     }
 
     @Override
-    public java.io.InputStream openCsv(UUID exportId) {
+    public java.io.InputStream openExport(UUID exportId, ExportFormat format) {
         try {
             return internalClient.getObject(GetObjectArgs.builder()
-                    .bucket(properties.bucket()).object(exportKey(exportId)).build());
+                    .bucket(properties.bucket()).object(exportKey(exportId, format)).build());
         } catch (ErrorResponseException exception) {
             if ("NoSuchKey".equals(exception.errorResponse().code())) {
                 throw new BusinessException(DocumentErrorCode.NOT_AVAILABLE);
@@ -207,8 +209,8 @@ class MinioObjectStorage implements ObjectStorage, ExportFileDirectory {
         }
     }
 
-    private String exportKey(UUID exportId) {
-        return com.pluto.ndi.documents.util.ObjectStorageKeys.projectExport(exportId);
+    private String exportKey(UUID exportId, ExportFormat format) {
+        return com.pluto.ndi.documents.util.ObjectStorageKeys.projectExport(exportId, format);
     }
 
     private String sha256(String bucket, String objectKey, String mediaType) throws MinioException, IOException {

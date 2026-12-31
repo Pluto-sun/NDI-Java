@@ -33,6 +33,7 @@ import java.util.*;
 @Testcontainers(disabledWithoutDocker = true)
 class ProductionPlanIT extends ApplicationMySqlIT {
 
+    @Autowired com.pluto.ndi.identity.service.RolePermissionConfigurationService permissions;
     @Autowired ProductionPlanService plans;
     @Autowired ProductionPlanController controller;
     @Autowired ProductionImportService imports;
@@ -373,6 +374,26 @@ class ProductionPlanIT extends ApplicationMySqlIT {
     @Nested
     class VisibilityAndSorting {
         @Test
+        void exportHonorsMonthAndSelectionAcrossBothFormats() throws Exception {
+            String name = "导出条件" + UUID.randomUUID();
+            plans.create(admin, command(name, "2097-02", BigDecimal.ONE));
+            plans.create(admin, command(name, "2097-03", BigDecimal.TEN));
+            var auth = new UsernamePasswordAuthenticationToken(new ActorPrincipal(admin), null, List.of());
+            var query = new org.springframework.util.LinkedMultiValueMap<String, String>();
+            query.add("search", name);
+            query.add("month", "2097-02");
+            query.add("fields", "month,project");
+            var csv = controller.exportCsv(auth, query).getBody();
+            assertThat(new String(csv, java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("2097-02", name).doesNotContain("2097-03");
+            query.add("format", "xlsx");
+            try (var book = new XSSFWorkbook(new java.io.ByteArrayInputStream(controller.exportCsv(auth, query).getBody()))) {
+                assertThat(book.getSheetAt(0).getLastRowNum()).isEqualTo(1);
+                assertThat(book.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo("2097-02");
+            }
+        }
+
+        @Test
         void provinceOnlyPlansAreVisibleToProvinceButNotCityAndNullCityStillUnique() {
             var leader=user("PROVINCE_REPORTER",province,null);
             var c=command("省级排产"+UUID.randomUUID(),"2098-02",BigDecimal.ONE);
@@ -384,6 +405,40 @@ class ProductionPlanIT extends ApplicationMySqlIT {
             assertThatThrownBy(()->plans.create(actor,provinceOnly)).isInstanceOf(BusinessException.class);
             assertThatThrownBy(()->plans.create(leader,provinceOnly)).isInstanceOf(BusinessException.class);
             assertThat(plans.list(leader,new ProductionPlanMapper.Filter("2098-02",province,null,c.projectName(),null,0,20)).items()).extracting(ProductionPlan::id).contains(saved.id());
+        }
+
+        @Test
+        void nationalViewDoesNotExpandCityExport() {
+            var role = permissions.get(admin, "GROUP_REVIEWER");
+            var cityRole = permissions.get(admin, "CITY_REPORTER");
+            var view = permissions.replace(admin, role.roleCode(),
+                    new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(role.version(), List.of("production:view")));
+            try {
+                var grant = permissions.replace(admin, cityRole.roleCode(),
+                        new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(cityRole.version(),
+                                List.of("production:view", "production:export")));
+                try {
+                    jdbc.update("INSERT INTO identity_user_role VALUES(UUID_TO_BIN(?),'GROUP_REVIEWER')", actor.toString());
+                    var name = "范围" + UUID.randomUUID();
+                    var current = plans.create(admin, command(name, "2098-03", BigDecimal.ONE));
+                    var other = plans.create(admin, command(name, "2098-04", BigDecimal.TEN));
+                    jdbc.update("UPDATE production_plan SET city_id=NULL WHERE id=UUID_TO_BIN(?)", other.id().toString());
+                    var filter = new ProductionPlanMapper.Filter("2098-04", province, null, name, null, 0, 20);
+                    assertThat(plans.list(actor, filter).items()).extracting(ProductionPlan::id).containsExactly(other.id());
+                    var query = new org.springframework.util.LinkedMultiValueMap<String, String>();
+                    query.add("search", name);
+                    query.add("fields", "month");
+                    var auth = new UsernamePasswordAuthenticationToken(new ActorPrincipal(actor), null, List.of());
+                    assertThat(new String(controller.exportCsv(auth, query).getBody(), java.nio.charset.StandardCharsets.UTF_8))
+                            .contains(current.planMonth()).doesNotContain(other.planMonth());
+                } finally {
+                    permissions.replace(admin, cityRole.roleCode(),
+                            new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(grant.version(), cityRole.permissions()));
+                }
+            } finally {
+                permissions.replace(admin, role.roleCode(),
+                        new com.pluto.ndi.identity.dto.RolePermissionChange.Replace(view.version(), role.permissions()));
+            }
         }
 
         @Test

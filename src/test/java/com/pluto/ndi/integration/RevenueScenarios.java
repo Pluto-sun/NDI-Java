@@ -1866,6 +1866,15 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(csv).containsSubsequence("\""+precise+"\"", "\""+precise+"\"", "\""+precise+"\"");
+        var workbook = http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/v1/revenue/entries/export.csv").param("search", initial.contractNo())
+                .param("format", "xlsx").param("fields", "clause-amount")
+                .header("X-NDI-Actor-Id", admin.toString()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var book = new XSSFWorkbook(new ByteArrayInputStream(workbook))) {
+            assertThat(book.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo(precise);
+        }
         var excel = source();
         excel.put(RevenueImport.AMOUNT, precise);
         excel.put(RevenueImport.PROJECT, "高精度");

@@ -908,7 +908,13 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
     assertThatThrownBy(()->deviceImports.confirm(group,batch,List.of(2,3))).isInstanceOf(BusinessException.class);
     var invalid=new LinkedHashMap<>(values); invalid.put("统计月份","9月"); invalid.put("当月新增接入设备数量","-1"); invalid.put("设备是否可直接连网","未知");
     assertThatThrownBy(()->ledger.validate(group,invalid)).hasMessageContaining("统计月份").hasMessageContaining("当月新增接入设备数量").hasMessageContaining("设备是否可直接连网");
-    try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(ledger.export(inter,filter)))) {
+    var export = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .get("/api/v1/capability/gewu-devices/export").header("X-NDI-Actor-Id", inter.toString())
+            .param("from", filter.from()).param("to", filter.to()).param("provinceId", province.toString())
+            .param("project", filter.project()).param("customer", filter.customer()))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+        .andReturn().getResponse().getContentAsByteArray();
+    try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(export))) {
       assertThat(book.getSheetAt(0).getLastRowNum()).isGreaterThanOrEqualTo(2);
       assertThat(book.getSheetAt(0).getRow(0).getLastCellNum()).isEqualTo((short)com.pluto.ndi.capabilities.device.service.GewuDeviceLedgerService.FIELDS.size());
     }

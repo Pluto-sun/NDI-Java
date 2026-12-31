@@ -16,14 +16,15 @@ public record ProjectExportSummary(
         Instant startedAt,
         Instant finishedAt,
         String errorMessage,
+        String format,
         List<String> fields
 ) {
     public ProjectExportSummary {
         fields = List.copyOf(fields);
     }
 
-    public static ProjectExportSummary from(ProjectExportTaskEntity task) {
+    public static ProjectExportSummary from(ProjectExportTaskEntity task, String format) {
         return new ProjectExportSummary(task.id(), task.status(), task.rowCount(),
-                task.requestedAt(), task.startedAt(), task.finishedAt(), task.errorMessage(), task.selectedFields());
+                task.requestedAt(), task.startedAt(), task.finishedAt(), task.errorMessage(), format, task.selectedFields());
     }
 }

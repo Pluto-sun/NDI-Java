@@ -1,5 +1,7 @@
 package com.pluto.ndi.integration;
 
+import com.pluto.ndi.shared.excel.ExportFormat;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -97,6 +99,44 @@ abstract class ProjectSearchAndExportScenarios extends ProjectFixture {
     }
 
     @Test
+    void bothSubmissionRoutesValidateFormatsAndServeOnlyThePersistedWorkbook() throws Exception {
+        createProject();
+        for (var path : List.of("/api/v1/projects/exports", "/api/v1/opportunities/exports")) {
+            for (var body : List.of("{\"format\":null}", "{\"format\":\"\"}", "{\"format\":\"CSV\"}",
+                    "{\"format\":\"csv\",\"format\":\"xlsx\"}", "{\"fields\":null}", "{\"selectedFields\":[]}")) {
+                mockMvc.perform(post(path).header("X-NDI-Actor-Id", cityUserId.toString())
+                        .contentType("application/json").content(body)).andExpect(status().isBadRequest());
+            }
+            var response = mockMvc.perform(post(path).header("X-NDI-Actor-Id", cityUserId.toString())
+                    .contentType("application/json").content("""
+                            {"format":"xlsx","stageMode":"all","projectName":"原项目","selectedFields":["name","projectCode"]}
+                            """)).andExpect(status().isAccepted()).andExpect(jsonPath("$.data.format").value("xlsx"))
+                    .andReturn().getResponse().getContentAsByteArray();
+            var id = UUID.fromString(new ObjectMapper().readTree(response).at("/data/id").asText());
+            exportWorker.runPending();
+            mockMvc.perform(get("/api/v1/projects/exports/{id}", id).header("X-NDI-Actor-Id", cityUserId.toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.format").value("xlsx"))
+                    .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+            var bytes = ArgumentCaptor.forClass(byte[].class);
+            verify(exportFileDirectory).storeExport(eq(id), eq(ExportFormat.XLSX), bytes.capture());
+            when(exportFileDirectory.openExport(id, ExportFormat.XLSX))
+                    .thenReturn(new java.io.ByteArrayInputStream(bytes.getValue()));
+            var file = mockMvc.perform(get("/api/v1/projects/exports/{id}/download", id).param("format", "csv")
+                            .header("X-NDI-Actor-Id", cityUserId.toString()))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().string("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .andExpect(header().string("Content-Disposition", "attachment; filename=\"projects-" + id + ".xlsx\""))
+                    .andReturn().getResponse().getContentAsByteArray();
+            try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(file))) {
+                var sheet = book.getSheetAt(0);
+                assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("项目名称");
+                assertThat(sheet.getRow(0).getCell(1).getStringCellValue()).isEqualTo("项目编号");
+                assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).contains("原项目");
+            }
+        }
+    }
+
+    @Test
     void exportUsesScopedQueryAndAuditsDownload() throws Exception {
         createProject();
         var response = mockMvc.perform(post("/api/v1/projects/exports")
@@ -111,11 +151,11 @@ abstract class ProjectSearchAndExportScenarios extends ProjectFixture {
         exportWorker.runPending();
         assertThat(exportService.find(cityUserId, taskId).status()).isEqualTo(ProjectExportStatus.COMPLETED);
         var csvBytes = ArgumentCaptor.forClass(byte[].class);
-        verify(exportFileDirectory).storeCsv(eq(taskId), csvBytes.capture());
+        verify(exportFileDirectory).storeExport(eq(taskId), eq(ExportFormat.CSV), csvBytes.capture());
         assertThat(new String(csvBytes.getValue(), StandardCharsets.UTF_8)).contains("原项目");
 
         var input = spy(new java.io.ByteArrayInputStream(csvBytes.getValue()));
-        when(exportFileDirectory.openCsv(taskId)).thenReturn(input);
+        when(exportFileDirectory.openExport(taskId, ExportFormat.CSV)).thenReturn(input);
         mockMvc.perform(get("/api/v1/projects/exports/{exportId}/download", taskId)
                         .header("X-NDI-Actor-Id", cityUserId.toString()))
                 .andExpect(status().isOk())
@@ -169,7 +209,7 @@ abstract class ProjectSearchAndExportScenarios extends ProjectFixture {
         exportWorker.runPending();
         assertThat(exportService.find(cityUserId, task.id()).rowCount()).isEqualTo(1);
         var csv = ArgumentCaptor.forClass(byte[].class);
-        verify(exportFileDirectory).storeCsv(eq(task.id()), csv.capture());
+        verify(exportFileDirectory).storeExport(eq(task.id()), eq(ExportFormat.CSV), csv.capture());
         assertThat(new String(csv.getValue(), StandardCharsets.UTF_8)).contains("原项目");
         mockMvc.perform(get("/api/v1/projects").header("X-NDI-Actor-Id", cityUserId.toString())
                         .param("provinceLeaderName", "不匹配的负责人"))
@@ -215,7 +255,7 @@ abstract class ProjectSearchAndExportScenarios extends ProjectFixture {
         assertThat(exportService.find(cityUserId, task).fields()).containsExactlyElementsOf(fields);
         exportWorker.runPending();
         var csv = ArgumentCaptor.forClass(byte[].class);
-        verify(exportFileDirectory).storeCsv(eq(task), csv.capture());
+        verify(exportFileDirectory).storeExport(eq(task), eq(ExportFormat.CSV), csv.capture());
         assertThat(new String(csv.getValue(), StandardCharsets.UTF_8)).startsWith("\uFEFF产品单位支撑专家,项目名称,省分,地市,省分负责人,签约主体,项目阶段,地市客户经理,客户所属行业,三化类别,最近更新时间\r\n")
                 .contains("专家乙、专家甲", "PROVINCE_SIGN", "方案交流", "客户经理", "5G工业专网", "2030-01-01T00:00:00Z");
         assertThat(exportService.find(cityUserId, task).rowCount()).isEqualTo(1);
@@ -234,10 +274,17 @@ abstract class ProjectSearchAndExportScenarios extends ProjectFixture {
     void legacyTasksKeepDefaultFieldsAndInvalidTaskFieldsFailWithoutBlockingQueue() {
         createProject();
         var legacy = exportService.submit(cityUserId, ProjectQuery.all());
-        jdbc.update("UPDATE project_export_task SET selected_fields=NULL WHERE id=UUID_TO_BIN(?)", legacy.id().toString());
+        jdbc.update("UPDATE project_export_task SET filter_json=JSON_REMOVE(filter_json,'$._exportFormat'),selected_fields=NULL WHERE id=UUID_TO_BIN(?)", legacy.id().toString());
+        assertThat(exportService.find(cityUserId, legacy.id()).format()).isEqualTo("csv");
         assertThat(exportService.find(cityUserId, legacy.id()).fields()).hasSize(13).contains("coCreationBenchmark","industryProduct");
         exportWorker.runPending();
         assertThat(exportService.find(cityUserId, legacy.id()).status()).isEqualTo(ProjectExportStatus.COMPLETED);
+        var malformed = exportService.submit(cityUserId, ProjectQuery.all());
+        jdbc.update("UPDATE project_export_task SET filter_json=JSON_SET(filter_json,'$._exportFormat','xls') WHERE id=UUID_TO_BIN(?)",
+                malformed.id().toString());
+        exportWorker.runPending();
+        assertThat(jdbc.queryForObject("SELECT status FROM project_export_task WHERE id=UUID_TO_BIN(?)",
+                String.class, malformed.id().toString())).isEqualTo("FAILED");
         var bad = exportService.submit(cityUserId, ProjectQuery.all());
         jdbc.update("UPDATE project_export_task SET selected_fields=CAST('[\"unknown\"]' AS JSON) WHERE id=UUID_TO_BIN(?)", bad.id().toString());
         exportWorker.runPending();
@@ -283,7 +330,7 @@ abstract class ProjectSearchAndExportScenarios extends ProjectFixture {
         exportWorker.runPending();
         assertThat(exportService.find(cityUserId, task.id()).rowCount()).isEqualTo(2);
         var csv = ArgumentCaptor.forClass(byte[].class);
-        verify(exportFileDirectory).storeCsv(eq(task.id()), csv.capture());
+        verify(exportFileDirectory).storeExport(eq(task.id()), eq(ExportFormat.CSV), csv.capture());
         assertThat(new String(csv.getValue(), StandardCharsets.UTF_8)).contains("原项目-2").doesNotContain("原项目-3", "原项目-4", "原项目-5");
     }
 
@@ -321,7 +368,7 @@ abstract class ProjectSearchAndExportScenarios extends ProjectFixture {
         var task = UUID.fromString(json.readTree(accepted).path("data").path("id").asText());
         exportWorker.runPending();
         var csv = ArgumentCaptor.forClass(byte[].class);
-        verify(exportFileDirectory).storeCsv(eq(task), csv.capture());
+        verify(exportFileDirectory).storeExport(eq(task), eq(ExportFormat.CSV), csv.capture());
         assertThat(exportService.find(cityUserId, task).rowCount()).isEqualTo(2);
         assertThat(new String(csv.getValue(), StandardCharsets.UTF_8))
                 .contains("已签约（旧）", "原项目-2").doesNotContain("原项目-3");

@@ -116,4 +116,12 @@ class ExportColumnSelectorTest {
             }
         });
     }
+
+    @Test
+    void overlappingAliasesKeepFirstPositionAndNeverRestoreHiddenDefaults() {
+        assertThat(ExportColumnSelector.select(SPEC, List.of("地市", "location", "project"), Set.of()))
+                .containsExactly("地市", "省分", "项目名称");
+        assertThatThrownBy(() -> ExportColumnSelector.select(SPEC, null,
+                Set.of("project", "location", "customer", "remark"))).isInstanceOf(BusinessException.class);
+    }
 }

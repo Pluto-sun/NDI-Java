@@ -220,7 +220,7 @@ public class RevenueController {
     @GetMapping("/export.csv")
     public org.springframework.http.ResponseEntity<byte[]> exportCsv(Authentication auth,
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
-      var names = service.reference(actor(auth)).provinces().stream().collect(java.util.stream.Collectors.toMap(p -> p.id(), p -> p.name()));
+      var names = service.exportProvinces(actor(auth)).stream().collect(java.util.stream.Collectors.toMap(p -> p.id(), p -> p.name()));
       return csv.download(actor(auth), "REVENUE", "REVENUE", EXPORT_SPEC, q, page -> service.exportRows(actor(auth), new RevenueMapper.Filter(q.get("month"), q.get("province"),
           Objects.toString(q.getFirst("search"), ""), q.get("state"), page, 100,
           Objects.toString(q.getFirst("organization"), ""), q.get("category"), q.get("feeMonth"),

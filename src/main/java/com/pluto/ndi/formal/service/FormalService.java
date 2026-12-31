@@ -9,6 +9,9 @@ import com.pluto.ndi.identity.service.*;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.excel.ExportColumnSelector;
+import com.pluto.ndi.shared.excel.ExportFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.util.MultiValueMap;
 import com.pluto.ndi.shared.excel.ListColumnHiddenProvider;
 import com.pluto.ndi.shared.web.PageResponse;
 import java.time.*;
@@ -105,15 +108,23 @@ public class FormalService {
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
 
+    @Transactional
     public byte[] export(UUID actor, Filter filter) {
-        return export(actor, filter, null);
+        return download(actor, filter, new org.springframework.util.LinkedMultiValueMap<>()).getBody();
     }
 
-    public byte[] export(UUID actor, Filter filter, List<String> requestedFields) {
-        var scope = filterScope(actor, "projects:export");
+    @Transactional
+    public ResponseEntity<byte[]> download(UUID actor, Filter filter, MultiValueMap<String, String> query) {
+        var format = ExportFormat.from(query, ExportFormat.XLSX);
+        var requestedFields = ExportColumnSelector.parseQueryFields(query);
+        var scope = sqlScope(scope(actor, "projects:export"));
         var hidden = hiddenProvider == null ? Set.<String>of() : hiddenProvider.hiddenFields("FORMAL_PROJECTS");
         var selected = ExportColumnSelector.select(FormalExport.SPEC, requestedFields, hidden);
-        return FormalExport.write(rows.list(filter, scope, 0, Integer.MAX_VALUE), selected);
+        var items = rows.list(filter, scope, 0, Integer.MAX_VALUE, query.getFirst("sortField"), query.getFirst("sortDirection"));
+        var bytes = FormalExport.write(items, selected, format);
+        audit.record(actor, "FORMAL_PROJECT", null, "EXPORTED",
+                Map.of("format", format.extension(), "count", items.size(), "fieldCount", selected.size()));
+        return format.attachment("formal-projects", bytes);
     }
 
     private boolean contains(ProjectDataScope s, Map<String,Object> row) {
