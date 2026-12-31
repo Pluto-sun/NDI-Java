@@ -32,12 +32,3 @@ export interface Device {
   fields: Record<string, string>;
   version: number;
 }
-export interface Listing {
-  items: Device[];
-  totalElements: number;
-  totalPages: number;
-  page: number;
-  size: number;
-  canMaintain: boolean;
-  canDelete: boolean;
-}

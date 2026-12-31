@@ -70,7 +70,6 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
             case REVENUE -> "revenue";
             case PRODUCTION -> "production";
             case BENCHMARKS -> "benchmarks";
-            case GEWU -> "capability.gewu";
             case GEWU_DEVICE -> "capability.gewu_devices";
             case WANGWU -> "capability.wangwu";
             case AGENTS_LIVE -> "capability.agents_live";

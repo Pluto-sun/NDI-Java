@@ -7,7 +7,6 @@ export type ListId =
   | 'PRODUCTION'
   | 'BENCHMARKS'
   | 'GEWU_DEVICE'
-  | 'GEWU'
   | 'WANGWU'
   | 'AGENTS_LIVE'
   | 'AGENTS_DEVELOPMENT'

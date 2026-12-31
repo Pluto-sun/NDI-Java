@@ -36,7 +36,6 @@ function resolveSelectedKey(pathname: string): string {
   if (pathname.startsWith('/scheduling')) return '/scheduling';
   if (pathname.startsWith('/capability/agent-reviews')) return '/capability/agent-reviews';
   if (pathname.startsWith('/capability/gewu-devices')) return '/capability/gewu-devices';
-  if (pathname.startsWith('/capability/gewu')) return '/capability/gewu';
   if (pathname.startsWith('/capability/wangwu')) return '/capability/wangwu';
   if (pathname.startsWith('/capability/agents-live')) return '/capability/agents-live';
   if (pathname.startsWith('/capability/agents-development')) {
@@ -217,12 +216,6 @@ export function ModuleNavigation({
       capabilityChildren.push({
         key: '/capability/agent-reviews',
         label: <NavLink to="/capability/agent-reviews">智能体评审结果</NavLink>,
-      });
-    }
-    if (hasPermission('capability.gewu:view')) {
-      capabilityChildren.push({
-        key: '/capability/gewu',
-        label: <NavLink to="/capability/gewu">已部署格物项目清单</NavLink>,
       });
     }
     if (hasPermission('capability.gewu_devices:view')) {

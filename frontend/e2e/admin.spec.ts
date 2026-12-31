@@ -19,7 +19,6 @@ const paths = {
   PRODUCTION: '/scheduling',
   BENCHMARKS: '/benchmarks',
   GEWU_DEVICE: '/capability/gewu-devices',
-  GEWU: '/capability/gewu',
   WANGWU: '/capability/wangwu',
   AGENTS_LIVE: '/capability/agents-live',
   AGENTS_DEVELOPMENT: '/capability/agents-development',
@@ -379,7 +378,7 @@ test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横�
   }
 });
 
-test('十一张表使用独立的列偏好，已有偏好容忍失效字段并显示新增列', async ({ page, request }) => {
+test('十张表使用独立的列偏好，已有偏好容忍失效字段并显示新增列', async ({ page, request }) => {
   test.setTimeout(90_000);
   const response = await request.get(api + '/admin/list-columns', { headers: admin });
   expect(response.ok(), await response.text()).toBe(true);
@@ -390,7 +389,7 @@ test('十一张表使用独立的列偏好，已有偏好容忍失效字段并�
       defaultHiddenFields?: string[];
     }[];
   };
-  expect(lists).toHaveLength(11);
+  expect(lists).toHaveLength(10);
   await page.goto('/projects');
   await chooseActor(page, ids.admin);
   for (const { id, fields, defaultHiddenFields = [] } of lists) {

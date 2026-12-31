@@ -63,7 +63,7 @@ class ImportTemplateConfigurationServiceTest {
 
     @Test
     void catalogCoversAllTemplatesWithRequiredLockedFields() {
-        assertThat(ImportTemplateKey.values()).hasSize(12);
+        assertThat(ImportTemplateKey.values()).hasSize(11);
         for (var key : ImportTemplateKey.values()) {
             var fields = ImportTemplateCatalog.defaultFields(key);
             assertThat(fields).as(key.name()).isNotEmpty();
@@ -159,6 +159,18 @@ class ImportTemplateConfigurationServiceTest {
         assertThat(reset.version()).isEqualTo(2);
         assertThat(reset.enabledFields()).hasSize(defaults.size());
         verify(audit).record(eq(adminId), eq("IMPORT_TEMPLATE_CONFIGURATION"), any(), eq("IMPORT_TEMPLATE_RESET"), any());
+    }
+
+    @Test
+    void savedDeviceTemplateReplacesOldMatchingHintsButKeepsCustomText() {
+        var key = ImportTemplateKey.GEWU_DEVICES;
+        var saved = List.of(
+                new ImportTemplateConfigurationMapper.StoredField("项目名称", true, "须精确匹配已有格物部署项目", null),
+                new ImportTemplateConfigurationMapper.StoredField("所属行业", true, "保留行业自定义说明", null));
+        when(mapper.read(key)).thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(saved, 1));
+        var fields = service.activeTemplate(key).fields();
+        assertThat(fields.getFirst().customNote()).contains("自动建档");
+        assertThat(fields.get(1).customNote()).isEqualTo("保留行业自定义说明");
     }
 
     @Test void accountsOnlyEmailCanBeConfiguredRequired() {

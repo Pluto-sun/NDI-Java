@@ -44,23 +44,6 @@ function registers(prefix: string) {
       },
     ],
     [
-      'GEWU',
-      '/capability/gewu-deployments',
-      {
-        ...location,
-        fields: {
-          接口人: '验收',
-          客户名称: '验收客户',
-          项目名称: prefix,
-          制造类型: '流程制造',
-          国民经济行业分类: '食品制造业',
-          所属行业: '食品',
-          部署版本: '1',
-          上一周期是否已接设备: '否',
-        },
-      },
-    ],
-    [
       'WANGWU',
       '/capability/wangwu',
       {
@@ -113,7 +96,7 @@ async function create(request: APIRequestContext, path: string, data: unknown): 
   return (await response.json()).data;
 }
 
-test('管理员可批量删除六个台账，非管理员与过期版本被拒绝', async ({ request }, info) => {
+test('管理员可批量删除五个台账，非管理员与过期版本被拒绝', async ({ request }, info) => {
   test.skip(info.project.name !== 'desktop');
   const first = registers(randomUUID());
   const second = registers(randomUUID());
@@ -149,7 +132,7 @@ async function openConfirmation(page: Page, count: number) {
 }
 
 for (const actor of [ids.admin, '55555555-5555-4555-8555-555555555555']) {
-  test(`九台账按删除权展示勾选操作 ${actor}`, async ({ page }) => {
+  test(`八台账按删除权展示勾选操作 ${actor}`, async ({ page }) => {
     await page.goto('/opportunities');
     await chooseActor(page, actor);
     await expect(page.getByRole('table').first()).toBeVisible();
@@ -157,7 +140,6 @@ for (const actor of [ids.admin, '55555555-5555-4555-8555-555555555555']) {
       '/opportunities',
       '/revenue',
       '/scheduling',
-      '/capability/gewu',
       '/capability/gewu-devices',
       '/capability/wangwu',
       '/capability/agents-live',
@@ -360,16 +342,16 @@ test('商机与计收混合勾选整批阻断，重新勾选后仅删除可删�
   );
 });
 
-test('四个能力指标列表只删除显式勾选记录', async ({ page, request }) => {
+test('三个能力指标列表只删除显式勾选记录', async ({ page, request }) => {
   const prefix = randomUUID();
   const entries = registers(prefix).slice(2);
   const untouched = registers(randomUUID()).slice(2);
-  await page.goto('/capability/gewu');
+  await page.goto('/capability/wangwu');
   await chooseActor(page, ids.admin);
   for (const [index, [kind, path, input]] of entries.entries()) {
     const selected = await create(request, path, input);
     const other = await create(request, path, untouched[index][2]);
-    const url = kind === 'GEWU' ? '/capability/gewu?search=' : path + '?reviewer=';
+    const url = path + '?reviewer=';
     await page.goto(url + prefix);
     await allRows(page).check();
     const outgoing = page.waitForRequest('**/api/v1/record-deletions/' + kind);
@@ -384,7 +366,7 @@ test('四个能力指标列表只删除显式勾选记录', async ({ page, reque
 
 test('管理员勾选并删除，项目标题与阶段切换置于固定栏', async ({ page, request }) => {
   const prefix = randomUUID();
-  const [, path, input] = registers(prefix)[3];
+  const [, path, input] = registers(prefix)[2];
   await create(request, path, input);
   await page.goto(`/capability/wangwu?reviewer=${prefix}`);
   await chooseActor(page, ids.admin);

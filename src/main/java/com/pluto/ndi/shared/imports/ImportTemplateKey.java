@@ -8,7 +8,6 @@ public enum ImportTemplateKey {
     HISTORICAL_SNAPSHOTS("历史快照导入", "/admin/historical-snapshots/import", null, true),
     PRODUCTION("排产计划导入", "/scheduling/import", "production:import", false),
     REVENUE("计收导入", "/revenue/import", "revenue:import", false),
-    GEWU_DEPLOYMENTS("格物部署导入", "/capability/gewu/import", "capability.gewu:import", false),
     GEWU_DEVICES("格物设备导入", "/capability/gewu-devices/import", "capability.gewu_devices:import", false),
     WANGWU("万悟部署导入", "/capability/wangwu/import", "capability.wangwu:import", false),
     AGENTS_LIVE("已上线智能体导入", "/capability/agents-live/import", "capability.agents_live:import", false),

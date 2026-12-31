@@ -171,7 +171,7 @@ class GateTest(unittest.TestCase):
 
     def test_mixed_shared_scenarios_stay_out_of_core(self):
         self.assertEqual(gate.owners('opportunities.spec.ts', '七张列表在桌面视口下保持布局健康'), {'shared'})
-        self.assertEqual(gate.owners('admin.spec.ts', '十一张表使用独立的列偏好'), {'shared'})
+        self.assertEqual(gate.owners('admin.spec.ts', '十张表使用独立的列偏好'), {'shared'})
         with self.assertRaisesRegex(ValueError, 'unknown ownership'):
             gate.owners('import-limits.spec.ts', '未登记的新归属')
         with patch.dict(gate.reg.MIXED['import-limits'], {'月度': 'admin'}):

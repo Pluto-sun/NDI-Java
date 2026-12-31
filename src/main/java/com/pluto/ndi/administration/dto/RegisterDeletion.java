@@ -12,7 +12,7 @@ public final class RegisterDeletion {
     private RegisterDeletion() {}
 
     public enum Register {
-        PROJECTS, REVENUE, PRODUCTION, GEWU, GEWU_DEVICE, WANGWU, AGENTS_LIVE, AGENTS_DEVELOPMENT, AGENT_REVIEWS
+        PROJECTS, REVENUE, PRODUCTION, GEWU_DEVICE, WANGWU, AGENTS_LIVE, AGENTS_DEVELOPMENT, AGENT_REVIEWS
     }
 
     public record Selected(@NotNull UUID id, @NotNull @Min(0) Long version) {}

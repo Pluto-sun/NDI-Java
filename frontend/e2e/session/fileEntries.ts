@@ -124,7 +124,7 @@ async function checkEntries(browser: Browser, info: TestInfo) {
         { headers: { Host: 'unregistered.example:16173' } },
       );
       expect(hostile.status()).toBe(403);
-      const importRoot = entry + '/api/v1/capability/gewu-deployments';
+      const importRoot = entry + '/api/v1/capability/gewu-devices';
       const csrf = await context.request.get(entry + '/api/v1/auth/csrf');
       const token = (await csrf.json()).data.token;
       if (index === 0) {

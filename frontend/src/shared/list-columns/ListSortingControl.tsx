@@ -12,7 +12,6 @@ const DEFAULT_SORT_LABELS: Record<ListId, string> = {
   REVENUE: '月账期 ↓',
   PRODUCTION: '排产月份 ↓',
   GEWU_DEVICE: '统计月份 ↓',
-  GEWU: '更新时间 ↓',
   WANGWU: '更新时间 ↓',
   AGENTS_LIVE: '更新时间 ↓',
   AGENTS_DEVELOPMENT: '更新时间 ↓',

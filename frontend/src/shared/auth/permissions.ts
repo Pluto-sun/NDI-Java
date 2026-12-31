@@ -231,24 +231,11 @@ export const PERMISSION_MODULE_GROUPS: PermissionModuleGroup[] = [
     id: 'capability',
     title: '能力指标管理',
     description:
-      '格物归档归入格物「编辑/维护」；已上线智能体 Token 录入/导入归入对应「编辑/维护」「导入」。',
+      '格物归档归入格物项目明细「编辑/维护」；已上线智能体 Token 录入/导入归入对应「编辑/维护」「导入」。',
     items: [
       {
-        id: 'cap-gewu',
-        label: '已部署格物项目清单',
-        route: '/capability/gewu',
-        actions: {
-          view: 'capability.gewu:view',
-          create: 'capability.gewu:create',
-          edit: 'capability.gewu:edit',
-          delete: 'capability.gewu:delete',
-          import: 'capability.gewu:import',
-          export: 'capability.gewu:export',
-        },
-        note: '编辑/维护含格物归档上传',
-      },
-      {
         id: 'cap-gewu-devices',
+        note: '编辑/维护含格物归档上传',
         label: '已部署格物项目明细',
         route: '/capability/gewu-devices',
         actions: {
@@ -360,7 +347,6 @@ export const ALL_BUSINESS_VIEW_ROUTES: { key: string; route: string }[] = [
   { key: 'revenue:view', route: '/revenue' },
   { key: 'production:view', route: '/scheduling' },
   { key: 'capability.agent_reviews:view', route: '/capability/agent-reviews' },
-  { key: 'capability.gewu:view', route: '/capability/gewu' },
   { key: 'capability.gewu_devices:view', route: '/capability/gewu-devices' },
   { key: 'capability.wangwu:view', route: '/capability/wangwu' },
   { key: 'capability.agents_live:view', route: '/capability/agents-live' },

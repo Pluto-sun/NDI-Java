@@ -8,7 +8,9 @@ import { Feedback } from '../../shared/ui/Feedback';
 import { useBatchDelete } from '../../shared/ui/useBatchDelete';
 import { CapabilityActions as LedgerDetailActions } from './CapabilityRoute';
 import { Device, Reference, root } from './deviceListModel';
-import { DeviceEditor, deviceFields, DeviceFiles } from './GewuDeviceDetails';
+import { DeviceEditor } from './DeviceEditor';
+import { DeviceFiles } from './DeviceFiles';
+import { deviceFields } from './deviceModel';
 export function GewuDeviceDetailPage() {
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('capability.gewu_devices:edit');
@@ -93,7 +95,6 @@ export function GewuDeviceDetailPage() {
         )}
         {editing && item && (
           <DeviceEditor
-            inline
             item={item}
             onClose={() => setEditing(false)}
             save={async (input) => {

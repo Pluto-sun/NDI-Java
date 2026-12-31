@@ -1,0 +1,2 @@
+-- 无增量 DDL。保留 uq_gewu_deployment_business_key、明细外键和全部主项。
+-- V9 仅清理六项退役授权，见 src/main/resources/db/migration/V9__retire_gewu_deployment_permissions.sql。

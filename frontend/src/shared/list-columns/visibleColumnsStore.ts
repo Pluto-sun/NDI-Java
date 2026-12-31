@@ -20,7 +20,6 @@ export function getActiveTableExportMeta(list: ListId): ActiveTableExportMeta | 
 const ROOT_TO_LIST_ID: Record<string, ListId> = {
   '/api/v1/revenue/entries': 'REVENUE',
   '/api/v1/production/plans': 'PRODUCTION',
-  '/api/v1/capability/gewu-deployments': 'GEWU',
   '/api/v1/capability/gewu-devices': 'GEWU_DEVICE',
   '/api/v1/capability/wangwu': 'WANGWU',
   '/api/v1/capability/agents-live': 'AGENTS_LIVE',

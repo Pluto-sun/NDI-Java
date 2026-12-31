@@ -34,7 +34,6 @@ class ApplicationArchitectureTest {
     private static final Set<String> LEGACY_CONTROLLERS_OUTSIDE_CONTROLLER_PKG = Set.of(
             "com.pluto.ndi.administration.RecordDeletionController",
             "com.pluto.ndi.capabilities.DevelopmentAgentController",
-            "com.pluto.ndi.capabilities.GewuDeploymentController",
             "com.pluto.ndi.capabilities.LiveAgentController",
             "com.pluto.ndi.capabilities.MonthlyTokenImportController",
             "com.pluto.ndi.capabilities.WangwuController"

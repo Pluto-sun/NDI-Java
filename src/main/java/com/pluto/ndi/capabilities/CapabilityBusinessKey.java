@@ -16,10 +16,6 @@ import static com.pluto.ndi.capabilities.GewuDeploymentService.failure;
 final class CapabilityBusinessKey {
     private CapabilityBusinessKey() {}
 
-    static String gewu(GewuDeploymentService.Input input) {
-        return field(input.fields(), "项目名称");
-    }
-
     static String intelligence(IntelligenceKind kind, IntelligenceService.Input input) {
         if (kind == IntelligenceKind.WANGWU) return field(input.fields(), "具体名称");
         var name = field(input.fields(), "智能体名称");

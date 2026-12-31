@@ -2251,7 +2251,6 @@ test.describe('lifecycle', () => {
       '/projects',
       '/revenue',
       '/scheduling',
-      '/capability/gewu',
       '/capability/gewu-devices',
     ]) {
       await page.goto(list + '/import');
@@ -2725,7 +2724,7 @@ test.describe('project-list-viewport', () => {
         '/opportunities',
         '/revenue',
         '/scheduling',
-        '/capability/gewu',
+        '/capability/gewu-devices',
         '/capability/wangwu',
         '/capability/agents-live',
         '/capability/agents-development',

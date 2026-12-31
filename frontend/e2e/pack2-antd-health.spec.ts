@@ -6,14 +6,7 @@ import {
 } from './antd-helpers';
 import { chooseActor, ids } from './support/projects';
 
-const domains = [
-  'gewu',
-  'gewu-devices',
-  'wangwu',
-  'agents-live',
-  'agents-development',
-  'agent-reviews',
-];
+const domains = ['gewu-devices', 'wangwu', 'agents-live', 'agents-development', 'agent-reviews'];
 const imports = [
   '/projects',
   '/revenue',
@@ -27,7 +20,7 @@ for (const [width, height] of [
   [1440, 850],
   [1280, 720],
 ]) {
-  test(`包 2 列表、弹层及十路导入 ${width}x${height}`, async ({ page }) => {
+  test(`包 2 列表、弹层及九路导入 ${width}x${height}`, async ({ page }) => {
     test.setTimeout(180000);
     const guard = attachAntdConsoleGuard(page);
     await page.setViewportSize({ width, height });

@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID, createHash } from 'node:crypto';
 import { chooseActor, ids, get } from './support/projects';
 import {
@@ -8,13 +8,12 @@ import {
   selectAntdOption,
   importSelection,
   attachAntdConsoleGuard,
-  clickTableOverflowAction,
-  accountAction,
   fillAntdDatePicker,
 } from './antd-helpers';
 import { expectImportRules } from './support/importRules';
 import { expectDescription } from './support/ledgerLayout';
 import { verifyStickyAction } from './support/stickyActions';
+import { deviceRow, devicesFor, importDevices } from './support/gewuDevices';
 import { importWorkbook } from './support/importWorkbook';
 import {
   installNationalBoundary,
@@ -27,7 +26,6 @@ import { type ReferenceData } from '../src/shared/projects/types';
 test.describe('capability-ledger-views', () => {
   // Each browser owns its view name and browser storage; no shared business rows are changed.
   for (const [kind, key] of [
-    ['gewu', 'search'],
     ['gewu-devices', 'project'],
     ['agent-reviews', 'search'],
     ['wangwu', 'reviewer'],
@@ -268,23 +266,6 @@ test.describe('gewu-devices-agent-reviews', () => {
     expect(response.ok(), await response.text()).toBe(true);
     return (await response.json()).data;
   }
-  async function parent(request: APIRequestContext) {
-    return post(request, '/capability/gewu-deployments', {
-      provinceId: ids.province,
-      cityId: ids.city,
-      fields: {
-        接口人: '设备验收',
-        客户名称: '测试客户',
-        项目名称: '格物设备验收-' + randomUUID(),
-        制造类型: '离散制造',
-        国民经济行业分类: '制造业',
-        所属行业: '装备制造',
-        部署版本: '标准版',
-        上一周期是否已接设备: '是',
-        接入设备总数量: '99',
-      },
-    });
-  }
   const application = () => ({
     provinceId: ids.province,
     fields: {
@@ -296,101 +277,132 @@ test.describe('gewu-devices-agent-reviews', () => {
       '申请认定金额（万元）': '20.50',
     },
   });
-  const device = (month = '2026-09') => ({
-    month,
-    fields: {
-      接入设备名称: '数控设备长名称验收',
-      当月新增接入设备数量: '2',
-      设备是否可直接连网: '是',
-      设备连网方式: '工业网关',
-      '接入协议（平台侧）': 'MQTT',
-      '接入协议（设备侧）': 'Modbus',
-      '日均数据采集量（条）': '1000',
-      使用物模型名称: '标准设备物模型',
-    },
-  });
-
-  test('格物部署非空明细抽屉仅通过关闭操作返回', async ({ page, request }) => {
-    const p = await parent(request);
-    await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
-    await page.goto(`/capability/gewu/${p.id}`);
+  test('格物清单旧地址回到明细，侧栏、角色、列和模板配置均退役清单', async ({ page }) => {
+    await page.goto('/capability/gewu-devices');
     await chooseActor(page, ids.admin);
-    const drawer = page.getByRole('dialog', { name: /^格物部署详情/ });
-    await expect(
-      drawer.getByRole('table', { name: '格物设备明细' }).getByText('数控设备长名称验收'),
-    ).toBeVisible();
-    await expect(drawer.getByText('返回列表')).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(page).toHaveURL('/capability/gewu');
-  });
-
-  test('格物设备从操作区新增，明细修改、月份筛选和主汇总隔离', async ({ page, request }, info) => {
-    const p = await parent(request);
-    await page.goto('/capability/gewu?search=' + encodeURIComponent(p.fields['项目名称']));
-    await chooseActor(page, ids.admin);
-    const entry = page.getByRole('table', { name: '已部署格物项目清单' });
-    await entry.getByRole('button', { name: '新增明细', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: '新增设备明细', exact: true });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: '取消', exact: true }).click();
-    await expect(dialog).toBeHidden();
-    const drawer = page.getByRole('dialog', { name: /^格物部署详情/ });
-    await expect(drawer).toBeInViewport();
-    await expect(drawer.locator('.ant-empty, .empty-state')).toHaveCount(1);
-    await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
-    const second = await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
-    await post(request, `/capability/gewu-deployments/${p.id}/devices`, device('2026-10'));
-    await page.reload();
-    await expect(drawer).toBeInViewport();
-    const table = drawer.getByRole('table', { name: '格物设备明细' });
-    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(3);
-    await table.getByRole('button', { name: '修改', exact: true }).first().click();
-    const edit = page.getByRole('dialog', { name: '修改设备明细' });
-    await edit.getByLabel('接入设备名称', { exact: false }).fill('修改后的设备');
-    await edit.getByRole('button', { name: '保存明细' }).click();
-    await expect(edit).toHaveCount(0);
-    await expect(table.getByText('修改后的设备')).toBeVisible();
-    for (const width of [1440, 1120]) {
-      await page.setViewportSize({ width, height: 900 });
-      await table.scrollIntoViewIfNeeded();
-      const scroll = table.locator('..');
-      await scroll.evaluate((el) => {
-        el.scrollLeft = el.scrollWidth;
-      });
+    for (const suffix of ['', '/import', '/' + randomUUID()]) {
+      await page.goto('/capability/gewu' + suffix);
+      await expect(page).toHaveURL('/capability/gewu-devices');
+      await expect(page.getByTestId('gewu-device-import-link')).toBeVisible();
       await expect(
-        table.getByRole('button', { name: '查看', exact: true }).first(),
-      ).toBeInViewport();
-      await table.getByRole('button', { name: '查看', exact: true }).first().click({ trial: true });
-      await page.screenshot({ path: info.outputPath('device-detail-' + width + '.png') });
+        page.getByRole('link', { name: '已部署格物项目明细', exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole('link', { name: '已部署格物项目清单' })).toHaveCount(0);
     }
-    const detail = await request.get(root + `/capability/gewu-deployments/${p.id}`, {
-      headers: headers(),
+    await page.goto('/admin/permissions');
+    await expect(
+      page.getByRole('checkbox', { name: '已部署格物项目明细 - 页面访问', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: /已部署格物项目清单/ })).toHaveCount(0);
+    const catalog = page.waitForResponse('**/api/v1/admin/list-columns');
+    await page.goto('/admin/list-columns');
+    await expect(page.getByTestId('list-columns-select')).toBeVisible();
+    const lists = (await (await catalog).json()).data.lists.map((list: { id: string }) => list.id);
+    expect(lists).toContain('GEWU_DEVICE');
+    expect(lists).not.toContain('GEWU');
+    const templates = page.waitForResponse('**/api/v1/admin/import-templates');
+    await page.getByTestId('list-columns-tab-import-templates').click();
+    await expect(page.getByTestId('import-template-select')).toBeVisible();
+    const keys = (await (await templates).json()).data.map(
+      (tpl: { templateKey: string }) => tpl.templateKey,
+    );
+    expect(keys).toContain('GEWU_DEVICES');
+    expect(keys).not.toContain('GEWU_DEPLOYMENTS');
+  });
+
+  test('格物明细导入拦截同名冲突，自动建档、复用补空、批删归零后同名重建', async ({
+    page,
+    request,
+  }) => {
+    const name = '独立建档-' + randomUUID();
+    const first = deviceRow(name, { 接口人: '', 所属行业: '' });
+    const second = deviceRow(name, { 接口人: '首个接口人', 所属行业: '', 接入设备名称: '设备乙' });
+    const changed = deviceRow(name, { 客户名称: '修正客户' });
+    await importDevices(request, [first, changed], /同批同名项目.*冲突/);
+    expect(await devicesFor(request, name)).toHaveLength(0);
+    const path = '/capability/gewu-devices?project=' + encodeURIComponent(name);
+    await page.goto(path);
+    await chooseActor(page, ids.admin);
+    await page.getByTestId('gewu-device-import-link').click();
+    await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
+      name: '同名设备.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: importWorkbook([first, second]),
     });
-    expect((await detail.json()).data.fields['接入设备总数量']).toBe('99');
-    const crossed = await parent(request);
-    expect(
-      (
-        await request.get(
-          root + `/capability/gewu-deployments/${crossed.id}/devices/${second.id}`,
-          {
-            headers: headers(),
-          },
-        )
-      ).status(),
-    ).toBe(404);
+    await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
+    await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
+    await page.getByRole('button', { name: '选择全部通过行', exact: true }).click();
+    await page.getByRole('button', { name: '确认导入 2 行并结束任务', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
+    const initial = await devicesFor(request, name);
+    expect(initial).toHaveLength(2);
+    const deploymentId = initial[0].deploymentId;
+    expect(deploymentId).toBeTruthy();
+    for (const row of initial)
+      expect(row).toMatchObject({ deploymentId, reviewerName: '首个接口人' });
+    await importDevices(request, [changed], /同名项目.*不一致/);
+    await importDevices(request, [deviceRow(name, { 接口人: '不同接口人', 所属行业: '新行业' })]);
+    const reused = await devicesFor(request, name);
+    expect(reused).toHaveLength(3);
+    for (const row of reused)
+      expect(row).toMatchObject({ deploymentId, reviewerName: '首个接口人', industry: '新行业' });
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: /设备明细.*共 3 条/ })).toBeVisible();
+    await page.getByRole('checkbox', { name: '选择本页全部记录' }).check();
+    await page.getByRole('button', { name: '批量删除（3）', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: '确认批量删除' })
+      .getByRole('button', { name: '确认删除', exact: true })
+      .click();
+    await expect(page.getByRole('status').filter({ hasText: '已删除 3 条记录' })).toBeVisible();
+    expect(await devicesFor(request, name)).toHaveLength(0);
+    await importDevices(request, [changed]);
+    const rebuilt = await devicesFor(request, name);
+    expect(rebuilt).toHaveLength(1);
+    expect(rebuilt[0].deploymentId).not.toBe(deploymentId);
+    expect(rebuilt[0].customerName).toBe('修正客户');
+  });
+
+  test('地市导入与外省同名的项目时不泄露外省归属和客户', async ({ request }) => {
+    const response = await request.get(
+      root + '/capability/gewu-devices/reference-data?purpose=import',
+      { headers: headers() },
+    );
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const { cities, provinces }: import('../src/features/capabilities/deviceListModel').Reference =
+      (await response.json()).data;
+    const city = cities.find((item) => item.provinceId !== ids.province);
+    const province = provinces.find((item) => item.id === city?.provinceId);
+    if (!city || !province) throw new Error('缺少跨省验收数据');
+    const name = '范围验收-' + randomUUID();
+    const customer = '外省客户-' + randomUUID();
+    await importDevices(request, [
+      deviceRow(name, { 所属省分: province.name, 所属地市: city.name, 客户名称: customer }),
+    ]);
+    const errors = await importDevices(
+      request,
+      [deviceRow(name)],
+      /同名项目不在导入范围内/,
+      ids.reporter,
+    );
+    for (const secret of [customer, city.name, province.name]) expect(errors).not.toContain(secret);
+    const [outside] = await devicesFor(request, name);
+    const localName = '本地对照-' + randomUUID();
+    await importDevices(request, [deviceRow(localName)]);
+    const [local] = await devicesFor(request, localName);
+    const crossed = await request.get(
+      root + '/capability/gewu-deployments/' + local.deploymentId + '/devices/' + outside.id,
+      { headers: headers() },
+    );
+    expect(crossed.status()).toBe(404);
   });
 
   test('设备附件多图上传、预览与直接下载不打开新页面', async ({ page, request }) => {
-    const p = await parent(request),
-      d = await post(request, `/capability/gewu-deployments/${p.id}/devices`, device());
-    await page.goto(`/capability/gewu/${p.id}`);
+    const name = '设备附件-' + randomUUID();
+    await importDevices(request, [deviceRow(name)]);
+    const [d] = await devicesFor(request, name);
+    await page.goto('/capability/gewu-devices/' + d.id);
     await chooseActor(page, ids.reporter);
-    const detail = page.getByRole('dialog', { name: /^格物部署详情/ });
-    await expectDescription(detail, '备注', '—');
-    await page
-      .getByRole('table', { name: '格物设备明细' })
-      .getByRole('button', { name: '查看', exact: true })
-      .click();
     const modal = page.getByRole('dialog', { name: '设备明细详情' });
     await expectDescription(modal, '物模型 TDL', '—');
     const png = Buffer.from(
@@ -408,6 +420,14 @@ test.describe('gewu-devices-agent-reviews', () => {
       ],
     );
     await expect(modal.getByText('设备照片二.png', { exact: true })).toBeVisible();
+    await setAntdUploadFiles(
+      modal
+        .locator('section')
+        .filter({ has: page.getByRole('heading', { name: '设备说明资料', exact: true }) })
+        .last(),
+      { name: '设备说明.png', mimeType: 'image/png', buffer: png },
+    );
+    await expect(modal.getByText('设备说明.png', { exact: true })).toBeVisible();
     const row = modal.locator('li').filter({ hasText: '设备照片一.png' });
     await row.getByRole('button', { name: '预览' }).click();
     await expect(
@@ -421,9 +441,9 @@ test.describe('gewu-devices-agent-reviews', () => {
     await row.getByRole('button', { name: '下载' }).click();
     expect((await event).suggestedFilename()).toBe('设备照片一.png');
     expect(page.context().pages().length).toBe(tabs);
-    expect(page.url()).toContain(`/capability/gewu/${p.id}`);
+    expect(page.url()).toContain(`/capability/gewu-devices/${d.id}`);
     const beyond = await request.post(
-      root + `/capability/gewu-deployments/${p.id}/devices/${d.id}/files/PHOTO`,
+      root + `/capability/gewu-deployments/${d.deploymentId}/devices/${d.id}/files/PHOTO`,
       {
         headers: headers(),
         data: {
@@ -650,10 +670,10 @@ test.describe('gewu-devices-agent-reviews', () => {
   });
 
   test('格物设备详情单删只提交当前版本并保留同部署设备', async ({ page, request }) => {
-    const p = await parent(request);
-    const path = `/capability/gewu-deployments/${p.id}/devices`;
-    const current = await post(request, path, device());
-    const other = await post(request, path, device());
+    const name = '单删-' + randomUUID();
+    await importDevices(request, [deviceRow(name), deviceRow(name, { 接入设备名称: '保留设备' })]);
+    const [current, other] = await devicesFor(request, name);
+    const path = '/capability/gewu-deployments/' + current.deploymentId + '/devices';
     await page.goto('/capability/gewu-devices/' + current.id);
     await chooseActor(page, ids.admin);
     await expectDescription(page, '物模型 TDL', '—');
@@ -677,15 +697,15 @@ test.describe('gewu-devices-agent-reviews', () => {
   });
 
   test('格物筛选只显示一个标准空态，恢复记录后清空提示', async ({ page, request }) => {
-    const p = await parent(request);
-    await page.goto('/capability/gewu?search=' + randomUUID());
+    const name = '空态-' + randomUUID();
+    await importDevices(request, [deviceRow(name)]);
+    await page.goto('/capability/gewu-devices?project=' + randomUUID());
     await chooseActor(page, ids.admin);
-    const region = page.getByRole('region', { name: '格物部署记录' });
-    await expect(region.locator('.ant-empty')).toHaveCount(1);
-    await expect(region.locator('.ant-empty, .empty-state')).toHaveCount(1);
-    await page.goto('/capability/gewu?search=' + encodeURIComponent(p.fields['项目名称']));
-    await expect(region.getByText(p.fields['项目名称'], { exact: true }).first()).toBeVisible();
-    await expect(region.locator('.ant-empty, .empty-state')).toHaveCount(0);
+    const region = page.getByTestId('capability-list');
+    await expect(region.getByText('当前筛选无匹配')).toHaveCount(1);
+    await page.goto('/capability/gewu-devices?project=' + encodeURIComponent(name));
+    await expect(region.getByText(name, { exact: true }).first()).toBeVisible();
+    await expect(region.getByText('当前筛选无匹配')).toHaveCount(0);
   });
 });
 
@@ -1445,162 +1465,6 @@ test.describe('wangwu-cockpit', () => {
   });
 });
 
-test.describe('november-requirements', () => {
-  const group = '77777777-7777-4777-8777-777777777777';
-
-  const server = 'http://127.0.0.1:18080/api/v1';
-
-  async function upload(page: Page, rows: Record<string, string>[]) {
-    await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
-      name: '隔离验收.xlsx',
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      buffer: importWorkbook(rows),
-    });
-    await page.getByRole('button', { name: '下一步：字段映射', exact: true }).click();
-  }
-
-  test('集团新增和批量登记格物项目，重名失败且地市禁止维护辖区外', async ({
-    page,
-    request,
-  }, testInfo) => {
-    const reference = await get<ReferenceData>(request, ids.admin, '/reference-data');
-    const local = reference.cities.find((city) => city.id === ids.city)!;
-    const provinceName = reference.provinces.find((item) => item.id === ids.province)!.name;
-    const outside = reference.cities.find((city) => city.provinceId !== ids.province)!;
-    const name = `联网部署-${randomUUID().slice(0, 8)}`;
-    const fields = {
-      接口人: '部署联系人',
-      客户名称: '格物部署客户',
-      项目名称: name,
-      制造类型: '流程制造',
-      国民经济行业分类: '食品制造业',
-      所属行业: '食品',
-      部署版本: '极简版',
-      上一周期是否已接设备: '是',
-    };
-    const denied = await request.post(`${server}/capability/gewu-deployments`, {
-      headers: { 'X-NDI-Actor-Id': ids.reporter },
-      data: { provinceId: outside.provinceId, cityId: outside.id, fields },
-    });
-    expect(denied.status()).toBe(403);
-    await page.goto('/capability/gewu');
-    await chooseActor(page, group);
-    await page.getByRole('button', { name: /^plus 新增部署$/ }).click();
-    const dialog = page.getByRole('dialog', { name: '新增格物部署', exact: true });
-    await selectAntdOption(page, '省份', provinceName, { scope: dialog });
-    await selectAntdOption(page, '地市', local.name, { scope: dialog });
-    for (const [label, value] of Object.entries(fields)) {
-      if (label === '上一周期是否已接设备')
-        await selectAntdOption(page, label, value, { scope: dialog });
-      else await dialog.getByLabel(label, { exact: true }).fill(value);
-    }
-    await dialog.getByRole('button', { name: '保存部署', exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-    await page
-      .locator('a[href="/capability/gewu/import"]')
-      .filter({ hasText: 'Excel 导入' })
-      .click();
-    const excel = {
-      ...fields,
-      省份: provinceName,
-      地市: local.name,
-      部署版本: '公有云',
-      设备接入日期: '2026/2/10',
-      物模型总数: '48',
-      接入设备总数量: '1125',
-      是否最新工具包: '不涉及',
-    };
-    const importedName = name + '-导入';
-    await expectImportRules(
-      page,
-      'upload',
-      '上传 Excel 后确认字段映射，再预检省市归属及必填信息。',
-    );
-    await upload(page, [
-      excel,
-      { ...excel, 项目名称: importedName },
-      { ...excel, 项目名称: importedName },
-      { ...excel, 项目名称: importedName + '-缺日', 设备接入日期: '2026-02' },
-    ]);
-    await page.getByRole('button', { name: '下一步：开始预检', exact: true }).click();
-    await expectImportRules(page, 'preview', '确认后仅导入选中的通过行。');
-    await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
-    await expect(page.getByText(/与文件内前序记录重复/)).toBeVisible();
-    await expect(page.getByText(/设备接入日期.*须为有效日期/)).toBeVisible();
-    await page.getByRole('button', { name: '查看／修正第 6 行', exact: true }).click();
-    const editor = page.getByRole('dialog', { name: '修正第 6 行', exact: true });
-    await expect(
-      editor
-        .getByRole('group', { name: '基础与归属', exact: true })
-        .getByTestId('import-group-title'),
-    ).toHaveText('基础与归属');
-    await expect(
-      importSelection(editor.getByRole('combobox', { name: '省份', exact: true })),
-    ).toHaveAttribute('data-import-value', provinceName);
-    await expect(
-      importSelection(editor.getByRole('combobox', { name: '地市', exact: true })),
-    ).toHaveAttribute('data-import-value', local.name);
-    await page.keyboard.press('Escape');
-    await expect(editor).toHaveCount(0);
-    await page.getByRole('button', { name: '确认导入 1 行并结束任务', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '导入任务已完成', exact: true })).toBeVisible();
-    await page.goto(`/capability/gewu?search=${encodeURIComponent(name)}`);
-    const table = page.getByRole('table', { name: '已部署格物项目清单', exact: true });
-    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(2);
-    await verifyStickyAction(
-      page.locator('.gewu-scroll'),
-      table.getByRole('button', { name: '详情', exact: true }).first(),
-    );
-    await expect(
-      table.locator('tbody tr[data-row-key]').filter({ hasText: '公有云' }),
-    ).toContainText('2026-02-10');
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-    ).toBeTruthy();
-    await page.screenshot({
-      path: testInfo.outputPath('gewu-deployment-list.png'),
-      fullPage: true,
-    });
-    await expect(table.getByRole('button', { name: /删除|更多操作/ })).toHaveCount(0);
-    const deployments = await request.get(
-      `${server}/capability/gewu-deployments?search=${encodeURIComponent(name)}`,
-      {
-        headers: { 'X-NDI-Actor-Id': group },
-      },
-    );
-    const [record] = (await deployments.json()).data.items;
-    const endpoint = `${server}/capability/gewu-deployments/${record.id}?version=${record.version}`;
-    expect(
-      (await request.delete(endpoint, { headers: { 'X-NDI-Actor-Id': group } })).status(),
-    ).toBe(403);
-
-    await accountAction(page, '切换测试账号');
-    await chooseActor(page, ids.admin);
-    const rows = table.locator('tbody tr[data-row-key]');
-    await expect(rows).toHaveCount(2);
-    for (const index of [1, 0]) {
-      const row = rows.nth(index);
-      const direct = row.getByRole('button', { name: '删除', exact: true });
-      if (await direct.count()) await direct.click();
-      else await clickTableOverflowAction(page, row, '删除');
-      await expect(page.getByRole('dialog', { name: '删除部署记录' })).toBeVisible();
-      if (index === 1) {
-        await page
-          .getByRole('dialog', { name: '删除部署记录' })
-          .getByRole('button', { name: '取消' })
-          .click();
-        await expect(page.getByRole('dialog', { name: '删除部署记录' })).toBeHidden();
-        await expect(page.getByRole('menuitem', { name: '删除', exact: true })).toHaveCount(0);
-      }
-    }
-    await page
-      .getByRole('dialog', { name: '删除部署记录' })
-      .getByRole('button', { name: '删除部署', exact: true })
-      .click();
-    await expect(table.locator('tbody tr[data-row-key]')).toHaveCount(1);
-  });
-});
-
 test.describe('import-revenue-device-dec07', () => {
   const root = 'http://127.0.0.1:18080/api/v1';
   async function post(request: APIRequestContext, path: string, data: unknown, actor = ids.admin) {
@@ -1616,20 +1480,6 @@ test.describe('import-revenue-device-dec07', () => {
     request,
   }, info) => {
     const name = '设备独立页-' + randomUUID();
-    const parent = await post(request, '/capability/gewu-deployments', {
-      provinceId: ids.province,
-      cityId: ids.city,
-      fields: {
-        接口人: '测试',
-        客户名称: '客户全称',
-        项目名称: name,
-        制造类型: '离散制造',
-        国民经济行业分类: '制造业',
-        所属行业: '设备',
-        部署版本: '标准版',
-        上一周期是否已接设备: '是',
-      },
-    });
     const deviceFields = {
       接入设备名称: '长设备名称'.repeat(12),
       当月新增接入设备数量: '2',
@@ -1641,10 +1491,8 @@ test.describe('import-revenue-device-dec07', () => {
       使用物模型名称: '标准设备物模型',
       '物模型 TDL': '{code:00001}',
     };
-    const device = await post(request, `/capability/gewu-deployments/${parent.id}/devices`, {
-      month: '2026-10',
-      fields: deviceFields,
-    });
+    await importDevices(request, [deviceRow(name, deviceFields)]);
+    const [device] = await devicesFor(request, name);
     await page.goto(
       '/capability/gewu-devices?project=' + encodeURIComponent(name) + '&from=2026-10&to=2026-10',
     );
@@ -1675,20 +1523,20 @@ test.describe('import-revenue-device-dec07', () => {
     const editor = detailDialog;
     await expect(page.getByRole('dialog', { name: '修改设备明细' })).toHaveCount(0);
     await editor.getByLabel('接入设备名称', { exact: false }).fill('已修改设备');
-    await editor.getByRole('button', { name: '保存明细' }).click();
-    await expect(editor.getByRole('button', { name: '保存明细' })).toHaveCount(0);
+    await editor.getByTestId('gewu-device-save-btn').click();
+    await expect(editor.getByTestId('gewu-device-save-btn')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: '已修改设备' })).toBeVisible();
     await page.getByRole('dialog').last().locator('.ant-drawer-close').click();
     await expect(page).toHaveURL(/from=2026-10/);
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: '导出 Excel' }).click();
+    await page.getByTestId('gewu-device-export-btn').click();
     expect((await download).suggestedFilename()).toContain('已部署格物项目明细');
     expect(page.context().pages()).toHaveLength(1);
     await page.goto('/capability/gewu-devices/import');
     await expectImportRules(
       page,
       'upload',
-      '统计月份为 YYYY-MM；按省市、客户名称与项目名称精确匹配已有部署项目。只导入文字与设备字段，不读取图片、链接及附件。重复导入将新增明细。',
+      '统计月份为 YYYY-MM；按项目名称匹配已有项目，未命中时自动建档。同名项目须与已有项目的省分、地市、客户名称一致且在导入权限范围内。只导入文字与设备字段，不读取图片、链接及附件。重复导入将新增明细。',
     );
     await page.getByLabel('Excel 文件', { exact: true }).setInputFiles({
       name: '设备明细.xlsx',

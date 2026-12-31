@@ -10,11 +10,7 @@ import { IntelligencePages, intelligenceTitles } from '../features/capabilities/
 import type { CurrentProjectUser } from '../shared/types';
 import { CapabilityRoute } from '../features/capabilities/CapabilityRoute';
 import { GewuUnavailablePage } from './GewuUnavailablePage';
-import {
-  GewuDeploymentDetailPage,
-  GewuDeploymentsPage,
-  ImportGewuDeploymentsPage,
-} from './lazyPages';
+import {} from './lazyPages';
 
 export interface CapabilityRouteOptions {
   me: CurrentProjectUser;
@@ -30,9 +26,6 @@ export function renderCapabilityRoutes({
   const guard = (allowed: boolean, element: ReactNode) =>
     allowed ? element : <Navigate to={fallbackRoute} replace />;
 
-  const gewuListBg = can('capability.gewu:view') ? (
-    <GewuDeploymentsPage accountId={me.id} admin={can('capability.gewu:delete')} />
-  ) : null;
   const gewuDevicesListBg = can('capability.gewu_devices:view') ? (
     <GewuDevicesPage accountId={me.id} />
   ) : null;
@@ -144,15 +137,12 @@ export function renderCapabilityRoutes({
     <Route
       key="capability-root"
       path="/capability"
-      element={<Navigate replace to="/capability/gewu" />}
+      element={<Navigate replace to="/capability/gewu-devices" />}
     />,
     <Route
       key="capability-gewu"
-      path="/capability/gewu"
-      element={guard(
-        can('capability.gewu:view'),
-        <GewuDeploymentsPage accountId={me.id} admin={can('capability.gewu:delete')} />,
-      )}
+      path="/capability/gewu/:id?"
+      element={<Navigate replace to="/capability/gewu-devices" />}
     />,
     <Route
       key="capability-gewu-devices"
@@ -185,35 +175,6 @@ export function renderCapabilityRoutes({
           background={gewuDevicesListBg}
         >
           <GewuDeviceDetailPage />
-        </CapabilityRoute>,
-      )}
-    />,
-    <Route
-      key="capability-gewu-import"
-      path="/capability/gewu/import"
-      element={guard(
-        can('capability.gewu:import'),
-        <CapabilityRoute
-          isImport
-          title="格物部署导入"
-          fallbackPath="/capability/gewu"
-          background={gewuListBg}
-        >
-          <ImportGewuDeploymentsPage />
-        </CapabilityRoute>,
-      )}
-    />,
-    <Route
-      key="capability-gewu-detail"
-      path="/capability/gewu/:id"
-      element={guard(
-        can('capability.gewu:view'),
-        <CapabilityRoute
-          title="格物部署详情"
-          fallbackPath="/capability/gewu"
-          background={gewuListBg}
-        >
-          <GewuDeploymentDetailPage />
         </CapabilityRoute>,
       )}
     />,

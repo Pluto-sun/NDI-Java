@@ -162,6 +162,10 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
             if (spec == null || !seen.add(saved.fieldKey())) continue;
             boolean enabled = spec.locked() || saved.enabled() || bothDisabled && "合同编号".equals(spec.fieldKey());
             String note = saved.customNote() == null ? spec.customNote() : saved.customNote();
+            if (key == ImportTemplateKey.GEWU_DEVICES && List.of(
+                    "如填写须与所属部署项目一致", "须精确匹配已有格物部署项目",
+                    "先选省分再选地市，须精确匹配已有部署项目").contains(note))
+                note = spec.customNote();
             if (numbers.contains(spec.fieldKey()) && (note.isBlank() || List.of(
                     "非纯5G专网项目必填；与业务编号二选一","纯5G专网项目必填；与合同编号二选一",
                     "网络化时必填，文本格式保留前导零","数字化或智能化时必填；网络化可留空").contains(note)))

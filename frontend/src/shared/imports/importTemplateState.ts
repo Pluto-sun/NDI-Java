@@ -5,7 +5,6 @@ export type ImportTemplateKey =
   | 'HISTORICAL_SNAPSHOTS'
   | 'PRODUCTION'
   | 'REVENUE'
-  | 'GEWU_DEPLOYMENTS'
   | 'GEWU_DEVICES'
   | 'WANGWU'
   | 'AGENTS_LIVE'

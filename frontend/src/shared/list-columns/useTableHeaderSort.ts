@@ -121,7 +121,7 @@ export interface UseTableHeaderSortOptions {
 }
 
 /**
- * 全站 11 张台账共用的 Antd 表头服务端排序 Hook：
+ * 全站 10 张台账共用的 Antd 表头服务端排序 Hook：
  * 1. 仅对管理员放开的 sortableFields 列启用原生点击排序（ascend -> descend -> null 循环）；
  * 2. 与 URL（sortField / sortDirection）及 ListSortingControl 双向同步；
  * 3. 切换排序自动重置 page=0。

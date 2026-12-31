@@ -53,7 +53,7 @@ class ListColumnConfigurationServiceTest {
 
     @Test
     void catalogIncludesElevenListsWithValidLockedAndDefaultHiddenFields() {
-        assertThat(ListColumnCatalog.values()).hasSize(11);
+        assertThat(ListColumnCatalog.values()).hasSize(10);
         assertThat(ListColumnCatalog.values()).contains(ListColumnCatalog.FORMAL_PROJECTS, ListColumnCatalog.BENCHMARKS);
         for (var catalog : ListColumnCatalog.values()) {
             assertThat(catalog.lockedFields()).isNotEmpty();
@@ -78,7 +78,6 @@ class ListColumnConfigurationServiceTest {
                         "is-industrial", "tax-rate", "recognized-project-status");
         assertThat(ListColumnCatalog.PRODUCTION.defaultHiddenFields()).containsExactly("updatedAt");
         assertThat(ListColumnCatalog.BENCHMARKS.defaultHiddenFields()).containsExactly("updatedAt");
-        assertThat(ListColumnCatalog.GEWU.defaultHiddenFields()).containsExactly("updated-at");
         assertThat(ListColumnCatalog.GEWU_DEVICE.defaultHiddenFields()).containsExactly("updated-at");
         assertThat(ListColumnCatalog.AGENTS_LIVE.defaultHiddenFields()).containsExactly("智能体功能简述");
         assertThat(ListColumnCatalog.AGENTS_DEVELOPMENT.defaultHiddenFields()).containsExactly("智能体功能简述");
@@ -119,7 +118,7 @@ class ListColumnConfigurationServiceTest {
             when(mapper.read(list)).thenReturn(List.of());
         }
         var catalog = service.manage(adminId);
-        assertThat(catalog.lists()).hasSize(11);
+        assertThat(catalog.lists()).hasSize(10);
         for (var config : catalog.lists()) {
             assertThat(config.defaultHiddenFields()).isEqualTo(config.id().defaultHiddenFields());
             assertThat(config.hiddenFields()).isEmpty();
@@ -158,8 +157,6 @@ class ListColumnConfigurationServiceTest {
         assertThat(ListColumnCatalog.PRODUCTION.unsortableReasons().keySet())
                 .containsExactlyInAnyOrder("category", "introduction", "remark");
         assertThat(ListColumnCatalog.BENCHMARKS.unsortableReasons()).isEmpty();
-        assertThat(ListColumnCatalog.GEWU.unsortableReasons().keySet())
-                .containsExactlyInAnyOrder("备注");
         assertThat(ListColumnCatalog.GEWU_DEVICE.unsortableReasons().keySet())
                 .containsExactlyInAnyOrder("物模型 TDL");
         assertThat(ListColumnCatalog.WANGWU.unsortableReasons()).isEmpty();

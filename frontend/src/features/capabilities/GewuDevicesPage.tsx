@@ -84,6 +84,7 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
           {canExport && (
             <span className="title-with-tip">
               <ActionButton
+                data-testid="gewu-device-export-btn"
                 kind="export"
                 disabled={busy || !data}
                 title={exportScopeHint}
@@ -95,7 +96,11 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
             </span>
           )}
           {canImport && (
-            <ActionLink kind="import" to="/capability/gewu-devices/import">
+            <ActionLink
+              data-testid="gewu-device-import-link"
+              kind="import"
+              to="/capability/gewu-devices/import"
+            >
               设备明细导入
             </ActionLink>
           )}

@@ -3,7 +3,6 @@ package com.pluto.ndi.administration.service;
 import com.pluto.ndi.administration.dto.RegisterDeletion.Register;
 import com.pluto.ndi.administration.dto.RegisterDeletion.Selected;
 import com.pluto.ndi.capabilities.CapabilityRecordDeletion;
-import com.pluto.ndi.capabilities.GewuDeploymentService;
 import com.pluto.ndi.capabilities.IntelligenceKind;
 import com.pluto.ndi.capabilities.IntelligenceService;
 import com.pluto.ndi.production.ProductionRecordDeletion;
@@ -23,17 +22,15 @@ public class RegisterDeletionService {
     private final RevenueRecordDeletion revenue;
     private final ProductionRecordDeletion production;
     private final ProjectRecordDeletion projects;
-    private final GewuDeploymentService gewu;
     private final IntelligenceService intelligence;
     private final CapabilityRecordDeletion capability;
 
     public RegisterDeletionService(RevenueRecordDeletion revenue, ProductionRecordDeletion production,
-                                   ProjectRecordDeletion projects, GewuDeploymentService gewu,
+                                   ProjectRecordDeletion projects,
                                    IntelligenceService intelligence, CapabilityRecordDeletion capability) {
         this.revenue = revenue;
         this.production = production;
         this.projects = projects;
-        this.gewu = gewu;
         this.intelligence = intelligence;
         this.capability = capability;
     }
@@ -57,7 +54,6 @@ public class RegisterDeletionService {
             case PROJECTS -> { return projects.deleteUnlessPending(actor, record.id(), record.version()); }
             case REVENUE -> { return revenue.deleteUnlessPending(actor, record.id(), record.version()); }
             case PRODUCTION -> production.delete(actor, record.id(), record.version());
-            case GEWU -> gewu.delete(actor, record.id(), record.version());
             case GEWU_DEVICE -> capability.deleteDevice(actor, record.id(), record.version());
             case WANGWU, AGENTS_LIVE, AGENTS_DEVELOPMENT ->
                     intelligence.delete(actor, IntelligenceKind.valueOf(register.name()), record.id(), record.version());

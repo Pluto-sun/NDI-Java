@@ -128,7 +128,7 @@ test('督办配置支持集团和省分多人候选、保存和非管理员拦�
   }
 });
 
-test('十一张列表所有可配置字段均在服务端执行，并验证撤销和未知方向', async ({ request }) => {
+test('十张列表所有可配置字段均在服务端执行，并验证撤销和未知方向', async ({ request }) => {
   const catalog = await request.get(root + '/admin/list-columns', { headers });
   const lists = (await catalog.json()).data.lists;
   const paths: Record<string, string> = {
@@ -138,7 +138,6 @@ test('十一张列表所有可配置字段均在服务端执行，并验证撤�
     PRODUCTION: '/production/plans',
     BENCHMARKS: '/benchmarks',
     GEWU_DEVICE: '/capability/gewu-devices',
-    GEWU: '/capability/gewu-deployments',
     WANGWU: '/capability/wangwu',
     AGENTS_LIVE: '/capability/agents-live',
     AGENTS_DEVELOPMENT: '/capability/agents-development',

@@ -1,5 +1,6 @@
 import { expandSidebarGroup } from './antd-helpers';
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { deviceRow, importDevices } from './support/gewuDevices';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { chooseActor, ids } from './support/projects';
@@ -156,7 +157,6 @@ test('全部台账CSV入口、重复参数与无权限账号拦截', async ({ re
   for (const path of [
     '/revenue/entries',
     '/production/plans',
-    '/capability/gewu-deployments',
     '/capability/gewu-devices',
     '/capability/wangwu',
     '/capability/agents-live',
@@ -180,33 +180,7 @@ test('全部台账CSV入口、重复参数与无权限账号拦截', async ({ re
 });
 test('设备父项接口人、行业、详情与CSV字段完整', async ({ page, request }, info) => {
   const name = '父项字段-' + randomUUID();
-  const parent = await post(request, '/capability/gewu-deployments', {
-    provinceId: ids.province,
-    cityId: ids.city,
-    fields: {
-      接口人: '主档接口人',
-      客户名称: '客户',
-      项目名称: name,
-      制造类型: '离散制造',
-      国民经济行业分类: '制造业',
-      所属行业: '装备制造',
-      部署版本: '标准版',
-      上一周期是否已接设备: '是',
-    },
-  });
-  await post(request, `/capability/gewu-deployments/${parent.id}/devices`, {
-    month: '2026-12',
-    fields: {
-      接入设备名称: '设备',
-      当月新增接入设备数量: '1',
-      设备是否可直接连网: '是',
-      设备连网方式: '工业网关',
-      '接入协议（平台侧）': 'MQTT',
-      '接入协议（设备侧）': 'Modbus',
-      '日均数据采集量（条）': '1',
-      使用物模型名称: '模型',
-    },
-  });
+  await importDevices(request, [deviceRow(name)]);
   await page.goto('/capability/gewu-devices?project=' + encodeURIComponent(name));
   await chooseActor(page, ids.admin);
   const table = page.getByRole('table', { name: '已部署格物项目明细' });

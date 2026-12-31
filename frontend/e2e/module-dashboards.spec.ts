@@ -125,26 +125,7 @@ test('计收费用账期口径、未认定记录、具体组织与省内权限',
 
 test('能力统计接口保留原计数范围，已撤下的驾驶舱旧地址跳转', async ({ page, request }, info) => {
   const prefix = randomUUID();
-  const location = { provinceId: ids.province, cityId: ids.city };
   const datasets = [
-    [
-      'gewu-deployments',
-      '格物部署清单',
-      '部署项数量',
-      {
-        ...location,
-        fields: {
-          接口人: '验收',
-          客户名称: '验收客户',
-          项目名称: prefix,
-          制造类型: '流程制造',
-          国民经济行业分类: '食品制造业',
-          所属行业: '食品',
-          部署版本: '1',
-          上一周期是否已接设备: '否',
-        },
-      },
-    ],
     [
       'wangwu',
       '万悟部署情况',
@@ -191,9 +172,7 @@ test('能力统计接口保留原计数范围，已撤下的驾驶舱旧地址�
     const city = await summary(request, root + '/dashboard', ids.reporter);
     await add(request, root, input);
     expect((await summary(request, root + '/dashboard')).count).toBe(before.count + 1);
-    expect((await summary(request, root + '/dashboard', ids.reporter)).count).toBe(
-      city.count + (kind === 'gewu-deployments' ? 1 : 0),
-    );
+    expect((await summary(request, root + '/dashboard', ids.reporter)).count).toBe(city.count);
     totals.push(before.count + 1);
   }
   await page.goto('/workbench/capability');

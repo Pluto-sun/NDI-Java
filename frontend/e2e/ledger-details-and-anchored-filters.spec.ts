@@ -301,14 +301,14 @@ test('排产详情可直达，金额边线和响应式分组在查看与新增�
 });
 
 test('弹窗内的下拉跟随滚动并拦截 Escape，关闭下拉后仍可编辑', async ({ page }) => {
-  await page.goto('/capability/gewu');
+  await page.goto('/capability/agents-live');
   await chooseActor(page, ids.admin);
-  await page.getByRole('button', { name: /^(?:plus )?新增部署$/ }).click();
-  const dialog = page.getByRole('dialog', { name: '新增格物部署' });
+  await page.getByRole('button', { name: /^(?:plus )?新增已上线智能体$/ }).click();
+  const dialog = page.getByRole('dialog', { name: '新增已上线智能体' });
   await dialog.locator('.ant-modal-body').evaluate((element) => {
     element.style.maxHeight = '350px';
   });
-  const trigger = dialog.getByRole('combobox', { name: '省份', exact: true });
+  const trigger = dialog.getByRole('combobox', { name: '省分', exact: true });
   await trigger.press('ArrowDown');
   const panel = page.locator('.ant-select-dropdown:visible');
   await expect(panel).toBeVisible();
@@ -337,7 +337,7 @@ test('弹窗内的下拉跟随滚动并拦截 Escape，关闭下拉后仍可编�
   await expect(dialog).toBeVisible();
 });
 
-test('五类详情与编辑 API 拦截超出范围的地市账号', async ({ request }) => {
+test('四类详情与编辑 API 拦截超出范围的地市账号', async ({ request }) => {
   type Regions = { provinces: { id: string }[]; cities: { id: string; provinceId: string }[] };
   const response = await request.get(api + '/production/plans/reference-data', {
     headers: as(ids.admin),
@@ -366,22 +366,8 @@ test('五类详情与编辑 API 拦截超出范围的地市账号', async ({ req
     planMonth: '2026-11',
     networkOrderAmount: '5',
   };
-  const gewu = {
-    ...location,
-    fields: {
-      接口人: '验收',
-      客户名称: '验收客户',
-      项目名称: name,
-      制造类型: '流程制造',
-      国民经济行业分类: '食品制造业',
-      所属行业: '食品',
-      部署版本: '1',
-      上一周期是否已接设备: '否',
-    },
-  };
   const datasets = [
     ['/production/plans', production, 'plan'],
-    ['/capability/gewu-deployments', gewu, 'deployment'],
     [
       '/capability/wangwu',
       {

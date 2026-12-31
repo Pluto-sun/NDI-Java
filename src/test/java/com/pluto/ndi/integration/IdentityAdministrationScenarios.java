@@ -241,7 +241,6 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
                 "projects", "/formal-projects",
                 "production", "/production/plans",
                 "revenue", "/revenue/entries",
-                "capability.gewu", "/capability/gewu-deployments",
                 "capability.gewu_devices", "/capability/gewu-devices",
                 "capability.wangwu", "/capability/wangwu",
                 "capability.agents_live", "/capability/agents-live",
@@ -314,7 +313,7 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         String list = "/api/v1/list-columns/REVENUE";
         mvc.perform(get(manage).cookie(reader)).andExpect(status().isForbidden());
         mvc.perform(get(manage).cookie(manager)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.lists.length()").value(11));
+                .andExpect(jsonPath("$.data.lists.length()").value(10));
         mvc.perform(get(list)).andExpect(status().isUnauthorized());
         var revenue = com.pluto.ndi.administration.domain.ListColumnCatalog.REVENUE;
         var beforeDenial = columnConfiguration.read(administrator, revenue);
@@ -648,12 +647,12 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         mvc.perform(get("/api/v1/admin/import-templates").cookie(reporter)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/import-templates/FORMAL_PROJECTS").cookie(reporter)).andExpect(status().isForbidden());
 
-        // 2. 管理员读取全部 12 套模板配置
+        // 2. 管理员读取全部 11 套模板配置
         var listResp = mvc.perform(get("/api/v1/admin/import-templates").cookie(manager))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(12))
+                .andExpect(jsonPath("$.data.length()").value(11))
                 .andReturn();
-        assertThat(listResp.getResponse().getContentAsString()).contains("FORMAL_PROJECTS", "AGENT_REVIEWS");
+        assertThat(listResp.getResponse().getContentAsString()).contains("FORMAL_PROJECTS", "AGENT_REVIEWS", "GEWU_DEVICES").doesNotContain("GEWU_DEPLOYMENTS");
 
         // 3. 普通用户按导入权读取生效模板：历史快照仅管理员可读返回 403，有权限的正式项目可读返回 200
         mvc.perform(get("/api/v1/import-templates/HISTORICAL_SNAPSHOTS").cookie(reporter)).andExpect(status().isForbidden());
@@ -786,7 +785,6 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
                 .isEqualTo("\uFEFF\"办理状态\",\"费用账期\",\"项目名称\"");
 
         for (var entry : Map.of(
-                "/api/v1/capability/gewu-deployments/export.csv", "客户名称,项目名称",
                 "/api/v1/capability/gewu-devices/export.csv", "所属省分,项目名称",
                 "/api/v1/capability/wangwu/export.csv", "updated-at,具体名称",
                 "/api/v1/capability/agents-live/export.csv", "省分,智能体名称",
