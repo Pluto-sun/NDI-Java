@@ -22,10 +22,11 @@ test.describe('project-export-download', () => {
       await page.getByRole('button', { name: '查询', exact: true }).click();
       await expect(page.getByRole('row').filter({ hasText: '隔离历史项目' }).first()).toBeVisible();
       const listUrl = page.url();
-      await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
+      await page.getByRole('button', { name: '导出', exact: true }).click();
       const exportModal = page.getByRole('dialog', { name: /配置商机导出/ });
       await expect(page.getByTestId('projects-export-modal')).toBeVisible();
       await expect(exportModal).toBeVisible();
+      await page.getByRole('radio', { name: 'CSV (.csv)', exact: true }).check();
       await exportModal.getByRole('button', { name: '生成导出文件', exact: true }).click();
       await expect(page.getByText(/^导出任务：COMPLETED/)).toBeVisible({ timeout: 20_000 });
 

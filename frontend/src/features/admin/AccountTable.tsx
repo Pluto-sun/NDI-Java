@@ -1,5 +1,5 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import { StatusTag, EmptyState } from '../../shared/ui/OverlayShell';
-import { Table } from 'antd';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
 import { type AdminAccount, type AdminConfiguration } from './api';
 
@@ -24,7 +24,8 @@ export function AccountTable({
   changeStatus: (user: AdminAccount) => Promise<void>;
 }) {
   return (
-    <Table
+    <ManagementTable
+      scope="AccountTable"
       sticky
       aria-label="账号列表"
       size="small"

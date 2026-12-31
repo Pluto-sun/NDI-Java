@@ -181,10 +181,11 @@ function ArchiveDialog({
           <Button
             htmlType="button"
             type="link"
+            data-testid="gewu-archives-refresh"
             disabled={busy || listing.busy}
             onClick={() => void listing.refresh()}
           >
-            刷新列表
+            刷新上传记录
           </Button>
         }
         description={
@@ -205,6 +206,7 @@ function ArchiveDialog({
         {items && (
           <ListPagination
             label="压缩包"
+            data-testid="gewu-archives-refresh"
             disabled={busy || listing.busy}
             page={page}
             totalElements={items.total}

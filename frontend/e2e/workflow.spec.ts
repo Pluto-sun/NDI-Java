@@ -726,6 +726,8 @@ test.describe('notifications', () => {
     await closeCounts();
     await page.unroute('**/api/v1/projects/notification-counts');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.getByRole('button', { name: '消息与审批数量加载失败' })).toBeVisible();
+    await page.reload();
     await openCounts(0, 0);
     await expect(menu.getByRole('alert')).toHaveCount(0);
     expect(

@@ -134,15 +134,17 @@ export function ProjectsPage({
       {canExport && (
         <ActionButton
           kind="export"
+          aria-label="导出"
           icon={<ExportOutlined aria-hidden="true" />}
           loading={exportState.exportBusy}
+          disabled={busy || !!error}
           data-testid="projects-export-btn"
           onClick={() => {
             setError('');
             exportState.openExportModal();
           }}
         >
-          {exportState.exportBusy ? '提交中…' : '按当前条件导出 CSV'}
+          {exportState.exportBusy ? '提交中…' : '导出'}
         </ActionButton>
       )}
       {canImport && (
@@ -171,6 +173,7 @@ export function ProjectsPage({
       <Space orientation="vertical" size={8} style={{ width: '100%' }}>
         <ProjectExportStatusBar
           task={exportState.exportTask}
+          downloading={exportState.downloading}
           onDownload={() => void exportState.downloadExport()}
         />
         {combinedError && (
@@ -197,8 +200,6 @@ export function ProjectsPage({
       query={rawParams.toString()}
       rules={ledgerRules}
       onChange={setSearchParams}
-      onRefresh={() => setReload((v) => v + 1)}
-      loading={busy}
     />
   );
   return (
@@ -262,7 +263,7 @@ export function ProjectsPage({
             selectedFields={exportState.exportFields}
             onChangeFields={exportState.setExportFields}
             onReady={exportState.setExportReady}
-            onSubmit={(fields) => void exportState.submitExport(fields)}
+            onSubmit={exportState.submitExport}
             onClose={() => exportState.setExportOpen(false)}
           />
         </>

@@ -117,3 +117,10 @@ export function resolveColumnState({
     visibleIds: [...fixed, ...visibleMovable],
   };
 }
+
+export function resizeColumn(current: Preferences, id: string, width: number): Preferences {
+  return {
+    ...current,
+    widths: { ...current.widths, [id]: Math.min(maxWidth, Math.max(minWidth, Math.round(width))) },
+  };
+}

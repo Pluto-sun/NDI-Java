@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { Field, ListId } from './api';
 
 export interface ActiveTableExportMeta {
@@ -11,6 +12,13 @@ const activeMeta = new Map<ListId, ActiveTableExportMeta>();
 
 export function setActiveTableExportMeta(list: ListId, meta: ActiveTableExportMeta) {
   activeMeta.set(list, meta);
+  notify();
+  return () => {
+    if (activeMeta.get(list) === meta) {
+      activeMeta.delete(list);
+      notify();
+    }
+  };
 }
 
 export function getActiveTableExportMeta(list: ListId): ActiveTableExportMeta | undefined {
@@ -29,4 +37,22 @@ const ROOT_TO_LIST_ID: Record<string, ListId> = {
 
 export function resolveListIdByRoot(root: string): ListId | undefined {
   return ROOT_TO_LIST_ID[root];
+}
+
+const listeners = new Set<() => void>();
+function notify() {
+  for (const listener of listeners) listener();
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+export function useTableMeta(list?: ListId) {
+  return useSyncExternalStore(
+    subscribe,
+    () => (list ? activeMeta.get(list) : undefined),
+    () => undefined,
+  );
 }

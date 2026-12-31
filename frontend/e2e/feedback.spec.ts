@@ -20,9 +20,13 @@ test('意见收集箱上传、隔离、行内处理、回复复查及删除后�
   await expect(page.getByTestId('feedback-admin-link')).toHaveCount(0);
   expect((await request.get(root + '/admin/feedback', { headers: owner })).status()).toBe(403);
   await page.goto('/account?source=' + 'a'.repeat(300));
+  await expect(page.getByTestId('feedback-box-open')).toHaveText('意见箱');
   await page.getByTestId('feedback-box-open').click();
   await expect(page.getByTestId('feedback-manage-open')).toHaveCount(0);
   await page.getByTestId('feedback-content-input').fill(content);
+  await page.mouse.click(8, 100);
+  await expect(page.getByTestId('feedback-content-input')).toHaveValue(content);
+  await expect(page.getByRole('button', { name: '放弃修改' })).toHaveCount(0);
   const input = page.getByTestId('feedback-images-upload').locator('input[type=file]');
   const png = {
     name: 'feedback.png',

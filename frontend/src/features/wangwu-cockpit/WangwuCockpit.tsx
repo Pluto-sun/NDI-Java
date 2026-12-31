@@ -1,3 +1,4 @@
+import { useCockpitRefresh } from '../../shared/api/useCockpitRefresh';
 import { Alert } from 'antd';
 import {
   CompassOutlined,
@@ -34,6 +35,9 @@ export default function WangwuCockpit() {
   }, []);
 
   const { data, error, busy, refresh } = useLiveQuery(loadOverview, '万悟能力驾驶舱加载失败');
+  useCockpitRefresh(() => {
+    if (!busy) void refresh();
+  });
 
   const kpiItems: KpiItem[] = data
     ? [
@@ -87,6 +91,7 @@ export default function WangwuCockpit() {
           <button
             type="button"
             className="ndi-ck-icon-btn"
+            data-testid="wangwu-cockpit-refresh"
             aria-label="刷新数据"
             disabled={busy}
             onClick={() => void refresh()}

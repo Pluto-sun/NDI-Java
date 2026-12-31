@@ -1,3 +1,4 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import { LockOutlined, SafetyCertificateOutlined, UndoOutlined } from '@ant-design/icons';
 import {
   Alert,
@@ -7,7 +8,6 @@ import {
   Select,
   Skeleton,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -677,7 +677,8 @@ export function ApprovalPoliciesPage() {
               )}
             </div>
 
-            <Table<PolicyRow>
+            <ManagementTable<PolicyRow>
+              scope="ApprovalPoliciesPage"
               size="small"
               rowKey={(row) => row.role.code}
               columns={columns}

@@ -162,13 +162,15 @@ function TopbarMessageCenterInner({
       <Button
         type="text"
         ref={buttonRef}
-        icon={<BellOutlined />}
+        data-testid="topbar-message-open"
+        icon={<BellOutlined style={{ fontSize: 16 }} />}
         aria-label={summaryLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
         title={summaryLabel}
       >
+        消息与审批
         <Tag color={failed ? 'error' : totalCount ? 'red' : 'default'} data-testid="message-count">
           {totalBadge}
         </Tag>

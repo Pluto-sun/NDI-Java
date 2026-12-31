@@ -332,10 +332,14 @@ export const projectsApi = {
       ...jsonBody({ selectedRowNumbers }),
     }),
   exportFields: () => request<import('./types').ExportFieldOption[]>('/exports/fields'),
-  exportProjects: (filter: Omit<ProjectQuery, 'page'>, fields?: string[]) =>
+  exportProjects: (
+    filter: Omit<ProjectQuery, 'page'>,
+    fields: string[],
+    format: ExportTask['format'],
+  ) =>
     requestAt<ExportTask>(opportunityRoot, '/exports', {
       method: 'POST',
-      ...jsonBody({ ...projectFilterValues(filter), ...(fields ? { fields } : {}) }),
+      ...jsonBody({ ...projectFilterValues(filter), fields, format }),
     }),
   exportTask: (id: string) => request<ExportTask>(`/exports/${id}`),
   exportDownload: (id: string) => requestBlob(`/exports/${id}/download`),

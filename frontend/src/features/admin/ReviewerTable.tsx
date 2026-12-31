@@ -1,5 +1,5 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import { TableActionCell } from '../../shared/ui/TableActionCell';
-import { Table } from 'antd';
 import type { AdminAccount, AdminConfiguration } from './api';
 export function ReviewerTable({
   items,
@@ -11,7 +11,8 @@ export function ReviewerTable({
   open: (user: AdminAccount, transfer?: boolean) => void;
 }) {
   return (
-    <Table
+    <ManagementTable
+      scope="ReviewerTable"
       sticky
       size="small"
       style={{ fontVariantNumeric: 'tabular-nums' }}

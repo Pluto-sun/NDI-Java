@@ -128,7 +128,8 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
   const exportModal = page.getByTestId('ledger-export-csv-modal-production');
   await expect(exportModal).toBeVisible();
   const downloadEvent = page.waitForEvent('download');
-  await exportModal.getByRole('button', { name: '确认导出 CSV', exact: true }).click();
+  await exportModal.getByRole('radio', { name: 'CSV (.csv)' }).check();
+  await exportModal.getByRole('button', { name: '确认导出', exact: true }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe('排产计划.csv');
   const text = await readFile((await download.path())!, 'utf8');

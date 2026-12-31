@@ -1,3 +1,4 @@
+import { ResizableTable } from '../../shared/list-columns/ResizableTable';
 import { DeleteFilteredProjects } from './DeleteFilteredProjects';
 import { mayDeleteFiltered } from './deletion';
 import { downloadBlob } from '../../shared/util/downloadAttachment';
@@ -9,7 +10,7 @@ import {
   MergeCellsOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import { App, Form, Space, Table, Typography } from 'antd';
+import { App, Button, Form, Space, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../../shared/auth/PermissionContext';
@@ -440,14 +441,16 @@ export function FormalProjectsPage({
       {canExport && (
         <ActionButton
           kind="export"
+          aria-label="导出"
           icon={<ExportOutlined aria-hidden="true" />}
           data-testid="formal-projects-export-btn"
+          disabled={!colPrefs.ready || exportBusy || loading || !!colPrefs.error}
           onClick={() => {
             setExportError('');
             setExportOpen(true);
           }}
         >
-          按当前条件导出 Excel
+          导出
         </ActionButton>
       )}
       {canImport && (
@@ -553,8 +556,6 @@ export function FormalProjectsPage({
               query={searchParams.toString()}
               rules={LEDGER_RULES}
               onChange={(next) => setSearchParams(next)}
-              onRefresh={() => void loadData()}
-              loading={loading}
             />
           </Space>
           <Space size={8} align="center">
@@ -564,6 +565,11 @@ export function FormalProjectsPage({
                 config={colPrefs.data}
                 list="FORMAL_PROJECTS"
               />
+            )}
+            {colPrefs.error && (
+              <Button data-testid="formal-columns-retry" onClick={() => void colPrefs.refresh()}>
+                重试加载列设置
+              </Button>
             )}
             <ColumnSettingsPopover
               disabled={!colPrefs.ready}
@@ -601,7 +607,8 @@ export function FormalProjectsPage({
         />
       }
     >
-      <Table<FormalProjectItem>
+      <ResizableTable<FormalProjectItem>
+        binding={colPrefs}
         rowKey="id"
         size="small"
         loading={loading}
@@ -637,7 +644,7 @@ export function FormalProjectsPage({
       <ColumnExportModal
         open={exportOpen}
         title="导出配置 · 正式项目"
-        formatLabel="Excel (.xlsx)"
+        loading={!colPrefs.ready}
         columns={allColumns
           .filter((col) => col.key !== 'actions' && colPrefs.ids.includes(col.key))
           .map((col) => ({
@@ -651,18 +658,18 @@ export function FormalProjectsPage({
         defaultColumnIds={colPrefs.defaultOrder}
         submitting={exportBusy}
         error={exportError}
-        okText="确认导出 Excel"
+
         data-testid="formal-projects-export-modal"
         onCancel={() => {
           setExportOpen(false);
           setExportError('');
         }}
-        onConfirm={async (selectedFields) => {
+        onConfirm={async (selectedFields, format) => {
           setExportBusy(true);
           setExportError('');
           try {
-            const blob = await formalApi.export(filter, selectedFields);
-            downloadBlob(blob, '正式项目.xlsx');
+            const blob = await formalApi.export(filter, selectedFields, format);
+            downloadBlob(blob, '正式项目.' + format);
             setExportOpen(false);
           } catch (e) {
             const msg = e instanceof Error ? e.message : '导出失败，请重试';

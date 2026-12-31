@@ -102,9 +102,7 @@ export function ReviewerProvincesPage({ accountId }: { accountId: string }) {
   }
   return (
     <LedgerPageShell title="接口人范围" compact className="settings-ledger management-ledger">
-      {ledger.tools(() => {
-        void load().catch((c) => setError(c.message));
-      }, !accounts)}
+      {ledger.tools()}
       {error && !editor && <Feedback tone="error">{error}</Feedback>}
       {unassigned.length > 0 && (
         <Feedback tone="error">

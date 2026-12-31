@@ -1,0 +1,19 @@
+th:has(> .ndi-resize-handle):not(.ant-table-cell-fix-left):not(.ant-table-cell-fix-right):not(
+    .ant-table-cell-fix-start
+  ):not(.ant-table-cell-fix-end) {
+  position: relative;
+}
+.ndi-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  width: 8px;
+  z-index: 4;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.ndi-resize-handle:hover,
+.ndi-resize-handle:active {
+  border-right: 2px solid #d61f26;
+}

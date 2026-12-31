@@ -39,7 +39,10 @@ export async function backupDownload(
   await page.getByRole('button', { name: '确认创建', exact: true }).click();
   const task = (await (await accepted).json()).data;
   const row = page.getByRole('listitem').filter({ hasText: task.backupCode });
-  await expect(row).toContainText('状态：已完成', { timeout: 30000 });
+  await expect(async () => {
+    await page.getByTestId('admin-backups-refresh').click();
+    await expect(row).toContainText('状态：已完成', { timeout: 1500 });
+  }).toPass({ timeout: 30000 });
   const response = await page.request.get(`/api/v1/admin/backups/${task.id}`);
   expect(response.ok()).toBeTruthy();
   const ready = (await response.json()).data;

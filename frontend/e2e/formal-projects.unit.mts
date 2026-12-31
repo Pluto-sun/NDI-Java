@@ -116,7 +116,13 @@ test('正式项目筛选、冲突、导入与导出', async () => {
   ]);
   const exportSelectedUrl = new URL(calls.at(-1).path, 'http://localhost');
   assert.equal(exportSelectedUrl.pathname, '/api/v1/formal-projects/export');
-  assert.equal(exportSelectedUrl.searchParams.get('fields'), 'unifiedName,contractNo,revenueTotal');
+  assert.equal(exportSelectedUrl.searchParams.has('fields'), false);
+  assert.deepEqual(exportSelectedUrl.searchParams.getAll('selectedFields'), [
+    'unifiedName',
+    'contractNo',
+    'revenueTotal',
+  ]);
+  assert.deepEqual(exportSelectedUrl.searchParams.getAll('format'), ['xlsx']);
   assert.deepEqual(exportSelectedUrl.searchParams.getAll('products'), ['GEWU', 'BIG_DATA']);
 
   const ledgerCompiled = await build({
@@ -143,4 +149,23 @@ test('正式项目筛选、冲突、导入与导出', async () => {
 
   globalThis.fetch = async () => Response.json({ code: 'FORMAL_ALIAS_LOCKED' }, { status: 409 });
   await assert.rejects(formalApi.findConflict('CONTRACT', 'B'), /历史别名，不可复用/);
+});
+test('同步导出移除分页及陈旧的两种选列参数，保留多选筛选和排序', async () => {
+  const { exportQuery } = await import('../src/shared/api/exportQuery.ts');
+  const params = exportQuery(
+    'size=10&page=3&format=bad&format=xlsx&fields=bad&selectedFields=old&province=a&province=b&sortField=month',
+    ['name', 'month'],
+    'csv',
+  );
+  assert.deepEqual(
+    [...params],
+    [
+      ['province', 'a'],
+      ['province', 'b'],
+      ['sortField', 'month'],
+      ['format', 'csv'],
+      ['selectedFields', 'name'],
+      ['selectedFields', 'month'],
+    ],
+  );
 });

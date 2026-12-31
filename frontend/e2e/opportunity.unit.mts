@@ -67,9 +67,13 @@ test('商机权限、阶段、查询、导出与拒绝响应', async () => {
     coCreationBenchmark: 'false',
   }))
     assert.equal(url.searchParams.get(key), value);
-  await projectsApi.exportProjects(filters, ['industryProduct']);
+  await projectsApi.exportProjects(filters, ['industryProduct'], 'csv');
   assert.equal(calls[1].path, '/api/v1/opportunities/exports');
-  assert.deepEqual(JSON.parse(calls[1].init.body), { ...filters, fields: ['industryProduct'] });
+  assert.deepEqual(JSON.parse(calls[1].init.body), {
+    ...filters,
+    format: 'csv',
+    fields: ['industryProduct'],
+  });
   await projectsApi.localActors();
   assert.equal(calls[2].path, '/api/v1/projects/dev/actors');
   globalThis.fetch = async () =>

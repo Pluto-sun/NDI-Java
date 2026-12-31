@@ -1,3 +1,4 @@
+import { scheduleRefresh } from './refreshPolicy';
 import { App } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type Page } from './http';
@@ -54,7 +55,11 @@ export function usePagedList<P extends Page<unknown>>(
       .finally(() => {
         if (!signal.aborted) setLoading(false);
       });
-    return () => controller.abort();
+    const stopRefresh = scheduleRefresh('ledger', refresh);
+    return () => {
+      stopRefresh();
+      controller.abort();
+    };
   }, [list, filters, page, size, sortField, sortDirection, revision, enabled, message]);
 
   async function mutate(operation: () => Promise<string>) {

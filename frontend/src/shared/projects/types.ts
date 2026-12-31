@@ -157,6 +157,7 @@ export interface ProjectRecentActivity {
 }
 
 export interface ExportTask {
+  format: import('../api/exportQuery').ExportFormat;
   fields: string[];
   id: string;
   status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';

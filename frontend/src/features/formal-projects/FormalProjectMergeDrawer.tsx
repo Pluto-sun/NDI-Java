@@ -173,6 +173,7 @@ export function FormalProjectMergeDrawer({
 
   return (
     <DetailDrawerShell
+      maskClosable={!dirty && !submitting}
       testIdPrefix="formal-merge"
       data-testid="formal-project-merge-drawer"
       open={open}

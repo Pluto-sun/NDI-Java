@@ -111,6 +111,7 @@ export function RecognitionFormModal({
 
   return (
     <FormModalShell
+      maskClosable={!approverId && JSON.stringify(initial.current) === JSON.stringify(value)}
       open
       title={entry.recognition ? '修改认定' : '首次认定'}
       width={680}

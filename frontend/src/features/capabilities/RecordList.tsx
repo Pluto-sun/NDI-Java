@@ -94,14 +94,7 @@ export function RecordList({
   const canExport = hasPermission(`${permPrefix}:export`);
   const canImport = hasPermission(`${permPrefix}:import`);
   const canCreate = hasPermission(`${permPrefix}:create`);
-  const viewTools = (
-    <CapabilityViewTools
-      kind={kind}
-      accountId={accountId}
-      loading={listing.busy}
-      onRefresh={listing.refresh}
-    />
-  );
+  const viewTools = <CapabilityViewTools kind={kind} accountId={accountId} />;
   return (
     <LedgerPageShell
       compact

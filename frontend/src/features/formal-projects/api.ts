@@ -1,3 +1,4 @@
+import { exportQuery, type ExportFormat } from '../../shared/api/exportQuery';
 import { query } from './deletion';
 import { requestAt, requestBlobAt, jsonBody, type Page } from '../../shared/api/http';
 import type {
@@ -90,13 +91,11 @@ export const formalApi = {
     params.set('size', String(size));
     return requestAt<Page<FormalProjectItem>>(root, '?' + params);
   },
-  export: (filter: FormalProjectFilter, selectedFields?: string[]) => {
-    const params = query(filter);
-    if (selectedFields?.length) {
-      params.set('fields', selectedFields.join(','));
-    }
-    return requestBlobAt(root, '/export?' + params);
-  },
+  export: (
+    filter: FormalProjectFilter,
+    selectedFields: string[] = [],
+    format: ExportFormat = 'xlsx',
+  ) => requestBlobAt(root, '/export?' + exportQuery(query(filter), selectedFields, format)),
   detail: (id: string) => requestAt<FormalProjectDetail>(root, '/' + encodeURIComponent(id)),
   findConflict: async (refType: RefType, refNo: string) =>
     (

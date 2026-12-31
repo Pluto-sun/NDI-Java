@@ -1,3 +1,4 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import { stripNumber } from '../../shared/contractNumber';
 import { SourceList } from './SourceList';
 import { sourceNumbers } from '../../shared/types/formalMerge';
@@ -16,7 +17,6 @@ import {
   Input,
   Modal,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -454,7 +454,8 @@ export function FormalProjectMergesPage({
         />
       }
     >
-      <Table<FormalProjectMergeRecord>
+      <ManagementTable<FormalProjectMergeRecord>
+        scope="FormalProjectMergesPage"
         rowKey="id"
         size="small"
         loading={loading}

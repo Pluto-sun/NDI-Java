@@ -48,10 +48,14 @@ for (const route of ['/admin/backups', '/admin/list-columns']) {
   test(`${route} refresh keeps the current route`, async ({ page }) => {
     await page.goto(route);
     await chooseActor(page, ids.admin);
-    const refresh = page.getByRole('button', { name: '刷新列表', exact: true });
+    await expect(page.getByRole('button', { name: '刷新列表', exact: true })).toHaveCount(0);
+    const refresh = page.getByRole('button', {
+      name: route === '/admin/backups' ? '刷新备份记录' : '刷新配置',
+      exact: true,
+    });
     if (route === '/admin/list-columns') {
       await expect(page.getByTestId('list-columns-version-tag')).toBeVisible();
-      await expect(page.getByTestId('list-columns-refresh-btn')).toHaveAccessibleName('刷新列表');
+      await expect(page.getByTestId('list-columns-refresh-btn')).toHaveAccessibleName('刷新配置');
     } else {
       await expect(page.getByRole('button', { name: '刷新备份记录', exact: true })).toBeVisible();
     }
@@ -209,6 +213,7 @@ test('切换本地账号刷新权限快照，并按可访问页或个人设置�
     await expect(page).toHaveURL(/\/scheduling$/);
     await expect(page.getByRole('heading', { name: '排产计划', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /^(?:plus )?新增排产$/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '导出', exact: true })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('local-actor-first-accessible-page.png') });
 
     const emptied = await page.request.put(config, {
@@ -327,6 +332,11 @@ test('计收列个性化与管理员固定列/全局隐藏跨账号生效，横�
       'fee-month',
     );
     await expect(adminTable.locator('thead th[data-column-id="category"]')).toHaveCount(0);
+    await management.getByRole('button', { name: '导出', exact: true }).click();
+    await expect(
+      management.getByRole('dialog').getByRole('checkbox', { name: '三化分类' }),
+    ).toHaveCount(0);
+    await management.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
 
     await page.reload();
     panel = await openColumnSettingsPopover(page);

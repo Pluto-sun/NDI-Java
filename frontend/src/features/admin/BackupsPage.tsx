@@ -1,3 +1,4 @@
+import { scheduleRefresh } from '../../shared/api/refreshPolicy';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { ActionButton } from '../../shared/ui/ActionButton';
 import { Skeleton } from 'antd';
@@ -60,24 +61,19 @@ export function BackupsPage({
   useEffect(() => {
     let active = true;
     let fetching = false;
-    let timer: number | undefined;
+
     const controller = new AbortController();
     setLoading(true);
     async function load() {
       if (fetching || !active) return;
       fetching = true;
-      if (timer) window.clearTimeout(timer);
+
       try {
         const result = await backupApi.list(page, controller.signal, ledger.pageSize);
         if (active) {
           setRecords(result.records);
           setEnabled(result.enabled);
           setError('');
-          if (
-            result.records.items.some((item) => ['PENDING', 'RUNNING'].includes(item.status)) &&
-            document.visibilityState === 'visible'
-          )
-            timer = window.setTimeout(() => void load(), 5000);
         }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : '备份列表加载失败');
@@ -86,18 +82,12 @@ export function BackupsPage({
         if (active) setLoading(false);
       }
     }
-    const visible = () => {
-      if (document.visibilityState === 'visible') void load();
-    };
+    const stopRefresh = scheduleRefresh('ledger', load);
     void load();
-    window.addEventListener('focus', visible);
-    document.addEventListener('visibilitychange', visible);
     return () => {
+      stopRefresh();
       active = false;
       controller.abort();
-      window.clearTimeout(timer);
-      window.removeEventListener('focus', visible);
-      document.removeEventListener('visibilitychange', visible);
     };
   }, [page, revision, ledger.pageSize]);
   async function submit() {
@@ -109,7 +99,7 @@ export function BackupsPage({
     try {
       const task = await backupApi.create(requestId.current);
       if (!mounted.current) return;
-      success(`备份任务已受理：${task.backupCode}。请等待状态变为已完成。`);
+      success(`备份任务已受理：${task.backupCode}。请点击「刷新备份记录」查看进度。`);
       requestId.current = null;
       setConfirming(false);
       setPage(0);
@@ -159,13 +149,6 @@ export function BackupsPage({
       title="备份管理"
       headerExtra={
         <div className="filter-actions">
-          <ActionButton
-            kind="secondary"
-            loading={loading}
-            onClick={() => setRevision((v) => v + 1)}
-          >
-            刷新列表
-          </ActionButton>
           <ActionButton
             kind="create"
             ref={createButton}
@@ -237,13 +220,14 @@ export function BackupsPage({
         <span className="title-with-tip">
           <Button
             htmlType="button"
+            data-testid="admin-backups-refresh"
             disabled={loading}
             onClick={() => setRevision((value) => value + 1)}
           >
             刷新备份记录
           </Button>
           <InfoTooltip
-            content="待处理任务在页面可见时每 5 秒刷新；失败不会自动重建。"
+            content="点击「刷新备份记录」查询任务进度，失败不会自动重建。"
             label="备份刷新规则"
             align="right"
           />

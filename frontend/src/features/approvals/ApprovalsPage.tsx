@@ -1,3 +1,4 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import {
   Alert,
   App,
@@ -7,7 +8,6 @@ import {
   Form,
   Skeleton,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -382,7 +382,7 @@ export function ApprovalsPage({
             label="审批中心说明"
             align="right"
           />
-          {ledger.tools(() => setRevision((v) => v + 1), loading)}
+          {ledger.tools()}
         </Space>
       }
       filters={
@@ -602,7 +602,8 @@ export function ApprovalsPage({
           <Skeleton active paragraph={{ rows: 8 }} />
         </div>
       ) : (
-        <Table<UnifiedApprovalItem>
+        <ManagementTable<UnifiedApprovalItem>
+          scope="ApprovalsPage"
           size="small"
           rowKey="id"
           columns={columns}

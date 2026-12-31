@@ -12,6 +12,14 @@ export function useProjectExport(query: ProjectListQuery) {
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState('');
 
+  const [downloading, setDownloading] = useState(false);
+  const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current++;
+    },
+    [query],
+  );
   const currentFields = useRef(exportFields);
   currentFields.current = exportFields;
   const currentQuery = useRef(query);
@@ -19,33 +27,43 @@ export function useProjectExport(query: ProjectListQuery) {
 
   useEffect(() => {
     setExportTask(null);
-  }, [query, exportFields]);
+  }, [query]);
 
   useEffect(() => {
     if (!exportTask || !['PENDING', 'RUNNING'].includes(exportTask.status)) return;
     let active = true;
+    const ticket = generation.current;
     const taskQuery = currentQuery.current;
     const taskFields = currentFields.current;
+    let checking = false;
     const timer = window.setInterval(() => {
+      if (checking) return;
+      checking = true;
       void projectsApi
         .exportTask(exportTask.id)
         .then((result) => {
           if (
             active &&
+            ticket === generation.current &&
             currentQuery.current === taskQuery &&
             currentFields.current === taskFields
           ) {
+            setExportError('');
             setExportTask(result);
           }
         })
         .catch((cause) => {
           if (
             active &&
+            ticket === generation.current &&
             currentQuery.current === taskQuery &&
             currentFields.current === taskFields
           ) {
             setExportError(cause instanceof Error ? cause.message : '导出状态获取失败');
           }
+        })
+        .finally(() => {
+          checking = false;
         });
     }, 2000);
     return () => {
@@ -54,13 +72,13 @@ export function useProjectExport(query: ProjectListQuery) {
     };
   }, [exportTask]);
 
-  async function submitExport(fieldsOverride?: string[]) {
-    const appliedFields = fieldsOverride ?? exportFields;
-    if (!appliedFields?.length) return;
-    if (fieldsOverride) {
-      setExportFields(fieldsOverride);
-      currentFields.current = fieldsOverride;
-    }
+  async function submitExport(fieldsOverride: string[], format: ExportTask['format']) {
+    if (exportBusy || !fieldsOverride.length) return;
+    const token = ++generation.current;
+    setExportTask(null);
+    const appliedFields = fieldsOverride;
+    setExportFields(appliedFields);
+    currentFields.current = appliedFields;
     const appliedQuery = query;
     setExportBusy(true);
     setExportError('');
@@ -70,13 +88,22 @@ export function useProjectExport(query: ProjectListQuery) {
       const result = await projectsApi.exportProjects(
         { ...filter, includeTerminated: true },
         appliedFields,
+        format,
       );
-      if (currentQuery.current === appliedQuery && currentFields.current === appliedFields) {
+      if (
+        token === generation.current &&
+        currentQuery.current === appliedQuery &&
+        currentFields.current === appliedFields
+      ) {
         setExportTask(result);
         setExportOpen(false);
       }
     } catch (cause) {
-      if (currentQuery.current === appliedQuery && currentFields.current === appliedFields) {
+      if (
+        token === generation.current &&
+        currentQuery.current === appliedQuery &&
+        currentFields.current === appliedFields
+      ) {
         setExportError(cause instanceof Error ? cause.message : '导出提交失败');
       }
     } finally {
@@ -85,16 +112,26 @@ export function useProjectExport(query: ProjectListQuery) {
   }
 
   async function downloadExport() {
-    if (!exportTask) return;
+    if (!exportTask || downloading) return;
+    const token = generation.current;
+    setDownloading(true);
+    setExportError('');
     const appliedQuery = query;
     const appliedFields = exportFields;
     try {
       const file = await projectsApi.exportDownload(exportTask.id);
-      if (currentQuery.current === appliedQuery && currentFields.current === appliedFields) {
-        downloadBlob(file, `projects-${exportTask.id}.csv`);
+      if (
+        token === generation.current &&
+        currentQuery.current === appliedQuery &&
+        currentFields.current === appliedFields
+      ) {
+        downloadBlob(file, `projects-${exportTask.id}.${exportTask.format}`);
       }
     } catch (cause) {
-      setExportError(cause instanceof Error ? cause.message : 'CSV 下载失败');
+      if (token === generation.current)
+        setExportError(cause instanceof Error ? cause.message : '文件下载失败');
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -117,5 +154,6 @@ export function useProjectExport(query: ProjectListQuery) {
     openExportModal,
     submitExport,
     downloadExport,
+    downloading,
   };
 }

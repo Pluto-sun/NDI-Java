@@ -104,6 +104,7 @@ export function DeleteFilteredProjects({
         </span>
       </Tooltip>
       <FormModalShell
+        values={confirmation}
         open={!!preview || !!error}
         title="删除筛选结果"
         testIdPrefix={prefix}

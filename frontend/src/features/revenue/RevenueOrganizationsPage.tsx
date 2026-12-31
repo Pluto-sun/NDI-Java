@@ -1,8 +1,9 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import { FormModalShell, EmptyState, StatusTag } from '../../shared/ui/OverlayShell';
 import { localLedgerPage } from '../../shared/ui/LedgerPagination';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { useManagementLedger } from '../../shared/ui/useManagementLedger';
-import { Alert, Form, Select, Space, Table, Typography } from 'antd';
+import { Alert, Form, Select, Space, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
 import { FilterForm, type FilterFieldItem } from '../../shared/ui/FilterForm';
@@ -204,7 +205,7 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
       pagination={pagination}
       toolbar={
         <Space orientation="vertical" size={4} style={{ width: '100%', minWidth: 0 }}>
-          {ledger.tools(() => setRevision((v) => v + 1), items === null)}
+          {ledger.tools()}
           <Typography.Title level={5} style={{ margin: 0, fontSize: 15 }}>
             具体组织归属映射{' '}
             <Typography.Text type="secondary" className="tabular-nums" style={{ fontSize: 13 }}>
@@ -255,7 +256,8 @@ export function RevenueOrganizationsPage({ accountId }: { accountId: string }) {
         </FormModalShell>
       }
     >
-      <Table<OrganizationAssignment>
+      <ManagementTable<OrganizationAssignment>
+        scope="RevenueOrganizationsPage"
         sticky
         size="small"
         rowKey="key"

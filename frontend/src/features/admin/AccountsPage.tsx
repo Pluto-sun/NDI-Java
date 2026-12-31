@@ -181,9 +181,7 @@ export function AccountsPage({
       compact
       className="settings-ledger management-ledger"
     >
-      {ledger.tools(() => {
-        void load().catch((c) => setError(c.message));
-      }, loading)}
+      {ledger.tools()}
       <div className="page-heading">
         <div className="title-with-stage">
           <label className="role-view-picker" style={{ whiteSpace: 'nowrap' }}>

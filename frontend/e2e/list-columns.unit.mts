@@ -123,3 +123,10 @@ test('默认折叠列在首次访问、旧缓存无 hiddenCustomized 及版本�
     'benchmark',
   ]);
 });
+test('调宽限幅且保留个人顺序和显隐', async () => {
+  const { resizeColumn } = await import('../src/shared/list-columns/columnState.ts');
+  const initial = { order: ['b', 'a'], hidden: ['c'], widths: { b: 155 } };
+  assert.deepEqual(resizeColumn(initial, 'a', -10), { ...initial, widths: { b: 155, a: 72 } });
+  assert.equal(resizeColumn(initial, 'a', 900).widths.a, 520);
+  assert.deepEqual(initial.widths, { b: 155 });
+});

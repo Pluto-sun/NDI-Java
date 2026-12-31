@@ -1,6 +1,7 @@
+import { useCockpitRefresh } from '../../shared/api/useCockpitRefresh';
 import { projectStageLabel, OPPORTUNITY_COCKPIT_TABS } from '../../shared/projects/stageMeta';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, Popover } from 'antd';
 import {
@@ -102,6 +103,16 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const main = useLiveQuery(load, '驾驶舱加载失败');
   const regions = useLiveQuery(loadRegions, '区域分布加载失败');
   const trend = useLiveQuery(loadTrend, '趋势分析加载失败');
+  const activitiesRefresh = useRef<(() => void) | null>(null);
+  const refreshAll = () => {
+    if (main.busy || regions.busy || trend.busy) return;
+    void main.refresh();
+    void regions.refresh();
+    void trend.refresh();
+    activitiesRefresh.current?.();
+  };
+  useCockpitRefresh(refreshAll);
+
   const data = main.data;
 
   const stageName = (code: string) => projectStageLabel(code, reference.stages);
@@ -285,11 +296,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
         disabled={main.busy || regions.busy || trend.busy}
         title="刷新驾驶舱"
         aria-label="刷新驾驶舱"
-        onClick={() => {
-          void main.refresh();
-          void regions.refresh();
-          void trend.refresh();
-        }}
+        onClick={refreshAll}
+        data-testid="workbench-cockpit-refresh"
       >
         <ReloadOutlined spin={main.busy || regions.busy || trend.busy} aria-hidden="true" />
       </button>
@@ -305,7 +313,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
       footer={
         <>
           <span>
-            统计区间 {range.from} 至 {range.to} · 商机唯一所属月份不重复累计 · 每 30 秒自动刷新
+            统计区间 {range.from} 至 {range.to} · 商机唯一所属月份不重复累计 · 每 30 分钟自动刷新
           </span>
           <span>{main.updatedAt ? `更新于 ${dateTime(main.updatedAt)}` : ''}</span>
         </>
@@ -346,7 +354,11 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                 )}
               </TechPanel>
 
-              <DashboardActivities filter={filter} stageLabel={stageLabel} />
+              <DashboardActivities
+                refreshRef={activitiesRefresh}
+                filter={filter}
+                stageLabel={stageLabel}
+              />
             </div>
 
             {/* 中列：上 64% 区域经营分布（固定全国地图，取消下钻） + 下 36% 趋势分析 */}

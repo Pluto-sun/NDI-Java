@@ -1,10 +1,23 @@
+import type { ExportFormat } from '../api/exportQuery';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   CloseOutlined,
   HolderOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Checkbox, Empty, Flex, Input, Space, Tag, Typography, theme } from 'antd';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Empty,
+  Flex,
+  Input,
+  Space,
+  Radio,
+  Tag,
+  Typography,
+  theme,
+} from 'antd';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { moveColumn } from '../list-columns/ColumnChoices';
 import { FormModalShell } from './OverlayShell';
@@ -20,7 +33,7 @@ export interface ExportColumnOption {
 export interface ColumnExportModalProps {
   open: boolean;
   title: string;
-  formatLabel?: string;
+
   columns: ExportColumnOption[];
   /** 当前列表可见列（按当前表格显示顺序），弹窗打开时默认勾选 */
   visibleColumnIds: string[];
@@ -32,7 +45,7 @@ export interface ColumnExportModalProps {
   error?: string;
   okText?: string;
   onCancel: () => void;
-  onConfirm: (selectedFieldIds: string[]) => void | Promise<void>;
+  onConfirm: (selectedFieldIds: string[], format: ExportFormat) => void | Promise<void>;
   'data-testid'?: string;
 }
 
@@ -51,7 +64,7 @@ function dedupeAllowed(ids: string[], allowedSet: Set<string>): string[] {
 export function ColumnExportModal({
   open,
   title,
-  formatLabel,
+
   columns,
   visibleColumnIds,
   defaultColumnIds,
@@ -65,6 +78,10 @@ export function ColumnExportModal({
   'data-testid': testId = 'column-export-modal',
 }: ColumnExportModalProps) {
   const { token } = theme.useToken();
+  const [format, setFormat] = useState<ExportFormat>('xlsx');
+  useEffect(() => {
+    if (open) setFormat('xlsx');
+  }, [open]);
   const [selected, setSelected] = useState<string[]>([]);
   const [keyword, setKeyword] = useState('');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -93,12 +110,13 @@ export function ColumnExportModal({
     return valid.length ? valid : resolvedDefaultIds;
   }, [visibleColumnIds, allowedSet, resolvedDefaultIds]);
 
+  const selectionKey = JSON.stringify(resolvedVisibleIds);
   useEffect(() => {
     if (!open) return;
     setSelected(resolvedVisibleIds);
     setKeyword('');
     setDragIndex(null);
-  }, [open, resolvedVisibleIds]);
+  }, [open, selectionKey]);
 
   const filteredColumns = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -148,23 +166,42 @@ export function ColumnExportModal({
   return (
     <FormModalShell
       open={open}
+      dirty={open && !loading && (format !== 'xlsx' || JSON.stringify(selected) !== selectionKey)}
       title={
         <Space size={8} align="center">
           <span>{title}</span>
-          {formatLabel && <Tag style={{ marginInlineEnd: 0, fontWeight: 400 }}>{formatLabel}</Tag>}
         </Space>
       }
       width={760}
       okText={submitting ? '正在导出…' : okText}
       cancelText="取消"
       submitting={submitting}
-      okDisabled={loading || submitting || selected.length === 0}
-      onOk={() => void onConfirm(selected)}
+      okDisabled={
+        loading || submitting || selected.length === 0 || selected.some((id) => !allowedSet.has(id))
+      }
+      onOk={() => void onConfirm(selected, format)}
       onCancel={onCancel}
       testIdPrefix="column-export"
       data-testid={testId}
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+        <Space>
+          <Typography.Text strong>导出格式</Typography.Text>
+          <Radio.Group
+            aria-label="导出格式"
+            disabled={submitting || loading}
+            value={format}
+            onChange={(event) => setFormat(event.target.value)}
+          >
+            <Radio data-testid="column-export-format-xlsx" value="xlsx">
+              Excel (.xlsx)
+            </Radio>
+            <Radio data-testid="column-export-format-csv" value="csv">
+              CSV (.csv)
+            </Radio>
+          </Radio.Group>
+        </Space>
+        {!loading && !availableColumns.length && <Alert type="warning" title="没有可导出的字段" />}
         <Flex align="center" justify="space-between" wrap="wrap" gap={8}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             默认勾选当前列表可见列（按当前表格显示顺序），右侧可拖拽或点击上下键调整导出列序。
@@ -248,6 +285,7 @@ export function ColumnExportModal({
                 filteredColumns.map((col) => (
                   <Checkbox
                     key={col.id}
+                    data-testid="column-export-field-check"
                     checked={selected.includes(col.id)}
                     disabled={loading || submitting}
                     onChange={(e) => toggleField(col.id, e.target.checked)}
@@ -282,6 +320,8 @@ export function ColumnExportModal({
                     return (
                       <li
                         key={id}
+                        data-testid="column-export-order-item"
+                        data-field={id}
                         draggable={!submitting}
                         className={dragIndex === index ? 'column-choice-dragging' : undefined}
                         onDragStart={() => setDragIndex(index)}
@@ -358,7 +398,9 @@ export function ColumnExportModal({
           </div>
         </div>
 
-        {selected.length === 0 && <Alert type="error" showIcon title="请至少选择一个导出字段。" />}
+        {!loading && availableColumns.length > 0 && selected.length === 0 && (
+          <Alert type="error" showIcon title="请至少选择一个导出字段。" />
+        )}
         {error && <Alert type="error" showIcon title={error} />}
       </Space>
     </FormModalShell>

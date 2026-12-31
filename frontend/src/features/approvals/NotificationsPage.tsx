@@ -1,4 +1,5 @@
-import { Alert, Badge, Empty, Form, Skeleton, Space, Table, Tag, Typography } from 'antd';
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
+import { Alert, Badge, Empty, Form, Skeleton, Space, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -264,7 +265,7 @@ export function NotificationsPage({
             label="消息通知说明"
             align="right"
           />
-          {ledger.tools(() => setRevision((v) => v + 1), busy)}
+          {ledger.tools()}
         </Space>
       }
       filters={
@@ -307,7 +308,8 @@ export function NotificationsPage({
           <Skeleton active paragraph={{ rows: 8 }} />
         </div>
       ) : (
-        <Table<UnifiedNotificationItem>
+        <ManagementTable<UnifiedNotificationItem>
+          scope="NotificationsPage"
           size="small"
           rowKey="id"
           columns={columns}

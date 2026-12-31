@@ -990,7 +990,8 @@ test.describe('revenue', () => {
     const exportModal = page.getByTestId('ledger-export-csv-modal-revenue');
     await expect(exportModal).toBeVisible();
     const download = page.waitForEvent('download');
-    await exportModal.getByRole('button', { name: '确认导出 CSV', exact: true }).click();
+    await exportModal.getByRole('radio', { name: 'CSV (.csv)' }).check();
+    await exportModal.getByRole('button', { name: '确认导出', exact: true }).click();
     const path = info.outputPath('计收.csv');
     await (await download).saveAs(path);
     const lines = (await readFile(path, 'utf8')).trim().split(/\r?\n/);

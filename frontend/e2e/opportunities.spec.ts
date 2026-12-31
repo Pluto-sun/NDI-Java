@@ -2484,7 +2484,8 @@ test.describe('project-dates', () => {
     const submitted = page.waitForResponse(
       (response) => response.url().endsWith('/exports') && response.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
+    await page.getByRole('button', { name: '导出', exact: true }).click();
+    await page.getByRole('radio', { name: 'CSV (.csv)', exact: true }).check();
     await page.getByRole('button', { name: '生成导出文件', exact: true }).click();
     const response = await submitted;
     expect(response.ok(), await response.text()).toBeTruthy();
@@ -2593,7 +2594,8 @@ test.describe('project-filters', () => {
     const submitted = page.waitForResponse(
       (response) => response.url().endsWith('/exports') && response.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
+    await page.getByRole('button', { name: '导出', exact: true }).click();
+    await page.getByRole('radio', { name: 'CSV (.csv)', exact: true }).check();
     await page.getByRole('button', { name: '生成导出文件', exact: true }).click();
     const response = await submitted;
     expect(response.ok(), await response.text()).toBeTruthy();
@@ -2816,7 +2818,8 @@ test.describe('project-region-filters', () => {
       (response) =>
         response.url().endsWith('/opportunities/exports') && response.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: '按当前条件导出 CSV', exact: true }).click();
+    await page.getByRole('button', { name: '导出', exact: true }).click();
+    await page.getByRole('radio', { name: 'CSV (.csv)', exact: true }).check();
     await page.getByRole('button', { name: '生成导出文件', exact: true }).click();
     const exportResponse = await exporting;
     expect(exportResponse.ok(), await exportResponse.text()).toBeTruthy();
@@ -3600,7 +3603,7 @@ test.describe('workbench-refresh', () => {
     const before = Number((await count.innerText()).replaceAll(',', '').replace('个', ''));
     const name = `自动刷新-${randomUUID()}`;
     await createProject(request, name);
-    await page.clock.fastForward(30_000);
+    await page.clock.fastForward(1_800_000);
     await expect(count).toHaveText((before + 1).toLocaleString('zh-CN') + '个');
     const activities = page.getByTestId('dashboard-activities');
     await expect(
@@ -3608,7 +3611,7 @@ test.describe('workbench-refresh', () => {
     ).toBeVisible();
     await expect(activities.getByRole('listitem').filter({ hasText: name })).toBeVisible();
     fail = true;
-    await page.clock.fastForward(30_000);
+    await page.clock.fastForward(1_800_000);
     await expect(page.getByRole('alert')).toContainText('当前保留上次成功数据');
     await expect(count).toHaveText((before + 1).toLocaleString('zh-CN') + '个');
     fail = false;
@@ -3624,6 +3627,8 @@ test.describe('workbench-refresh', () => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
       document.dispatchEvent(new Event('visibilitychange'));
     });
+    expect(overviewRequests).toBe(calls);
+    await page.clock.fastForward(1_800_000);
     await expect.poll(() => overviewRequests).toBe(calls + 1);
     await expect(refresh).toBeEnabled();
     expect(historyRequests).toBe(0);
@@ -3648,13 +3653,13 @@ test.describe('workbench-refresh', () => {
         .getByTestId('project-dashboard')
         .locator('a[href^="/projects/"],a[href^="/opportunities/"]'),
     ).toHaveCount(0);
-    await page.clock.fastForward(30_000);
+    await page.clock.fastForward(1_800_000);
     await expect(activities.getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
     await page.getByRole('link', { name: '返回工作台', exact: true }).click();
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
     const ended = overviewRequests;
-    await page.clock.fastForward(60_000);
+    await page.clock.fastForward(1_800_000);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     expect(overviewRequests).toBe(ended);
   });
@@ -3684,7 +3689,7 @@ test.describe('workbench-refresh', () => {
     await refresh.click();
     await expect(page.getByRole('button', { name: '刷新驾驶舱', exact: true })).toBeDisabled();
     await expect.poll(() => calls).toBe(1);
-    await page.clock.fastForward(90_000);
+    await page.clock.fastForward(1_800_000);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     expect(calls).toBe(1);
     await page.getByRole('link', { name: '返回工作台', exact: true }).click();

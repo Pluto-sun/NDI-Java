@@ -103,7 +103,7 @@ for (const [width, height] of [
         list
           .getByRole('group', { name: '列表视图工具' })
           .getByRole('button', { name: '刷新列表', exact: true }),
-      ).toBeVisible();
+      ).toHaveCount(0);
       if (domain === 'agent-reviews') {
         await expect(
           list

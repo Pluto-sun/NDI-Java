@@ -39,10 +39,12 @@ for (const [route, key, fixed] of [
     await page.getByRole('textbox', { name: '视图名称' }).fill(name);
     await page.getByRole('button', { name: '保存', exact: true }).click();
     await page.reload();
-    await page
-      .getByRole('group', { name: '列表视图工具' })
-      .getByRole('button', { name: '刷新列表', exact: true })
-      .click();
+    await expect(
+      page
+        .getByRole('group', { name: '列表视图工具' })
+        .getByRole('button', { name: '刷新列表', exact: true }),
+    ).toHaveCount(0);
+    await page.reload();
     await expect(page).toHaveURL((url) => url.searchParams.get(key) === value);
     await expect(tools.locator('.ant-tag')).toHaveCount(0);
     await expect(tools.getByRole('button', { name: '清空筛选' })).toHaveCount(0);

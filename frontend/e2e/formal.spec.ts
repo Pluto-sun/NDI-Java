@@ -354,7 +354,8 @@ test('/projects saved view, URL history, filters and refresh', async ({ page }, 
   await page.reload();
   expect((await reload).ok()).toBeTruthy();
   const refresh = filtered();
-  await tools.getByRole('button', { name: '刷新列表', exact: true }).click();
+  await expect(tools.getByRole('button', { name: '刷新列表', exact: true })).toHaveCount(0);
+  await page.reload();
   expect((await refresh).ok()).toBeTruthy();
   await expect(page).toHaveURL((url) => url.searchParams.get('keyword') === value);
   await expect(tools.locator('.ant-tag')).toHaveCount(0);

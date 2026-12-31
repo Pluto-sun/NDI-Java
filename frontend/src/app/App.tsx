@@ -1,3 +1,4 @@
+import { TableAccount } from '../shared/list-columns/ResizableTable';
 import { Button, Layout } from 'antd';
 import { Suspense, useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
@@ -156,87 +157,89 @@ export function App() {
 
   return (
     <PermissionProvider permissions={effectivePermissions} isAdmin={isAdmin}>
-      <Layout className="app-shell ndi-antd-layout" data-testid="app-shell">
-        {!['', '/login', '/external/gewu', '/workbench/capability'].includes(cockpitPath) && (
-          <WorkbenchTab />
-        )}
-        <a className="skip-link" href="#main-content">
-          跳到主内容
-        </a>
-        <Sider
-          width={232}
-          collapsed={collapsed}
-          collapsedWidth={80}
-          theme="light"
-          className="sidebar ndi-antd-sider ndi-antd-scope"
-          data-testid="app-sidebar"
-        >
-          <Button
-            block
-            aria-label={collapsed ? '展开侧栏' : '折叠侧栏'}
-            aria-expanded={!collapsed}
-            style={{ marginBottom: collapsed ? 0 : 14 }}
-            onClick={() => {
-              const next = !collapsed;
-              setCollapsed(next);
-              try {
-                writeCollapsed(window.localStorage, next);
-              } catch {
-                /* Disabled storage */
-              }
-            }}
-          >
-            {collapsed ? '展开' : '折叠侧栏'}
-          </Button>
-          {!collapsed && <BrandLogo />}
-          <ModuleNavigation
+      <TableAccount.Provider value={me.id}>
+        <Layout className="app-shell ndi-antd-layout" data-testid="app-shell">
+          {!['', '/login', '/external/gewu', '/workbench/capability'].includes(cockpitPath) && (
+            <WorkbenchTab />
+          )}
+          <a className="skip-link" href="#main-content">
+            跳到主内容
+          </a>
+          <Sider
+            width={232}
             collapsed={collapsed}
-            canCreate={canCreate}
-            canImport={canImport}
-            admin={isAdmin}
-            reviewAccess={can('capability.agent_reviews:view')}
-          />
-        </Sider>
-        <Layout className="main-shell">
-          <AppHeader
-            me={me}
-            mode={mode}
-            title={title}
-            canViewApprovals={can('approvals:view')}
-            canViewNotifications={can('notifications:view')}
-            loggingOut={session.loggingOut}
-            confirmLogout={session.confirmLogout}
-            logoutError={session.logoutError}
-            onOpenLogoutConfirm={() => {
-              session.setLogoutError('');
-              session.setConfirmLogout(true);
-            }}
-            onCloseLogoutConfirm={() => session.setConfirmLogout(false)}
-            onConfirmLogout={session.handleLogout}
-            onSwitchActor={() => session.clearAccount()}
-          />
-          <Content className={contentClassName} id="main-content">
-            {session.error && <Feedback tone="error">{session.error}</Feedback>}
-            <RouteErrorBoundary key={routeKey}>
-              <Suspense fallback={<Loading />}>
-                <AppRoutes
-                  me={me}
-                  profile={session.profile}
-                  reference={reference}
-                  mode={mode}
-                  isAdmin={isAdmin}
-                  can={can}
-                  fallbackRoute={fallbackRoute}
-                  loginTarget={session.loginTarget}
-                  onReferenceChanged={session.handleReferenceChanged}
-                  onProfileUpdated={session.handleProfileUpdated}
-                  onClearAccount={session.clearAccount}
-                />
-              </Suspense>
-            </RouteErrorBoundary>
-          </Content>
+            collapsedWidth={80}
+            theme="light"
+            className="sidebar ndi-antd-sider ndi-antd-scope"
+            data-testid="app-sidebar"
+          >
+            <Button
+              block
+              aria-label={collapsed ? '展开侧栏' : '折叠侧栏'}
+              aria-expanded={!collapsed}
+              style={{ marginBottom: collapsed ? 0 : 14 }}
+              onClick={() => {
+                const next = !collapsed;
+                setCollapsed(next);
+                try {
+                  writeCollapsed(window.localStorage, next);
+                } catch {
+                  /* Disabled storage */
+                }
+              }}
+            >
+              {collapsed ? '展开' : '折叠侧栏'}
+            </Button>
+            {!collapsed && <BrandLogo />}
+            <ModuleNavigation
+              collapsed={collapsed}
+              canCreate={canCreate}
+              canImport={canImport}
+              admin={isAdmin}
+              reviewAccess={can('capability.agent_reviews:view')}
+            />
+          </Sider>
+          <Layout className="main-shell">
+            <AppHeader
+              me={me}
+              mode={mode}
+              title={title}
+              canViewApprovals={can('approvals:view')}
+              canViewNotifications={can('notifications:view')}
+              loggingOut={session.loggingOut}
+              confirmLogout={session.confirmLogout}
+              logoutError={session.logoutError}
+              onOpenLogoutConfirm={() => {
+                session.setLogoutError('');
+                session.setConfirmLogout(true);
+              }}
+              onCloseLogoutConfirm={() => session.setConfirmLogout(false)}
+              onConfirmLogout={session.handleLogout}
+              onSwitchActor={() => session.clearAccount()}
+            />
+            <Content className={contentClassName} id="main-content">
+              {session.error && <Feedback tone="error">{session.error}</Feedback>}
+              <RouteErrorBoundary key={routeKey}>
+                <Suspense fallback={<Loading />}>
+                  <AppRoutes
+                    me={me}
+                    profile={session.profile}
+                    reference={reference}
+                    mode={mode}
+                    isAdmin={isAdmin}
+                    can={can}
+                    fallbackRoute={fallbackRoute}
+                    loginTarget={session.loginTarget}
+                    onReferenceChanged={session.handleReferenceChanged}
+                    onProfileUpdated={session.handleProfileUpdated}
+                    onClearAccount={session.clearAccount}
+                  />
+                </Suspense>
+              </RouteErrorBoundary>
+            </Content>
+          </Layout>
         </Layout>
-      </Layout>
+      </TableAccount.Provider>
     </PermissionProvider>
   );
 }

@@ -1,3 +1,4 @@
+import { scheduleRefresh } from '../../shared/api/refreshPolicy';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { NOTIFICATION_COUNTS_CHANGED } from '../../shared/events/notificationEvents';
@@ -7,7 +8,7 @@ import type { NotificationCounts } from '../../shared/types';
 type Snapshot = { actorId: string; counts: NotificationCounts | null; failed: boolean };
 
 export function useNotificationCounts(actorId: string) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   useEffect(() => {
     let active = true;
@@ -34,25 +35,18 @@ export function useNotificationCounts(actorId: string) {
         }
       }
     }
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
-    };
     const onChanged = () => {
       void refresh();
     };
     void refresh();
-    const timer = window.setInterval(onVisible, 30_000);
-    window.addEventListener('focus', onVisible);
-    document.addEventListener('visibilitychange', onVisible);
+    const stopRefresh = scheduleRefresh('ledger', refresh);
     window.addEventListener(NOTIFICATION_COUNTS_CHANGED, onChanged);
     return () => {
+      stopRefresh();
       active = false;
       controller.abort();
-      window.clearInterval(timer);
-      window.removeEventListener('focus', onVisible);
-      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener(NOTIFICATION_COUNTS_CHANGED, onChanged);
     };
-  }, [actorId, pathname]);
+  }, [actorId, pathname, search]);
   return snapshot?.actorId === actorId ? snapshot : { actorId, counts: null, failed: false };
 }

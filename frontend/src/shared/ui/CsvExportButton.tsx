@@ -1,8 +1,9 @@
+import { exportQuery, type ExportFormat } from '../api/exportQuery';
 import { useState } from 'react';
 import { requestBlobAt } from '../api/http';
 import { downloadWorkbook } from '../imports/importWizard';
 import type { ListId } from '../list-columns/api';
-import { getActiveTableExportMeta, resolveListIdByRoot } from '../list-columns/visibleColumnsStore';
+import { useTableMeta, resolveListIdByRoot } from '../list-columns/visibleColumnsStore';
 import { ActionButton } from './ActionButton';
 import { ColumnExportModal, type ExportColumnOption } from './ColumnExportModal';
 import { Feedback } from './Feedback';
@@ -34,8 +35,8 @@ export function CsvExportButton({
 
   const listId = list ?? resolveListIdByRoot(root);
 
+  const meta = useTableMeta(listId);
   function readModalSnapshot() {
-    const meta = listId ? getActiveTableExportMeta(listId) : undefined;
     const hiddenSet = new Set(meta?.hiddenFields ?? []);
     const baseColumns: ExportColumnOption[] =
       propColumns ??
@@ -63,21 +64,17 @@ export function CsvExportButton({
     };
   }
 
-  async function doExport(selectedFields?: string[]) {
+  async function doExport(selectedFields: string[], format: ExportFormat) {
     setBusy(true);
     setError('');
-    const params = new URLSearchParams(query);
-    params.delete('page');
-    params.delete('size');
-    params.delete('fields');
-    params.delete('selectedFields');
-    if (selectedFields?.length) {
-      params.set('fields', selectedFields.join(','));
-    }
+    const params = exportQuery(query, selectedFields, format);
     try {
       downloadWorkbook(
-        await requestBlobAt(root, '/export.csv?' + params.toString()),
-        filename + '.csv',
+        await requestBlobAt(
+          root,
+          (listId === 'GEWU_DEVICE' ? '/export?' : '/export.csv?') + params.toString(),
+        ),
+        filename + '.' + format,
       );
       setOpen(false);
     } catch (cause) {
@@ -91,8 +88,9 @@ export function CsvExportButton({
     <>
       <ActionButton
         kind="export"
+        aria-label="导出"
         loading={busy}
-        disabled={busy}
+        disabled={busy || (!meta && !propColumns)}
         title="配置导出字段并导出当前已应用筛选条件内的全部记录"
         className="ndi-antd-scope"
         data-testid={`ledger-export-csv-btn${listId ? '-' + listId.toLowerCase() : ''}`}
@@ -102,31 +100,29 @@ export function CsvExportButton({
           if (snapshot.columns.length > 0) {
             setModalSnapshot(snapshot);
             setOpen(true);
-          } else {
-            void doExport();
           }
         }}
       >
-        {busy ? '导出中…' : '导出 CSV'}
+        {busy ? '导出中…' : '导出'}
       </ActionButton>
       {error && !open && <Feedback tone="error">{error}</Feedback>}
       {open && modalSnapshot && (
         <ColumnExportModal
           open={open}
           title={`导出配置 · ${filename}`}
-          formatLabel="CSV (.csv)"
+
           columns={modalSnapshot.columns}
           visibleColumnIds={modalSnapshot.visibleIds}
           defaultColumnIds={modalSnapshot.defaultIds}
           submitting={busy}
           error={error}
-          okText="确认导出 CSV"
+
           data-testid={`ledger-export-csv-modal${listId ? '-' + listId.toLowerCase() : ''}`}
           onCancel={() => {
             setOpen(false);
             setError('');
           }}
-          onConfirm={(fields) => void doExport(fields)}
+          onConfirm={doExport}
         />
       )}
     </>

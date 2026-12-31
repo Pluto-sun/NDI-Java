@@ -1,3 +1,4 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import { localLedgerPage } from '../../shared/ui/LedgerPagination';
 import { ActionLink } from '../../shared/ui/ActionButton';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
@@ -56,9 +57,7 @@ export function HistoricalSnapshotsPage({ accountId }: { accountId: string }) {
           onChange={(value) => ledger.set('month', value)}
         />
       </div>{' '}
-      {ledger.tools(() => {
-        void months.refresh();
-      }, months.busy)}
+      {ledger.tools()}
       <section className="panel" aria-labelledby="imported-months-heading">
         <h2 id="imported-months-heading" className="title-with-tip">
           有效补录月份
@@ -78,7 +77,8 @@ export function HistoricalSnapshotsPage({ accountId }: { accountId: string }) {
           </>
         ) : (
           <div className="table-scroll">
-            <Table
+            <ManagementTable
+              scope="HistoricalSnapshotsPage"
               aria-label="已确认的整月补录版本"
               size="small"
               style={{ fontVariantNumeric: 'tabular-nums' }}

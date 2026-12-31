@@ -131,7 +131,7 @@ test('产品筛选按 OR 去重，保存到列表 URL 并交给导出', async ({
     (response) =>
       response.url().endsWith('/opportunities/exports') && response.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: '按当前条件导出 CSV' }).click();
+  await page.getByRole('button', { name: '导出' }).click();
   await page.getByRole('button', { name: '生成导出文件' }).click();
   expect((await exporting).request().postDataJSON().productCodes).toEqual(['NETWORK', 'GEWU']);
 });
@@ -269,7 +269,8 @@ test('排产详情可直达，金额边线和响应式分组在查看与新增�
   const list = page.getByTestId('production-page');
   await expect(list.locator('tfoot')).toContainText('本页合计（当前筛选，本页 1 条）');
   await expect(list.locator('tfoot')).toContainText('28.00');
-  await list.getByRole('button', { name: '刷新列表', exact: true }).click();
+  await expect(list.getByRole('button', { name: '刷新列表', exact: true })).toHaveCount(0);
+  await page.reload();
   await expect(list.locator('tfoot')).toContainText('28.00');
   await expect(page).toHaveURL(new RegExp('month=2026-11'));
   await page.goto('/scheduling/' + entry.id);
@@ -406,7 +407,7 @@ test('四类详情与编辑 API 拦截超出范围的地市账号', async ({ req
   }
 });
 
-test('详情定时刷新后，编辑仍使用开始编辑时的版本', async ({ page, request }) => {
+test('详情切窗不重拉，编辑仍使用开始编辑时的版本', async ({ page, request }) => {
   const plan = {
     reviewerName: '验收',
     planMonth: '2026-11',
@@ -426,12 +427,19 @@ test('详情定时刷新后，编辑仍使用开始编辑时的版本', async ({
     data: { version: 0, plan: { ...plan, remark: '其他账号先保存' } },
   });
   expect(changed.ok(), await changed.text()).toBeTruthy();
-  const refreshed = page.waitForResponse(
-    (result) =>
-      result.url().endsWith('/production/plans/' + id) && result.request().method() === 'GET',
-  );
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  expect((await (await refreshed).json()).data.version).toBe(1);
+  let reads = 0;
+  page.on('request', (req) => {
+    if (req.url() === endpoint && req.method() === 'GET') reads++;
+  });
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(remark).toHaveValue('详情里的修改');
+  expect(reads).toBe(0);
+  expect(
+    (await (await request.get(endpoint, { headers: as(ids.admin) })).json()).data.version,
+  ).toBe(1);
   await page.getByRole('button', { name: '保存排产', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('记录或任务已变化');
   await page.getByRole('button', { name: '取消', exact: true }).click();

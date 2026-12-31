@@ -1,3 +1,4 @@
+import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -13,7 +14,6 @@ import {
   Skeleton,
   Space,
   Switch,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -46,7 +46,7 @@ function reorderItems<T>(items: T[], from: number, to: number): T[] {
 
 function formatAdminError(cause: unknown, actionLabel: string): string {
   if (cause instanceof ApiError && cause.status === 409) {
-    return `模板配置已被其他管理员更新（版本冲突 409），请点击「刷新列表」获取最新配置后再${actionLabel}。`;
+    return `模板配置已被其他管理员更新（版本冲突 409），请点击「刷新配置」获取最新配置后再${actionLabel}。`;
   }
   return cause instanceof Error ? cause.message : `${actionLabel}失败，请重试。`;
 }
@@ -95,7 +95,7 @@ export function ImportTemplateConfigTab() {
       <div className="import-template-admin" data-testid="import-template-config-tab">
         <Feedback tone="error">{error}</Feedback>
         <Button data-testid="import-template-refresh-btn" onClick={() => setRevision((v) => v + 1)}>
-          刷新列表
+          刷新配置
         </Button>
       </div>
     ) : (
@@ -349,7 +349,7 @@ export function ImportTemplateConfigTab() {
             data-testid="import-template-refresh-btn"
             onClick={() => setRevision((v) => v + 1)}
           >
-            刷新列表
+            刷新配置
           </Button>
           <Button
             icon={<RollbackOutlined />}
@@ -447,7 +447,8 @@ export function ImportTemplateConfigTab() {
         </div>
       </section>
 
-      <Table<ImportTemplateFieldConfig>
+      <ManagementTable<ImportTemplateFieldConfig>
+        scope="ImportTemplateConfigTab"
         size="small"
         rowKey="fieldKey"
         columns={columns}
