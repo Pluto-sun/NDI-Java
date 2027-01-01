@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { expandSidebarGroup, fillAntdDatePicker, selectAntdOption } from './antd-helpers';
 import { chooseActor, ids } from './support/projects';
+import type { Page } from '../src/shared/api/http';
 import type { LogRow } from '../src/features/admin/operationLogs/types';
 
 const route = '/admin/operation-logs';
@@ -30,7 +31,7 @@ test('管理员操作日志组合查询、已应用条件导出、矮屏翻页�
       { headers },
     );
     expect(response.ok()).toBeTruthy();
-    return (await response.json()).data as { items: LogRow[]; totalElements: number };
+    return (await response.json()).data as Page<LogRow>;
   };
   const count = (await list()).totalElements;
   for (let i = Math.min(count, 20); i < 21; i++) {
@@ -45,8 +46,44 @@ test('管理员操作日志组合查询、已应用条件导出、矮屏翻页�
   await chooseActor(page, ids.admin);
   await expandSidebarGroup(page, '系统管理');
   const control = (name: string) => page.getByTestId('operation-logs-' + name);
-  await control('nav-link').click();
-  await expect(control('export-btn')).toBeEnabled();
+  const filters = {
+    actor,
+    keyword: '导出操作日志',
+    module: 'ADMIN',
+    actionType: 'EXPORT',
+    result: 'SUCCESS',
+    allTime: 'true',
+  };
+  // 路由先于列表更新，旧页也可能恰好有 20 行。
+  async function refresh(trigger: () => Promise<unknown>, index = 0, defaults = false) {
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => {
+        const { pathname, searchParams: params } = new URL(r.url());
+        if (r.request().method() !== 'GET' || pathname !== api) return false;
+        if (params.get('page') !== String(index) || params.get('size') !== '20') return false;
+        if (defaults) {
+          return (
+            params.size === 4 &&
+            ['from', 'to'].every((key) => /^\d{4}-\d{2}-\d{2}$/.test(params.get(key) ?? ''))
+          );
+        }
+        const entries = Object.entries(filters);
+        return (
+          params.size === entries.length + 2 &&
+          entries.every(([key, value]) => params.get(key) === value)
+        );
+      }),
+      trigger(),
+    ]);
+    expect(response.status()).toBe(200);
+    const { data } = (await response.json()) as { data: Page<LogRow> };
+    expect(data.page).toBe(index);
+    expect(data.items.length).toBeGreaterThan(0);
+    await expect(control('export-btn')).toBeEnabled();
+    await expect(control('row-' + data.items[0].id)).toBeVisible();
+    await expect(control('pagination')).toContainText('共 ' + data.totalElements + ' 条');
+  }
+  await refresh(() => control('nav-link').click(), 0, true);
   const start = page.getByLabel('开始日期', { exact: true });
   const end = page.getByLabel('结束日期', { exact: true });
   await expect(start).toHaveValue(/^[0-9]{4}-/);
@@ -58,7 +95,7 @@ test('管理员操作日志组合查询、已应用条件导出、矮屏翻页�
   await selectAntdOption(page, '所属模块', '系统管理');
   await selectAntdOption(page, '操作类型', '导出');
   await selectAntdOption(page, '操作结果', '成功');
-  await control('query-btn').click();
+  await refresh(() => control('query-btn').click());
   await expect(page).toHaveURL(/allTime=true/);
   const applied = page.url();
   await expect(control('view-btn')).toHaveCount(20);
@@ -79,13 +116,14 @@ test('管理员操作日志组合查询、已应用条件导出、矮屏翻页�
   ).toBeTruthy();
   await control('view-btn').last().scrollIntoViewIfNeeded();
   await expect(control('view-btn').last()).toBeInViewport();
+  await expect(control('pagination-page-2')).toBeVisible();
   await control('pagination').scrollIntoViewIfNeeded();
   await expect(control('pagination')).toBeInViewport();
   expect(await page.locator('#main-content').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  await control('pagination-page-2').click();
+  await refresh(() => control('pagination-page-2').click(), 1);
   await expect(page).toHaveURL(/page=1/);
   await expect(control('view-btn').first()).toBeVisible();
-  await page.goBack();
+  await refresh(() => page.goBack());
   await expect(page).toHaveURL(applied);
   await expect(control('field-actor')).toHaveValue(actor);
   await control('view-btn').first().click();
@@ -104,14 +142,7 @@ test('管理员操作日志组合查询、已应用条件导出、矮屏翻页�
   ]);
   expect(download.suggestedFilename()).toBe('operation-logs.csv');
   expect(await download.failure()).toBeNull();
-  expect(Object.fromEntries(new URL(response.url()).searchParams)).toEqual({
-    actor,
-    keyword: '导出操作日志',
-    module: 'ADMIN',
-    actionType: 'EXPORT',
-    result: 'SUCCESS',
-    allTime: 'true',
-  });
+  expect(Object.fromEntries(new URL(response.url()).searchParams)).toEqual(filters);
   // 服务端在列表加载后达到上限，模拟接口边界验证错误反馈。
   await page.route(
     '**/api/v1/admin/operation-logs/export?**',
@@ -125,7 +156,7 @@ test('管理员操作日志组合查询、已应用条件导出、矮屏翻页�
   );
   await control('export-btn').click();
   await expect(page.getByText(/单次最多导出 10,000 条操作日志，请缩小筛选范围/)).toBeVisible();
-  await control('reset-btn').click();
+  await refresh(() => control('reset-btn').click(), 0, true);
   await expect(page).toHaveURL(route);
   await expect(start).toHaveValue(/^[0-9]{4}-/);
   await expect(end).toHaveValue(/^[0-9]{4}-/);
