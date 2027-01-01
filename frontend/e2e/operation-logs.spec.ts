@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { expandSidebarGroup, fillAntdDatePicker, selectAntdOption } from './antd-helpers';
-import { chooseActor, ids } from './support/projects';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { chooseActor, createProject, get, ids } from './support/projects';
 import type { Page } from '../src/shared/api/http';
 import type { LogRow } from '../src/features/admin/operationLogs/types';
 
@@ -116,12 +118,34 @@ test('管理员操作日志组合查询、已应用条件导出、矮屏翻页�
   ).toBeTruthy();
   await control('view-btn').last().scrollIntoViewIfNeeded();
   await expect(control('view-btn').last()).toBeInViewport();
+  const scrollPosition = () =>
+    region.evaluate((el) => ({
+      top: document.querySelector('#main-content')?.scrollTop,
+      left: Math.max(...Array.from(el.querySelectorAll('div'), (node) => node.scrollLeft)),
+    }));
+  const position = await scrollPosition();
+  expect(position.top).toBeGreaterThan(0);
+  expect(position.left).toBeGreaterThan(0);
+  await control('view-btn').last().click();
+  await expect(control('history')).toContainText('导出操作日志');
+  await control('cancel-btn').click();
+  await expect(control('drawer')).toHaveCount(0);
+  expect(await scrollPosition()).toEqual(position);
   await expect(control('pagination-page-2')).toBeVisible();
   await control('pagination').scrollIntoViewIfNeeded();
   await expect(control('pagination')).toBeInViewport();
   expect(await page.locator('#main-content').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await refresh(() => control('pagination-page-2').click(), 1);
   await expect(page).toHaveURL(/page=1/);
+  const secondPage = page.url();
+  await control('view-btn').first().click();
+  await expect(control('current')).toContainText('当前业务详情不可用');
+  await expect(control('current-record')).toHaveCount(0);
+  await expect(control('detail-json')).toContainText('count');
+  await control('cancel-btn').click();
+  await expect(control('drawer')).toHaveCount(0);
+  await expect(page).toHaveURL(secondPage);
+  await expect(control('field-keyword')).toHaveValue(filters.keyword);
   await expect(control('view-btn').first()).toBeVisible();
   await refresh(() => page.goBack());
   await expect(page).toHaveURL(applied);
@@ -161,4 +185,189 @@ test('管理员操作日志组合查询、已应用条件导出、矮屏翻页�
   await expect(start).toHaveValue(/^[0-9]{4}-/);
   await expect(end).toHaveValue(/^[0-9]{4}-/);
   await expect(control('field-keyword')).toHaveValue('');
+});
+
+test('按编号和资源 UUID 查询创建事件，历史与两次修改后的当前商机分区展示，失败可原位重试', async ({
+  page,
+  request,
+}) => {
+  const { id } = await createProject(request, '追溯-' + randomUUID());
+  const { projectCode, versionNo } = await get<{ projectCode: string; versionNo: number }>(
+    request,
+    ids.reporter,
+    '/' + id,
+  );
+  let version = versionNo;
+  for (const customerNeed of ['首次修改需求', '再次修改需求']) {
+    const update = await request.put(
+      'http://127.0.0.1:18080/api/v1/opportunities/' + id + '/profile',
+      {
+        headers: { 'X-NDI-Actor-Id': ids.reporter },
+        data: {
+          expectedVersion: version,
+          customerName: '验收客户',
+          industryCode: 'P07',
+          customerNeed,
+        },
+      },
+    );
+    expect(update.ok(), await update.text()).toBeTruthy();
+    version = (await update.json()).data.versionNo;
+  }
+
+  await page.goto('/');
+  await chooseActor(page, ids.admin);
+  await page.goto(route);
+  const control = (name: string) => page.getByTestId('operation-logs-' + name);
+  await expect(control('export-btn')).toBeEnabled();
+  async function search(keyword: string) {
+    await control('field-keyword').fill(keyword);
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return url.pathname === api && url.searchParams.get('keyword') === keyword;
+      }),
+      control('query-btn').click(),
+    ]);
+    expect(response.ok()).toBeTruthy();
+    const data: Page<LogRow> = (await response.json()).data;
+    await expect(control('pagination')).toContainText('共 ' + data.totalElements + ' 条');
+    await expect(control('export-btn')).toBeEnabled();
+    return data.items;
+  }
+  const created = (await search(projectCode)).find((row) => row.eventType === 'PROJECT_CREATED');
+  if (!created) throw new Error('业务编号未命中创建事件');
+  expect(created.resourceId).toBe(id);
+  expect(created.id).not.toBe(id);
+  const row = control('row-' + created.id);
+  for (const keyword of ['商机', '创建商机', 'PROJECT_CREATED', id]) {
+    expect((await search(keyword)).map((item) => item.id)).toContain(created.id);
+    await expect(row).toBeVisible();
+  }
+  for (const text of ['商机', '创建商机', projectCode, id, created.id]) {
+    await expect(row).toContainText(text);
+  }
+  const view = row.getByTestId('operation-logs-view-btn');
+  await expect(view).toHaveAccessibleName('查询');
+  await view.click();
+  const history = control('history');
+  const current = control('current');
+  for (const text of ['本次操作记录', '事件 ID', created.id, '业务记录 ID', id, '创建商机']) {
+    await expect(history).toContainText(text);
+  }
+  await expect(control('detail-json')).toContainText(projectCode);
+  await expect(history).not.toContainText('再次修改需求');
+  await expect(current).toContainText('当前业务详情');
+  await expect(control('current-record')).toHaveCount(1);
+  await expect(current).toContainText(id);
+  await expect(current).toContainText('再次修改需求');
+  await control('cancel-btn').click();
+  await expect(control('drawer')).toHaveCount(0);
+
+  const [csv] = await Promise.all([page.waitForEvent('download'), control('export-btn').click()]);
+  const content = await readFile(await csv.path(), 'utf8');
+  for (const value of ['事件 ID', '业务记录 ID', created.id, id, '创建商机', '商机', projectCode]) {
+    expect(content).toContain(value);
+  }
+
+  // 同一事件依次遇到请求失败、业务回查失败，最后恢复真实响应。
+  const detailUrl = '**' + api + '/' + created.id;
+  await page.route(
+    detailUrl,
+    async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...body, data: { ...body.data, lookupFailed: true, currentRecords: [] } },
+      });
+    },
+    { times: 1 },
+  );
+  await page.route(
+    detailUrl,
+    (route) => route.fulfill({ status: 503, json: { status: 503, code: 'UNAVAILABLE' } }),
+    { times: 1 },
+  );
+  await view.click();
+  await expect(control('drawer')).toContainText('操作日志详情加载失败');
+  await control('retry-btn').click();
+  await expect(history).toContainText(projectCode);
+  await expect(current).toContainText('当前业务详情加载失败');
+  await expect(control('current-record')).toHaveCount(0);
+  await control('retry-btn').click();
+  await expect(current).toContainText('再次修改需求');
+  await expect(control('retry-btn')).toHaveCount(0);
+  await expect(history).toContainText(created.id);
+});
+
+test('批量事件只列回查可见条目，缺失历史不从当前值补齐', async ({ page }) => {
+  const eventId = randomUUID();
+  const batchId = randomUUID();
+  const visible = [randomUUID(), randomUUID()];
+  const row = {
+    id: eventId,
+    occurredAt: new Date().toISOString(),
+    actorName: '验收管理员',
+    actorLogin: null,
+    actorRoles: null,
+    module: 'OPPORTUNITY',
+    actionType: 'IMPORT',
+    result: 'SUCCESS',
+    targetLabel: batchId,
+    clientIp: null,
+    resourceType: 'PROJECT_IMPORT',
+    resourceId: batchId,
+    resourceLabel: '商机导入',
+    eventType: 'PROJECT_IMPORT_COMPLETED',
+    summary: '批量导入 3 条',
+    displaySummary: '批量导入 3 条',
+  } satisfies LogRow;
+  await page.goto('/');
+  await chooseActor(page, ids.admin);
+  await page.route('**' + api + '?**', (route) =>
+    route.fulfill({
+      json: {
+        code: 'OK',
+        data: {
+          items: [row],
+          page: 0,
+          size: 20,
+          totalElements: 1,
+          totalPages: 1,
+        },
+      },
+    }),
+  );
+  await page.route('**' + api + '/' + eventId, (route) =>
+    route.fulfill({
+      json: {
+        code: 'OK',
+        data: {
+          ...row,
+          requestId: null,
+          actorId: null,
+          detail: { importedRows: 3, records: visible, before: null },
+          currentRecords: visible.map((resourceId) => ({
+            resourceType: 'PROJECT',
+            resourceId,
+            data: { projectName: '现有商机' },
+          })),
+          lookupFailed: true,
+        },
+      },
+    }),
+  );
+  await page.goto(route);
+  await page.getByTestId('operation-logs-view-btn').click();
+  const history = page.getByTestId('operation-logs-history');
+  await expect(history).toContainText('批量导入 3 条');
+  await expect(page.getByTestId('operation-logs-detail-json')).toContainText('未记录');
+  await expect(history).not.toContainText('现有商机');
+  const records = page.getByTestId('operation-logs-current-record');
+  await expect(records).toHaveCount(2);
+  for (const id of visible) {
+    await expect(records.filter({ hasText: id })).toContainText('现有商机');
+  }
+  await expect(page.getByTestId('operation-logs-retry-btn')).toBeVisible();
 });

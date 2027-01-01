@@ -49,13 +49,21 @@ export interface LogRow {
   result: keyof typeof results;
   targetLabel: string | null;
   summary: string;
+  displaySummary: string;
+  resourceLabel: string;
+  eventType: string;
+  resourceType: string;
+  resourceId: string | null;
   clientIp: string | null;
 }
 export interface LogDetail extends LogRow {
   requestId: string | null;
-  eventType: string;
-  resourceType: string;
-  resourceId: string | null;
   actorId: string | null;
-  detail: Record<string, unknown>;
+  detail: Record<string, unknown> | null;
+  lookupFailed: boolean;
+  currentRecords: {
+    resourceType: string;
+    resourceId: string;
+    data: Record<string, unknown>;
+  }[];
 }
