@@ -33,8 +33,9 @@ public class RevenueController {
     }
 
     @GetMapping("/annual-overview")
-    public ApiResponse<RevenueAnnualOverview> annualOverview(Authentication auth) {
-        return responses.success(annual.load(actor(auth)));
+    public ApiResponse<RevenueAnnualOverview> annualOverview(Authentication auth,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> query) {
+        return responses.success(annual.load(actor(auth), query.get("year")));
     }
 
     @GetMapping("/dashboard")

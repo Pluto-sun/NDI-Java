@@ -81,14 +81,20 @@ public class RevenueAnnualOverviewService {
 
     @Transactional(readOnly = true)
     public RevenueAnnualOverview load(UUID actor) {
-        var now = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
+        return load(actor, null);
+    }
+
+    @Transactional(readOnly = true)
+    public RevenueAnnualOverview load(UUID actor, List<String> years) {
+        var window = com.pluto.ndi.shared.reporting.CockpitYear.resolve(clock, years);
+        var now = window.end();
         var scope = access.action(actor, "cockpit.revenue:view");
         var ids = new HashSet<UUID>();
         if (scope.reviewer()) ids.addAll(scope.user().reviewerProvinceIds());
         if (scope.provinceScoped() || scope.cityScoped()) ids.add(scope.user().provinceId());
         var view = cockpit.view(scope.national(), ids);
-        var signed = view.id() == null ? projects.load(actor, now.getYear()) : projects.load(actor, now.getYear(), view.id());
-        var source = revenue.annualRecognitions(scope, now.getYear(), view.id());
+        var signed = projects.load(actor, now, view.id());
+        var source = revenue.annualRecognitions(scope, now, view.id());
         var grouped = new HashMap<Bucket, Totals>();
         var total = new Totals();
         for (var row : source) {
@@ -117,12 +123,16 @@ public class RevenueAnnualOverviewService {
         int coverage = (int) rows.stream().filter(row -> row.geographic() && row.hasRevenue()).count();
         conflicts.sort(Comparator.comparing(Conflict::contract));
         // 只有缺省柱图允许全国聚合。显式省分复用同一批已授权行。
-        var bars = view.id() == null && !scope.national()
-                ? revenue.annualRecognitions(RevenueAccessService.Access.nationalOf(scope.user()), now.getYear())
-                : source;
+        var barScope = view.id() == null && !scope.national()
+                ? RevenueAccessService.Access.nationalOf(scope.user()) : scope;
+        var bars = barScope == scope ? source : revenue.annualRecognitions(barScope, now, null);
+        var options = new TreeSet<Integer>(Comparator.reverseOrder());
+        options.add(window.currentYear());
+        options.addAll(revenue.recognitionYears(barScope, view.id()));
+        options.addAll(projects.years(actor, view.id()));
         return new RevenueAnnualOverview(now.getYear(), current, scope.national(), signed.scope().name(), coverage,
                 total.total(), total.months(current), rows, total.gewu(), List.copyOf(conflicts),
-                summarize(now, bars, view.name(), projects.productRules()).nationalProvinces(), view.names());
+                summarize(now, bars, view.name(), projects.productRules()).nationalProvinces(), view.names(), List.copyOf(options));
     }
 
     private static Bucket bucket(AnnualRecognition row) {

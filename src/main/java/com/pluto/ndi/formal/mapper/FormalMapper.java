@@ -103,8 +103,17 @@ public class FormalMapper {
                 .addValue("prodWangwu", selectedProducts.contains(ProductFilter.WANGWU));
     }
 
-    public List<FormalGewuRow> gewu(int year, Scope scope, UUID selected) {
-        var start = java.time.LocalDate.of(year, 1, 1);
+    public List<Integer> gewuYears(Scope scope, UUID selected) {
+        return jdbc.queryForList("""
+                SELECT DISTINCT YEAR(p.sign_date) FROM formal_project p
+                WHERE p.active_key=1 AND p.gewu>0 AND YEAR(p.sign_date)>=1000
+                  AND (:selected IS NULL OR p.province_id=UUID_TO_BIN(:selected))
+                """ + READ_SCOPE, scopeParams(scope).addValue("selected", selected == null ? null : selected.toString()),
+                Integer.class);
+    }
+
+    public List<FormalGewuRow> gewu(java.time.YearMonth end, Scope scope, UUID selected) {
+        var start = java.time.LocalDate.of(end.getYear(), 1, 1);
         return jdbc.query("""
                 SELECT DISTINCT BIN_TO_UUID(p.id) pid, p.ref_no, BIN_TO_UUID(p.province_id) province_id,
                        v.province_name, p.gewu, p.revenue_gewu, p.attribution_conflict,
@@ -119,9 +128,9 @@ public class FormalMapper {
                      AND rop.organization_key=e.source_organization_key
                 LEFT JOIN organization_province ip ON BIN_TO_UUID(ip.id)=JSON_VALUE(e.recognition,'$.integratedProvinceId')
                 LEFT JOIN organization_province sp ON sp.id=IF(e.specific_organization,rop.province_id,e.province_id)
-                WHERE p.active_key=1 AND p.sign_date>=:start AND p.sign_date<:end AND p.gewu>0
+                WHERE p.active_key=1 AND p.sign_date>=:start AND p.sign_date<=:end AND p.gewu>0
                   AND (:selected IS NULL OR p.province_id=UUID_TO_BIN(:selected))
-                """ + READ_SCOPE, scopeParams(scope).addValue("selected", selected == null ? null : selected.toString()).addValue("start", start).addValue("end", start.plusYears(1)),
+                """ + READ_SCOPE, scopeParams(scope).addValue("selected", selected == null ? null : selected.toString()).addValue("start", start).addValue("end", end.atEndOfMonth()),
                 (rs, index) -> new FormalGewuRow(rs.getString("pid"), rs.getString("ref_no"),
                         rs.getString("province_id"), rs.getString("province_name"), rs.getBigDecimal("gewu"),
                         rs.getBigDecimal("revenue_gewu"), rs.getBoolean("attribution_conflict"),
