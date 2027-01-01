@@ -1,4 +1,4 @@
-import { industryProducts } from '../../../shared/projects/industryProduct';
+import { currentIndustryProduct, industryProducts } from '../../../shared/projects/industryProduct';
 import { cleanLedgerQuery, type LedgerRules } from '../../../shared/ui/ledgerState';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -128,7 +128,7 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       projectCode: searchParams.get('projectCode') ?? '',
       industryCodes: selected('industryCodes', 'industryCode'),
       stageMode: searchParams.get('stageMode') ?? '',
-      industryProduct: searchParams.get('industryProduct') ?? '',
+      industryProduct: currentIndustryProduct(searchParams.get('industryProduct')),
       coCreationBenchmark: searchParams.get('coCreationBenchmark') ?? '',
       signingSubjectCodes: selected('signingSubjectCodes', 'signingSubjectCode'),
       provinceIds,
@@ -180,7 +180,9 @@ export function useProjectQuery(reference: ReferenceData, userId: string) {
       projectCode: draftString('projectCode', query.projectCode),
       stages: draftArray('stages', query.stages),
       industryCodes: draftArray('industryCodes', query.industryCodes),
-      industryProduct: draftString('industryProduct', query.industryProduct),
+      industryProduct: currentIndustryProduct(
+        draftString('industryProduct', query.industryProduct),
+      ),
       coCreationBenchmark: draftString('coCreationBenchmark', query.coCreationBenchmark),
       signingSubjectCodes: draftArray('signingSubjectCodes', query.signingSubjectCodes),
       productCodes: draftArray('productCodes', query.productCodes),

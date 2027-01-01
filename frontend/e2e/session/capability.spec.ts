@@ -1,4 +1,4 @@
-import { selectAntdOption, setAntdUploadFiles, accountAction } from '../antd-helpers';
+import { setAntdUploadFiles, accountAction } from '../antd-helpers';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { entries, startEntries, closeEntries } from './fileEntries';
@@ -59,14 +59,22 @@ test.describe('agent-promote', () => {
       );
       await expect(
         modal.getByRole('button', { name: '确认转为已上线', exact: true }),
-      ).toBeDisabled();
-      await selectAntdOption(page, '是否在计收表中出现', '否', { scope: modal });
+      ).toBeEnabled();
+      await expect(modal).not.toContainText(
+        /是否计收|是否在计收表中出现|是否在子辉的计收表出现|是否同步到计收表/,
+      );
+      await expect(modal).toContainText('计收月份');
       const response = page.waitForResponse(
         (r) =>
           r.url().endsWith('/' + source.id + '/promote-live') && r.request().method() === 'POST',
       );
       await modal.getByRole('button', { name: '确认转为已上线', exact: true }).click();
-      expect((await response).status()).toBe(200);
+      const promoted = await response;
+      expect(promoted.status()).toBe(200);
+      expect(promoted.request().postDataJSON().entry.fields).toHaveProperty('计收月份');
+      expect(promoted.request().postData()).not.toMatch(
+        /是否计收|是否在计收表中出现|是否在子辉的计收表出现|是否同步到计收表/,
+      );
       await expect(modal).toBeHidden();
       await expect(page.getByRole('link', { name: '查看已上线记录', exact: true })).toBeVisible();
       await page.getByRole('link', { name: '查看已上线记录', exact: true }).click();

@@ -2087,3 +2087,44 @@ test.describe('draft-deletion-network-import', () => {
     ).toHaveLength(4);
   });
 });
+
+test('统一撤回计收认定后保留未认定明细', async ({ page, request }) => {
+  const root = 'http://127.0.0.1:18080/api/v1/revenue/entries';
+  const actor = '55555555-5555-4555-8555-555555555555';
+  const headers = { 'X-NDI-Actor-Id': actor };
+  const name = '计收撤回-' + randomUUID();
+  const created = await request.post(root, {
+    headers: { 'X-NDI-Actor-Id': ids.admin },
+    data: {
+      source: { ...requiredRevenueFields, 合同编号: name, 项目名称: name, 三化分类: '数字化' },
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const { id, version } = (await created.json()).data;
+  const pending = await request.post(root + '/' + id + '/recognition', {
+    headers,
+    data: {
+      version,
+      approverId: '77777777-7777-4777-8777-777777777777',
+      recognition: {
+        amount: '18',
+        reportedProjectName: name,
+        projectStatus: '已上线',
+        integratedProvinceId: ids.province,
+      },
+    },
+  });
+  expect(pending.ok(), await pending.text()).toBeTruthy();
+  const { pendingRequestId } = (await pending.json()).data;
+  await page.goto('/approvals');
+  await chooseActor(page, actor);
+  await page.goto(
+    '/approvals?view=submitted&sourceType=REVENUE_RECOGNITION&keyword=' + encodeURIComponent(name),
+  );
+  await page.getByTestId('approval-detail-' + pendingRequestId).click();
+  await page.getByTestId('approval-drawer-withdraw-btn').click();
+  await page.getByTestId('approval-withdraw-submit-btn').click();
+  await expect(page.getByTestId('approval-detail-drawer')).toContainText('已撤销');
+  const detail = await request.get(root + '/' + id, { headers });
+  expect((await detail.json()).data).toMatchObject({ recognition: null, pendingRequestId: null });
+});

@@ -252,6 +252,7 @@ export function CreateProjectBasicsSection({
             <Select
               allowClear
               placeholder="请选择"
+              data-testid="opportunity-create-industry-product"
               value={industryProduct || undefined}
               options={industryProductOptions}
               onChange={(val) => onChangeIndustryProduct(val ?? '')}

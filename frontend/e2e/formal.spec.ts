@@ -492,3 +492,90 @@ test('正式项目筛选删除命中变化后保留弹窗并重新预检', async
   await expect(page.getByText('已软删 4 条正式项目')).toBeVisible();
   await expect(page.getByTestId('ledger-pagination')).toContainText('共 0 条');
 });
+
+test('正式项目按四大产品签约额的94%判定计收状态并展示原完成率', async ({ page, request }) => {
+  const prefix = 'tax-' + randomUUID();
+  const projects = await createFormalBatch(request, prefix, false, 3);
+  // 三个项目的四大产品签约额均为 60 万元，门槛为 56.40 万元。
+  const cases = [
+    ['563949', '部分计收', '94.0%'],
+    ['563950', '计收完成', '94.0%'],
+    ['570000', '计收完成', '95.0%'],
+  ];
+  for (const [i, { refNo }] of projects.entries()) {
+    const response = await request.post('http://127.0.0.1:18080/api/v1/revenue/entries', {
+      headers: admin,
+      data: {
+        source: {
+          ...requiredRevenueFields,
+          '业务号码/项目编号': refNo,
+          合同编号: refNo,
+          项目名称: refNo,
+          三化分类: '数字化',
+        },
+        recognition: {
+          amount: cases[i][0],
+          reportedProjectName: refNo,
+          projectStatus: '已上线',
+          integratedProvinceId: ids.province,
+        },
+      },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+  }
+  await page.goto('/projects?keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  for (const [i, { refNo }] of projects.entries()) {
+    await page.goto('/projects?keyword=' + refNo);
+    const row = page.getByRole('row').filter({ hasText: refNo });
+    await row.getByRole('button', { name: '详情', exact: true }).click();
+    const drawer = page.getByTestId('formal-project-detail-drawer');
+    await expect(drawer).toContainText(cases[i][1]);
+    await expect(drawer).toContainText(cases[i][2]);
+  }
+});
+
+test('统一列表撤回正式项目新增后可用同一编号重新送审', async ({ page, request }) => {
+  const refNo = 'WD-' + randomUUID();
+  const headers = { 'X-NDI-Actor-Id': ids.reporter };
+  const reference = await request.get(root + '/reference', { headers });
+  const source = (await reference.json()).data.provinces.find(
+    (p: { id: string }) => p.id !== ids.province,
+  );
+  const submit = async () => {
+    const created = await request.post(root, {
+      headers,
+      data: {
+        action: 'CREATE',
+        refType: 'CONTRACT',
+        refNo,
+        sourceOrg: '异省组织',
+        sourceProvince: source.name,
+        provinceId: ids.province,
+        cityId: ids.city,
+        unifiedName: refNo,
+        contractAmount: 100,
+        products: { gewu: 80 },
+      },
+    });
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const result = (await created.json()).data;
+    expect(result.status).toBe('PENDING');
+    return result.approvalId as string;
+  };
+  const first = await submit();
+  const url = '/approvals?view=submitted&sourceType=FORMAL_PROJECT&keyword=' + refNo;
+  await page.goto(url);
+  await chooseActor(page, ids.reporter);
+  await page.goto(url);
+  await page.getByTestId('approval-withdraw-' + first).click();
+  await page.getByTestId('approval-withdraw-submit-btn').click();
+  await expect(page.getByRole('row').filter({ hasText: refNo })).toContainText('已撤销');
+  const second = await submit();
+  expect(second).not.toBe(first);
+  const cleanup = await request.post(
+    'http://127.0.0.1:18080/api/v1/approvals/unified/' + second + '/withdraw',
+    { headers, data: { sourceType: 'FORMAL_PROJECT' } },
+  );
+  expect(cleanup.status()).toBe(200);
+});

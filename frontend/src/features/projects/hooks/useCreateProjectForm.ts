@@ -1,3 +1,4 @@
+import { currentIndustryProduct } from '../../../shared/projects/industryProduct';
 import { formSnapshot } from '../../../shared/ui/overlayGuard';
 import { App } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -202,7 +203,7 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
     setProjectName(data.projectName ?? '');
     setCustomerName(data.customerName ?? '');
     setIndustryCode(data.industryCode ?? DEFAULT_PROJECT_INDUSTRY_CODE);
-    setIndustryProduct(data.industryProduct ?? '');
+    setIndustryProduct(currentIndustryProduct(data.industryProduct));
     setCustomerNeed(data.customerNeed ?? '');
     setRemark(data.remark ?? '');
     setTotalAmount(data.totalAmount ?? '');

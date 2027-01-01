@@ -271,7 +271,6 @@ export const accountFieldLabels: Record<string, string> = {
 };
 const aliases: Record<string, string[]> = {
   ...Object.fromEntries(Object.entries(accountFieldLabels).map(([name, label]) => [name, [label]])),
-  是否在计收表中出现: ['是否在子辉的计收表出现', '是否同步到计收表'],
   '万悟平台排产（万元）': [
     '万悟工业智能体平台-政企运营平台预计下单金额',
     '万悟工业智能体平台排产（万元）',

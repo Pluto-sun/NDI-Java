@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveIndustryLabel } from '../src/features/projects/projectIndustryOptions.ts';
 import { query } from '../src/features/workbench/dashboardQuery.ts';
+import {
+  currentIndustryProduct,
+  industryProducts,
+  industryProductOptions,
+} from '../src/shared/projects/industryProduct.ts';
+import { PROJECT_STANDARD_INDUSTRIES } from '../src/features/projects/projectIndustryOptions.ts';
 
 test('商机列表与详情优先使用有效行业字典，兼容导入的名称与缺失编码', () => {
   const industries = [{ code: 'P01', label: '新能源' }];
@@ -23,4 +29,17 @@ test('历史趋势跨年查询保留终止项目，清空阶段和产品后不�
   assert.deepEqual(Object.fromEntries(cleared), { ...filters, includeTerminated: 'true' });
   assert.equal(previous.get('stage'), 'CONVERTED');
   assert.equal(previous.get('product'), 'GEWU');
+});
+
+test('行业版产品仅八项，所属行业仍有 P08 钢铁', () => {
+  const expected = ['能源版', '化工版', '电子版', '轻工版', '矿山版', '汽车版', '装备版', '其他'];
+  assert.deepEqual(industryProducts, expected);
+  assert.equal(currentIndustryProduct('钢铁版'), '');
+  assert.equal(currentIndustryProduct(null), '');
+  assert.equal(currentIndustryProduct('汽车版'), '汽车版');
+  assert.deepEqual(
+    industryProductOptions,
+    expected.map((value) => ({ value, label: value })),
+  );
+  assert.equal(resolveIndustryLabel('P08', PROJECT_STANDARD_INDUSTRIES), '钢铁');
 });

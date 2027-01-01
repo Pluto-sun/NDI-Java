@@ -174,6 +174,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
                             APPLICATION_UPDATED: '更新申请',
                             SUBMITTED: '提交评审',
                             RETURNED: '退回修改',
+                            WITHDRAWN: '已撤销',
                             REVIEWED: '完成评审',
                             HISTORICAL_IMPORTED: '历史导入',
                             MATERIAL_UPLOADED: '上传材料',

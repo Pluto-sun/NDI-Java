@@ -1103,7 +1103,7 @@ test.describe('import-projects', () => {
     const row = {
       ...(await sourceRow(request, name)),
       项目阶段: '待计收',
-      行业版产品: '无效版本',
+      行业版产品: '钢铁版',
       是否共创标杆: '是',
     };
     await enter(page);
@@ -1667,7 +1667,22 @@ test.describe('import-projects', () => {
     await chooseActor(page, ids.reporter);
     await page.getByRole('link', { name: /^(?:plus )?新建商机$/ }).click();
     const createDialog = page.getByRole('dialog', { name: /^新建商机/ });
-    await expect(getAntdFormItem(createDialog, '行业版产品')).toBeVisible();
+    const product = createDialog.getByTestId('opportunity-create-industry-product');
+    await product.click();
+    const popup = await activeSelectDropdown(page, product.getByRole('combobox'));
+    for (const label of [
+      '能源版',
+      '化工版',
+      '电子版',
+      '轻工版',
+      '矿山版',
+      '汽车版',
+      '装备版',
+      '其他',
+    ])
+      await expect(popup.getByTitle(label, { exact: true })).toBeAttached();
+    await expect(popup.getByTitle('钢铁版', { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await expect(createDialog.getByText('是否标杆项目')).toHaveCount(0);
     await expect(page.getByText('其他项目资料（选填）', { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('原始项目建设内容', { exact: true })).toHaveCount(0);

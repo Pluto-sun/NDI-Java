@@ -1,6 +1,6 @@
 import { amountRule, sourceNumbers, type MergePreview } from '../../shared/types/formalMerge';
 import { requestAt, jsonBody, type Page } from '../../shared/api/http';
-export type Group6Status = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type Group6Status = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
 
 export interface Group6MergeApprovalPreview {
   approvalId: string;

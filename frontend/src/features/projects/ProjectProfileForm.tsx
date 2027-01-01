@@ -1,4 +1,7 @@
-import { industryProductOptions } from '../../shared/projects/industryProduct';
+import {
+  currentIndustryProduct,
+  industryProductOptions,
+} from '../../shared/projects/industryProduct';
 import { Alert, App, Checkbox, Col, Form, Input, Row, Select } from 'antd';
 import { useLayoutEffect, useImperativeHandle, type Ref, useId, useState } from 'react';
 import { FormSection, useDirtyFormGuard } from '../../shared/ui/OverlayShell';
@@ -36,7 +39,9 @@ export function ProjectProfileForm({
 
   const [customerName, setCustomerName] = useState(project.customerName);
   const [industryCode, setIndustryCode] = useState(initialIndustry);
-  const [industryProduct, setIndustryProduct] = useState(project.industryProduct ?? '');
+  const [industryProduct, setIndustryProduct] = useState(
+    currentIndustryProduct(project.industryProduct),
+  );
   const [customerNeed, setCustomerNeed] = useState(project.customerNeed);
   const remarkId = useId();
   const [remark, setRemark] = useState(project.remark ?? '');
@@ -52,7 +57,7 @@ export function ProjectProfileForm({
   const dirty =
     customerName !== project.customerName ||
     industryCode !== initialIndustry ||
-    industryProduct !== (project.industryProduct ?? '') ||
+    industryProduct !== currentIndustryProduct(project.industryProduct) ||
     customerNeed !== project.customerNeed ||
     remark !== (project.remark ?? '') ||
     plannedBidMonth !== (project.plannedBidMonth?.slice(0, 7) ?? '') ||
@@ -128,6 +133,7 @@ export function ProjectProfileForm({
               <Select
                 allowClear
                 placeholder="请选择"
+                data-testid="opportunity-profile-industry-product"
                 value={industryProduct || undefined}
                 options={industryProductOptions}
                 onChange={(val) => setIndustryProduct(val ?? '')}

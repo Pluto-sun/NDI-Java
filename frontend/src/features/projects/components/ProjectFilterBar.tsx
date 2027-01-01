@@ -215,6 +215,7 @@ export function ProjectFilterBar({
       },
       {
         name: 'industryProduct',
+        'data-testid': 'opportunity-filter-industry-product',
         label: '行业版产品',
         type: 'select',
         options: industryProductOptions,

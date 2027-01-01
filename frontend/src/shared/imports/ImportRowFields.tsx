@@ -83,7 +83,9 @@ export function ImportRowFields({
                 setCells((current) => changeImportCell(config, current, field, value));
               const originalOnly = Boolean(
                 rawValue &&
-                (province || config.province?.cityField === field) &&
+                (province ||
+                  config.province?.cityField === field ||
+                  (config.templateKey === 'OPPORTUNITIES' && field === '行业版产品')) &&
                 !options?.includes(rawValue),
               );
               const multiline = !multiple && !options && isMultilineImportField(field, config);

@@ -1,3 +1,4 @@
+import { liveValues } from '../../shared/liveAgentFields';
 import { FormSection, formColumns } from '../../shared/ui/FormSection';
 import { OverlayActions, FormModalShell } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Button, Form } from 'antd';
@@ -38,6 +39,7 @@ export function PromoteLiveButton({
   const completed = entry.fields['状态'] === '已完成';
   return (
     <Button
+      data-testid="agent-promote-open"
       htmlType="button"
       type={inline ? 'link' : undefined}
       style={inline ? { paddingInline: 0, border: 0 } : undefined}
@@ -60,7 +62,7 @@ export function PromoteLiveModal({
 }) {
   const result = useLiveQuery(liveReference, '已上线字典加载失败');
   const [values, setValues] = useState<Record<string, string>>(() => ({
-    ...entry.fields,
+    ...liveValues(entry.fields),
     省分: entry.provinceId,
     上线月份: new Intl.DateTimeFormat('sv-SE', {
       timeZone: 'Asia/Shanghai',
@@ -187,6 +189,7 @@ export function PromoteLiveModal({
           {error && <Feedback tone="error">{error}</Feedback>}
           <OverlayActions values={values} busy={busy} onCancel={onClose}>
             <Button
+              data-testid="agent-promote-submit"
               form="promote-live-modal"
               htmlType="submit"
               type="primary"

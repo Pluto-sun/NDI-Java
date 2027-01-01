@@ -1,3 +1,4 @@
+import { currentLiveReference } from '../../shared/liveAgentFields';
 import { jsonBody, requestAt } from '../../shared/api/http';
 export interface PromotionEntry {
   id: string;
@@ -14,7 +15,9 @@ export interface PromotionReference {
   months: string[];
 }
 export const liveReference = (signal: AbortSignal) =>
-  requestAt<PromotionReference>('/api/v1/capability/agents-live', '/reference-data', { signal });
+  requestAt<PromotionReference>('/api/v1/capability/agents-live', '/reference-data', {
+    signal,
+  }).then(currentLiveReference);
 export const promoteLive = (
   source: PromotionEntry,
   provinceId: string,

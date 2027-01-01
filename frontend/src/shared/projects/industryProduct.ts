@@ -6,7 +6,9 @@ export const industryProducts = [
   '矿山版',
   '汽车版',
   '装备版',
-  '钢铁版',
   '其他',
 ];
+export function currentIndustryProduct(value?: string | null) {
+  return value && industryProducts.includes(value) ? value : '';
+}
 export const industryProductOptions = industryProducts.map((value) => ({ value, label: value }));

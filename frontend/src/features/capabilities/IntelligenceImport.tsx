@@ -1,3 +1,4 @@
+import { retiredLiveFields, isLiveField, liveValues } from '../../shared/liveAgentFields';
 import { useSearchParams } from 'react-router-dom';
 import { ImportWizardPage } from '../../shared/imports/ImportWizardPage';
 import type { ImportTemplateKey } from '../../shared/imports/importTemplateApi';
@@ -20,6 +21,23 @@ export function IntelligenceImport({ kind, refData: ref }: { kind: Kind; refData
     setParams(monthly ? { type: 'monthly-token' } : {}, { replace: true });
   if (showMonthlyImport) return <MonthlyTokenImportDialog onSwitch={switchImport} />;
 
+  const api = tabularImportApi(root(kind));
+  if (kind === 'agents-live') {
+    const load = api.importTask;
+    api.importTask = async () => {
+      const task = await load();
+      if (!task) return null;
+      return {
+        ...task,
+        inspection: { ...task.inspection, fields: task.inspection.fields.filter(isLiveField) },
+        fieldRules: task.fieldRules.filter((rule) => isLiveField(rule.name)),
+        configuration: {
+          ...task.configuration,
+          fieldMapping: liveValues(task.configuration.fieldMapping),
+        },
+      };
+    };
+  }
   return (
     <ImportWizardPage
       renderHeading={
@@ -30,7 +48,8 @@ export function IntelligenceImport({ kind, refData: ref }: { kind: Kind; refData
           : undefined
       }
       config={{
-        api: tabularImportApi(root(kind)),
+        api,
+        hiddenRowFields: kind === 'agents-live' ? retiredLiveFields : undefined,
         templateKey: intelligenceTemplateKeys[kind],
         title: intelligenceTitles[kind],
         province: { field: '省分', names: ref.provinces.map(({ name }) => name) },
@@ -70,13 +89,7 @@ export function IntelligenceImport({ kind, refData: ref }: { kind: Kind; refData
                   },
                   {
                     title: '计收与上线',
-                    fields: [
-                      '是否为三方生态迁移',
-                      '是否计收',
-                      '是否在计收表中出现',
-                      '上线月份',
-                      '计收月份',
-                    ],
+                    fields: ['是否为三方生态迁移', '上线月份', '计收月份'],
                   },
                   {
                     title: '功能与组件',

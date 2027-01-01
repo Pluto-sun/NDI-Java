@@ -1,4 +1,6 @@
 import type { ApprovalSummary, ReferenceData } from '../../shared/types';
+import type { UnifiedApprovalItem, UnifiedApprovalView } from './unifiedApprovalsApi';
+
 export const statusLabels: Record<ApprovalSummary['status'], string> = {
   PENDING: '待审批',
   APPROVED: '已通过',
@@ -20,4 +22,16 @@ export function title(request: ApprovalSummary, reference: ReferenceData) {
   const label = (code: string) =>
     reference.stages.find((item) => item.code === code)?.label ?? code;
   return `${label(request.fromStageCode)} → ${label(request.targetStageCode ?? '')}`;
+}
+
+export function mayWithdraw(
+  view: UnifiedApprovalView,
+  item: Pick<UnifiedApprovalItem, 'status' | 'canWithdraw' | 'viewBucket'>,
+) {
+  return (
+    view === 'submitted' &&
+    item.viewBucket === view &&
+    item.status === 'PENDING' &&
+    item.canWithdraw === true
+  );
 }

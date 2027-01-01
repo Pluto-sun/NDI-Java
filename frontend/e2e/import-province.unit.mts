@@ -93,6 +93,14 @@ test('导入背景列表、省市归一、行修订和权限错误', async () =>
       ),
     );
   }
+  render(
+    { 行业版产品: '钢铁版' },
+    { ...config, templateKey: 'OPPORTUNITIES', fieldOptions: () => ['', '其他'] },
+  );
+  assert.deepEqual(
+    selects.get('行业版产品').options.map((item) => item.value),
+    ['', '其他'],
+  );
   const row = { 省分: '吉林', 地市: '长春市', 协作省份: '广西', 省分负责人: '北京' };
   const html = render(row);
   for (const [field, expected] of Object.entries({

@@ -856,3 +856,65 @@ test.describe('unified-approval-policy', () => {
     );
   });
 });
+
+test('统一撤回商机申请，列表确认、抽屉刷新及并发冲突', async ({ page, request }) => {
+  const name = '撤回-' + randomUUID();
+  const project = await createProject(request, name);
+  const submit = () =>
+    post<{ id: string }>(request, ids.reporter, `/${project.id}/major-changes`, {
+      changeType: 'PROJECT_NAME',
+      initiatorLevel: 'CITY',
+      approverId: ids.leader,
+      reason: '隔离撤回验收',
+      projectName: name + '调整',
+    });
+  const first = await submit();
+  const url = '/approvals?view=submitted&keyword=' + encodeURIComponent(name);
+  await page.goto(url);
+  await chooseActor(page, ids.reporter);
+  await page.goto(url);
+  const action = page.getByTestId('approval-withdraw-' + first.id);
+  const confirm = page.getByTestId('approval-withdraw-submit-btn');
+  await action.click();
+  await page.getByTestId('approval-withdraw-cancel-btn').click();
+  await expect(action).toBeVisible();
+  await page.getByTestId('approval-detail-' + first.id).click();
+  const drawer = page.getByTestId('approval-detail-drawer');
+  const withdraw = page.getByTestId('approval-drawer-withdraw-btn');
+  await withdraw.click();
+  const endpoint = '**/approvals/unified/' + first.id + '/withdraw';
+  await page.route(
+    endpoint,
+    (route) => route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '无权撤回' } }),
+    { times: 1 },
+  );
+  await confirm.click();
+  await expect(page.getByTestId('approval-withdraw-modal')).toContainText('当前账号无权撤回该申请');
+  const response = page.waitForResponse(endpoint);
+  const counts = page.waitForResponse('**/projects/notification-counts');
+  await confirm.click();
+  const saved = await response;
+  expect(saved.status()).toBe(200);
+  expect(saved.request().postDataJSON()).toEqual({ sourceType: 'PROJECT_CITY_CHANGE' });
+  expect((await counts).ok()).toBeTruthy();
+  await expect(drawer).toContainText('已撤销');
+  await expect(withdraw).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(action).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: name })).toContainText('已撤销');
+  const next = await submit();
+  await page.goto(url);
+  await page.getByTestId('approval-withdraw-' + next.id).click();
+  await post(request, ids.leader, `/approvals/${next.id}/decision`, {
+    approved: false,
+    opinion: '并发驳回',
+  });
+  const conflict = page.waitForResponse('**/approvals/unified/' + next.id + '/withdraw');
+  await confirm.click();
+  expect((await conflict).status()).toBe(409);
+  await expect(
+    page.getByRole('row').filter({ has: page.getByTestId('approval-detail-' + next.id) }),
+  ).toContainText('已驳回');
+  await expect(page.getByTestId('approval-withdraw-' + next.id)).toHaveCount(0);
+});

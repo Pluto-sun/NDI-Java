@@ -459,6 +459,27 @@ test.describe('gewu-devices-agent-reviews', () => {
     expect(beyond.status()).toBe(400);
   });
 
+  test('统一撤回智能体评审后显示已撤销且不可重提', async ({ page, request }) => {
+    const data = application();
+    const name = '评审撤回-' + randomUUID();
+    data.fields.智能体应用项目名称 = name;
+    const { entry } = await post(request, '/capability/agent-reviews', data, reviewer);
+    const path = '/capability/agent-reviews/' + entry.id;
+    await post(request, path + '/submit', { version: entry.version }, reviewer);
+    await page.goto('/approvals');
+    await chooseActor(page, reviewer);
+    await page.goto(
+      '/approvals?view=submitted&sourceType=AGENT_REVIEW&keyword=' + encodeURIComponent(name),
+    );
+    await page.getByTestId('approval-withdraw-' + entry.id).click();
+    await page.getByTestId('approval-withdraw-submit-btn').click();
+    await expect(page.getByRole('row').filter({ hasText: name })).toContainText('已撤销');
+    await page.goto(path);
+    await expect(page.getByTestId('capability-detail')).toContainText('已撤销');
+    await expect(
+      page.getByRole('button', { name: /提交评审|编辑申请|完成评审|退回修改/ }),
+    ).toHaveCount(0);
+  });
   test('评审草稿、无材料提交、退回重提与未通过正式结果', async ({ page, request }, info) => {
     const ds = await post(request, '/admin/users', {
       account: {
@@ -733,8 +754,6 @@ test.describe('intelligence-capability', () => {
         最终客户名称: '测试最终客户',
         智能体功能简述: '生产报表',
         是否为三方生态迁移: '否',
-        是否计收: '已计收',
-        是否在计收表中出现: '否',
       },
     ],
     [
@@ -787,6 +806,9 @@ test.describe('intelligence-capability', () => {
       const second = (await edited.json()).data;
       expect(Date.parse(second.updatedAt)).toBeGreaterThan(Date.parse(first.updatedAt));
       if (kind === 'agents-development') {
+        expect(ref.fields).toContain('是否计收');
+        expect(ref.required).not.toContain('是否计收');
+        expect(second.fields.是否计收).toBe('已计收');
         expect(ref.options['环节']).toEqual(['运营管理', '研发设计', '营销服务', '生产制造']);
         expect(ref.options['状态']).toEqual(['开发中', '已完成', '待开发']);
         for (const invalid of [
@@ -803,7 +825,18 @@ test.describe('intelligence-capability', () => {
       }
       if (kind === 'agents-live') {
         expect((await request.post(root, { headers: admin, data: input })).status()).toBe(409);
-        for (const field of ['环节', '智能体名称', '应用项目名称', '最终客户名称', '是否计收']) {
+        for (const key of [
+          '是否计收',
+          '是否在计收表中出现',
+          '是否在子辉的计收表出现',
+          '是否同步到计收表',
+        ]) {
+          expect(ref.fields).not.toContain(key);
+          expect(ref.required).not.toContain(key);
+          expect(second.fields).not.toHaveProperty(key);
+        }
+        expect(ref.fields).toContain('计收月份');
+        for (const field of ['环节', '智能体名称', '应用项目名称', '最终客户名称']) {
           expect(ref.required).toContain(field);
           const rejected = await request.post(root, {
             headers: admin,
@@ -883,7 +916,17 @@ test.describe('intelligence-capability', () => {
         page.getByRole('button', { name: new RegExp(`^(?:plus )?${createLabel}$`) }),
       ).toBeVisible();
       if (kind === 'agents-live') {
+        const retired = /是否计收|是否在计收表中出现|是否在子辉的计收表出现|是否同步到计收表/;
+        await page.getByRole('button', { name: /新增已上线智能体$/ }).click();
+        const create = page.getByRole('dialog', { name: '新增已上线智能体' });
+        await expect(create).toContainText('计收月份');
+        await expect(create).not.toContainText(retired);
         await page.goto('/capability/agents-live/' + first.id);
+        await page.getByRole('button', { name: '编辑', exact: true }).click();
+        const edit = page.getByTestId('capability-detail');
+        await expect(edit.getByRole('button', { name: '保存智能体' })).toBeVisible();
+        await expect(edit).not.toContainText(retired);
+        await page.reload();
         await page.getByRole('button', { name: '查看截图', exact: true }).click();
         const screenshot = page.getByRole('dialog', { name: '月度截图' });
         await expect(
@@ -910,7 +953,10 @@ test.describe('intelligence-capability', () => {
       }
       const deployment = { ...row, 版本更新日期: '2026/4/14' };
       const legacyLiveExcelRow = {
-        ...Object.fromEntries(Object.entries(row).filter(([key]) => key !== '是否在计收表中出现')),
+        ...row,
+        是否计收: '旧值',
+        是否同步到计收表: '旧值',
+        是否在计收表中出现: '旧值',
         是否在子辉的计收表出现: '否',
         应用项目名称: 'Excel 应用项目',
       };
@@ -945,6 +991,9 @@ test.describe('intelligence-capability', () => {
         await expect(page.getByText(/系统内已存在相同业务唯一键/)).toBeVisible();
         await page.getByRole('button', { name: '查看／修正第 3 行', exact: true }).click();
         const correction = page.getByRole('dialog', { name: '修正第 3 行', exact: true });
+        await expect(correction).not.toContainText(
+          /是否计收|是否在计收表中出现|是否在子辉的计收表出现|是否同步到计收表/,
+        );
         await expect(
           correction
             .getByRole('group', { name: '基础与归属', exact: true })
@@ -1089,7 +1138,10 @@ test.describe('intelligence-capability', () => {
       await expect(page.getByText('更新时间（北京时间）', { exact: true })).toBeVisible();
       await expectDescription(modal, kind === 'wangwu' ? '部署地点' : '智能体功能简述');
       if (kind === 'agents-live') {
-        await expect(modal.getByText('是否在计收表中出现', { exact: true })).toBeVisible();
+        await expect(modal).not.toContainText(
+          /是否计收|是否在计收表中出现|是否在子辉的计收表出现|是否同步到计收表/,
+        );
+        await expectDescription(modal, '计收月份');
       }
       if (kind !== 'wangwu') {
         const summary = modal
@@ -1147,8 +1199,6 @@ test.describe('monthly-token-failure-export', () => {
           应用项目名称: name,
           最终客户名称: '客户',
           是否为三方生态迁移: '否',
-          是否计收: '未计收',
-          是否在计收表中出现: '否',
         },
       },
     });
@@ -1243,8 +1293,6 @@ test.describe('wangwu-cockpit', () => {
       最终客户名称: customer,
       智能体功能简述: '培训与运维知识问答',
       是否为三方生态迁移: '否',
-      是否计收: '未计收',
-      是否在计收表中出现: '否',
     };
     const live = await create(request, 'agents-live', ids.province, fields, ids.reporter);
     const remote = await create(request, 'agents-live', other.id, {
@@ -1596,8 +1644,6 @@ test.describe('import-revenue-device-dec07', () => {
         最终客户名称: '最终客户',
         智能体功能简述: '验证月度 Token',
         是否为三方生态迁移: '否',
-        是否计收: '未计收',
-        是否在计收表中出现: '否',
       },
     });
     await page.goto('/capability/agents-live/' + agent.id);

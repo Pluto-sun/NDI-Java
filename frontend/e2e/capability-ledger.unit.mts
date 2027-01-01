@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { capabilityRules } from '../src/features/capabilities/capabilityLedger.ts';
 import { cleanLedgerQuery } from '../src/shared/ui/ledgerState.ts';
+import { currentLiveReference, liveValues } from '../src/shared/liveAgentFields.ts';
 
 test('five capability ledgers whitelist only their own filters and preserve pagination', () => {
   const samples = {
@@ -48,4 +49,22 @@ test('all five capability ledgers preserve sortField (including Chinese field id
     assert.equal(badDir.invalid, true);
     assert.equal(badDir.params.has('sortDirection'), false);
   }
+});
+
+test('上线字典、转上线预填和旧配置丢弃两项计收字段及别名，保留月份和 Token', () => {
+  const current = ['计收月份', '月度Token', '上线月份'];
+  const fields = [
+    ...current,
+    '是否计收',
+    '是否在计收表中出现',
+    '是否在子辉的计收表出现',
+    '是否同步到计收表',
+  ];
+  const options = Object.fromEntries(fields.map((field) => [field, ['选项']]));
+  const ref = currentLiveReference({ fields, required: fields, options });
+  assert.deepEqual(ref.fields, current);
+  assert.deepEqual(ref.required, current);
+  assert.deepEqual(Object.keys(ref.options), current);
+  assert.deepEqual(Object.keys(liveValues(options)), current);
+  assert.equal(fields.length, 7);
 });
