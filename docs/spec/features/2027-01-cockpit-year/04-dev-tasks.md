@@ -14,5 +14,6 @@
 | SLICE-01 | 无 | AC-01、AC-02、AC-05 / revenueAnnual、revenueAnnualAlias | revenue_entry、formal_project、RevenueCockpit.tsx | 跨年、非法年份、签约、全国与选省 | [ ] |
 | SLICE-02 | SLICE-01 | AC-01、AC-03～05 / wangwuAnnual | intelligence_capability、intelligence_token、WangwuCockpit.tsx | 日期独立、跨年用量、存量、空态 | [ ] |
 | SLICE-03 | SLICE-02 | AC-04、AC-05 / liveList、developmentList、liveExport、developmentExport | 同上、IntelligencePages.tsx | 下钻与导出同条件、权限、刷新竞态 | [ ] |
+| SLICE-04 | SLICE-03 | AC-01、AC-02、AC-04 / revenueDashboard、liveDashboard、developmentDashboard、deploymentDashboard | 同上，兼容旧聚合接口 | 旧区间、当年默认、存量 | [ ] |
 
 复用现有表及索引，无增量 DDL。列表全国汇总仍固定当年。

@@ -78,6 +78,46 @@ paths:
         '200': {description: 保持原响应格式}
         '400': {description: 非法或重复参数}
         '403': {description: 未授权}
+  /api/v1/revenue/entries/dashboard:
+    get:
+      operationId: revenueDashboard
+      description: 沿用驾驶舱权限与原分类统计。计收旧 from/to 独立区间仍可用，不与 year 混用。部署始终返回当前存量。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+      responses:
+        '200': {description: 原响应增加 year、currentMonth、availableYears，部署和显式旧区间保持原响应}
+        '400': {description: 参数无效}
+        '403': {description: 未授权}
+  /api/v1/capability/agents-live/dashboard:
+    get:
+      operationId: liveDashboard
+      description: 沿用驾驶舱权限与原分类统计。计收旧 from/to 独立区间仍可用，不与 year 混用。部署始终返回当前存量。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+      responses:
+        '200': {description: 原响应增加 year、currentMonth、availableYears，部署和显式旧区间保持原响应}
+        '400': {description: 参数无效}
+        '403': {description: 未授权}
+  /api/v1/capability/agents-development/dashboard:
+    get:
+      operationId: developmentDashboard
+      description: 沿用驾驶舱权限与原分类统计。计收旧 from/to 独立区间仍可用，不与 year 混用。部署始终返回当前存量。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+      responses:
+        '200': {description: 原响应增加 year、currentMonth、availableYears，部署和显式旧区间保持原响应}
+        '400': {description: 参数无效}
+        '403': {description: 未授权}
+  /api/v1/capability/wangwu/dashboard:
+    get:
+      operationId: deploymentDashboard
+      description: 沿用驾驶舱权限与原分类统计。计收旧 from/to 独立区间仍可用，不与 year 混用。部署始终返回当前存量。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+      responses:
+        '200': {description: 原响应增加 year、currentMonth、availableYears，部署和显式旧区间保持原响应}
+        '400': {description: 参数无效}
+        '403': {description: 未授权}
 components:
   parameters:
     Year:
