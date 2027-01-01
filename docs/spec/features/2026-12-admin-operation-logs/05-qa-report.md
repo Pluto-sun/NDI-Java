@@ -37,3 +37,10 @@
   - 2a（`operation-logs.spec.ts`）：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/verify-ndi-java/run-wgfG2UMf`
   - 2b（`admin-permissions` & `design-consistency`）：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/verify-ndi-java/run-pwtnUat3`
   - 2c（`session/operation-logs.spec.ts`）：`/Users/alexander/work/Projects/NDI-Java/.orca-artifacts/verify-ndi-java/run-xeWDKHxk`
+
+## 5. 开发复验与负责人放行（保留首轮 QA 结论）
+
+- 复验冻结提交 `bfe4fdd558dd5842c3397898497c9638d9f6f8ea`。首轮唯一 P1 已关闭，仅修改 E2E 等待逻辑，匹配目标查询响应并核对渲染结果，业务代码未改。
+- Chrome 1440×850 原失败用例无重试通过 1/1，证据在主仓 `.orca-artifacts/verify-ndi-java/run-AtFcVymP/`。
+- admin 二轮门禁通过 212 项后端单测、99 项集成测试、80 项前端单测及格式和构建，证据在主仓 `.orca-artifacts/2026-12-admin-operation-logs/admin-bfe4fdd-c3p7qFmQ/`。
+- 当前无未关闭 P0/P1。负责人据上述复验放行提交 PR，安全检查和 CI 全绿后方可合入。此处记录开发复验和负责人决定，未追加 QA 签字。Edge 仍未覆盖。
