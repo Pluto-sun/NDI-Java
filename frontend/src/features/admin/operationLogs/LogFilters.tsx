@@ -10,7 +10,12 @@ const items: FilterFieldItem[] = [
   { name: 'from', type: 'date', label: '开始日期' },
   { name: 'to', type: 'date', label: '结束日期' },
   { name: 'actor', type: 'input', label: '操作人', placeholder: '姓名或账号' },
-  { name: 'keyword', type: 'input', label: '关键字', placeholder: '目标、编号、摘要或 IP' },
+  {
+    name: 'keyword',
+    type: 'input',
+    label: '关键字',
+    placeholder: '目标、编号、业务记录 ID、资源、动作、摘要或 IP',
+  },
   { name: 'module', type: 'select', label: '所属模块', options: options(modules) },
   {
     name: 'actionType',

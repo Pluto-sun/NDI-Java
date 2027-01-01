@@ -138,6 +138,12 @@ function LogLedger() {
 
 function LogDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [data, setData] = useState<LogDetail>();
+  const [attempt, setAttempt] = useState(0);
+  function retry() {
+    setData(undefined);
+    setError('');
+    setAttempt((value) => value + 1);
+  }
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
@@ -147,12 +153,11 @@ function LogDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       .then((value) => {
         if (!signal.aborted) setData(value);
       })
-      .catch((cause) => {
-        if (!signal.aborted)
-          setError(cause instanceof Error ? cause.message : '操作日志详情加载失败');
+      .catch(() => {
+        if (!signal.aborted) setError('操作日志详情加载失败。');
       });
     return () => controller.abort();
-  }, [id]);
+  }, [id, attempt]);
   return (
     <DetailDrawerShell
       open
@@ -161,8 +166,15 @@ function LogDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       loading={!data && !error}
       onClose={onClose}
     >
-      {error && <Feedback tone="error">{error}</Feedback>}
-      {data && <LogDetails data={data} />}
+      {error && (
+        <Feedback tone="error">
+          {error}{' '}
+          <Button data-testid="operation-logs-retry-btn" onClick={retry}>
+            重试
+          </Button>
+        </Feedback>
+      )}
+      {data && <LogDetails data={data} onRetry={retry} />}
     </DetailDrawerShell>
   );
 }
