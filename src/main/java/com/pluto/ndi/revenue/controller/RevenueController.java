@@ -1,6 +1,5 @@
 package com.pluto.ndi.revenue.controller;
 
-import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.revenue.domain.*;
 import com.pluto.ndi.revenue.domain.Revenue.*;
 import com.pluto.ndi.revenue.mapper.RevenueMapper;
@@ -33,13 +32,17 @@ public class RevenueController {
     }
 
     @GetMapping("/annual-overview")
-    public ApiResponse<RevenueAnnualOverview> annualOverview(Authentication auth) {
-        return responses.success(annual.load(actor(auth)));
+    public ApiResponse<RevenueAnnualOverview> annualOverview(Authentication auth,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> query) {
+        return responses.success(annual.load(actor(auth), query.get("year")));
     }
 
     @GetMapping("/dashboard")
-    public ApiResponse<DashboardSummary> dashboard(Authentication auth,
+    public ApiResponse<?> dashboard(Authentication auth,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> query,
             @RequestParam(required = false) String from, @RequestParam(required = false) String to) {
+        if (from == null && to == null) return responses.success(annual.dashboard(actor(auth), query.get("year")));
+        if (query.containsKey("year")) throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         return responses.success(service.dashboard(actor(auth), from, to));
     }
 

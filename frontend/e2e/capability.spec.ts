@@ -1265,6 +1265,18 @@ test.describe('monthly-token-failure-export', () => {
 });
 
 test.describe('wangwu-cockpit', () => {
+  const year = Number(
+    new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: 'Asia/Shanghai' }).format(
+      new Date(),
+    ),
+  );
+  const annual = {
+    year,
+    currentMonth: 1,
+    availableYears: [year],
+    deployments: 0,
+    deployedProvinces: 0,
+  };
   const root = 'http://127.0.0.1:18080/api/v1/capability';
   const headers = { 'X-NDI-Actor-Id': ids.admin };
   async function overview(request: APIRequestContext, actor: string = ids.admin) {
@@ -1294,10 +1306,11 @@ test.describe('wangwu-cockpit', () => {
     const reference = await request.get(root + '/agents-live/reference-data', { headers });
     const provinces = (await reference.json()).data.provinces as { id: string; name: string }[];
     const other = provinces.find((p) => p.id !== ids.province)!;
-    const suffix = Date.now();
+    const suffix = randomUUID();
     const customer = '万悟验收客户' + suffix;
     const fields = {
       接口人: '验收接口人',
+      上线月份: before.year + '-01',
       省分智能化接口人: '验收联系人',
       环节: '运营管理',
       智能体名称: '电力安全培训智能体' + suffix,
@@ -1306,7 +1319,13 @@ test.describe('wangwu-cockpit', () => {
       智能体功能简述: '培训与运维知识问答',
       是否为三方生态迁移: '否',
     };
-    const live = await create(request, 'agents-live', ids.province, fields, ids.reporter);
+    const live = await create(
+      request,
+      'agents-live',
+      ids.province,
+      { ...fields, 上线月份: before.year - 1 + '-01' },
+      ids.reporter,
+    );
     const remote = await create(request, 'agents-live', other.id, {
       ...fields,
       智能体名称: '跨省智能体' + suffix,
@@ -1317,7 +1336,13 @@ test.describe('wangwu-cockpit', () => {
       {},
     ];
     for (const fields of developmentRows)
-      await create(request, 'agents-development', ids.province, fields, ids.reporter);
+      await create(
+        request,
+        'agents-development',
+        ids.province,
+        { ...fields, 智能体开发开始时间: before.year + '-01' },
+        ids.reporter,
+      );
     await create(request, 'wangwu', other.id, {
       接口人: '部署接口人',
       部署地点: '企业',
@@ -1325,9 +1350,9 @@ test.describe('wangwu-cockpit', () => {
       部署进度: '已部署',
     });
     for (const [id, month, amount] of [
-      [live.id, '2026-10', '12.3456'],
-      [live.id, '2026-11', '0'],
-      [remote.id, '2026-11', '5'],
+      [live.id, before.year + '-01', '100'],
+      [live.id, before.year - 1 + '-11', '12.3456'],
+      [remote.id, before.year + '-01', '30'],
     ] as const) {
       const response = await request.post(root + '/agents-live/' + id + '/tokens', {
         headers,
@@ -1336,8 +1361,10 @@ test.describe('wangwu-cockpit', () => {
       expect(response.ok(), await response.text()).toBeTruthy();
     }
     const after = await overview(request);
-    expect(after.agents - before.agents).toBe(5);
-    expect(Number(after.tokenAmount) - Number(before.tokenAmount)).toBeCloseTo(17.3456, 4);
+    expect(after.agents - before.agents).toBe(4);
+    expect(after.customerRanking.find((row) => row.name === customer)?.count).toBe(1);
+    expect(after.deployments - before.deployments).toBe(1);
+    expect(Number(after.tokenAmount) - Number(before.tokenAmount)).toBeCloseTo(130, 4);
     expect(after.components).toBe(0);
     for (const actor of [ids.reporter, ids.leader, '55555555-5555-4555-8555-555555555555']) {
       const scoped = await overview(request, actor);
@@ -1366,7 +1393,7 @@ test.describe('wangwu-cockpit', () => {
     await expect(popup.getByRole('navigation', { name: '模块导航' })).toHaveCount(0);
     await page.getByRole('link', { name: '万悟能力指标驾驶舱', exact: true }).click();
     expect(context.pages()).toHaveLength(2);
-    await expect(popup.getByRole('group', { name: '省分累计 Token 地图' })).toBeVisible();
+    await expect(popup.getByRole('group', { name: '省分年度 Token 地图' })).toBeVisible();
     await expect(popup.getByTestId('dashboard-map')).toHaveAttribute('data-boundaries', '34');
     await expect(popup.getByTestId('dashboard-map').getByRole('button')).toHaveCount(0);
     // 裸省分按钮与旧跳转链接已移除；以现存客户展开按钮验证真实键盘能力。
@@ -1416,6 +1443,7 @@ test.describe('wangwu-cockpit', () => {
     await expect(page.getByRole('alert')).toContainText('暂时不可用');
     await page.unroute('**/api/v1/capability/wangwu-cockpit*');
     const empty: WangwuOverview = {
+      ...annual,
       authorizedProvinces: ['广东省'],
       scope: 'CITY',
       generatedAt: new Date().toISOString(),
@@ -1470,6 +1498,7 @@ test.describe('wangwu-cockpit', () => {
       ],
     }));
     const fixture: WangwuOverview = {
+      ...annual,
       authorizedProvinces: ['广东省', '海南省'],
       scope: 'NATIONAL',
       generatedAt: new Date().toISOString(),
@@ -1502,10 +1531,10 @@ test.describe('wangwu-cockpit', () => {
     await page.goto('/workbench/wangwu');
     // 负责人永久移除省分裸按钮；保留真实客户名单键盘展开场景。
     await expect(
-      page.getByRole('group', { name: '省分累计 Token 地图' }).locator('svg'),
+      page.getByRole('group', { name: '省分年度 Token 地图' }).locator('svg'),
     ).toBeVisible();
     await expect(page.getByTestId('dashboard-map').getByRole('button')).toHaveCount(0);
-    const scroll = page.getByRole('region', { name: '客户累计 Token 使用分析' });
+    const scroll = page.getByRole('region', { name: '客户维度 · 年度 Token 使用分析' });
     const last = customers.at(-1)!;
     const button = page.getByRole('button', { name: '展开' + last.name, exact: true });
     await button.focus();
@@ -1515,7 +1544,12 @@ test.describe('wangwu-cockpit', () => {
     ).toHaveAttribute('aria-expanded', 'true');
     const metrics = page.getByRole('region', { name: '能力核心指标' });
     await expect(metrics.getByTestId('dashboard-kpi')).toHaveCount(4);
-    for (const label of ['智能体总数', '累计 Token 总量', '服务客户数', '参与省份数'])
+    for (const label of [
+      '年度新增智能体',
+      '年度 Token 用量',
+      '年度新增智能体客户数',
+      '万悟已部署 · 当前存量',
+    ])
       await expect(metrics.getByText(label, { exact: true })).toBeVisible();
     await expect(metrics.getByRole('link')).toHaveCount(0);
     await expect(metrics.getByRole('button')).toHaveCount(0);

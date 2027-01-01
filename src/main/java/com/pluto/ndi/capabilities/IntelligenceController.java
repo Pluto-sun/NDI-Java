@@ -3,7 +3,6 @@ package com.pluto.ndi.capabilities;
 import com.pluto.ndi.shared.filter.LiveAgentFields;
 import com.pluto.ndi.shared.filter.ListFilters;
 
-import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.documents.service.*;
 import com.pluto.ndi.capabilities.util.CapabilityHeaders;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
@@ -42,8 +41,9 @@ public abstract class IntelligenceController extends ImportControllerBase {
     }
 
     @GetMapping("/dashboard")
-    public ApiResponse<DashboardSummary> dashboard(Authentication auth) {
-        return responses.success(service.dashboard(actor(auth), kind));
+    public ApiResponse<?> dashboard(Authentication auth,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> query) {
+        return responses.success(service.dashboard(actor(auth), kind, query.get("year")));
     }
 
     @GetMapping
@@ -56,9 +56,11 @@ public abstract class IntelligenceController extends ImportControllerBase {
             @RequestParam(defaultValue = "") String place,
             @RequestParam(required = false) List<String> progress,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
         return responses.success(
-                service.list(actor(auth), kind, ListFilters.ids(provinceId), reviewer, place, progress, page, size, sortField, sortDirection));
+                service.list(actor(auth), kind, ListFilters.ids(provinceId), reviewer, place, progress, page, size, sortField, sortDirection,
+                        q.get("year"), q.get("yearBasis")));
     }
 
     @GetMapping("/reference-data")
@@ -153,7 +155,8 @@ public abstract class IntelligenceController extends ImportControllerBase {
         @RequestParam org.springframework.util.MultiValueMap<String,String> q) {
       var spec = exportSpec(kind);
       return csv.download(actor(auth), kind.name(), kind.name(), spec, q, page -> service.exportRows(actor(auth), kind, ListFilters.ids(q.get("provinceId")), Objects.toString(q.getFirst("reviewer"), ""),
-              Objects.toString(q.getFirst("place"), ""), q.get("progress"), page, 100, q.getFirst("sortField"), q.getFirst("sortDirection")).items().stream().map(e -> {
+              Objects.toString(q.getFirst("place"), ""), q.get("progress"), page, 100, q.getFirst("sortField"), q.getFirst("sortDirection"),
+              q.get("year"), q.get("yearBasis")).items().stream().map(e -> {
         var row = new LinkedHashMap<>(e.fields());
         row.put("更新时间", e.updatedAt() == null ? "" : e.updatedAt().atZone(java.time.ZoneId.of("Asia/Shanghai")).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         return (Map<String,String>)row;

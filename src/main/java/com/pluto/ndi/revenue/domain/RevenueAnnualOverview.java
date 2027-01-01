@@ -8,7 +8,7 @@ import java.util.List;
 /** API 金额单位为万元。 */
 public record RevenueAnnualOverview(int year, int currentMonth, boolean nationalRevenue, String projectScope,
         int coveredProvinces, Money total, List<Month> months, List<Region> regions, Gewu gewu, List<Conflict> conflicts,
-        List<Region> nationalProvinces, List<String> authorizedProvinces) {
+        List<Region> nationalProvinces, List<String> authorizedProvinces, List<Integer> availableYears) {
     public record Money(
             @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal network,
             @JsonSerialize(using = RevenueAmountSerializer.class) BigDecimal digital,

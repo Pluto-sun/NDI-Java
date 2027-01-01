@@ -1,3 +1,4 @@
+import { annualQuery, type AnnualScope } from '../../shared/cockpit/annualScope';
 import { requestAt } from '../../shared/api/http';
 
 export interface Money {
@@ -42,10 +43,7 @@ export interface Region {
 
   gewu: Gewu | null;
 }
-export interface AnnualOverview {
-  authorizedProvinces: string[];
-  year: number;
-  currentMonth: number;
+export interface AnnualOverview extends AnnualScope {
   nationalRevenue: boolean;
   projectScope: 'NATIONAL' | 'PROVINCE' | 'CITY';
   coveredProvinces: number;
@@ -57,10 +55,10 @@ export interface AnnualOverview {
   conflicts: { contract: string; regions: string[] }[];
 }
 
-export function loadAnnualOverview(signal: AbortSignal, province: string) {
+export function loadAnnualOverview(signal: AbortSignal, province: string, year: number) {
   return requestAt<AnnualOverview>(
     '/api/v1/revenue/cockpit',
-    '/annual-overview' + (province ? '?' + new URLSearchParams({ province }) : ''),
+    '/annual-overview' + annualQuery(year, province),
     { signal, cache: 'no-store' },
   );
 }

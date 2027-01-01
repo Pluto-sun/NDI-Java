@@ -86,6 +86,7 @@ LOCAL_ACTOR = {
     **{domain: golden for domain, (_, golden) in DOMAINS.items() if domain not in ("opportunities", "admin")},
     'opportunities': 'opportunities overlay-history',
     'admin': 'admin http-crypto import-templates account-import feedback operation-logs',
+    'revenue capability': 'cockpit-year',
     'admin formal': 'admin-permissions-columns-product-filter',
     'shared': """
         antd-overlays batch-delete-and-topbar blocking-overlay cockpit-scope cockpit-polish compact-ledgers

@@ -81,26 +81,25 @@ export function RecordFilters({
                 ),
               },
             ]
-          : [
-              {
-                type: 'custom' as const,
-                name: 'province',
-                label: '省分',
-                render: () => (
-                  <div>
-                    <MultiSelect
-                      label="省分"
-                      values={draft.values('provinceId')}
-                      options={reference.provinces.map(({ id, name }) => ({
-                        value: id,
-                        label: name,
-                      }))}
-                      onChange={(values) => draft.change('provinceId', values)}
-                    />
-                  </div>
-                ),
-              },
-            ]),
+          : []),
+        {
+          type: 'custom' as const,
+          name: 'province',
+          label: '省分',
+          render: () => (
+            <div>
+              <MultiSelect
+                label="省分"
+                values={draft.values('provinceId')}
+                options={reference.provinces.map(({ id, name }) => ({
+                  value: id,
+                  label: name,
+                }))}
+                onChange={(values) => draft.change('provinceId', values)}
+              />
+            </div>
+          ),
+        },
       ]}
     />
   );

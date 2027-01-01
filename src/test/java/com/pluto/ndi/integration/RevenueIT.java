@@ -57,6 +57,10 @@ class RevenueIT extends SharedMySqlIT {
             for (var root : List.of("entries", "cockpit")) {
                 var api = new CockpitRequests(http, "/api/v1/revenue/" + root + "/annual-overview");
                 api.verify(admin, local);
+                http.perform(api.request(admin).param("year", "2026-01")).andExpect(status().isBadRequest());
+                http.perform(api.request(admin).param("year", year.minusYears(1).toString()))
+                        .andExpect(jsonPath("$.data.currentMonth").value(12))
+                        .andExpect(jsonPath("$.data.total.total").value("0"));
                 http.perform(api.request(local)).andExpect(jsonPath("$.data.nationalProvinces.length()").value(31));
                 http.perform(api.request(local, "广东省"))
                         .andExpect(jsonPath("$.data.nationalProvinces.length()").value(1))

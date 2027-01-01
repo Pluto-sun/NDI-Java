@@ -1,11 +1,16 @@
 package com.pluto.ndi.capabilities;
 
+import com.pluto.ndi.capabilities.cockpit.dto.AgentYear;
+import com.pluto.ndi.capabilities.cockpit.mapper.AgentYearMapper;
 import com.pluto.ndi.shared.filter.LiveAgentFields;
 import com.pluto.ndi.shared.excel.ImportCellValues;
 import com.pluto.ndi.shared.filter.ListFilters;
 
 import static com.pluto.ndi.capabilities.GewuDeploymentService.*;
 
+import com.pluto.ndi.shared.reporting.AnnualDashboard;
+import com.pluto.ndi.shared.reporting.CockpitYear;
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.shared.reporting.DashboardSummary.Metric;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -31,6 +36,7 @@ import java.util.*;
 public class IntelligenceService {
     private static final String SCREENSHOT = "AGENT_TOKEN_SCREENSHOT";
     private com.pluto.ndi.shared.filter.ListSorting sorting;
+    private CockpitProvinces cockpit;
 
     private final GewuDeploymentService permissions;
     private final OrganizationDirectory organizations;
@@ -48,9 +54,10 @@ public class IntelligenceService {
             ObjectMapper json,
             DocumentDirectory documents,
             Clock clock,
-            com.pluto.ndi.shared.audit.AuditWriter audit, com.pluto.ndi.shared.filter.ListSorting sorting) {
+            com.pluto.ndi.shared.audit.AuditWriter audit, com.pluto.ndi.shared.filter.ListSorting sorting, CockpitProvinces cockpit) {
         this(permissions, organizations, jdbc, json, documents, clock, audit);
         this.sorting = sorting;
+        this.cockpit = cockpit;
     }
 
     public IntelligenceService(
@@ -191,13 +198,33 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
 """;
 
     @Transactional(readOnly = true)
-    public DashboardSummary dashboard(UUID actor, IntelligenceKind kind) {
+    public Object dashboard(UUID actor, IntelligenceKind kind, List<String> years) {
+        var window = CockpitYear.resolve(clock, years);
+        var scope = cockpit.filter(permissions.scope(actor, "cockpit.wangwu:view"));
         var args = new MapSqlParameterSource();
-        return DashboardSummary.quantities(jdbc.query("""
+        var where = restriction(scope, kind, args);
+        if (scope.selectedProvince() != null) {
+            where += " AND e.province_id=UUID_TO_BIN(:selected)";
+            args.addValue("selected", scope.selectedProvince().toString());
+        }
+        var filter = switch (kind) {
+            case WANGWU -> null;
+            case AGENTS_LIVE -> new AgentYear(window, AgentYear.Basis.LIVE);
+            case AGENTS_DEVELOPMENT -> new AgentYear(window, AgentYear.Basis.DEVELOPMENT);
+        };
+        var summary = DashboardSummary.quantities(jdbc.query("""
                 SELECT p.province_name, COUNT(*) AS records
                 FROM intelligence_capability e JOIN organization_province p ON p.id=e.province_id
-                """ + restriction(permissions.scope(actor, "cockpit.wangwu:view"), kind, args) + " GROUP BY p.province_name ORDER BY records DESC, p.province_name",
+                """ + where + AgentYearMapper.condition(filter, args) + " GROUP BY p.province_name ORDER BY records DESC, p.province_name",
                 args, (rs, row) -> new Metric(rs.getString("province_name"), rs.getLong("records"), (String) null)));
+        if (filter == null) return summary;
+        args.addValue("datePath", kind == IntelligenceKind.AGENTS_LIVE ? "$.\"上线月份\"" : "$.\"智能体开发开始时间\"");
+        var options = jdbc.queryForList("""
+                SELECT DISTINCT LEFT(JSON_UNQUOTE(JSON_EXTRACT(e.details,:datePath)),4)
+                FROM intelligence_capability e
+                """ + where + " AND JSON_UNQUOTE(JSON_EXTRACT(e.details,:datePath)) REGEXP :monthPattern",
+                args, Integer.class);
+        return AnnualDashboard.of(summary, window, options);
     }
 
     private String restriction(ProjectDataScope scope, IntelligenceKind kind, MapSqlParameterSource args) {
@@ -326,18 +353,28 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
             List<String> progress,
             int page,
             int size, String sortField, String sortDirection) {
-        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection, "view");
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection, "view", null);
+    }
+
+    @Transactional(readOnly = true)
+    public Listing list(UUID actor, IntelligenceKind kind, List<UUID> provinces, String reviewer,
+            String place, List<String> progress, int page, int size, String sortField, String sortDirection,
+            List<String> years, List<String> bases) {
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection,
+                "view", AgentYear.parse(clock, kind, years, bases));
     }
 
     @Transactional(readOnly = true)
     public Listing exportRows(UUID actor, IntelligenceKind kind, List<UUID> provinces, String reviewer,
-            String place, List<String> progress, int page, int size, String sortField, String sortDirection) {
-        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection, "export");
+            String place, List<String> progress, int page, int size, String sortField, String sortDirection,
+            List<String> years, List<String> bases) {
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection,
+                "export", AgentYear.parse(clock, kind, years, bases));
     }
 
     private Listing list(UUID actor, IntelligenceKind kind, List<UUID> provinces, String reviewer,
             String place, List<String> progress, int page, int size, String sortField, String sortDirection,
-            String action) {
+            String action, AgentYear filter) {
         if (page < 0
                 || page > 100000
                 || size < 1
@@ -346,7 +383,7 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                 || place.length() > 4000
                ) throw invalid("筛选或分页参数无效");
         var args = new MapSqlParameterSource();
-        var where = restriction(scope(actor, kind, action), kind, args);
+        var where = restriction(scope(actor, kind, action), kind, args) + AgentYearMapper.condition(filter, args);
         if (!provinces.isEmpty()) {
             where += " AND BIN_TO_UUID(e.province_id) IN (:provinces)";
             args.addValue("provinces", provinces.stream().map(UUID::toString).toList());

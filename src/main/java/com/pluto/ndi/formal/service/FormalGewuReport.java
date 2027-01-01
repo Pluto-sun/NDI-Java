@@ -24,7 +24,7 @@ public class FormalGewuReport {
 
     @Transactional(readOnly = true)
     public Result load(UUID actor, int year) {
-        return load(actor, year, null);
+        return load(actor, java.time.YearMonth.of(year, 12), null);
     }
 
     public FormalProductRules productRules() {
@@ -32,9 +32,14 @@ public class FormalGewuReport {
     }
 
     @Transactional(readOnly = true)
-    public Result load(UUID actor, int year, UUID selected) {
+    public List<Integer> years(UUID actor, UUID selected) {
+        return mapper.gewuYears(formal.sqlScope(formal.scope(actor, "projects:view")), selected);
+    }
+
+    @Transactional(readOnly = true)
+    public Result load(UUID actor, java.time.YearMonth end, UUID selected) {
         var scope = formal.scope(actor, "projects:view");
-        var projects = mapper.gewu(year, formal.sqlScope(scope), selected).stream()
+        var projects = mapper.gewu(end, formal.sqlScope(scope), selected).stream()
                 .collect(Collectors.groupingBy(FormalGewuRow::id));
         return new Result(scope.level(), projects.values().stream().map(Contract::from).toList());
     }

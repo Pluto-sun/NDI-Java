@@ -6,7 +6,7 @@ import { chooseActor, ids } from './support/projects';
 for (const [kind, board, label, target, parameter] of [
   ['revenue', 'revenue-board', '三化累计计收省分地图', '/revenue', 'province'],
   ['scheduling', 'scheduling-board', '全国省分排产计收地图', '/scheduling', 'provinceId'],
-  ['wangwu', 'wangwu-board', '省分累计 Token 地图', '/capability/agents-live', 'provinceId'],
+  ['wangwu', 'wangwu-board', '省分年度 Token 地图', '/capability/agents-live', 'provinceId'],
 ] as const) {
   for (const [width, height] of [
     [1920, 1080],
@@ -67,7 +67,7 @@ for (const [kind, board, label, target, parameter] of [
             const result = await overview.json();
             result.data.regions = [];
             result.data.nationalProvinces = [];
-            await page.route('**/revenue/cockpit/annual-overview', (route) =>
+            await page.route('**/revenue/cockpit/annual-overview*', (route) =>
               route.fulfill({ json: result }),
             );
           }
@@ -126,11 +126,18 @@ for (const [kind, board, label, target, parameter] of [
           await expect(page).toHaveURL(new RegExp(target + '\\?'));
           const params = new URL(page.url()).searchParams;
           expect(params.get(parameter)).toBe(province.id);
-          if (kind !== 'wangwu')
+          const shanghai = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(
+            new Date(),
+          );
+          if (kind === 'wangwu') {
+            expect(params.get('year')).toBe(shanghai.slice(0, 4));
+            expect(params.get('yearBasis')).toBe('token');
+          } else
             expect(params.getAll('month')).toEqual(
               Array.from(
-                { length: 12 },
-                (_, i) => `${new Date().getFullYear()}-${String(i + 1).padStart(2, '0')}`,
+                { length: kind === 'revenue' ? Number(shanghai.slice(5, 7)) : 12 },
+                (_, i) =>
+                  `${kind === 'revenue' ? shanghai.slice(0, 4) : new Date().getFullYear()}-${String(i + 1).padStart(2, '0')}`,
               ),
             );
           const response = await responseResult;

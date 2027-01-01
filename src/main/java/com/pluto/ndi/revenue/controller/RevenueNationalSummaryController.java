@@ -23,9 +23,10 @@ public class RevenueNationalSummaryController {
         return responses.success(service.nationalSummary(actor.userId()));
     }
     @GetMapping("/cockpit/annual-overview")
-    public ApiResponse<com.pluto.ndi.revenue.domain.RevenueAnnualOverview> annualOverview(Authentication auth) {
+    public ApiResponse<com.pluto.ndi.revenue.domain.RevenueAnnualOverview> annualOverview(Authentication auth,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> query) {
         if (auth == null || !(auth.getPrincipal() instanceof ActorPrincipal actor))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
-        return responses.success(service.load(actor.userId()));
+        return responses.success(service.load(actor.userId(), query.get("year")));
     }
 }
