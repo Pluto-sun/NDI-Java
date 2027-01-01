@@ -65,6 +65,8 @@ NDI_E2E_BROWSER_MATRIX=1 .agents/skills/verify-ndi-java/helpers/run.sh opportuni
 
 域回归先用 `bash scripts/verify-gate.sh formal,admin --list` 检查全库登记与选择清单（Python 3.9+），域名和共享扩域见 `--help` 与[旅程索引](features/README.md)。共享影响不明确时按 all 规划。仅在获准后去掉 --list 执行单测、IT、前端纯测、格式及构建。加 --e2e 时串行启动 LOCAL_ACTOR、SESSION，自动检查本轮 XML 和 JSON。日常按域运行核心场景，公共组件变更自动追加 shared。可用 `bash scripts/verify-gate.sh shared --e2e` 单跑共享前端及两种浏览器模式。终验用 `bash scripts/verify-gate.sh all --e2e` 覆盖七域和全部共享旅程。加 --e2e --list 可核对实际收集身份。门禁不替代 helper 的截图与 trace 留证。
 
+**SESSION 域登记与门禁自检红线**：业务域新增 `SESSION` E2E 用例必须独立新建专属 `session/<domain>-*.spec.ts` 并按域登记，严禁将公共 `session/session.spec.ts` 登记进单个业务域（防止无关共享用例拖慢单域门禁并触发 CI 守卫失败）；凡修改 `scripts/` 下的测试注册表或门禁脚本，提交前必跑 `python3 -B -m unittest discover -s scripts -p test_verify_gate.py`。
+
 单类定点回归优先通过 `bash scripts/test-compact.sh` 包装执行（如 `bash scripts/test-compact.sh ./mvnw -q -Dtest=XxxTest test`、`bash scripts/test-compact.sh ./mvnw -DskipUnitTests -Dit.test=XxxIT verify`、`bash scripts/test-compact.sh bash -lc 'cd frontend && npm run format:check && npm run build'`）。全量 `*IT` 回归留给 GitHub CI；`package-release.sh --verify` 留给发版终审，不属于日常 Skill；文档预算与高危变更门禁由工程规则负责。
 
 ## Evidence
