@@ -4,6 +4,7 @@ import com.pluto.ndi.administration.dto.OperationLogFilter;
 import com.pluto.ndi.administration.dto.OperationLogRow;
 import com.pluto.ndi.administration.mapper.OperationLogMapper;
 import com.pluto.ndi.shared.audit.AuditWriter;
+import com.pluto.ndi.shared.audit.AuditReader;
 import com.pluto.ndi.shared.excel.FilteredCsvExport;
 import com.pluto.ndi.shared.security.SecurityErrorCode;
 import com.pluto.ndi.shared.security.SystemAdminAccess;
@@ -13,6 +14,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -22,17 +24,21 @@ public class OperationLogService {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
             .withZone(OperationLogFilter.BEIJING);
     private static final List<String> COLUMNS = List.of("操作时间", "操作人", "所属模块", "操作类型",
-            "目标对象/业务编号", "操作结果", "操作摘要", "客户端 IP");
+            "目标对象/业务编号", "操作结果", "操作摘要", "客户端 IP", "资源类型", "事件 ID", "业务记录 ID");
     private final SystemAdminAccess access;
     private final OperationLogMapper logs;
     private final AuditWriter audit;
     private final Clock clock;
+    private final Map<String, AuditReader> readers;
 
-    public OperationLogService(SystemAdminAccess access, OperationLogMapper logs, AuditWriter audit, Clock clock) {
+    public OperationLogService(SystemAdminAccess access, OperationLogMapper logs, AuditWriter audit, Clock clock,
+                               List<AuditReader> readers) {
         this.access = access;
         this.logs = logs;
         this.audit = audit;
         this.clock = clock;
+        this.readers = readers.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                AuditReader::resourceType, java.util.function.Function.identity()));
     }
 
     private void requireAdmin(UUID actor) {
@@ -47,6 +53,8 @@ public class OperationLogService {
         return logs.page(filter, page, size);
     }
 
+    // 每次业务读取走原服务自己的事务，单条拒绝不能将整批日志事务标为 rollback-only。
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OperationLogRow.Detail detail(UUID actor, String value) {
         requireAdmin(actor);
         UUID id;
@@ -56,7 +64,8 @@ public class OperationLogService {
         } catch (IllegalArgumentException e) {
             throw OperationLogFilter.invalid();
         }
-        return logs.detail(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        var log = logs.detail(id).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        return new OperationLogLookup(actor, readers).resolve(log);
     }
 
     @Transactional
@@ -73,9 +82,19 @@ public class OperationLogService {
     private static Map<String, String> cells(OperationLogRow row) {
         String actor = String.join(" ", Objects.toString(row.actorName(), ""), Objects.toString(row.actorLogin(), ""),
                 Objects.toString(row.actorRoles(), "")).stripTrailing();
-        return Map.of("操作时间", TIME.format(row.occurredAt()), "操作人", actor, "所属模块", row.module(),
-                "操作类型", row.actionType(), "目标对象/业务编号", Objects.toString(row.targetLabel(), ""),
-                "操作结果", row.result(), "操作摘要", row.summary(), "客户端 IP", Objects.toString(row.clientIp(), ""));
+        var cells = new LinkedHashMap<String, String>();
+        cells.put("操作时间", TIME.format(row.occurredAt()));
+        cells.put("操作人", actor);
+        cells.put("所属模块", row.module());
+        cells.put("操作类型", row.actionType());
+        cells.put("目标对象/业务编号", Objects.toString(row.targetLabel(), ""));
+        cells.put("操作结果", row.result());
+        cells.put("操作摘要", row.displaySummary());
+        cells.put("客户端 IP", Objects.toString(row.clientIp(), ""));
+        cells.put("资源类型", row.resourceLabel());
+        cells.put("事件 ID", row.id().toString());
+        cells.put("业务记录 ID", Objects.toString(row.resourceId(), ""));
+        return cells;
     }
 
     private record ExportLimit() implements ErrorCode {
