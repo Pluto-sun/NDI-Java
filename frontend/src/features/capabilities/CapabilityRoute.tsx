@@ -37,7 +37,12 @@ export function CapabilityRoute({
   const { isImport, ...props } = route;
   return (
     <LedgerRouteModal {...props} contentOwnsModal>
-      {isImport ? children : <CapabilityDetail title={props.title}>{children}</CapabilityDetail>}
+      {children &&
+        (isImport ? (
+          children
+        ) : (
+          <CapabilityDetail title={props.title ?? ''}>{children}</CapabilityDetail>
+        ))}
     </LedgerRouteModal>
   );
 }

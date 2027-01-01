@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { StatusTag, statusTone } from '../../shared/ui/OverlayShell';
 import { Button, Descriptions, Timeline } from 'antd';
@@ -30,6 +31,7 @@ import {
 export function ReviewDetail({ reference }: { reference: Reference }) {
   const { id = '' } = useParams();
   const location = useLocation();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('capability.agent_reviews:edit');
@@ -96,6 +98,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
                     });
                     setEditing(false);
                     success('申请草稿已保存');
+                    ledgerSaved();
                     await result.refresh();
                   }}
                 />
@@ -204,6 +207,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
           close={() => setDeleting(false)}
           deleted={() => {
             refreshNotificationCounts();
+            ledgerSaved();
             void navigate({ pathname: base, search: back || '?view=DRAFT' }, { replace: true });
           }}
         />
@@ -228,6 +232,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
                 setAction(null);
                 success('已提交数智评审');
                 refreshNotificationCounts();
+                ledgerSaved();
                 await result.refresh();
               } catch (e) {
                 setError(e instanceof Error ? e.message : '提交失败');
@@ -252,6 +257,7 @@ export function ReviewDetail({ reference }: { reference: Reference }) {
               setAction(null);
               success(action === 'review' ? '评审已完成' : '已退回修改');
               refreshNotificationCounts();
+              ledgerSaved();
               await result.refresh();
             }}
           />

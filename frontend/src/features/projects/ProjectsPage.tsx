@@ -1,3 +1,4 @@
+import { useLedgerRevision } from '../../shared/ui/ledgerRefresh';
 import { ConvertToFormalProjectModal } from './ConvertToFormalProjectModal';
 import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { ActionLink, ActionButton } from '../../shared/ui/ActionButton';
@@ -34,6 +35,7 @@ export function ProjectsPage({
   userId: string;
   admin: boolean;
 }) {
+  const ledgerRevision = useLedgerRevision();
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
   const canExport = hasPermission('opportunities:export');
@@ -69,9 +71,14 @@ export function ProjectsPage({
     'PROJECTS',
     searchParams.toString(),
     data?.items ?? [],
-    () => {
-      if (query.page) setQuery({ ...query, page: 0 });
-      else setReload((value) => value + 1);
+    (removed) => {
+      if (
+        query.page &&
+        data &&
+        data.totalElements - removed <= query.page * Number(searchParams.get('size') ?? 20)
+      )
+        setQuery({ ...query, page: query.page - 1 });
+      setReload((value) => value + 1);
     },
   );
   const listScroll = useLedgerScroll(userId, !busy && !!data);
@@ -109,7 +116,7 @@ export function ProjectsPage({
     return () => {
       active = false;
     };
-  }, [query, reload, searchParams]);
+  }, [query, reload, searchParams, ledgerRevision]);
 
   const amounts =
     data?.items.map((row) => row.totalAmount).filter((value) => Number.isFinite(value)) ?? [];
@@ -211,7 +218,7 @@ export function ProjectsPage({
       data-testid="projects-page"
       kpis={
         <ProjectNationalKpis
-          key={reload}
+          revision={reload}
           showStages={!kpisCollapsed}
           id="project-kpi-overview"
           stages={reference.stages}

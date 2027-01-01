@@ -212,12 +212,6 @@ export function ModuleNavigation({
     }
 
     const capabilityChildren: MenuItem[] = [];
-    if (reviewAccess && hasPermission('capability.agent_reviews:view')) {
-      capabilityChildren.push({
-        key: '/capability/agent-reviews',
-        label: <NavLink to="/capability/agent-reviews">智能体评审结果</NavLink>,
-      });
-    }
     if (hasPermission('capability.gewu_devices:view')) {
       capabilityChildren.push({
         key: '/capability/gewu-devices',
@@ -240,6 +234,12 @@ export function ModuleNavigation({
       capabilityChildren.push({
         key: '/capability/agents-development',
         label: <NavLink to="/capability/agents-development">开发中智能体指标追踪</NavLink>,
+      });
+    }
+    if (reviewAccess && hasPermission('capability.agent_reviews:view')) {
+      capabilityChildren.push({
+        key: '/capability/agent-reviews',
+        label: <NavLink to="/capability/agent-reviews">智能体评审结果</NavLink>,
       });
     }
     if (capabilityChildren.length > 0) {

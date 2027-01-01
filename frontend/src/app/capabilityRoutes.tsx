@@ -47,7 +47,10 @@ export function renderCapabilityRoutes({
             : 'capability.agent_reviews:view',
         ),
         reviewMode === 'list' ? (
-          <AgentReviewPages mode="list" accountId={me.id} />
+          <CapabilityRoute
+            fallbackPath="/capability/agent-reviews"
+            background={agentReviewsListBg}
+          />
         ) : (
           <CapabilityRoute
             isImport={reviewMode === 'import'}
@@ -86,13 +89,7 @@ export function renderCapabilityRoutes({
         path={`/capability/${kind}`}
         element={guard(
           can(`${permPrefix}:view`),
-          <IntelligencePages
-            key={kind}
-            kind={kind}
-            mode="list"
-            accountId={me.id}
-            admin={can(`${permPrefix}:delete`)}
-          />,
+          <CapabilityRoute fallbackPath={`/capability/${kind}`} background={intelligenceBg} />,
         )}
       />,
       <Route
@@ -147,7 +144,10 @@ export function renderCapabilityRoutes({
     <Route
       key="capability-gewu-devices"
       path="/capability/gewu-devices"
-      element={guard(can('capability.gewu_devices:view'), <GewuDevicesPage accountId={me.id} />)}
+      element={guard(
+        can('capability.gewu_devices:view'),
+        <CapabilityRoute fallbackPath="/capability/gewu-devices" background={gewuDevicesListBg} />,
+      )}
     />,
     <Route
       key="capability-gewu-devices-import"

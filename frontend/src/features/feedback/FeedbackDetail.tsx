@@ -38,7 +38,6 @@ export function FeedbackDetail({
     } catch (e) {
       setError(errorText(e));
       if (e instanceof ApiError && e.status === 409) {
-        refresh();
         try {
           const latest = await api.detail(row.id);
           setRow(latest);

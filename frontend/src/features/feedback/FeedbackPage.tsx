@@ -1,8 +1,8 @@
+import { FeedbackSummary } from './FeedbackSummary';
 import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import { App, Button, type TableColumnsType } from 'antd';
 import { useMemo, useState } from 'react';
 import type { Dayjs } from 'dayjs';
-import { ApiError } from '../../shared/api/http';
 import { usePagedList } from '../../shared/api/usePagedList';
 import { LedgerPageShell } from '../../shared/ui/LedgerPageShell';
 import { LedgerPagination } from '../../shared/ui/LedgerPagination';
@@ -32,7 +32,6 @@ export function FeedbackPage() {
       setCurrent(await api.detail(row.id));
     } catch (e) {
       message.error(errorText(e));
-      refresh();
     } finally {
       setOpening('');
     }
@@ -43,12 +42,12 @@ export function FeedbackPage() {
     try {
       await api.destroy(target);
       message.success('意见已删除');
+      refresh();
     } catch (e) {
       message.error(errorText(e));
     } finally {
       setDeleting(false);
       setTarget(undefined);
-      refresh();
     }
   }
   const columns = useMemo<TableColumnsType<AdminFeedback>>(
@@ -67,7 +66,12 @@ export function FeedbackPage() {
       },
       { title: '类型', key: 'category', width: 100, render: (_, r) => categories[r.category] },
       { title: '来源页面', dataIndex: 'pagePath', width: 160, ellipsis: true },
-      { title: '意见摘要', dataIndex: 'content', ellipsis: true, width: 220 },
+      {
+        title: '意见摘要',
+        dataIndex: 'content',
+        ellipsis: { showTitle: false },
+        render: (_, row) => <FeedbackSummary content={row.content} />,
+      },
       {
         title: '图片数',
         key: 'images',
@@ -90,9 +94,6 @@ export function FeedbackPage() {
               try {
                 await api.handle(row, next);
                 refresh();
-              } catch (e) {
-                if (e instanceof ApiError && [409, 404].includes(e.status)) refresh();
-                throw e;
               } finally {
                 setSaving((prev) => {
                   const next = new Set(prev);
@@ -211,7 +212,7 @@ export function FeedbackPage() {
         dataSource={rows}
         loading={loading}
         pagination={false}
-        scroll={{ x: 'max-content' }}
+        scroll={{ x: 1176 }}
         tableLayout="fixed"
       />
     </LedgerPageShell>

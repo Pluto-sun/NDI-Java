@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { FieldGroup, DetailDrawerShell } from '../../shared/ui/OverlayShell';
 import { Alert, Button, Col, Descriptions, Row, Space, Spin, Typography } from 'antd';
@@ -14,6 +15,7 @@ export function ProductionDetailPage() {
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('production:edit');
   const { id = '' } = useParams();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const routeClose = useLedgerRouteClose();
   const [params, setParams] = useSearchParams();
@@ -118,6 +120,7 @@ export function ProductionDetailPage() {
                 onCancel={endEdit}
                 onSave={async (values) => {
                   await productionApi.update(editing, values);
+                  ledgerSaved();
                   await result.refresh();
                   endEdit();
                   success('排产记录已更新');

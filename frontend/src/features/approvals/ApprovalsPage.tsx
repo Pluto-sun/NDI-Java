@@ -1,3 +1,4 @@
+import { useLedgerRevision } from '../../shared/ui/ledgerRefresh';
 import { mayWithdraw } from './approvalLabels';
 import { WithdrawApprovalDialog } from './WithdrawApprovalDialog';
 import { ManagementTable } from '../../shared/list-columns/ResizableTable';
@@ -84,6 +85,7 @@ export function ApprovalsPage({
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const ledgerRevision = useLedgerRevision();
   const [revision, setRevision] = useState(0);
 
   const [detailItem, setDetailItem] = useState<UnifiedApprovalItem | null>(null);
@@ -144,7 +146,7 @@ export function ApprovalsPage({
         if (!abort.signal.aborted) setLoading(false);
       });
     return () => abort.abort();
-  }, [view, sourceType, status, keyword, page, ledger.pageSize, revision]);
+  }, [view, sourceType, status, keyword, page, ledger.pageSize, revision, ledgerRevision]);
 
   function handleViewChange(nextView: string) {
     const next = new URLSearchParams(ledger.params);

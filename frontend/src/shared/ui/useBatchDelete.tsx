@@ -23,7 +23,7 @@ export function useBatchDelete(
   register: Register,
   query: string,
   rows: readonly RecordVersion[],
-  reload: () => Promise<void> | void,
+  reload: (removed: number) => Promise<void> | void,
   single = false,
 ) {
   const blocking = useBlockingOperation();
@@ -37,12 +37,14 @@ export function useBatchDelete(
   const [error, setError] = useState('');
   const { success } = useFeedback();
   const selected = selection.query === query ? selection.records : [];
-  const records = selected.filter(({ id }) => rows.some((row) => row.id === id));
+  const records = rows
+    .filter((row) => selected.some(({ id }) => id === row.id))
+    .map(({ id, version }) => ({ id, version }));
   const select = (next: RecordVersion[]) => setSelection({ query, records: next });
 
   async function remove() {
     if (!records.length) return;
-    let removed = false;
+    let removed = 0;
     await blocking.run('正在批量删除记录…', async (signal) => {
       setBusy(true);
       setError('');
@@ -65,7 +67,7 @@ export function useBatchDelete(
         select([]);
         setConfirm(false);
         success(`已删除 ${deleted} 条记录`);
-        removed = true;
+        removed = deleted;
       } catch (cause) {
         if (signal.reason?.name !== 'AbortError')
           setError(cause instanceof Error ? cause.message : '批量删除失败，请重试');
@@ -75,7 +77,7 @@ export function useBatchDelete(
     });
     if (removed) {
       try {
-        await reload();
+        await reload(removed);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : '删除完成，列表刷新失败');
       }

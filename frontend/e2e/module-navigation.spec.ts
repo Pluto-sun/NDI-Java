@@ -41,6 +41,13 @@ test('管理员七个模块与顶栏消息、多级菜单、占位页及个人�
   await expect(opened).toHaveCount(0);
   for (const group of ['计收管理', '排产管理', '能力指标管理', '个人中心'])
     await expandSidebarGroup(page, group);
+  await expect(nav.locator('a[href^="/capability/"]')).toHaveText([
+    '已部署格物项目明细',
+    '万悟部署情况',
+    '已上线智能体指标追踪',
+    '开发中智能体指标追踪',
+    '智能体评审结果',
+  ]);
   for (const [link, title] of [
     ['计收列表', '计收列表'],
     ['排产计划', '排产计划'],
@@ -48,6 +55,7 @@ test('管理员七个模块与顶栏消息、多级菜单、占位页及个人�
     ['万悟部署情况', '万悟部署情况'],
     ['已上线智能体指标追踪', '已上线智能体指标追踪'],
     ['开发中智能体指标追踪', '开发中智能体指标追踪'],
+    ['智能体评审结果', '智能体评审结果'],
   ]) {
     await nav.getByRole('link', { name: link, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
@@ -118,4 +126,19 @@ test('管理员七个模块与顶栏消息、多级菜单、占位页及个人�
   guard.assertClean();
   cockpitGuard.assertClean();
   await cockpit.screenshot({ path: testInfo.outputPath('module-navigation.png'), fullPage: true });
+});
+
+test('地市填报人能力菜单保留已授权子序列，评审直达仍受限', async ({ page }) => {
+  await page.goto('/capability/gewu-devices');
+  await chooseActor(page, ids.reporter);
+  const links = page.getByTestId('app-nav-menu').locator('a[href^="/capability/"]');
+  await expect(links).toHaveText([
+    '已部署格物项目明细',
+    '万悟部署情况',
+    '已上线智能体指标追踪',
+    '开发中智能体指标追踪',
+  ]);
+  await page.goto('/capability/agent-reviews');
+  await expect(page.getByTestId('app-nav-menu')).toBeVisible();
+  await expect(page).not.toHaveURL(/\/capability\/agent-reviews$/);
 });

@@ -1,3 +1,4 @@
+import { useLedgerRevision } from '../../../shared/ui/ledgerRefresh';
 import { PROJECT_STAGE_TAG_COLORS, projectStageLabel } from '../../../shared/projects/stageMeta';
 import { Progress, Table, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
@@ -101,6 +102,7 @@ export interface ProjectNationalKpisProps {
   stages?: { code: string; label: string }[];
   id?: string;
   showStages: boolean;
+  revision?: number;
   onReady?: () => void;
   'data-testid'?: string;
 }
@@ -109,10 +111,12 @@ export function ProjectNationalKpis({
   stages = [],
   id,
   showStages,
+  revision = 0,
   onReady,
   'data-testid': testId,
 }: ProjectNationalKpisProps) {
   const [data, setData] = useState<ProjectNationalOverview | null>(null);
+  const ledgerRevision = useLedgerRevision();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -134,7 +138,7 @@ export function ProjectNationalKpis({
     return () => {
       active = false;
     };
-  }, []);
+  }, [ledgerRevision, revision]);
 
   useLayoutEffect(() => {
     if (data) onReady?.();

@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../../shared/ui/ledgerRefresh';
 import { App } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { refreshNotificationCounts } from '../../../shared/events/notificationEvents';
@@ -26,6 +27,7 @@ const EMPTY_PROGRESS_DRAFT: ProgressDraft = {
 
 export function useProjectDetail(id: string | undefined) {
   const { message } = App.useApp();
+  const ledgerSaved = useLedgerSaved();
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [progress, setProgress] = useState<ProjectProgress[]>([]);
   const [milestones, setMilestones] = useState<ProjectMilestone[]>([]);
@@ -81,6 +83,7 @@ export function useProjectDetail(id: string | undefined) {
       setDraft(EMPTY_PROGRESS_DRAFT);
       setInitialDraft(EMPTY_PROGRESS_DRAFT);
       setCorrecting(null);
+      ledgerSaved();
       await load();
 
       message.success('项目进展已保存。');

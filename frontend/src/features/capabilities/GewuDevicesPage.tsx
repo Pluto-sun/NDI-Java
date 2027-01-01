@@ -6,7 +6,11 @@ import '../../shared/ui/managementLedger.css';
 import './capabilityLedger.css';
 import { CapabilitySummary } from './CapabilitySummary';
 import { CapabilityViewTools } from './CapabilityViewTools';
-import { useCapabilityQuery, useCapabilityList } from './useCapabilityQuery';
+import {
+  useCapabilityQuery,
+  useCapabilityList,
+  useCapabilityPageCorrection,
+} from './useCapabilityQuery';
 import { Skeleton } from 'antd';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -48,7 +52,12 @@ export function GewuDevicesPage({ accountId }: { accountId: string }) {
   const scroll = useLedgerScroll(accountId, !result.busy && !!result.data);
   const data = result.data?.[0],
     reference = result.data?.[1];
-  const batch = useBatchDelete(canDelete, 'GEWU_DEVICE', query, data?.items ?? [], result.refresh);
+  useCapabilityPageCorrection(data);
+  const batch = useBatchDelete(canDelete, 'GEWU_DEVICE', query, data?.items ?? [], (removed) =>
+    data?.page && data.totalElements - removed <= data.page * data.size
+      ? setParams(filterPage(params, data.page - 1))
+      : result.refresh(),
+  );
   const exportScopeHint = `导出范围：${params.get('from') || '不限起月'} 至 ${params.get('to') || '不限止月'}，包含两端月份及当前筛选，附件不导出。`;
   const viewTools = <CapabilityViewTools kind={'gewu-devices'} accountId={accountId} />;
   return (

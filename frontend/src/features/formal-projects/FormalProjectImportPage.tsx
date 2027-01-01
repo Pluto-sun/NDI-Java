@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { Alert, App, Button, Flex, Segmented, Space, Table, Tag, Upload } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -10,6 +11,7 @@ import { formalApi, type Choice, type ImportRow, type Preview, type Result } fro
 import { useFormalReference } from './useFormalReference';
 
 export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const location = useLocation();
   const { message } = App.useApp();
@@ -58,7 +60,9 @@ export function FormalProjectImportPage({ isBypass }: { isBypass: boolean }) {
     setBusy(true);
     try {
       const decisions = conflicts.map(({ rowNo }) => ({ rowNo, action: choices[rowNo] }));
-      setResult(await formalApi.confirm(preview, decisions));
+      const confirmed = await formalApi.confirm(preview, decisions);
+      setResult(confirmed);
+      if (confirmed.affected || confirmed.status === 'PENDING') ledgerSaved();
     } catch (e) {
       message.error((e as Error).message);
     } finally {

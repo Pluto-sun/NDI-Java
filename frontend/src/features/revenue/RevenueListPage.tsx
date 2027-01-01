@@ -1,3 +1,4 @@
+import { useLedgerRevision } from '../../shared/ui/ledgerRefresh';
 import { pageRevenue } from '../../shared/revenue/format';
 import { DeleteFilteredRevenue } from './components/DeleteFilteredRevenue';
 import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
@@ -63,6 +64,7 @@ function writeFilterValues(values: RevenueFilterValues): URLSearchParams {
 }
 
 export function RevenueListPage({ admin, accountId }: { admin: boolean; accountId: string }) {
+  const ledgerRevision = useLedgerRevision();
   const navigate = useNavigate();
   const { hasPermission, isAdmin } = usePermissions();
   const canExport = hasPermission('revenue:export');
@@ -83,9 +85,10 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
   const { success } = useFeedback();
 
   const listScroll = useLedgerScroll(accountId, !loading && !!data);
-  const batch = useBatchDelete(admin, 'REVENUE', query, data?.items ?? [], () => {
-    if (data?.page && data.items.length) setParams(filterPage(params, 0));
-    else setReload((value) => value + 1);
+  const batch = useBatchDelete(admin, 'REVENUE', query, data?.items ?? [], (removed) => {
+    if (data?.page && data.totalElements - removed <= data.page * data.size)
+      setParams(filterPage(params, data.page - 1));
+    setReload((value) => value + 1);
   });
   const columns = useRevenueColumns(reference);
 
@@ -112,7 +115,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
     return () => {
       active = false;
     };
-  }, [query, reload]);
+  }, [query, reload, ledgerRevision]);
 
   const headerExtra = (
     <Space orientation="horizontal" size={8} wrap>
@@ -201,7 +204,7 @@ export function RevenueListPage({ admin, accountId }: { admin: boolean; accountI
         </Space>
       }
       data-testid="revenue-page"
-      kpis={<RevenueNationalKpis key={reload} />}
+      kpis={<RevenueNationalKpis revision={reload} />}
       filters={
         <RevenueFilterBar
           reference={reference}

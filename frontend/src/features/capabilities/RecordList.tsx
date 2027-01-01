@@ -6,7 +6,11 @@ import '../../shared/ui/managementLedger.css';
 import './capabilityLedger.css';
 
 import { CapabilityViewTools } from './CapabilityViewTools';
-import { useCapabilityQuery, useCapabilityList } from './useCapabilityQuery';
+import {
+  useCapabilityQuery,
+  useCapabilityList,
+  useCapabilityPageCorrection,
+} from './useCapabilityQuery';
 import { Skeleton } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -72,14 +76,16 @@ export function RecordList({
     }
   }, [incomingPromotion, listing.refresh]);
   const data = listing.data;
+  useCapabilityPageCorrection(data);
   const listScroll = useLedgerScroll(accountId, !!data);
   const register = {
     wangwu: 'WANGWU',
     'agents-live': 'AGENTS_LIVE',
     'agents-development': 'AGENTS_DEVELOPMENT',
   } as const;
-  const batch = useBatchDelete(admin, register[kind], query, data?.items ?? [], async () => {
-    if (data?.page) setParams(filterPage(params, 0));
+  const batch = useBatchDelete(admin, register[kind], query, data?.items ?? [], async (removed) => {
+    if (data?.page && data.totalElements - removed <= data.page * data.size)
+      setParams(filterPage(params, data.page - 1));
     else await listing.refresh();
   });
   const listFields = reference.fields;

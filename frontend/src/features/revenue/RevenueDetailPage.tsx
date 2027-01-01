@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { FieldGroup, StatusTag, statusTone, DetailDrawerShell } from '../../shared/ui/OverlayShell';
 import { Alert, Button, Descriptions, Space, Tabs, Typography } from 'antd';
@@ -38,6 +39,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
   const canEdit = hasPermission('revenue:edit');
 
   const { id = '' } = useParams();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const routeClose = useLedgerRouteClose();
 
@@ -95,6 +97,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
       await revenueApi.decide(entry, decision.request, decision.kind, opinion);
       setDecision(null);
       success('审批操作已完成');
+      ledgerSaved();
       refreshNotificationCounts();
       await load();
     } catch (cause) {
@@ -193,6 +196,8 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                             permissions={sourcePermissions}
                             onClose={() => setSourceEditing(false)}
                             onSaved={(saved) => {
+                              if (!sourcePermissions.approvalRequired || saved.pendingRequestId)
+                                ledgerSaved();
                               setSourceEditing(false);
                               success(
                                 sourcePermissions.approvalRequired
@@ -281,6 +286,7 @@ export function RevenueDetailPage({ me }: { me: ProjectUser }) {
                 reference={reference}
                 onClose={() => setEditing(false)}
                 onSaved={() => {
+                  ledgerSaved();
                   setEditing(false);
                   success('认定申请已提交');
                   void load().catch((cause) => setError(errorMessage(cause)));

@@ -1,3 +1,4 @@
+import { usePeopleDrafts } from './usePeopleDrafts';
 import { FormModalShell } from '../../shared/ui/OverlayShell';
 import { PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import {
@@ -14,13 +15,9 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { projectsApi } from '../../shared/projects/api';
-import type {
-  ProjectDetail,
-  ProjectResponsiblePerson,
-  ProjectUser,
-} from '../../shared/projects/types';
+import type { ProjectDetail, ProjectResponsiblePerson } from '../../shared/projects/types';
 
 export const responsibilityLabels: Record<string, string> = {
   PROVINCE_LEADER: '省分负责人',
@@ -41,47 +38,20 @@ export function ProjectPeoplePanel({
 }) {
   const { message } = App.useApp();
   const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState<ProjectResponsiblePerson[]>([]);
-  const [accounts, setAccounts] = useState<ProjectUser[]>([]);
-  const [leaders, setLeaders] = useState<ProjectUser[]>([]);
   const [keyword, setKeyword] = useState('');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(false);
+
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    setLoading(true);
-    setError('');
-    Promise.all([
-      projectsApi.peopleAccounts(project.id, search, false),
-      projectsApi.peopleAccounts(project.id, search, true),
-    ])
-      .then(([all, province]) => {
-        if (active) {
-          setAccounts(all);
-          setLeaders(province);
-        }
-      })
-      .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : '账号目录加载失败');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [open, project.id, search]);
-
-  function change(index: number, patch: Partial<ProjectResponsiblePerson>) {
-    setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
-  }
-
+  const { directory, drafts, rows, invalid, change, start, add, remove } = usePeopleDrafts(
+    project,
+    open,
+    search,
+  );
+  const { leaders, accounts, loading, base } = directory;
   async function save() {
-    if (busy) return;
+    if (busy || invalid || loading || !base) return;
     if (rows.some((row) => !row.name.trim())) {
       setError('请填写每位负责人的姓名。');
       return;
@@ -109,9 +79,10 @@ export function ProjectPeoplePanel({
         editable ? (
           <Button
             size="small"
+            data-testid="project-people-open"
             icon={<TeamOutlined aria-hidden="true" />}
             onClick={() => {
-              setRows(project.responsiblePersons.map((person) => ({ ...person })));
+              start();
               setKeyword('');
               setSearch('');
               setError('');
@@ -159,7 +130,7 @@ export function ProjectPeoplePanel({
         okText={busy ? '保存中…' : '保存人员配置'}
         cancelText="取消"
         submitting={busy}
-        okDisabled={loading || !rows.length}
+        okDisabled={loading || !base || invalid || !rows.length}
         onOk={() => void save()}
         onCancel={() => setOpen(false)}
       >
@@ -187,6 +158,16 @@ export function ProjectPeoplePanel({
             </Button>
           </Space.Compact>
 
+          {directory.error && (
+            <Alert
+              type="error"
+              title={directory.error}
+              action={<Button onClick={directory.retry}>重试</Button>}
+            />
+          )}
+          {invalid && (
+            <Alert type="warning" title="省分负责人账号已不在当前范围，请复核后重新选择或清空。" />
+          )}
           {error && <Alert type="error" showIcon title={error} />}
           {loading && <Spin size="small" description="正在加载可关联账号…" />}
 
@@ -197,7 +178,9 @@ export function ProjectPeoplePanel({
                 ? [
                     {
                       value: row.userId,
-                      label: `${row.accountName ?? '原关联账号'}（请核对有效性）`,
+                      label: row.accountName
+                        ? row.accountName + ' · ' + row.userId.slice(0, 8)
+                        : '原关联账号（请核对有效性）',
                       disabled: true,
                     },
                   ]
@@ -211,7 +194,7 @@ export function ProjectPeoplePanel({
 
             return (
               <Card
-                key={row.id ?? `new-${index}`}
+                key={drafts[index].key}
                 size="small"
                 variant="outlined"
                 title={`负责人 ${index + 1}`}
@@ -222,7 +205,7 @@ export function ProjectPeoplePanel({
                     danger
                     disabled={rows.length <= 1 || busy}
                     data-dirty
-                    onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
+                    onClick={() => remove(index)}
                   >
                     移除负责人 {index + 1}
                   </Button>
@@ -242,6 +225,7 @@ export function ProjectPeoplePanel({
                   </Col>
                   <Col span={8}>
                     <Select
+                      data-testid="project-person-duty"
                       aria-label={`负责人 ${index + 1} 项目职责`}
                       allowClear
                       disabled={busy}
@@ -265,6 +249,7 @@ export function ProjectPeoplePanel({
                   </Col>
                   <Col span={8}>
                     <Select
+                      data-testid="project-person-account"
                       aria-label={`负责人 ${index + 1} 关联系统账号`}
                       allowClear
                       showSearch
@@ -282,6 +267,14 @@ export function ProjectPeoplePanel({
                         })
                       }
                     />
+                    {row.responsibility === 'PROVINCE_LEADER' &&
+                      base &&
+                      !row.userId &&
+                      drafts[index].source === 'new' && (
+                        <Typography.Text type="secondary">
+                          {base.length < 100 ? '暂无可选省分负责人' : '请按姓名搜索更多候选人'}
+                        </Typography.Text>
+                      )}
                   </Col>
                 </Row>
               </Card>
@@ -289,22 +282,11 @@ export function ProjectPeoplePanel({
           })}
 
           <Button
+            data-testid="project-person-add"
             icon={<PlusOutlined aria-hidden="true" />}
             disabled={busy || rows.length >= 100}
             data-dirty
-            onClick={() =>
-              setRows((current) => [
-                ...current,
-                {
-                  id: null,
-                  name: '',
-                  responsibility: null,
-                  userId: null,
-                  accountName: null,
-                  accountEnabled: false,
-                },
-              ])
-            }
+            onClick={add}
           >
             添加负责人
           </Button>

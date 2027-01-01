@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { ConversionFacts } from './ConversionFacts';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import {
@@ -39,6 +40,7 @@ export function ApprovalDetailPage({
   reference: ReferenceData;
 }) {
   const { hasPermission } = usePermissions();
+  const ledgerSaved = useLedgerSaved();
   const close = useLedgerRouteClose();
   const { id } = useParams();
   const [item, setItem] = useState<ApprovalSummary | null>(null);
@@ -94,6 +96,7 @@ export function ApprovalDetailPage({
     try {
       const result = await projectsApi.decide(id, approved, opinion.trim());
       setItem(result);
+      ledgerSaved();
       refreshNotificationCounts();
       success(approved ? '审批已通过，项目正式数据已更新。' : '申请已驳回，项目正式数据未变化。');
     } catch (cause) {
@@ -127,6 +130,7 @@ export function ApprovalDetailPage({
       );
       success('申请已撤销。');
       setWithdrawOpen(false);
+      ledgerSaved();
       refreshNotificationCounts();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '撤销失败');

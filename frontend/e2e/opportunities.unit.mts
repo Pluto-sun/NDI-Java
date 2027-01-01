@@ -43,3 +43,19 @@ test('行业版产品仅八项，所属行业仍有 P08 钢铁', () => {
   );
   assert.equal(resolveIndustryLabel('P08', PROJECT_STANDARD_INDUSTRIES), '钢铁');
 });
+
+import { leaderDefault, leaderNeedsReview } from '../src/features/projects/leaderDefault.ts';
+test('新增省分负责人按有序账号 ID 排除占用，保护存量、手选和手清', () => {
+  const candidates = [
+    { id: 'me', displayName: '同名' },
+    { id: 'other', displayName: '同名' },
+  ];
+  assert.equal(leaderDefault('new', candidates, []).candidate?.id, 'me');
+  assert.equal(leaderDefault('new', candidates, ['me']).candidate?.id, 'other');
+  assert.equal(leaderDefault('new', [], []).empty, true);
+  for (const source of ['existing', 'manual', 'cleared'] as const)
+    assert.deepEqual(leaderDefault(source, candidates, []), { empty: false });
+  assert.equal(leaderNeedsReview('b', 'a', 'outside', candidates), true);
+  assert.equal(leaderNeedsReview('b', 'a', 'outside', Array(100).fill(candidates[0])), false);
+  assert.equal(leaderNeedsReview('a', 'a', 'outside', candidates), false);
+});

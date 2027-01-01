@@ -125,3 +125,84 @@ test('意见收集箱上传、隔离、行内处理、回复复查及删除后�
     }
   }
 });
+
+test('意见摘要双视口省略、聚焦全文、拖宽持久化与恢复默认', async ({ page, request }) => {
+  const token = randomUUID();
+  const contents = [token + '长中文'.repeat(120), token + 'Z'.repeat(480)];
+  const idsToDelete: string[] = [];
+  try {
+    for (const content of contents) {
+      const response = await request.post(root + '/feedback', {
+        headers: owner,
+        data: { content, category: 'SUGGESTION', pagePath: '/projects' },
+      });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      idsToDelete.push((await response.json()).data.id);
+    }
+    await page.goto('/admin/feedback');
+    await chooseActor(page, ids.admin);
+    const filter = async () => {
+      await page.getByTestId('feedback-field-keyword').fill(token);
+      await page.getByTestId('feedback-query-btn').click();
+      await expect(page.getByTestId('feedback-summary-text')).toHaveCount(2);
+    };
+    await filter();
+    for (const [width, height] of [
+      [1920, 1080],
+      [1440, 850],
+    ]) {
+      await page.setViewportSize({ width, height });
+      for (const content of contents) {
+        const summary = page.getByTestId('feedback-summary-text').filter({ hasText: content });
+        await expect(summary).toHaveAttribute('tabindex', '0');
+        await expect(summary).toHaveCSS('text-overflow', 'ellipsis');
+        await expect(summary).toHaveCSS('white-space', 'nowrap');
+        expect(await summary.evaluate((el) => el.scrollWidth > el.clientWidth)).toBeTruthy();
+        if (width === 1440) await summary.focus();
+        else await summary.hover();
+        await expect(page.getByRole('tooltip').filter({ hasText: content })).toBeVisible();
+        await page.mouse.move(0, 0);
+        await summary.blur();
+        const detail = page
+          .getByRole('row')
+          .filter({ hasText: content })
+          .getByTestId('feedback-detail-open');
+        await expect(detail).toBeInViewport();
+        await detail.click();
+        await expect(page.getByTestId('feedback-detail-drawer')).toContainText(content);
+        await page.getByTestId('feedback-detail-cancel-btn').click();
+        await expect(page.getByTestId('feedback-detail-drawer')).toBeHidden();
+      }
+    }
+    const summary = page.getByTestId('feedback-summary-text').first();
+    const width = () => summary.evaluate((el) => el.clientWidth);
+    const initial = await width();
+    const grip = page.locator('[data-testid="table-column-resize"][data-field="content"]');
+    const box = await grip.boundingBox();
+    if (!box) throw new Error('缺少意见摘要调宽手柄');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(width).toBeGreaterThan(initial);
+    const resized = await width();
+    await page.reload();
+    await filter();
+    await expect.poll(width).toBe(resized);
+    await page.getByTestId('table-width-reset').click();
+    await expect.poll(width).toBe(initial);
+  } finally {
+    for (const id of idsToDelete) {
+      const url = root + '/admin/feedback/' + id;
+      const current = await request.get(url, { headers: admin });
+      expect(current.ok()).toBeTruthy();
+      expect(
+        (
+          await request.delete(url + '?versionNo=' + (await current.json()).data.versionNo, {
+            headers: admin,
+          })
+        ).ok(),
+      ).toBeTruthy();
+    }
+  }
+});
