@@ -1,0 +1,54 @@
+openapi: 3.0.3
+info: {title: 操作日志增量, version: '1.0'}
+paths:
+  /api/v1/admin/operation-logs:
+    get:
+      operationId: listOperationLogs
+      parameters:
+        - $ref: '#/components/parameters/keyword'
+      responses:
+        '200': {description: '沿用 data.items 分页。行增量见 Log，id 为事件 UUID'}
+  /api/v1/admin/operation-logs/{id}:
+    get:
+      operationId: getOperationLog
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: 'data 增量见 Detail。detail 仅含脱敏历史，未记录的值由界面标注未记录。当前记录为空统一提示当前业务详情不可用，失败可重试'}
+  /api/v1/admin/operation-logs/export:
+    get:
+      operationId: exportOperationLogs
+      parameters:
+        - $ref: '#/components/parameters/keyword'
+      responses:
+        '200': {description: 'CSV 使用同一筛选和中文摘要，增加资源类型、事件 ID、业务记录 ID'}
+components:
+  parameters:
+    keyword:
+      name: keyword
+      in: query
+      description: 目标、资源 UUID、原摘要、事件码、IP、中文资源或动作，分页前过滤
+      schema: {type: string, maxLength: 256}
+  schemas:
+    Log:
+      type: object
+      properties:
+        resourceType: {type: string}
+        resourceId: {type: string, format: uuid, nullable: true, description: 资源标识，批次事件可能为批次 ID}
+        resourceLabel: {type: string}
+        displaySummary: {type: string, description: 中文展示，summary 保留脱敏原文}
+    Detail:
+      allOf:
+        - $ref: '#/components/schemas/Log'
+        - type: object
+          properties:
+            lookupFailed: {type: boolean, description: 当前详情加载异常，可重试同一 GET}
+            currentRecords:
+              type: array
+              description: 仅已授权的当前业务记录，不代表历史全量
+              items:
+                type: object
+                properties:
+                  resourceType: {type: string}
+                  resourceId: {type: string, format: uuid}
+                  data: {type: object, description: 原业务只读详情响应的 data}
