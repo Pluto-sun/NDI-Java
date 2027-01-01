@@ -1,0 +1,291 @@
+openapi: 3.0.3
+info:
+  title: 四舱省分视角与计收产品增量
+  version: '1.0.0'
+  description: |
+    #50。仅列变化及调用所需参数，沿用现有认证、ApiResponse 和未列字段。每次按本舱实时授权校验后再聚合。
+    授权集合取本舱 view 实际授予角色的组织并集，按组织 UUID 映射 RegionAdcodeCatalog.mainlandProvinces 全称，
+    全国取 31 省，多省取完整 provinceIds，地市取父省，混合授权含 additionalCityProvince 但保留该市限制。
+    计收按 RevenueAccessService.Access 的 national、reviewerProvinceIds（仅 reviewer）、provinceScoped/cityScoped 合并。
+    无可用授权不得解释成全国。缺省保持各原查询范围，包括计收全国柱图例外。显式选省在原行权限上 AND 业务省 UUID，
+    所有分组、计数、去重、排名、动态截取、趋势补点、地图和明细均在交集内完成，空交集正常空态。
+    商机 cockpit.projects:view，所有分区、实时、快照、补录和动态同步过滤，原地市及省市筛选继续相交。
+    排产 cockpit.scheduling:view，计划与计收分别保留原权限，计收按来源省或具体组织映射省，省榜仅补目标一省。
+    万悟 cockpit.wangwu:view，部署与智能体先限省再关联 Token，客户、排行与地图同源。
+    计收 cockpit.revenue:view，按 recognized_province_id 限省，格物差距另保留 projects:view 并按正式项目归属省限缩，
+    冲突项不得带出他省明细。列表 national-summary、地图边界、参考字典、单项目修订和外部格物不变。
+paths:
+  /api/v1/projects/workbench/dashboard:
+    get:
+      operationId: getProjectDashboard
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Part'}
+        - {$ref: '#/components/parameters/Stage'}
+        - {$ref: '#/components/parameters/Category'}
+        - {$ref: '#/components/parameters/Product'}
+        - {$ref: '#/components/parameters/Terminated'}
+      responses:
+        '200': {$ref: '#/components/responses/Overview'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/dashboard/activities:
+    get:
+      operationId: getDashboardActivities
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Stage'}
+        - {$ref: '#/components/parameters/Terminated'}
+      responses:
+        '200': {$ref: '#/components/responses/Rows'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/recent-activities:
+    get:
+      operationId: getRecentActivities
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+      responses:
+        '200': {$ref: '#/components/responses/Rows'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/overview:
+    get:
+      operationId: getWorkbenchOverview
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/Terminated'}
+      responses:
+        '200': {$ref: '#/components/responses/Object'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/breakdown:
+    get:
+      operationId: getWorkbenchBreakdown
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/Terminated'}
+      responses:
+        '200': {$ref: '#/components/responses/Object'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/map:
+    get:
+      operationId: getWorkbenchMap
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/ProvinceId'}
+        - {$ref: '#/components/parameters/Month'}
+        - {$ref: '#/components/parameters/OptionalFrom'}
+        - {$ref: '#/components/parameters/OptionalTo'}
+        - {$ref: '#/components/parameters/ProvinceIds'}
+        - {$ref: '#/components/parameters/CityIds'}
+        - {$ref: '#/components/parameters/ProvinceOnly'}
+        - {$ref: '#/components/parameters/Terminated'}
+        - {$ref: '#/components/parameters/Stages'}
+      responses:
+        '200': {$ref: '#/components/responses/Object'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/history:
+    get:
+      operationId: getWorkbenchHistory
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/RequiredMonth'}
+        - {$ref: '#/components/parameters/Terminated'}
+      responses:
+        '200': {$ref: '#/components/responses/Object'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/trend:
+    get:
+      operationId: getWorkbenchTrend
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Terminated'}
+      responses:
+        '200': {$ref: '#/components/responses/Rows'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/stage-trend:
+    get:
+      operationId: getWorkbenchStageTrend
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Terminated'}
+        - {$ref: '#/components/parameters/Stages'}
+      responses:
+        '200': {$ref: '#/components/responses/Rows'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/projects/workbench/attribution:
+    get:
+      operationId: getWorkbenchAttribution
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Terminated'}
+        - {$ref: '#/components/parameters/Stages'}
+        - {$ref: '#/components/parameters/ProvinceIds'}
+        - {$ref: '#/components/parameters/CityIds'}
+      responses:
+        '200': {$ref: '#/components/responses/Object'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/revenue/cockpit/annual-overview:
+    get:
+      operationId: getRevenueCockpit
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+      responses:
+        '200': {$ref: '#/components/responses/Revenue'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/revenue/entries/annual-overview:
+    get:
+      operationId: getRevenueAnnualOverview
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+      responses:
+        '200': {$ref: '#/components/responses/Revenue'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/production/plans/scheduling-overview:
+    get:
+      operationId: getSchedulingOverview
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+      responses:
+        '200': {$ref: '#/components/responses/Overview'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/capability/wangwu-cockpit:
+    get:
+      operationId: getWangwuCockpit
+      parameters:
+        - {$ref: '#/components/parameters/Province'}
+      responses:
+        '200': {$ref: '#/components/responses/Overview'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+components:
+  parameters:
+    Province:
+      name: province
+      in: query
+      required: false
+      description: 仅接受 authorizedProvinces 中的单个标准全称，如广东省。全部省略参数，禁空值、重复、简称、列表和 ALL。
+      schema: {type: string, minLength: 1}
+    From: {in: query, name: from, required: true, schema: {$ref: '#/components/schemas/Month'}}
+    To: {in: query, name: to, required: true, schema: {$ref: '#/components/schemas/Month'}}
+    OptionalFrom: {in: query, name: from, schema: {$ref: '#/components/schemas/Month'}}
+    OptionalTo: {in: query, name: to, schema: {$ref: '#/components/schemas/Month'}}
+    Month: {in: query, name: month, schema: {$ref: '#/components/schemas/Month'}}
+    RequiredMonth: {in: query, name: month, required: true, schema: {$ref: '#/components/schemas/Month'}}
+    Part: {in: query, name: part, schema: {type: string, enum: [ALL, OVERVIEW, REGIONS, TREND], default: ALL}}
+    Stage: {in: query, name: stage, schema: {type: string}}
+    Stages: {in: query, name: stage, schema: {type: array, items: {type: string}}}
+    Category: {in: query, name: category, schema: {type: string}}
+    Product: {in: query, name: product, schema: {type: string}}
+    Terminated: {in: query, name: includeTerminated, schema: {type: boolean, default: false}}
+    ProvinceOnly: {in: query, name: provinceOnly, schema: {type: boolean, default: false}}
+    ProvinceId: {in: query, name: provinceId, schema: {type: string, format: uuid}}
+    ProvinceIds: {in: query, name: provinceIds, schema: {type: array, items: {type: string, format: uuid}}}
+    CityIds: {in: query, name: cityIds, schema: {type: array, items: {type: string, format: uuid}}}
+  responses:
+    Invalid:
+      description: 现有错误信封，格式错误、未知省分或重复传参，拒绝查询。
+    Forbidden:
+      description: 缺少原权限或省分越权，沿用拒绝信封，不返回数据、其他省分或授权详情。
+    Rows:
+      description: 保留 data 数组，授权列表从 dashboard 取得。动态在 LIMIT 前过滤，负责人仅按命中项目补齐。
+      content:
+        application/json:
+          schema: {type: object, properties: {data: {type: array, items: {type: object}}}}
+    Object:
+      description: 保留原 data 对象，授权列表从 dashboard 取得。
+      content:
+        application/json:
+          schema: {type: object, properties: {data: {type: object}}}
+    Overview:
+      description: 四舱主查询统一授权信息，商机每个 part 均返回。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/Scope'}
+    Revenue:
+      description: 两个入口同一服务及鉴权。缺省沿用全国 31 省补零，显式选省禁用 nationalOf，仅返回授权交集的该省一行，无数据补零。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                allOf:
+                  - {$ref: '#/components/schemas/Scope'}
+                  - type: object
+                    required: [nationalProvinces]
+                    properties:
+                      nationalProvinces:
+                        type: array
+                        minItems: 1
+                        maxItems: 31
+                        items: {$ref: '#/components/schemas/Region'}
+  schemas:
+    Month: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
+    Scope:
+      type: object
+      required: [authorizedProvinces]
+      properties:
+        authorizedProvinces:
+          type: array
+          uniqueItems: true
+          maxItems: 31
+          items: {type: string, minLength: 1}
+          example: [广东省, 海南省]
+          description: 按行政区划码升序，不受选省及业务数据有无影响。多项默认全部，单项锁定并显式请求该省，空集合禁选且不展示全量。
+    Amount:
+      type: string
+      pattern: '^-?[0-9]+(\.[0-9]+)?$'
+      description: 万元，RevenueAmountSerializer 普通十进制字符串，允许负值，不提前舍入。
+    Region:
+      type: object
+      required: [name, adcode, total, products]
+      properties:
+        name: {type: string}
+        adcode: {type: string}
+        total:
+          type: object
+          required: [total]
+          properties:
+            total: {$ref: '#/components/schemas/Amount'}
+        products:
+          type: object
+          description: |
+            仅 nationalProvinces 每行必返，缺项为字符串 0。按当年合法费用账期生效认定与该行合计同源。
+            先跳过空或非三化分类（仅进 total.total），其余逐笔用 FormalRevenueSyncCalculator.resolveProductBucket，
+            网络化 NET5G，智能化 WANGWU，数字化优先 active_key=1 且 enabled 的 digital_product_mapping，
+            未命中时名称含格物为 GEWU，否则 BIG_DATA。按元 BigDecimal 累加后无损除以 10000。
+            产品不作请求参数。卡片复制数组按 ALL 对应 total.total 或选中产品原值降序，同额 adcode 升序。
+          required: [net5g, gewu, bigData, wangwu]
+          properties:
+            net5g: {$ref: '#/components/schemas/Amount'}
+            gewu: {$ref: '#/components/schemas/Amount'}
+            bigData: {$ref: '#/components/schemas/Amount'}
+            wangwu: {$ref: '#/components/schemas/Amount'}
