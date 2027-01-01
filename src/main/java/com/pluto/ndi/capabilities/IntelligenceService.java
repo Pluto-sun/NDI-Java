@@ -1,5 +1,7 @@
 package com.pluto.ndi.capabilities;
 
+import com.pluto.ndi.capabilities.cockpit.dto.AgentYear;
+import com.pluto.ndi.capabilities.cockpit.mapper.AgentYearMapper;
 import com.pluto.ndi.shared.filter.LiveAgentFields;
 import com.pluto.ndi.shared.excel.ImportCellValues;
 import com.pluto.ndi.shared.filter.ListFilters;
@@ -326,18 +328,28 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
             List<String> progress,
             int page,
             int size, String sortField, String sortDirection) {
-        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection, "view");
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection, "view", null);
+    }
+
+    @Transactional(readOnly = true)
+    public Listing list(UUID actor, IntelligenceKind kind, List<UUID> provinces, String reviewer,
+            String place, List<String> progress, int page, int size, String sortField, String sortDirection,
+            List<String> years, List<String> bases) {
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection,
+                "view", AgentYear.parse(clock, kind, years, bases));
     }
 
     @Transactional(readOnly = true)
     public Listing exportRows(UUID actor, IntelligenceKind kind, List<UUID> provinces, String reviewer,
-            String place, List<String> progress, int page, int size, String sortField, String sortDirection) {
-        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection, "export");
+            String place, List<String> progress, int page, int size, String sortField, String sortDirection,
+            List<String> years, List<String> bases) {
+        return list(actor, kind, provinces, reviewer, place, progress, page, size, sortField, sortDirection,
+                "export", AgentYear.parse(clock, kind, years, bases));
     }
 
     private Listing list(UUID actor, IntelligenceKind kind, List<UUID> provinces, String reviewer,
             String place, List<String> progress, int page, int size, String sortField, String sortDirection,
-            String action) {
+            String action, AgentYear filter) {
         if (page < 0
                 || page > 100000
                 || size < 1
@@ -346,7 +358,7 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                 || place.length() > 4000
                ) throw invalid("筛选或分页参数无效");
         var args = new MapSqlParameterSource();
-        var where = restriction(scope(actor, kind, action), kind, args);
+        var where = restriction(scope(actor, kind, action), kind, args) + AgentYearMapper.condition(filter, args);
         if (!provinces.isEmpty()) {
             where += " AND BIN_TO_UUID(e.province_id) IN (:provinces)";
             args.addValue("provinces", provinces.stream().map(UUID::toString).toList());

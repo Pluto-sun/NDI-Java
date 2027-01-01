@@ -10,6 +10,8 @@ import com.pluto.ndi.shared.web.BusinessException;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.*;
+import com.pluto.ndi.capabilities.cockpit.dto.AgentYear;
+import static com.pluto.ndi.capabilities.IntelligenceKind.*;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -84,5 +86,24 @@ class WangwuCockpitServiceTest {
         assertThat(past.tokenAmount()).isEqualByComparingTo("1");
         assertThat(past.deployedProvinces()).isEqualTo(result.deployedProvinces());
         assertThat(service.aggregate("CITY",rows,List.of("2025")).agents()).isEqualTo(2);
+    }
+
+    @Test void drillRequiresCompatibleSingleBasisAndMonthCutoff() {
+        var clock = Clock.fixed(Instant.parse("2026-02-28T16:00:00Z"), ZoneOffset.UTC);
+        var years = List.of("2026");
+        var token = AgentYear.parse(clock, AGENTS_LIVE, years, List.of("token"));
+        assertThat(token.basis()).isEqualTo(AgentYear.Basis.TOKEN);
+        assertThat(token.window().contains("2026-03")).isTrue();
+        assertThat(token.window().contains("2026-04")).isFalse();
+        assertThat(AgentYear.parse(clock, AGENTS_DEVELOPMENT, years, null).basis())
+                .isEqualTo(AgentYear.Basis.DEVELOPMENT);
+        assertThat(AgentYear.parse(clock, WANGWU, null, null)).isNull();
+        assertThatThrownBy(() -> AgentYear.parse(clock, AGENTS_LIVE, null, List.of("token")))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> AgentYear.parse(clock, AGENTS_DEVELOPMENT, years, List.of("token")))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> AgentYear.parse(clock, AGENTS_LIVE, years, List.of("live", "live")))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> AgentYear.parse(clock, WANGWU, years, null)).isInstanceOf(BusinessException.class);
     }
 }
