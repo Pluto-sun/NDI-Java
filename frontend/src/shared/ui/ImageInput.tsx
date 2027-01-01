@@ -97,7 +97,7 @@ export function ImageInput({
             {label}
           </Button>
         </Upload>
-        <div>{dragging ? '松开以上传图片' : '拖放图片，或聚焦此区域后按 Ctrl+V / Cmd+V 粘贴'}</div>
+        <div>{dragging ? '松开以添加图片' : '拖放图片，或聚焦此区域后按 Ctrl+V / Cmd+V 粘贴'}</div>
         <div>{hint}</div>
       </div>
       {error && <Alert type="error" title={error} showIcon />}

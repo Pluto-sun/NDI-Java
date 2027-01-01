@@ -30,3 +30,22 @@ export async function transferImage(
   );
   expect(prevented).toBe(true);
 }
+
+// 在隔离 Chromium 核心旅程使用操作系统对应的粘贴快捷键。Firefox 复用上方文件事件路径。
+export async function pasteWithShortcut(zone: Locator) {
+  const page = zone.page();
+  await zone.focus();
+  await page.keyboard.press('Space');
+  await zone.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 2;
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (value) => (value ? resolve(value) : reject(new Error('无法生成截图'))),
+        'image/png',
+      ),
+    );
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  });
+  await zone.press('ControlOrMeta+v');
+}
