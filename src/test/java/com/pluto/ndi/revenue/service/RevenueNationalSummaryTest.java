@@ -9,6 +9,7 @@ import com.pluto.ndi.formal.service.FormalGewuReport;
 import com.pluto.ndi.revenue.mapper.RevenueMapper;
 import com.pluto.ndi.shared.web.BusinessException;
 import com.pluto.ndi.shared.reporting.CockpitYear;
+import com.pluto.ndi.shared.reporting.DashboardSummary;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -145,5 +146,21 @@ class RevenueNationalSummaryTest {
     assertThat(result.availableYears()).containsExactly(2026, 2025, 2024);
     verify(mapper).annualRecognitions(local, end, null);
     verify(mapper).annualRecognitions(argThat(a -> a.national()), eq(end), isNull());
+  }
+
+  @Test void legacyAnnualDashboardHasScopedOptionsAndMonthBounds() {
+    var local = new RevenueAccessService.Access(
+        new ProjectUser(actor, "地市", UUID.randomUUID(), UUID.randomUUID(), List.of("CITY_REPORTER")),
+        false, false, false, true);
+    when(access.action(actor, "cockpit.revenue:view")).thenReturn(local);
+    when(cockpit.view(false, Set.of(local.user().provinceId()))).thenReturn(
+        new com.pluto.ndi.identity.service.CockpitProvinces.View(List.of("广东省"), null, null));
+    when(mapper.dashboardYears(local, null)).thenReturn(List.of(2024, 2026));
+    var range = new DashboardSummary.MonthRange("2024-01-01", "2024-12-01");
+    when(mapper.dashboard(local, range, null)).thenReturn(DashboardSummary.amounts(List.of(), List.of()));
+    var result = service.dashboard(actor, List.of("2024"));
+    assertThat(result.availableYears()).containsExactly(2026, 2024);
+    assertThat(result.summary().count()).isZero();
+    assertThat(new ObjectMapper().valueToTree(result).has("count")).isTrue();
   }
 }

@@ -3,7 +3,6 @@ package com.pluto.ndi.capabilities;
 import com.pluto.ndi.shared.filter.LiveAgentFields;
 import com.pluto.ndi.shared.filter.ListFilters;
 
-import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.documents.service.*;
 import com.pluto.ndi.capabilities.util.CapabilityHeaders;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
@@ -42,8 +41,9 @@ public abstract class IntelligenceController extends ImportControllerBase {
     }
 
     @GetMapping("/dashboard")
-    public ApiResponse<DashboardSummary> dashboard(Authentication auth) {
-        return responses.success(service.dashboard(actor(auth), kind));
+    public ApiResponse<?> dashboard(Authentication auth,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> query) {
+        return responses.success(service.dashboard(actor(auth), kind, query.get("year")));
     }
 
     @GetMapping

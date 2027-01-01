@@ -105,9 +105,24 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
     private static final String VALID_FEE_MONTH =
             " AND e.fee_month_key REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'";
 
-    public DashboardSummary dashboard(Access access, DashboardSummary.MonthRange months) {
+    private static final String DASHBOARD_PROVINCE =
+            " AND (:selected IS NULL OR e.province_id=UUID_TO_BIN(:selected))";
+
+    public List<Integer> dashboardYears(Access access, UUID selected) {
         var base = where(access, new Filter(null, null, null, null, 0, 1));
-        var sql = new StringBuilder(base.sql()).append(VALID_FEE_MONTH);
+        return jdbc.queryForList("SELECT DISTINCT LEFT(e.fee_month_key,4) FROM revenue_entry e"
+                + base.sql() + VALID_FEE_MONTH + " AND e.fee_month_key >= '1000-01'" + DASHBOARD_PROVINCE,
+                base.args().addValue("selected", str(selected)), Integer.class);
+    }
+
+    public DashboardSummary dashboard(Access access, DashboardSummary.MonthRange months) {
+        return dashboard(access, months, null);
+    }
+
+    public DashboardSummary dashboard(Access access, DashboardSummary.MonthRange months, UUID selected) {
+        var base = where(access, new Filter(null, null, null, null, 0, 1));
+        var sql = new StringBuilder(base.sql()).append(VALID_FEE_MONTH).append(DASHBOARD_PROVINCE);
+        base.args().addValue("selected", str(selected));
         var args = base.args().addValue("digitalTech", com.pluto.ndi.revenue.util.RevenueSourceOptions.DIGITAL_TECH);
         if (months.from() != null) {
             sql.append(" AND e.fee_month_key>=:start");

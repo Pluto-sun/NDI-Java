@@ -1,6 +1,9 @@
 package com.pluto.ndi.revenue.service;
 
 import com.pluto.ndi.identity.service.CockpitProvinces;
+import com.pluto.ndi.shared.reporting.AnnualDashboard;
+import com.pluto.ndi.shared.reporting.CockpitYear;
+import com.pluto.ndi.shared.reporting.DashboardSummary;
 import com.pluto.ndi.organization.service.RegionAdcodeCatalog;
 import com.pluto.ndi.formal.service.FormalGewuReport;
 import com.pluto.ndi.revenue.domain.RevenueAnnualOverview;
@@ -86,13 +89,10 @@ public class RevenueAnnualOverviewService {
 
     @Transactional(readOnly = true)
     public RevenueAnnualOverview load(UUID actor, List<String> years) {
-        var window = com.pluto.ndi.shared.reporting.CockpitYear.resolve(clock, years);
+        var window = CockpitYear.resolve(clock, years);
         var now = window.end();
         var scope = access.action(actor, "cockpit.revenue:view");
-        var ids = new HashSet<UUID>();
-        if (scope.reviewer()) ids.addAll(scope.user().reviewerProvinceIds());
-        if (scope.provinceScoped() || scope.cityScoped()) ids.add(scope.user().provinceId());
-        var view = cockpit.view(scope.national(), ids);
+        var view = view(scope);
         var signed = projects.load(actor, now, view.id());
         var source = revenue.annualRecognitions(scope, now, view.id());
         var grouped = new HashMap<Bucket, Totals>();
@@ -133,6 +133,22 @@ public class RevenueAnnualOverviewService {
         return new RevenueAnnualOverview(now.getYear(), current, scope.national(), signed.scope().name(), coverage,
                 total.total(), total.months(current), rows, total.gewu(), List.copyOf(conflicts),
                 summarize(now, bars, view.name(), projects.productRules()).nationalProvinces(), view.names(), List.copyOf(options));
+    }
+
+    private CockpitProvinces.View view(RevenueAccessService.Access scope) {
+        var ids = new HashSet<UUID>();
+        if (scope.reviewer()) ids.addAll(scope.user().reviewerProvinceIds());
+        if (scope.provinceScoped() || scope.cityScoped()) ids.add(scope.user().provinceId());
+        return cockpit.view(scope.national(), ids);
+    }
+
+    @Transactional(readOnly = true)
+    public AnnualDashboard dashboard(UUID actor, List<String> years) {
+        var window = CockpitYear.resolve(clock, years);
+        var scope = access.action(actor, "cockpit.revenue:view");
+        var selected = view(scope).id();
+        var range = new DashboardSummary.MonthRange(window.start() + "-01", window.end() + "-01");
+        return AnnualDashboard.of(revenue.dashboard(scope, range, selected), window, revenue.dashboardYears(scope, selected));
     }
 
     private static Bucket bucket(AnnualRecognition row) {
