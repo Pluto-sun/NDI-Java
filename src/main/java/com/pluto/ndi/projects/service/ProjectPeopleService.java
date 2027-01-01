@@ -112,6 +112,6 @@ public class ProjectPeopleService {
         if (!identity.canConfigureProjectPeople(account, project.provinceId(), project.cityId())
                 || "TERMINATED".equals(project.currentStageCode()))
             throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
-        return identity.searchProjectBindingAccounts(keyword, project.provinceId(), provinceOnly);
+        return identity.searchProjectBindingAccounts(keyword, project.provinceId(), provinceOnly, actor);
     }
 }

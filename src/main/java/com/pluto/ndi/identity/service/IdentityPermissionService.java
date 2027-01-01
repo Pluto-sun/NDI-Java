@@ -9,6 +9,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import com.pluto.ndi.identity.dto.ApprovalOperationType;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,7 +85,7 @@ class IdentityPermissionService implements IdentityDirectory, com.pluto.ndi.shar
 
     @Override
     public List<ProjectUser> searchProjectBindingAccounts(
-            String keyword, UUID provinceId, boolean provinceOnly) {
+            String keyword, UUID provinceId, boolean provinceOnly, UUID actorId) {
         var pattern =
                 "%"
                         + (keyword == null
@@ -96,10 +97,14 @@ class IdentityPermissionService implements IdentityDirectory, com.pluto.ndi.shar
                                         .replace("_", "!_"))
                         + "%";
         var reviewerIds = provinceOnly ? List.<UUID>of() : reviewers.reviewers(provinceId);
-        return toProjectUsers(userAccountRepository.findProjectBindingAccounts(pattern, provinceId, reviewerIds)).stream()
-                .filter(user -> isProjectBindingCandidate(user, provinceId, provinceOnly))
-                .limit(100)
-                .toList();
+        var candidates = toProjectUsers(userAccountRepository.findProjectBindingAccounts(
+                pattern, provinceId, reviewerIds)).stream()
+                .filter(user -> isProjectBindingCandidate(user, provinceId, provinceOnly));
+        if (provinceOnly && (keyword == null || keyword.isBlank())) {
+            // 稳定排序仅将合资格的本人前移，保留仓库按姓名、账号 ID 返回的顺序。
+            candidates = candidates.sorted(Comparator.comparing(user -> !user.id().equals(actorId)));
+        }
+        return candidates.limit(100).toList();
     }
 
     @Override

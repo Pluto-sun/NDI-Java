@@ -16,7 +16,7 @@ public interface IdentityDirectory {
     boolean canBindProjectAccount(UUID userId, UUID provinceId, boolean provinceOnly);
 
     List<ProjectUser> searchProjectBindingAccounts(
-            String keyword, UUID provinceId, boolean provinceOnly);
+            String keyword, UUID provinceId, boolean provinceOnly, UUID actorId);
 
     List<ProjectUser> findEligibleProvinceLeaders(UUID provinceId);
 
