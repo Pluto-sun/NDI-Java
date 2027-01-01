@@ -35,7 +35,6 @@ abstract class AgentPromotionScenarios extends ApplicationMySqlIT {
         fields = new LinkedHashMap<>();
         for (var field : List.of("接口人","省分智能化接口人","智能体名称","应用项目名称","最终客户名称","智能体功能简述")) fields.put(field, "测试" + source);
         fields.put("环节", "生产制造"); fields.put("是否为三方生态迁移", "否");
-        fields.put("是否计收", "未计收"); fields.put("是否在计收表中出现", "否");
         jdbc.update("INSERT INTO intelligence_capability(id,kind,province_id,details,updated_at) VALUES(UUID_TO_BIN(?),'AGENTS_DEVELOPMENT',UUID_TO_BIN(?),JSON_OBJECT('状态','已完成','开发进度','100','智能体开发开始时间','2026-01'),NOW(6))",source.toString(),province.toString());
     }
     ResultActions promote(long version) throws Exception {
@@ -44,6 +43,7 @@ abstract class AgentPromotionScenarios extends ApplicationMySqlIT {
             .contentType("application/json").content(json.writeValueAsString(Map.of("version",version,"entry",Map.of("provinceId",province,"fields",fields)))));
     }
     @Test void promotesAndAuditsAtomically() throws Exception {
+        fields.put("是否计收", "未计收"); fields.put("是否在计收表中出现", "否");
         var body = promote(0).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).path("data").path("fields").toString())
                 .doesNotContain("是否计收", "是否在计收表中出现");

@@ -922,8 +922,11 @@ test.describe('intelligence-capability', () => {
         await expect(create).toContainText('计收月份');
         await expect(create).not.toContainText(retired);
         await page.goto('/capability/agents-live/' + first.id);
-        await page.getByRole('button', { name: '编辑', exact: true }).click();
-        const edit = page.getByTestId('capability-detail');
+        const edit = page.getByRole('dialog', { name: '已上线智能体指标追踪详情', exact: true });
+        await edit
+          .locator('.ant-drawer-header')
+          .getByRole('button', { name: '编辑', exact: true })
+          .click();
         await expect(edit.getByRole('button', { name: '保存智能体' })).toBeVisible();
         await expect(edit).not.toContainText(retired);
         await page.reload();

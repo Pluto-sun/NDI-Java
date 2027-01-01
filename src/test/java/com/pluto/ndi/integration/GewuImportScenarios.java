@@ -132,8 +132,8 @@ abstract class GewuImportScenarios extends ApplicationMySqlIT {
         assertThat(saved.fields()).doesNotContainKeys("是否计收", "是否同步到计收表");
         jdbc.update("""
                 UPDATE intelligence_capability SET details=JSON_SET(details,
-                    '$.是否计收','历史值','$.是否在子辉的计收表出现','历史别名') WHERE id=UUID_TO_BIN(?)
-                """, saved.id().toString());
+                    ?,?,?,?) WHERE id=UUID_TO_BIN(?)
+                """, "$.\"是否计收\"", "历史值", "$.\"是否在子辉的计收表出现\"", "历史别名", saved.id().toString());
         assertThat(intelligence.detail(actor, live, saved.id(), false).fields())
                 .doesNotContainKeys("是否计收", "是否在子辉的计收表出现", "是否在计收表中出现");
         var edited = intelligence.save(actor, live, saved.id(), saved.version(), liveInput);
