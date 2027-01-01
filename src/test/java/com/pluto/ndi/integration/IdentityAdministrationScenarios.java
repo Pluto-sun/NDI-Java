@@ -1164,8 +1164,14 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         mvc.perform(csrf(delete(url)).cookie(manager).param("versionNo", Long.toString(version + 1)))
                 .andExpect(status().isNoContent());
         mvc.perform(get(mine + "/" + id).cookie(owner)).andExpect(status().isNotFound());
-        assertThat(jdbc.queryForObject("select count(*) from system_audit_event where resource_id=uuid_to_bin(?)",
-                Integer.class, id)).isEqualTo(6);
+        assertThat(feedbackEvents(id)).containsExactlyInAnyOrder(
+                "DRAFT_CREATED", "FEEDBACK_CREATED", "FEEDBACK_HANDLED", "FEEDBACK_HANDLED",
+                "FEEDBACK_HANDLED", "FEEDBACK_HANDLED", "FEEDBACK_HANDLED", "FEEDBACK_DELETED");
+    }
+
+    private List<String> feedbackEvents(String id) {
+        return jdbc.queryForList("SELECT event_type FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?)",
+                String.class, id);
     }
 
     @Test void feedbackWebpOwnershipRollbackAndDeletion() throws Exception {
@@ -1203,8 +1209,9 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
             feedback.delete(administrator, first, version);
             tx.setRollbackOnly();
         });
-        assertThat(jdbc.queryForObject("select count(*) from system_audit_event where resource_id=uuid_to_bin(?)",
-                Integer.class, first.toString())).isZero();
+        assertThat(feedbackEvents(first.toString())).containsExactlyInAnyOrder(
+                "DRAFT_CREATED", "IMAGE_UPLOAD_STARTED", "IMAGE_UPLOADED", "IMAGE_UPLOAD_STARTED",
+                "IMAGE_DELETED", "FEEDBACK_CREATED");
         var signed = feedback.downloadAdmin(administrator, first, doc);
         try (var http = HttpClient.newHttpClient()) {
             var getImage = HttpRequest.newBuilder(storageUri(signed.downloadUrl())).GET().build();
@@ -1214,6 +1221,9 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         }
         assertCode(() -> feedback.downloadMine(owner, first, doc), "COMMON_NOT_FOUND");
         assertCode(() -> feedback.downloadAdmin(administrator, first, doc), "COMMON_NOT_FOUND");
+        assertThat(feedbackEvents(first.toString())).containsExactlyInAnyOrder(
+                "DRAFT_CREATED", "IMAGE_UPLOAD_STARTED", "IMAGE_UPLOADED", "IMAGE_UPLOAD_STARTED",
+                "IMAGE_DELETED", "FEEDBACK_CREATED", "FEEDBACK_DELETED");
     }
 
     @Test void feedbackConcurrentUploadReservesOnlyOneLastSlot() throws Exception {

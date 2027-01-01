@@ -70,7 +70,11 @@ public class FeedbackService {
 
     @Transactional
     public Image complete(UUID actor, UUID id, UUID documentId) {
-        var result = image(documents.completeUpload(uploadScope(actor, id), documentId));
+        var scope = uploadScope(actor, id);
+        // Resolving the scope locks the draft before checking for a replay.
+        var existing = documents.listAvailable(scope).stream().filter(item -> item.id().equals(documentId)).findFirst();
+        if (existing.isPresent()) return image(existing.get());
+        var result = image(documents.completeUpload(scope, documentId));
         audit.record(actor, "SYSTEM_FEEDBACK", id, "IMAGE_UPLOADED", Map.of("documentId", documentId));
         return result;
     }
