@@ -34,8 +34,10 @@ export async function transferImage(
 // 在隔离 Chromium 核心旅程使用操作系统对应的粘贴快捷键。Firefox 复用上方文件事件路径。
 export async function pasteWithShortcut(zone: Locator) {
   const page = zone.page();
+  await page
+    .context()
+    .grantPermissions(['clipboard-write'], { origin: new URL(page.url()).origin });
   await zone.focus();
-  await page.keyboard.press('Space');
   await zone.evaluate(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 2;
