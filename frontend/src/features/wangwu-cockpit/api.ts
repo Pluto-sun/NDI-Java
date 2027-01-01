@@ -1,6 +1,8 @@
+import { annualQuery, type AnnualScope } from '../../shared/cockpit/annualScope';
 import { requestAt } from '../../shared/api/http';
-export interface WangwuOverview {
-  authorizedProvinces: string[];
+export interface WangwuOverview extends AnnualScope {
+  deployments: number;
+  deployedProvinces: number;
   scope: 'NATIONAL' | 'PROVINCE' | 'CITY';
   generatedAt: string;
   agents: number;
@@ -38,11 +40,10 @@ export interface WangwuOverview {
     agentsWithoutTokens: number;
   };
 }
-export const loadOverview = (signal: AbortSignal, province: string) =>
-  requestAt<WangwuOverview>(
-    '/api/v1/capability/wangwu-cockpit',
-    province ? '?' + new URLSearchParams({ province }) : '',
-    { signal, cache: 'no-store' },
-  );
+export const loadOverview = (signal: AbortSignal, province: string, year: number) =>
+  requestAt<WangwuOverview>('/api/v1/capability/wangwu-cockpit', annualQuery(year, province), {
+    signal,
+    cache: 'no-store',
+  });
 export const number = (value: number | string) =>
   Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });

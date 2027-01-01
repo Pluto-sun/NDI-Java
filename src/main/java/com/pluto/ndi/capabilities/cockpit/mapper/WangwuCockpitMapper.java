@@ -17,7 +17,7 @@ public class WangwuCockpitMapper {
         this.jdbc = jdbc; this.json = json;
     }
     public record Row(UUID id, String kind, UUID province, String provinceName,
-            Map<String, String> fields, BigDecimal tokens, long tokenRecords) {}
+            Map<String, String> fields, Map<String, BigDecimal> usage) {}
 
     public List<Row> read(ProjectDataScope scope) {
         var args = new MapSqlParameterSource();
@@ -40,20 +40,27 @@ public class WangwuCockpitMapper {
             args.addValue("selected", scope.selectedProvince().toString());
             restriction += " AND e.province_id=UUID_TO_BIN(:selected)";
         }
-        // 先按智能体汇总月度用量，避免同一主记录因多个月份而重复计数。
+        // 年份选项需要全部获权月份。先应用同一组织范围，再由服务按月份独立筛选和求和。
+        var usage = new HashMap<UUID, Map<String, BigDecimal>>();
+        jdbc.query("""
+            SELECT BIN_TO_UUID(e.id) id, t.metric_month, t.amount
+            FROM intelligence_capability e JOIN intelligence_token t ON t.agent_id=e.id
+            WHERE e.active_key=1 AND e.kind='AGENTS_LIVE'
+            """ + restriction, args, rs -> {
+                usage.computeIfAbsent(UUID.fromString(rs.getString("id")), ignored -> new HashMap<>())
+                        .put(rs.getString("metric_month"), rs.getBigDecimal("amount"));
+            });
         return jdbc.query("""
             SELECT BIN_TO_UUID(e.id) id, e.kind, BIN_TO_UUID(e.province_id) province,
-                   p.province_name, e.details, COALESCE(t.amount,0) amount, COALESCE(t.records,0) records
+                   p.province_name, e.details
             FROM intelligence_capability e JOIN organization_province p ON p.id=e.province_id
-            LEFT JOIN (SELECT agent_id, SUM(amount) amount, COUNT(*) records
-                       FROM intelligence_token GROUP BY agent_id) t ON t.agent_id=e.id
             WHERE e.active_key=1 AND e.kind IN ('WANGWU','AGENTS_LIVE','AGENTS_DEVELOPMENT')
             """ + restriction + " ORDER BY e.id", args, (rs, index) -> {
                 try {
                     return new Row(UUID.fromString(rs.getString("id")), rs.getString("kind"),
                             UUID.fromString(rs.getString("province")), rs.getString("province_name"),
                             json.readValue(rs.getString("details"), new TypeReference<Map<String,String>>() {}),
-                            rs.getBigDecimal("amount"), rs.getLong("records"));
+                            usage.getOrDefault(UUID.fromString(rs.getString("id")), Map.of()));
                 } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
                     throw new IllegalStateException("智能体记录内容无法读取", exception);
                 }

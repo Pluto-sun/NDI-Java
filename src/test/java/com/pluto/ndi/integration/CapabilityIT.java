@@ -23,18 +23,21 @@ class CapabilityIT extends SharedMySqlIT {
                 var agent = java.util.UUID.randomUUID().toString();
                 jdbc.update("""
                         INSERT INTO intelligence_capability(id,kind,province_id,details,updated_at)
-                        SELECT UUID_TO_BIN(?),'AGENTS_LIVE',id,JSON_OBJECT('最终客户名称','同一客户'),NOW(6)
+                        SELECT UUID_TO_BIN(?),'AGENTS_LIVE',id,JSON_OBJECT('最终客户名称','同一客户',
+                            '上线月份',IF(province_code='440000','2026-01','2025-12')),NOW(6)
                         FROM organization_province WHERE province_code=?
                         """, agent, code);
-                jdbc.update("INSERT INTO intelligence_token(id,agent_id,metric_month,amount) VALUES(UUID_TO_BIN(UUID()),UUID_TO_BIN(?),'2026-10',7)", agent);
+                jdbc.update("INSERT INTO intelligence_token(id,agent_id,metric_month,amount) VALUES(UUID_TO_BIN(UUID()),UUID_TO_BIN(?),'2026-01',7)", agent);
             }
             var api = new CockpitRequests(mvc, "/api/v1/capability/wangwu-cockpit");
             api.verify(actor, java.util.UUID.fromString(local));
-            mvc.perform(api.request(actor)).andExpect(jsonPath("$.data.customers").value(1))
+            mvc.perform(api.request(actor).param("year","2026","2026")).andExpect(status().isBadRequest());
+            mvc.perform(api.request(actor).param("year","2026")).andExpect(jsonPath("$.data.customers").value(1))
+                    .andExpect(jsonPath("$.data.agents").value(1))
                     .andExpect(jsonPath("$.data.tokenAmount").value(14));
-            mvc.perform(api.request(actor, "广东省")).andExpect(jsonPath("$.data.agents").value(1))
+            mvc.perform(api.request(actor, "广东省").param("year","2026")).andExpect(jsonPath("$.data.agents").value(1))
                     .andExpect(jsonPath("$.data.tokenAmount").value(7));
-            mvc.perform(api.request(actor, "海南省")).andExpect(jsonPath("$.data.customerRanking").isEmpty());
+            mvc.perform(api.request(actor, "海南省").param("year","2026")).andExpect(jsonPath("$.data.customerRanking").isEmpty());
         }
     }
 

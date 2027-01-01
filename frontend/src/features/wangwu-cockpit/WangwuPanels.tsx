@@ -1,3 +1,4 @@
+import { usePermissions } from '../../shared/auth/PermissionContext';
 import { Link } from 'react-router-dom';
 import { Button, Empty, Table } from 'antd';
 import { DeploymentUnitOutlined, TableOutlined } from '@ant-design/icons';
@@ -12,7 +13,7 @@ export function States({ data, className = '' }: { data: WangwuOverview; classNa
   return (
     <TechPanel
       id="ww-states"
-      title="智能体状态概览"
+      title="年度新增智能体状态"
       icon={<DeploymentUnitOutlined />}
       className={className}
     >
@@ -39,7 +40,9 @@ export function States({ data, className = '' }: { data: WangwuOverview; classNa
                 textAlign: 'center',
               }}
             >
-              <div style={{ fontSize: 12, color: '#CBD5E1', marginBottom: 2 }}>{r.name}</div>
+              <div style={{ fontSize: 12, color: '#CBD5E1', marginBottom: 2 }}>
+                {r.name === '已上线' ? '新增上线' : r.name}
+              </div>
               <strong className="ndi-ck-num" style={{ fontSize: 19, color }}>
                 {r.count}
               </strong>
@@ -78,7 +81,7 @@ export function States({ data, className = '' }: { data: WangwuOverview; classNa
             },
             series: (
               [
-                ['已上线', 'live'],
+                ['新增上线', 'live'],
                 ['已完成', 'completed'],
                 ['开发中', 'developing'],
                 ['未填写', 'unspecified'],
@@ -109,12 +112,13 @@ export function CustomerTokens({
   data: WangwuOverview;
   className?: string;
 }) {
+  const { hasPermission } = usePermissions();
   const maxToken = Math.max(1e-6, ...data.customerTokens.map((r) => Number(r.amount)));
 
   return (
     <TechPanel
       id="ww-customer-tokens"
-      title="客户维度 · 累计 Token 使用分析"
+      title="客户维度 · 年度 Token 使用分析"
       icon={<TableOutlined />}
       note="单位：万 Token"
       className={className}
@@ -146,7 +150,7 @@ export function CustomerTokens({
             { title: '最终客户 / 智能体', dataIndex: 'name', rowScope: 'row', width: 230 },
             { title: '已上线智能体', dataIndex: 'count', width: 112, align: 'right' },
             {
-              title: '累计 Token（万）',
+              title: '年度 Token（万）',
               dataIndex: 'amount',
               width: 148,
               align: 'right',
@@ -197,7 +201,7 @@ export function CustomerTokens({
                   { title: '智能体', dataIndex: 'name', rowScope: 'row' },
                   { title: '环节', dataIndex: 'stage' },
                   {
-                    title: '累计 Token（万）',
+                    title: '年度 Token（万）',
                     align: 'right',
                     render: (_, a) => (
                       <span className="ndi-ck-num">
@@ -208,16 +212,17 @@ export function CustomerTokens({
                   },
                   {
                     title: '操作',
-                    render: (_, a) => (
-                      <Link
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: '#00E5FF' }}
-                        to={'/capability/agents-live/' + a.id}
-                      >
-                        查看记录
-                      </Link>
-                    ),
+                    render: (_, a) =>
+                      hasPermission('capability.agents_live:view') && (
+                        <Link
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: '#00E5FF' }}
+                          to={`/capability/agents-live/${a.id}?year=${data.year}&yearBasis=${a.tokenRecords ? 'token' : 'live'}`}
+                        >
+                          查看记录
+                        </Link>
+                      ),
                   },
                 ]}
               />
@@ -226,9 +231,9 @@ export function CustomerTokens({
         />
       </div>
       <div style={{ fontSize: 12, color: '#94A3B8', paddingTop: 5, flex: '0 0 auto' }}>
-        仅汇总已登记月份，不代表完整实际消耗。尚无 Token 登记的已上线记录{' '}
+        仅汇总已登记月份，不代表完整实际消耗。尚无年度 Token 登记的新增上线记录{' '}
         {data.quality.agentsWithoutTokens} 条；客户未填记录 {data.quality.missingCustomer}{' '}
-        条仍保留在智能体总数中。
+        条仍计入年度新增。
       </div>
     </TechPanel>
   );

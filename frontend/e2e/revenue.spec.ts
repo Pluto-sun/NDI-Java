@@ -1429,7 +1429,7 @@ test.describe('revenue-cockpit', () => {
         products: { net5g: '-25', gewu: '0', bigData: '0', wangwu: '0' },
       },
     ];
-    await page.route('**/revenue/cockpit/annual-overview', (route) =>
+    await page.route('**/revenue/cockpit/annual-overview*', (route) =>
       route.fulfill({ json: result }),
     );
     await page.goto(path);

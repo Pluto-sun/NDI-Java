@@ -8,6 +8,8 @@ import com.pluto.ndi.organization.service.RegionAdcodeCatalog;
 import com.pluto.ndi.formal.service.FormalGewuReport;
 import com.pluto.ndi.revenue.mapper.RevenueMapper;
 import com.pluto.ndi.shared.web.BusinessException;
+import com.pluto.ndi.shared.reporting.CockpitYear;
+import com.pluto.ndi.shared.reporting.DashboardSummary;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -67,10 +69,10 @@ class RevenueNationalSummaryTest {
     when(access.action(actor, "cockpit.revenue:view")).thenReturn(local);
     when(cockpit.view(false, Set.of(gd))).thenReturn(
         new com.pluto.ndi.identity.service.CockpitProvinces.View(List.of("广东省"), "广东省", gd));
-    when(contracts.load(actor, 2026, gd)).thenReturn(new FormalGewuReport.Result(
+    when(contracts.load(actor, YearMonth.of(2026, 12), gd)).thenReturn(new FormalGewuReport.Result(
         com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY, List.of()));
     when(contracts.productRules()).thenReturn(new com.pluto.ndi.formal.service.FormalProductRules(Map.of()));
-    when(mapper.annualRecognitions(local, 2026, gd)).thenReturn(List.of(
+    when(mapper.annualRecognitions(local, YearMonth.of(2026, 12), gd)).thenReturn(List.of(
         new RevenueMapper.AnnualRecognition(1, "数字化", "A", "格物", "数科", gd.toString(), "广东省",
             new BigDecimal("1.000000000000001"), "格物未映射"),
         new RevenueMapper.AnnualRecognition(2, null, "B", "历史", null, gd.toString(), "广东省", BigDecimal.ONE, null)));
@@ -91,7 +93,7 @@ class RevenueNationalSummaryTest {
     when(access.action(actor, "cockpit.revenue:view")).thenReturn(local);
     when(cockpit.view(false, Set.of(local.user().provinceId()))).thenReturn(
         new com.pluto.ndi.identity.service.CockpitProvinces.View(List.of("广东省"), null, null));
-    when(contracts.load(actor, 2026)).thenReturn(new FormalGewuReport.Result(
+    when(contracts.load(actor, YearMonth.of(2026, 12), null)).thenReturn(new FormalGewuReport.Result(
         com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY, List.of(
             new FormalGewuReport.Contract("A", "gd", "广东省", BigDecimal.ONE,
                 new BigDecimal("0.1234567890123456789"), false, List.of()),
@@ -114,5 +116,51 @@ class RevenueNationalSummaryTest {
         com.pluto.ndi.revenue.domain.RevenueError.forbidden()));
     assertThatThrownBy(() -> service.nationalSummary(actor)).isInstanceOf(BusinessException.class);
     verifyNoInteractions(mapper, contracts);
+  }
+
+  @Test void shanghaiRolloverAndStrictSingleYear() {
+    var clock = Clock.fixed(Instant.parse("2026-12-31T16:00:00Z"), ZoneOffset.UTC);
+    assertThat(CockpitYear.resolve(clock, null).end()).isEqualTo(YearMonth.of(2027, 1));
+    assertThat(CockpitYear.resolve(clock, List.of("2026")).end()).isEqualTo(YearMonth.of(2026, 12));
+    for (var invalid : List.of(List.of(""), List.of(" 2026"), List.of("0000"), List.of("123"),
+            List.of("20261"), List.of("2026", "2026"), List.of("20a6"))) {
+      assertThatThrownBy(() -> CockpitYear.resolve(clock, invalid)).isInstanceOf(BusinessException.class);
+    }
+  }
+
+  @Test void historicalOverviewUsesSelectedYearForNationalExceptionAndScopedContracts() {
+    var local = new RevenueAccessService.Access(
+        new ProjectUser(actor, "地市", UUID.randomUUID(), UUID.randomUUID(), List.of("CITY_REPORTER")),
+        false, false, false, true);
+    when(access.action(actor, "cockpit.revenue:view")).thenReturn(local);
+    when(cockpit.view(false, Set.of(local.user().provinceId()))).thenReturn(
+        new com.pluto.ndi.identity.service.CockpitProvinces.View(List.of("广东省"), null, null));
+    var end = YearMonth.of(2025, 12);
+    when(contracts.load(actor, end, null)).thenReturn(new FormalGewuReport.Result(
+        com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY, List.of()));
+    when(contracts.years(actor, null)).thenReturn(List.of(2024));
+    when(mapper.recognitionYears(any(), isNull())).thenReturn(List.of(2025));
+    var result = service.load(actor, List.of("2025"));
+    assertThat(result.year()).isEqualTo(2025);
+    assertThat(result.currentMonth()).isEqualTo(12);
+    assertThat(result.availableYears()).containsExactly(2026, 2025, 2024);
+    verify(mapper).annualRecognitions(local, end, null);
+    verify(mapper).annualRecognitions(argThat(a -> a.national()), eq(end), isNull());
+  }
+
+  @Test void legacyAnnualDashboardHasScopedOptionsAndMonthBounds() {
+    var local = new RevenueAccessService.Access(
+        new ProjectUser(actor, "地市", UUID.randomUUID(), UUID.randomUUID(), List.of("CITY_REPORTER")),
+        false, false, false, true);
+    when(access.action(actor, "cockpit.revenue:view")).thenReturn(local);
+    when(cockpit.view(false, Set.of(local.user().provinceId()))).thenReturn(
+        new com.pluto.ndi.identity.service.CockpitProvinces.View(List.of("广东省"), null, null));
+    when(mapper.dashboardYears(local, null)).thenReturn(List.of(2024, 2026));
+    var range = new DashboardSummary.MonthRange("2024-01-01", "2024-12-01");
+    when(mapper.dashboard(local, range, null)).thenReturn(DashboardSummary.amounts(List.of(), List.of()));
+    var result = service.dashboard(actor, List.of("2024"));
+    assertThat(result.availableYears()).containsExactly(2026, 2024);
+    assertThat(result.summary().count()).isZero();
+    assertThat(new ObjectMapper().valueToTree(result).has("count")).isTrue();
   }
 }

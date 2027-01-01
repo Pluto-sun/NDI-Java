@@ -139,6 +139,16 @@ export function RecordList({
           />
         )}
 
+        {params.has('year') && (
+          <div data-testid="agent-year-filter">
+            {params.get('year')} 年 ·{' '}
+            {kind === 'agents-development'
+              ? '开发开始月份'
+              : params.get('yearBasis') === 'token'
+                ? 'Token 用量月份'
+                : '上线月份'}
+          </div>
+        )}
         <RecordFilters kind={kind} reference={reference} loading={listing.busy} />
         {listing.busy && listing.data && <Skeleton active paragraph={{ rows: 2 }} title={false} />}
         {!data && viewTools}
