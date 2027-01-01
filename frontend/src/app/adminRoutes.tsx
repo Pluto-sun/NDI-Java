@@ -14,6 +14,7 @@ import {
   ApprovalPoliciesPage,
   BackupsPage,
   InactivityAdministrationPage,
+  OperationLogsPage,
   ListColumnAdministrationPage,
   ReviewerProvincesPage,
   RolePermissionsPage,
@@ -70,6 +71,11 @@ export function renderAdminAndAccountRoutes({
       key="admin-list-columns"
       path="/admin/list-columns"
       element={guard(isAdmin, <ListColumnAdministrationPage />)}
+    />,
+    <Route
+      key="admin-operation-logs"
+      path="/admin/operation-logs"
+      element={guard(isAdmin, <OperationLogsPage key={me.id} />)}
     />,
     <Route
       key="admin-feedback"
