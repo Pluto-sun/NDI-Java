@@ -28,6 +28,7 @@ import {
   CockpitSelect,
   KpiGrid,
   TechPanel,
+  useCockpitProvinceScope,
   type KpiItem,
 } from '../../shared/cockpit/CockpitShell';
 import { formatSmartMoney } from '../../shared/cockpit/moneyFormat';
@@ -309,12 +310,24 @@ export default function SchedulingCockpit() {
 
   const result = view.key === key ? view.data : undefined;
   const error = view.key === key ? view.error : undefined;
+  // TODO(DEV): 后端排产驾驶舱接口支持 province 查询参数与 authorizedProvinces 返回后，
+  // 将 selectedProvince 纳入 key 与 fetchOverview 请求参数（刷新保持当前省分）。
+  const { provinceScope } = useCockpitProvinceScope({
+    scope: result
+      ? result.productionScope === 'NATIONAL' || result.revenueScope === 'NATIONAL'
+        ? 'NATIONAL'
+        : result.productionScope
+      : undefined,
+    lockedProvinceName: result?.provinces.find((p) => p.province)?.name,
+    disabled: view.key !== key,
+  });
 
   return (
     <CockpitScreen
       id="scheduling-board"
       title={title}
       subtitle="INDUSTRIAL SCHEDULING COCKPIT"
+      provinceScope={provinceScope}
       controls={
         <>
           {' '}

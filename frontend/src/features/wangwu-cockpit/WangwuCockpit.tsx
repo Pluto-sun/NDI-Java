@@ -16,6 +16,7 @@ import {
   KpiGrid,
   RankBarList,
   TechPanel,
+  useCockpitProvinceScope,
   type KpiItem,
 } from '../../shared/cockpit/CockpitShell';
 import { States, CustomerTokens } from './WangwuPanels';
@@ -35,6 +36,13 @@ export default function WangwuCockpit() {
   }, []);
 
   const { data, error, busy, refresh } = useLiveQuery(loadOverview, '万悟能力驾驶舱加载失败');
+  // TODO(DEV): 后端 /api/v1/capability/wangwu-cockpit 支持 province 查询参数与 authorizedProvinces 返回后，
+  // 将 selectedProvince 传入 loadOverview 并在切换省分时触发刷新（30 分钟自动刷新与手动刷新保持当前省分）。
+  const { provinceScope } = useCockpitProvinceScope({
+    scope: data?.scope,
+    lockedProvinceName: data?.regions[0]?.name,
+    disabled: busy,
+  });
   useCockpitRefresh(() => {
     if (!busy) void refresh();
   });
@@ -83,6 +91,7 @@ export default function WangwuCockpit() {
       id="wangwu-board"
       title="万悟能力指标驾驶舱"
       subtitle="WANGWU AI AGENT COCKPIT"
+      provinceScope={provinceScope}
       controls={
         <>
           <span className="ndi-ck-panel-note">

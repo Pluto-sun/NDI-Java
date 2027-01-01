@@ -28,6 +28,7 @@ import {
   KpiGrid,
   RankBarList,
   TechPanel,
+  useCockpitProvinceScope,
   type KpiItem,
 } from '../../shared/cockpit/CockpitShell';
 import { RegionMap, canonical } from '../../shared/cockpit/RegionMap';
@@ -103,6 +104,11 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const main = useLiveQuery(load, '驾驶舱加载失败');
   const regions = useLiveQuery(loadRegions, '区域分布加载失败');
   const trend = useLiveQuery(loadTrend, '趋势分析加载失败');
+  // TODO(DEV): 后端 /api/v1/projects/workbench/* 支持 province 查询参数与 authorizedProvinces 返回后，
+  // 将 selectedProvince 纳入 DashboardFilter 透传至主览/区域/趋势/变动接口（刷新保持当前省分）。
+  const { provinceScope } = useCockpitProvinceScope({
+    disabled: main.busy || regions.busy || trend.busy,
+  });
   const activitiesRefresh = useRef<(() => void) | null>(null);
   const refreshAll = () => {
     if (main.busy || regions.busy || trend.busy) return;
@@ -310,6 +316,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
       title={`商机驾驶舱${stageLabel}`}
       subtitle="OPPORTUNITY COCKPIT"
       controls={headerControls}
+      provinceScope={provinceScope}
       footer={
         <>
           <span>

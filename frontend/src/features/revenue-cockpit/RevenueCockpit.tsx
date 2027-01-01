@@ -15,15 +15,25 @@ import {
   TableOutlined,
   TrophyOutlined,
 } from '@ant-design/icons';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AmountMap, Loading } from '../../shared/cockpit/Panels';
-import { CockpitScreen, KpiGrid, TechPanel, type KpiItem } from '../../shared/cockpit/CockpitShell';
+import {
+  CockpitScreen,
+  KpiGrid,
+  TechPanel,
+  useCockpitProvinceScope,
+  type KpiItem,
+} from '../../shared/cockpit/CockpitShell';
 import './revenueAmounts.css';
 import { revenueSmartMoney, revenueAmount } from './format';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
 import { RevenueTrend } from './RevenueTrend';
 import { RevenueDetails, RevenueRanking } from './RevenueTables';
-import { NationalRevenueBarChart } from './NationalRevenueBarChart';
+import {
+  NationalRevenueBarChart,
+  REVENUE_PRODUCT_OPTIONS,
+  type RevenueProductBucket,
+} from './NationalRevenueBarChart';
 import { loadAnnualOverview, type AnnualOverview } from './annualOverview';
 
 const count = (value: number) => value.toLocaleString('zh-CN');
@@ -100,10 +110,18 @@ export default function RevenueCockpit() {
     };
   }, []);
 
+  const [productBucket, setProductBucket] = useState<RevenueProductBucket>('ALL');
   const { data, error, busy, refresh } = useLiveQuery(
     loadAnnualOverview,
     '工业三化计收驾驶舱数据加载失败。',
   );
+  // TODO(DEV): 后端计收驾驶舱接口支持 province 查询参数与 authorizedProvinces 返回后，
+  // 将 selectedProvince 传入 loadAnnualOverview 并在切换省分时触发全舱联动刷新（30 分钟自动刷新与手动刷新保持当前省分）。
+  const { selectedProvince, provinceScope } = useCockpitProvinceScope({
+    scope: data ? (data.nationalRevenue ? 'NATIONAL' : data.projectScope) : undefined,
+    lockedProvinceName: data?.regions.find((r) => r.geographic)?.name,
+    disabled: busy,
+  });
 
   useCockpitRefresh(() => {
     if (!busy) void refresh();
@@ -114,6 +132,7 @@ export default function RevenueCockpit() {
       id="revenue-board"
       title="工业三化计收驾驶舱"
       subtitle="INDUSTRIAL REVENUE COCKPIT"
+      provinceScope={provinceScope}
       controls={
         <>
           {data && (
@@ -183,9 +202,35 @@ export default function RevenueCockpit() {
                 <TechPanel
                   title="全国各省计收金额"
                   icon={<BarChartOutlined />}
-                  note="单位：万元 · 全量 31 省"
+                  note={selectedProvince ? '万元 · 当前省分' : '万元 · 31 省'}
+                  extra={
+                    <div
+                      className="ndi-ck-pill-group is-compact"
+                      role="radiogroup"
+                      aria-label="计收产品维度切换"
+                      data-testid="revenue-national-product-switch"
+                    >
+                      {REVENUE_PRODUCT_OPTIONS.map((item) => (
+                        <button
+                          key={item.code}
+                          type="button"
+                          role="radio"
+                          aria-checked={productBucket === item.code}
+                          data-testid={item.testId}
+                          className={`ndi-ck-pill${productBucket === item.code ? ' is-active' : ''}`}
+                          onClick={() => setProductBucket(item.code)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  }
                 >
-                  <NationalRevenueBarChart data={data} />
+                  <NationalRevenueBarChart
+                    data={data}
+                    product={productBucket}
+                    selectedProvince={selectedProvince}
+                  />
                 </TechPanel>
               </div>
             </div>

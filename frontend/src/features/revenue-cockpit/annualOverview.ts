@@ -6,6 +6,16 @@ export interface Money {
   intelligent: string;
   total: string;
 }
+/**
+ * 4 大类产品计收明细（单位：万元）。
+ * TODO(DEV): 后端按 FormalRevenueSyncCalculator.resolveProductBucket 输出该字段。
+ */
+export interface ProductRevenueBreakdown {
+  net5g?: string;
+  gewu?: string;
+  bigData?: string;
+  wangwu?: string;
+}
 export interface Month {
   month: number;
   occurred: boolean;
@@ -30,6 +40,7 @@ export interface Region {
   hasRevenue: boolean;
   months: Month[];
   total: Money;
+  products?: ProductRevenueBreakdown;
   gewu: Gewu | null;
 }
 export interface AnnualOverview {

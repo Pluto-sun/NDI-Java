@@ -91,7 +91,7 @@
   flex: 0 0 58px;
   padding: 0 18px;
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) auto minmax(260px, 1fr);
+  grid-template-columns: minmax(190px, 1fr) auto minmax(260px, 1fr);
   align-items: center;
   gap: 12px;
   background: linear-gradient(180deg, rgba(6, 18, 42, 0.94) 0%, rgba(7, 22, 50, 0.72) 100%);
@@ -100,20 +100,26 @@
 }
 
 [data-testid='project-dashboard'] .ndi-ck-header {
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  grid-template-columns: minmax(175px, 1fr) auto minmax(max-content, 1fr);
 }
 
 @media (max-width: 1680px) {
   [data-testid='project-dashboard'] .ndi-ck-header-center {
-    padding: 0;
+    padding: 0 8px;
   }
   [data-testid='project-dashboard'] .ndi-ck-main-title {
     font-size: 19px;
     letter-spacing: 1px;
   }
+  [data-testid='project-dashboard'] .ndi-ck-header-right {
+    gap: 5px;
+  }
   [data-testid='project-dashboard'] .ndi-ck-pill,
   [data-testid='project-dashboard'] .ndi-ck-icon-btn {
     padding-inline: 5px;
+  }
+  [data-testid='project-dashboard'] .ndi-ck-province-select {
+    width: 130px;
   }
 }
 
@@ -307,6 +313,58 @@
   color: #ffffff;
   box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.6);
   font-weight: 600;
+}
+
+/* 卡片头部紧凑型单选胶囊组（如全国计收产品维度切换） */
+.ndi-ck-pill-group.is-compact {
+  padding: 1px 2px;
+  gap: 1px;
+  border-color: rgba(56, 189, 248, 0.34);
+  background: rgba(5, 18, 44, 0.84);
+}
+
+.ndi-ck-pill-group.is-compact .ndi-ck-pill {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+/* 顶栏「省分视角」暗黑下拉选择器与单省锁定徽章 */
+.ndi-ck-province-select {
+  width: 132px;
+  flex: 0 0 auto;
+}
+
+.ndi-cockpit-dark .ndi-ck-province-select.ant-select .ant-select-selector {
+  height: 30px !important;
+  padding: 0 8px !important;
+}
+
+.ndi-cockpit-dark .ndi-ck-province-select .ant-select-prefix {
+  color: var(--ck-cyan);
+  margin-inline-end: 4px;
+  font-size: 12px;
+}
+
+.ndi-ck-province-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background: rgba(10, 28, 62, 0.56);
+  color: rgba(203, 213, 225, 0.82);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: not-allowed;
+  user-select: none;
+}
+
+.ndi-ck-province-locked .anticon {
+  color: rgba(56, 189, 248, 0.72);
+  font-size: 12px;
 }
 
 /* ==================== 主体内容画布 ==================== */
