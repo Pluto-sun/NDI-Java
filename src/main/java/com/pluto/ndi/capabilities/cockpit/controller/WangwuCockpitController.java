@@ -17,9 +17,10 @@ public class WangwuCockpitController {
         this.service=service; this.responses=responses;
     }
     @GetMapping
-    public ApiResponse<WangwuOverview> overview(Authentication auth) {
+    public ApiResponse<WangwuOverview> overview(Authentication auth,
+            @RequestParam org.springframework.util.MultiValueMap<String, String> query) {
         if(auth==null || !(auth.getPrincipal() instanceof ActorPrincipal principal))
             throw com.pluto.ndi.capabilities.util.CapabilityErrors.forbidden();
-        return responses.success(service.overview(principal.userId()));
+        return responses.success(service.overview(principal.userId(), query.get("year")));
     }
 }

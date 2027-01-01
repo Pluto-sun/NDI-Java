@@ -18,6 +18,17 @@ public record CockpitYear(int currentYear, YearMonth end) {
         return new CockpitYear(now.getYear(), year == now.getYear() ? now : YearMonth.of(year, 12));
     }
 
+    public static boolean validMonth(String month) {
+        return month != null && MONTH.matcher(month).matches();
+    }
+
+    public static final String MONTH_PATTERN = "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$";
+    private static final java.util.regex.Pattern MONTH = java.util.regex.Pattern.compile(MONTH_PATTERN);
+
+    public boolean contains(String month) {
+        return validMonth(month) && month.compareTo(start()) >= 0 && month.compareTo(end.toString()) <= 0;
+    }
+
     public String start() {
         return end.getYear() + "-01";
     }

@@ -38,7 +38,7 @@ class WangwuCockpitIT extends SharedMySqlIT {
         var service=new WangwuCockpitService(null,mapper,new RegionAdcodeCatalog(json),Clock.systemUTC(), null);
         var nationwide=mapper.read(new ProjectDataScope(ProjectDataScope.Level.NATIONAL,null));
         assertThat(nationwide).hasSize(3);
-        var national=service.aggregate("NATIONAL",nationwide);
+        var national=service.aggregate("NATIONAL",nationwide,List.of("2026"));
         assertThat(national.agents()).isEqualTo(3);
         assertThat(national.tokenAmount()).isEqualByComparingTo("12.3456");
         var provinceRows=mapper.read(ProjectDataScope.provinces(Set.of(gd)));
@@ -48,14 +48,14 @@ class WangwuCockpitIT extends SharedMySqlIT {
         var cityRows=mapper.read(new ProjectDataScope(ProjectDataScope.Level.CITY,city));
         assertThat(cityRows).hasSize(1);
         assertThat(cityRows.getFirst().id()).isEqualTo(live);
-        assertThat(cityRows.getFirst().tokenRecords()).isEqualTo(2);
+        assertThat(cityRows.getFirst().usage().size()).isEqualTo(2);
     }
     UUID province(JdbcTemplate jdbc,String code) {
         return UUID.fromString(jdbc.queryForObject("SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code=?",String.class,code));
     }
     UUID insert(JdbcTemplate jdbc,UUID p,UUID c,String kind,boolean deleted) {
         var id=UUID.randomUUID();
-        jdbc.update("INSERT INTO intelligence_capability(id,kind,province_id,city_id,details,updated_at,deleted_at) VALUES(UUID_TO_BIN(?),?,UUID_TO_BIN(?),UUID_TO_BIN(?),JSON_OBJECT('最终客户名称','测试客户'),NOW(6),?)",id.toString(),kind,p.toString(),c==null?null:c.toString(),deleted?java.sql.Timestamp.from(java.time.Instant.now()):null);
+        jdbc.update("INSERT INTO intelligence_capability(id,kind,province_id,city_id,details,updated_at,deleted_at) VALUES(UUID_TO_BIN(?),?,UUID_TO_BIN(?),UUID_TO_BIN(?),JSON_OBJECT('最终客户名称','测试客户','上线月份','2026-01','智能体开发开始时间','2026-02'),NOW(6),?)",id.toString(),kind,p.toString(),c==null?null:c.toString(),deleted?java.sql.Timestamp.from(java.time.Instant.now()):null);
         return id;
     }
 }
