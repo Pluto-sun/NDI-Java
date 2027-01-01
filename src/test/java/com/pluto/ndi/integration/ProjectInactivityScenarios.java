@@ -364,13 +364,15 @@ abstract class ProjectInactivityScenarios extends ApplicationMySqlIT {
         inactivity.trigger(administrator, project, 30);
         inactivity.forward(leader, triggered.caseId(), cityUser, "请补充进展");
         progresses.append(cityUser, project, new AppendProgressCommand("已更新客户需求", "准备方案", null));
-        mapper.audit(project, null, administrator, "UNRELATED_SECRET", "不应返回的其他审计", Instant.now());
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?) AND event_type='PROGRESS_APPENDED'
+                """, Integer.class, project.toString())).isOne();
         inactivity.trigger(administrator, create("其他项目"), 30);
         var history = inactivity.auditHistory(cityUser, project, page);
         assertThat(history.getTotalElements()).isEqualTo(5);
         assertThat(history).extracting(item -> item.action()).contains("INACTIVITY_REMINDER_PROVINCE",
                 "INACTIVITY_MANUAL_TRIGGER", "INACTIVITY_FORWARD", "INACTIVITY_RESOLVED")
-                .doesNotContain("UNRELATED_SECRET");
+                .doesNotContain("PROJECT_CREATED", "PROGRESS_APPENDED");
         assertThat(history).extracting(item -> item.actorName()).doesNotContainNull().contains("系统");
         var first = inactivity.auditHistory(administrator, project, PageRequest.of(0, 2));
         var second = inactivity.auditHistory(administrator, project, PageRequest.of(1, 2));

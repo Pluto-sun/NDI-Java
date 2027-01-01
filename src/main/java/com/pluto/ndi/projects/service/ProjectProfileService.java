@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 项目普通信息维护；阶段、名称和金额不经此入口修改。 */
 @Service
 public class ProjectProfileService {
+    private final AuditWriter operationAudit;
 
     private final ProjectAccessService accessService;
     private final IdentityDirectory identityDirectory;
@@ -40,13 +42,14 @@ public class ProjectProfileService {
     private final ProjectInactivityService inactivity;
     private final ProjectResponsiblePersonStore people;
 
-    public ProjectProfileService(
+    public ProjectProfileService(AuditWriter operationAudit,
             ProjectAccessService accessService, IdentityDirectory identityDirectory,
             ProjectIndustryReferenceRepository industryRepository, ProjectRepository projectRepository,
             ProjectChangeEventRepository eventRepository, ProjectService projectService,
             ProjectMonthlySnapshotService monthlySnapshots, ObjectMapper objectMapper, Clock clock,
             ProjectInactivityService inactivity, ProjectResponsiblePersonStore people
     ) {
+        this.operationAudit = operationAudit;
         this.accessService = accessService;
         this.identityDirectory = identityDirectory;
         this.industryRepository = industryRepository;
@@ -123,6 +126,7 @@ public class ProjectProfileService {
                     projectId, project.versionNo(), "PROJECT_PROFILE_UPDATED",
                     eventPayload(before, snapshot(project)), actorId, occurredAt);
             eventRepository.save(event);
+            operationAudit.record(actorId, "PROJECT", projectId, "PROJECT_PROFILE_UPDATED", Map.of("changeId", event.id()));
             monthlySnapshots.recordProfileIndustry(project, event.id(), (String) before.get("industryCode"));
             inactivity.resolveAfterActivity(project, actorId, occurredAt);
         }

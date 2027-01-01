@@ -86,6 +86,12 @@ public class FormalRevenueSyncService {
         return syncByRefInternal(actorId, refType, refNo, mapper.findEnabledDigitalMappings());
     }
 
+    /** 联动由外层命令负责审计，独立修复调用 syncByRef 仍保留原事件。 */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public SyncExecution syncLinked(UUID actorId, String refType, String refNo) {
+        return AuditWriter.aggregate(() -> syncByRef(actorId, refType, refNo));
+    }
+
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public void syncByRefs(UUID actorId, Collection<SyncRefKey> targets) {
         if (targets == null || targets.isEmpty()) {
@@ -105,13 +111,14 @@ public class FormalRevenueSyncService {
         }
         refs.lock(distinct.stream().filter(k -> !RevenueReference.tooLong(k.refNo()))
                 .map(k -> new Ref(k.refType(),k.refNo())).toList());
-        for (SyncRefKey target : distinct) {
-            syncByRefInternal(actorId, target.refType(), target.refNo(), mappings);
-        }
+        AuditWriter.aggregate(() -> {
+            for (SyncRefKey target : distinct)
+                syncByRefInternal(actorId, target.refType(), target.refNo(), mappings);
+        });
     }
 
     SyncExecution syncByRefWithMappings(UUID actorId, String refType, String refNo, Map<String, String> mappings) {
-        return syncByRefInternal(actorId, refType, refNo, mappings);
+        return AuditWriter.aggregate(() -> syncByRefInternal(actorId, refType, refNo, mappings));
     }
 
     private SyncExecution syncByRefInternal(

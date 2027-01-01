@@ -34,6 +34,54 @@ class AuditWriterTest {
         }
     }), json, Clock.systemUTC());
 
+    @Test void nestedWorkDoesNotEmitRowsOrLeakAfterFailure() {
+        var id = UUID.randomUUID();
+        Runnable child = () -> writer.record(null, "PROJECT", id, "CREATE", Map.of());
+        assertThatThrownBy(() -> AuditWriter.aggregate(() -> {
+            child.run();
+            AuditWriter.aggregate(child);
+            throw new IllegalArgumentException();
+        })).isInstanceOf(IllegalArgumentException.class);
+        assertThat(count).isZero();
+        child.run();
+        assertThat(count).isOne();
+    }
+
+    @Test void summaryCountsLinkedWritesWithoutPersistingChildDetails() {
+        var effects = AuditWriter.aggregate(() -> {
+            for (int i = 0; i < 50; i++)
+                writer.record(null, "REVENUE_ENTRY", UUID.randomUUID(), "REVENUE_CREATED", Map.of());
+            writer.record(null, "FORMAL_PROJECT", UUID.randomUUID(), "REVENUE_SYNC_CREATE", Map.of());
+        });
+        assertThat(effects).containsExactlyInAnyOrderEntriesOf(Map.of("REVENUE_CREATED", 50, "REVENUE_SYNC_CREATE", 1));
+        assertThat(count).isZero();
+    }
+
+    @Test void independentTransactionCanRecordWhileOuterRowsAreAggregated() {
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            AuditWriter.aggregate(() -> {
+                var marker = org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations().getFirst();
+                marker.suspend();
+                writer.record(null, "PROJECT_EXPORT", null, "PROJECT_EXPORT_FAILED", Map.of());
+                marker.resume();
+                writer.record(null, "PROJECT", null, "CREATE", Map.of());
+            });
+            assertThat(count).isOne();
+            assertThat(values[8]).isEqualTo("EXPORT");
+            assertThat(values[9]).isEqualTo("FAILURE");
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test void restorationUsesTheSameMaskingWithoutAnApplicationDatabase() throws Exception {
+        var detail = json.readTree(AuditWriter.restoreDetail("password=unsafe", "abc", 2, 3));
+        assertThat(detail.get("operator").asText()).isEqualTo("***");
+        assertThat(detail.get("invalidatedLoginCount").asInt()).isEqualTo(2);
+        assertThat(count).isZero();
+    }
+
     @Test void sanitizesBeforeBindingEvenForObjectsAndEncodedJson() throws Exception {
         record Payload(String apiKey, String name) {}
         writer.record(null, "PROJECT", UUID.randomUUID(), "BENCHMARK", Map.of(

@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 
 import com.pluto.ndi.documents.service.ImportWorkbookDirectory;
 import com.pluto.ndi.identity.service.IdentityDirectory;
@@ -19,6 +20,7 @@ import java.util.*;
 
 @Service
 public class ProjectImportWizardService {
+    private final AuditWriter operationAudit;
     public record FieldRule(String name, String requirement, String hint) {}
 
     public record View(
@@ -42,7 +44,7 @@ public class ProjectImportWizardService {
     private final Clock clock;
     private final ProjectExcelReader reader;
 
-    public ProjectImportWizardService(
+    public ProjectImportWizardService(AuditWriter operationAudit,
             ProjectImportTaskMapper tasks,
             ImportWorkbookDirectory files,
             ProjectImportService imports,
@@ -51,6 +53,7 @@ public class ProjectImportWizardService {
             ProjectImportTaskCleanup cleanup,
             Clock clock,
             ProjectExcelReader reader) {
+        this.operationAudit = operationAudit;
         this.tasks = tasks;
         this.files = files;
         this.imports = imports;
@@ -118,10 +121,11 @@ public class ProjectImportWizardService {
         cleanup.release(task, false);
         old.ifPresent(
                 previous -> {
-                    if (previous.batchId() != null) imports.cancel(actor, previous.batchId());
+                    if (previous.batchId() != null) AuditWriter.aggregate(() -> imports.cancel(actor, previous.batchId()));
                     cleanup.release(previous, true);
                 });
         tasks.save(task);
+        operationAudit.record(actor, "PROJECT", task.id(), "IMPORT_TASK_UPLOADED", java.util.Map.of());
         return view(task);
     }
 
@@ -212,6 +216,7 @@ public class ProjectImportWizardService {
                         batch,
                         Instant.now(clock));
         tasks.save(next);
+        if (step != 3) operationAudit.record(actor, "PROJECT", next.id(), "IMPORT_TASK_UPDATED", java.util.Map.of("step", step));
         return view(next);
     }
 
@@ -222,6 +227,7 @@ public class ProjectImportWizardService {
         var task = tasks.findLocked(actor).orElseThrow(ProjectImportWizardService::conflict);
         if (!task.id().equals(expectedTaskId) || task.version() != version) throw conflict();
         if (task.batchId() != null) imports.cancel(actor, task.batchId());
+        else operationAudit.record(actor, "PROJECT", task.id(), "IMPORT_DISCARDED", java.util.Map.of());
         tasks.delete(actor);
         cleanup.release(task, true);
     }

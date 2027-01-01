@@ -136,7 +136,7 @@ public class FormalGovernanceService {
         var pairs=AttributionBaseline.pairs(revenues.findMergeRevenue(id,id));
         revenues.confirm(id,actor,province,pairs);
         var ref=Ref.of(row);
-        sync.syncByRef(actor,ref.type(),ref.number());
+        sync.syncLinked(actor,ref.type(),ref.number());
         var after=projects.detail(id,false);
         boolean cleared=!Boolean.TRUE.equals(after.get("attributionConflict"));
         audit.record(actor,"FORMAL_PROJECT",id,"RESOLVE_ATTRIBUTION",Map.of("before",row.get("provinceId"),
@@ -149,7 +149,7 @@ public class FormalGovernanceService {
         var scope=formal.scope(actor,"projects.governance:edit");
         var row=lock(id,scope);
         var ref=Ref.of(row);
-        var execution=sync.syncByRef(actor,ref.type(),ref.number());
+        var execution=sync.syncLinked(actor,ref.type(),ref.number());
         boolean deleted=execution.outcome()==FormalRevenueSyncService.SyncOutcome.SOFT_DELETED;
         var after=deleted ? null : projects.detail(id,false);
         boolean cleared=deleted || !negative(after);
@@ -214,8 +214,8 @@ public class FormalGovernanceService {
     private Sync synchronize(UUID actor, RevenueSyncSourceRow before, RevenueSyncSourceRow after, String action) {
         // 旧号只能为空或超长，仍交给同步入口统一判定跳过。
         if (!Objects.equals(before.syncRefNo(),after.syncRefNo()))
-            sync.syncByRef(actor,before.syncRefType(),before.syncRefNo());
-        var execution=sync.syncByRef(actor,after.syncRefType(),after.syncRefNo());
+            sync.syncLinked(actor,before.syncRefType(),before.syncRefNo());
+        var execution=sync.syncLinked(actor,after.syncRefType(),after.syncRefNo());
         Map<String,Object> project=null;
         if (execution.projectId()!=null) {
             var row=projects.detail(execution.projectId(),false);

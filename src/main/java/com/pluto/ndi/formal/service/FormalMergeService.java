@@ -147,9 +147,13 @@ public class FormalMergeService {
         details.put("kind","MERGE");
         details.put("targetId",request.targetId());
         details.put("sourceIds",sources(request));
+        details.put("count",sources(request).size());
         details.put("reason",request.mergeReason());
         details.put("applicant",actor);
-        if (approval!=null) details.put("approvalId",approval);
+        if (approval!=null) {
+            details.put("approvalId",approval);
+            details.put("batchId",approval);
+        }
         return details;
     }
 
@@ -165,6 +169,7 @@ public class FormalMergeService {
             if (!reviewer.canApprove(snapshot,(UUID)row.get("provinceId"),
                     (UUID)row.get("cityId"),ticket.applicantId())) throw DENIED.error();
         }
+        var summary = details(request, ticket.applicantId(), ticket.id());
         boolean approve = "APPROVED".equals(decision.decision());
         if (approve) {
             authorize(ticket.applicantId(),locked,true);
@@ -174,11 +179,11 @@ public class FormalMergeService {
             } else if (!payload.revisions().equals(revisions(locked))
                     || !payload.ownership().equals(merges.ownership(locked.keySet()))
                     || !payload.aliases().equals(aliases(locked))) throw CONFLICT.error();
-            apply(ticket.applicantId(),actor,ticket.id(),request,locked);
+            var applied = apply(ticket.applicantId(),actor,ticket.id(),request,locked);
+            summary.put("mergeNo", applied.mergeNo());
         }
         approvals.finish(actor,ticket.id(),decision);
-        audit.record(actor,"FORMAL_APPROVAL",ticket.id(),decision.decision(),
-                details(request,ticket.applicantId(),ticket.id()));
+        audit.record(actor,"FORMAL_APPROVAL",ticket.id(),decision.decision(),summary);
         return new Result(approve ? "APPLIED":"REJECTED",approve ? request.targetId():null,ticket.id(),approve ? 1:0,0);
     }
 
@@ -226,8 +231,8 @@ public class FormalMergeService {
         var before = merges.image(to,from,entries);
         var details = details(request,actor,approval);
         details.put("mergeNo",number);
+        details.put("batchId",id);
         details.put("entryIds",rows.stream().map(RevenueSyncSourceRow::entryId).toList());
-        if (approval==null) audit.record(actor,"FORMAL_PROJECT_MERGE",id,"SUBMIT",details);
         merges.apply(id,number,actor,reviewer,approval,request.mergeReason(),from,merged);
         if (revenues.updateSyncedFields(to,reviewer==null?actor:reviewer,(String)merged.get("unifiedName"),
                 (String)merged.get("revenueName"),(UUID)merged.get("provinceId"),(String)merged.get("sourceProvince"),(String)merged.get("sourceOrg"),
@@ -236,7 +241,7 @@ public class FormalMergeService {
                         sync.attributionConflict(),true),sync.effectiveEntryCount())!=1)
             throw CONFLICT.error();
         merges.snapshot(id,before,merges.image(to,from,entries));
-        audit.record(reviewer==null?actor:reviewer,"FORMAL_PROJECT_MERGE",id,"APPLY",details);
+        if (approval == null) audit.record(actor,"FORMAL_PROJECT_MERGE",id,"APPLY",details);
         return new Submitted("APPLIED",number,null);
     }
 

@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -23,14 +24,16 @@ import org.springframework.transaction.annotation.Transactional;
 /** 审批状态与站内通知在同一事务中提交。 */
 @Service
 public class ProjectApprovalNotificationService {
+    private final AuditWriter operationAudit;
 
     private final IdentityDirectory identityDirectory;
     private final ProjectApprovalNotificationRepository repository;
     private final Clock clock;
 
-    public ProjectApprovalNotificationService(
+    public ProjectApprovalNotificationService(AuditWriter operationAudit,
             IdentityDirectory identityDirectory, ProjectApprovalNotificationRepository repository, Clock clock
     ) {
+        this.operationAudit = operationAudit;
         this.identityDirectory = identityDirectory;
         this.repository = repository;
         this.clock = clock;
@@ -116,7 +119,10 @@ public class ProjectApprovalNotificationService {
                 .and((notice, query, builder) -> builder.equal(notice.get("id"), notificationId)))) {
             throw new BusinessException(ProjectErrorCode.NOTIFICATION_NOT_FOUND);
         }
-        notification.markRead(Instant.now(clock));
+        if (notification.readAt() == null) {
+            notification.markRead(Instant.now(clock));
+            operationAudit.record(actorId, "PROJECT_NOTIFICATION", notificationId, "MARK_READ", java.util.Map.of());
+        }
         return ApprovalNotificationSummary.from(notification);
     }
 

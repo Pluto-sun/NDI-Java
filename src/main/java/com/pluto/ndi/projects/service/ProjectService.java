@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -52,6 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 项目创建和查询的首个业务切片。 */
 @Service
 public class ProjectService {
+    private final AuditWriter operationAudit;
 
     private com.pluto.ndi.shared.filter.ListSorting sorting;
 
@@ -77,7 +79,7 @@ public class ProjectService {
     private final ProjectResponsiblePersonStore people;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public ProjectService(
+    public ProjectService(AuditWriter operationAudit,
             IdentityDirectory identityDirectory,
             OrganizationDirectory organizationDirectory,
             ProjectIndustryReferenceRepository industryReferenceRepository,
@@ -97,12 +99,12 @@ public class ProjectService {
             Clock clock,
             ProjectInactivityService inactivity, ProjectResponsiblePersonStore people
     , com.pluto.ndi.shared.filter.ListSorting sorting, com.pluto.ndi.formal.service.ConversionLedger ledger) {
-        this(identityDirectory, organizationDirectory, industryReferenceRepository, projectRepository, categoryAmountRepository, stageMilestoneRepository, progressRepository, draftRepository, duplicates, cityWriteLock, changeEventRepository, projectNumberGenerator, projectMapper, projectAccessService, monthlySnapshots, objectMapper, clock, inactivity, people);
+        this(operationAudit, identityDirectory, organizationDirectory, industryReferenceRepository, projectRepository, categoryAmountRepository, stageMilestoneRepository, progressRepository, draftRepository, duplicates, cityWriteLock, changeEventRepository, projectNumberGenerator, projectMapper, projectAccessService, monthlySnapshots, objectMapper, clock, inactivity, people);
         this.sorting = sorting;
         this.ledger = ledger;
     }
 
-    public ProjectService(
+    public ProjectService(AuditWriter operationAudit,
             IdentityDirectory identityDirectory,
             OrganizationDirectory organizationDirectory,
             ProjectIndustryReferenceRepository industryReferenceRepository,
@@ -122,6 +124,7 @@ public class ProjectService {
             Clock clock,
             ProjectInactivityService inactivity, ProjectResponsiblePersonStore people
     ) {
+        this.operationAudit = operationAudit;
         this.identityDirectory = identityDirectory;
         this.organizationDirectory = organizationDirectory;
         this.industryReferenceRepository = industryReferenceRepository;
@@ -217,6 +220,7 @@ public class ProjectService {
         changeEventRepository.save(projectCreatedEvent(project, actorId, occurredAt,
                 "DUPLICATE_CANDIDATE".equals(duplicate.status()) ? normalized.duplicateReason() : null));
         if (draft != null) draftRepository.delete(draft);
+        operationAudit.record(actorId, "PROJECT", project.id(), "PROJECT_CREATED", java.util.Map.of("projectNo", project.projectCode()));
 
         return projectMapper.toSummary(project, categories.stream()
                 .map(category -> new ProjectSummary.CategoryAmount(category.categoryCode(), category.expectedAmount()))

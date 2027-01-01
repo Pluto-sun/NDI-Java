@@ -418,7 +418,9 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
     }
 
     public Entry save(UUID actor, IntelligenceKind kind, UUID id, Long version, Input input) {
-        return save(actor, kind, id, version, input, id == null ? "create" : "edit");
+        var entry = save(actor, kind, id, version, input, id == null ? "create" : "edit");
+        audit.record(actor, kind.name(), entry.id(), id == null ? "CREATED" : "UPDATED", Map.of("provinceId", entry.provinceId()));
+        return entry;
     }
 
     UUID saveImported(UUID actor, IntelligenceKind kind, Input input) {
@@ -594,6 +596,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
                         + " id=UUID_TO_BIN(:id)",
                     args);
         touch(agent);
+        audit.record(actor, "MONTHLY_USAGE", key, id == null ? "CREATED" : "UPDATED", Map.of("agentId", agent, "month", normalized));
         return key;
     }
 
@@ -609,7 +612,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
         requireToken(actor, agent, token);
         if (!Set.of("image/png", "image/jpeg").contains(Objects.toString(input.mediaType(), "")))
             throw invalid("请选择 PNG 或 JPEG 截图");
-        return documents.beginUpload(
+        var intent = documents.beginUpload(
                 SCREENSHOT,
                 token,
                 actor,
@@ -619,6 +622,8 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
                         input.mediaType(),
                         input.byteSize(),
                         input.sha256Hex()));
+        audit.record(actor, "MONTHLY_USAGE", token, "SCREENSHOT_UPLOAD_STARTED", Map.of("documentId", intent.documentId()));
+        return intent;
     }
 
     public void complete(UUID actor, UUID agent, UUID token, UUID document) {
@@ -632,6 +637,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
                 Map.of("document", document.toString(), "token", token.toString()));
         if (old.screenshotId() != null) documents.delete(SCREENSHOT, token, old.screenshotId());
         touch(agent);
+        audit.record(actor, "MONTHLY_USAGE", token, "SCREENSHOT_UPLOADED", Map.of("documentId", document, "agentId", agent));
     }
 
     public DownloadIntent download(UUID actor, UUID agent, UUID token) {

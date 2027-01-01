@@ -13,6 +13,9 @@ import org.springframework.data.jpa.repository.Lock;
 public interface ProjectExportTaskRepository extends JpaRepository<ProjectExportTaskEntity, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<ProjectExportTaskEntity> findLockedById(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ProjectExportTaskEntity> findFirstByStatusOrderByRequestedAtAsc(ProjectExportStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

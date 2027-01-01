@@ -86,7 +86,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertEquals(linked.toString(), jdbc.queryForObject(
                     "SELECT BIN_TO_UUID(opportunity_id) FROM formal_project WHERE id=UUID_TO_BIN(?)",
                     String.class, first.toString()));
-            assertEquals(2, jdbc.queryForObject("""
+            assertEquals(0, jdbc.queryForObject("""
                     SELECT COUNT(*) FROM system_audit_event WHERE resource_type='FORMAL_PROJECT' AND event_type='DELETE'
                     """, Integer.class));
             assertEquals(2, jdbc.queryForObject("""
@@ -1129,7 +1129,7 @@ class FormalProjectIT extends ApplicationMySqlIT {
             assertThrows(BusinessException.class, () -> service.detail(actor,a));
             assertEquals("0.0000000000000000002",service.detail(actor,b).get("revenueTotal"));
             assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM formal_merge_snapshot", Integer.class));
-            assertEquals(2,jdbc.queryForObject("""
+            assertEquals(1,jdbc.queryForObject("""
                     SELECT COUNT(*) FROM system_audit_event WHERE resource_type='FORMAL_PROJECT_MERGE'
                     AND event_type IN ('SUBMIT','APPLY')
                     """,Integer.class));

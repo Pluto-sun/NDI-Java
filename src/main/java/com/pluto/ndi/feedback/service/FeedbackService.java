@@ -44,7 +44,9 @@ public class FeedbackService {
 
     @Transactional
     public Reservation reserve(UUID actor) {
-        return new Reservation(rows.save(new FeedbackEntity(actor, clock.instant())).id());
+        var id = rows.save(new FeedbackEntity(actor, clock.instant())).id();
+        audit.record(actor, "SYSTEM_FEEDBACK", id, "DRAFT_CREATED", Map.of());
+        return new Reservation(id);
     }
 
     private FeedbackEntity draft(UUID actor, UUID id) {
@@ -60,18 +62,23 @@ public class FeedbackService {
     @Transactional
     public UploadIntent begin(UUID actor, UUID id, Upload body) {
         if (!body.isValidImage()) throw new BusinessException(INVALID_ARGUMENT);
-        return documents.beginUpload(uploadScope(actor, id), new UploadCommand(FEEDBACK_IMAGE,
+        var intent = documents.beginUpload(uploadScope(actor, id), new UploadCommand(FEEDBACK_IMAGE,
                 body.originalName(), body.mediaType(), body.byteSize(), body.sha256Hex()), MAX_IMAGES);
+        audit.record(actor, "SYSTEM_FEEDBACK", id, "IMAGE_UPLOAD_STARTED", Map.of("documentId", intent.documentId()));
+        return intent;
     }
 
     @Transactional
     public Image complete(UUID actor, UUID id, UUID documentId) {
-        return image(documents.completeUpload(uploadScope(actor, id), documentId));
+        var result = image(documents.completeUpload(uploadScope(actor, id), documentId));
+        audit.record(actor, "SYSTEM_FEEDBACK", id, "IMAGE_UPLOADED", Map.of("documentId", documentId));
+        return result;
     }
 
     @Transactional
     public void remove(UUID actor, UUID id, UUID documentId) {
         documents.delete(uploadScope(actor, id), documentId);
+        audit.record(actor, "SYSTEM_FEEDBACK", id, "IMAGE_DELETED", Map.of("documentId", documentId));
     }
 
     @Transactional
@@ -85,6 +92,7 @@ public class FeedbackService {
         }
         row.submit(body.category(), body.content(), body.pagePath(), agent, clock.instant());
         rows.saveAndFlush(row);
+        audit.record(actor, "SYSTEM_FEEDBACK", row.id(), "FEEDBACK_CREATED", Map.of());
         return mine(actor, row);
     }
 

@@ -205,6 +205,6 @@ public class RevenueSourceService implements com.pluto.ndi.formal.service.Formal
     if (before.recognition() != null) sync.syncByRefs(actor, List.of(RevenueService.syncKey(oldRef),
         RevenueService.syncKey(entries.syncRef(before.id()))));
     var detail=new LinkedHashMap<String,Object>();detail.put("before",before.source());detail.put("after",source.fields());if(request!=null)detail.put("requestId",request);
-    audit.record(actor,"REVENUE_ENTRY",before.id(),"REVENUE_SOURCE_UPDATED",detail);
+    if (request == null) audit.record(actor,"REVENUE_ENTRY",before.id(),"REVENUE_SOURCE_UPDATED",detail);
   }
 }

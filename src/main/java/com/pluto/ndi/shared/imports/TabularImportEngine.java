@@ -159,6 +159,7 @@ public abstract class TabularImportEngine<C> {
                     actor,
                     new ImportTaskStore.Stored(
                             task, stored.bucket(), stored.objectKey(), data.length, sha(data)));
+            audit.record(actor, module, id, "IMPORT_TASK_UPLOADED", Map.of());
             return task;
         } catch (java.io.IOException | IllegalArgumentException failure) {
             throw invalid("无法读取工作簿：" + failure.getMessage());
@@ -222,6 +223,7 @@ public abstract class TabularImportEngine<C> {
                         Instant.now(clock),
                         rules());
         tasks.save(actor, with(stored, next));
+        if (step != 3) audit.record(actor, module, next.id(), "IMPORT_TASK_UPDATED", Map.of("step", step));
         return next;
     }
 
@@ -231,6 +233,7 @@ public abstract class TabularImportEngine<C> {
         var stored = require(actor, id, version);
         tasks.delete(actor);
         cleanup(stored.bucket(), stored.key(), true);
+        audit.record(actor, module, id, "IMPORT_DISCARDED", Map.of());
     }
 
     protected Set<String> excludedFailureColumns() { return Set.of(); }
@@ -263,7 +266,9 @@ public abstract class TabularImportEngine<C> {
                 throw invalid("旧任务缺少可用的失败原因，请重新预检后导出");
         }
         var config = task.configuration();
-        return ExcelWorkbook.originalRows(readSource(stored), config.sheetName(), config.headerRowNo(), failures, List.of(), preserveRawNumbers(), excludedFailureColumns());
+        var bytes = ExcelWorkbook.originalRows(readSource(stored), config.sheetName(), config.headerRowNo(), failures, List.of(), preserveRawNumbers(), excludedFailureColumns());
+        audit.record(actor, module, batch, "FAILED_ROWS_EXPORTED", Map.of("count", failures.size()));
+        return bytes;
     }
 
     private byte[] readSource(ImportTaskStore.Stored stored) {
@@ -329,6 +334,7 @@ public abstract class TabularImportEngine<C> {
                                 nextBatch,
                                 Instant.now(clock),
                                 rules())));
+        audit.record(actor, module, batch, "IMPORT_ROW_UPDATED", Map.of());
         return nextBatch;
     }
 
@@ -354,13 +360,13 @@ public abstract class TabularImportEngine<C> {
         return null;
     }
 
-    protected void afterConfirm(
+    protected Map<String, ?> afterConfirm(
             UUID actor,
             UUID batch,
             List<Row> rows,
             Set<Integer> selected,
             ConfirmOptions options,
-            Object confirmContext) {}
+            Object confirmContext) { return Map.of(); }
 
     protected UUID createValidated(UUID actor, UUID batch, Map<String, String> cells, C command, UUID approver) {
         return createValidated(actor, cells, command, approver);
@@ -399,32 +405,35 @@ public abstract class TabularImportEngine<C> {
         var selectedRows = Set.copyOf(selection);
         var confirmContext = beforeConfirm(actor, batch, fresh.rows(), selectedRows, confirmOptions);
         var result = new ArrayList<Row>();
-        for (var row : fresh.rows()) {
-            if (selectedRows.contains(row.rowNumber())) {
-                var recordId = createValidated(
-                        actor, batch, cells(row), checked.commands().get(row.rowNumber()), confirmOptions.approverId());
-                result.add(
-                        new Row(
-                                row.rowNumber(),
-                                recordId == null ? "SKIPPED" : "IMPORTED",
-                                "[]",
-                                recordId,
-                                row.sourceCellsJson(),
-                                row.revisionNo(),
-                                null));
-            } else
-                result.add(
-                        new Row(
-                                row.rowNumber(),
-                                "SKIPPED",
-                                row.errorsJson(),
-                                null,
-                                row.sourceCellsJson(),
-                                row.revisionNo(),
-                                null));
-        }
-        afterConfirm(actor, batch, fresh.rows(), selectedRows, confirmOptions, confirmContext);
-        return complete(actor, stored, fresh, result);
+        var effects = AuditWriter.aggregate(() -> {
+            for (var row : fresh.rows()) {
+                if (selectedRows.contains(row.rowNumber())) {
+                    var recordId = createValidated(
+                            actor, batch, cells(row), checked.commands().get(row.rowNumber()), confirmOptions.approverId());
+                    result.add(
+                            new Row(
+                                    row.rowNumber(),
+                                    recordId == null ? "SKIPPED" : "IMPORTED",
+                                    "[]",
+                                    recordId,
+                                    row.sourceCellsJson(),
+                                    row.revisionNo(),
+                                    null));
+                } else
+                    result.add(
+                            new Row(
+                                    row.rowNumber(),
+                                    "SKIPPED",
+                                    row.errorsJson(),
+                                    null,
+                                    row.sourceCellsJson(),
+                                    row.revisionNo(),
+                                    null));
+            }
+        });
+        var extra = new LinkedHashMap<String, Object>(afterConfirm(actor, batch, fresh.rows(), selectedRows, confirmOptions, confirmContext));
+        extra.put("effects", effects);
+        return complete(actor, stored, fresh, result, extra);
     }
 
     /** 调用方先取得业务管理锁。仅允许复核当前批次中已通过预检的选中行。 */
@@ -443,6 +452,10 @@ public abstract class TabularImportEngine<C> {
     }
 
     protected final Batch complete(UUID actor, ImportTaskStore.Stored stored, Batch fresh, List<Row> result) {
+        return complete(actor, stored, fresh, result, Map.of());
+    }
+
+    private Batch complete(UUID actor, ImportTaskStore.Stored stored, Batch fresh, List<Row> result, Map<String, ?> extra) {
         var batch = fresh.batchId();
         int imported = (int) result.stream().filter(row -> "IMPORTED".equals(row.status())).count();
         var completed =
@@ -464,6 +477,7 @@ public abstract class TabularImportEngine<C> {
                 batch,
                 module.toUpperCase(Locale.ROOT) + "_IMPORT_COMPLETED",
                 Map.of(
+                        "context", extra,
                         "importedRows",
                         imported,
                         "discardedRows",

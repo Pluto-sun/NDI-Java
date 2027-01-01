@@ -59,9 +59,11 @@ public final class RestoreTargetMapper {
         }
         try(var query=connection.prepareStatement("""
                 INSERT INTO system_audit_event(id,actor_id,event_type,resource_type,resource_id,detail,occurred_at)
-                VALUES(UUID_TO_BIN(?),NULL,'BACKUP_RESTORED','BACKUP',UUID_TO_BIN(?),JSON_OBJECT('operator',?,'sha256',?,'invalidatedSessions',?,'interruptedBackups',?),UTC_TIMESTAMP(6))
+                VALUES(UUID_TO_BIN(?),NULL,'BACKUP_RESTORED','BACKUP',UUID_TO_BIN(?),CAST(? AS JSON),UTC_TIMESTAMP(6))
                 """)) {
-            query.setString(1,UUID.randomUUID().toString());query.setString(2,manifest.backupId().toString());query.setString(3,operator);query.setString(4,checksum);query.setInt(5,sessions);query.setInt(6,backups);query.executeUpdate();
+            query.setString(1,UUID.randomUUID().toString());query.setString(2,manifest.backupId().toString());
+            query.setString(3,com.pluto.ndi.shared.audit.AuditWriter.restoreDetail(operator,checksum,sessions,backups));
+            query.executeUpdate();
         }
         return new Cleanup(sessions,backups);
     }

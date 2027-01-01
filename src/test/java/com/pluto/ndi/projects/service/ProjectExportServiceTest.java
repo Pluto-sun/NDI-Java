@@ -29,6 +29,7 @@ import com.pluto.ndi.shared.web.BusinessException;
 import org.junit.jupiter.api.Test;
 
 class ProjectExportServiceTest {
+    private final com.pluto.ndi.shared.audit.AuditWriter audit = org.mockito.Mockito.mock(com.pluto.ndi.shared.audit.AuditWriter.class);
 
     @Test
     void rejectsMoreThanOneThousandRowsBeforeTaskCreation() {
@@ -43,7 +44,7 @@ class ProjectExportServiceTest {
         when(identity.findPermissionScope(actorId, "opportunities:export"))
                 .thenReturn(Optional.of(scope));
         when(projectService.countProjects(scope, query)).thenReturn(1001L);
-        var service = new ProjectExportService(projectService, identity, tasks,
+        var service = new ProjectExportService(audit, projectService, identity, tasks,
                 mock(ProjectExportDownloadRepository.class), mock(ExportFileDirectory.class),
                 new ObjectMapper(), Clock.fixed(Instant.parse("2026-10-20T00:00:00Z"), ZoneOffset.UTC));
 
@@ -62,7 +63,7 @@ class ProjectExportServiceTest {
         var tasks = mock(ProjectExportTaskRepository.class);
         when(identity.findPermissionScope(actorId, "opportunities:export"))
                 .thenReturn(Optional.of(scope));
-        var service = new ProjectExportService(projectService, identity, tasks,
+        var service = new ProjectExportService(audit, projectService, identity, tasks,
                 mock(ProjectExportDownloadRepository.class), mock(ExportFileDirectory.class),
                 new ObjectMapper(), Clock.fixed(Instant.parse("2026-10-20T00:00:00Z"), ZoneOffset.UTC));
         service.setHiddenProvider(listId -> "PROJECTS".equals(listId) ? java.util.Set.of("co-creation-benchmark", "location") : java.util.Set.of());
@@ -86,7 +87,7 @@ class ProjectExportServiceTest {
         var identity = mock(IdentityDirectory.class);
         when(identity.findPermissionScope(actor, "opportunities:export")).thenReturn(Optional.of(scope));
         var downloads = mock(ProjectExportDownloadRepository.class);
-        var service = new ProjectExportService(mock(ProjectService.class), identity, tasks,
+        var service = new ProjectExportService(audit, mock(ProjectService.class), identity, tasks,
                 downloads, mock(ExportFileDirectory.class), new ObjectMapper(), Clock.systemUTC());
         var task = ProjectExportTaskEntity.pending(
                 UUID.randomUUID(), actor, scope, "{}", java.util.List.of("city"), Instant.now());
@@ -109,7 +110,7 @@ class ProjectExportServiceTest {
         when(identity.findPermissionScope(actor, "opportunities:export")).thenReturn(Optional.of(scope));
         var mapper = new ObjectMapper().findAndRegisterModules();
         var files = mock(ExportFileDirectory.class);
-        var service = new ProjectExportService(mock(ProjectService.class), identity, tasks,
+        var service = new ProjectExportService(audit, mock(ProjectService.class), identity, tasks,
                 mock(ProjectExportDownloadRepository.class), files, mapper, Clock.systemUTC());
         com.fasterxml.jackson.databind.node.ObjectNode filter = mapper.valueToTree(ProjectQuery.all());
         filter.put("_exportFormat", "xlsx");
@@ -118,6 +119,7 @@ class ProjectExportServiceTest {
         when(tasks.findFirstByStatusOrderByRequestedAtAsc(ProjectExportStatus.PENDING))
                 .thenReturn(Optional.of(task));
         when(tasks.findById(task.id())).thenReturn(Optional.of(task));
+        when(tasks.findLockedById(task.id())).thenReturn(Optional.of(task));
         var work = service.claimPending().orElseThrow();
         assertThat(work.query()).isEqualTo(ProjectQuery.all());
         assertThat(work.format()).isEqualTo(ExportFormat.XLSX);
@@ -129,6 +131,10 @@ class ProjectExportServiceTest {
         assertThat(catchThrowable(() -> service.verifyScope(work))).isInstanceOf(BusinessException.class);
         when(identity.findPermissionScope(actor, "opportunities:export")).thenReturn(Optional.of(scope));
         service.complete(task.id(), 1);
+        service.complete(task.id(), 1);
+        service.fail(task.id());
+        verify(audit).record(actor, "PROJECT_EXPORT", task.id(), "PROJECT_EXPORTED", java.util.Map.of("count", 1, "format", "xlsx"));
+        org.mockito.Mockito.verifyNoMoreInteractions(audit);
         assertThat(service.download(actor, task.id()).fileName()).isEqualTo("projects-" + task.id() + ".xlsx");
     }
 
@@ -156,7 +162,7 @@ class ProjectExportServiceTest {
         var identity = mock(IdentityDirectory.class);
         when(identity.findPermissionScope(actor, "opportunities:export")).thenReturn(Optional.of(scope));
         var mapper = new ObjectMapper().findAndRegisterModules();
-        var service = new ProjectExportService(mock(ProjectService.class), identity, tasks,
+        var service = new ProjectExportService(audit, mock(ProjectService.class), identity, tasks,
                 mock(ProjectExportDownloadRepository.class), mock(ExportFileDirectory.class), mapper, Clock.systemUTC());
         var broken = ProjectExportTaskEntity.pending(UUID.randomUUID(), actor, scope, "{\"_exportFormat\":null}", Instant.now());
         var legacy = ProjectExportTaskEntity.pending(UUID.randomUUID(), actor, scope,
@@ -167,6 +173,9 @@ class ProjectExportServiceTest {
         assertThat(service.claimPending()).isEmpty();
         assertThat(broken.status()).isEqualTo(ProjectExportStatus.FAILED);
         assertThat(service.claimPending().orElseThrow().format()).isEqualTo(ExportFormat.CSV);
+        when(tasks.findLockedById(legacy.id())).thenReturn(Optional.of(legacy));
+        verify(audit).record(actor, "PROJECT_EXPORT", broken.id(), "PROJECT_EXPORT_FAILED",
+                java.util.Map.of("reason", "导出任务条件无效，请重新提交"));
         service.complete(legacy.id(), 0);
         assertThat(service.find(actor, legacy.id()).format()).isEqualTo("csv");
         assertThat(service.download(actor, legacy.id()).fileName()).endsWith(".csv");

@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 进展追加、更正以及项目时间线的受控读取。 */
 @Service
 public class ProjectProgressService {
+    private final AuditWriter operationAudit;
 
     private static final int MAX_TEXT_LENGTH = 10_000;
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
@@ -29,10 +31,11 @@ public class ProjectProgressService {
     private final Clock clock;
     private final ProjectInactivityService inactivity;
 
-    public ProjectProgressService(
+    public ProjectProgressService(AuditWriter operationAudit,
             ProjectAccessService accessService, ProjectProgressRepository progressRepository,
             ProjectStageMilestoneRepository milestoneRepository, Clock clock, ProjectInactivityService inactivity
     ) {
+        this.operationAudit = operationAudit;
         this.accessService = accessService;
         this.progressRepository = progressRepository;
         this.milestoneRepository = milestoneRepository;
@@ -61,6 +64,7 @@ public class ProjectProgressService {
                 projectId, content, nextAction, actorId, occurredAt, command.correctsProgressId(),
                 progressDate, ownerName == null || ownerName.isEmpty() ? null : ownerName, command.dueDate());
         inactivity.resolveAfterActivity(project, actorId, occurredAt);
+        operationAudit.record(actorId, "PROJECT", projectId, "PROGRESS_APPENDED", java.util.Map.of());
         return ProjectProgressSummary.from(progressRepository.save(progress));
     }
 

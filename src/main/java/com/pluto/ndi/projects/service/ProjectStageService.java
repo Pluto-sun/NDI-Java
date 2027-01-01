@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.formal.dto.Conversion;
@@ -45,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 项目阶段推进规则与审批生效动作。 */
 @Service
 public class ProjectStageService {
+    private final AuditWriter operationAudit;
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
 
@@ -65,7 +67,7 @@ public class ProjectStageService {
     private final Clock clock;
     private final ConversionLedger ledger;
 
-    public ProjectStageService(
+    public ProjectStageService(AuditWriter operationAudit,
             IdentityDirectory identityDirectory,
             ApprovalPolicyService approvalPolicies,
             DocumentDirectory documentDirectory,
@@ -83,6 +85,7 @@ public class ProjectStageService {
             ConversionLedger ledger,
             Clock clock
     ) {
+        this.operationAudit = operationAudit;
         this.identityDirectory = identityDirectory;
         this.approvalPolicies = approvalPolicies;
         this.documentDirectory = documentDirectory;
@@ -137,6 +140,7 @@ public class ProjectStageService {
             inactivity.resolveAfterActivity(project, actorId, at);
             actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
             actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "APPROVED", actorId, at, null));
+            operationAudit.record(actorId, "PROJECT", projectId, "STAGE_ADVANCED", java.util.Map.of("requestId", request.id(), "stage", command.targetStage()));
             return ApprovalSummary.from(request);
         }
         var snapshot = approvalPolicies.resolvePolicySnapshot(actorId, ApprovalOperationType.PROJECT_STAGE);
@@ -150,6 +154,7 @@ public class ProjectStageService {
         approvalRepository.save(request);
         actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
         notifySubmitted(request, snapshot, at);
+        operationAudit.record(actorId, "PROJECT_APPROVAL", request.id(), "STAGE_SUBMITTED", java.util.Map.of("projectId", projectId));
         return ApprovalSummary.from(request);
     }
 
@@ -179,6 +184,7 @@ public class ProjectStageService {
             inactivity.resolveAfterActivity(project, actorId, at);
             actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
             actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "APPROVED", actorId, at, null));
+            operationAudit.record(actorId, "PROJECT", id, "PROJECT_CONVERTED", java.util.Map.of("requestId", request.id(), "contractNo", c.refNo()));
             return new Conversion.Result("APPROVED", request.id());
         }
         var snapshot = approvalPolicies.resolvePolicySnapshot(actorId, ApprovalOperationType.PROJECT_STAGE);
@@ -189,6 +195,7 @@ public class ProjectStageService {
         approvalRepository.save(request);
         actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
         notifySubmitted(request, snapshot, at);
+        operationAudit.record(actorId, "PROJECT_APPROVAL", request.id(), "CONVERSION_SUBMITTED", java.util.Map.of("projectId", id, "contractNo", c.refNo()));
         return new Conversion.Result("PENDING", request.id());
     }
 
@@ -294,7 +301,7 @@ public class ProjectStageService {
         var c = request.conversionPayload();
         var occurred = request.stageOccurredAt();
         validateConversion(request.initiatorId(),project,c,occurred);
-        ledger.apply(actor,request.initiatorId(),request.id(),c,source(project),occurred.atZone(BUSINESS_ZONE).toLocalDate());
+        AuditWriter.aggregate(() -> ledger.apply(actor,request.initiatorId(),request.id(),c,source(project),occurred.atZone(BUSINESS_ZONE).toLocalDate()));
         project.convert(actor,at);
         project.recordAttributionMonth(occurred);
         milestoneRepository.save(ProjectStageMilestoneEntity.approvedAdvance(project.id(),ProjectStage.CONVERTED,actor,occurred));

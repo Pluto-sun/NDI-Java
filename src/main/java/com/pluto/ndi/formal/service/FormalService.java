@@ -360,7 +360,15 @@ public class FormalService {
     }
 
     Result submitAll(UUID actor,String kind,List<Change> changes,int skipped) {
-        if (changes.isEmpty()) return new Result("SKIPPED",null,null,0,skipped);
+        return submitAll(actor, kind, changes, skipped, null);
+    }
+
+    Result submitAll(UUID actor,String kind,List<Change> changes,int skipped,UUID importBatch) {
+        if (changes.isEmpty()) {
+            if (importBatch != null) audit.record(actor, "FORMAL_PROJECT", importBatch, "BATCH_IMPORT",
+                    commandDetails(importBatch, kind, changes, skipped, actor));
+            return new Result("SKIPPED",null,null,0,skipped);
+        }
         boolean bypass=direct(actor);
         boolean batch=kind.equals("IMPORT") || kind.equals("DELETE");
         for (var change:changes) {
@@ -373,27 +381,34 @@ public class FormalService {
             UUID id=batch?null:changes.getFirst().projectId();
             for (var change:changes) {
                 if (bypass) {
-                    var applied=apply(actor,change);
+                    var applied=apply(actor,change,!batch);
                     if (!batch) id=applied;
                 }
             }
+            UUID command = importBatch == null ? ticket : importBatch;
             if (!bypass || batch)
-                audit.record(actor,"FORMAL_APPROVAL",ticket,bypass?"DIRECT":"SUBMIT",
-                        Map.of("kind",kind,"count",changes.size(),"skipped",skipped));
+                audit.record(actor,bypass ? "FORMAL_PROJECT" : "FORMAL_APPROVAL",bypass ? command : ticket,
+                        bypass ? "BATCH_" + kind : "SUBMIT", commandDetails(command,kind,changes,skipped,actor));
             if (!bypass) return new Result("PENDING",id,ticket,0,skipped);
             approvals.finish(actor,ticket,null);
             return new Result("APPLIED",id,null,changes.size(),skipped);
         } catch (DuplicateKeyException | PessimisticLockingFailureException ex) { throw CONFLICT.error(); }
     }
 
-    private UUID apply(UUID actor, Change c) {
+    private Map<String,Object> commandDetails(UUID batch, String kind, List<Change> changes, int skipped, UUID applicant) {
+        return Map.of("batchId", batch, "kind", kind, "count", changes.size(), "skipped", skipped,
+                "applicant", applicant, "records", changes.stream().limit(10)
+                        .map(c -> (c.after() == null ? c.before() : c.after()).data().refNo()).toList());
+    }
+
+    private UUID apply(UUID actor, Change c, boolean standalone) {
         var id=rows.apply(actor,c);
-        audit.record(actor,"FORMAL_PROJECT",id,c.after()==null ? "DELETE" : c.projectId()==null ? "CREATE" : "EDIT",Map.of("change",c));
+        if (standalone) audit.record(actor,"FORMAL_PROJECT",id,c.after()==null ? "DELETE" : c.projectId()==null ? "CREATE" : "EDIT",Map.of("change",c));
         if (c.after() != null) {
             var d = c.after().data();
             if (c.before()!=null && !c.before().data().refNo().equals(d.refNo()))
                 refs.remember(id,c.before().data().refNo());
-            revenueSync.syncByRef(actor, d.refType(), d.refNo());
+            revenueSync.syncLinked(actor, d.refType(), d.refNo());
         }
         return id;
     }
@@ -466,7 +481,7 @@ public class FormalService {
         }
         approvals.withdraw(id,ticket.version());
         audit.record(actor,"FORMAL_APPROVAL",id,"WITHDRAWN",
-                Map.of("kind",ticket.type(),"items",ticket.changes().size()));
+                commandDetails(id,ticket.type(),ticket.changes(),0,ticket.applicantId()));
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -493,12 +508,12 @@ public class FormalService {
                 authorize(t.applicantId(),c,true,t.type());
                 if (c.after()!=null && c.after().data().products()!=null) source(c.after().data());
                 numbers.checkNumber(actor,c,id);
-                project=apply(actor,c);
+                project=apply(actor,c,false);
             }
         }
         if ("IMPORT".equals(t.type()) || "DELETE".equals(t.type())) project=null;
         approvals.finish(actor,id,decision);
-        audit.record(actor,"FORMAL_APPROVAL",id,decision.decision(),Map.of("applicant",t.applicantId()));
+        audit.record(actor,"FORMAL_APPROVAL",id,decision.decision(),commandDetails(id,t.type(),t.changes(),0,t.applicantId()));
         return new Result(approve ? "APPLIED" : "REJECTED",project,id,approve ? t.changes().size() : 0,0);
     }
 }

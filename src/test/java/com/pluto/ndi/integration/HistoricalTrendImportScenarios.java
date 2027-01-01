@@ -117,7 +117,7 @@ abstract class HistoricalTrendImportScenarios extends ApplicationMySqlIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_project",Long.class)).isEqualTo(masters);
         var filter=new ProjectDashboardFilter(YearMonth.parse(month),YearMonth.parse(other),null,"","",false);
         assertThat(dashboard.view(f.admin,filter,ProjectDashboardPart.OVERVIEW).current().projectCount()).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE event_type='HISTORICAL_TREND_MONTH_REPLACED'",Integer.class)).isGreaterThanOrEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE event_type='SNAPSHOT_IMPORT_COMPLETED'",Integer.class)).isGreaterThanOrEqualTo(2);
     }
 
     @Test void requiresAllRowsInSelectedMonthsAndUsesLatestRepairsWithoutChangingOriginals() throws Exception {
@@ -241,8 +241,8 @@ abstract class HistoricalTrendImportScenarios extends ApplicationMySqlIT {
             assertThat(stage.amount()).isEqualByComparingTo("80");
         });
         var auditDetails=new com.fasterxml.jackson.databind.ObjectMapper().readTree(jdbc.queryForObject(
-                "SELECT detail FROM system_audit_event WHERE event_type='HISTORICAL_TREND_MONTH_REPLACED' AND resource_id=UUID_TO_BIN(?) ORDER BY occurred_at DESC LIMIT 1",
-                String.class, ProjectTrendImportMapper.datasetId(batchId, m).toString()));
+                "SELECT JSON_EXTRACT(detail,'$.context.months[0]') FROM system_audit_event WHERE event_type='SNAPSHOT_IMPORT_COMPLETED' AND resource_id=UUID_TO_BIN(?) ORDER BY occurred_at DESC LIMIT 1",
+                String.class, batchId.toString()));
         assertThat(auditDetails.get("overwriteRealSnapshot").asBoolean()).isTrue();
         assertThat(auditDetails.get("month").asText()).isEqualTo("2024-09");
         assertThat(auditDetails.get("beforeRecordCount").asLong()).isEqualTo(1L);

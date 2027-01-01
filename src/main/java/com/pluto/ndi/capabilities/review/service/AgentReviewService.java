@@ -464,10 +464,11 @@ public class AgentReviewService {
         """, direct ? "REVIEWED" : "PENDING_REVIEW", actor.toString(), policies.toJson(snapshot),
         store.encode(result), direct ? new BigDecimal(amount) : null,
         java.sql.Timestamp.from(clock.instant()), id.toString());
-    event(actor, id, "SUBMITTED", e.fields());
+    store.event(id, actor, "SUBMITTED", e.fields(), clock.instant());
     if (direct) {
       event(actor, id, "REVIEWED", result);
     } else {
+      audit.record(actor, "AGENT_REVIEW", id, "SUBMITTED", Map.of("version", version));
       for (var user : policies.listCandidateApprovers(AGENT_REVIEW, actor, e.provinceId(), null, snapshot))
         if (access.hasAccess(user.id()) && access.messagePermission(user.id(), "approvals"))
           store.notice(id, user.id(), "SUBMITTED", clock.instant());
@@ -523,7 +524,9 @@ public class AgentReviewService {
             "UPDATE capability_agent_review SET recognized_amount=? WHERE id=UUID_TO_BIN(?)",
             result.get("认定金额（万元）").isBlank() ? null : new BigDecimal(result.get("认定金额（万元）")),
             id.toString());
-    event(actor, id, "REVIEWED", result);
+    store.event(id, actor, "REVIEWED", result, clock.instant());
+    audit.record(actor, "AGENT_REVIEW", id, "是".equals(body.passed()) ? "APPROVED" : "REJECTED",
+            Map.of("detail", result));
     store.notice(id, e.submittedBy(), "REVIEWED", clock.instant());
     return view(actor, store.find(id, false).orElseThrow(() -> missing()));
   }
@@ -610,12 +613,14 @@ public class AgentReviewService {
 
   public UploadIntent upload(UUID actor, UUID id, UploadCommand input) {
     materialEdit(actor, id);
-    return documents.beginUpload(
+    var intent = documents.beginUpload(
         SCOPE,
         id,
         actor,
         new UploadCommand(
             SCOPE, input.originalName(), input.mediaType(), input.byteSize(), input.sha256Hex()));
+    audit.record(actor, "AGENT_REVIEW", id, "MATERIAL_UPLOAD_STARTED", Map.of("documentId", intent.documentId()));
+    return intent;
   }
 
   public View complete(UUID actor, UUID id, UUID document) {
@@ -700,12 +705,9 @@ public class AgentReviewService {
             + " AND n.review_id IN (SELECT id FROM capability_agent_review WHERE " + scope + ")",
         (rs, row) -> rs.getBytes(1), args.toArray());
     if (ids.isEmpty()) throw missing();
-    store
-        .jdbc()
-        .update(
-            "UPDATE capability_review_notice SET read_at=COALESCE(read_at,?) WHERE"
-                + " id=UUID_TO_BIN(?)",
-            java.sql.Timestamp.from(clock.instant()),
-            notice.toString());
+    if (store.jdbc().update(
+            "UPDATE capability_review_notice SET read_at=? WHERE read_at IS NULL AND id=UUID_TO_BIN(?)",
+            java.sql.Timestamp.from(clock.instant()), notice.toString()) > 0)
+      audit.record(actor, "AGENT_NOTIFICATION", notice, "MARK_READ", Map.of());
   }
 }

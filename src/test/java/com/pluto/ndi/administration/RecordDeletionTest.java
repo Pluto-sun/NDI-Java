@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class RecordDeletionTest {
+    private final com.pluto.ndi.shared.audit.AuditWriter audit = org.mockito.Mockito.mock(com.pluto.ndi.shared.audit.AuditWriter.class);
     private final ActorPrincipal actor = new ActorPrincipal(UUID.randomUUID());
     private final Selected first = new Selected(new UUID(0, 1), 2L);
     private final Selected pending = new Selected(new UUID(0, 2), 3L);
@@ -31,7 +32,7 @@ class RecordDeletionTest {
     private final ProjectRecordDeletion projects = mock(ProjectRecordDeletion.class);
     private final CapabilityRecordDeletion capability = mock(CapabilityRecordDeletion.class);
     private final RegisterDeletionService service =
-            new RegisterDeletionService(revenue, null, projects, null, capability);
+            new RegisterDeletionService(audit, revenue, null, projects, null, capability);
     private final ApiResponseFactory responses = new ApiResponseFactory(Clock.systemUTC());
     private final RecordDeletionController admin = new RecordDeletionController(identities, service, responses);
     private final RegisterDeletionController business = new RegisterDeletionController(service, responses);
@@ -50,6 +51,16 @@ class RecordDeletionTest {
             assertThat(error.errorCode().status()).isEqualTo(HttpStatus.CONFLICT);
             assertThat(error.errorCode().code()).isEqualTo("BATCH_DELETE_PENDING");
         }
+    }
+
+    @Test
+    void multipleRowsProduceOneSummaryWithSelectedIds() {
+        when(projects.deleteUnlessPending(eq(actor.userId()), any(), anyLong())).thenReturn(true);
+        assertThat(service.delete(actor.userId(), Register.PROJECTS, List.of(first, pending))).isEqualTo(2);
+        verify(audit, only()).record(eq(actor.userId()), eq("PROJECTS"), any(UUID.class), eq("BATCH_DELETED"),
+                argThat(detail -> Integer.valueOf(2).equals(detail.get("count"))
+                        && detail.get("batchId") instanceof UUID
+                        && List.of(first.id(), pending.id()).equals(detail.get("records"))));
     }
 
     @Test
@@ -78,6 +89,7 @@ class RecordDeletionTest {
         var error = assertThrows(BusinessException.class,
                 () -> business.delete(actor, Register.REVENUE, new Batch(List.of(pending, first))));
         assertThat(error).isSameAs(conflict);
+        verifyNoInteractions(audit);
         var order = inOrder(revenue);
         order.verify(revenue).deleteUnlessPending(actor.userId(), first.id(), 2);
         order.verify(revenue).deleteUnlessPending(actor.userId(), pending.id(), 3);

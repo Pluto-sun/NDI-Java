@@ -6,7 +6,6 @@ import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -210,7 +209,7 @@ public class ProjectInactivityMapper {
                 new MapSqlParameterSource("case", caseId.toString()).addValue("at", utc(at)));
     }
 
-    public void close(UUID projectId, UUID actorId, Instant at) {
+    public int close(UUID projectId, UUID actorId, Instant at) {
         var parameters = new MapSqlParameterSource("project", projectId.toString())
                 .addValue("actor", actorId.toString()).addValue("at", utc(at));
         jdbc.update("""
@@ -222,7 +221,7 @@ public class ProjectInactivityMapper {
                 UPDATE project_inactivity_case SET status = 'RESOLVED', closed_at = :at, updated_at = :at, closed_by = UUID_TO_BIN(:actor)
                 WHERE project_id = UUID_TO_BIN(:project) AND status = 'OPEN'
                 """, parameters);
-        if (closed > 0) audit(projectId, null, actorId, "INACTIVITY_RESOLVED", "项目发生变动，督办闭环", at);
+        return closed;
     }
 
     public Page<ProjectInactivityCase> findMine(UUID actorId, ProjectDataScope scope, boolean history, Pageable page) {
@@ -275,8 +274,8 @@ public class ProjectInactivityMapper {
                 .addValue("actor", actorId.toString()), Long.class) > 0;
     }
 
-    public void markRead(UUID caseId, UUID actorId, Instant at) {
-        jdbc.update("""
+    public int markRead(UUID caseId, UUID actorId, Instant at) {
+        return jdbc.update("""
                 UPDATE project_inactivity_notice SET read_at = :at
                 WHERE case_id = UUID_TO_BIN(:case) AND recipient_id = UUID_TO_BIN(:actor)
                   AND read_at IS NULL
@@ -298,18 +297,6 @@ public class ProjectInactivityMapper {
                             new ProjectInactivityEvent(row.getString("route"), summary, instant(row, "created_at")));
                 });
         return result;
-    }
-
-    public void audit(UUID projectId, UUID caseId, UUID actorId, String action, String note, Instant at) {
-        jdbc.update("""
-                INSERT INTO system_audit_event (id, actor_id, event_type, resource_type, resource_id, detail, occurred_at)
-                VALUES (UUID_TO_BIN(:id), UUID_TO_BIN(:actor), :action, 'PROJECT', UUID_TO_BIN(:project),
-                    JSON_OBJECT('caseId', :case, 'note', :note), FROM_UNIXTIME(:epoch))
-                """, new MapSqlParameterSource("id", UUID.randomUUID().toString())
-                .addValue("actor", actorId == null ? null : actorId.toString()).addValue("action", action)
-                .addValue("project", projectId.toString()).addValue("case", caseId == null ? null : caseId.toString())
-                .addValue("note", note).addValue("epoch", BigDecimal.valueOf(at.getEpochSecond())
-                        .add(BigDecimal.valueOf(at.getNano(), 9))));
     }
 
     public Page<ProjectInactivityAudit> auditHistory(UUID projectId, Pageable page) {

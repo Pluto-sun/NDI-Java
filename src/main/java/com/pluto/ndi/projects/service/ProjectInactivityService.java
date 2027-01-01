@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.Duration;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 督办周期与项目变更共用项目行锁，避免升级、转发和闭环互相穿透。 */
 @Service
 public class ProjectInactivityService {
+    private final AuditWriter operationAudit;
     private com.pluto.ndi.identity.service.ReminderConfigurationService reminderConfiguration;
     private com.pluto.ndi.projects.mapper.ProjectReminderAttemptMapper attempts;
     private final ProjectRepository projects;
@@ -41,17 +43,18 @@ public class ProjectInactivityService {
     private final ProjectResponsiblePersonStore people;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public ProjectInactivityService(ProjectRepository projects, ProjectInactivityMapper mapper,
+    public ProjectInactivityService(AuditWriter operationAudit, ProjectRepository projects, ProjectInactivityMapper mapper,
             ProjectAccessService access, IdentityDirectory identities, Clock clock,ProjectResponsiblePersonStore people,
             com.pluto.ndi.identity.service.ReminderConfigurationService reminderConfiguration,
             com.pluto.ndi.projects.mapper.ProjectReminderAttemptMapper attempts) {
-        this(projects, mapper, access, identities, clock, people);
+        this(operationAudit, projects, mapper, access, identities, clock, people);
         this.reminderConfiguration = reminderConfiguration;
         this.attempts = attempts;
     }
 
-    public ProjectInactivityService(ProjectRepository projects, ProjectInactivityMapper mapper,
+    public ProjectInactivityService(AuditWriter operationAudit, ProjectRepository projects, ProjectInactivityMapper mapper,
             ProjectAccessService access, IdentityDirectory identities, Clock clock,ProjectResponsiblePersonStore people) {
+        this.operationAudit = operationAudit;
         this.projects = projects;
         this.mapper = mapper;
         this.access = access;
@@ -88,7 +91,7 @@ public class ProjectInactivityService {
         }
         var now = Instant.now(clock);
         var result = record(project, days, now);
-        mapper.audit(projectId, result.caseId(), actorId, "INACTIVITY_MANUAL_TRIGGER", days + "天督办演练", now);
+        audit(projectId, result.caseId(), actorId, "INACTIVITY_MANUAL_TRIGGER", days + "天督办演练", now);
         return result;
     }
 
@@ -132,7 +135,7 @@ public class ProjectInactivityService {
         String reason = failures.isEmpty() ? null : String.join("；", failures);
         attempts.record(caseId, audience.name(), actor, targets, sent, reason, now);
         if (!sent.isEmpty()) mapper.escalated(caseId, audience, now);
-        mapper.audit(project.id(), caseId, actor, "INACTIVITY_REMINDER_" + audience.name(),
+        audit(project.id(), caseId, actor, "INACTIVITY_REMINDER_" + audience.name(),
                 "配置目标=" + targets + "；实际接收=" + sent + (reason == null ? "" : "；失败=" + reason), now);
         if (sent.isEmpty() && audience == ProjectReminderAudience.PROVINCE) {
             // 转交成功单独记接口人层级，省分失败仍留在尝试记录中。
@@ -178,7 +181,16 @@ public class ProjectInactivityService {
     public void resolveAfterActivity(ProjectEntity project, UUID actorId, Instant at) {
         mapper.initialize(project);
         mapper.recordActivity(project.id(), at);
-        mapper.close(project.id(), actorId, at);
+        if (mapper.close(project.id(), actorId, at) > 0)
+            audit(project.id(), null, actorId, "INACTIVITY_RESOLVED", "项目发生变动，督办闭环", at);
+    }
+
+    private void audit(UUID project, UUID caseId, UUID actor, String action, String note, Instant at) {
+        var detail = new java.util.LinkedHashMap<String, Object>();
+        detail.put("caseId", caseId);
+        detail.put("note", note);
+        detail.put("activityAt", at.toString());
+        operationAudit.record(actor, "PROJECT", project, action, detail);
     }
 
     @Transactional(readOnly = true)
@@ -236,7 +248,8 @@ public class ProjectInactivityService {
         if (!mapper.hasNotice(caseId, actorId)) {
             throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
         }
-        mapper.markRead(caseId, actorId, Instant.now(clock));
+        if (mapper.markRead(caseId, actorId, Instant.now(clock)) > 0)
+            operationAudit.record(actorId, "PROJECT_NOTIFICATION", caseId, "MARK_READ", java.util.Map.of());
     }
 
     @Transactional(readOnly = true)
@@ -284,7 +297,7 @@ public class ProjectInactivityService {
         mapper.dispatch(caseId, actorId, sender.displayName(), recipientId, recipient.displayName(),
                 route.route(), note.trim(), now);
         mapper.notice(caseId, recipientId, "PROVINCE_TO_CITY".equals(route.route()) ? "CITY" : route.route(), now, true);
-        mapper.audit(project.id(), caseId, actorId, "INACTIVITY_FORWARD", note.trim(), now);
+        audit(project.id(), caseId, actorId, "INACTIVITY_FORWARD", note.trim(), now);
     }
 
     private void requireNotifications(UUID actor) {

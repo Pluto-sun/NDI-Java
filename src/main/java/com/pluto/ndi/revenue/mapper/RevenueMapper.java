@@ -881,13 +881,13 @@ FROM revenue_recognition_history h JOIN identity_user_account a ON a.id=h.actor_
                         r.getTimestamp("created_at").toInstant(), instant(r, "read_at")));
     }
 
-    public void read(Access access, UUID notice, Instant at) {
+    public int read(Access access, UUID notice, Instant at) {
         var args = new MapSqlParameterSource("actor", str(access.user().id()))
                 .addValue("id", str(notice)).addValue("at", Timestamp.from(at));
-        jdbc.update("""
+        return jdbc.update("""
                 UPDATE revenue_notification n JOIN revenue_entry e ON e.id=n.entry_id
-                SET n.read_at=COALESCE(n.read_at,:at)
-                WHERE n.id=UUID_TO_BIN(:id) AND n.recipient_id=UUID_TO_BIN(:actor)
+                SET n.read_at=:at
+                WHERE n.read_at IS NULL AND n.id=UUID_TO_BIN(:id) AND n.recipient_id=UUID_TO_BIN(:actor)
                     AND e.active_key=1 AND
                 """ + readScope(access, args), args);
     }
