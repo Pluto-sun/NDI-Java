@@ -156,6 +156,20 @@ public class AgentReviewMapper {
         java.sql.Timestamp.from(at));
   }
 
+  public boolean withdraw(UUID id, long version, Instant at) {
+    if (jdbc.update("""
+        UPDATE capability_agent_review SET status='WITHDRAWN',version_no=version_no+1,updated_at=?
+        WHERE id=UUID_TO_BIN(?) AND status='PENDING_REVIEW' AND version_no=?
+        """, java.sql.Timestamp.from(at), id.toString(), version) != 1) return false;
+    jdbc.update("""
+        UPDATE capability_review_notice SET kind='WITHDRAWN',read_at=?
+        WHERE review_id=UUID_TO_BIN(?) AND kind='SUBMITTED' AND read_at IS NULL
+          AND created_at >= COALESCE((SELECT MAX(created_at) FROM capability_review_event
+              WHERE review_id=UUID_TO_BIN(?) AND action='SUBMITTED'), created_at)
+        """, java.sql.Timestamp.from(at), id.toString(), id.toString());
+    return true;
+  }
+
   public void notice(UUID id, UUID recipient, String kind, Instant at) {
     jdbc.update(
         "INSERT INTO capability_review_notice(id,review_id,recipient_id,kind,created_at)"

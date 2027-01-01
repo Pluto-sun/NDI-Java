@@ -91,6 +91,23 @@ abstract class ProjectConversionScenarios extends ProjectFixture {
     }
 
     @Test
+    void unifiedWithdrawalReleasesTheConversionNumber() throws Exception {
+        var id = createProject();
+        jdbc.update("INSERT INTO organization_province(id,province_code,province_name,enabled) VALUES(UUID_TO_BIN(UUID()),'OTHER','来源省',true)");
+        jdbc.update("UPDATE project_project SET current_stage_code='LEGACY_SIGNED' WHERE id=UUID_TO_BIN(?)", id.toString());
+        var header = "X-NDI-Actor-Id";
+        long version = projectService.findDetail(cityUserId,id).versionNo();
+        var response = mockMvc.perform(conversion(id,version,"A",30).header(header,cityUserId))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var approval = json.readTree(response.getContentAsByteArray()).at("/data/approvalId").asText();
+        mockMvc.perform(post("/api/v1/approvals/unified/{id}/withdraw",approval).header(header,cityUserId)
+                .contentType("application/json").content(json.writeValueAsBytes(Map.of("sourceType","PROJECT_STAGE"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(conversion(id,projectService.findDetail(cityUserId,id).versionNo(),"A",30).header(header,cityUserId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"));
+    }
+
+    @Test
     void conversionApprovesMultipleContractsWithOriginalStageRole() throws Exception {
         var id = createProject();
         var other = UUID.randomUUID();

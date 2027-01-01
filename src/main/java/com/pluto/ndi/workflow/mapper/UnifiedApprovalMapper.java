@@ -24,7 +24,7 @@ public class UnifiedApprovalMapper {
             case inbox -> "r.status='PENDING' AND BIN_TO_UUID(r.id) IN (:ids)";
         };
         return jdbc.query("""
-                SELECT BIN_TO_UUID(r.id) rid,BIN_TO_UUID(p.province_id) province,BIN_TO_UUID(p.city_id) city,
+                SELECT BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.initiator_id) owner_id,BIN_TO_UUID(p.province_id) province,BIN_TO_UUID(p.city_id) city,
                        o.province_name,r.request_type,r.initiator_level,r.status,r.original_project_name,
                        u.display_name applicant,a.display_name approver,r.approver_policy_json,r.change_reason,
                        r.from_stage_code,r.target_stage_code,r.proposed_project_name,r.proposed_total_amount,
@@ -36,7 +36,7 @@ public class UnifiedApprovalMapper {
                 JOIN identity_user_account u ON u.id=r.initiator_id JOIN identity_user_account a ON a.id=r.approver_id
                 WHERE %s
                 """.formatted(condition), Map.of("actor",actor.toString(),"ids",ids(pending)), (r,n) ->
-                new Project(uuid(r,"rid"),uuid(r,"province"),uuid(r,"city"),r.getString("province_name"),
+                new Project(uuid(r,"rid"),uuid(r,"owner_id"),uuid(r,"province"),uuid(r,"city"),r.getString("province_name"),
                         r.getString("request_type"),r.getString("initiator_level"),r.getString("status"),
                         r.getString("original_project_name"),r.getString("applicant"),r.getString("approver"),
                         r.getString("approver_policy_json"),r.getString("change_reason"),r.getString("from_stage_code"),
@@ -57,10 +57,11 @@ public class UnifiedApprovalMapper {
         if (view == View.inbox) params.addAll(ids(pending));
         params.addAll(args);
         return jdbc.getJdbcTemplate().query("""
-                SELECT BIN_TO_UUID(r.id) rid,r.contract_no,r.approver_policy_json,
+                SELECT BIN_TO_UUID(r.id) rid,BIN_TO_UUID(r.submitted_by) owner_id,r.contract_no,r.approver_policy_json,
                        r.application->>'$."智能体应用项目名称"' title,r.application->>'$."申请认定金额（万元）"' amount,
                        o.province_name,u.display_name applicant,d.display_name decider,
                        CASE WHEN r.status='PENDING_REVIEW' THEN 'PENDING'
+                            WHEN r.status='WITHDRAWN' THEN 'WITHDRAWN'
                             WHEN r.status='RETURNED' OR r.review_result->>'$."是否通过评阅"'='否'
                             THEN 'REJECTED' ELSE 'APPROVED' END state,
                        COALESCE((SELECT MAX(created_at) FROM capability_review_event WHERE review_id=r.id
@@ -69,13 +70,13 @@ public class UnifiedApprovalMapper {
                        CASE WHEN r.status='RETURNED' THEN e.detail->>'$.reason'
                             WHEN r.status='REVIEWED' THEN r.review_result->>'$."评审说明"' END opinion
                 FROM (SELECT * FROM capability_agent_review WHERE deleted_at IS NULL AND submitted_by IS NOT NULL
-                      AND status IN ('PENDING_REVIEW','RETURNED','REVIEWED') AND %s) r
+                      AND status IN ('PENDING_REVIEW','RETURNED','REVIEWED','WITHDRAWN') AND %s) r
                 JOIN identity_user_account u ON u.id=r.submitted_by
                 LEFT JOIN organization_province o ON o.id=r.province_id
                 LEFT JOIN capability_review_event e ON e.id=(SELECT x.id FROM capability_review_event x
                     WHERE x.review_id=r.id AND x.action=r.status ORDER BY x.created_at DESC,x.id LIMIT 1)
                 LEFT JOIN identity_user_account d ON d.id=e.actor_id
-                """.formatted(condition),(r,n) -> new Agent(uuid(r,"rid"),r.getString("title"),
+                """.formatted(condition),(r,n) -> new Agent(uuid(r,"rid"),uuid(r,"owner_id"),r.getString("title"),
                 r.getString("province_name"),r.getString("applicant"),r.getString("approver_policy_json"),
                 r.getString("state"),r.getString("contract_no"),r.getString("amount"),instant(r,"submitted"),
                 instant(r,"decided"),r.getString("decider"),r.getString("opinion")), params.toArray());
@@ -85,7 +86,7 @@ public class UnifiedApprovalMapper {
         var result = new HashMap<UUID,Metadata>();
         if (keys.isEmpty()) return result;
         String sql = formal ? """
-                SELECT BIN_TO_UUID(a.id) rid,a.approver_policy_json,NULL province,NULL ref,
+                SELECT BIN_TO_UUID(a.id) rid,BIN_TO_UUID(a.applicant_id) owner_id,a.approver_policy_json,NULL province,NULL ref,
                        d.display_name decider,a.decided_at,a.opinion
                 FROM formal_approval a LEFT JOIN identity_user_account d ON d.id=a.reviewer_id
                 WHERE BIN_TO_UUID(a.id) IN (:ids)
@@ -99,7 +100,7 @@ public class UnifiedApprovalMapper {
                 WHERE BIN_TO_UUID(a.id) IN (:ids)
                 """;
         jdbc.query(sql, Map.of("ids",ids(keys)), r -> {
-            result.put(uuid(r,"rid"),new Metadata(r.getString("approver_policy_json"),r.getString("province"),
+            result.put(uuid(r,"rid"),new Metadata(formal ? uuid(r,"owner_id") : null,r.getString("approver_policy_json"),r.getString("province"),
                     r.getString("ref"),r.getString("decider"),instant(r,"decided_at"),r.getString("opinion")));
         });
         return result;

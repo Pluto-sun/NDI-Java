@@ -187,18 +187,169 @@ abstract class UnifiedWorkflowScenarios extends ApplicationMySqlIT {
                 .totalPages()).isEqualTo(1);
     }
 
-    @Test void sixSourcesWithMergePreviewAndDomainDecisions() throws Exception {
-        var stage = project("STAGE_ADVANCEMENT","CITY");
-        var cityChange = project("MAJOR_CHANGE","CITY");
-        var provinceChange = project("MAJOR_CHANGE","PROVINCE");
-        jdbc.update("UPDATE project_project SET city_id=NULL WHERE id=UUID_TO_BIN(?)", provinceChange.toString());
-        var agentId = agent(reviewer);
+    private UUID recognition() {
         var entry = revenue("R1");
         jdbc.update("""
                 INSERT INTO revenue_recognition_request(id,entry_id,initiator_id,approver_id,base_version,status,proposed,created_at)
                 VALUES(UUID_TO_BIN(?),UUID_TO_BIN(?),UUID_TO_BIN(?),UUID_TO_BIN(?),0,'PENDING',
                     JSON_OBJECT('amount',15,'reportedProjectName','测试计收'),NOW())
                 """,entry.toString(),entry.toString(),applicant.toString(),reviewer.toString());
+        return entry;
+    }
+
+    private UUID pending(String source) {
+        return switch (source) {
+            case "PROJECT_STAGE" -> project("STAGE_ADVANCEMENT","CITY");
+            case "PROJECT_CITY_CHANGE" -> project("MAJOR_CHANGE","CITY");
+            case "PROJECT_PROVINCE_CHANGE" -> project("MAJOR_CHANGE","PROVINCE");
+            case "REVENUE_RECOGNITION" -> recognition();
+            case "AGENT_REVIEW" -> {
+                applicant = user("SYSTEM_ADMIN",null);
+                yield agent(reviewer);
+            }
+            case "FORMAL_PROJECT" -> {
+                revenue("MASTER");
+                revenue("ALIAS");
+                var target = sync.syncByRef(reviewer,"CONTRACT","MASTER").projectId();
+                var from = sync.syncByRef(reviewer,"CONTRACT","ALIAS").projectId();
+                yield merges.submit(applicant,new com.pluto.ndi.formal.dto.FormalMerge.Submit(
+                        target,from,false,"重复项目")).approvalId();
+            }
+            default -> throw new IllegalArgumentException();
+        };
+    }
+
+    private org.springframework.test.web.servlet.ResultActions withdraw(UUID actor, UUID id, String source)
+            throws Exception {
+        return mvc.perform(post(TASKS + "/{id}/withdraw",id).header(ACTOR,actor).contentType("application/json")
+                .content(json.writeValueAsBytes(java.util.Map.of("sourceType",source))));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"PROJECT_STAGE","PROJECT_CITY_CHANGE",
+            "PROJECT_PROVINCE_CHANGE","REVENUE_RECOGNITION","AGENT_REVIEW","FORMAL_PROJECT"})
+    void onlyTheActualSubmitterCanWithdrawOnce(String source) throws Exception {
+        var id = pending(source);
+        var mine = TASKS + "?view=submitted&sourceType=" + source;
+        mvc.perform(get(mine).header(ACTOR,applicant)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].canWithdraw").value(true));
+        mvc.perform(get(TASKS).header(ACTOR,reviewer))
+                .andExpect(jsonPath("$.data.items[0].canWithdraw").value(false));
+        withdraw(reviewer,id,source).andExpect(status().isForbidden());
+        withdraw(applicant,id,source).andExpect(status().isOk());
+        withdraw(reviewer,id,source).andExpect(status().isForbidden());
+        withdraw(applicant,id,source).andExpect(status().isConflict());
+        mvc.perform(get(mine + "&status=WITHDRAWN").header(ACTOR,applicant))
+                .andExpect(jsonPath("$.data.items[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.data.items[0].canWithdraw").value(false));
+        mvc.perform(get(COUNTS).header(ACTOR,reviewer))
+                .andExpect(jsonPath("$.data.pendingApprovalCount").value(0));
+        mvc.perform(get(TASKS).header(ACTOR,reviewer)).andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test void withdrawingMultiSourceMergeReleasesTargetAndAllSources() throws Exception {
+        for (var ref : java.util.List.of("MASTER","A","B")) revenue(ref);
+        var target = sync.syncByRef(reviewer,"CONTRACT","MASTER").projectId();
+        var sources = java.util.List.of(sync.syncByRef(reviewer,"CONTRACT","A").projectId(),
+                sync.syncByRef(reviewer,"CONTRACT","B").projectId());
+        var body = new com.pluto.ndi.formal.dto.FormalMerge.Submit(target,null,sources,false,"重复项目");
+        var id = merges.submit(applicant,body).approvalId();
+        withdraw(applicant,id,"FORMAL_PROJECT").andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(3,jdbc.queryForObject("""
+                SELECT COUNT(*) FROM formal_approval_item WHERE approval_id=UUID_TO_BIN(?) AND released_at IS NOT NULL
+                """,Integer.class,id.toString()));
+        org.junit.jupiter.api.Assertions.assertNotNull(merges.submit(applicant,body).approvalId());
+    }
+
+    @Test void revenueCannotBeWithdrawnOutsideTheCurrentSourceScopeOrWithAStaleVersion() throws Exception {
+        var id = recognition();
+        var other = formal.reference(reviewer).provinces().stream()
+                .filter(p -> !p.id().equals(province)).findFirst().orElseThrow().id();
+        jdbc.update("UPDATE revenue_entry SET province_id=UUID_TO_BIN(?) WHERE id=UUID_TO_BIN(?)",
+                other.toString(),id.toString());
+        withdraw(applicant,id,"REVENUE_RECOGNITION").andExpect(status().isForbidden());
+        jdbc.update("UPDATE revenue_entry SET province_id=UUID_TO_BIN(?),version_no=version_no+1 WHERE id=UUID_TO_BIN(?)",
+                province.toString(),id.toString());
+        withdraw(applicant,id,"REVENUE_RECOGNITION").andExpect(status().isConflict());
+        mvc.perform(get(TASKS).header(ACTOR,reviewer)).andExpect(jsonPath("$.data.totalElements").value(1));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"REVENUE_RECOGNITION","AGENT_REVIEW"})
+    void failedAuditKeepsTheTaskOpenAndRetryable(String source,
+            @Autowired com.pluto.ndi.shared.audit.AuditWriter audit) throws Exception {
+        var id = pending(source);
+        var writer = (org.springframework.aop.framework.Advised) audit;
+        org.aopalliance.intercept.MethodInterceptor failure = invocation -> {
+            var args = invocation.getArguments();
+            if (args.length == 5 && id.equals(args[2])) args[3] = null;
+            return invocation.proceed();
+        };
+        writer.addAdvice(failure);
+        try {
+            withdraw(applicant,id,source).andExpect(status().is5xxServerError());
+        } finally {
+            writer.removeAdvice(failure);
+        }
+        mvc.perform(get(TASKS).header(ACTOR,reviewer)).andExpect(jsonPath("$.data.totalElements").value(1));
+        withdraw(applicant,id,source).andExpect(status().isOk());
+    }
+
+    @Test void invalidSourceOrRevokedAccessNeverMutatesTheRequest() throws Exception {
+        var id = pending("PROJECT_STAGE");
+        withdraw(applicant,id,"PROJECT_CITY_CHANGE").andExpect(status().isBadRequest());
+        withdraw(applicant,id,"FORMAL_PROJECT").andExpect(status().isNotFound());
+        withdraw(applicant,id,"UNKNOWN").andExpect(status().isBadRequest());
+        mvc.perform(post(TASKS + "/{id}/withdraw",id).header(ACTOR,applicant)
+                .contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+        for (String permission : java.util.List.of("opportunities:edit","approvals:view")) {
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NOW()
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key=?
+                    """,permission);
+            withdraw(applicant,id,"PROJECT_STAGE").andExpect(status().isForbidden());
+            jdbc.update("""
+                    UPDATE identity_role_permission_grant SET deleted_at=NULL
+                    WHERE role_code='PROVINCE_REPORTER' AND permission_key=?
+                    """,permission);
+        }
+        withdraw(applicant,id,"PROJECT_STAGE").andExpect(status().isOk());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "PROJECT_STAGE,true", "PROJECT_STAGE,false", "REVENUE_RECOGNITION,true", "REVENUE_RECOGNITION,false",
+            "AGENT_REVIEW,true", "AGENT_REVIEW,false", "FORMAL_PROJECT,true", "FORMAL_PROJECT,false"})
+    void concurrentWithdrawOrRejectHasExactlyOneWinner(String source, boolean bothWithdraw) throws Exception {
+        var id = pending(source);
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> {
+                start.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                return withdraw(applicant,id,source).andReturn().getResponse().getStatus();
+            });
+            var second = pool.submit(() -> {
+                start.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                return (bothWithdraw ? withdraw(applicant,id,source) : decide(reviewer,id,source,"REJECTED","退回"))
+                        .andReturn().getResponse().getStatus();
+            });
+            var left = first.get(30,java.util.concurrent.TimeUnit.SECONDS);
+            var right = second.get(30,java.util.concurrent.TimeUnit.SECONDS);
+            org.assertj.core.api.Assertions.assertThat(left).isIn(200,409);
+            org.assertj.core.api.Assertions.assertThat(right).isIn(200,409,403);
+            org.assertj.core.api.Assertions.assertThat((left == 200) ^ (right == 200)).isTrue();
+            if (bothWithdraw) org.assertj.core.api.Assertions.assertThat(right).isIn(200,409);
+        }
+        withdraw(applicant,id,source).andExpect(status().isConflict());
+    }
+
+    @Test void sixSourcesWithMergePreviewAndDomainDecisions() throws Exception {
+        var stage = project("STAGE_ADVANCEMENT","CITY");
+        var cityChange = project("MAJOR_CHANGE","CITY");
+        var provinceChange = project("MAJOR_CHANGE","PROVINCE");
+        jdbc.update("UPDATE project_project SET city_id=NULL WHERE id=UUID_TO_BIN(?)", provinceChange.toString());
+        var agentId = agent(reviewer);
+        var entry = recognition();
         revenue("MASTER");
         revenue("ALIAS");
         var target = sync.syncByRef(reviewer,"CONTRACT","MASTER").projectId();

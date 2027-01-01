@@ -3,7 +3,13 @@
 ## 1. 契约锚点与测试接缝（Testing Seams）
 - **对应需求目录**：`docs/spec/features/2026-12-biz-rules-approval/`
 - **最高层测试接缝**：以 `POST /api/v1/approvals/unified/{id}/withdraw` 为主，联查 submitted、inbox 与通知计数。其余按台账保存、文件往返、同步后重查验收。
-- 各片串行，涉及前端时同片更新静态 E2E、稳定 data-testid 与 scripts/test_registry.py 登记。复用现有交互，跳过独立 UI 设计。
+- 按以下四包串行，前端包统一更新静态 E2E、稳定 data-testid 与 scripts/test_registry.py 登记。复用现有交互，跳过独立 UI 设计。
+
+### 串行编码包（执行顺序以此处为准，表中编号保留用于追踪）
+1. 审批撤回后端（03–07），含四域事务、统一查询与接口。定向单测通过，集成用例仅编译。
+2. 上线字段后端（01–02），含配置、导入导出及转上线。
+3. 计收与商机规则后端（08–09），含两项迁移。09 存量清理按第 5 节处理。
+4. 全部前端及静态 E2E（01–07、09），08 仅回归展示。统一登记测试。
 
 ## 2. 状态图例
 - `[ ]` 待开发 | `[~]` 开发中 | `[v]` 已自测 | `[OK]` QA 通过 | `[!]` 缺陷待修复
@@ -14,11 +20,11 @@
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | `SLICE-01` | 无 | AC-01 / listLiveAgents、createLiveAgent、updateLiveAgent、exportLiveAgents、promoteLiveAgent | intelligence_capability；IntelligencePages、PromoteLiveModal + 静态 E2E | IntelligenceKind、Service、Controller、ListSortFields 按类型过滤旧 JSON 和别名，读写、详情、双格式导出及转上线往返 | [ ] |
 | `SLICE-02` | 01 | AC-01 / downloadLiveTemplate、saveLiveMapping、correctLiveRow、confirmLiveImport、saveLiveColumns、saveLiveTemplate | list_column_configuration、import_template_configuration；IntelligenceImport、importWizard.ts、管理配置页 + 静态 E2E | 两目录、CapabilityHeaders 与模板示例联查，旧配置与旧文件不阻断。开发中是否计收可空可填，计收月份和 Token 不变 | [ ] |
-| `SLICE-03` | 02 | AC-03、AC-04 / withdrawUnifiedApproval | project_approval_request、project_approval_action、formal_pending_reference | 商机域复用 withdraw，核对阶段、转正式项目及两级重大变更，释放转换占位，验证动作与通知 | [ ] |
-| `SLICE-04` | 03 | AC-03、AC-04 / withdrawUnifiedApproval | revenue_recognition_request、revenue_entry、revenue_notification | 认定和来源变更复用 RevenueService，按引用、明细、申请顺序锁定并核对双版本，原明细不应用提案 | [ ] |
-| `SLICE-05` | 04 | AC-03、AC-04 / withdrawUnifiedApproval、listFormalApprovals | formal_approval、formal_approval_item、formal_pending_reference、system_audit_event | FormalProjectIT 分组覆盖下述五种模式，审计失败全部回滚 | [ ] |
-| `SLICE-06` | 05 | AC-03、AC-04 / withdrawUnifiedApproval、getAgentReview | capability_agent_review、capability_review_event、capability_review_notice、system_audit_event；reviewModel、ReviewDetail + 静态 E2E | 撤回与 review、return 共用行锁或状态版本条件，校验原入口、通知文案、不可重提 | [ ] |
-| `SLICE-07` | 06 | AC-02、AC-03、AC-04 / listUnifiedApprovals、withdrawUnifiedApproval | 四域申请表；unifiedApprovalsApi.ts、ApprovalsPage.tsx + 静态 E2E | 统一查询、鉴权、六来源路由及双入口确认，WorkflowIT 覆盖授权矩阵与并发 | [ ] |
+| `SLICE-03` | 无 | AC-03、AC-04 / withdrawUnifiedApproval | project_approval_request、project_approval_action、formal_pending_reference | 商机域复用 withdraw，核对阶段、转正式项目及两级重大变更，释放转换占位，验证动作与通知 | [~] |
+| `SLICE-04` | 03 | AC-03、AC-04 / withdrawUnifiedApproval | revenue_recognition_request、revenue_entry、revenue_notification | 认定和来源变更复用 RevenueService，按引用、明细、申请顺序锁定并核对双版本，原明细不应用提案 | [~] |
+| `SLICE-05` | 04 | AC-03、AC-04 / withdrawUnifiedApproval、listFormalApprovals | formal_approval、formal_approval_item、formal_pending_reference、system_audit_event | FormalProjectIT 分组覆盖下述五种模式，审计失败全部回滚 | [~] |
+| `SLICE-06` | 05 | AC-03、AC-04 / withdrawUnifiedApproval、getAgentReview | capability_agent_review、capability_review_event、capability_review_notice、system_audit_event；reviewModel、ReviewDetail + 静态 E2E | 撤回与 review、return 共用行锁或状态版本条件，校验原入口、通知文案、不可重提 | [~] |
+| `SLICE-07` | 06 | AC-02、AC-03、AC-04 / listUnifiedApprovals、withdrawUnifiedApproval | 四域申请表；unifiedApprovalsApi.ts、ApprovalsPage.tsx + 静态 E2E | 统一查询、鉴权、六来源路由及双入口确认，WorkflowIT 覆盖授权矩阵与并发 | [~] |
 | `SLICE-08` | 07 | AC-05 / listFormalProjects、getFormalProject | formal_project；无前端变更 | FormalRevenueSyncCalculator 纯测、同步 IT 与迁移对照，复查完成后批删和合并源限制 | [ ] |
 | `SLICE-09` | 08 | AC-06 / createOpportunity、updateOpportunityProfile、previewOpportunityImport、downloadOpportunityTemplate | project_project；shared/projects/industryProduct.ts、筛选、表单及导入修正 + 静态 E2E | IndustryProduct、草稿、旧路由、模板与行校验同步，验证八项、空值、P08 和约束 | [ ] |
 

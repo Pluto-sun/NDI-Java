@@ -1604,6 +1604,24 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
     }
 
     @Test
+    void unifiedWithdrawalChecksSourceAndLeavesTheOriginalRecognitionIntact() throws Exception {
+        var original = service.create(admin, source(), value("12"), null);
+        var target = new LinkedHashMap<>(original.source());
+        target.put("产品名称", "产品A");
+        sourceChanges.update(reporter, original.id(), original.version(), target, group);
+        var request = service.requests(group, original.id()).getFirst();
+        var path = "/api/v1/approvals/unified/" + request.id() + "/withdraw";
+        http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                .header("X-NDI-Actor-Id",reporter).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("sourceType","REVENUE_RECOGNITION"))))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        var restored = service.detail(group, original.id());
+        assertThat(restored.source()).isEqualTo(original.source());
+        assertThat(restored.recognition()).isEqualTo(original.recognition());
+        assertThat(service.requests(group,original.id()).getFirst().status()).isEqualTo("WITHDRAWN");
+    }
+
+    @Test
     void sourceKeyRechecksPendingNameAndLeavesRequestWithdrawableOnConflict() {
         var original = service.create(admin, source(), value("12"), null);
         var target = new LinkedHashMap<>(original.source());

@@ -319,6 +319,29 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
   }
 
   @Test
+  void withdrawalClosesReviewNoticesAndCannotBeOverwrittenOrResubmitted() {
+    var draft = reviews.save(inter, null, null, application(UUID.randomUUID().toString())).entry();
+    var pending = reviews.submit(inter, draft.id(), draft.version()).entry();
+    var id = draft.id();
+    assertThatThrownBy(() -> reviews.withdraw(ds, id)).isInstanceOf(BusinessException.class);
+    reviews.withdraw(inter, id);
+    var closed = reviews.detail(inter, id);
+    assertThat(closed.entry().status()).isEqualTo("WITHDRAWN");
+    assertThat(closed.entry().version()).isEqualTo(pending.version() + 1);
+    assertThat(closed.canEdit()).isFalse();
+    assertThat(closed.history()).filteredOn(row -> "WITHDRAWN".equals(row.get("action"))).hasSize(1);
+    assertThatThrownBy(() -> reviews.submit(inter, id, closed.entry().version())).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> reviews.returnToApplicant(ds, id, pending.version(), "过期")).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> reviews.decideWorkflow(ds, id, true, "")).isInstanceOf(BusinessException.class);
+    assertThat(jdbc.queryForObject("""
+        SELECT COUNT(*) FROM capability_review_notice WHERE review_id=UUID_TO_BIN(?) AND read_at IS NULL
+        """, Integer.class, id.toString())).isZero();
+    assertThat(jdbc.queryForObject("""
+        SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?) AND event_type='WITHDRAWN'
+        """, Integer.class, id.toString())).isOne();
+  }
+
+  @Test
   @org.springframework.transaction.annotation.Transactional
   void reviewPolicyFreezesAccountsAndExemptsOnlyNewRequests() {
     UUID outside = user("CITY_REPORTER", otherProvince, otherCity);

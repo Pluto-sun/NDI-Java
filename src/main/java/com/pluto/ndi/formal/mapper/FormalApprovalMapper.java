@@ -85,6 +85,18 @@ public class FormalApprovalMapper {
                 WHERE id=UUID_TO_BIN(?) AND status='PENDING' AND version_no=?
                 """, decision.decision(),actor.toString(),decision.opinion(),id.toString(),decision.version())!=1)
             throw FormalError.CONFLICT.error();
+        releaseReservations(id);
+    }
+
+    public void withdraw(UUID id, long version) {
+        if (jdbc.update("""
+                UPDATE formal_approval SET status='WITHDRAWN',decided_at=UTC_TIMESTAMP(6),version_no=version_no+1
+                WHERE id=UUID_TO_BIN(?) AND status='PENDING' AND version_no=?
+                """, id.toString(), version) != 1) throw FormalError.CONFLICT.error();
+        releaseReservations(id);
+    }
+
+    private void releaseReservations(UUID id) {
         release(id);
         jdbc.update("UPDATE formal_approval_item SET released_at=UTC_TIMESTAMP(6) WHERE approval_id=UUID_TO_BIN(?)",
                 id.toString());
