@@ -62,6 +62,13 @@ class SecurityConfig {
                         .requestMatchers("/api/v1/notifications/unified/**", "/api/v1/approvals/unified/**").authenticated()
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers("/api/v1/feedback", "/api/v1/feedback/**").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                                "/api/v1/admin/operation-logs", "/api/v1/admin/operation-logs/{id}",
+                                "/api/v1/admin/operation-logs/export")
+                        .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
+                                authentication.get().getPrincipal() instanceof ActorPrincipal actor
+                                        && systemAdmin.getObject().isSystemAdministrator(actor.userId())))
+                        .requestMatchers("/api/v1/admin/operation-logs", "/api/v1/admin/operation-logs/**").denyAll()
                         .requestMatchers("/api/v1/admin/feedback", "/api/v1/admin/feedback/**")
                         .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
                                 authentication.get().getPrincipal() instanceof ActorPrincipal actor

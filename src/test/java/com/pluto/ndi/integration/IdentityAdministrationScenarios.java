@@ -1257,4 +1257,101 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
         }
         assertThat(feedback.getAdmin(administrator, id).versionNo()).isEqualTo(1);
     }
+
+    private static final String LOGS = "/api/v1/admin/operation-logs";
+
+    @Test void operationLogsCheckLiveRoleAndRejectMutations() throws Exception {
+        admin.create(administrator, command(phone, "CITY_REPORTER", province, city), password);
+        var reader = loginCookie(phone, password);
+        var manager = loginCookie("admin-test", "admin-test-password");
+        var detail = LOGS + "/" + UUID.randomUUID();
+        for (String path : List.of(LOGS, detail, LOGS + "/export")) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).cookie(reader)).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"));
+        }
+        mvc.perform(get(detail).cookie(manager)).andExpect(status().isNotFound());
+        for (var request : List.of(post(LOGS), put(detail), patch(detail), delete(detail))) {
+            mvc.perform(csrf(request).cookie(manager)).andExpect(status().isForbidden());
+        }
+        jdbc.update("UPDATE identity_user_role SET role_code='CITY_REPORTER' WHERE user_id=UUID_TO_BIN(?) AND role_code='SYSTEM_ADMIN'",
+                administrator.toString());
+        for (String path : List.of(LOGS, detail, LOGS + "/export")) {
+            mvc.perform(get(path).cookie(manager)).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test void legacyLoginFailureWithoutActorMatchesFailureOnly() throws Exception {
+        var manager = loginCookie("admin-test", "admin-test-password");
+        String id = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO system_audit_event(id,resource_type,event_type,detail,occurred_at,client_ip)
+                VALUES(UUID_TO_BIN(?),'IDENTITY_ACCOUNT','IDENTITY_LOGIN_FAILED',
+                       JSON_OBJECT('nested',JSON_ARRAY(JSON_OBJECT('access_token','hidden-raw'))),NOW(),'192.0.2.123')
+                """, id);
+        mvc.perform(get(LOGS).cookie(manager).param("allTime", "true").param("keyword", "192.0.2.123")
+                        .param("module", "AUTH").param("actionType", "LOGIN").param("result", "FAILURE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(id))
+                .andExpect(jsonPath("$.data.items[0].result").value("FAILURE"));
+        mvc.perform(get(LOGS).cookie(manager).param("allTime", "true").param("keyword", "192.0.2.123")
+                        .param("result", "SUCCESS")).andExpect(jsonPath("$.data.totalElements").value(0));
+        mvc.perform(get(LOGS + "/" + id).cookie(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.detail.nested[0].access_token").value("***"));
+    }
+
+    @Test void operationLogsMixLegacyAndSnapshotsWithStableBeijingPagingAndOneExportAudit() throws Exception {
+        var manager = loginCookie("admin-test", "admin-test-password");
+        var target = UUID.randomUUID().toString();
+        String first = "00000000-0000-4000-8000-000000000001";
+        String second = "00000000-0000-4000-8000-000000000002";
+        var midnight = java.time.Instant.parse("2020-01-01T16:00:00Z").getEpochSecond();
+        for (String id : List.of(first, second, UUID.randomUUID().toString())) {
+            jdbc.update("""
+                    INSERT INTO system_audit_event(id,actor_id,resource_type,resource_id,event_type,detail,occurred_at)
+                    VALUES(UUID_TO_BIN(?),UUID_TO_BIN(?),'PROJECT',UUID_TO_BIN(?),'BENCHMARK',
+                           JSON_OBJECT('after',JSON_OBJECT('password','hidden-raw','value',17)),FROM_UNIXTIME(?))
+                    """, id, administrator.toString(), target, id.equals(first) || id.equals(second) ? midnight : midnight + 86400);
+        }
+        jdbc.update("""
+                UPDATE system_audit_event SET module='BENCHMARK',action_type='UPDATE',result='SUCCESS',
+                    actor_login_snapshot='admin-test-old', actor_name_snapshot='=formula',summary='token=hidden-raw',
+                    target_label=?,request_id='old-request' WHERE id=UUID_TO_BIN(?)
+                """, target + "%_", second);
+        long before = jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Long.class);
+        mvc.perform(get(LOGS).cookie(manager).param("keyword", target))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
+        mvc.perform(get(LOGS).cookie(manager).param("allTime", "true").param("keyword", target))
+                .andExpect(jsonPath("$.data.totalElements").value(3));
+        mvc.perform(get(LOGS).cookie(manager).param("allTime", "true").param("keyword", target + "%_"))
+                .andExpect(jsonPath("$.data.totalElements").value(1));
+        var query = new org.springframework.util.LinkedMultiValueMap<String, String>();
+        Map.of("from", "2020-01-02", "to", "2020-01-02", "actor", " admin-test ", "module", "BENCHMARK",
+                "actionType", "UPDATE", "result", "SUCCESS", "keyword", target).forEach(query::add);
+        mvc.perform(get(LOGS).cookie(manager).params(query).param("size", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.totalElements").value(2)).andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.items[0].id").value(second))
+                .andExpect(jsonPath("$.data.items[0].actorLogin").value("admin-test-old"))
+                .andExpect(jsonPath("$.data.items[0].summary").value("***"));
+        mvc.perform(get(LOGS).cookie(manager).params(query).param("size", "1").param("page", "1"))
+                .andExpect(jsonPath("$.data.items[0].id").value(first))
+                .andExpect(jsonPath("$.data.items[0].actorLogin").value("admin-test"))
+                .andExpect(jsonPath("$.data.items[0].targetLabel").value(target))
+                .andExpect(jsonPath("$.data.items[0].summary").value("BENCHMARK"));
+        mvc.perform(get(LOGS + "/" + second).cookie(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requestId").value("old-request"))
+                .andExpect(jsonPath("$.data.id").value(second))
+                .andExpect(jsonPath("$.data.detail.after.password").value("***"))
+                .andExpect(jsonPath("$.data.detail.after.value").value(17));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Long.class)).isEqualTo(before);
+        var csv = mvc.perform(get(LOGS + "/export").cookie(manager).params(query))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(csv).contains("'=formula", "admin-test-old", "BENCHMARK").doesNotContain("hidden-raw", "old-request");
+        assertThat(csv.lines().count()).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Long.class)).isEqualTo(before + 1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE resource_type='OPERATION_LOG' AND module='ADMIN'
+                    AND action_type='EXPORT' AND detail->>'$.count'='2' AND actor_id=UUID_TO_BIN(?)
+                """, Integer.class, administrator.toString())).isOne();
+    }
 }
