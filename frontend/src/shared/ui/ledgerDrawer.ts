@@ -3,11 +3,12 @@ export function drawerSearch(search: string, flag: 'mode=edit') {
 }
 
 export function listSearch(path: string, search: string) {
-  if (path !== '/scheduling') return search;
+  const flag = path === '/scheduling' ? 'mode' : path === '/projects' ? 'edit' : null;
+  if (!flag) return search;
   const query = search
     .slice(1)
     .split('&')
-    .filter((part) => part.split('=')[0] !== 'mode')
+    .filter((part) => part.split('=')[0] !== flag)
     .join('&');
   return query ? '?' + query : '';
 }

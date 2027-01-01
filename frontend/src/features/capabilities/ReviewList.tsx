@@ -9,7 +9,11 @@ import { fitVisibleColumn } from './visibleColumn';
 import '../../shared/ui/managementLedger.css';
 import './capabilityLedger.css';
 import { CapabilityViewTools } from './CapabilityViewTools';
-import { useCapabilityQuery, useCapabilityList } from './useCapabilityQuery';
+import {
+  useCapabilityQuery,
+  useCapabilityList,
+  useCapabilityPageCorrection,
+} from './useCapabilityQuery';
 import { Input as AntInput, Skeleton } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -61,6 +65,7 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
     setProvince(params.get('provinceId') ?? '');
   }, [query]);
   const result = useCapabilityList(load, '评审记录加载失败');
+  useCapabilityPageCorrection(result.data);
   const scroll = useLedgerScroll(accountId, !!result.data);
   const navigate = useNavigate();
   const fieldValue = (e: Entry, k: string) =>
@@ -98,7 +103,17 @@ export function ReviewList({ reference, accountId }: { reference: Reference; acc
     'AGENT_REVIEWS',
     query,
     result.data?.items ?? [],
-    result.refresh,
+    (removed) => {
+      if (
+        page > 0 &&
+        result.data &&
+        result.data.totalElements - removed <= page * Number(params.get('size') ?? 20)
+      ) {
+        const next = new URLSearchParams(params);
+        next.set('page', String(page - 1));
+        setParams(next);
+      } else return result.refresh();
+    },
   );
   const viewTools = <CapabilityViewTools kind={'agent-reviews'} accountId={accountId} />;
   return (

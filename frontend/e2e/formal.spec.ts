@@ -579,3 +579,151 @@ test('统一列表撤回正式项目新增后可用同一编号重新送审', as
   );
   expect(cleanup.status()).toBe(200);
 });
+
+test('正式项目详情关闭、后退保留草稿勾选和滚动，锁名成功才刷新一次，末页删除回退', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  const prefix = randomUUID();
+  await createFormalBatch(request, prefix, false, 21);
+  const api = 'http://127.0.0.1:18080/api/v1';
+  const original = await request.get(api + '/list-columns/FORMAL_PROJECTS', { headers: admin });
+  expect(original.ok()).toBeTruthy();
+  const config = (await original.json()).data;
+  const configure = async (sortableFields: string[], version: number) => {
+    const result = await request.put(api + '/admin/list-columns/FORMAL_PROJECTS', {
+      headers: admin,
+      data: { ...config, sortableFields, version },
+    });
+    expect(result.ok(), await result.text()).toBeTruthy();
+    return (await result.json()).data.version;
+  };
+  const version = await configure(
+    [...new Set<string>([...config.sortableFields, 'unifiedName'])],
+    config.version,
+  );
+  try {
+    const query = '?size=20&page=1&sortField=unifiedName&sortDirection=ASC&keyword=' + prefix;
+    await page.goto('/projects' + query);
+    await chooseActor(page, ids.admin);
+    const table = page.getByTestId('formal-project-table');
+    const row = table.getByRole('row').filter({ hasText: prefix });
+    await expect(row).toHaveCount(1);
+    const applied = page.url();
+    const selected = row.getByRole('checkbox');
+    await selected.check();
+    const draft = page.getByTestId('filter-field-keyword');
+    await draft.fill('未提交-' + prefix);
+    const open = row.getByRole('button', { name: '详情', exact: true });
+    const close = page.getByTestId('formal-project-cancel-btn');
+    const edit = page.getByTestId('formal-name-edit');
+    const calls: string[] = [];
+    page.on('request', (r) => {
+      const path = new URL(r.url()).pathname;
+      if (
+        r.method() === 'GET' &&
+        ['/api/v1/formal-projects', '/api/v1/formal-projects/national-kpis'].includes(path)
+      )
+        calls.push(path);
+    });
+    const scroll = () =>
+      table.getByRole('table').evaluate((el) => {
+        for (let p = el.parentElement; p && p.id !== 'main-content'; p = p.parentElement)
+          if (
+            p.scrollWidth > p.clientWidth &&
+            ['auto', 'scroll'].includes(getComputedStyle(p).overflowX)
+          )
+            return p.scrollLeft;
+        return 0;
+      });
+    await table.getByRole('table').evaluate((el) => {
+      for (let p = el.parentElement; p && p.id !== 'main-content'; p = p.parentElement)
+        if (['auto', 'scroll'].includes(getComputedStyle(p).overflowX)) p.scrollLeft = 120;
+    });
+    const left = await scroll();
+    expect(left).toBeGreaterThan(0);
+    for (const back of [false, true]) {
+      await open.click();
+      await expect(edit).toBeEnabled();
+      expect(calls).toEqual([]);
+      await edit.click();
+      await page.getByTestId('formal-name-cancel').click();
+      await expect(edit).toBeVisible();
+      if (back) await page.goBack();
+      else await close.click();
+      await expect(page).toHaveURL(applied);
+      await expect(selected).toBeChecked();
+      await expect(draft).toHaveValue('未提交-' + prefix);
+      await expect.poll(scroll).toBe(left);
+      expect(calls).toEqual([]);
+    }
+    await open.click();
+    await edit.click();
+    const input = page.getByTestId('formal-name-input');
+    const saved = prefix + 'Z';
+    await input.fill(saved);
+    const save = page.getByTestId('formal-name-save');
+    await page.route(
+      '**/formal-projects/*/unified-name',
+      (route) => route.fulfill({ status: 409, json: { code: 'CONFLICT', message: '验收冲突' } }),
+      { times: 1 },
+    );
+    const failed = page.waitForResponse(
+      (r) => r.url().endsWith('/unified-name') && r.status() === 409,
+    );
+    await save.click();
+    await failed;
+    await expect(save).toBeEnabled();
+    expect(calls).toEqual([]);
+    const refreshed = Promise.all([
+      page.waitForResponse(
+        (r) => new URL(r.url()).pathname === '/api/v1/formal-projects' && r.ok(),
+      ),
+      page.waitForResponse('**/formal-projects/national-kpis'),
+    ]);
+    await save.click();
+    await refreshed;
+    await expect(edit).toBeVisible();
+    await close.click();
+    await expect(row).toContainText(saved);
+    await expect(selected).toBeChecked();
+    expect(calls.sort()).toEqual([
+      '/api/v1/formal-projects',
+      '/api/v1/formal-projects/national-kpis',
+    ]);
+    await page.getByRole('button', { name: /批量软删（免审直通）/ }).click();
+    await page.getByRole('button', { name: '确认软删', exact: true }).click();
+    await expect(row).toHaveCount(20);
+    await expect(page).toHaveURL((url) => Number(url.searchParams.get('page')) === 0);
+    await expect(row.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  } finally {
+    await configure(config.sortableFields, version);
+  }
+});
+
+test('正式项目冷直达关闭后显示匹配列表，列表与全国指标各请求一次', async ({ page, request }) => {
+  const prefix = randomUUID();
+  const [target] = await createFormalPair(request, prefix);
+  const calls: string[] = [];
+  page.on('request', (req) => {
+    const path = new URL(req.url()).pathname;
+    if (
+      req.method() === 'GET' &&
+      ['/api/v1/formal-projects', '/api/v1/formal-projects/national-kpis'].includes(path)
+    )
+      calls.push(path);
+  });
+  await page.goto('/projects/' + target.id + '?keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  await expect(page.getByRole('dialog')).toContainText(target.refNo);
+  await page.getByTestId('formal-project-cancel-btn').click();
+  await expect(page).toHaveURL('/projects?keyword=' + prefix);
+  await expect(
+    page.getByTestId('formal-project-table').getByRole('row').filter({ hasText: target.refNo }),
+  ).toBeVisible();
+  expect(calls.sort()).toEqual([
+    '/api/v1/formal-projects',
+    '/api/v1/formal-projects/national-kpis',
+  ]);
+});

@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { Button, Descriptions } from 'antd';
 import { useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -16,6 +17,7 @@ export function GewuDeviceDetailPage() {
   const canEdit = hasPermission('capability.gewu_devices:edit');
   const canDelete = hasPermission('capability.gewu_devices:delete');
   const { id } = useParams();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const [params] = useSearchParams();
 
@@ -41,7 +43,10 @@ export function GewuDeviceDetailPage() {
     'GEWU_DEVICE',
     id ?? '',
     item ? [item] : [],
-    () => navigate({ pathname: listPath, search: params.toString() }, { replace: true }),
+    () => {
+      ledgerSaved();
+      return navigate({ pathname: listPath, search: params.toString() }, { replace: true });
+    },
     true,
   );
   return (
@@ -104,6 +109,7 @@ export function GewuDeviceDetailPage() {
                 { method: 'PUT', ...jsonBody({ version: item.version, device: input }) },
               );
               setEditing(false);
+              ledgerSaved();
               await result.refresh();
             }}
           />

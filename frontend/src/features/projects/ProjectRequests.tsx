@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { FormModalShell } from '../../shared/ui/OverlayShell';
 import { projectStageLabel } from '../../shared/projects/stageMeta';
@@ -49,6 +50,7 @@ export function ProjectRequests({
     availableLevels.push('PROVINCE');
   }
 
+  const ledgerSaved = useLedgerSaved();
   const [level, setLevel] = useState<InitiatorLevel>(availableLevels[0] ?? 'PROVINCE');
   const canChange = level === 'CITY' ? canCityChange : canProvinceChange;
   const [stageApprovers, setStageApprovers] = useState<ProjectUser[]>([]);
@@ -141,6 +143,7 @@ export function ProjectRequests({
         plannedBidMonth,
       });
       setRequestId(result.id);
+      ledgerSaved();
       success('申请已提交，正式数据等待审批。');
       setStageOpen(false);
     } catch (cause) {
@@ -289,6 +292,7 @@ export function ProjectRequests({
           onSubmitted={(id) => {
             setError('');
             setRequestId(id);
+            ledgerSaved();
             success('申请已提交，正式数据等待审批。');
           }}
         />

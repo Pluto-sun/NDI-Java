@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { usePermissions } from '../../shared/auth/PermissionContext';
 import { LockOutlined, MergeCellsOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Descriptions, Input, Space, Tag, Typography } from 'antd';
@@ -16,6 +17,7 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
   const canEditProject = hasPermission('projects:edit') && canSubmit;
   const canMerge = hasPermission('projects.merges:edit') && canSubmit;
   const { id } = useParams();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const location = useLocation();
   const { message } = App.useApp();
@@ -69,6 +71,7 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
     setLocking(true);
     try {
       const result = await formalApi.lockUnifiedName(item.id, item.version, draftName.trim());
+      ledgerSaved();
       setEditingName(false);
       message.success(
         result.status === 'PENDING' ? '已提交名称锁定审批' : '已人工确认并锁定统一项目名称',
@@ -261,7 +264,10 @@ export function FormalProjectDetailPage({ isBypass = false }: { isBypass?: boole
         open={mergeOpen}
         isBypass={isBypass}
         initialTarget={item}
-        onSubmitted={handleClose}
+        onSubmitted={() => {
+          ledgerSaved();
+          handleClose();
+        }}
         onClose={() => setMergeOpen(false)}
       />
     </DetailDrawerShell>

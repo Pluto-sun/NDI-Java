@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { Alert, App, Spin } from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -8,6 +9,7 @@ import { PlanForm } from './PlanForm';
 export function CreateProductionPage() {
   const { message: antdMessage } = App.useApp();
   const backTo = useProductionListReturn();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const [reference, setReference] = useState<Reference | null>(null);
   const [error, setError] = useState('');
@@ -47,6 +49,7 @@ export function CreateProductionPage() {
           onCancel={() => void navigate(backTo)}
           onSave={async (values) => {
             await productionApi.create(values);
+            ledgerSaved();
             antdMessage.success('排产记录已创建');
             void navigate(backTo, { replace: true });
           }}

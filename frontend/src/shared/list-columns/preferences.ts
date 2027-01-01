@@ -18,7 +18,7 @@ function stringIds(value: unknown): string[] {
     : [];
 }
 
-export function readPreferences(key: string): Preferences {
+export function readPreferences(key: string, widthLimits?: Record<string, number>): Preferences {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? 'null');
     const temporary = JSON.parse(localStorage.getItem(loginOrderKey(key)) ?? '[]');
@@ -27,7 +27,7 @@ export function readPreferences(key: string): Preferences {
     const widths = Object.fromEntries(
       Object.entries(data.widths ?? {}).flatMap(([id, width]) =>
         typeof width === 'number' && Number.isFinite(width)
-          ? [[id, Math.max(minWidth, Math.min(maxWidth, width))]]
+          ? [[id, Math.max(minWidth, Math.min(widthLimits?.[id] ?? maxWidth, width))]]
           : [],
       ),
     );

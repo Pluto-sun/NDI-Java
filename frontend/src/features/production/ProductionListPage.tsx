@@ -1,3 +1,4 @@
+import { useLedgerRevision } from '../../shared/ui/ledgerRefresh';
 import { hasLedgerFilters } from '../../shared/ui/ledgerFilters';
 import { drawerSearch } from '../../shared/ui/ledgerDrawer';
 import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
@@ -56,6 +57,7 @@ function writeFilterValues(values: ProductionFilterValues): URLSearchParams {
 }
 
 export function ProductionListPage({ admin, accountId }: { admin: boolean; accountId: string }) {
+  const ledgerRevision = useLedgerRevision();
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
   const canExport = hasPermission('production:export');
@@ -80,21 +82,28 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
   const listScroll = useLedgerScroll(accountId, !loading && !!result);
   const columns = useProductionColumns();
 
-  const load = useCallback(async () => {
-    const request = new URLSearchParams(query);
+  const load = useCallback(
+    async (active: () => boolean) => {
+      const request = new URLSearchParams(query);
 
-    const [ref, page] = await Promise.all([productionApi.reference(), productionApi.list(request)]);
-    setReference(ref);
-    setResult(page);
-    setError('');
-  }, [query]);
+      const [ref, page] = await Promise.all([
+        productionApi.reference(),
+        productionApi.list(request),
+      ]);
+      if (!active()) return;
+      setReference(ref);
+      setResult(page);
+      setError('');
+    },
+    [query],
+  );
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     queueMicrotask(() => {
       if (!active) return;
-      load()
+      load(() => active)
         .catch((cause) => {
           if (active) setError(cause instanceof Error ? cause.message : '排产计划加载失败');
         })
@@ -105,12 +114,14 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
     return () => {
       active = false;
     };
-  }, [load, reload]);
+  }, [load, reload, ledgerRevision]);
 
-  const batch = useBatchDelete(admin, 'PRODUCTION', query, result?.items ?? [], async () => {
-    if (result?.page) setParams(filterPage(params, 0));
-    else await load();
-  });
+  function deleted(removed: number) {
+    if (result?.page && result.totalElements - removed <= result.page * result.size)
+      setParams(filterPage(params, result.page - 1));
+    setReload((v) => v + 1);
+  }
+  const batch = useBatchDelete(admin, 'PRODUCTION', query, result?.items ?? [], deleted);
 
   async function remove() {
     if (!action) return;
@@ -119,7 +130,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       await productionApi.delete(action);
       setAction(null);
       success('排产记录已删除');
-      await load();
+      deleted(1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '删除失败');
     } finally {
@@ -180,7 +191,7 @@ export function ProductionListPage({ admin, accountId }: { admin: boolean; accou
       title="排产管理"
       headerExtra={headerExtra}
       data-testid="production-page"
-      kpis={<SchedulingNationalKpis />}
+      kpis={<SchedulingNationalKpis revision={reload} />}
       filters={
         <ProductionFilterBar
           reference={reference}

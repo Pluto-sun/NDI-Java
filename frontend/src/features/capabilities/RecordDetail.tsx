@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { Button, Descriptions } from 'antd';
 import { useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -16,6 +17,7 @@ export function RecordDetail({ kind, reference }: { kind: Kind; reference: Refer
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission(`capability.${kind.replaceAll('-', '_')}:edit`);
   const { id } = useParams();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const [detailParams] = useSearchParams();
   const [promotion, setPromotion] = useState(false);
@@ -66,6 +68,7 @@ export function RecordDetail({ kind, reference }: { kind: Kind; reference: Refer
                   onClose={() => setEdit(null)}
                   onSaved={() => {
                     setEdit(null);
+                    ledgerSaved();
                     void result.refresh();
                   }}
                 />

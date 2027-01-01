@@ -1,11 +1,16 @@
+import { useLedgerRevision } from '../../../shared/ui/ledgerRefresh';
 import './revenueKpis.css';
 import { useEffect, useState } from 'react';
 import { requestAt } from '../../../shared/api/http';
 import { formatWan } from '../../../shared/ui/format';
 import { KpiStatusView, KpiStrip, type KpiMetricItem } from '../../../shared/ui/KpiStrip';
 
-export function RevenueNationalKpis({ 'data-testid': testId }: { 'data-testid'?: string } = {}) {
+export function RevenueNationalKpis({
+  revision = 0,
+  'data-testid': testId,
+}: { revision?: number; 'data-testid'?: string } = {}) {
   const [items, setItems] = useState<KpiMetricItem[]>([]);
+  const ledgerRevision = useLedgerRevision();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -56,7 +61,7 @@ export function RevenueNationalKpis({ 'data-testid': testId }: { 'data-testid'?:
     return () => {
       active = false;
     };
-  }, []);
+  }, [ledgerRevision, revision]);
 
   if (loading || error || items.length === 0) {
     return <KpiStatusView loading={loading} error={error} empty={!loading && !error} />;

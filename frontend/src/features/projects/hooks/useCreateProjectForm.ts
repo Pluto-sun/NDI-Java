@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../../shared/ui/ledgerRefresh';
 import { currentIndustryProduct } from '../../../shared/projects/industryProduct';
 import { formSnapshot } from '../../../shared/ui/overlayGuard';
 import { App } from 'antd';
@@ -16,6 +17,7 @@ import type {
 } from '../../../shared/projects/types';
 
 export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) {
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const { search } = useLocation();
   const { message: antdMessage } = App.useApp();
@@ -330,6 +332,7 @@ export function useCreateProjectForm(me: ProjectUser, reference: ReferenceData) 
         duplicateReason: duplicateReason.trim(),
       });
       antdMessage.success('商机已创建');
+      ledgerSaved();
       void navigate({ pathname: `/opportunities/${created.id}`, search }, { replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '创建失败');

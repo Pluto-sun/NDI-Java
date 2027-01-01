@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { stripNumber, contractRule } from '../../shared/contractNumber';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -67,6 +68,7 @@ export function ConvertToFormalProjectModal({
 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const ledgerSaved = useLedgerSaved();
   const [submitted, setSubmitted] = useState('');
   const close = () => {
     if (!busy) {
@@ -110,6 +112,7 @@ export function ConvertToFormalProjectModal({
         },
       );
       setSubmitted(result.approvalId);
+      ledgerSaved();
       message.success('转正式项目审批已提交');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '提交失败，请重试');

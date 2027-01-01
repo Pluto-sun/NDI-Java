@@ -5,8 +5,9 @@ import { readPreferences, writePreferences } from './preferences';
 import './resize.css';
 
 export const TableAccount = createContext('');
-type Binding = { preferences: Preferences; save: (next: Preferences) => void };
-type Handle = { id: string; save: (width: number) => void };
+type WidthOptions = { widthLimits?: Record<string, number> };
+type Binding = WidthOptions & { preferences: Preferences; save: (next: Preferences) => void };
+type Handle = { limit: number; id: string; save: (width: number) => void };
 function HeaderCell({
   handle,
   children,
@@ -43,7 +44,7 @@ function HeaderCell({
             const start = drag.current;
             if (start)
               setDelta(
-                Math.min(maxWidth, Math.max(minWidth, start.width + event.clientX - start.x)) -
+                Math.min(handle.limit, Math.max(minWidth, start.width + event.clientX - start.x)) -
                   start.width,
               );
           }}
@@ -81,7 +82,12 @@ export function ResizableTable<T extends object>({
     const id = columnId<T>(column, index);
     if (['__selection__', '__actions__', 'actions', '操作'].includes(id) || column.title === '操作')
       return column;
-    const handle = { id, save: (width: number) => save(resizeColumn(preferences, id, width)) };
+    const limit = binding.widthLimits?.[id] ?? maxWidth;
+    const handle = {
+      id,
+      limit,
+      save: (width: number) => save(resizeColumn(preferences, id, width, limit)),
+    };
     return {
       ...column,
       width: preferences.widths[id] ?? column.width,
@@ -112,7 +118,7 @@ export function ResizableTable<T extends object>({
 export function ManagementTable<T extends object>({
   scope,
   ...props
-}: TableProps<T> & { scope: string }) {
+}: TableProps<T> & WidthOptions & { scope: string }) {
   const account = useContext(TableAccount);
   const storageKey =
     'ndi.management-widths:' +
@@ -125,9 +131,10 @@ export function ManagementTable<T extends object>({
 }
 function StoredTable<T extends object>({
   storageKey,
+  widthLimits,
   ...props
-}: TableProps<T> & { storageKey: string }) {
-  const [preferences, setPreferences] = useState(() => readPreferences(storageKey));
+}: TableProps<T> & WidthOptions & { storageKey: string }) {
+  const [preferences, setPreferences] = useState(() => readPreferences(storageKey, widthLimits));
   const { message } = App.useApp();
   function save(next: Preferences) {
     setPreferences(next);
@@ -146,7 +153,7 @@ function StoredTable<T extends object>({
       >
         恢复默认列宽
       </Button>
-      <ResizableTable<T> {...props} binding={{ preferences, save }} />
+      <ResizableTable<T> {...props} binding={{ preferences, save, widthLimits }} />
     </>
   );
 }

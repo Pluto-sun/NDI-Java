@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { FieldGroup, DetailDrawerShell } from '../../shared/ui/OverlayShell';
 import { Alert, Button, Col, Descriptions, Row, Space, Spin, Typography } from 'antd';
@@ -14,6 +15,7 @@ export function ProductionDetailPage() {
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission('production:edit');
   const { id = '' } = useParams();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const routeClose = useLedgerRouteClose();
   const [params, setParams] = useSearchParams();
@@ -45,7 +47,13 @@ export function ProductionDetailPage() {
   const load = useCallback((signal: AbortSignal) => productionApi.detail(id, signal), [id]);
   const loadReference = useCallback(() => productionApi.reference(), []);
   const result = useLiveQuery(load, '排产详情加载失败');
-  const plan = result.data;
+  function discardEdit() {
+    endEdit();
+    void result.refresh();
+  }
+
+  // 放弃后仅展示重读成功的详情，避免使用旧版本重新进入编辑。
+  const plan = !editMode && (result.busy || result.error) ? null : result.data;
   const editing = canEdit && editMode && plan?.writable ? (editSnapshot ?? plan) : null;
   const reference = useLiveQuery(loadReference, '排产组织目录加载失败', !!editing);
 
@@ -98,8 +106,8 @@ export function ProductionDetailPage() {
       title={drawerTitle}
       extra={drawerExtra}
       loading={!plan && result.busy}
-      onClose={editing ? endEdit : handleClose}
-      footer={editing && reference.error ? <Button onClick={endEdit}>取消</Button> : undefined}
+      onClose={editing ? discardEdit : handleClose}
+      footer={editing && reference.error ? <Button onClick={discardEdit}>取消</Button> : undefined}
       data-testid="production-detail-drawer"
     >
       <Space orientation="vertical" size={12} style={{ width: '100%' }}>
@@ -115,9 +123,10 @@ export function ProductionDetailPage() {
               <PlanForm
                 reference={reference.data}
                 initial={editing}
-                onCancel={endEdit}
+                onCancel={discardEdit}
                 onSave={async (values) => {
                   await productionApi.update(editing, values);
+                  ledgerSaved();
                   await result.refresh();
                   endEdit();
                   success('排产记录已更新');

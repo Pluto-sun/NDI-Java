@@ -1,3 +1,5 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
+import { listSearch } from '../../shared/ui/ledgerDrawer';
 import { ApiError } from '../../shared/api/http';
 import { OverlayActions } from '../../shared/ui/OverlayShell';
 import { contractRule, stripNumber } from '../../shared/contractNumber';
@@ -50,6 +52,7 @@ interface FormalProjectFormValues {
 
 export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
   const [form] = Form.useForm<FormalProjectFormValues>();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -107,10 +110,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
   }, [editId, form, message]);
 
   const closeToList = () => {
-    const next = new URLSearchParams(location.search);
-    next.delete('edit');
-    const qs = next.toString();
-    navigate({ pathname: '/projects', search: qs ? `?${qs}` : '' });
+    navigate({ pathname: '/projects', search: listSearch('/projects', location.search) });
   };
 
   const buildPayload = (v: FormalProjectFormValues) => ({
@@ -169,6 +169,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
           ? await formalApi.edit(editId, original.version, payload)
           : await formalApi.save(payload, 'CREATE');
       message.success(result.status === 'PENDING' ? '已提交正式项目审批' : '正式项目已保存');
+      if (result.status !== 'SKIPPED') ledgerSaved();
       closeToList();
     } catch (e) {
       setFailure(e as Error);
@@ -197,6 +198,7 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
             : '已覆盖已有正式项目（签约额未累加）',
       );
       setConflict(null);
+      if (result.status !== 'SKIPPED') ledgerSaved();
       closeToList();
     } catch (e) {
       setFailure(e as Error);
@@ -450,7 +452,10 @@ export function FormalProjectCreatePage({ isBypass }: { isBypass: boolean }) {
           initialTarget={collision.target}
           initialSources={[original]}
           onClose={() => setMerging(false)}
-          onSubmitted={closeToList}
+          onSubmitted={() => {
+            ledgerSaved();
+            closeToList();
+          }}
         />
       )}
 

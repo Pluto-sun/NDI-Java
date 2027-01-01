@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { ConvertToFormalProjectModal } from './ConvertToFormalProjectModal';
 import { CopyOutlined } from '@ant-design/icons';
 import { projectStageLabel } from '../../shared/projects/stageMeta';
@@ -34,6 +35,7 @@ export function ProjectDetailPage({
   me: ProjectUser;
 }) {
   const { id } = useParams();
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const routeClose = useLedgerRouteClose();
   const { hasPermission } = usePermissions();
@@ -173,6 +175,7 @@ export function ProjectDetailPage({
           cancelRef={cancelEdit}
           onCancel={() => setEditingId(undefined)}
           onSaved={(updated) => {
+            ledgerSaved();
             model.setDetail(updated);
             refreshNotificationCounts();
             setEditingId(undefined);
@@ -208,6 +211,7 @@ export function ProjectDetailPage({
 
                         canProgress={canProgress}
                         onDetailUpdated={(updated) => {
+                          ledgerSaved();
                           model.setDetail(updated);
                           refreshNotificationCounts();
                         }}

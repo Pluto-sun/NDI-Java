@@ -49,7 +49,6 @@ export function App() {
       return false;
     }
   });
-  const routeKey = location.pathname + location.search;
 
   if (session.loading) {
     return (
@@ -95,6 +94,18 @@ export function App() {
 
   const { me, reference, mode } = session;
   const isAdmin = me.roleCodes.includes('SYSTEM_ADMIN');
+  const group = location.pathname.match(
+    /^\/(?:projects|opportunities|approvals|scheduling|revenue|capability\/[^/]+)(?=\/|$)/,
+  )?.[0];
+  const routeKey = JSON.stringify([
+    me.id,
+    me.permissions,
+    me.roleCodes,
+    me.provinceId,
+    me.cityId,
+    me.reviewerProvinceIds,
+    group ?? location.pathname + location.search,
+  ]);
   const effectivePermissions = new Set(me.permissions);
   const fallbackRoute = firstAccessibleRoute(effectivePermissions);
   const can = (permissionKey: string) => effectivePermissions.has(permissionKey);

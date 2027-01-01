@@ -15,3 +15,11 @@ test('格物明细返回列表保留起始月和分页', () => {
     '?from=2026-02&page=1',
   );
 });
+
+test('正式项目编辑参数不改变台账查询，保留多选和排序', () => {
+  assert.equal(
+    listSearch('/projects', '?products=NET5G&products=GEWU&page=1&edit=abc'),
+    '?products=NET5G&products=GEWU&page=1',
+  );
+  assert.equal(listSearch('/projects', '?edit=abc'), '');
+});

@@ -3926,3 +3926,167 @@ test.describe('省分建档与导入', () => {
     await confirm(page, 2);
   });
 });
+
+test('商机勾选和草稿往返不重查，新增省分负责人按空词候选预选且手清后不回填', async ({
+  page,
+  request,
+}) => {
+  const projectName = '人员隔离-' + randomUUID();
+  const project = await post<{ id: string }>(request, ids.reporter, '', {
+    provinceId: ids.province,
+    cityId: ids.city,
+    projectName,
+    customerName: '客户',
+    industryCode: 'P07',
+    customerNeed: '人员配置验收',
+    totalAmount: '100',
+    responsiblePersonNames: ['姓名保留'],
+    categoryAmounts: [{ categoryCode: 'NETWORK', expectedAmount: '50' }],
+    initialProgress: '开始交流',
+    nextAction: '配置人员',
+    confirmNew: true,
+    duplicateReason: '独立配置验收',
+  });
+  const path = '/opportunities?projectName=' + encodeURIComponent(projectName);
+  await page.goto(path);
+  await chooseActor(page, ids.admin);
+  const row = page.getByRole('row').filter({ hasText: projectName });
+  await row.getByRole('checkbox').check();
+  const draft = page.getByTestId('projects-filter-form').getByLabel(/^商机名称/);
+  await draft.fill('未查询');
+  const calls: string[] = [];
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (
+      r.method() === 'GET' &&
+      ['/api/v1/opportunities', '/api/v1/opportunities/national-summary'].includes(path)
+    )
+      calls.push(path);
+  });
+  await row.getByRole('button', { name: '详情', exact: true }).click();
+  await expect(page.getByTestId('project-detail-drawer')).toContainText('姓名保留');
+  await page.goBack();
+  await expect(row.getByRole('checkbox')).toBeChecked();
+  await expect(draft).toHaveValue('未查询');
+  expect(calls).toEqual([]);
+  const editor = await page.context().newPage();
+  try {
+    await editor.goto('/opportunities/' + project.id);
+    const reviewer = '55555555-5555-4555-8555-555555555555';
+    await chooseActor(editor, reviewer);
+    const candidates = await get<{ id: string; displayName: string }[]>(
+      request,
+      reviewer,
+      '/' + project.id + '/people/accounts?keyword=&provinceOnly=true',
+    );
+    expect(candidates.length).toBeGreaterThan(0);
+    const label = candidates[0].displayName + ' · ' + candidates[0].id.slice(0, 8);
+    await editor.getByTestId('project-people-open').click();
+    const modal = editor.getByRole('dialog', { name: '配置项目负责人', exact: true });
+    await expect(modal.getByRole('textbox', { name: '负责人 1 姓名' })).toHaveValue('姓名保留');
+    const existing = modal.getByRole('combobox', { name: '负责人 1 关联系统账号' });
+    await expect(existing).toBeEnabled();
+    await expect(resolveAntdSelect(modal, existing)).toContainText('不关联账号');
+    const existingDuty = modal.getByRole('combobox', { name: '负责人 1 项目职责' });
+    await selectAntdOption(editor, existingDuty, '省分负责人', { scope: modal });
+    await expect(resolveAntdSelect(modal, existing)).toContainText('不关联账号');
+    await expect(modal.getByRole('textbox', { name: '负责人 1 姓名' })).toHaveValue('姓名保留');
+    await selectAntdOption(editor, existingDuty, '解决方案支撑', { scope: modal });
+    await modal.getByTestId('project-person-add').click();
+    const duty = modal.getByRole('combobox', { name: '负责人 2 项目职责' });
+    const account = modal.getByRole('combobox', { name: '负责人 2 关联系统账号' });
+    await selectAntdOption(editor, duty, '省分负责人', { scope: modal });
+    await expect(resolveAntdSelect(modal, account)).toContainText(label);
+    await clearAntdSelect(editor, account, modal);
+    await expect(resolveAntdSelect(modal, account)).not.toContainText(label);
+    await selectAntdOption(editor, duty, '解决方案支撑', { scope: modal });
+    await selectAntdOption(editor, duty, '省分负责人', { scope: modal });
+    await expect(resolveAntdSelect(modal, account)).not.toContainText(label);
+    // 挂起旧搜索，清空关键词后从完整目录手选，再释放旧响应。
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stale = '过期搜索';
+    const oldSearch = (url: URL) =>
+      url.pathname.endsWith('/people/accounts') &&
+      url.searchParams.get('keyword') === stale &&
+      url.searchParams.get('provinceOnly') === 'true';
+    await editor.route(oldSearch, async (route) => {
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({ response });
+    });
+    const search = modal.getByRole('textbox', { name: '搜索系统账号' });
+    const started = editor.waitForRequest((r) => oldSearch(new URL(r.url())));
+    await search.fill(stale);
+    await search.press('Enter');
+    await started;
+    await expect(account).toBeDisabled();
+    await search.clear();
+    await search.press('Enter');
+    await expect(account).toBeEnabled();
+    const manual = candidates[candidates.length - 1];
+    const selected = manual.displayName + ' · ' + manual.id.slice(0, 8);
+    await selectAntdOption(editor, account, selected, { scope: modal });
+    const finished = editor.waitForEvent('requestfinished', (r) => oldSearch(new URL(r.url())));
+    release();
+    await finished;
+    await account.click();
+    await expect(
+      (await activeSelectDropdown(editor, account)).getByText(label, { exact: true }),
+    ).toBeVisible();
+    await account.press('Escape');
+    await expect(resolveAntdSelect(modal, account)).toContainText(selected);
+  } finally {
+    await editor.close();
+  }
+});
+
+test('新增省分负责人零候选保留空值并提示', async ({ page, request }) => {
+  const project = await createProject(request, '无候选-' + randomUUID());
+  await page.route(
+    (url) =>
+      url.pathname.endsWith('/' + project.id + '/people/accounts') &&
+      url.searchParams.get('provinceOnly') === 'true',
+    async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBeTruthy();
+      await route.fulfill({ response, json: { ...(await response.json()), data: [] } });
+    },
+  );
+  await page.goto('/opportunities/' + project.id);
+  await chooseActor(page, '55555555-5555-4555-8555-555555555555');
+  await page.getByTestId('project-people-open').click();
+  const modal = page.getByRole('dialog', { name: '配置项目负责人' });
+  const duties = modal.getByTestId('project-person-duty');
+  const count = await duties.count();
+  for (let i = 0; i < count; i++) {
+    await selectAntdOption(page, duties.nth(i), '解决方案支撑', { scope: modal });
+  }
+  await modal.getByTestId('project-person-add').click();
+  await selectAntdOption(page, duties.last(), '省分负责人', { scope: modal });
+  await expect(modal.getByText('暂无可选省分负责人', { exact: true })).toBeVisible();
+  await expect(modal.getByTestId('project-person-account').last()).toContainText('不关联账号');
+});
+
+test('阶段推进仅一个审批候选仍须手动指派', async ({ page, request }) => {
+  const project = await createProject(request, '手动指派-' + randomUUID());
+  await page.route('**/projects/stage-approvers?*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    expect(body.data.length).toBeGreaterThan(0);
+    await route.fulfill({ response, json: { ...body, data: body.data.slice(0, 1) } });
+  });
+  await page.goto('/opportunities/' + project.id);
+  await chooseActor(page, ids.reporter);
+  await page.getByRole('button', { name: '发起阶段推进', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '阶段推进申请' });
+  await expect(modal.getByRole('button', { name: '提交阶段推进申请' })).toBeEnabled();
+  const field = getAntdFormItem(modal, '指定审批人');
+  await expect(field).toContainText('请选择接口人');
+  const input = field.getByRole('combobox');
+  await input.click();
+  const options = await activeSelectDropdown(page, input);
+  await expect(options.locator('.ant-select-item-option')).toHaveCount(1);
+});

@@ -1,3 +1,5 @@
+import { LedgerRevision, LedgerSaved } from './ledgerRefresh';
+import { UNSAFE_LocationContext as LocationContext } from 'react-router-dom';
 import { listSearch } from './ledgerDrawer';
 import { createContext, Suspense, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -48,15 +50,25 @@ export function LedgerRouteModal({
   contentOwnsModal = false,
   children,
 }: {
-  title: string;
+  title?: string;
   fallbackPath: string;
   background: ReactNode;
   renderHeading?: (busy: boolean) => ReactNode;
   contentOwnsModal?: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const navigate = useNavigate();
-  const { search } = useLocation();
+  const location = useLocation();
+  const { search } = location;
+  const router = useContext(LocationContext);
+  const [revision, setRevision] = useState(0);
+  const open = !!children;
+  // Keep the list on its own URL while the overlay reads the matched detail route.
+  const listLocation = {
+    ...location,
+    pathname: fallbackPath,
+    search: listSearch(fallbackPath, search),
+  };
   const [actionsHost, setActionsHost] = useState<HTMLDivElement | null>(null);
 
   function handleClose() {
@@ -78,31 +90,47 @@ export function LedgerRouteModal({
 
   return (
     <>
-      <div className="ledger-modal-backdrop-list" aria-hidden="true" inert>
-        <Suspense fallback={<Loading />}>{background}</Suspense>
+      <div
+        style={{ display: 'contents' }}
+        className={open ? 'ledger-modal-backdrop-list' : undefined}
+        aria-hidden={open || undefined}
+        inert={open}
+      >
+        <LocationContext.Provider value={{ ...router, location: listLocation }}>
+          <LedgerRevision.Provider value={revision}>
+            <Suspense fallback={<Loading />}>{background}</Suspense>
+          </LedgerRevision.Provider>
+        </LocationContext.Provider>
       </div>
-      {contentOwnsModal ? (
-        <LedgerRouteCloseContext.Provider value={handleClose}>
-          <Suspense fallback={<Loading />}>{children}</Suspense>
-        </LedgerRouteCloseContext.Provider>
-      ) : (
-        <FormModalShell
-          open
-          closeLabel={`关闭${title}`}
-          width={960}
-          footer={null}
-          title={
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              {renderHeading?.(false) ?? title}
-              <div ref={setActionsHost} />
-            </div>
-          }
-          onCancel={handleClose}
+      {open && (
+        <LedgerSaved.Provider
+          key={location.pathname + (new URLSearchParams(search).get('edit') ?? '')}
+          value={() => setRevision((v) => v + 1)}
         >
-          <LedgerModalActionsContext.Provider value={actionsHost}>
-            <Suspense fallback={<Loading />}>{children}</Suspense>
-          </LedgerModalActionsContext.Provider>
-        </FormModalShell>
+          {contentOwnsModal ? (
+            <LedgerRouteCloseContext.Provider value={handleClose}>
+              <Suspense fallback={<Loading />}>{children}</Suspense>
+            </LedgerRouteCloseContext.Provider>
+          ) : (
+            <FormModalShell
+              open
+              closeLabel={`关闭${title}`}
+              width={960}
+              footer={null}
+              title={
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                  {renderHeading?.(false) ?? title}
+                  <div ref={setActionsHost} />
+                </div>
+              }
+              onCancel={handleClose}
+            >
+              <LedgerModalActionsContext.Provider value={actionsHost}>
+                <Suspense fallback={<Loading />}>{children}</Suspense>
+              </LedgerModalActionsContext.Provider>
+            </FormModalShell>
+          )}
+        </LedgerSaved.Provider>
       )}
     </>
   );

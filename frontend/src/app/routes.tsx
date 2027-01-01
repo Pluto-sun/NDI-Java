@@ -116,7 +116,7 @@ export function AppRoutes({
         path="/revenue"
         element={guard(
           can('revenue:view'),
-          <RevenueListPage accountId={me.id} admin={can('revenue:delete')} />,
+          <LedgerRouteModal fallbackPath="/revenue" background={revenueListBg} />,
         )}
       />
       <Route
@@ -164,7 +164,7 @@ export function AppRoutes({
         path="/scheduling"
         element={guard(
           can('production:view'),
-          <ProductionListPage accountId={me.id} admin={can('production:delete')} />,
+          <LedgerRouteModal fallbackPath="/scheduling" background={productionListBg} />,
         )}
       />
       <Route
@@ -213,7 +213,7 @@ export function AppRoutes({
         path="/projects"
         element={guard(
           can('projects:view'),
-          <FormalProjectsPage isAdmin={isAdmin} userId={me.id} isBypass={isBypass} />,
+          <LedgerRouteModal fallbackPath="/projects" background={formalProjectsListBg} />,
         )}
       />
       <Route
@@ -275,7 +275,7 @@ export function AppRoutes({
         path="/opportunities"
         element={guard(
           can('opportunities:view'),
-          <ProjectsPage userId={me.id} reference={reference} admin={can('opportunities:delete')} />,
+          <LedgerRouteModal fallbackPath="/opportunities" background={opportunitiesListBg} />,
         )}
       />
       <Route
@@ -335,11 +335,7 @@ export function AppRoutes({
         path="/approvals"
         element={guard(
           can('approvals:view'),
-          <ApprovalsPage
-            accountId={me.id}
-            reviewAccess={can('capability.agent_reviews:view')}
-            reference={reference}
-          />,
+          <LedgerRouteModal fallbackPath="/approvals" background={approvalsListBg} />,
         )}
       />
       <Route

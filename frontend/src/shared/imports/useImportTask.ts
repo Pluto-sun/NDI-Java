@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../ui/ledgerRefresh';
 import { useBlockingOperation } from '../ui/useBlockingOperation';
 import { validateExcelUpload } from './limits';
 import { useEffect, useRef, useState } from 'react';
@@ -23,6 +24,7 @@ export function useImportTask() {
   const [confirming, setConfirming] = useState(false);
   const config = useImportWizard();
   const projectsApi = config.api;
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const closeRoute = useLedgerRouteClose();
   const wizardBody = useRef<HTMLDivElement>(null);
@@ -205,6 +207,7 @@ export function useImportTask() {
         extraBody,
       );
       if (result.status === 'COMPLETED') {
+        ledgerSaved();
         setCompleted(result);
         setTask(null);
         current.current = null;

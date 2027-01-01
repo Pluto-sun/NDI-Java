@@ -1,3 +1,4 @@
+import { useLedgerRevision } from '../../shared/ui/ledgerRefresh';
 import { ResizableTable } from '../../shared/list-columns/ResizableTable';
 import { DeleteFilteredProjects } from './DeleteFilteredProjects';
 import { mayDeleteFiltered } from './deletion';
@@ -71,6 +72,7 @@ export function FormalProjectsPage({
 }) {
   const reference = useFormalReference();
   const { message, modal } = App.useApp();
+  const ledgerRevision = useLedgerRevision();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -142,7 +144,9 @@ export function FormalProjectsPage({
       if (current !== generation.current) return;
       setKpi(kpiRes);
       setTotal(listRes.totalElements);
-      setSelectedKeys([]);
+      setSelectedKeys((keys) =>
+        keys.filter((key) => listRes.items.some((row) => row.id === key && !row.pendingApproval)),
+      );
       setRows(listRes.items);
     } catch (e) {
       if (current === generation.current) {
@@ -161,11 +165,15 @@ export function FormalProjectsPage({
   }, [filterForm, filter]);
 
   useEffect(() => {
-    void loadData();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void loadData();
+    });
     return () => {
+      active = false;
       generation.current++;
     };
-  }, [loadData]);
+  }, [loadData, ledgerRevision]);
 
   const kpiItems = useMemo<KpiMetricItem[]>(() => {
     if (!kpi) return [];
@@ -341,7 +349,11 @@ export function FormalProjectsPage({
               ? '已提交 1 张批量软删审批单'
               : `已软删 ${result.affected} 个正式项目`,
           );
-          await loadData();
+          if (result.status === 'APPLIED' && page > 0 && total - result.affected <= page * size) {
+            const next = new URLSearchParams(searchParams);
+            next.set('page', String(Math.max(0, Math.ceil((total - result.affected) / size) - 1)));
+            setSearchParams(next, { replace: true });
+          } else await loadData();
         } catch (e) {
           message.error((e as Error).message);
           throw e;

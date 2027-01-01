@@ -1,3 +1,4 @@
+import { useLedgerSaved } from '../../shared/ui/ledgerRefresh';
 import { precisionError } from '../../shared/revenue/format';
 import { FormSection, OverlayActions } from '../../shared/ui/OverlayShell';
 import { UploadOutlined } from '@ant-design/icons';
@@ -18,6 +19,7 @@ export function CreateRevenuePage() {
   const { message: antdMessage } = App.useApp();
   const { hasPermission } = usePermissions();
   const canImport = hasPermission('revenue:import');
+  const ledgerSaved = useLedgerSaved();
   const navigate = useNavigate();
   const { search } = useLocation();
 
@@ -82,6 +84,7 @@ export function CreateRevenuePage() {
         approverId || undefined,
       );
       antdMessage.success('计收明细已创建');
+      ledgerSaved();
       void navigate({ pathname: `/revenue/${entry.id}`, search }, { replace: true });
     } catch (cause) {
       setError(errorMessage(cause));
