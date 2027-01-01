@@ -123,8 +123,12 @@ test('计收费用账期口径、未认定记录、具体组织与省内权限',
   );
 });
 
-test('能力统计接口保留原计数范围，已撤下的驾驶舱旧地址跳转', async ({ page, request }, info) => {
+test('能力统计按年度新增与部署存量，已撤下的驾驶舱旧地址跳转', async ({ page, request }, info) => {
   const prefix = randomUUID();
+  const january =
+    new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: 'Asia/Shanghai' }).format(
+      new Date(),
+    ) + '-01';
   const datasets = [
     [
       'wangwu',
@@ -146,6 +150,7 @@ test('能力统计接口保留原计数范围，已撤下的驾驶舱旧地址�
           省分智能化接口人: '验收',
           环节: '生产制造',
           应用项目名称: prefix,
+          上线月份: january,
           最终客户名称: '验收客户',
           智能体名称: prefix,
           智能体功能简述: '测试',
@@ -159,7 +164,12 @@ test('能力统计接口保留原计数范围，已撤下的驾驶舱旧地址�
       '开发中智能体台账总数',
       {
         provinceId: ids.province,
-        fields: { 智能体名称: prefix, 应用项目名称: prefix, 状态: '已完成' },
+        fields: {
+          智能体名称: prefix,
+          应用项目名称: prefix,
+          智能体开发开始时间: january,
+          状态: '已完成',
+        },
       },
     ],
   ] as const;

@@ -35,7 +35,7 @@ test('万悟四卡只读，不传入链接、点击动作或交互样式', () =>
       assert.ok(ts.isArrayLiteralExpression(items));
       cards = items.elements.length;
       assert.doesNotMatch(items.getText(file), interactive);
-      const token = items.elements.find((item) => item.getText(file).includes('累计 Token 总量'));
+      const token = items.elements.find((item) => item.getText(file).includes('年度 Token 用量'));
       assert.ok(token);
       assert.match(token.getText(file), /unit: Number\(data.tokenAmount\) >= 10000 \? '亿' : '万'/);
     }

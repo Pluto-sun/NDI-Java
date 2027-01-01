@@ -36,7 +36,7 @@ export function NationalRevenueBarChart({
   product?: RevenueProductBucket;
   selectedProvince?: string;
 }) {
-  const drill = useLedgerDrill('revenue', data.year);
+  const drill = useLedgerDrill('revenue', data.year, data.currentMonth);
 
   const rows = useMemo(() => {
     const byName = new Map(data.nationalProvinces.map((row) => [canonical(row.name), row]));

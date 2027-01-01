@@ -229,6 +229,6 @@ test('计收五档只重排单卡，四类和合计常驻提示，按年度与 U
     (url) => url.pathname === '/revenue' && url.searchParams.get('province') === id,
   );
   expect(new URL(page.url()).searchParams.getAll('month')).toEqual(
-    Array.from({ length: 12 }, (_, i) => '2026-' + String(i + 1).padStart(2, '0')),
+    Array.from({ length: 6 }, (_, i) => '2026-' + String(i + 1).padStart(2, '0')),
   );
 });

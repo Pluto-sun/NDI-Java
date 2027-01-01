@@ -2,14 +2,14 @@ import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
 import { RegionMap } from '../../shared/cockpit/RegionMap';
 import { number, type WangwuOverview } from './api';
 
-export function WangwuMap({ regions }: { regions: WangwuOverview['regions'] }) {
-  const drill = useLedgerDrill('wangwu');
+export function WangwuMap({ regions, year }: { year: number; regions: WangwuOverview['regions'] }) {
+  const drill = useLedgerDrill('token', year);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <RegionMap
         onSelectName={drill}
         code="100000"
-        label="省分累计 Token 地图"
+        label="省分年度 Token 地图"
         unit="万 Token"
         rows={regions.map((r) => ({
           ...r,

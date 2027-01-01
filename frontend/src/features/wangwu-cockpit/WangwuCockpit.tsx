@@ -7,14 +7,15 @@ import {
   ThunderboltOutlined,
   TrophyOutlined,
 } from '@ant-design/icons';
+import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
 import { useEffect } from 'react';
+import { useAnnualScope } from '../../shared/cockpit/annualScope';
 import { Loading } from '../../shared/cockpit/Panels';
 import {
   CockpitScreen,
   KpiGrid,
   RankBarList,
   TechPanel,
-  useCockpitProvinceScope,
   type KpiItem,
 } from '../../shared/cockpit/CockpitShell';
 import { States, CustomerTokens } from './WangwuPanels';
@@ -33,30 +34,37 @@ export default function WangwuCockpit() {
     };
   }, []);
 
-  const { data, error, busy, refresh, provinceScope, selectedProvince } =
-    useCockpitProvinceScope(loadOverview);
+  const { data, error, busy, refresh, yearSelect, provinceScope, selectedProvince } =
+    useAnnualScope('wangwu', loadOverview);
+  const live = data?.statuses.find((item) => item.name === '已上线')?.count ?? 0;
+  const drills = [
+    ['live', '新增上线', useLedgerDrill('live', data?.year)],
+    ['development', '开发新增', useLedgerDrill('development', data?.year)],
+    ['token', 'Token 用量', useLedgerDrill('token', data?.year)],
+    ['deployment', '已部署（当前存量）', useLedgerDrill('deployment')],
+  ] as const;
   const kpiItems: KpiItem[] = data
     ? [
         {
-          label: '智能体总数',
+          label: '年度新增智能体',
           value: number(data.agents),
           unit: '个',
-          subText: '已上线 + 开发中台账',
+          subText: `新增上线 ${live} · 开发新增 ${data.agents - live}`,
           tone: 'cyan',
           icon: <RobotOutlined />,
         },
         {
-          label: '累计 Token 总量',
+          label: '年度 Token 用量',
           value: number(
             Number(data.tokenAmount) >= 10000 ? Number(data.tokenAmount) / 10000 : data.tokenAmount,
           ),
           unit: Number(data.tokenAmount) >= 10000 ? '亿' : '万',
-          subText: `${number(data.tokenAmount)} 万 Token`,
+          subText: `含往年上线 · ${number(data.tokenAmount)} 万 Token`,
           tone: 'amber',
           icon: <ThunderboltOutlined />,
         },
         {
-          label: '服务客户数',
+          label: '年度新增智能体客户数',
           value: number(data.customers),
           unit: '家',
           subText: '按最终客户名称去重',
@@ -64,10 +72,10 @@ export default function WangwuCockpit() {
           icon: <TeamOutlined />,
         },
         {
-          label: '参与省份数',
-          value: number(data.provinces),
-          unit: '个',
-          subText: '智能体覆盖 + 万悟已部署',
+          label: '万悟已部署 · 当前存量',
+          value: number(data.deployments),
+          unit: '条',
+          subText: `已部署 ${data.deployedProvinces} 省 · 综合参与 ${data.provinces} 省`,
           tone: 'blue',
           icon: <EnvironmentOutlined />,
         },
@@ -82,9 +90,8 @@ export default function WangwuCockpit() {
       provinceScope={provinceScope}
       controls={
         <>
-          <span className="ndi-ck-panel-note">
-            {data ? `${selectedProvince || scopeNames[data.scope]}可见范围` : '当前可见范围'}
-          </span>
+          <span className="ndi-ck-panel-note">统计年度</span>
+          {yearSelect}
           <button
             type="button"
             className="ndi-ck-icon-btn"
@@ -94,14 +101,31 @@ export default function WangwuCockpit() {
             onClick={() => void refresh()}
           >
             <ReloadOutlined spin={busy} aria-hidden="true" />
-            <span>刷新</span>
           </button>
         </>
       }
       footer={
         data && (
           <>
-            <span>当前台账状态 · Token 为全部已登记月份累计 · 评审不参与统计</span>
+            <span>
+              {data.year} 年 1–{data.currentMonth} 月新增及用量 · 部署为当前存量
+            </span>
+            <div className="ndi-ck-pill-group is-compact">
+              {drills.map(
+                ([key, label, open]) =>
+                  open && (
+                    <button
+                      type="button"
+                      key={key}
+                      className="ndi-ck-pill"
+                      data-testid={`wangwu-${key}-drill`}
+                      onClick={() => void open(selectedProvince)}
+                    >
+                      {label}
+                    </button>
+                  ),
+              )}
+            </div>
             <span className="ndi-ck-num">
               更新于{' '}
               {new Date(data.generatedAt).toLocaleString('zh-CN', {
@@ -123,23 +147,23 @@ export default function WangwuCockpit() {
 
             <TechPanel
               id="ww-map"
-              title="省分累计 Token 分布"
+              title="省分年度 Token 分布"
               icon={<CompassOutlined />}
               note={(selectedProvince || scopeNames[data.scope]) + '可见范围'}
               className="ndi-ck-wangwu-map"
             >
-              <WangwuMap regions={data.regions} />
+              <WangwuMap year={data.year} regions={data.regions} />
             </TechPanel>
 
             <TechPanel
               id="ww-ranking"
-              title="客户维度 · 已上线智能体排行"
+              title="客户维度 · 新增上线智能体排行"
               icon={<TrophyOutlined />}
               note={`共 ${data.customerRanking.length} 家`}
               className="ndi-ck-wangwu-ranking"
             >
               <RankBarList
-                emptyText="暂无已上线智能体客户排行"
+                emptyText="暂无新增上线智能体客户排行"
                 items={data.customerRanking.map((r) => ({
                   id: r.name,
                   name: r.name,

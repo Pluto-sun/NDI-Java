@@ -15,14 +15,9 @@ import {
   TrophyOutlined,
 } from '@ant-design/icons';
 import { memo, useEffect, useState } from 'react';
+import { useAnnualScope } from '../../shared/cockpit/annualScope';
 import { AmountMap, Loading } from '../../shared/cockpit/Panels';
-import {
-  CockpitScreen,
-  KpiGrid,
-  TechPanel,
-  useCockpitProvinceScope,
-  type KpiItem,
-} from '../../shared/cockpit/CockpitShell';
+import { CockpitScreen, KpiGrid, TechPanel, type KpiItem } from '../../shared/cockpit/CockpitShell';
 import './revenueAmounts.css';
 import { revenueSmartMoney, revenueAmount } from './format';
 
@@ -81,7 +76,7 @@ function Metrics({ data, province }: { data: AnnualOverview; province: string })
       icon: <RobotOutlined />,
     },
     {
-      label: '本月计收金额',
+      label: `${data.currentMonth}月计收金额`,
       value: monthSmart.value,
       unit: monthSmart.unit,
       hint: monthSmart.wanText,
@@ -101,7 +96,7 @@ function Metrics({ data, province }: { data: AnnualOverview; province: string })
 }
 
 const RevenueMap = memo(function RevenueMap({ data }: { data: AnnualOverview }) {
-  const drill = useLedgerDrill('revenue', data.year);
+  const drill = useLedgerDrill('revenue', data.year, data.currentMonth);
   return (
     <AmountMap
       onSelectName={drill}
@@ -131,8 +126,8 @@ export default function RevenueCockpit() {
   }, []);
 
   const [productBucket, setProductBucket] = useState<RevenueProductBucket>('ALL');
-  const { data, error, busy, refresh, provinceScope, selectedProvince } =
-    useCockpitProvinceScope(loadAnnualOverview);
+  const { data, error, busy, refresh, yearSelect, provinceScope, selectedProvince } =
+    useAnnualScope('revenue', loadAnnualOverview);
 
   return (
     <CockpitScreen
@@ -142,9 +137,8 @@ export default function RevenueCockpit() {
       provinceScope={provinceScope}
       controls={
         <>
-          {data && (
-            <span className="ndi-ck-panel-note ndi-ck-num">统计年度 {data.year} 年 · 费用账期</span>
-          )}
+          <span className="ndi-ck-panel-note">统计年度</span>
+          {yearSelect}
           <button
             type="button"
             className="ndi-ck-icon-btn"
@@ -162,9 +156,9 @@ export default function RevenueCockpit() {
         data && (
           <>
             <span>
-              按费用账期与生效认定统计 · 计收范围{' '}
+              {data.year} 年 1–{data.currentMonth} 月按费用账期与生效认定统计 · 计收范围{' '}
               {selectedProvince || (data.nationalRevenue ? '全国' : '当前可见范围')} ·
-              格物差距按当年签约且格物签约额大于零的正式项目统计 ·{' '}
+              格物差距按所选年度签约且格物签约额大于零的正式项目统计 ·{' '}
               {selectedProvince || scope[data.projectScope]}
             </span>
           </>

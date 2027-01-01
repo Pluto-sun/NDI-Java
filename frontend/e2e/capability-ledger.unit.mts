@@ -68,3 +68,19 @@ test('上线字典、转上线预填和旧配置丢弃两项计收字段及别�
   assert.deepEqual(Object.keys(liveValues(options)), current);
   assert.equal(fields.length, 7);
 });
+
+test('智能体列表和导出保留合法年度和口径，部署只保留省分及进度', () => {
+  for (const basis of ['token', 'live', 'development']) {
+    const rules = capabilityRules[basis === 'development' ? 'agents-development' : 'agents-live'];
+    const query = 'year=2025&yearBasis=' + basis;
+    assert.equal(cleanLedgerQuery(query, rules).params.toString(), query);
+    assert.equal(cleanLedgerQuery('year=0202', rules).params.size, 0);
+  }
+  assert.equal(
+    cleanLedgerQuery(
+      'provinceId=gd&year=2025&yearBasis=token',
+      capabilityRules.wangwu,
+    ).params.toString(),
+    'provinceId=gd',
+  );
+});
