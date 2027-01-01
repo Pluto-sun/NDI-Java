@@ -164,13 +164,9 @@ public final class ListSortFields {
             case "AGENTS_LIVE" -> {
                 fields.put("省分", "p.province_name");
                 for (var key : new String[]{"接口人", "省分智能化接口人", "环节", "智能体名称", "应用项目名称",
-                        "最终客户名称", "智能体包含组件情况", "是否为三方生态迁移", "是否计收", "上线月份", "计收月份"}) {
+                        "最终客户名称", "智能体包含组件情况", "是否为三方生态迁移", "上线月份", "计收月份"}) {
                     fields.put(key, text("e.details", key));
                 }
-                fields.put("是否在计收表中出现",
-                        "COALESCE(" + text("e.details", "是否在计收表中出现")
-                                + "," + text("e.details", "是否在子辉的计收表出现")
-                                + "," + text("e.details", "是否同步到计收表") + ")");
                 fields.put("updated-at", "e.updated_at");
             }
             case "AGENTS_DEVELOPMENT" -> {

@@ -1,5 +1,6 @@
 package com.pluto.ndi.capabilities;
 
+import com.pluto.ndi.shared.filter.LiveAgentFields;
 import com.pluto.ndi.shared.filter.ListFilters;
 
 import com.pluto.ndi.shared.reporting.DashboardSummary;
@@ -72,7 +73,7 @@ public abstract class IntelligenceController extends ImportControllerBase {
                         "required",
                         kind.required,
                         "options",
-                        IntelligenceKind.OPTIONS,
+                        kind.options(),
                         "months",
                         IntelligenceKind.MONTHS));
     }
@@ -117,7 +118,7 @@ public abstract class IntelligenceController extends ImportControllerBase {
         switch (kind) {
             case WANGWU -> notes.add("部署进度请从下拉列表选择。版本更新日期须完整到日，例如 2026-05-15。");
             case AGENTS_LIVE -> {
-                notes.add("环节、是否为三方生态迁移、是否计收、是否在计收表中出现请从下拉列表选择。");
+                notes.add("环节、是否为三方生态迁移请从下拉列表选择。");
                 notes.add("上线月份、计收月份填写年月，例如 2026-05。");
                 notes.add("月度 Token 单独导入，首行填写系统ID或省分和智能体名称，以及用量列，例如 5月Token量（万）。");
                 notes.add("每月用量只填一列，单位为万。公式请粘贴为值，Token量-截图列的图片不会导入。");
@@ -141,9 +142,10 @@ public abstract class IntelligenceController extends ImportControllerBase {
     public static com.pluto.ndi.shared.excel.ExportColumnSelector.Spec exportSpec(IntelligenceKind kind) {
       var fields = new ArrayList<>(kind.fields);
       fields.add("更新时间");
-      return com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
-          .alias("updated-at", "更新时间")
-          .build();
+      var builder = com.pluto.ndi.shared.excel.ExportColumnSelector.Spec.builder(fields)
+          .alias("updated-at", "更新时间");
+      if (kind == IntelligenceKind.AGENTS_LIVE) builder.ignoreRetired(LiveAgentFields.RETIRED);
+      return builder.build();
     }
 
     @GetMapping("/export.csv")

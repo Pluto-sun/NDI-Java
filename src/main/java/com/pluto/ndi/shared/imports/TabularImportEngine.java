@@ -113,7 +113,7 @@ public abstract class TabularImportEngine<C> {
     public Task current(UUID actor) {
         authorize(actor);
         // 暂存任务恢复时使用当前字段说明，与服务端映射校验保持一致。
-        return tasks.find(actor)
+        return restored(actor)
                 .map(stored -> {
                     var task = stored.task().withFieldRules(rules());
                     if (task.batch() != null && "PREVIEWED".equals(task.batch().status())) {
@@ -233,6 +233,8 @@ public abstract class TabularImportEngine<C> {
         cleanup(stored.bucket(), stored.key(), true);
     }
 
+    protected Set<String> excludedFailureColumns() { return Set.of(); }
+
     protected boolean preserveRawNumbers() { return false; }
 
     public byte[] originalFailedRows(UUID actor, UUID batch) throws java.io.IOException {
@@ -261,7 +263,7 @@ public abstract class TabularImportEngine<C> {
                 throw invalid("旧任务缺少可用的失败原因，请重新预检后导出");
         }
         var config = task.configuration();
-        return ExcelWorkbook.originalRows(readSource(stored), config.sheetName(), config.headerRowNo(), failures, List.of(), preserveRawNumbers());
+        return ExcelWorkbook.originalRows(readSource(stored), config.sheetName(), config.headerRowNo(), failures, List.of(), preserveRawNumbers(), excludedFailureColumns());
     }
 
     private byte[] readSource(ImportTaskStore.Stored stored) {
@@ -277,6 +279,8 @@ public abstract class TabularImportEngine<C> {
         return "PREVIEWED".equals(current.status()) ? enrichPreviewBatch(actor, current) : current;
     }
 
+    protected boolean ignoreRevisionField(String field) { return false; }
+
     protected boolean canReviseField(Configuration config, String field) {
         return fields().contains(field);
     }
@@ -289,8 +293,9 @@ public abstract class TabularImportEngine<C> {
         var old = stored.task();
         if (changes == null
                 || changes.isEmpty()
-                || changes.keySet().stream().anyMatch(field -> !canReviseField(old.configuration(), field))
-                || changes.values().stream().anyMatch(v -> v == null || v.length() > 5000))
+                || changes.entrySet().stream().anyMatch(change -> !ignoreRevisionField(change.getKey())
+                        && (!canReviseField(old.configuration(), change.getKey())
+                        || change.getValue() == null || change.getValue().length() > 5000)))
             throw invalid("修正字段无效");
         var rows = new ArrayList<Row>();
         boolean found = false;
@@ -302,7 +307,9 @@ public abstract class TabularImportEngine<C> {
             if (row.revisionNo() != revision) throw conflict();
             found = true;
             var cells = cells(row);
-            changes.forEach((field, value) -> cells.put(field, ImportCellValues.text(field, value)));
+            changes.forEach((field, value) -> {
+                if (!ignoreRevisionField(field)) cells.put(field, ImportCellValues.text(field, value));
+            });
             rows.add(new Row(rowNo, "", "[]", null, encode(cells), revision + 1, null));
         }
         if (!found) throw conflict();
@@ -535,14 +542,22 @@ public abstract class TabularImportEngine<C> {
         return new Validation<>(enrichPreviewBatch(actor, previewBatch), commands, duplicates);
     }
 
+    protected Task restoreTask(UUID actor, Task task) {
+        return task;
+    }
+
+    private Optional<ImportTaskStore.Stored> restored(UUID actor) {
+        return tasks.find(actor).map(stored -> with(stored, restoreTask(actor, stored.task())));
+    }
+
     private ImportTaskStore.Stored require(UUID actor, UUID id, long version) {
-        var stored = tasks.find(actor).orElseThrow(this::conflict);
+        var stored = restored(actor).orElseThrow(this::conflict);
         if (!stored.task().id().equals(id) || stored.task().version() != version) throw conflict();
         return stored;
     }
 
     private ImportTaskStore.Stored batchTask(UUID actor, UUID batch) {
-        var stored = tasks.find(actor).orElseThrow(this::conflict);
+        var stored = restored(actor).orElseThrow(this::conflict);
         if (stored.task().batch() == null || !stored.task().batch().batchId().equals(batch))
             throw conflict();
         return stored;

@@ -247,4 +247,22 @@ class ListColumnConfigurationServiceTest {
         verify(mapper).settings(list, order, List.of(), List.of());
         verify(audit).record(eq(adminId), eq("LIST_COLUMN_CONFIGURATION"), any(), eq("LIST_CONFIGURATION_RESET"), any());
     }
+
+    @Test
+    void liveConfigurationAcceptsOldOrderWithoutRestoringRetiredFields() {
+        var key = ListColumnCatalog.AGENTS_LIVE;
+        var order = new java.util.ArrayList<>(key.fields().stream().map(ListColumnCatalog.Field::id).toList());
+        order.add("是否计收");
+        order.add("是否在计收表中出现");
+        var sortable = List.of("是否在子辉的计收表出现", "计收月份");
+        var hidden = List.of("是否同步到计收表");
+        when(mapper.settings(key)).thenReturn(new ListColumnConfigurationMapper.Settings(order, sortable, hidden, 2));
+        when(mapper.read(key)).thenReturn(List.of("是否计收"));
+        var saved = service.saveAll(adminId, key, List.of("是否计收"), order, sortable, hidden, 2);
+        assertThat(saved.defaultOrder()).doesNotContain("是否计收", "是否在计收表中出现");
+        assertThat(saved.sortableFields()).containsExactly("计收月份");
+        assertThat(saved.hiddenFields()).isEmpty();
+        assertThat(saved.fixedFields()).isEmpty();
+        assertThat(ListSortFields.fields("AGENTS_DEVELOPMENT")).containsKey("是否计收");
+    }
 }

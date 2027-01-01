@@ -58,7 +58,7 @@ abstract class GewuImportScenarios extends ApplicationMySqlIT {
         var auth = new UsernamePasswordAuthenticationToken(new ActorPrincipal(admin()), null, List.of());
         var expected = Map.of(
                 wangwu, List.of("省分", "部署进度"),
-                liveAgents, List.of("省分", "环节", "是否为三方生态迁移", "是否计收", "是否在计收表中出现"),
+                liveAgents, List.of("省分", "环节", "是否为三方生态迁移"),
                 developmentAgents, List.of("省分", "环节", "状态", "是否为三方生态迁移", "是否计收"));
         for (var item : expected.entrySet()) {
             var controller = item.getKey();
@@ -74,6 +74,10 @@ abstract class GewuImportScenarios extends ApplicationMySqlIT {
                         ExcelHeader.title(header.getCell(rule.getRegions().getCellRangeAddresses()[0].getFirstColumn())
                                 .getStringCellValue())).containsExactlyInAnyOrderElementsOf(item.getValue());
                 assertThat(book.isSheetHidden(1)).isTrue();
+                if (controller == liveAgents) {
+                    header.createCell(header.getLastCellNum()).setCellValue(ExcelHeader.required("是否计收", "已计收"));
+                    header.createCell(header.getLastCellNum()).setCellValue("是否同步到计收表");
+                }
                 var row = sheet.createRow(1);
                 row.createCell(1).setCellValue("无效省分");
                 book.write(output);
@@ -92,12 +96,18 @@ abstract class GewuImportScenarios extends ApplicationMySqlIT {
                         new ImportControllerBase.Save(upload.id(), upload.version(), 2, config, null)).data();
                 var preview = controller.save(auth,
                         new ImportControllerBase.Save(mapped.id(), mapped.version(), 3, config, null)).data();
+                if (controller == liveAgents) {
+                    assertThat(preview.configuration().fieldMapping()).doesNotContainKeys("是否计收", "是否同步到计收表");
+                    assertThat(preview.batch().rows().getFirst().sourceCellsJson()).doesNotContain("是否计收", "是否同步到计收表");
+                }
                 assertThat(preview.batch().failedRows()).isEqualTo(1);
                 var bytes = controller.originalFailedRows(auth, preview.batch().batchId()).getBody();
                 try (var exported = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
                     assertThat(exported.getSheetAt(0).getRow(1).getCell(1).getStringCellValue())
                             .isEqualTo("无效省分");
                     var sheetOut = exported.getSheetAt(0);
+                    if (controller == liveAgents) sheetOut.getRow(0).forEach(cell ->
+                            assertThat(cell.toString()).doesNotContain("是否计收", "是否同步到计收表"));
                     var reason = sheetOut.getRow(1).getCell(sheetOut.getRow(0).getLastCellNum() - 1);
                     assertThat(String.join("；", new com.fasterxml.jackson.databind.ObjectMapper().readValue(preview.batch().rows().getFirst().errorsJson(), new com.fasterxml.jackson.core.type.TypeReference<java.util.List<String>>(){}))).isEqualTo(reason.getStringCellValue());
                 }
@@ -119,7 +129,17 @@ abstract class GewuImportScenarios extends ApplicationMySqlIT {
         var saved = intelligence.save(actor, live, null, null, liveInput);
         assertThatThrownBy(() -> intelligence.save(actor, live, null, null, liveInput))
                 .hasMessageContaining("相同业务唯一键");
-        intelligence.save(actor, live, saved.id(), saved.version(), liveInput);
+        assertThat(saved.fields()).doesNotContainKeys("是否计收", "是否同步到计收表");
+        jdbc.update("""
+                UPDATE intelligence_capability SET details=JSON_SET(details,
+                    '$.是否计收','历史值','$.是否在子辉的计收表出现','历史别名') WHERE id=UUID_TO_BIN(?)
+                """, saved.id().toString());
+        assertThat(intelligence.detail(actor, live, saved.id(), false).fields())
+                .doesNotContainKeys("是否计收", "是否在子辉的计收表出现", "是否在计收表中出现");
+        var edited = intelligence.save(actor, live, saved.id(), saved.version(), liveInput);
+        assertThat(edited.fields()).doesNotContainKeys("是否计收", "是否在子辉的计收表出现", "是否同步到计收表");
+        assertThat(jdbc.queryForObject("SELECT details FROM intelligence_capability WHERE id=UUID_TO_BIN(?)",
+                String.class, saved.id().toString())).contains("历史值", "历史别名").doesNotContain("是否同步到计收表");
         intelligence.save(actor, live, null, null, new IntelligenceService.Input(jiangxi, liveFields));
         var otherLiveFields = new java.util.HashMap<>(liveFields);
         otherLiveFields.put("应用项目名称", "另一个应用项目");

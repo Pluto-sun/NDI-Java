@@ -184,8 +184,6 @@ public final class ImportTemplateCatalog {
                 f("智能体功能简述", REQUIRED, "简述智能体核心功能"),
                 f("智能体包含组件情况", OPTIONAL, "如知识库、工作流等"),
                 f("是否为三方生态迁移", REQUIRED, "从下拉选择：是/否"),
-                f("是否计收", REQUIRED, "从下拉选择：已计收/未计收"),
-                f("是否在计收表中出现", REQUIRED, "从下拉选择：是/否"),
                 f("上线月份", OPTIONAL, "格式 YYYY-MM，如 2026-05"),
                 f("计收月份", OPTIONAL, "格式 YYYY-MM，如 2026-05")));
 

@@ -45,6 +45,8 @@ abstract class AgentPromotionScenarios extends ApplicationMySqlIT {
     }
     @Test void promotesAndAuditsAtomically() throws Exception {
         var body = promote(0).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(body).path("data").path("fields").toString())
+                .doesNotContain("是否计收", "是否在计收表中出现");
         var target = json.readTree(body).path("data").path("id").asText();
         assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM intelligence_capability WHERE id=UUID_TO_BIN(?)",Boolean.class,source.toString())).isTrue();
         var detail = json.readTree(jdbc.queryForObject("SELECT detail FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?) AND event_type='INTELLIGENCE_CAPABILITY_PROMOTED_LIVE'",String.class,source.toString()));

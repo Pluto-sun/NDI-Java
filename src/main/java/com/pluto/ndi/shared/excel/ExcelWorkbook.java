@@ -299,6 +299,12 @@ public final class ExcelWorkbook {
     public static byte[] originalRows(byte[] source, String sheetName, int headerRowNumber,
             Map<Integer, List<String>> failures, List<ExportPicture> pictures, boolean preserveRawNumbers)
             throws IOException {
+        return originalRows(source, sheetName, headerRowNumber, failures, pictures, preserveRawNumbers, Set.of());
+    }
+
+    public static byte[] originalRows(byte[] source, String sheetName, int headerRowNumber,
+            Map<Integer, List<String>> failures, List<ExportPicture> pictures, boolean preserveRawNumbers,
+            Set<String> excludedColumns) throws IOException {
         try (var original = new XSSFWorkbook(new ByteArrayInputStream(source));
                 var result = new XSSFWorkbook()) {
             var input = original.getSheet(sheetName);
@@ -309,7 +315,10 @@ public final class ExcelWorkbook {
             var header = input.getRow(headerRowNumber - 1);
             var formatter = new DataFormatter(Locale.CHINA);
             var titles = new HashSet<String>();
+            var excluded = new TreeSet<Integer>();
             for (var cell : header) {
+                if (!excludedColumns.isEmpty() && excludedColumns.contains(ExcelHeader.title(formatter.formatCellValue(cell))))
+                    excluded.add(cell.getColumnIndex());
                 titles.add(formatter.formatCellValue(cell).strip());
                 if (cell.getCellType() == CellType.FORMULA
                         && cell.getCachedFormulaResultType() == CellType.STRING)
@@ -318,6 +327,7 @@ public final class ExcelWorkbook {
             int reasonColumn = header.getLastCellNum();
             for (var rowNumber : failures.keySet())
                 reasonColumn = Math.max(reasonColumn, input.getRow(rowNumber - 1).getLastCellNum());
+            reasonColumn -= excluded.size();
             String reasonTitle = "失败原因";
             if (titles.contains(reasonTitle)) {
                 reasonTitle = "预检失败原因";
@@ -337,7 +347,9 @@ public final class ExcelWorkbook {
                 Row sourceRow = input.getRow(sourceRows.get(index) - 1);
                 var targetRow = output.createRow(index);
                 for (var cell : sourceRow) {
-                    var target = targetRow.createCell(cell.getColumnIndex());
+                    int column = cell.getColumnIndex();
+                    if (excluded.contains(column)) continue;
+                    var target = targetRow.createCell(excluded.isEmpty() ? column : column - excluded.headSet(column).size());
                     // 未映射列可能含公式；只复制其缓存值，避免行号变化后计算出不同结果。
                     var type = cell.getCellType() == CellType.FORMULA
                             ? cell.getCachedFormulaResultType() : cell.getCellType();
