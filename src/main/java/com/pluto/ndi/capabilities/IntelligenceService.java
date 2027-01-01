@@ -628,16 +628,51 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
 
     public void complete(UUID actor, UUID agent, UUID token, UUID document) {
         detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true, "edit");
-        var old = requireToken(actor, agent, token);
+        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, false);
+        var old = lockedToken(agent, token);
         documents.completeUpload(SCREENSHOT, token, actor, document);
         if (document.equals(old.screenshotId())) return;
         jdbc.update(
                 "UPDATE intelligence_token SET screenshot_id=UUID_TO_BIN(:document) WHERE"
                     + " id=UUID_TO_BIN(:token)",
                 Map.of("document", document.toString(), "token", token.toString()));
-        if (old.screenshotId() != null) documents.delete(SCREENSHOT, token, old.screenshotId());
+        if (old.screenshotId() != null) releaseScreenshot(token, old.screenshotId());
         touch(agent);
         audit.record(actor, "MONTHLY_USAGE", token, "SCREENSHOT_UPLOADED", Map.of("documentId", document, "agentId", agent));
+    }
+
+    // 与替换共用当前读，避免等待父行锁后从旧快照取得已被替换的图片。
+    private Token lockedToken(UUID agent, UUID token) {
+        return tokens(agent, true).stream()
+                .filter(row -> row.id().equals(token))
+                .findFirst()
+                .orElseThrow(() -> failure(HttpStatus.NOT_FOUND, "月度记录不存在"));
+    }
+
+    public void deleteScreenshot(UUID actor, UUID agent, UUID token, UUID document) {
+        detail(actor, IntelligenceKind.AGENTS_LIVE, agent, true, "edit");
+        var current = lockedToken(agent, token);
+        if (!document.equals(current.screenshotId()) || !documents.isUsable(SCREENSHOT, token, document, SCREENSHOT))
+            throw failure(HttpStatus.CONFLICT, "截图已变化，请刷新后重试");
+
+        int updated = jdbc.update("""
+                UPDATE intelligence_token SET screenshot_id=NULL
+                 WHERE agent_id=UUID_TO_BIN(:agent) AND id=UUID_TO_BIN(:token)
+                   AND screenshot_id=UUID_TO_BIN(:document)
+                """, Map.of("agent", agent.toString(), "token", token.toString(), "document", document.toString()));
+        if (updated != 1) throw failure(HttpStatus.CONFLICT, "截图已变化，请刷新后重试");
+        releaseScreenshot(token, document);
+        touch(agent);
+        audit.record(actor, "MONTHLY_USAGE", token, "SCREENSHOT_DELETED",
+                Map.of("agentId", agent, "documentId", document));
+    }
+
+    private void releaseScreenshot(UUID token, UUID document) {
+        // 新绑定由文档 scopeId 限定在当前月度记录，历史共享引用保守保留。
+        var references = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM intelligence_token WHERE screenshot_id=UUID_TO_BIN(:document)",
+                Map.of("document", document.toString()), Long.class);
+        if (Long.valueOf(0).equals(references)) documents.delete(SCREENSHOT, token, document);
     }
 
     public DownloadIntent download(UUID actor, UUID agent, UUID token) {

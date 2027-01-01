@@ -41,7 +41,7 @@ UNIT = {
         ProjectImportWorkbookWriterTest ProjectMonthlySnapshotServiceTest ProjectNameMatcherTest ProjectNarrativeTextTest ProjectNationalSummaryTest
         ProjectBindingAccountsTest ProjectPlanningFieldsTest ProjectQueryTest ProjectServiceTest''',
     'opportunities scheduling capability revenue': 'CockpitProvincesTest',
-    'opportunities admin': 'DocumentServiceTest',
+    'opportunities admin capability': 'DocumentServiceTest',
     'formal': 'FormalDeletionTest FormalExportTest FormalMergeRulesTest FormalRulesTest FormalRegionTest FormalSnapshotArchitectureTest FormalWorkbookTest',
     'formal revenue': 'FormalRevenueSyncCalculatorTest',
     'revenue': '''
@@ -52,7 +52,7 @@ UNIT = {
         SchedulingOverviewServiceTest''',
     'capability': '''
         ArchiveUploadPolicyTest CapabilityImportDayTest CapabilityImportReferenceTest CapabilityTemplateTest
-        DeviceProjectTest GewuArchiveServiceTest MonthlyTokenImportTest MonthlyTokenWorkbookTest WangwuCockpitServiceTest''',
+        DeviceProjectTest GewuArchiveServiceTest MonthlyTokenImportTest MonthlyTokenWorkbookTest TokenScreenshotTest WangwuCockpitServiceTest''',
     'admin': '''
         AuditWriterTest OperationLogTest FeedbackRulesTest AccountImportRulesTest AccountImportServiceTest BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
         ProvinceCityMatcherTest RecordDeletionTest RemovedDeletionRouteTest RestoreSafetyTest TestSchedulingConfigurationTest''',

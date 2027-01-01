@@ -52,6 +52,16 @@ public class LiveAgentController extends IntelligenceController {
         return responses.success(null);
     }
 
+    @DeleteMapping("/{id}/tokens/{token}/screenshot/{document}")
+    public ApiResponse<?> deleteScreenshot(
+            Authentication auth,
+            @PathVariable UUID id,
+            @PathVariable UUID token,
+            @PathVariable UUID document) {
+        service.deleteScreenshot(actor(auth), id, token, document);
+        return responses.success(null);
+    }
+
     @GetMapping("/{id}/tokens/{token}/screenshot")
     public ApiResponse<?> download(
             Authentication auth, @PathVariable UUID id, @PathVariable UUID token) {
