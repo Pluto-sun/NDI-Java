@@ -38,7 +38,7 @@ UNIT = {
         ProjectAttributionFilterTest ProjectContextServiceTest ProjectCsvWriterTest ProjectDraftServiceTest
         ProjectDuplicateServiceTest ProjectExcelReaderTest ProjectExpertNamesTest ProjectExportFieldTest
         ProjectExportRowServiceTest ProjectExportServiceTest ProjectHistoryServiceTest ProjectImportAttributesTest
-        ProjectImportWorkbookWriterTest ProjectNameMatcherTest ProjectNarrativeTextTest ProjectNationalSummaryTest
+        ProjectImportWorkbookWriterTest ProjectMonthlySnapshotServiceTest ProjectNameMatcherTest ProjectNarrativeTextTest ProjectNationalSummaryTest
         ProjectPlanningFieldsTest ProjectQueryTest ProjectServiceTest''',
     'opportunities scheduling capability revenue': 'CockpitProvincesTest',
     'opportunities admin': 'DocumentServiceTest',

@@ -171,14 +171,14 @@ public class ProjectMonthlySnapshotService {
             }
         }
         var cityNames = organizations.findCityNames(pending.stream().map(item -> item.state().cityId)
-                .distinct().toList());
+                .filter(Objects::nonNull).distinct().toList());
         Map<String, String> industryNames = industries.findAllById(pending.stream()
                 .map(item -> item.state().industryCode).filter(Objects::nonNull).distinct().toList()).stream()
                 .collect(Collectors.toMap(item -> item.industryCode(), item -> item.industryName()));
         for (var item : pending) {
             var state = item.state();
             snapshots.insert(new Snapshot(item.projectId(), month, state.provinceId, state.cityId,
-                    cityNames.getOrDefault(state.cityId, state.cityId.toString()), state.industryCode,
+                    state.cityId == null ? null : cityNames.getOrDefault(state.cityId, state.cityId.toString()), state.industryCode,
                     state.industryCode == null ? "未填写" : industryNames.getOrDefault(state.industryCode, state.industryCode),
                     state.stageCode, state.totalAmount, state.categories, 0), at);
         }
