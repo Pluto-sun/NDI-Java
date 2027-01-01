@@ -29,9 +29,17 @@ public class WangwuCockpitMapper {
             }
             case PROVINCE -> {
                 args.addValue("provinces", scope.provinceIds().stream().map(UUID::toString).toList());
-                yield " AND BIN_TO_UUID(e.province_id) IN (:provinces)";
+                if (scope.additionalCity() == null) yield " AND BIN_TO_UUID(e.province_id) IN (:provinces)";
+                args.addValue("extraProvince", scope.additionalCityProvince().toString());
+                args.addValue("extraCity", scope.additionalCity().toString());
+                yield " AND (BIN_TO_UUID(e.province_id) IN (:provinces) OR "
+                        + "(e.province_id=UUID_TO_BIN(:extraProvince) AND e.city_id=UUID_TO_BIN(:extraCity)))";
             }
         };
+        if (scope.selectedProvince() != null) {
+            args.addValue("selected", scope.selectedProvince().toString());
+            restriction += " AND e.province_id=UUID_TO_BIN(:selected)";
+        }
         // 先按智能体汇总月度用量，避免同一主记录因多个月份而重复计数。
         return jdbc.query("""
             SELECT BIN_TO_UUID(e.id) id, e.kind, BIN_TO_UUID(e.province_id) province,

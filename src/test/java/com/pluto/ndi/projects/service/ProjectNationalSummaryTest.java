@@ -19,7 +19,7 @@ class ProjectNationalSummaryTest {
       mock(OrganizationDirectory.class), repository, mock(ProjectDashboardActivityRepository.class),
       mock(ProjectResponsiblePersonStore.class), mock(RegionAdcodeCatalog.class),
       mock(ProjectMonthlySnapshotRepository.class),
-      Clock.fixed(Instant.parse("2026-12-16T00:00:00Z"), ZoneOffset.UTC), mock(ProjectTrendImportMapper.class));
+      Clock.fixed(Instant.parse("2026-12-16T00:00:00Z"), ZoneOffset.UTC), mock(ProjectTrendImportMapper.class), mock(com.pluto.ndi.identity.service.CockpitProvinces.class));
 
   @Test
   void listViewerGetsAnnualNationalAggregateWithoutCockpitPermission() {

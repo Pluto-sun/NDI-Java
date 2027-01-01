@@ -18,7 +18,7 @@ class WangwuCockpitServiceTest {
     private final IdentityDirectory identities=mock(IdentityDirectory.class);
     private final WangwuCockpitMapper mapper=mock(WangwuCockpitMapper.class);
     private final WangwuCockpitService service=new WangwuCockpitService(identities,mapper,
-            new RegionAdcodeCatalog(new ObjectMapper()),Clock.fixed(Instant.parse("2026-12-07T00:00:00Z"),ZoneOffset.UTC));
+            new RegionAdcodeCatalog(new ObjectMapper()),Clock.fixed(Instant.parse("2026-12-07T00:00:00Z"),ZoneOffset.UTC), mock(com.pluto.ndi.identity.service.CockpitProvinces.class));
     private final UUID gd=UUID.randomUUID(), hb=UUID.randomUUID(), jx=UUID.randomUUID();
     private Row row(String kind, UUID province, Map<String,String> fields, String token, long count) {
         return new Row(UUID.randomUUID(),kind,province,province.equals(gd)?"广东省":province.equals(hb)?"湖北省":"江西省",fields,new BigDecimal(token),count);

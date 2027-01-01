@@ -40,11 +40,12 @@ UNIT = {
         ProjectExportRowServiceTest ProjectExportServiceTest ProjectHistoryServiceTest ProjectImportAttributesTest
         ProjectImportWorkbookWriterTest ProjectNameMatcherTest ProjectNarrativeTextTest ProjectNationalSummaryTest
         ProjectPlanningFieldsTest ProjectQueryTest ProjectServiceTest''',
+    'opportunities scheduling capability revenue': 'CockpitProvincesTest',
     'opportunities admin': 'DocumentServiceTest',
     'formal': 'FormalDeletionTest FormalExportTest FormalMergeRulesTest FormalRulesTest FormalRegionTest FormalSnapshotArchitectureTest FormalWorkbookTest',
     'formal revenue': 'FormalRevenueSyncCalculatorTest',
     'revenue': '''
-        RevenueAccessScopeTest RevenueDeletionTest RevenueFieldsTest RevenueImportReferenceTest RevenueNationalSummaryTest
+        RevenueAccessScopeTest RevenueProductsTest RevenueDeletionTest RevenueFieldsTest RevenueImportReferenceTest RevenueNationalSummaryTest
         RevenueSourceNormalizerTest RevenueSourceOptionsTest''',
     'scheduling': '''
         ProductionImportMonthTest ProductionImportReferenceTest ProductionOverviewControllerTest

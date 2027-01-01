@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.*;
@@ -22,12 +23,15 @@ import org.springframework.transaction.annotation.Transactional;
 /** 先限定可读范围，再汇总当前主档；归属移动后旧月份自然不再计数。 */
 @Service
 public class ProjectAttributionService {
+    private final CockpitProvinces cockpit;
     private final IdentityDirectory identities;
     private final OrganizationDirectory organizations;
     private final ProjectAttributionMetricRepository repository;
 
     public ProjectAttributionService(IdentityDirectory identities, OrganizationDirectory organizations,
-            ProjectAttributionMetricRepository repository) {
+            ProjectAttributionMetricRepository repository,
+            CockpitProvinces cockpit) {
+        this.cockpit = cockpit;
         this.identities = identities;
         this.organizations = organizations;
         this.repository = repository;
@@ -42,7 +46,7 @@ public class ProjectAttributionService {
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
         var scope = identities.findPermissionScope(actor.id(), "cockpit.projects:view")
                 .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
-        var metrics = repository.summarize(scope, filter);
+        var metrics = repository.summarize(cockpit.filter(scope), filter);
         var effectiveStages = selected.isEmpty() ? Arrays.stream(ProjectStage.values()).filter(ProjectStage::current)
                 .filter(stage -> includeTerminated || stage != ProjectStage.TERMINATED).toList() : selected;
         var byMonthStage = metrics.stream().collect(Collectors.groupingBy(item -> item.month() + ":" + item.stageCode()));

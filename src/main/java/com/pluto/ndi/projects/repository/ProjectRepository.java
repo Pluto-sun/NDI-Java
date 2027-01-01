@@ -20,19 +20,28 @@ public interface ProjectRepository extends JpaRepository<ProjectEntity, UUID>, J
     List<com.pluto.ndi.projects.domain.ProjectExportExpert> findExportExperts(@Param("ids") java.util.Collection<UUID> ids);
 
     @Query("select project.currentStageCode as stageCode, count(project) as projectCount, sum(project.totalAmount) as expectedAmount "
-            + "from ProjectEntity project where project.provinceId in :provinceIds "
+            + "from ProjectEntity project where (project.provinceId in :provinceIds "
+            + "or (project.provinceId = :extraProvince and project.cityId = :extraCity)) "
+            + "and (:selected is null or project.provinceId = :selected) "
             + "and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED') group by project.currentStageCode")
-    List<ProjectStageAggregate> summarizeCurrentStagesByProvinces(java.util.Set<UUID> provinceIds, boolean includeTerminated);
+    List<ProjectStageAggregate> summarizeCurrentStagesByProvinces(java.util.Set<UUID> provinceIds,
+            UUID extraProvince, UUID extraCity, UUID selected, boolean includeTerminated);
 
     @Query("select project.cityId as cityId, count(project) as projectCount, sum(project.totalAmount) as expectedAmount "
-            + "from ProjectEntity project where project.provinceId in :provinceIds "
+            + "from ProjectEntity project where (project.provinceId in :provinceIds "
+            + "or (project.provinceId = :extraProvince and project.cityId = :extraCity)) "
+            + "and (:selected is null or project.provinceId = :selected) "
             + "and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED') group by project.cityId")
-    List<ProjectCityAggregate> summarizeCurrentCitiesByProvinces(java.util.Set<UUID> provinceIds, boolean includeTerminated);
+    List<ProjectCityAggregate> summarizeCurrentCitiesByProvinces(java.util.Set<UUID> provinceIds,
+            UUID extraProvince, UUID extraCity, UUID selected, boolean includeTerminated);
 
     @Query("select project.industryCode as industryCode, count(project) as projectCount, sum(project.totalAmount) as expectedAmount "
-            + "from ProjectEntity project where project.provinceId in :provinceIds "
+            + "from ProjectEntity project where (project.provinceId in :provinceIds "
+            + "or (project.provinceId = :extraProvince and project.cityId = :extraCity)) "
+            + "and (:selected is null or project.provinceId = :selected) "
             + "and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED') group by project.industryCode")
-    List<ProjectIndustryAggregate> summarizeCurrentIndustriesByProvinces(java.util.Set<UUID> provinceIds, boolean includeTerminated);
+    List<ProjectIndustryAggregate> summarizeCurrentIndustriesByProvinces(java.util.Set<UUID> provinceIds,
+            UUID extraProvince, UUID extraCity, UUID selected, boolean includeTerminated);
 
     List<ProjectEntity> findByCityId(UUID cityId);
 
@@ -57,62 +66,65 @@ public interface ProjectRepository extends JpaRepository<ProjectEntity, UUID>, J
             select project.currentStageCode as stageCode, count(project) as projectCount,
                    sum(project.totalAmount) as expectedAmount
             from ProjectEntity project
-            where :includeTerminated = true or project.currentStageCode <> 'TERMINATED'
+            where (:selected is null or project.provinceId = :selected)
+              and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED')
             group by project.currentStageCode
             """)
     List<ProjectStageAggregate> summarizeCurrentStagesNational(
-            @Param("includeTerminated") boolean includeTerminated);
+            @Param("selected") UUID selected, @Param("includeTerminated") boolean includeTerminated);
 
     @Query("""
             select project.cityId as cityId, count(project) as projectCount,
                    sum(project.totalAmount) as expectedAmount
             from ProjectEntity project
-            where :includeTerminated = true or project.currentStageCode <> 'TERMINATED'
+            where (:selected is null or project.provinceId = :selected)
+              and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED')
             group by project.cityId
             """)
     List<ProjectCityAggregate> summarizeCurrentCitiesNational(
-            @Param("includeTerminated") boolean includeTerminated);
+            @Param("selected") UUID selected, @Param("includeTerminated") boolean includeTerminated);
 
     @Query("""
             select project.industryCode as industryCode, count(project) as projectCount,
                    sum(project.totalAmount) as expectedAmount
             from ProjectEntity project
-            where :includeTerminated = true or project.currentStageCode <> 'TERMINATED'
+            where (:selected is null or project.provinceId = :selected)
+              and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED')
             group by project.industryCode
             """)
     List<ProjectIndustryAggregate> summarizeCurrentIndustriesNational(
-            @Param("includeTerminated") boolean includeTerminated);
+            @Param("selected") UUID selected, @Param("includeTerminated") boolean includeTerminated);
 
     @Query("""
             select project.currentStageCode as stageCode, count(project) as projectCount,
                    sum(project.totalAmount) as expectedAmount
             from ProjectEntity project
-            where project.cityId = :cityId
+            where project.cityId = :cityId and (:selected is null or project.provinceId = :selected)
               and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED')
             group by project.currentStageCode
             """)
     List<ProjectStageAggregate> summarizeCurrentStagesByCity(
-            @Param("cityId") UUID cityId, @Param("includeTerminated") boolean includeTerminated);
+            @Param("cityId") UUID cityId, @Param("selected") UUID selected, @Param("includeTerminated") boolean includeTerminated);
 
     @Query("""
             select project.cityId as cityId, count(project) as projectCount,
                    sum(project.totalAmount) as expectedAmount
             from ProjectEntity project
-            where project.cityId = :cityId
+            where project.cityId = :cityId and (:selected is null or project.provinceId = :selected)
               and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED')
             group by project.cityId
             """)
     List<ProjectCityAggregate> summarizeCurrentCitiesByCity(
-            @Param("cityId") UUID cityId, @Param("includeTerminated") boolean includeTerminated);
+            @Param("cityId") UUID cityId, @Param("selected") UUID selected, @Param("includeTerminated") boolean includeTerminated);
 
     @Query("""
             select project.industryCode as industryCode, count(project) as projectCount,
                    sum(project.totalAmount) as expectedAmount
             from ProjectEntity project
-            where project.cityId = :cityId
+            where project.cityId = :cityId and (:selected is null or project.provinceId = :selected)
               and (:includeTerminated = true or project.currentStageCode <> 'TERMINATED')
             group by project.industryCode
             """)
     List<ProjectIndustryAggregate> summarizeCurrentIndustriesByCity(
-            @Param("cityId") UUID cityId, @Param("includeTerminated") boolean includeTerminated);
+            @Param("cityId") UUID cityId, @Param("selected") UUID selected, @Param("includeTerminated") boolean includeTerminated);
 }

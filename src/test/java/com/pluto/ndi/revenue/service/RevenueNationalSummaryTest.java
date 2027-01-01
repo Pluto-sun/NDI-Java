@@ -14,13 +14,14 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class RevenueNationalSummaryTest {
+  private final com.pluto.ndi.identity.service.CockpitProvinces cockpit = mock(com.pluto.ndi.identity.service.CockpitProvinces.class);
   private final UUID actor = UUID.randomUUID();
   private final RevenueAccessService access = mock(RevenueAccessService.class);
   private final RevenueMapper mapper = mock(RevenueMapper.class);
   private final FormalGewuReport contracts = mock(FormalGewuReport.class);
   private final RevenueAnnualOverviewService service = new RevenueAnnualOverviewService(
       access, mapper, contracts, new RegionAdcodeCatalog(new ObjectMapper()),
-      Clock.fixed(Instant.parse("2026-12-16T00:00:00Z"), ZoneOffset.UTC));
+      Clock.fixed(Instant.parse("2026-12-16T00:00:00Z"), ZoneOffset.UTC), cockpit);
 
   @Test
   void listPermissionLoadsNationwideTotalsWithoutCockpitOrProjectPermission() {
@@ -31,9 +32,9 @@ class RevenueNationalSummaryTest {
     when(mapper.annualRecognitions(any(), eq(2026))).thenAnswer(call -> {
       assertThat(((RevenueAccessService.Access) call.getArgument(0)).national()).isTrue();
       return List.of(
-          new RevenueMapper.AnnualRecognition(12, "网络化", "A", "项目1", null, "gd", "广东省", new BigDecimal("100")),
-          new RevenueMapper.AnnualRecognition(12, "数字化", "B", "项目2", "数科", null, null, new BigDecimal("60")),
-          new RevenueMapper.AnnualRecognition(12, "网络化", "C", "冲减", null, "gd", "广东省", new BigDecimal("-20")));
+          new RevenueMapper.AnnualRecognition(12, "网络化", "A", "项目1", null, "gd", "广东省", new BigDecimal("100").movePointRight(4), null),
+          new RevenueMapper.AnnualRecognition(12, "数字化", "B", "项目2", "数科", null, null, new BigDecimal("60").movePointRight(4), null),
+          new RevenueMapper.AnnualRecognition(12, "网络化", "C", "冲减", null, "gd", "广东省", new BigDecimal("-20").movePointRight(4), null));
     });
     var result = service.nationalSummary(actor);
     assertThat(result.total().total()).isEqualByComparingTo("140");
@@ -51,10 +52,35 @@ class RevenueNationalSummaryTest {
         new ProjectUser(actor, "列表用户", null, null, List.of()), false, false, false, false);
     when(access.action(actor, "revenue:view")).thenReturn(permitted);
     when(mapper.annualRecognitions(any(), eq(2026))).thenReturn(List.of(
-        new RevenueMapper.AnnualRecognition(12, "数字化", "A", "已映射", "数科", "gd", "广东省", new BigDecimal("50"))));
+        new RevenueMapper.AnnualRecognition(12, "数字化", "A", "已映射", "数科", "gd", "广东省", new BigDecimal("50").movePointRight(4), null)));
     var result = service.nationalSummary(actor);
     assertThat(result.total().total()).isEqualByComparingTo("50");
     assertThat(result.nationalProvinces().getFirst().total().total()).isEqualByComparingTo("50");
+  }
+
+  @Test
+  void selectedCityUsesOnlyTheGrantedRowsAndKeepsUnclassifiedInTotal() {
+    var gd = UUID.randomUUID();
+    var local = new RevenueAccessService.Access(
+        new ProjectUser(actor, "地市", gd, UUID.randomUUID(), List.of("CITY_REPORTER"), List.of(UUID.randomUUID())),
+        false, false, false, true);
+    when(access.action(actor, "cockpit.revenue:view")).thenReturn(local);
+    when(cockpit.view(false, Set.of(gd))).thenReturn(
+        new com.pluto.ndi.identity.service.CockpitProvinces.View(List.of("广东省"), "广东省", gd));
+    when(contracts.load(actor, 2026, gd)).thenReturn(new FormalGewuReport.Result(
+        com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY, List.of()));
+    when(contracts.productRules()).thenReturn(new com.pluto.ndi.formal.service.FormalProductRules(Map.of()));
+    when(mapper.annualRecognitions(local, 2026, gd)).thenReturn(List.of(
+        new RevenueMapper.AnnualRecognition(1, "数字化", "A", "格物", "数科", gd.toString(), "广东省",
+            new BigDecimal("1.000000000000001"), "格物未映射"),
+        new RevenueMapper.AnnualRecognition(2, null, "B", "历史", null, gd.toString(), "广东省", BigDecimal.ONE, null)));
+    var result = service.load(actor);
+    assertThat(result.nationalProvinces()).hasSize(1);
+    var bar = result.nationalProvinces().getFirst();
+    assertThat(bar.total().total()).isEqualByComparingTo("0.0002000000000000001");
+    assertThat(new ObjectMapper().valueToTree(bar).at("/products/gewu").textValue()).isEqualTo("0.0001000000000000001");
+    assertThat(bar.products().net5g()).isEqualByComparingTo("0");
+    verify(mapper, never()).annualRecognitions(any(), anyInt());
   }
 
   @Test
@@ -63,6 +89,8 @@ class RevenueNationalSummaryTest {
         new ProjectUser(actor, "地市用户", UUID.randomUUID(), UUID.randomUUID(), List.of("CITY_REPORTER")),
         false, false, false, true);
     when(access.action(actor, "cockpit.revenue:view")).thenReturn(local);
+    when(cockpit.view(false, Set.of(local.user().provinceId()))).thenReturn(
+        new com.pluto.ndi.identity.service.CockpitProvinces.View(List.of("广东省"), null, null));
     when(contracts.load(actor, 2026)).thenReturn(new FormalGewuReport.Result(
         com.pluto.ndi.identity.service.ProjectDataScope.Level.CITY, List.of(
             new FormalGewuReport.Contract("A", "gd", "广东省", BigDecimal.ONE,

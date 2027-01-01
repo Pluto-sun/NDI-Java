@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 从已生效的主档事件和进展中读取动态，审批申请本身不进入工作台。 */
 @Service
 public class ProjectActivityService {
+    private final CockpitProvinces cockpit;
 
     private static final int MAX_ACTIVITIES = 500;
 
@@ -35,7 +37,9 @@ public class ProjectActivityService {
     private final Clock clock;
 
     public ProjectActivityService(IdentityDirectory identities, ProjectChangeEventRepository events,
-            ProjectProgressRepository progresses, ObjectMapper objectMapper, Clock clock) {
+            ProjectProgressRepository progresses, ObjectMapper objectMapper, Clock clock,
+            CockpitProvinces cockpit) {
+        this.cockpit = cockpit;
         this.identities = identities;
         this.events = events;
         this.progresses = progresses;
@@ -49,11 +53,14 @@ public class ProjectActivityService {
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
         var scope = identities.findPermissionScope(actor.id(), "cockpit.projects:view")
                 .orElseThrow(com.pluto.ndi.identity.service.RolePermissionService::forbidden);
+        scope = cockpit.filter(scope);
         var since = Instant.now(clock).minus(30, ChronoUnit.DAYS);
         var page = PageRequest.of(0, MAX_ACTIVITIES);
         return Stream.concat(
-                events.findRecentActivities(since, scope.level().name(), scope.organizationId(), scope.provinceIds(), page).stream(),
-                progresses.findRecentActivities(since, scope.level().name(), scope.organizationId(), scope.provinceIds(), page).stream())
+                events.findRecentActivities(since, scope.level().name(), scope.organizationId(), scope.provinceIds(),
+                        scope.additionalCityProvince(), scope.additionalCity(), scope.selectedProvince(), page).stream(),
+                progresses.findRecentActivities(since, scope.level().name(), scope.organizationId(), scope.provinceIds(),
+                        scope.additionalCityProvince(), scope.additionalCity(), scope.selectedProvince(), page).stream())
                 .sorted(Comparator.comparing(ProjectActivitySourceRow::occurredAt).reversed()
                         .thenComparing(ProjectActivitySourceRow::id))
                 .limit(MAX_ACTIVITIES)

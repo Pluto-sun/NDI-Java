@@ -3,6 +3,7 @@ package com.pluto.ndi.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -73,7 +74,56 @@ class OpportunityIT extends SharedMySqlIT {
     class ProfileAndProgress extends ProjectProfileAndProgressScenarios {}
 
     @Nested
-    class Workbench extends ProjectWorkbenchScenarios {}
+    class Workbench extends ProjectWorkbenchScenarios {
+        @Test void provinceIsValidatedBeforeEveryAggregateAndActivityWindow() throws Exception {
+            var outside = createProject();
+            provinceId = java.util.UUID.fromString(jdbc.queryForObject(
+                    "SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code='440000'", String.class));
+            cityId = java.util.UUID.fromString(jdbc.queryForObject(
+                    "SELECT BIN_TO_UUID(id) FROM organization_city WHERE city_code='440100'", String.class));
+            var admin = java.util.UUID.randomUUID();
+            addUserInProvince(admin, null, null, "SYSTEM_ADMIN");
+            cityUserId = java.util.UUID.randomUUID();
+            provinceUserId = java.util.UUID.randomUUID();
+            addUser(cityUserId, "CITY_REPORTER", true);
+            addUser(provinceUserId, "PROVINCE_REPORTER", false);
+            var inside = createProject();
+            jdbc.batchUpdate("""
+                    INSERT INTO project_change_event(id,project_id,event_type,aggregate_version,payload,actor_id,occurred_at)
+                    VALUES(UUID_TO_BIN(UUID()),UUID_TO_BIN(?),'PROJECT_CREATED',?,JSON_OBJECT(),UUID_TO_BIN(?),?)
+                    """, java.util.stream.IntStream.rangeClosed(0, 101)
+                    .mapToObj(i -> new Object[]{(i == 0 ? inside : outside).toString(), 1000 + i, admin.toString(),
+                            java.time.LocalDateTime.of(2026, 1, 15, 12, 0).plusSeconds(i)}).toList());
+            jdbc.update("INSERT IGNORE INTO project_snapshot_import_complete(month_start) VALUES('2026-01-01')");
+            String base = "/api/v1/projects/workbench/";
+            String range = "?from=2026-01&to=2026-01";
+            for (var path : java.util.List.of("dashboard"+range, "dashboard/activities"+range, "recent-activities",
+                    "overview", "breakdown", "map?provinceOnly=true", "history?month=2026-01", "trend"+range,
+                    "stage-trend"+range, "attribution"+range)) {
+                new CockpitRequests(mockMvc, base + path).verify(admin, cityUserId);
+            }
+            var dashboard = new CockpitRequests(mockMvc, base + "dashboard" + range);
+            for (var part : com.pluto.ndi.projects.domain.ProjectDashboardPart.values()) {
+                mockMvc.perform(dashboard.request(cityUserId, "广东省").param("part", part.name()))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.authorizedProvinces[0]").value("广东省"));
+            }
+            var events = new CockpitRequests(mockMvc, base + "dashboard/activities" + range);
+            mockMvc.perform(events.request(admin, "广东省")).andExpect(jsonPath("$.data[0].projectId").value(inside.toString()));
+            mockMvc.perform(events.request(admin, "海南省")).andExpect(jsonPath("$.data").isEmpty());
+            mockMvc.perform(events.request(admin)).andExpect(jsonPath("$.data.length()").value(100));
+            var attribution = new CockpitRequests(mockMvc, base + "attribution" + range);
+            mockMvc.perform(attribution.request(admin, "海南省").param("provinceIds", provinceId.toString()))
+                    .andExpect(jsonPath("$.data.projectCount").value(0));
+            var recent = new CockpitRequests(mockMvc, base + "recent-activities");
+            mockMvc.perform(recent.request(admin, "海南省")).andExpect(jsonPath("$.data").isEmpty());
+            mockMvc.perform(recent.request(admin, "广东省")).andExpect(jsonPath("$.data").isArray());
+            var overview = new CockpitRequests(mockMvc, base + "overview");
+            mockMvc.perform(overview.request(admin, "海南省")).andExpect(jsonPath("$.data.projectCount").value(0));
+            mockMvc.perform(overview.request(cityUserId, "广东省")).andExpect(jsonPath("$.data.projectCount").value(1));
+            jdbc.update("DELETE FROM identity_user_role WHERE user_id=UUID_TO_BIN(?)", cityUserId.toString());
+            mockMvc.perform(dashboard.request(cityUserId, "广东省")).andExpect(status().isForbidden());
+        }
+    }
 
     @Nested
     class SearchAndExport extends ProjectSearchAndExportScenarios {}

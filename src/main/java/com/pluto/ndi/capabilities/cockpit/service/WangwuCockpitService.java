@@ -1,5 +1,6 @@
 package com.pluto.ndi.capabilities.cockpit.service;
 
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import com.pluto.ndi.capabilities.cockpit.domain.WangwuOverview;
 import com.pluto.ndi.capabilities.cockpit.domain.WangwuOverview.*;
 import com.pluto.ndi.capabilities.cockpit.mapper.WangwuCockpitMapper;
@@ -16,24 +17,32 @@ import java.util.*;
 
 @Service
 public class WangwuCockpitService {
+    private final CockpitProvinces cockpit;
     private final IdentityDirectory identities;
     private final WangwuCockpitMapper mapper;
     private final RegionAdcodeCatalog codes;
     private final Clock clock;
     public WangwuCockpitService(IdentityDirectory identities, WangwuCockpitMapper mapper,
-            RegionAdcodeCatalog codes, Clock clock) {
+            RegionAdcodeCatalog codes, Clock clock,
+            CockpitProvinces cockpit) {
+        this.cockpit = cockpit;
         this.identities=identities; this.mapper=mapper; this.codes=codes; this.clock=clock;
     }
     @Transactional(readOnly=true)
     public WangwuOverview overview(UUID actor) {
         var scope=identities.findProjectActor(actor).flatMap(account -> identities.findPermissionScope(account.id(), "cockpit.wangwu:view"))
                 .orElseThrow(() -> com.pluto.ndi.capabilities.util.CapabilityErrors.forbidden());
-        return aggregate(scope.level().name(), mapper.read(scope));
+        var view = cockpit.view(scope);
+        return aggregate(scope.level().name(), mapper.read(view.apply(scope)), view.names());
     }
     private static String value(Row row, String field) {
         return Objects.toString(row.fields().get(field), "").strip();
     }
     public WangwuOverview aggregate(String scope, List<Row> rows) {
+        return aggregate(scope, rows, List.of());
+    }
+
+    private WangwuOverview aggregate(String scope, List<Row> rows, List<String> names) {
         var states=new LinkedHashMap<String,Long>();
         for(var name:List.of("已上线","已完成","开发中","未填写")) states.put(name,0L);
         var stages=new LinkedHashMap<String,long[]>();
@@ -90,6 +99,6 @@ public class WangwuCockpitService {
         return new WangwuOverview(scope,clock.instant(),agents,0,total,customers.size(),provinces.size(),
                 states.entrySet().stream().map(e->new Status(e.getKey(),e.getValue())).toList(),
                 stages.entrySet().stream().map(e->new Stage(e.getKey(),e.getValue()[0],e.getValue()[1],e.getValue()[2],e.getValue()[3])).toList(),
-                regions,tokenCustomers,ranking,new Quality(missingStatus,missingStage,missingCustomer,pending,noToken));
+                regions,tokenCustomers,ranking,new Quality(missingStatus,missingStage,missingCustomer,pending,noToken), names);
     }
 }

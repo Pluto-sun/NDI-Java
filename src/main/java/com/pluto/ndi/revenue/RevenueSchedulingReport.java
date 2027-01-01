@@ -20,8 +20,12 @@ public class RevenueSchedulingReport {
     }
 
     public Result load(UUID actor, MonthRange range) {
+        return load(actor, range, null);
+    }
+
+    public Result load(UUID actor, MonthRange range, UUID selected) {
         var scope = access.action(actor, "cockpit.scheduling:view");
-        return new Result(scope.national(), revenue.schedulingOverview(scope, range));
+        return new Result(scope.national(), revenue.schedulingOverview(scope, range, selected));
     }
 
     /** Aggregate-only exception authorized by production list view, with no row-level output. */

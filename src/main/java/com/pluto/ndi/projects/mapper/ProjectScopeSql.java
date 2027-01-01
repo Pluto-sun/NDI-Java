@@ -10,7 +10,12 @@ public final class ProjectScopeSql {
 
     public static String named(ProjectDataScope scope, String provinceColumn, String cityColumn,
             MapSqlParameterSource parameters) {
-        return switch (scope.level()) {
+        String selected = "";
+        if (scope.selectedProvince() != null) {
+            parameters.addValue("selectedProvince", bytes(scope.selectedProvince()));
+            selected = " AND " + provinceColumn + " = :selectedProvince ";
+        }
+        return selected + switch (scope.level()) {
             case NATIONAL -> "";
             case PROVINCE -> {
                 parameters.addValue("scopeProvinces", scope.provinceIds().stream().sorted().map(ProjectScopeSql::bytes).toList());
@@ -29,7 +34,7 @@ public final class ProjectScopeSql {
     }
 
     public static Positional positional(ProjectDataScope scope, String provinceColumn, String cityColumn) {
-        return switch (scope.level()) {
+        var base = switch (scope.level()) {
             case NATIONAL -> new Positional("", List.of());
             case PROVINCE -> {
                 var provinces = provinceColumn + " IN (" + String.join(",", Collections.nCopies(scope.provinceIds().size(), "?")) + ")";
@@ -42,6 +47,10 @@ public final class ProjectScopeSql {
             }
             case CITY -> new Positional(" AND " + cityColumn + " = ? ", Collections.singletonList(bytes(scope.organizationId())));
         };
+        if (scope.selectedProvince() == null) return base;
+        var bindings = new ArrayList<>(base.arguments());
+        bindings.add(bytes(scope.selectedProvince()));
+        return new Positional(base.sql() + " AND " + provinceColumn + " = ? ", bindings);
     }
 
     public static List<byte[]> binaryIds(List<UUID> ids) { return ids.stream().map(ProjectScopeSql::bytes).toList(); }

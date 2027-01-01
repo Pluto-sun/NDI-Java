@@ -6,7 +6,9 @@ import java.util.List;
 public record SchedulingOverview(
         long plannedProjects, long recognizedProjects, Amounts total,
         String productionScope, String revenueScope, boolean empty,
-        List<Category> categories, List<Month> months, List<Province> provinces) {
+        List<Category> categories, List<Month> months, List<Province> provinces,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        List<String> authorizedProvinces) {
 
     public record Amounts(String planned, String recognized, String gap, String rate) {}
     public record Category(String name, Amounts amounts) {}

@@ -15,18 +15,21 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class SchedulingOverviewServiceTest {
+  private final com.pluto.ndi.identity.service.CockpitProvinces cockpit = mock(com.pluto.ndi.identity.service.CockpitProvinces.class);
   private final UUID actor = UUID.randomUUID();
   private final ProductionAccessService access = mock(ProductionAccessService.class);
   private final ProductionPlanMapper plans = mock(ProductionPlanMapper.class);
   private final RevenueSchedulingReport revenue = mock(RevenueSchedulingReport.class);
   private final SchedulingOverviewService service = new SchedulingOverviewService(
-      access, plans, revenue, new RegionAdcodeCatalog(new ObjectMapper()));
+      access, plans, revenue, new RegionAdcodeCatalog(new ObjectMapper()), cockpit);
 
   @Test
   void annualCockpitPreservesScopeAndDoesNotForceUnassignedAmountsIntoProvinces() {
     var local = new ProductionAccessService.Access(
         new ProjectDataScope(ProjectDataScope.Level.PROVINCE, UUID.randomUUID()), false);
     when(access.cockpit(actor)).thenReturn(local);
+    when(cockpit.view(local.scope())).thenReturn(
+        new com.pluto.ndi.identity.service.CockpitProvinces.View(List.of("广东省"), null, null));
     var range = MonthRange.parse("2026-01", "2026-12");
     when(plans.schedulingOverview(local, range)).thenReturn(new SchedulingOverviewSource(2, List.of(
         group("gd", "广东省", "100"), group(null, "具体组织", "60"))));

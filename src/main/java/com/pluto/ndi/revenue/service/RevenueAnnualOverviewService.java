@@ -1,5 +1,6 @@
 package com.pluto.ndi.revenue.service;
 
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import com.pluto.ndi.organization.service.RegionAdcodeCatalog;
 import com.pluto.ndi.formal.service.FormalGewuReport;
 import com.pluto.ndi.revenue.domain.RevenueAnnualOverview;
@@ -19,6 +20,7 @@ import java.util.stream.IntStream;
 
 @Service
 public class RevenueAnnualOverviewService {
+    private final CockpitProvinces cockpit;
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final Set<String> ORGANIZATIONS = Set.of("数科", "数智");
     private static final Bucket UNASSIGNED = new Bucket("UNASSIGNED", "未填写集成归属", false, false);
@@ -29,7 +31,9 @@ public class RevenueAnnualOverviewService {
     private final Clock clock;
 
     public RevenueAnnualOverviewService(RevenueAccessService access, RevenueMapper revenue,
-            FormalGewuReport projects, RegionAdcodeCatalog adcodes, Clock clock) {
+            FormalGewuReport projects, RegionAdcodeCatalog adcodes, Clock clock,
+            CockpitProvinces cockpit) {
+        this.cockpit = cockpit;
         this.access = access;
         this.revenue = revenue;
         this.projects = projects;
@@ -46,17 +50,29 @@ public class RevenueAnnualOverviewService {
         var now = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
         // This aggregate-only path is an explicit PRD exception to row-level scope.
         var scope = RevenueAccessService.Access.nationalOf(permitted.user());
+        return summarize(now, revenue.annualRecognitions(scope, now.getYear()), null, null);
+    }
+
+    private com.pluto.ndi.revenue.dto.RevenueNationalSummary summarize(YearMonth now,
+            List<AnnualRecognition> source, String selected, com.pluto.ndi.formal.service.FormalProductRules rules) {
         var total = new Totals();
         var grouped = new HashMap<String, Totals>();
-        for (var row : revenue.annualRecognitions(scope, now.getYear())) {
+        var products = new HashMap<String, RevenueProducts>();
+        for (var row : source) {
             total.add(row);
             var code = row.provinceId() == null ? null : adcodes.province(row.provinceName());
-            if (code != null) grouped.computeIfAbsent(code, ignored -> new Totals()).add(row);
+            if (code == null) continue;
+            grouped.computeIfAbsent(code, ignored -> new Totals()).add(row);
+            if (rules != null) products.computeIfAbsent(code, ignored -> new RevenueProducts(rules))
+                    .add(row.category(), row.productName(), row.yuan());
         }
-        var rows = adcodes.mainlandProvinces().entrySet().stream().map(entry -> {
+        var rows = adcodes.mainlandProvinces().entrySet().stream()
+                .filter(e -> selected == null || selected.equals(e.getKey())).map(entry -> {
             var values = grouped.getOrDefault(entry.getValue(), new Totals());
             return new Region(entry.getValue(), entry.getKey(), entry.getValue(), true, false,
-                    values.hasRevenue, values.months(now.getMonthValue()), values.total(), null);
+                    values.hasRevenue, values.months(now.getMonthValue()), values.total(), null,
+                    rules == null ? null : products.computeIfAbsent(entry.getValue(),
+                            ignored -> new RevenueProducts(rules)).view());
         }).sorted(Comparator.comparing((Region row) -> row.total().total()).reversed()
                 .thenComparing(Region::key)).toList();
         return new com.pluto.ndi.revenue.dto.RevenueNationalSummary(now.getYear(), now.getMonthValue(),
@@ -67,10 +83,15 @@ public class RevenueAnnualOverviewService {
     public RevenueAnnualOverview load(UUID actor) {
         var now = YearMonth.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
         var scope = access.action(actor, "cockpit.revenue:view");
-        var signed = projects.load(actor, now.getYear());
+        var ids = new HashSet<UUID>();
+        if (scope.reviewer()) ids.addAll(scope.user().reviewerProvinceIds());
+        if (scope.provinceScoped() || scope.cityScoped()) ids.add(scope.user().provinceId());
+        var view = cockpit.view(scope.national(), ids);
+        var signed = view.id() == null ? projects.load(actor, now.getYear()) : projects.load(actor, now.getYear(), view.id());
+        var source = revenue.annualRecognitions(scope, now.getYear(), view.id());
         var grouped = new HashMap<Bucket, Totals>();
         var total = new Totals();
-        for (var row : revenue.annualRecognitions(scope, now.getYear())) {
+        for (var row : source) {
             var bucket = bucket(row);
             var region = grouped.computeIfAbsent(bucket, ignored -> new Totals());
             region.add(row);
@@ -90,14 +111,18 @@ public class RevenueAnnualOverviewService {
             return new Region(bucket.key(), bucket.name(),
                     bucket.geographic() ? adcodes.province(bucket.name()) : null,
                     bucket.geographic(), bucket.organization(), values.hasRevenue,
-                    values.months(current), values.total(), bucket.organization() ? null : values.gewu());
+                    values.months(current), values.total(), bucket.organization() ? null : values.gewu(), null);
         }).sorted(Comparator.comparing((Region row) -> row.total().total()).reversed()
                 .thenComparing(Region::name).thenComparing(Region::key)).toList();
         int coverage = (int) rows.stream().filter(row -> row.geographic() && row.hasRevenue()).count();
         conflicts.sort(Comparator.comparing(Conflict::contract));
+        // 只有缺省柱图允许全国聚合。显式省分复用同一批已授权行。
+        var bars = view.id() == null && !scope.national()
+                ? revenue.annualRecognitions(RevenueAccessService.Access.nationalOf(scope.user()), now.getYear())
+                : source;
         return new RevenueAnnualOverview(now.getYear(), current, scope.national(), signed.scope().name(), coverage,
                 total.total(), total.months(current), rows, total.gewu(), List.copyOf(conflicts),
-                national(scope).nationalProvinces());
+                summarize(now, bars, view.name(), projects.productRules()).nationalProvinces(), view.names());
     }
 
     private static Bucket bucket(AnnualRecognition row) {

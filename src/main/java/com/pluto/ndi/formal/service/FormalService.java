@@ -34,6 +34,12 @@ public class FormalService {
     private final FormalMapper rows;
     private final FormalReferenceMapper refs;
     private final FormalRevenueSyncMapper revenueRows;
+
+    @Transactional(readOnly = true)
+    public FormalProductRules productRules() {
+        return new FormalProductRules(revenueRows.findEnabledDigitalMappings());
+    }
+
     private final FormalApprovalMapper approvals;
     private final IdentityDirectory identity;
     private final OrganizationDirectory org;

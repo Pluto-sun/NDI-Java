@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 只聚合当前生效主档，历史月末分析留给独立快照读模型。 */
 @Service
 public class ProjectWorkbenchService {
+    private final CockpitProvinces cockpit;
 
     private final IdentityDirectory identityDirectory;
     private final OrganizationDirectory organizationDirectory;
@@ -37,7 +39,9 @@ public class ProjectWorkbenchService {
 
     public ProjectWorkbenchService(IdentityDirectory identityDirectory,
             OrganizationDirectory organizationDirectory, ProjectRepository projectRepository,
-            ProjectIndustryReferenceRepository industryRepository, ProjectApprovalInboxService inboxService) {
+            ProjectIndustryReferenceRepository industryRepository, ProjectApprovalInboxService inboxService,
+            CockpitProvinces cockpit) {
+        this.cockpit = cockpit;
         this.identityDirectory = identityDirectory;
         this.organizationDirectory = organizationDirectory;
         this.projectRepository = projectRepository;
@@ -47,38 +51,38 @@ public class ProjectWorkbenchService {
 
     @Transactional(readOnly = true)
     public ProjectWorkbenchOverview overview(UUID actorId, boolean includeTerminated) {
-        var scope = readableScope(actorId);
+        var scope = cockpit.filter(readableScope(actorId));
         var aggregates = switch (scope.level()) {
-            case NATIONAL -> projectRepository.summarizeCurrentStagesNational(includeTerminated);
+            case NATIONAL -> projectRepository.summarizeCurrentStagesNational(scope.selectedProvince(), includeTerminated);
             case PROVINCE -> projectRepository.summarizeCurrentStagesByProvinces(
-                    scope.provinceIds(), includeTerminated);
+                    scope.provinceIds(), scope.additionalCityProvince(), scope.additionalCity(), scope.selectedProvince(), includeTerminated);
             case CITY -> projectRepository.summarizeCurrentStagesByCity(
-                    scope.organizationId(), includeTerminated);
+                    scope.organizationId(), scope.selectedProvince(), includeTerminated);
         };
-        return toOverview(aggregates, includeTerminated, inboxService.counts(actorId));
+        return toOverview(aggregates, includeTerminated, inboxService.counts(actorId, scope.selectedProvince() == null ? null : scope));
     }
 
     @Transactional(readOnly = true)
     public ProjectWorkbenchBreakdown breakdown(UUID actorId, boolean includeTerminated) {
-        var scope = readableScope(actorId);
+        var scope = cockpit.filter(readableScope(actorId));
         List<ProjectCityAggregate> cityAggregates;
         List<ProjectIndustryAggregate> industryAggregates;
         switch (scope.level()) {
             case NATIONAL -> {
-                cityAggregates = projectRepository.summarizeCurrentCitiesNational(includeTerminated);
-                industryAggregates = projectRepository.summarizeCurrentIndustriesNational(includeTerminated);
+                cityAggregates = projectRepository.summarizeCurrentCitiesNational(scope.selectedProvince(), includeTerminated);
+                industryAggregates = projectRepository.summarizeCurrentIndustriesNational(scope.selectedProvince(), includeTerminated);
             }
             case PROVINCE -> {
                 cityAggregates = projectRepository.summarizeCurrentCitiesByProvinces(
-                        scope.provinceIds(), includeTerminated);
+                        scope.provinceIds(), scope.additionalCityProvince(), scope.additionalCity(), scope.selectedProvince(), includeTerminated);
                 industryAggregates = projectRepository.summarizeCurrentIndustriesByProvinces(
-                        scope.provinceIds(), includeTerminated);
+                        scope.provinceIds(), scope.additionalCityProvince(), scope.additionalCity(), scope.selectedProvince(), includeTerminated);
             }
             case CITY -> {
                 cityAggregates = projectRepository.summarizeCurrentCitiesByCity(
-                        scope.organizationId(), includeTerminated);
+                        scope.organizationId(), scope.selectedProvince(), includeTerminated);
                 industryAggregates = projectRepository.summarizeCurrentIndustriesByCity(
-                        scope.organizationId(), includeTerminated);
+                        scope.organizationId(), scope.selectedProvince(), includeTerminated);
             }
             default -> throw new IllegalStateException("未支持的项目数据范围");
         }
