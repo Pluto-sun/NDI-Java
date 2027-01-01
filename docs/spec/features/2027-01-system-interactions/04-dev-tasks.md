@@ -14,12 +14,12 @@
 
 | 切片编号 | 依赖 | 覆盖 AC / operationId | 涉及表与前端文件 | 自测要点 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `SLICE-01` | 无 | AC-01、AC-02 | app/routes.tsx、shared/ui/LedgerRouteModal.tsx、FormalProjectsPage.tsx | 先采集基线，区分网络请求与重绘 | `[ ]` |
-| `SLICE-02` | 01 | AC-05、AC-06 | identity_user_account、identity_user_role、identity_reviewer_province、ProjectPeopleService、IdentityDirectory、IdentityPermissionService | 先写定向测试，覆盖本人第 101 位、禁用、越域、管理员排除、同名、带词搜索与无维护权 | `[ ]` |
-| `SLICE-03` | 02 | AC-01、AC-02 | formal_project、上述路由及各域台账与详情 | 正式项目先行，再按路由逐项验证商机、计收、排产、审批、能力及其他共用页 | `[ ]` |
-| `SLICE-04` | 03 | AC-03 | system_feedback、FeedbackPage.tsx、FeedbackDetail.tsx、ResizableTable | 两档视口、两类长串、键盘与鼠标、拖宽重进及恢复默认 | `[ ]` |
-| `SLICE-05` | 04 | AC-04 | app/ModuleNavigation.tsx、module-navigation.spec.ts、session/permissions.ts | 五项固定顺序、受限子序列、原链接与直达权限 | `[ ]` |
-| `SLICE-06` | 05 | AC-05、AC-06 | project_project、ProjectPeoplePanel.tsx、shared/projects/api.ts | 新增行零/一/多人、手选与清空、逆序响应、编辑及例外回归 | `[ ]` |
+| `SLICE-01` | 无 | AC-01、AC-02 | app/routes.tsx、shared/ui/LedgerRouteModal.tsx、FormalProjectsPage.tsx | 先采集基线，区分网络请求与重绘 | `[v]` |
+| `SLICE-02` | 01 | AC-05、AC-06 | identity_user_account、identity_user_role、identity_reviewer_province、ProjectPeopleService、IdentityDirectory、IdentityPermissionService | 先写定向测试，覆盖本人第 101 位、禁用、越域、管理员排除、同名、带词搜索与无维护权 | `[v]` |
+| `SLICE-03` | 02 | AC-01、AC-02 | formal_project、上述路由及各域台账与详情 | 正式项目先行，再按路由逐项验证商机、计收、排产、审批、能力及其他共用页 | `[v]` |
+| `SLICE-04` | 03 | AC-03 | system_feedback、FeedbackPage.tsx、FeedbackDetail.tsx、ResizableTable | 两档视口、两类长串、键盘与鼠标、拖宽重进及恢复默认 | `[v]` |
+| `SLICE-05` | 04 | AC-04 | app/ModuleNavigation.tsx、module-navigation.spec.ts、session/permissions.ts | 五项固定顺序、受限子序列、原链接与直达权限 | `[v]` |
+| `SLICE-06` | 05 | AC-05、AC-06 | project_project、ProjectPeoplePanel.tsx、shared/projects/api.ts | 新增行零/一/多人、手选与清空、逆序响应、编辑及例外回归 | `[v]` |
 
 ## 4. 实施与黄金用例
 - 01 记录提交、账号范围、路由、查询串及请求发起点。初次加载稳定后分开记录打开、关闭、后退、取消、失败、成功及成功后关闭。若仅重绘，检查草稿同步和滚动容器，避免凭现象改路由。

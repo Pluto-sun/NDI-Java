@@ -701,3 +701,29 @@ test('正式项目详情关闭、后退保留草稿勾选和滚动，锁名成�
     await configure(config.sortableFields, version);
   }
 });
+
+test('正式项目冷直达关闭后显示匹配列表，列表与全国指标各请求一次', async ({ page, request }) => {
+  const prefix = randomUUID();
+  const [target] = await createFormalPair(request, prefix);
+  const calls: string[] = [];
+  page.on('request', (req) => {
+    const path = new URL(req.url()).pathname;
+    if (
+      req.method() === 'GET' &&
+      ['/api/v1/formal-projects', '/api/v1/formal-projects/national-kpis'].includes(path)
+    )
+      calls.push(path);
+  });
+  await page.goto('/projects/' + target.id + '?keyword=' + prefix);
+  await chooseActor(page, ids.admin);
+  await expect(page.getByRole('dialog')).toContainText(target.refNo);
+  await page.getByTestId('formal-project-cancel-btn').click();
+  await expect(page).toHaveURL('/projects?keyword=' + prefix);
+  await expect(
+    page.getByTestId('formal-project-table').getByRole('row').filter({ hasText: target.refNo }),
+  ).toBeVisible();
+  expect(calls.sort()).toEqual([
+    '/api/v1/formal-projects',
+    '/api/v1/formal-projects/national-kpis',
+  ]);
+});

@@ -422,6 +422,9 @@ test('详情切窗不重拉，编辑仍使用开始编辑时的版本', async ({
   await page.goto('/scheduling/' + id + '?mode=edit');
   await chooseActor(page, ids.admin);
   const remark = page.getByRole('dialog').getByRole('textbox', { name: '备注', exact: true });
+  const contact = page.getByRole('dialog').getByRole('textbox', { name: '接口人', exact: true });
+  await expect(contact).toHaveValue('验收');
+  await contact.fill('手填接口人');
   await remark.fill('详情里的修改');
   const changed = await request.put(endpoint, {
     headers: as(ids.admin),
@@ -429,8 +432,15 @@ test('详情切窗不重拉，编辑仍使用开始编辑时的版本', async ({
   });
   expect(changed.ok(), await changed.text()).toBeTruthy();
   let reads = 0;
+  const lists: string[] = [];
   page.on('request', (req) => {
-    if (req.url() === endpoint && req.method() === 'GET') reads++;
+    const path = new URL(req.url()).pathname;
+    if (
+      req.method() === 'GET' &&
+      ['/api/v1/production/plans', '/api/v1/production/national-summary'].includes(path)
+    )
+      lists.push(path);
+    if (path === new URL(endpoint).pathname && req.method() === 'GET') reads++;
   });
   await page.evaluate(() => {
     window.dispatchEvent(new Event('focus'));
@@ -441,9 +451,18 @@ test('详情切窗不重拉，编辑仍使用开始编辑时的版本', async ({
   expect(
     (await (await request.get(endpoint, { headers: as(ids.admin) })).json()).data.version,
   ).toBe(1);
+  await expect(contact).toHaveValue('手填接口人');
+  const conflict = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === new URL(endpoint).pathname && r.request().method() === 'PUT',
+  );
   await page.getByRole('button', { name: '保存排产', exact: true }).click();
+  expect((await conflict).status()).toBe(409);
   await expect(page.getByRole('alert')).toContainText('记录或任务已变化');
   await page.getByRole('button', { name: '取消', exact: true }).click();
+  expect(reads).toBe(0);
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('其他账号先保存', { exact: true })).toBeVisible();
+  expect(reads).toBe(1);
+  expect(lists).toEqual([]);
 });
