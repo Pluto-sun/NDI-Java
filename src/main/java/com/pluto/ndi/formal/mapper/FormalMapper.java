@@ -103,12 +103,13 @@ public class FormalMapper {
                 .addValue("prodWangwu", selectedProducts.contains(ProductFilter.WANGWU));
     }
 
-    public List<FormalGewuRow> gewu(int year, Scope scope) {
+    public List<FormalGewuRow> gewu(int year, Scope scope, UUID selected) {
         var start = java.time.LocalDate.of(year, 1, 1);
         return jdbc.query("""
                 SELECT DISTINCT BIN_TO_UUID(p.id) pid, p.ref_no, BIN_TO_UUID(p.province_id) province_id,
                        v.province_name, p.gewu, p.revenue_gewu, p.attribution_conflict,
-                       COALESCE(ip.province_name, sp.province_name) conflict_province
+                       CASE WHEN :selected IS NULL OR COALESCE(ip.id,sp.id)=UUID_TO_BIN(:selected)
+                            THEN COALESCE(ip.province_name, sp.province_name) END conflict_province
                 FROM formal_project p
                 JOIN organization_province v ON v.id=p.province_id
                 LEFT JOIN revenue_entry e ON p.attribution_conflict AND e.sync_ref_type=p.ref_type
@@ -119,7 +120,8 @@ public class FormalMapper {
                 LEFT JOIN organization_province ip ON BIN_TO_UUID(ip.id)=JSON_VALUE(e.recognition,'$.integratedProvinceId')
                 LEFT JOIN organization_province sp ON sp.id=IF(e.specific_organization,rop.province_id,e.province_id)
                 WHERE p.active_key=1 AND p.sign_date>=:start AND p.sign_date<:end AND p.gewu>0
-                """ + READ_SCOPE, scopeParams(scope).addValue("start", start).addValue("end", start.plusYears(1)),
+                  AND (:selected IS NULL OR p.province_id=UUID_TO_BIN(:selected))
+                """ + READ_SCOPE, scopeParams(scope).addValue("selected", selected == null ? null : selected.toString()).addValue("start", start).addValue("end", start.plusYears(1)),
                 (rs, index) -> new FormalGewuRow(rs.getString("pid"), rs.getString("ref_no"),
                         rs.getString("province_id"), rs.getString("province_name"), rs.getBigDecimal("gewu"),
                         rs.getBigDecimal("revenue_gewu"), rs.getBoolean("attribution_conflict"),

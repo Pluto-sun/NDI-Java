@@ -5,7 +5,11 @@ import java.util.UUID;
 import java.util.Set;
 
 /** 省分按完整集合授权；组织编号仅保留单省／地市兼容值，多省时为空。 */
-public record ProjectDataScope(Level level, UUID organizationId, Set<UUID> provinceIds, UUID additionalCityProvince, UUID additionalCity) {
+public record ProjectDataScope(Level level, UUID organizationId, Set<UUID> provinceIds, UUID additionalCityProvince, UUID additionalCity,
+        UUID selectedProvince) {
+    public ProjectDataScope(Level level, UUID organizationId, Set<UUID> provinceIds, UUID additionalCityProvince, UUID additionalCity) {
+        this(level, organizationId, provinceIds, additionalCityProvince, additionalCity, null);
+    }
 
     public ProjectDataScope(Level level, UUID organizationId) { this(level, organizationId, Set.of()); }
 
@@ -35,6 +39,7 @@ public record ProjectDataScope(Level level, UUID organizationId, Set<UUID> provi
     }
 
     public boolean contains(UUID province, UUID city) {
+        if (selectedProvince != null && !selectedProvince.equals(province)) return false;
         return switch (level) {
             case NATIONAL -> true;
             case PROVINCE -> province != null && (provinceIds.contains(province)

@@ -689,8 +689,8 @@ test.describe('scheduling-cockpit', () => {
         index % 2 ? '智能化' : '数字化',
       );
     }
-    const range = `?year=${year}`;
-    await page.goto(path + range);
+    const range = `?from=${year}-01&to=${year}-12`;
+    await page.goto(path + `?year=${year}`);
     await expect(page.getByRole('banner')).toHaveCount(0);
     await chooseActor(page, ids.admin);
     const board = page.getByTestId('scheduling-board');
@@ -745,7 +745,7 @@ test.describe('scheduling-cockpit', () => {
       await page.screenshot({ path: info.outputPath(`scheduling-${width}x${height}.png`) });
     }
     const snapshot = await request.get(
-      'http://127.0.0.1:18080/api/v1/production/cockpit/overview' + range,
+      'http://127.0.0.1:18080/api/v1/production/plans/scheduling-overview' + range,
       { headers },
     );
     expect(snapshot.ok()).toBeTruthy();
@@ -769,7 +769,7 @@ test.describe('scheduling-cockpit', () => {
     // 复用本年度快照，仅替换广东柱图读数，切换年份仍走真实接口。
     const guangdong = data.provinces.find((p) => p.name === '广东省')!;
     guangdong.total = { planned: '10000', recognized: '-2000', gap: '12000', rate: '-20' };
-    await page.route('**/production/cockpit/overview' + range, (route) =>
+    await page.route('**/production/plans/scheduling-overview' + range, (route) =>
       route.fulfill({ json: result }),
     );
     await page.reload();
@@ -788,7 +788,7 @@ test.describe('scheduling-cockpit', () => {
         .getByTestId('chart-category'),
     ).toHaveCount(31);
     await expect(page.getByLabel('结束月份', { exact: true })).toHaveCount(0);
-    await page.route('**/production/cockpit/overview?*', (route) =>
+    await page.route('**/production/plans/scheduling-overview?*', (route) =>
       route.fulfill({
         status: 403,
         json: { code: 'PRODUCTION_FORBIDDEN', message: '拒绝访问' },
@@ -797,7 +797,7 @@ test.describe('scheduling-cockpit', () => {
     await page.reload();
     await expect(page.getByRole('alert')).toHaveText(/没有查看排产驾驶舱的权限/);
     const unauthorized = await request.get(
-      'http://127.0.0.1:18080/api/v1/production/cockpit/overview' + range,
+      'http://127.0.0.1:18080/api/v1/production/plans/scheduling-overview' + range,
     );
     expect([401, 403]).toContain(unauthorized.status());
   });

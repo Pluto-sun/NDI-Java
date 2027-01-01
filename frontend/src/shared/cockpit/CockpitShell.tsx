@@ -1,16 +1,21 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { returnToWorkbench } from './navigation';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { App, ConfigProvider, Dropdown, Empty, Select, theme, type SelectProps } from 'antd';
 import {
   AppstoreOutlined,
   DownOutlined,
+  EnvironmentOutlined,
   FullscreenExitOutlined,
   FullscreenOutlined,
-  LeftOutlined,
 } from '@ant-design/icons';
 import { DarkMode } from './Cockpit';
 import { usePermissions } from '../auth/PermissionContext';
+import {
+  SelectedProvince,
+  useCockpitProvinceScope,
+  type CockpitProvinceOption,
+  type CockpitProvinceScopeProps,
+} from './useProvinceScope';
 import './cockpitDark.css';
 
 export const COCKPIT_PALETTE = {
@@ -163,6 +168,7 @@ export function CockpitScreen({
   title,
   subtitle,
   controls,
+  provinceScope,
   footer,
   children,
 }: {
@@ -170,6 +176,7 @@ export function CockpitScreen({
   title: string;
   subtitle: string;
   controls?: ReactNode;
+  provinceScope?: CockpitProvinceScopeProps;
   footer?: ReactNode;
   singleScreen?: boolean;
   children: ReactNode;
@@ -234,17 +241,6 @@ export function CockpitScreen({
                     <BrandHexLogo />
                     <span className="ndi-ck-brand-title">工业三化运营平台</span>
                   </div>
-                  <a
-                    href="/projects"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      returnToWorkbench(navigate);
-                    }}
-                    className="ndi-ck-back-btn"
-                  >
-                    <LeftOutlined aria-hidden="true" style={{ fontSize: 11 }} />
-                    返回工作台
-                  </a>
                 </div>
 
                 <div className="ndi-ck-header-center">
@@ -254,6 +250,9 @@ export function CockpitScreen({
 
                 <div className="ndi-ck-header-right">
                   {controls}
+                  {provinceScope && provinceScope.mode !== 'hidden' && (
+                    <CockpitProvinceSelector scope={provinceScope} />
+                  )}
                   {switchMenuItems.length > 1 && (
                     <Dropdown
                       trigger={['click']}
@@ -263,7 +262,12 @@ export function CockpitScreen({
                         onClick: ({ key }) => navigate(key),
                       }}
                     >
-                      <button type="button" className="ndi-ck-icon-btn" title="切换驾驶舱大屏">
+                      <button
+                        type="button"
+                        className="ndi-ck-icon-btn"
+                        data-testid="cockpit-screen-switch"
+                        title="切换驾驶舱大屏"
+                      >
                         <AppstoreOutlined aria-hidden="true" />
                         <span>切换大屏</span>
                         <DownOutlined aria-hidden="true" style={{ fontSize: 10 }} />
@@ -273,6 +277,7 @@ export function CockpitScreen({
                   <button
                     type="button"
                     className="ndi-ck-icon-btn"
+                    data-testid="cockpit-fullscreen-toggle"
                     onClick={toggleFullscreen}
                     title={isFullscreen ? '退出全屏' : '全屏演示'}
                     aria-label={isFullscreen ? '退出全屏' : '全屏'}
@@ -287,7 +292,9 @@ export function CockpitScreen({
               </header>
 
               <div className="ndi-ck-body" data-testid="cockpit">
-                {children}
+                <SelectedProvince.Provider value={provinceScope?.value ?? ''}>
+                  {children}
+                </SelectedProvince.Provider>
                 {footer && <footer className="ndi-ck-footer">{footer}</footer>}
               </div>
             </main>
@@ -315,7 +322,41 @@ export function CockpitSelect<ValueType = string>({
   );
 }
 
+export function CockpitProvinceSelector({ scope }: { scope: CockpitProvinceScopeProps }) {
+  if (scope.mode === 'locked') {
+    const label = scope.lockedLabel || '本省视角';
+    return (
+      <span
+        className="ndi-ck-province-locked"
+        data-testid="cockpit-province-scope-locked"
+        title={`当前账号锁定本省视角（${label}），不可切换他省`}
+        aria-label={`省分视角：${label}（已锁定）`}
+      >
+        <EnvironmentOutlined aria-hidden="true" />
+        <span>{label}</span>
+      </span>
+    );
+  }
+
+  return (
+    <CockpitSelect<string>
+      data-testid="cockpit-province-scope-select"
+      aria-label="省分视角"
+      className="ndi-ck-province-select"
+      prefix={<EnvironmentOutlined aria-hidden="true" />}
+      showSearch
+      optionFilterProp="label"
+      popupMatchSelectWidth={168}
+      value={scope.value}
+      disabled={scope.disabled}
+      onChange={(next) => scope.onChange(next ?? '')}
+      options={[{ value: '', label: '全国（全部）' }, ...scope.options]}
+    />
+  );
+}
+
 export { TechPanel } from './TechPanel';
+export { useCockpitProvinceScope, type CockpitProvinceOption, type CockpitProvinceScopeProps };
 
 export interface KpiItem {
   key?: string;

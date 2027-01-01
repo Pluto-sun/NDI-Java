@@ -35,7 +35,7 @@ class WangwuCockpitIT extends SharedMySqlIT {
             jdbc.update("INSERT INTO intelligence_token(id,agent_id,metric_month,amount) VALUES(UUID_TO_BIN(UUID()),UUID_TO_BIN(?),'2026-10',12.3456),(UUID_TO_BIN(UUID()),UUID_TO_BIN(?),'2026-11',0)",id.toString(),id.toString());
         }
         var json=new ObjectMapper(); var mapper=new WangwuCockpitMapper(new NamedParameterJdbcTemplate(source),json);
-        var service=new WangwuCockpitService(null,mapper,new RegionAdcodeCatalog(json),Clock.systemUTC());
+        var service=new WangwuCockpitService(null,mapper,new RegionAdcodeCatalog(json),Clock.systemUTC(), null);
         var nationwide=mapper.read(new ProjectDataScope(ProjectDataScope.Level.NATIONAL,null));
         assertThat(nationwide).hasSize(3);
         var national=service.aggregate("NATIONAL",nationwide);

@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.Comparator;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 地图只返回聚合指标；省市授权必须先于聚合结果映射。 */
 @Service
 public class ProjectMapService {
+    private final CockpitProvinces cockpit;
 
     private final IdentityDirectory identities;
     private final OrganizationDirectory organizations;
@@ -38,7 +40,9 @@ public class ProjectMapService {
 
     public ProjectMapService(IdentityDirectory identities, OrganizationDirectory organizations,
             RegionAdcodeCatalog adcodes, ProjectMapMetricRepository metrics,
-            ProjectMonthlySnapshotService monthlySnapshots) {
+            ProjectMonthlySnapshotService monthlySnapshots,
+            CockpitProvinces cockpit) {
+        this.cockpit = cockpit;
         this.identities = identities;
         this.organizations = organizations;
         this.adcodes = adcodes;
@@ -84,14 +88,19 @@ public class ProjectMapService {
                 || selected.stream().distinct().count() != selected.size()) {
             throw new BusinessException(ProjectErrorCode.INVALID_SNAPSHOT_FILTER);
         }
-        var scope = scope(actorId);
+        var scope = cockpit.filter(scope(actorId));
+        if (scope.selectedProvince() != null && requestedProvinceId != null
+                && !scope.selectedProvince().equals(requestedProvinceId)) {
+            throw new BusinessException(ProjectErrorCode.INVALID_ATTRIBUTION_FILTER);
+        }
         var scopedProvince = switch (scope.level()) {
             case NATIONAL -> requestedProvinceId;
             case PROVINCE -> {
-                if (requestedProvinceId != null && !scope.provinceIds().contains(requestedProvinceId)) {
+                if (requestedProvinceId != null && !scope.provinceIds().contains(requestedProvinceId)
+                        && !requestedProvinceId.equals(scope.additionalCityProvince())) {
                     throw new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN);
                 }
-                yield requestedProvinceId != null ? requestedProvinceId : scope.organizationId();
+                yield requestedProvinceId != null ? requestedProvinceId : scope.additionalCity() == null ? scope.organizationId() : null;
             }
             case CITY -> requireOwnProvince(cityProvinceId(scope.organizationId()), requestedProvinceId);
         };
@@ -106,7 +115,8 @@ public class ProjectMapService {
             var byProvince = aggregate(month, null, includeTerminated, stageCodes, scope, attribution).stream()
                     .collect(Collectors.toMap(ProjectMapMetric::regionId, Function.identity()));
             var regions = organizations.findEnabledProvinces().stream()
-                    .filter(province -> scope.level() == ProjectDataScope.Level.NATIONAL || scope.provinceIds().contains(province.id())
+                    .filter(province -> scope.selectedProvince() == null || province.id().equals(scope.selectedProvince()))
+                    .filter(province -> province.id().equals(scope.additionalCityProvince()) || scope.level() == ProjectDataScope.Level.NATIONAL || scope.provinceIds().contains(province.id())
                             || scope.level() == ProjectDataScope.Level.CITY && province.id().equals(cityProvinceId(scope.organizationId())))
                     .map(province -> {
                         var item = byProvince.get(province.id());
@@ -163,8 +173,7 @@ public class ProjectMapService {
 
     private ProjectMapView.Region cityRegion(ProjectDataScope scope, ProvinceOption province,
             CityOption city, ProjectMapMetric metric) {
-        var authorized = scope.level() != ProjectDataScope.Level.CITY
-                || scope.organizationId().equals(city.id());
+        var authorized = scope.contains(province.id(), city.id());
         return new ProjectMapView.Region(city.id(), city.name(),
                 adcodes.city(province.name(), city.name()),
                 !authorized || metric == null ? 0 : metric.projectCount(),

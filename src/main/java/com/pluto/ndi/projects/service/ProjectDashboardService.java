@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import com.pluto.ndi.identity.service.IdentityDirectory;
 import com.pluto.ndi.identity.service.ProjectActor;
 import com.pluto.ndi.organization.service.OrganizationDirectory;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
 
 @Service
 public class ProjectDashboardService {
+    private final CockpitProvinces cockpit;
     private final IdentityDirectory identities;
     private final OrganizationDirectory organizations;
     private final ProjectDashboardRepository repository;
@@ -42,7 +44,9 @@ public class ProjectDashboardService {
             ProjectDashboardActivityRepository activities,
             ProjectResponsiblePersonStore people, RegionAdcodeCatalog adcodes,
             com.pluto.ndi.projects.repository.ProjectMonthlySnapshotRepository snapshots, java.time.Clock clock,
-            com.pluto.ndi.projects.mapper.ProjectTrendImportMapper supplements) {
+            com.pluto.ndi.projects.mapper.ProjectTrendImportMapper supplements,
+            CockpitProvinces cockpit) {
+        this.cockpit = cockpit;
         this.identities = identities;
         this.organizations = organizations;
         this.repository = repository;
@@ -68,7 +72,7 @@ public class ProjectDashboardService {
         var stages = Arrays.stream(ProjectStage.values()).filter(ProjectStage::current).filter(stage -> stage != ProjectStage.TERMINATED)
                 .map(stage -> new ProjectDashboard.Stage(stage.name(), summarize(rows.stream()
                         .filter(row -> row.stage().equals(stage.name())).toList()))).toList();
-        return new ProjectDashboard(filter.from(), filter.to(), summarize(rows), stages, List.of(), List.of());
+        return new ProjectDashboard(filter.from(), filter.to(), summarize(rows), stages, List.of(), List.of(), null);
     }
 
     @Transactional(readOnly = true)
@@ -84,7 +88,7 @@ public class ProjectDashboardService {
                         .findPermissionScope(actor.id(), "cockpit.projects:view")
                         .orElseThrow(
                                 () -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
-        var result = activities.recent(scope, filter);
+        var result = activities.recent(cockpit.filter(scope), filter);
         var personnel =
                 people.find(
                         result.stream()
@@ -123,6 +127,8 @@ public class ProjectDashboardService {
                         .findPermissionScope(actor.id(), "cockpit.projects:view")
                         .orElseThrow(
                                 () -> new BusinessException(ProjectErrorCode.ACCESS_FORBIDDEN));
+        var view = cockpit.view(scope);
+        scope = view.apply(scope);
         if (part == ProjectDashboardPart.TREND) {
             var currentMonth = java.time.YearMonth.now(clock.withZone(java.time.ZoneId.of("Asia/Shanghai")));
             var trend = new ArrayList<ProjectDashboard.Month>();
@@ -138,7 +144,7 @@ public class ProjectDashboardService {
                         complete || live ? snapshots.productTrend(month, live, scope, filter)
                                 : imported ? supplements.productTrend(month, scope, filter) : List.of()));
             }
-            return new ProjectDashboard(filter.from(), filter.to(), summarize(List.of()), List.of(), List.of(), trend);
+            return new ProjectDashboard(filter.from(), filter.to(), summarize(List.of()), List.of(), List.of(), trend, view.names());
         }
         var rows = repository.summarize(scope, filter);
         var stages =
@@ -201,7 +207,7 @@ public class ProjectDashboardService {
             trend.add(new ProjectDashboard.Month(month, summarize(monthlyRows), monthlyStages));
         }
         return new ProjectDashboard(
-                filter.from(), filter.to(), summarize(rows), stages, provinces, trend);
+                filter.from(), filter.to(), summarize(rows), stages, provinces, trend, view.names());
     }
 
     private ProjectDashboard.Region region(UUID id, String name, List<Bucket> rows, Map<UUID, String> cityNames) {

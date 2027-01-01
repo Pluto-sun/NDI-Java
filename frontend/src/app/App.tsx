@@ -124,7 +124,7 @@ export function App() {
     return (
       <PermissionProvider permissions={effectivePermissions} isAdmin={isAdmin}>
         {/* 商机阶段由查询参数驱动，切换时保留驾驶舱已应用的月份。 */}
-        <RouteErrorBoundary key={isStandaloneWorkbench ? cockpitPath : routeKey}>
+        <RouteErrorBoundary key={me.id + cockpitPath}>
           <Suspense fallback={<Loading />}>{standaloneCockpitNode}</Suspense>
         </RouteErrorBoundary>
       </PermissionProvider>

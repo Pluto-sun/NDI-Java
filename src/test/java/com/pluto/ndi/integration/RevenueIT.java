@@ -35,6 +35,38 @@ class RevenueIT extends SharedMySqlIT {
 
     @Nested
     class RecognitionAndReporting extends RevenueScenarios {
+        @Test void bothCockpitPathsUseRecognizedProvinceAndExactProducts() throws Exception {
+            var gd = UUID.fromString(jdbc.queryForObject(
+                    "SELECT BIN_TO_UUID(id) FROM organization_province WHERE province_code='440000'", String.class));
+            var local = user("PROVINCE_REPORTER", gd, null);
+            var row = source();
+            row.put("费用账期", java.time.Year.now(java.time.ZoneId.of("Asia/Shanghai")) + "-01");
+            row.put("产品名称", "格物未映射产品");
+            jdbc.update("""
+                    INSERT INTO digital_product_mapping(id,product_name,target_platform,enabled,created_by,created_at,updated_by,updated_at)
+                    VALUES(UUID_TO_BIN(UUID()),'格物未映射产品','工业大数据平台',FALSE,UUID_TO_BIN(?),NOW(),UUID_TO_BIN(?),NOW())
+                    """, admin.toString(), admin.toString());
+            approve(reviewer, service.create(admin, row),
+                    new Recognition(new BigDecimal("1.123456789012345"), "跨省归属", "实施中", gd));
+            var year = java.time.Year.now(java.time.ZoneId.of("Asia/Shanghai"));
+            var schedule = new CockpitRequests(http, "/api/v1/production/plans/scheduling-overview?from="
+                    + year + "-01&to=" + year + "-12");
+            http.perform(schedule.request(admin)).andExpect(jsonPath("$.data.recognizedProjects").value(1));
+            http.perform(schedule.request(admin, "广东省")).andExpect(jsonPath("$.data.recognizedProjects").value(0))
+                    .andExpect(jsonPath("$.data.total.recognized").value("0"));
+            for (var root : List.of("entries", "cockpit")) {
+                var api = new CockpitRequests(http, "/api/v1/revenue/" + root + "/annual-overview");
+                api.verify(admin, local);
+                http.perform(api.request(local)).andExpect(jsonPath("$.data.nationalProvinces.length()").value(31));
+                http.perform(api.request(local, "广东省"))
+                        .andExpect(jsonPath("$.data.nationalProvinces.length()").value(1))
+                        .andExpect(jsonPath("$.data.nationalProvinces[0].products.gewu").value("0.0001123456789012345"))
+                        .andExpect(jsonPath("$.data.total.total").value("0.0001123456789012345"));
+                http.perform(api.request(admin, "海南省"))
+                        .andExpect(jsonPath("$.data.nationalProvinces[0].products.gewu").value("0"));
+            }
+        }
+
         @Nested
         class FormalSync extends FormalSyncCases {}
     }

@@ -1,19 +1,14 @@
 import { STAGE_ACTIVITY_COLORS, STAGE_LABELS } from '../../shared/projects/stageMeta';
 import { Button, Descriptions, Drawer, Empty, Tag } from 'antd';
 import { ThunderboltOutlined } from '@ant-design/icons';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
-import { Feedback, Loading } from '../../shared/ui/Feedback';
+
+import { Loading } from '../../shared/ui/Feedback';
 import { formatWan as amount } from '../../shared/cockpit/moneyFormat';
 import { dateTime } from '../../shared/ui/format';
 import { TechPanel } from '../../shared/cockpit/CockpitShell';
-import {
-  dashboardApi,
-  dashboardProducts,
-  type DashboardActivity,
-  type DashboardFilter,
-} from './dashboardApi';
+import { dashboardProducts, type DashboardActivity } from './dashboardApi';
 
 const eventLabels: Record<string, string> = {
   PROJECT_CREATED: '新增',
@@ -25,30 +20,14 @@ const eventLabels: Record<string, string> = {
 
 const stageName = (code: string | null) => STAGE_LABELS[code ?? ''] ?? '—';
 
-import { useImperativeHandle, type Ref } from 'react';
 export function DashboardActivities({
-  refreshRef,
-  filter,
+  data,
   stageLabel,
 }: {
-  refreshRef: Ref<() => void>;
-  filter: DashboardFilter;
+  data?: DashboardActivity[];
   stageLabel: string;
 }) {
   const [selected, setSelected] = useState<DashboardActivity | null>(null);
-
-  const load = useCallback(
-    (signal: AbortSignal) => dashboardApi.activities(filter, signal),
-    [filter],
-  );
-  const { data, busy, error, refresh } = useLiveQuery(load, '近期变动加载失败');
-  useImperativeHandle(
-    refreshRef,
-    () => () => {
-      if (!busy) void refresh();
-    },
-    [refresh, busy],
-  );
 
   const rows = (data ?? []).map((row) => {
     const products = dashboardProducts.filter((item) =>
@@ -95,8 +74,7 @@ export function DashboardActivities({
       testId="dashboard-activities"
       note={`共 ${rows.length} 条`}
     >
-      {error && <Feedback tone="error">{error}</Feedback>}
-      {busy && !data ? (
+      {!data ? (
         <Loading />
       ) : rows.length === 0 ? (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="所选月份及阶段暂无已生效变动" />

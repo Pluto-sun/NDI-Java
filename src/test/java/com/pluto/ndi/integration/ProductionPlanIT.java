@@ -1,6 +1,7 @@
 package com.pluto.ndi.integration;
 
 import com.pluto.ndi.testsupport.ApplicationMySqlIT;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -41,6 +42,23 @@ class ProductionPlanIT extends ApplicationMySqlIT {
     @Autowired ImportWorkbookDirectory files;
     @Autowired com.pluto.ndi.backup.mapper.MysqlBackupMapper backup;
     UUID province, city, actor, admin, reader;
+
+    @Nested
+    class Cockpit {
+        @Test void scopesCountsAndZeroFilledRegions(@Autowired org.springframework.web.context.WebApplicationContext context)
+                throws Exception {
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context).build();
+            var api = new CockpitRequests(mvc, "/api/v1/production/plans/scheduling-overview?from=2026-01&to=2026-12");
+            plans.create(actor, command("选省排产", "2026-10", BigDecimal.TEN));
+            api.verify(admin, actor);
+            mvc.perform(api.request(actor, "广东省")).andExpect(jsonPath("$.data.plannedProjects").value(1))
+                    .andExpect(jsonPath("$.data.authorizedProvinces.length()").value(1));
+            mvc.perform(api.request(admin, "海南省")).andExpect(jsonPath("$.data.plannedProjects").value(0))
+                    .andExpect(jsonPath("$.data.provinces.length()").value(1))
+                    .andExpect(jsonPath("$.data.provinces[0].name").value("海南省"));
+            mvc.perform(api.request(admin)).andExpect(jsonPath("$.data.provinces.length()").value(31));
+        }
+    }
 
     @BeforeEach
     void setup() {

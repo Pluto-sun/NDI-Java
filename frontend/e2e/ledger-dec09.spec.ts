@@ -142,7 +142,8 @@ test('分页首页末页、键盘跳转和跨页CSV遵循筛选，PC操作可用
   await expect(page.getByRole('link', { name: '能力指标驾驶舱', exact: true })).toHaveCount(0);
   await page.goto('/workbench');
   // 独立驾驶舱没有侧栏，返回工作台后核对模块导航。
-  await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+  await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+  await page.goto('/projects');
   const nav = page.getByRole('navigation', { name: '模块导航', exact: true });
   await expect(nav).toBeVisible();
   await expandSidebarGroup(page, '驾驶舱');

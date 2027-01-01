@@ -97,10 +97,15 @@ public class ProjectApprovalInboxService {
 
     @Transactional(readOnly = true)
     public ApprovalInboxCounts counts(UUID actorId) {
+        return counts(actorId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ApprovalInboxCounts counts(UUID actorId, com.pluto.ndi.identity.service.ProjectDataScope cockpit) {
         requireEnabled(actorId);
         var now = Instant.now(clock);
         if (!identityDirectory.hasPermission(actorId, "approvals:view")) return new ApprovalInboxCounts(0, 0);
-        var eligible = eligiblePending(actorId);
+        var eligible = eligiblePending(actorId, cockpit);
         long overdue = eligible.stream().filter(request -> !request.dueAt().isAfter(now)).count();
         return new ApprovalInboxCounts(eligible.size(), overdue);
     }
@@ -110,6 +115,10 @@ public class ProjectApprovalInboxService {
     }
 
     private List<ProjectApprovalRequestEntity> eligiblePending(UUID actorId) {
+        return eligiblePending(actorId, null);
+    }
+
+    private List<ProjectApprovalRequestEntity> eligiblePending(UUID actorId, com.pluto.ndi.identity.service.ProjectDataScope cockpit) {
         var pending = repository.findByStatusOrderByDueAtAscIdAsc(ApprovalStatus.PENDING);
         if (pending.isEmpty()) return List.of();
         var projectIds = pending.stream().map(ProjectApprovalRequestEntity::projectId).distinct().toList();
@@ -119,7 +128,7 @@ public class ProjectApprovalInboxService {
         return pending.stream()
                 .filter(request -> {
                     var project = projects.get(request.projectId());
-                    if (project == null) return false;
+                    if (project == null || cockpit != null && !cockpit.contains(project.provinceId(), project.cityId())) return false;
                     var snapshot = approvalPolicies.fromJson(request.approverPolicyJson());
                     if (snapshot == null || snapshot.isEmpty()) {
                         return actorId.equals(request.approverId())

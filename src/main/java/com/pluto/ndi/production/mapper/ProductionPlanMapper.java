@@ -140,6 +140,10 @@ SELECT BIN_TO_UUID(p.id) id,p.*,BIN_TO_UUID(p.province_id) province,BIN_TO_UUID(
     public SchedulingOverviewSource schedulingOverview(Access access, DashboardSummary.MonthRange months) {
         var args = new MapSqlParameterSource("start", months.from()).addValue("finish", months.to());
         var where = scopeWhere(access, args).append(" AND p.plan_month BETWEEN :start AND :finish");
+        if (access.scope().selectedProvince() != null) {
+            args.addValue("selected", access.scope().selectedProvince().toString());
+            where.append(" AND p.province_id=UUID_TO_BIN(:selected)");
+        }
         var source = " FROM production_plan p JOIN organization_province v ON v.id=p.province_id" + where;
         var groups = jdbc.query("""
                 SELECT plan_month AS month, province_id, province_name,

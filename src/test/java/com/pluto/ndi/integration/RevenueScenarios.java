@@ -56,6 +56,7 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
     @Autowired RevenueMapper mapper;
     @Autowired RevenueAccessService revenueAccess;
     @Autowired com.pluto.ndi.formal.service.FormalGewuReport gewuContracts;
+    @Autowired com.pluto.ndi.identity.service.CockpitProvinces cockpit;
     @Autowired com.pluto.ndi.organization.service.RegionAdcodeCatalog regionAdcodes;
     @Autowired SchedulingOverviewService schedulingOverview;
     @Autowired ProductionPlanService plans;
@@ -194,7 +195,7 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
     void annualCockpitUsesEffectiveIntegratedAttributionAndScopedContractMatching() {
         int year = 2077;
         var fixed = java.time.Clock.fixed(java.time.Instant.parse("2077-06-21T00:00:00Z"), java.time.ZoneOffset.UTC);
-        var annualOverview = new RevenueAnnualOverviewService(revenueAccess, mapper, gewuContracts, regionAdcodes, fixed);
+        var annualOverview = new RevenueAnnualOverviewService(revenueAccess, mapper, gewuContracts, regionAdcodes, fixed, cockpit);
         String fee = year + "-02";
         String matched = "ANNUAL-" + UUID.randomUUID();
         String other = "ANNUAL-" + UUID.randomUUID();
@@ -669,7 +670,7 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         assertThat(list.summary().recognizedAmount()).isEqualByComparingTo("-25.005");
         assertThat(service.dashboard(admin, "2097-02", "2097-02").amount()).isEqualTo("-25.005");
         var fixed = java.time.Clock.fixed(java.time.Instant.parse("2097-02-06T00:00:00Z"), java.time.ZoneOffset.UTC);
-        var annual = new RevenueAnnualOverviewService(revenueAccess, mapper, gewuContracts, regionAdcodes, fixed).load(admin);
+        var annual = new RevenueAnnualOverviewService(revenueAccess, mapper, gewuContracts, regionAdcodes, fixed, cockpit).load(admin);
         assertThat(annual.months().get(0).money().network()).isEqualByComparingTo("-0.0020005");
         assertThat(annual.months().get(0).money().digital()).isEqualByComparingTo("0.0050005");
         assertThat(annual.months().get(0).money().total()).isEqualByComparingTo("0.003");
@@ -928,7 +929,7 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
         approvalPolicyService.savePolicies(admin, new ApprovalPolicySaveRequest(current.version(), rules));
     }
 
-    private Entry approve(UUID actor, Entry entry, Recognition value) {
+    Entry approve(UUID actor, Entry entry, Recognition value) {
         var pending = service.recognize(actor, entry.id(), entry.version(), value, group);
         var request = service.pending(group).stream()
                 .filter(item -> item.id().equals(pending.pendingRequestId())).findFirst().orElseThrow();

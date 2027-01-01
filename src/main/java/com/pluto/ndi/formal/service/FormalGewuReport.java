@@ -24,8 +24,17 @@ public class FormalGewuReport {
 
     @Transactional(readOnly = true)
     public Result load(UUID actor, int year) {
+        return load(actor, year, null);
+    }
+
+    public FormalProductRules productRules() {
+        return formal.productRules();
+    }
+
+    @Transactional(readOnly = true)
+    public Result load(UUID actor, int year, UUID selected) {
         var scope = formal.scope(actor, "projects:view");
-        var projects = mapper.gewu(year, formal.sqlScope(scope)).stream()
+        var projects = mapper.gewu(year, formal.sqlScope(scope), selected).stream()
                 .collect(Collectors.groupingBy(FormalGewuRow::id));
         return new Result(scope.level(), projects.values().stream().map(Contract::from).toList());
     }

@@ -149,11 +149,22 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
             """;
 
     public List<AnnualRecognition> annualRecognitions(Access access, int year) {
+        return annualRecognitions(access, year, null);
+    }
+
+    public List<AnnualRecognition> annualRecognitions(Access access, int year, UUID selected) {
         var base = where(access, new Filter(null, null, null, null, 0, 1));
         var args = base.args().addValue("start", year + "-01").addValue("finish", year + "-12");
+        var restriction = "";
+        if (selected != null) {
+            args.addValue("selected", selected.toString());
+            restriction = " AND e.recognized_province_id=UUID_TO_BIN(:selected)";
+        }
         return jdbc.query("""
                 SELECT CAST(RIGHT(e.fee_month_key,2) AS UNSIGNED) AS fee_month,
                     JSON_VALUE(e.source_fields,'$."三化分类"') AS category,
+                    CASE WHEN JSON_TYPE(JSON_EXTRACT(e.source_fields, '$."产品名称"')) = 'NULL' THEN NULL
+                         ELSE JSON_UNQUOTE(JSON_EXTRACT(e.source_fields, '$."产品名称"')) END AS product_name,
                     e.contract_number_key, e.recognized_amount,
                     JSON_VALUE(e.recognition,'$.reportedProjectName') AS reported_name,
                     JSON_VALUE(e.recognition,'$.integratedOrganization') AS integrated_org,
@@ -161,21 +172,31 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
                 FROM revenue_entry e
                 LEFT JOIN organization_province v
                   ON v.id=e.recognized_province_id
-                """ + base.sql() + RECOGNIZED_FEE_RANGE, args, (rs, index) -> new AnnualRecognition(rs.getInt("fee_month"),
+                """ + base.sql() + RECOGNIZED_FEE_RANGE + restriction, args, (rs, index) -> new AnnualRecognition(rs.getInt("fee_month"),
                 rs.getString("category"), rs.getString("contract_number_key"), rs.getString("reported_name"),
                 rs.getString("integrated_org"), rs.getString("province_id"), rs.getString("province_name"),
-                rs.getBigDecimal("recognized_amount").movePointLeft(4)));
+                rs.getBigDecimal("recognized_amount"), rs.getString("product_name")));
     }
 
     public record AnnualRecognition(int month, String category, String contract, String reportedName,
-            String organization, String provinceId, String provinceName, BigDecimal amount) {}
+            String organization, String provinceId, String provinceName, BigDecimal yuan, String productName) {
+        public BigDecimal amount() { return yuan.movePointLeft(4); }
+    }
 
     public SchedulingOverviewSource schedulingOverview(Access access, DashboardSummary.MonthRange months) {
+        return schedulingOverview(access, months, null);
+    }
+
+    public SchedulingOverviewSource schedulingOverview(Access access, DashboardSummary.MonthRange months, UUID selected) {
         var base = where(access, new Filter(null, null, null, null, 0, 1));
         var condition = base.sql() + RECOGNIZED_FEE_RANGE;
         var args = base.args().addValue("start", months.from().substring(0, 7))
                 .addValue("finish", months.to().substring(0, 7))
                 .addValue("digitalTech", com.pluto.ndi.revenue.util.RevenueSourceOptions.DIGITAL_TECH);
+        if (selected != null) {
+            args.addValue("selected", selected.toString());
+            condition += " AND IF(e.specific_organization,m.province_id,e.province_id)=UUID_TO_BIN(:selected)";
+        }
         var groups = jdbc.query("""
                 SELECT STR_TO_DATE(CONCAT(e.fee_month_key,'-01'),'%Y-%m-%d') AS month,
                     BIN_TO_UUID(v.id) AS bucket_id,
@@ -198,6 +219,8 @@ SELECT e.*, (%s) AS can_process, (%s) AS row_readable, BIN_TO_UUID(e.id) eid, BI
                 SELECT COUNT(DISTINCT CAST(NULLIF(NULLIF(TRIM(JSON_UNQUOTE(JSON_EXTRACT(
                     e.recognition,'$.reportedProjectName'))),'null'),'') AS BINARY))
                 FROM revenue_entry e
+                LEFT JOIN revenue_organization_province m
+                    ON e.specific_organization AND m.organization_key=e.source_organization_key
                 """ + condition, args, Long.class);
         return new SchedulingOverviewSource(count, groups);
     }

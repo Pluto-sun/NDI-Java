@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.identity.service.CockpitProvinces;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -45,6 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** 维护可追溯的月末项目状态，并只修订受迟到审批影响的项目。 */
 @Service
 public class ProjectMonthlySnapshotService {
+    private final CockpitProvinces cockpit;
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
 
@@ -62,7 +64,9 @@ public class ProjectMonthlySnapshotService {
             ProjectCategoryAmountRepository categories,
             OrganizationDirectory organizations, ProjectIndustryReferenceRepository industries,
             IdentityDirectory identities, ProjectAccessService access,
-            Clock clock, PlatformTransactionManager transactionManager) {
+            Clock clock, PlatformTransactionManager transactionManager,
+            CockpitProvinces cockpit) {
+        this.cockpit = cockpit;
         this.snapshots = snapshots;
         this.projects = projects;
         this.categories = categories;
@@ -233,7 +237,7 @@ public class ProjectMonthlySnapshotService {
 
     @Transactional(readOnly = true)
     public ProjectMonthlyWorkbench workbench(UUID actorId, YearMonth month, boolean includeTerminated) {
-        var scope = readableScope(actorId);
+        var scope = cockpit.filter(readableScope(actorId));
         requireCompleted(month);
         var stageGroups = snapshots.group(month, scope, includeTerminated, "stage");
         var cityGroups = snapshots.group(month, scope, includeTerminated, "city");
@@ -266,7 +270,7 @@ public class ProjectMonthlySnapshotService {
     @Transactional(readOnly = true)
     public List<ProjectMonthlyTrendPoint> trend(UUID actorId, YearMonth from, YearMonth to,
             boolean includeTerminated) {
-        var scope = readableScope(actorId);
+        var scope = cockpit.filter(readableScope(actorId));
         if (from == null || to == null || from.isAfter(to) || from.plusMonths(23).isBefore(to)) {
             throw new BusinessException(ProjectErrorCode.INVALID_SNAPSHOT_MONTH);
         }
@@ -285,7 +289,7 @@ public class ProjectMonthlySnapshotService {
     @Transactional(readOnly = true)
     public List<ProjectStageTrendPoint> stageTrend(UUID actorId, YearMonth from, YearMonth to,
             boolean includeTerminated, List<ProjectStage> requestedStages) {
-        var scope = readableScope(actorId);
+        var scope = cockpit.filter(readableScope(actorId));
         if (from == null || to == null || from.isAfter(to) || from.plusMonths(23).isBefore(to)) {
             throw new BusinessException(ProjectErrorCode.INVALID_SNAPSHOT_MONTH);
         }

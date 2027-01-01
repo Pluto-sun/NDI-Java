@@ -21,9 +21,15 @@ function Probe({ scheduling }) {
     {name:'广东省', province:true, total:{planned:'10000', recognized:'-2000', rate:'-20'}}
   ]});
   const element = scheduling ? combo.type(combo.props) : NationalRevenueBarChart({
-    data:{year:2026, nationalProvinces:[{name:'广东省', geographic:true, total:{total:'-20'}}]}
+    data:{year:2026, nationalProvinces:[{name:'广东省', geographic:true, adcode:'440000',products:{net5g:'-20',gewu:'0',bigData:'0',wangwu:'0'},total:{total:'-20'}}]}
   });
   assert.equal(element.type, CategoryChart);
+  assert.equal(element.props.onSelect,undefined,'未获台账权限时不能下钻');
+  if(!scheduling){
+    const index=element.props.items.findIndex(item=>item.name==='广东省');
+    const tooltip=element.props.option.tooltip.formatter([{dataIndex:index}]);
+    for(const label of ['5G工业专网','格物','工业大数据','万悟','合计','-20.00 万元'])assert.ok(tooltip.includes(label));
+  }
   const tree = CategoryChart(element.props);
   const [plot, controls] = tree.props.children;
   const [buttons, live] = controls.props.children;

@@ -29,12 +29,16 @@ public interface ProjectProgressRepository extends JpaRepository<ProjectProgress
             join UserAccountEntity operator on operator.id = progress.actorId
             where progress.occurredAt >= :since
               and progress.sourceType <> 'INITIAL'
+              and (:selected is null or project.provinceId = :selected)
               and (:scopeLevel = 'NATIONAL'
+                   or (project.provinceId = :extraProvince and project.cityId = :extraCity)
                    or (:scopeLevel = 'PROVINCE' and project.provinceId in :provinceIds)
                    or (:scopeLevel = 'CITY' and project.cityId = :scopeId))
             order by progress.occurredAt desc, progress.id desc
             """)
     List<ProjectActivitySourceRow> findRecentActivities(
             @Param("since") Instant since, @Param("scopeLevel") String scopeLevel,
-            @Param("scopeId") UUID scopeId, @Param("provinceIds") java.util.Set<UUID> provinceIds, Pageable pageable);
+            @Param("scopeId") UUID scopeId, @Param("provinceIds") java.util.Set<UUID> provinceIds,
+            @Param("extraProvince") UUID extraProvince, @Param("extraCity") UUID extraCity,
+            @Param("selected") UUID selected, Pageable pageable);
 }

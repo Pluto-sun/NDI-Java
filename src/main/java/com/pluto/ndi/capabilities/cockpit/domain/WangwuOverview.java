@@ -9,7 +9,7 @@ import java.util.UUID;
 public record WangwuOverview(String scope, Instant generatedAt, long agents, long components,
         BigDecimal tokenAmount, long customers, long provinces, List<Status> statuses,
         List<Stage> stages, List<Province> regions, List<Customer> customerTokens,
-        List<Ranking> customerRanking, Quality quality) {
+        List<Ranking> customerRanking, Quality quality, List<String> authorizedProvinces) {
     public record Status(String name, long count) {}
     public record Stage(String name, long live, long completed, long developing, long unspecified) {}
     public record Province(UUID id, String name, String adcode, BigDecimal amount, long tokenRecords) {}

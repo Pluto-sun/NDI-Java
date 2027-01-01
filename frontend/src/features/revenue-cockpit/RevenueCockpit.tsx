@@ -1,6 +1,5 @@
-import { useCockpitRefresh } from '../../shared/api/useCockpitRefresh';
 import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
-import { Alert, Collapse } from 'antd';
+import { Collapse } from 'antd';
 import {
   ApartmentOutlined,
   BarChartOutlined,
@@ -15,21 +14,31 @@ import {
   TableOutlined,
   TrophyOutlined,
 } from '@ant-design/icons';
-import { useEffect } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { AmountMap, Loading } from '../../shared/cockpit/Panels';
-import { CockpitScreen, KpiGrid, TechPanel, type KpiItem } from '../../shared/cockpit/CockpitShell';
+import {
+  CockpitScreen,
+  KpiGrid,
+  TechPanel,
+  useCockpitProvinceScope,
+  type KpiItem,
+} from '../../shared/cockpit/CockpitShell';
 import './revenueAmounts.css';
 import { revenueSmartMoney, revenueAmount } from './format';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
+
 import { RevenueTrend } from './RevenueTrend';
 import { RevenueDetails, RevenueRanking } from './RevenueTables';
-import { NationalRevenueBarChart } from './NationalRevenueBarChart';
+import {
+  NationalRevenueBarChart,
+  REVENUE_PRODUCT_OPTIONS,
+  type RevenueProductBucket,
+} from './NationalRevenueBarChart';
 import { loadAnnualOverview, type AnnualOverview } from './annualOverview';
 
 const count = (value: number) => value.toLocaleString('zh-CN');
 const scope = { NATIONAL: '全国', PROVINCE: '可见省分', CITY: '本账号地市' };
 
-function Metrics({ data }: { data: AnnualOverview }) {
+function Metrics({ data, province }: { data: AnnualOverview; province: string }) {
   const totalSmart = revenueSmartMoney(data.total.total);
   const networkSmart = revenueSmartMoney(data.total.network);
   const digitalSmart = revenueSmartMoney(data.total.digital);
@@ -40,7 +49,7 @@ function Metrics({ data }: { data: AnnualOverview }) {
 
   const items: KpiItem[] = [
     {
-      label: (data.nationalRevenue ? '全国' : '可见范围') + '三化累计计收金额',
+      label: (province || (data.nationalRevenue ? '全国' : '可见范围')) + '三化累计计收金额',
       value: totalSmart.value,
       unit: totalSmart.unit,
       hint: totalSmart.wanText,
@@ -91,6 +100,27 @@ function Metrics({ data }: { data: AnnualOverview }) {
   return <KpiGrid items={items} ariaLabel="年度计收指标" compact />;
 }
 
+const RevenueMap = memo(function RevenueMap({ data }: { data: AnnualOverview }) {
+  const drill = useLedgerDrill('revenue', data.year);
+  return (
+    <AmountMap
+      onSelectName={drill}
+      unit="万元"
+      label="三化累计计收省分地图"
+      rows={data.regions
+        .filter((r) => r.geographic)
+        .map((r) => ({
+          id: r.key,
+          adcode: r.adcode,
+          name: r.name,
+          value: Number(r.total.total),
+          detail: '累计计收 ' + revenueAmount(r.total.total) + ' 万元',
+        }))}
+    />
+  );
+});
+const StableTrend = memo(RevenueTrend);
+
 export default function RevenueCockpit() {
   useEffect(() => {
     const previous = document.title;
@@ -100,20 +130,16 @@ export default function RevenueCockpit() {
     };
   }, []);
 
-  const { data, error, busy, refresh } = useLiveQuery(
-    loadAnnualOverview,
-    '工业三化计收驾驶舱数据加载失败。',
-  );
+  const [productBucket, setProductBucket] = useState<RevenueProductBucket>('ALL');
+  const { data, error, busy, refresh, provinceScope, selectedProvince } =
+    useCockpitProvinceScope(loadAnnualOverview);
 
-  useCockpitRefresh(() => {
-    if (!busy) void refresh();
-  });
-  const drill = useLedgerDrill('revenue', data?.year);
   return (
     <CockpitScreen
       id="revenue-board"
       title="工业三化计收驾驶舱"
       subtitle="INDUSTRIAL REVENUE COCKPIT"
+      provinceScope={provinceScope}
       controls={
         <>
           {data && (
@@ -136,17 +162,18 @@ export default function RevenueCockpit() {
         data && (
           <>
             <span>
-              按费用账期与生效认定统计 · 计收范围 {data.nationalRevenue ? '全国' : '当前可见范围'} ·
-              格物差距按当年签约且格物签约额大于零的正式项目统计 · {scope[data.projectScope]}
+              按费用账期与生效认定统计 · 计收范围{' '}
+              {selectedProvince || (data.nationalRevenue ? '全国' : '当前可见范围')} ·
+              格物差距按当年签约且格物签约额大于零的正式项目统计 ·{' '}
+              {selectedProvince || scope[data.projectScope]}
             </span>
-            {error && <Alert type="warning" title={error} />}
           </>
         )
       }
     >
       {data ? (
         <>
-          <Metrics data={data} />
+          <Metrics data={data} province={selectedProvince} />
 
           {/* 100vh 比例化网格：上行 1.38fr（扩大中国地图）/ 下行 1fr 贴底铺满 */}
           <div className="ndi-ck-grid-revenue">
@@ -156,20 +183,7 @@ export default function RevenueCockpit() {
                 icon={<CompassOutlined />}
                 note="累计计收 · 万元"
               >
-                <AmountMap
-                  onSelectName={drill}
-                  unit="万元"
-                  label="三化累计计收省分地图"
-                  rows={data.regions
-                    .filter((r) => r.geographic)
-                    .map((r) => ({
-                      id: r.key,
-                      adcode: r.adcode,
-                      name: r.name,
-                      value: Number(r.total.total),
-                      detail: '累计计收 ' + revenueAmount(r.total.total) + ' 万元',
-                    }))}
-                />
+                <RevenueMap data={data} />
               </TechPanel>
 
               <div className="ndi-ck-revenue-right-stack">
@@ -178,14 +192,40 @@ export default function RevenueCockpit() {
                   icon={<LineChartOutlined />}
                   note="单位：万元"
                 >
-                  <RevenueTrend months={data.months} />
+                  <StableTrend months={data.months} />
                 </TechPanel>
                 <TechPanel
                   title="全国各省计收金额"
                   icon={<BarChartOutlined />}
-                  note="单位：万元 · 全量 31 省"
+                  note={selectedProvince ? '万元 · 当前省分' : '万元 · 31 省'}
+                  extra={
+                    <div
+                      className="ndi-ck-pill-group is-compact"
+                      role="radiogroup"
+                      aria-label="计收产品维度切换"
+                      data-testid="revenue-national-product-switch"
+                    >
+                      {REVENUE_PRODUCT_OPTIONS.map((item) => (
+                        <button
+                          key={item.code}
+                          type="button"
+                          role="radio"
+                          aria-checked={productBucket === item.code}
+                          data-testid={item.testId}
+                          className={`ndi-ck-pill${productBucket === item.code ? ' is-active' : ''}`}
+                          onClick={() => setProductBucket(item.code)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  }
                 >
-                  <NationalRevenueBarChart data={data} />
+                  <NationalRevenueBarChart
+                    data={data}
+                    product={productBucket}
+                    selectedProvince={selectedProvince}
+                  />
                 </TechPanel>
               </div>
             </div>

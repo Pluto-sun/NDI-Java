@@ -110,8 +110,8 @@ test.describe('attribution-workbench', () => {
         : route.continue(),
     );
     await panel.getByRole('button', { name: '刷新驾驶舱', exact: true }).click();
-    await expect(panel.getByRole('alert')).toContainText('当前保留上次成功数据');
-    await expect(readings.first()).toHaveText('0个');
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await expect(readings).toHaveCount(0);
     await page.unroute('**/workbench/dashboard?*');
     await panel.getByRole('button', { name: '刷新驾驶舱', exact: true }).click();
     await expect(panel.getByRole('alert')).toHaveCount(0);
@@ -3320,7 +3320,8 @@ test.describe('recent-activities', () => {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toBeHidden();
     }
-    await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+    await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await page.goto('/projects');
     await accountAction(page, '切换测试账号');
     await chooseActor(page, ids.leader);
     await page.goto('/workbench');
@@ -3528,7 +3529,8 @@ test.describe('workbench-history', () => {
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBeTruthy();
     await page.screenshot({ path: testInfo.outputPath('monthly-dimensions.png'), fullPage: true });
-    await page.getByRole('link', { name: '返回工作台' }).click();
+    await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await page.goto('/projects');
     await accountAction(page, '切换测试账号');
     await chooseActor(page, ids.reporter);
     await mountAnalysis(page);
@@ -3573,10 +3575,28 @@ test.describe('workbench-history', () => {
 });
 
 test.describe('workbench-refresh', () => {
-  test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面不请求下线的高级分析', async ({
+  test('当前工作台定时刷新且失败清除旧值，隐藏及离开页面不请求下线的高级分析', async ({
     page,
     request,
   }, testInfo) => {
+    // 本地演示省不在驾驶舱标准区划内。用隔离库固定的浙江省和乙市验证单省刷新。
+    const provinceId = '88888888-8888-4888-8888-888888888888';
+    const created = await request.post('http://127.0.0.1:18080/api/v1/admin/users', {
+      headers: { 'X-NDI-Actor-Id': ids.admin },
+      data: {
+        account: {
+          loginName: `136${randomInt(10000000, 99999999)}`,
+          displayName: '浙江刷新验收',
+          email: null,
+          roleCodes: ['PROVINCE_REPORTER'],
+          provinceId,
+          cityId: null,
+        },
+        password: 'E2eTest@2026',
+      },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const leader: string = (await created.json()).data.id;
     await page.clock.install();
     let overviewRequests = 0;
     let historyRequests = 0;
@@ -3606,7 +3626,7 @@ test.describe('workbench-refresh', () => {
         historyRequests += 1;
     });
     await page.goto('/workbench');
-    await chooseActor(page, ids.leader);
+    await chooseActor(page, leader);
     await expect(page.getByRole('button', { name: /展开高级分析/ })).toHaveCount(0);
     await expect(page.getByRole('alert')).toBeVisible();
     fail = false;
@@ -3614,10 +3634,26 @@ test.describe('workbench-refresh', () => {
     await refresh.click();
     const count = page.getByTestId('dashboard-kpi').first().getByTestId('reading').first();
     await expect(count).toBeVisible();
+    await expect(page.getByTestId('cockpit-province-scope-locked')).toHaveText('浙江省');
     expect(historyRequests).toBe(0);
     const before = Number((await count.innerText()).replaceAll(',', '').replace('个', ''));
     const name = `自动刷新-${randomUUID()}`;
-    await createProject(request, name);
+    await post(request, leader, '', {
+      provinceId,
+      cityId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      projectName: name,
+      customerName: '验收客户',
+      industryCode: 'P07',
+      customerNeed: '验证单省商机刷新',
+      totalAmount: '100.00',
+      provinceLeaderUserId: leader,
+      cityAccountManagerName: '验收客户经理',
+      categoryAmounts: [{ categoryCode: 'NETWORK', expectedAmount: '50.00' }],
+      initialProgress: '已开展客户交流',
+      nextAction: '跟进客户反馈',
+      confirmNew: true,
+      duplicateReason: '隔离浏览器验收的独立项目',
+    });
     await expect(refresh).toBeEnabled();
     await page.clock.fastForward(1_800_000);
     await expect(count).toHaveText((before + 1).toLocaleString('zh-CN') + '个');
@@ -3630,8 +3666,8 @@ test.describe('workbench-refresh', () => {
     await expect(refresh).toBeEnabled();
     fail = true;
     await page.clock.fastForward(1_800_000);
-    await expect(page.getByRole('alert')).toContainText('当前保留上次成功数据');
-    await expect(count).toHaveText((before + 1).toLocaleString('zh-CN') + '个');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(count).toHaveCount(0);
     fail = false;
     await refresh.click();
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -3674,7 +3710,8 @@ test.describe('workbench-refresh', () => {
     ).toHaveCount(0);
     await page.clock.fastForward(1_800_000);
     await expect(activities.getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
-    await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+    await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await page.goto('/projects');
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
     const ended = overviewRequests;
@@ -3711,7 +3748,8 @@ test.describe('workbench-refresh', () => {
     await page.clock.fastForward(1_800_000);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     expect(calls).toBe(1);
-    await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+    await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await page.goto('/projects');
     release();
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();

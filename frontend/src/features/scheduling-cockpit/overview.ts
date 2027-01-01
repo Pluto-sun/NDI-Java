@@ -26,6 +26,7 @@ export interface OverviewProvince {
 }
 
 export interface Overview {
+  authorizedProvinces: string[];
   plannedProjects: number;
   recognizedProjects: number;
   total: Amounts;
@@ -37,11 +38,13 @@ export interface Overview {
   provinces: OverviewProvince[];
 }
 
-export function fetchOverview(from: string, to: string, signal: AbortSignal) {
-  const query = new URLSearchParams({ year: from.slice(0, 4) });
+export function fetchOverview(from: string, to: string, signal: AbortSignal, province: string) {
+  const query = new URLSearchParams({ from, to });
+  if (province) query.set('province', province);
   if (from.slice(0, 4) !== to.slice(0, 4)) throw new Error('请选择同一年份');
-  return requestAt<Overview>('/api/v1/production', '/cockpit/overview?' + query, {
+  return requestAt<Overview>('/api/v1/production', '/plans/scheduling-overview?' + query, {
     signal,
+    cache: 'no-store',
   });
 }
 
