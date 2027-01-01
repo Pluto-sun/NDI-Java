@@ -5,7 +5,7 @@ import java.util.*;
 public enum IntelligenceKind {
     WANGWU("接口人,省分,部署地点,具体名称,部署进度,部署版本,版本更新日期", Set.of("接口人", "省分", "部署地点", "具体名称", "部署进度")),
     AGENTS_LIVE(
-            "接口人,省分,省分智能化接口人,环节,智能体名称,应用项目名称,最终客户名称,智能体功能简述,智能体包含组件情况,是否为三方生态迁移,是否计收,是否在计收表中出现,上线月份,计收月份",
+            "接口人,省分,省分智能化接口人,环节,智能体名称,应用项目名称,最终客户名称,智能体功能简述,智能体包含组件情况,是否为三方生态迁移,上线月份,计收月份",
             Set.of(
                     "接口人",
                     "省分",
@@ -15,9 +15,7 @@ public enum IntelligenceKind {
                     "应用项目名称",
                     "最终客户名称",
                     "智能体功能简述",
-                    "是否为三方生态迁移",
-                    "是否计收",
-                    "是否在计收表中出现")),
+                    "是否为三方生态迁移")),
     AGENTS_DEVELOPMENT(
             "接口人,省分,省分智能化接口人,环节,智能体名称,应用项目名称,最终客户名称,智能体功能简述,智能体包含组件情况,状态,是否为三方生态迁移,开发进度,智能体开发开始时间,是否计收,计收月份",
             Set.of("省分"));
@@ -28,6 +26,13 @@ public enum IntelligenceKind {
     IntelligenceKind(String fields, Set<String> required) {
         this.fields = List.of(fields.split(","));
         this.required = required;
+    }
+
+    Map<String, List<String>> options() {
+        if (this != AGENTS_LIVE) return OPTIONS;
+        var options = new LinkedHashMap<>(OPTIONS);
+        options.keySet().removeAll(com.pluto.ndi.shared.filter.LiveAgentFields.RETIRED);
+        return options;
     }
 
     String module() {

@@ -1404,6 +1404,28 @@ class FormalProjectIT extends ApplicationMySqlIT {
             """,Integer.class,result.projectId().toString()));
     }
 
+    @Nested class Withdrawals {
+        @Test void createAndEditCanBeSubmittedAgainWithTheirOriginalVersions() throws Exception {
+            var reviewer = user("GROUP_REVIEWER",null);
+            var home = service.reference(reviewer).provinces().getFirst();
+            var actor = user("PROVINCE_REPORTER",home.id());
+            var write = json.readValue("""
+                {"action":"CREATE","refType":"BIZ","refNo":"S1","unifiedName":"正式",
+                "sourceOrg":"原始组织","sourceProvince":"%s","provinceId":"%s",
+                "contractAmount":10,"products":{"gewu":8},"signDate":"%s-01-01"}
+                """.formatted(home.name(),home.id(),java.time.Year.now(java.time.ZoneId.of("Asia/Shanghai"))),FormalWrite.class);
+            var first = service.save(actor,null,write).approvalId();
+            service.withdraw(actor,first);
+            var second = service.save(actor,null,write).approvalId();
+            var id = service.decide(reviewer,second,new Decision(0L,"APPROVED",null)).projectId();
+            var rename = new FormalData.Rename(0L,"更新");
+            var edit = service.rename(actor,id,rename).approvalId();
+            service.withdraw(actor,edit);
+            assertFalse(service.approval(reviewer,edit).canDecide());
+            assertEquals("PENDING",service.rename(actor,id,rename).status());
+        }
+    }
+
     @Test void singleEditUsesFrozenRoleAndLegacyFallback() throws Exception {
         var reviewer = user("GROUP_REVIEWER",null);
         var home = service.reference(reviewer).provinces().getFirst();
@@ -2208,6 +2230,26 @@ class FormalProjectIT extends ApplicationMySqlIT {
                     WHERE resource_type = 'FORMAL_PROJECT' AND resource_id = UUID_TO_BIN(?)
                       AND event_type = 'REVENUE_SYNC_SOFT_DELETE'
                     """, Integer.class, created.projectId().toString()));
+        }
+
+        @Test
+        void syncCompletesAtRoundedTaxThresholdWithoutRescalingCompletionRate() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst();
+            var write = json.readValue("""
+                    {"action":"CREATE","refType":"CONTRACT","refNo":"ROUND-94",
+                     "unifiedName":"门槛项目","contractName":"门槛合同",
+                     "sourceOrg":"人工组织","sourceProvince":"%s","provinceId":"%s",
+                     "contractAmount":100,"products":{"gewu":100}}
+                    """.formatted(province.name(), province.id()), FormalWrite.class);
+            var id = service.save(admin, null, write).projectId();
+            insertEffectiveRevenue(admin, "2026-03", province.id(), false, "ROUND-94", "C1", "数字化", null,
+                    "格物平台", "门槛项目", province.name(), "人工组织", new BigDecimal("939950"),
+                    province.id(), Instant.parse("2026-03-01T08:00:00Z"));
+            revenueSync.syncByRef(admin, "CONTRACT", "ROUND-94");
+            var detail = service.detail(admin, id);
+            assertEquals("计收完成", detail.get("revenueStatus"));
+            assertEquals(0, new BigDecimal("0.93995").compareTo((BigDecimal) detail.get("completionRate")));
         }
 
         @Test

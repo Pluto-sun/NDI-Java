@@ -1,3 +1,4 @@
+import { currentLiveReference } from '../../shared/liveAgentFields';
 import { useCallback } from 'react';
 import { requestAt } from '../../shared/api/http';
 import { useLiveQuery } from '../../shared/api/useLiveQuery';
@@ -16,7 +17,10 @@ export function IntelligencePages(
   const { kind, mode } = props;
   const referencePath = mode === 'import' ? '/reference-data?purpose=import' : '/reference-data';
   const load = useCallback(
-    (signal: AbortSignal) => requestAt<Reference>(root(kind), referencePath, { signal }),
+    (signal: AbortSignal) =>
+      requestAt<Reference>(root(kind), referencePath, { signal }).then((data) =>
+        kind === 'agents-live' ? currentLiveReference(data) : data,
+      ),
     [kind, referencePath],
   );
   const reference = useLiveQuery(load, '组织字典加载失败');

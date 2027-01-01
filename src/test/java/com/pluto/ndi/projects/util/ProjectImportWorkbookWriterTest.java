@@ -88,7 +88,7 @@ class ProjectImportWorkbookWriterTest {
                         .contains("选填", "能源版");
             }
             assertThat(fields).doesNotContain("是否共创标杆", "合同编号", "签约金额（万）");
-            assertThat(options(book, "行业版产品")).containsExactly("能源版", "化工版", "电子版", "轻工版", "矿山版", "汽车版", "装备版", "钢铁版", "其他");
+            assertThat(options(book, "行业版产品")).containsExactly("能源版", "化工版", "电子版", "轻工版", "矿山版", "汽车版", "装备版", "其他");
             assertThat(options(book, "协作省份")).containsExactly("广东省", "浙江省", "北京市");
             assertThat(java.util.stream.StreamSupport.stream(book.getSheet("填写说明").spliterator(), false)
                     .map(line -> line.getCell(0).getStringCellValue())).anyMatch(note -> note.contains("行业版产品"));

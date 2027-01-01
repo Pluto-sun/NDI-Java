@@ -475,6 +475,18 @@ public class AgentReviewService {
     return detail(actor, id);
   }
 
+  public void withdraw(UUID actor, UUID id) {
+    var entry = store.find(id, true).orElseThrow(() -> missing());
+    if (!actor.equals(entry.submittedBy()))
+      throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    if (!"PENDING_REVIEW".equals(entry.status())) throw conflict();
+    access.read(actor, entry);
+    if (!access.approvalScope(actor, entry.provinceId()))
+      throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
+    if (!store.withdraw(id, entry.version(), clock.instant())) throw conflict();
+    event(actor, id, "WITHDRAWN", Map.of("version", entry.version()));
+  }
+
   // The unified decision has no status or amount override. Like direct review, accept the
   // requested amount without asserting a development milestone on the applicant's behalf.
   public void decideWorkflow(UUID actor, UUID id, boolean approved, String opinion) {

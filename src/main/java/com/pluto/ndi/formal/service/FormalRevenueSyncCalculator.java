@@ -37,6 +37,7 @@ public final class FormalRevenueSyncCalculator {
     public static final String STATUS_ABNORMAL = "计收异常";
 
     public static final int WAN_SCALE = 19;
+    private static final BigDecimal AFTER_TAX_FACTOR = new BigDecimal("0.94");
     public static final int COMPLETION_RATE_SCALE = 8;
 
     private static final String GEWU_KEYWORD = "格物";
@@ -183,7 +184,9 @@ public final class FormalRevenueSyncCalculator {
         if (fourProductContractWan == null || fourProductContractWan.compareTo(BigDecimal.ZERO) <= 0) {
             return STATUS_NO_CONTRACT;
         }
-        return revenueTotalWan.compareTo(fourProductContractWan) >= 0 ? STATUS_COMPLETED : STATUS_PARTIAL;
+        BigDecimal threshold = fourProductContractWan.multiply(AFTER_TAX_FACTOR).setScale(2, RoundingMode.HALF_UP);
+        return revenueTotalWan.setScale(2, RoundingMode.HALF_UP).compareTo(threshold) >= 0
+                ? STATUS_COMPLETED : STATUS_PARTIAL;
     }
 
     public static BigDecimal calculateCompletionRate(BigDecimal revenueTotalWan, BigDecimal fourProductContractWan) {

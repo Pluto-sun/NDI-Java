@@ -172,6 +172,66 @@ abstract class FormalBatchScenarios {
         assertEquals(2,batch.delete(reporter,items).affected());
     }
 
+    private void reservations(UUID ticket, int expected) {
+        assertEquals(expected,jdbc.queryForObject("""
+                SELECT COUNT(*) FROM formal_approval_item WHERE approval_id=UUID_TO_BIN(?) AND pending_key=1
+                """,Integer.class,ticket.toString()));
+        assertEquals(expected,jdbc.queryForObject("""
+                SELECT COUNT(*) FROM formal_pending_reference WHERE approval_id=UUID_TO_BIN(?)
+                """,Integer.class,ticket.toString()));
+    }
+
+    @Test void mixedImportWithdrawalRollsBackOnAuditFailureAndLeavesOtherTicketsAlone() throws Exception {
+        batch.confirm(admin,preview(admin,10,"A").id(),accept);
+        var choices = new Confirm(0L,List.of(new Choice(2,"OVERWRITE")));
+        var id = batch.confirm(reporter,preview(reporter,17,"A","B").id(),choices).approvalId();
+        var other = batch.confirm(reporter,preview(reporter,12,"C").id(),accept).approvalId();
+        var writer = (org.springframework.aop.framework.Advised)
+                context.getBean(com.pluto.ndi.shared.audit.AuditWriter.class);
+        org.aopalliance.intercept.MethodInterceptor fault = call -> {
+            var args = call.getArguments();
+            if (args.length == 5 && id.equals(args[2]) && "WITHDRAWN".equals(args[3])) {
+                reservations(id,0);
+                args[3] = null;
+            }
+            return call.proceed();
+        };
+        writer.addAdvice(fault);
+        try {
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> service.withdraw(reporter,id));
+        } finally {
+            writer.removeAdvice(fault);
+        }
+        reservations(id,2);
+        assertEquals("PENDING",service.approval(reporter,id).status());
+        service.withdraw(reporter,id);
+        reservations(id,0);
+        reservations(other,1);
+        var ticket = service.approval(reporter,id);
+        assertEquals(2,ticket.batchItems().size());
+        assertEquals("WITHDRAWN",ticket.status());
+        assertEquals(1L,ticket.version());
+        assertThrows(BusinessException.class,()->service.decide(reviewer,id,approve));
+        assertThrows(BusinessException.class,()->service.withdraw(reporter,id));
+        assertEquals(1,jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?) AND event_type='WITHDRAWN'
+                """,Integer.class,id.toString()));
+        assertEquals("PENDING",batch.confirm(reporter,preview(reporter,17,"A","B").id(),choices).status());
+    }
+
+    @Test void deleteWithdrawalReleasesEverySelectedProjectWithoutDeletingIt() throws Exception {
+        batch.confirm(admin,preview(admin,10,"A","B").id(),accept);
+        var items = preview(admin,10,"A","B").rows().stream().map(this::target).toList();
+        jdbc.update("INSERT INTO identity_role_permission_grant VALUES('PROVINCE_REPORTER','projects:delete',NULL)");
+        var id = batch.delete(reporter,items).approvalId();
+        reservations(id,2);
+        service.withdraw(reporter,id);
+        reservations(id,0);
+        for (var item : items) assertEquals(false,service.detail(admin,item.id()).get("pendingApproval"));
+        assertEquals("PENDING",batch.delete(reporter,items).status());
+    }
+
     @Test void pendingDeleteLocksAllAndReleasesOnBothOutcomes() throws Exception {
         assertEquals(2,batch.confirm(admin,preview(admin,10,"A","B").id(),accept).affected());
         var items=preview(admin,10,"A","B").rows().stream().map(this::target).toList();

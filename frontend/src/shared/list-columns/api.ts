@@ -1,3 +1,4 @@
+import { isLiveField } from '../liveAgentFields';
 import { jsonBody, requestAt } from '../api/http';
 
 export type ListId =
@@ -36,10 +37,36 @@ export type Catalog = {
   })[];
 };
 
+function currentColumns<T extends Fixed>(id: ListId, columns: T) {
+  if (id !== 'AGENTS_LIVE') return columns;
+  return {
+    ...columns,
+    fixedFields: columns.fixedFields.filter(isLiveField),
+    defaultOrder: columns.defaultOrder?.filter(isLiveField),
+    hiddenFields: columns.hiddenFields?.filter(isLiveField),
+    sortableFields: columns.sortableFields?.filter(isLiveField),
+    defaultHiddenFields: columns.defaultHiddenFields?.filter(isLiveField),
+    lockedFields: columns.lockedFields?.filter(isLiveField),
+  };
+}
 export const listColumnsApi = {
   read: (list: ListId, signal: AbortSignal) =>
-    requestAt<Fixed>('/api/v1/list-columns', '/' + list, { signal }),
-  manage: () => requestAt<Catalog>('/api/v1/admin/list-columns', ''),
+    requestAt<Fixed>('/api/v1/list-columns', '/' + list, { signal }).then((columns) =>
+      currentColumns(list, columns),
+    ),
+  manage: () =>
+    requestAt<Catalog>('/api/v1/admin/list-columns', '').then((catalog) => ({
+      ...catalog,
+      lists: catalog.lists.map((list) =>
+        list.id === 'AGENTS_LIVE'
+          ? {
+              ...currentColumns(list.id, list),
+              fields: list.fields.filter((f) => isLiveField(f.id) && isLiveField(f.label)),
+              sortCandidates: list.sortCandidates?.filter(isLiveField),
+            }
+          : list,
+      ),
+    })),
   save: (list: ListId, fixedFields: string[], settings?: Omit<Fixed, 'fixedFields'>) =>
     requestAt<Fixed>('/api/v1/admin/list-columns', '/' + list, {
       method: 'PUT',

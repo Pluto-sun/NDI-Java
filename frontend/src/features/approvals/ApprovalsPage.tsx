@@ -1,3 +1,5 @@
+import { mayWithdraw } from './approvalLabels';
+import { WithdrawApprovalDialog } from './WithdrawApprovalDialog';
 import { ManagementTable } from '../../shared/list-columns/ResizableTable';
 import {
   Alert,
@@ -85,6 +87,7 @@ export function ApprovalsPage({
   const [revision, setRevision] = useState(0);
 
   const [detailItem, setDetailItem] = useState<UnifiedApprovalItem | null>(null);
+  const [withdrawItem, setWithdrawItem] = useState<UnifiedApprovalItem | null>(null);
   const [decisionModal, setDecisionModal] = useState<{
     item: UnifiedApprovalItem;
     decision: 'APPROVED' | 'REJECTED';
@@ -119,10 +122,21 @@ export function ApprovalsPage({
       .then((result) => {
         if (abort.signal.aborted) return;
         setItems(result.items);
+        setDetailItem(
+          (current) =>
+            current &&
+            (result.items.find(
+              (row) => row.id === current.id && row.sourceType === current.sourceType,
+            ) ??
+              null),
+        );
         setTotalElements(result.totalElements);
       })
       .catch((cause: unknown) => {
         if (!abort.signal.aborted) {
+          setItems([]);
+          setTotalElements(0);
+          setDetailItem(null);
           setError(cause instanceof Error ? cause.message : '审批列表加载失败，请重试');
         }
       })
@@ -347,6 +361,14 @@ export function ApprovalsPage({
               onClick: () => setDetailItem(row),
             },
             {
+              key: 'withdraw',
+              label: '撤回',
+              danger: true,
+              hidden: !mayWithdraw(view, row),
+              'data-testid': `approval-withdraw-${row.id}`,
+              onClick: () => setWithdrawItem(row),
+            },
+            {
               key: 'approve',
               label: '通过',
               hidden: !(row.canDecide && row.status === 'PENDING'),
@@ -486,7 +508,15 @@ export function ApprovalsPage({
             onClose={() => setDetailItem(null)}
             data-testid="approval-detail-drawer"
             footer={
-              detailItem && detailItem.canDecide && detailItem.status === 'PENDING' ? (
+              detailItem && !loading && mayWithdraw(view, detailItem) ? (
+                <Button
+                  danger
+                  data-testid="approval-drawer-withdraw-btn"
+                  onClick={() => setWithdrawItem(detailItem)}
+                >
+                  撤回
+                </Button>
+              ) : detailItem && detailItem.canDecide && detailItem.status === 'PENDING' ? (
                 <Space size={8}>
                   <Button
                     danger
@@ -569,6 +599,17 @@ export function ApprovalsPage({
             )}
           </DetailDrawer>
 
+          {withdrawItem && (
+            <WithdrawApprovalDialog
+              item={withdrawItem}
+              onClose={() => setWithdrawItem(null)}
+              onRefresh={() => {
+                setWithdrawItem(null);
+                setLoading(true);
+                setRevision((v) => v + 1);
+              }}
+            />
+          )}
           {decisionModal && (
             <ApprovalDecisionDialog
               title={decisionModal.decision === 'APPROVED' ? '确认审批通过' : '确认驳回申请'}
@@ -605,7 +646,7 @@ export function ApprovalsPage({
         <ManagementTable<UnifiedApprovalItem>
           scope="ApprovalsPage"
           size="small"
-          rowKey="id"
+          rowKey={(row) => row.sourceType + ':' + row.id}
           columns={columns}
           dataSource={items}
           pagination={false}

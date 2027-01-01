@@ -53,7 +53,15 @@ public class AgentReviewAccess {
   }
 
   public boolean coversProvince(UUID actor, UUID province, String action) {
-    return identities.findPermissionScope(actor, key(action))
+    return coversScope(actor, province, key(action));
+  }
+
+  boolean approvalScope(UUID actor, UUID province) {
+    return coversScope(actor, province, "approvals:view");
+  }
+
+  private boolean coversScope(UUID actor, UUID province, String permission) {
+    return identities.findPermissionScope(actor, permission)
         .filter(scope -> scope.level() == ProjectDataScope.Level.NATIONAL
             || province != null && (scope.provinceIds().contains(province)
                 || province.equals(scope.additionalCityProvince())

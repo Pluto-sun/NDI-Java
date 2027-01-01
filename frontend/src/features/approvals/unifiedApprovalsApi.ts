@@ -28,6 +28,7 @@ export interface UnifiedApprovalItem {
   decidedByName?: string | null;
   opinion?: string | null;
   canDecide: boolean;
+  canWithdraw: boolean;
   viewBucket: UnifiedApprovalView;
   detailRoute?: string;
   detailFields?: { label: string; value: string }[];
@@ -110,5 +111,13 @@ export async function decideUnifiedApproval(
     }),
   });
 
+  refreshNotificationCounts();
+}
+
+export async function withdrawUnifiedApproval({ id, sourceType }: UnifiedApprovalItem) {
+  await requestAt<void>('/api/v1', `/approvals/unified/${encodeURIComponent(id)}/withdraw`, {
+    method: 'POST',
+    ...jsonBody({ sourceType }),
+  });
   refreshNotificationCounts();
 }

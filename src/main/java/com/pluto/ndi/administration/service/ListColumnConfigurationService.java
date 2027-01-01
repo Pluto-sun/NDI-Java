@@ -1,5 +1,6 @@
 package com.pluto.ndi.administration.service;
 
+import com.pluto.ndi.shared.filter.LiveAgentFields;
 import com.pluto.ndi.administration.domain.ListColumnCatalog;
 import com.pluto.ndi.administration.mapper.ListColumnConfigurationMapper;
 import com.pluto.ndi.identity.service.IdentityDirectory;
@@ -106,6 +107,10 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
         return list==ListColumnCatalog.FORMAL_PROJECTS && "bizNo".equals(field) ? "contractNo" : field;
     }
 
+    private static List<String> active(List<String> ids) {
+        return ids == null ? null : ids.stream().filter(id -> !LiveAgentFields.retired(id)).toList();
+    }
+
     private Fixed current(ListColumnCatalog list) {
         var settings = mapper.settings(list);
         var order = new ArrayList<>(settings.order().stream().map(id->migrated(list,id)).filter(list::contains).distinct().toList());
@@ -153,6 +158,12 @@ public class ListColumnConfigurationService implements ListColumnHiddenProvider 
         mapper.lock(list);
         var before = current(list);
         if (before.version() != version) throw new BusinessException(CommonErrorCode.CONFLICT);
+        if (list == ListColumnCatalog.AGENTS_LIVE) {
+            fixed = active(fixed);
+            order = active(order);
+            sortable = active(sortable);
+            hidden = active(hidden);
+        }
         var normalizedHidden = hidden == null ? List.<String>of() : hidden;
         if (order == null || sortable == null || fixed == null || fixed.size() > ListColumnCatalog.MAX_FIXED
                 || new HashSet<>(order).size() != order.size() || order.size() != list.fields().size()

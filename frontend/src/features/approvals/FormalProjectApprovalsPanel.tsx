@@ -1,3 +1,4 @@
+import { UNIFIED_STATUS_META } from './unifiedApprovalsApi';
 import { refreshNotificationCounts } from '../../shared/events/notificationEvents';
 import { useRef } from 'react';
 import { Alert, App, Button, Descriptions, Input, Space, Table, Tag, Typography } from 'antd';
@@ -111,8 +112,8 @@ export function FormalProjectApprovalsPanel({ refreshRevision }: { refreshRevisi
       dataIndex: 'status',
       width: 86,
       render: (s: Group6Status) => (
-        <StatusTag tone={s === 'APPROVED' ? 'success' : s === 'REJECTED' ? 'error' : 'warning'}>
-          {s === 'APPROVED' ? '已通过' : s === 'REJECTED' ? '已驳回' : '待审批'}
+        <StatusTag tone={s === 'PENDING' ? 'warning' : UNIFIED_STATUS_META[s].tone}>
+          {UNIFIED_STATUS_META[s].label}
         </StatusTag>
       ),
     },

@@ -194,4 +194,17 @@ class ImportTemplateConfigurationServiceTest {
                 saved.stream().anyMatch(f -> f.fieldKey().equals("email") && Boolean.TRUE.equals(f.configuredRequired()))),
                 eq(adminId));
     }
+
+    @Test
+    void liveTemplateDiscardsObsoleteSavedAndSubmittedFields() {
+        var key = ImportTemplateKey.AGENTS_LIVE;
+        var legacy = new ImportTemplateConfigurationMapper.StoredField("是否计收", true, "旧配置", null);
+        when(mapper.read(key)).thenReturn(new ImportTemplateConfigurationMapper.StoredConfig(List.of(legacy), 2));
+        var fields = new java.util.ArrayList<>(service.activeTemplate(key).fields().stream()
+                .map(f -> new ImportTemplateRequest.FieldItem(f.fieldKey(), true, "")).toList());
+        fields.add(new ImportTemplateRequest.FieldItem("是否同步到计收表", false, ""));
+        var result = service.save(adminId, key, new ImportTemplateRequest.Save(fields, 2L));
+        assertThat(result.fields()).extracting(f -> f.fieldKey()).contains("计收月份")
+                .doesNotContain("是否计收", "是否在计收表中出现", "是否同步到计收表");
+    }
 }

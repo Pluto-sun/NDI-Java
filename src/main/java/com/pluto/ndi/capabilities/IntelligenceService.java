@@ -1,5 +1,6 @@
 package com.pluto.ndi.capabilities;
 
+import com.pluto.ndi.shared.filter.LiveAgentFields;
 import com.pluto.ndi.shared.excel.ImportCellValues;
 import com.pluto.ndi.shared.filter.ListFilters;
 
@@ -69,16 +70,6 @@ public class IntelligenceService {
         this.audit = audit;
     }
 
-    private static final String REVENUE_TABLE_FIELD = "是否在计收表中出现";
-    private static final List<String> LEGACY_REVENUE_TABLE_FIELDS =
-            List.of("是否在子辉的计收表出现", "是否同步到计收表");
-
-    private static String revenueTableValue(Map<String, String> fields) {
-        if (fields.containsKey(REVENUE_TABLE_FIELD)) return fields.get(REVENUE_TABLE_FIELD);
-        return LEGACY_REVENUE_TABLE_FIELDS.stream().map(fields::get)
-                .filter(Objects::nonNull).findFirst().orElse(null);
-    }
-
     public record Input(UUID provinceId, Map<String, String> fields) {}
 
     public record Entry(
@@ -140,8 +131,7 @@ public class IntelligenceService {
         for (String field : kind.fields) {
             if (field.equals("省分")) continue;
             try {
-            var value = Objects.toString(
-                    field.equals(REVENUE_TABLE_FIELD) ? revenueTableValue(input.fields()) : input.fields().get(field), "").strip();
+            var value = Objects.toString(input.fields().get(field), "").strip();
             if (value.isEmpty()) {
                 if (kind.required.contains(field)) throw invalid(field + "不能为空");
                 continue;
@@ -232,13 +222,20 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                 };
     }
 
-    private Entry row(java.sql.ResultSet rs, int index) throws java.sql.SQLException {
+    private Entry row(java.sql.ResultSet rs, IntelligenceKind kind, Map<String, Object> preserved) throws java.sql.SQLException {
         try {
-            Map<String, String> fields =
-                    json.readValue(rs.getString("details"), new TypeReference<>() {});
-            var revenueStatus = revenueTableValue(fields);
-            LEGACY_REVENUE_TABLE_FIELDS.forEach(fields::remove);
-            if (revenueStatus != null) fields.put(REVENUE_TABLE_FIELD, revenueStatus);
+            Map<String, String> fields;
+            if (kind == IntelligenceKind.AGENTS_LIVE) {
+                // 先剔除停用键再转换，旧值即使不是字符串也不参与读取或校验。
+                var details = json.readValue(rs.getString("details"), com.fasterxml.jackson.databind.node.ObjectNode.class);
+                for (var key : LiveAgentFields.RETIRED) {
+                    var historical = details.remove(key);
+                    if (preserved != null && historical != null) preserved.put(key, historical);
+                }
+                fields = json.convertValue(details, new TypeReference<>() {});
+            } else {
+                fields = json.readValue(rs.getString("details"), new TypeReference<>() {});
+            }
             fields.put("省分", rs.getString("province_name"));
             if (rs.getDate("version_updated_date") != null)
                 fields.put("版本更新日期", rs.getDate("version_updated_date").toLocalDate().toString());
@@ -263,7 +260,8 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
         if (!"已完成".equals(source.fields().get("状态")))
             throw failure(HttpStatus.CONFLICT, "仅已完成状态的开发中智能体可转为已上线");
         if (version < 0 || input == null || input.fields() == null) throw invalid("请求格式无效");
-        if (input.fields().keySet().stream().anyMatch(field -> field.equals("省分") || !IntelligenceKind.AGENTS_LIVE.fields.contains(field)))
+        if (input.fields().keySet().stream().anyMatch(field -> field.equals("省分")
+                || !LiveAgentFields.retired(field) && !IntelligenceKind.AGENTS_LIVE.fields.contains(field)))
             throw invalid("仅可提交已上线字段");
         // Reuse validation, create-scope city derivation and the database unique-key guard.
         var target = save(actor, IntelligenceKind.AGENTS_LIVE, null, null, input, "create");
@@ -385,7 +383,7 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                                 + where
                                 + " ORDER BY " + sorting.sql(switch (kind) { case WANGWU -> "WANGWU"; case AGENTS_LIVE -> "AGENTS_LIVE"; case AGENTS_DEVELOPMENT -> "AGENTS_DEVELOPMENT"; }, sortField, sortDirection, "e.updated_at DESC,e.id", "e.id") + " LIMIT :size OFFSET :offset",
                         args.addValue("size", size).addValue("offset", (long) page * size),
-                        this::row);
+                        (rs, index) -> row(rs, kind, null));
         var promotion = promotionScope(actor, kind);
         items = items.stream().map(entry -> promotionEntry(entry, promotion)).toList();
         return new Listing(items, count, (int) ((count + size - 1) / size), page, size);
@@ -396,6 +394,11 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
     }
 
     private Entry detail(UUID actor, IntelligenceKind kind, UUID id, boolean lock, String action) {
+        return detail(actor, kind, id, lock, action, null);
+    }
+
+    private Entry detail(UUID actor, IntelligenceKind kind, UUID id, boolean lock, String action,
+            Map<String, Object> preserved) {
         var scope = scope(actor, kind, action);
         var args = new MapSqlParameterSource("id", id.toString());
         var entry = jdbc
@@ -405,7 +408,7 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
                                 + " AND e.id=UUID_TO_BIN(:id)"
                                 + (lock ? " FOR UPDATE" : ""),
                         args,
-                        this::row)
+                        (rs, index) -> row(rs, kind, preserved))
                 .stream()
                 .findFirst()
                 .orElseThrow(() -> failure(HttpStatus.NOT_FOUND, "记录不存在或超出维护范围"));
@@ -423,7 +426,9 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
     }
 
     private Entry save(UUID actor, IntelligenceKind kind, UUID id, Long version, Input input, String action) {
-        var old = id == null ? null : detail(actor, kind, id, true, action);
+        // 编辑只原样保留锁定记录中的停用值，客户端不能覆盖。
+        var preserved = new LinkedHashMap<String, Object>();
+        var old = id == null ? null : detail(actor, kind, id, true, action, preserved);
         if (old != null && !Objects.equals(old.version(), version))
             throw failure(HttpStatus.CONFLICT, "记录已更新，请重新加载");
         var value = validate(actor, kind, input, action);
@@ -447,7 +452,8 @@ SELECT BIN_TO_UUID(e.id) id,BIN_TO_UUID(e.province_id) province,BIN_TO_UUID(e.ci
         var date = details.remove("版本更新日期");
         args.addValue("date", date == null ? null : java.sql.Date.valueOf(date));
         try {
-            args.addValue("details", json.writeValueAsString(details));
+            preserved.putAll(details);
+            args.addValue("details", json.writeValueAsString(preserved));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
@@ -525,7 +531,7 @@ FROM intelligence_token WHERE agent_id=UUID_TO_BIN(:agent) ORDER BY metric_month
                         + " = CAST(:project AS BINARY)";
             }
         }
-        return jdbc.query(SELECT + where + " LIMIT 2", args, this::row);
+        return jdbc.query(SELECT + where + " LIMIT 2", args, (rs, index) -> row(rs, IntelligenceKind.AGENTS_LIVE, null));
     }
 
     record ImportedToken(String month, String amount, UUID expected, String imageType, byte[] image) {}

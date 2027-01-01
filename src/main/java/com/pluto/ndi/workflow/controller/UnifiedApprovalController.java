@@ -35,6 +35,13 @@ public class UnifiedApprovalController {
         return responses.success(service.list(actor.userId(), view, sourceType, status, keyword, page, size));
     }
 
+    @PostMapping("/{id}/withdraw")
+    public ApiResponse<Void> withdraw(@AuthenticationPrincipal ActorPrincipal actor, @PathVariable UUID id,
+            @Valid @RequestBody WithdrawRequest body) {
+        service.withdraw(actor.userId(), id, body);
+        return responses.success(null);
+    }
+
     @PostMapping("/{id}/decision")
     public ApiResponse<Void> decide(@AuthenticationPrincipal ActorPrincipal actor, @PathVariable UUID id,
             @Valid @RequestBody DecisionRequest body) {

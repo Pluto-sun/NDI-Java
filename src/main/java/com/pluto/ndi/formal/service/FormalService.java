@@ -449,6 +449,21 @@ public class FormalService {
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
+    public void withdraw(UUID actor, UUID id) {
+        require(actor,"approvals:view");
+        var ticket = approvals.ticket(id,true);
+        if (!actor.equals(ticket.applicantId())) throw DENIED.error();
+        if (!"PENDING".equals(ticket.status())) throw CONFLICT.error();
+        if ("MERGE".equals(ticket.type())) {
+            var edit = scope(actor,"projects.merges:edit");
+            if (!ticket.changes().stream().allMatch(change -> covers(edit,change))) throw DENIED.error();
+        }
+        approvals.withdraw(id,ticket.version());
+        audit.record(actor,"FORMAL_APPROVAL",id,"WITHDRAWN",
+                Map.of("kind",ticket.type(),"items",ticket.changes().size()));
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
     public Result decide(UUID actor,UUID id,Decision decision) {
         try { return decideLocked(actor,id,decision); }
         catch (DuplicateKeyException | PessimisticLockingFailureException ex) { throw CONFLICT.error(); }

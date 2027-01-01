@@ -1,5 +1,6 @@
 package com.pluto.ndi.administration.service;
 
+import com.pluto.ndi.shared.filter.LiveAgentFields;
 import com.pluto.ndi.administration.domain.ImportTemplateCatalog;
 import com.pluto.ndi.administration.dto.ImportTemplateRequest;
 import com.pluto.ndi.administration.mapper.ImportTemplateConfigurationMapper;
@@ -78,6 +79,8 @@ public class ImportTemplateConfigurationService implements ImportTemplateProvide
         }
         var defaultsByKey = defaultFieldMap(key);
         var items = request.fields();
+        if (key == ImportTemplateKey.AGENTS_LIVE)
+            items = items.stream().filter(item -> item == null || !LiveAgentFields.retired(item.fieldKey())).toList();
         if (items.size() != defaultsByKey.size()) {
             throw new BusinessException(CommonErrorCode.INVALID_ARGUMENT);
         }

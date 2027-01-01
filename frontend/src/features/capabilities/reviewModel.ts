@@ -28,6 +28,7 @@ export const states: Record<string, string> = {
   DRAFT: '草稿',
   PENDING_REVIEW: '待评审',
   RETURNED: '退回修改',
+  WITHDRAWN: '已撤销',
   REVIEWED: '已评审',
 };
 export function checkAmount(value: string, label: string) {

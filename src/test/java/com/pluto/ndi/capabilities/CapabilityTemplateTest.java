@@ -22,6 +22,18 @@ class CapabilityTemplateTest {
     private final IdentityDirectory identities = mock(IdentityDirectory.class);
     private final OrganizationDirectory organizations = mock(OrganizationDirectory.class);
 
+    @org.junit.jupiter.api.Test
+    void liveExportIgnoresLegacySelectionsWithoutChangingDevelopment() {
+        var live = IntelligenceController.exportSpec(IntelligenceKind.AGENTS_LIVE);
+        assertThat(ExportColumnSelector.select(live, List.of("是否计收", "是否在计收表中出现",
+                "是否在子辉的计收表出现", "是否同步到计收表", "计收月份"), Set.of())).containsExactly("计收月份");
+        assertThat(ExportColumnSelector.select(live, List.of("是否计收", "是否计收"), Set.of("接口人")))
+                .contains("智能体名称").doesNotContain("接口人", "是否计收");
+        assertThat(live.defaultColumns()).doesNotContain("是否计收", "是否在计收表中出现");
+        assertThat(IntelligenceController.exportSpec(IntelligenceKind.AGENTS_DEVELOPMENT).defaultColumns())
+                .contains("是否计收");
+    }
+
     private byte[] download(String module, boolean empty) throws Exception {
         var province = new ProvinceOption(UUID.randomUUID(), "负责省");
         var city = new CityOption(UUID.randomUUID(), province.id(), "负责市");
@@ -76,10 +88,13 @@ class CapabilityTemplateTest {
                         "接入协议（平台侧）", "接入协议（设备侧）", "日均数据采集量（条）", "使用物模型名称");
                 case "wangwu" -> Set.of("接口人", "省分", "部署地点", "具体名称", "部署进度");
                 case "agents_live" -> Set.of("接口人", "省分", "省分智能化接口人", "环节", "智能体名称",
-                        "应用项目名称", "最终客户名称", "智能体功能简述", "是否为三方生态迁移", "是否计收", "是否在计收表中出现");
+                        "应用项目名称", "最终客户名称", "智能体功能简述", "是否为三方生态迁移");
                 case "agents_development" -> Set.of("省分");
                 default -> Set.copyOf(AgentReviewFields.APPLICATION);
             };
+            if (module.equals("agents_live")) assertThat(fields).contains("计收月份")
+                    .doesNotContain("是否计收", "是否在计收表中出现");
+            if (module.equals("agents_development")) assertThat(fields).contains("是否计收");
             var data = sheet.createRow(1);
             for (int i = 0; i < fields.size(); i++) {
                 String title = header.getCell(i).getStringCellValue();
@@ -104,7 +119,8 @@ class CapabilityTemplateTest {
             assertThat(notes.toString()).contains("常规");
             if (module.equals("gewu_devices")) assertThat(notes.toString())
                     .contains("未命中时自动建档", "导入权限范围内").doesNotContain("须精确匹配", "如填写须与项目一致");
-            if (module.equals("agents_live")) assertThat(notes.toString()).contains("Token量（万）", "截图");
+            if (module.equals("agents_live")) assertThat(notes.toString()).contains("Token量（万）", "截图")
+                    .doesNotContain("是否计收", "是否在计收表中出现");
             if (module.equals("agents_development")) assertThat(notes.toString()).contains("50%");
             if (module.startsWith("agent_reviews")) assertThat(notes.toString()).contains("单引号");
             checkOptions(book, fields, module, false);
@@ -176,5 +192,71 @@ class CapabilityTemplateTest {
         assertThat(all).doesNotContain("外省", "邻市");
         if (empty) assertThat(all).doesNotContain("负责省", "负责市");
         else if (fields.contains(city)) assertThat(all).contains("负责市");
+    }
+
+    @org.junit.jupiter.api.Test
+    void liveImportIgnoresRepeatedLegacyHeaders() throws Exception {
+        try (var book = new XSSFWorkbook(); var bytes = new ByteArrayOutputStream()) {
+            var row = book.createSheet("旧模板").createRow(0);
+            for (var name : List.of("省分", "智能体名称", "是否计收", "是否计收", "是否在计收表中出现",
+                    "是否同步到计收表", "是否在子辉的计收表出现", "计收月份"))
+                row.createCell(row.getPhysicalNumberOfCells()).setCellValue(name);
+            book.write(bytes);
+            var imports = new IntelligenceImport(null, IntelligenceKind.AGENTS_LIVE, null, null, null, null, null) {
+                ExcelWorkbook.Inspection inspectWorkbook(byte[] data) throws IOException {
+                    return inspect("旧模板.xlsx", data);
+                }
+            };
+            assertThat(imports.inspectWorkbook(bytes.toByteArray()).sheets().getFirst()
+                    .headerCandidates().getFirst().headers()).containsExactly("省分", "智能体名称", "计收月份");
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void liveValidationDropsInvalidRetiredValuesAndPreservesDevelopmentRules() {
+        var province = new ProvinceOption(UUID.randomUUID(), "负责省");
+        when(organizations.findEnabledProvinces()).thenReturn(List.of(province));
+        when(organizations.findEnabledCities()).thenReturn(List.of(new CityOption(UUID.randomUUID(), province.id(), "市")));
+        var scope = new ProjectDataScope(ProjectDataScope.Level.PROVINCE, province.id());
+        when(identities.findPermissionScope(eq(actor), anyString())).thenReturn(Optional.of(scope));
+        var service = new IntelligenceService(new GewuDeploymentService(identities, organizations, null),
+                organizations, null, null, null, null, null);
+        var fields = new LinkedHashMap<String, String>();
+        for (var field : List.of("接口人", "省分智能化接口人", "智能体名称", "应用项目名称", "最终客户名称", "智能体功能简述"))
+            fields.put(field, "测试");
+        fields.put("环节", "生产制造");
+        fields.put("是否为三方生态迁移", "否");
+        fields.put("计收月份", "2026-05");
+        var input = new IntelligenceService.Input(province.id(), fields);
+        var live = IntelligenceKind.AGENTS_LIVE;
+        var development = IntelligenceKind.AGENTS_DEVELOPMENT;
+        assertThat(live.options()).doesNotContainKeys("是否计收", "是否在计收表中出现");
+        assertThat(development.options()).containsKey("是否计收");
+        var clean = service.validate(actor, live, input);
+        assertThat(clean.fields()).containsEntry("计收月份", "2026-05");
+        assertThat(service.validate(actor, development, input).fields()).doesNotContainKey("是否计收");
+        for (var old : List.of("是否计收", "是否在计收表中出现", "是否在子辉的计收表出现", "是否同步到计收表"))
+            fields.put(old, "无效");
+        assertThat(service.validate(actor, live, input)).isEqualTo(clean);
+        assertThatThrownBy(() -> service.validate(actor, development, input)).hasMessageContaining("是否计收");
+        fields.put("是否计收", "已计收");
+        assertThat(service.validate(actor, development, input).fields()).containsEntry("是否计收", "已计收");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"csv", "xlsx"})
+    void liveExportFileExcludesHistoricalValues(String format) throws Exception {
+        var fields = IntelligenceController.exportSpec(IntelligenceKind.AGENTS_LIVE).defaultColumns();
+        var bytes = ExportFormat.parse(format).render(fields, List.of(Map.of(
+                "是否计收", "历史计收值", "是否同步到计收表", "历史同步值", "智能体名称", "测试智能体")));
+        String content;
+        if (format.equals("xlsx")) {
+            try (var book = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+                var text = new StringBuilder();
+                book.getSheetAt(0).forEach(row -> row.forEach(cell -> text.append(cell)));
+                content = text.toString();
+            }
+        } else content = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(content).contains("测试智能体", "计收月份").doesNotContain("是否计收", "历史计收值", "历史同步值");
     }
 }

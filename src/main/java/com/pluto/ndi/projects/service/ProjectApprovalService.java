@@ -212,10 +212,19 @@ public class ProjectApprovalService {
 
     @Transactional
     public ApprovalSummary withdraw(UUID actorId, UUID requestId) {
-        var request = pendingRequestAfterProjectLock(requestId).request();
+        return withdrawWorkflow(actorId, requestId, null);
+    }
+
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public ApprovalSummary withdrawWorkflow(UUID actorId, UUID requestId, ApprovalOperationType source) {
+        var request = lockApproval(requestId).request();
         if (!actorId.equals(request.initiatorId())) {
             throw new BusinessException(ProjectErrorCode.APPROVAL_FORBIDDEN);
         }
+        if (source != null && source != ProjectApprovalPermissions.operationType(
+                request.requestType(), request.initiatorLevel()))
+            throw new IllegalArgumentException("商机审批来源不匹配");
+        requirePending(request);
         // The initiator may cancel their own request after reassignment, without recovering project reads.
         if (!identityDirectory.hasPermission(actorId, "opportunities:edit"))
             throw com.pluto.ndi.identity.service.RolePermissionService.forbidden();
@@ -235,7 +244,8 @@ public class ProjectApprovalService {
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApprovalSummary decideWorkflow(UUID actorId, UUID requestId, boolean approved, String opinion,
             ApprovalOperationType source) {
-        var locked = pendingRequestAfterProjectLock(requestId);
+        var locked = lockApproval(requestId);
+        requirePending(locked.request());
         var request = locked.request();
         var project = locked.project();
         if (source != null) {
@@ -309,16 +319,19 @@ public class ProjectApprovalService {
         return ApprovalSummary.from(request);
     }
 
-    private LockedApproval pendingRequestAfterProjectLock(UUID requestId) {
+    private LockedApproval lockApproval(UUID requestId) {
         stageService.lockConversionNumber(requestId);
         var projectId = approvalRepository.findProjectIdById(requestId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.APPROVAL_NOT_FOUND));
         var project = lockedProject(projectId);
         var request = approvalRepository.findLockedById(requestId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.APPROVAL_NOT_FOUND));
+        return new LockedApproval(project, request);
+    }
+
+    private void requirePending(ProjectApprovalRequestEntity request) {
         com.pluto.ndi.shared.approval.ApprovalWorkflow.requirePending(request.status().name(),
                 () -> new BusinessException(ProjectErrorCode.APPROVAL_NOT_PENDING));
-        return new LockedApproval(project, request);
     }
 
     private ProjectEntity lockedProject(UUID projectId) {

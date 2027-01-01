@@ -22,8 +22,11 @@ public final class ExportColumnSelector {
         private final List<String> defaultColumns;
         private final Set<String> allowedColumns;
         private final Map<String, List<String>> aliases;
+        private final Set<String> retired;
 
-        private Spec(List<String> defaultColumns, Set<String> allowedColumns, Map<String, List<String>> aliases) {
+        private Spec(List<String> defaultColumns, Set<String> allowedColumns,
+                Map<String, List<String>> aliases, Set<String> retired) {
+            this.retired = Set.copyOf(retired);
             this.defaultColumns = List.copyOf(defaultColumns);
             this.allowedColumns = Set.copyOf(allowedColumns);
             var copiedAliases = new LinkedHashMap<String, List<String>>();
@@ -33,7 +36,7 @@ public final class ExportColumnSelector {
 
         public Spec withDefaults(List<String> columns) {
             if (!allowedColumns.containsAll(columns)) throw invalid("默认导出字段无效");
-            return new Spec(columns, allowedColumns, aliases);
+            return new Spec(columns, allowedColumns, aliases, retired);
         }
 
         public List<String> defaultColumns() {
@@ -61,6 +64,13 @@ public final class ExportColumnSelector {
             private final Set<String> allowedColumns;
             private final Map<String, List<String>> aliases = new LinkedHashMap<>();
 
+            private Set<String> retired = Set.of();
+
+            public Builder ignoreRetired(Set<String> fields) {
+                retired = Set.copyOf(fields);
+                return this;
+            }
+
             private Builder(List<String> defaultColumns) {
                 this.defaultColumns = List.copyOf(defaultColumns);
                 this.allowedColumns = new LinkedHashSet<>(this.defaultColumns);
@@ -81,7 +91,7 @@ public final class ExportColumnSelector {
             }
 
             public Spec build() {
-                return new Spec(defaultColumns, allowedColumns, aliases);
+                return new Spec(defaultColumns, allowedColumns, aliases, retired);
             }
         }
     }
@@ -140,6 +150,11 @@ public final class ExportColumnSelector {
         var hiddenTokens = hiddenFields == null ? Set.<String>of() : Set.copyOf(hiddenFields);
         var hiddenColumns = resolveHiddenColumns(spec, hiddenTokens);
 
+        // 旧选列全部停用时按未指定列处理，仍受全局隐藏规则约束。
+        if (!spec.retired.isEmpty() && requested != null && !requested.isEmpty()) {
+            requested = requested.stream().filter(token -> token == null || !spec.retired.contains(token.strip())).toList();
+            if (requested.isEmpty()) requested = null;
+        }
         if (requested == null) {
             var defaults = spec.defaultColumns().stream()
                     .filter(column -> !hiddenColumns.contains(column))

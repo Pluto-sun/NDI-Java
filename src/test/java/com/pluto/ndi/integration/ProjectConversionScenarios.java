@@ -24,11 +24,23 @@ abstract class ProjectConversionScenarios extends ProjectFixture {
         var path = "/api/v1/opportunities";
         var payload = """
                 {"provinceId":"%s","cityId":"%s","projectName":"能源商机","customerName":"客户",
-                 "industryCode":"P01","industryProduct":"能源版","customerNeed":"需求","totalAmount":100,
+                 "industryCode":"P08","industryProduct":"能源版","customerNeed":"需求","totalAmount":100,
                  "provinceLeaderUserId":"%s","cityAccountManagerName":"经理","coCreationBenchmark":true,
                  "categoryAmounts":[{"categoryCode":"NETWORK","expectedAmount":80}],
                  "initialProgress":"初次交流","nextAction":"提交方案"}
                 """.formatted(provinceId, cityId, provinceUserId);
+        for (var route : List.of(path, "/api/v1/projects")) {
+            mockMvc.perform(post(route).header("X-NDI-Actor-Id", actor)
+                            .contentType("application/json").content(payload.replace("能源版", "钢铁版")))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(get(route).header("X-NDI-Actor-Id", actor).param("industryProduct", "钢铁版"))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/api/v1/projects/drafts").header("X-NDI-Actor-Id", actor)
+                        .contentType("application/json").content("""
+                                {"title":"待完善","data":{"industryProduct":"钢铁版"}}
+                                """))
+                .andExpect(status().isBadRequest());
         var created = mockMvc.perform(post(path).header("X-NDI-Actor-Id", actor)
                         .contentType("application/json").content(payload))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.industryProduct").value("能源版"))
@@ -38,9 +50,14 @@ abstract class ProjectConversionScenarios extends ProjectFixture {
         var id = row.path("id").asText();
         jdbc.update("UPDATE project_project SET co_creation_benchmark=TRUE WHERE id=UUID_TO_BIN(?)", id);
         var profile = """
-                {"expectedVersion":%d,"customerName":"客户","customerNeed":"需求","industryCode":"P01",
+                {"expectedVersion":%d,"customerName":"客户","customerNeed":"需求","industryCode":"P08",
                  "industryProduct":"汽车版","coCreationBenchmark":false}
                 """.formatted(row.path("version").asLong());
+        for (var route : List.of(path, "/api/v1/projects")) {
+            mockMvc.perform(put(route + "/" + id + "/profile").header("X-NDI-Actor-Id", actor)
+                            .contentType("application/json").content(profile.replace("汽车版", "钢铁版")))
+                    .andExpect(status().isBadRequest());
+        }
         mockMvc.perform(put(path + "/" + id + "/profile").header("X-NDI-Actor-Id", actor)
                         .contentType("application/json").content(profile))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.coCreationBenchmark").value(true));
@@ -88,6 +105,23 @@ abstract class ProjectConversionScenarios extends ProjectFixture {
                 .content(json.writeValueAsBytes(Map.of("approverId", interfaceUserId, "version", version,
                         "bizNoFallback", number.equals("B"), "refNo", "　"+number+"　", "sourceOrg", "来源组织", "sourceProvince", "来源省",
                         "contractAmount", amount, "products", Map.of("net5g", 10, "gewu", 20, "bigData", 0, "wangwu", 0))));
+    }
+
+    @Test
+    void unifiedWithdrawalReleasesTheConversionNumber() throws Exception {
+        var id = createProject();
+        jdbc.update("INSERT INTO organization_province(id,province_code,province_name,enabled) VALUES(UUID_TO_BIN(UUID()),'OTHER','来源省',true)");
+        jdbc.update("UPDATE project_project SET current_stage_code='LEGACY_SIGNED' WHERE id=UUID_TO_BIN(?)", id.toString());
+        var header = "X-NDI-Actor-Id";
+        long version = projectService.findDetail(cityUserId,id).versionNo();
+        var response = mockMvc.perform(conversion(id,version,"A",30).header(header,cityUserId))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var approval = json.readTree(response.getContentAsByteArray()).at("/data/approvalId").asText();
+        mockMvc.perform(post("/api/v1/approvals/unified/{id}/withdraw",approval).header(header,cityUserId)
+                .contentType("application/json").content(json.writeValueAsBytes(Map.of("sourceType","PROJECT_STAGE"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(conversion(id,projectService.findDetail(cityUserId,id).versionNo(),"A",30).header(header,cityUserId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"));
     }
 
     @Test

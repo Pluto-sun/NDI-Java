@@ -87,7 +87,8 @@ public class UnifiedApprovalService {
             if (p.amount() != null) fields.add(new Field("拟变更金额（万元）",p.amount()));
             rows.add(new UnifiedApproval(p.id(),type,label,p.title(),Objects.toString(p.reason(), label),
                     p.province(),p.applicant(),assignee(p.policy(),p.approver(),names),Status.valueOf(p.status()),
-                    p.submitted(),p.decided(),p.decider(),p.opinion(),view == View.inbox,view,
+                    p.submitted(),p.decided(),p.decider(),p.opinion(),view == View.inbox,
+                    UnifiedApproval.canWithdraw(actor,p.applicantId(),Status.valueOf(p.status())),view,
                     "/approvals/" + p.id(),fields,null));
         }
     }
@@ -117,7 +118,8 @@ public class UnifiedApprovalService {
                     title == null || title.isBlank() ? label + " " + m.ref() : title,
                     label + " · " + m.ref(),Objects.toString(m.province(),"—"),r.initiatorName(),
                     assignee(m.policy(),r.approverName(),names),Status.valueOf(r.status()),r.createdAt(),r.decidedAt(),
-                    r.decidedAt() == null ? null : m.decider(),r.opinion(),view == View.inbox,view,
+                    r.decidedAt() == null ? null : m.decider(),r.opinion(),view == View.inbox,
+                    UnifiedApproval.canWithdraw(actor,r.initiatorId(),Status.valueOf(r.status())),view,
                     "/revenue/" + r.entryId(),fields,null));
         }
     }
@@ -135,7 +137,8 @@ public class UnifiedApprovalService {
             rows.add(new UnifiedApproval(a.id(),AGENT_REVIEW,"智能体评审",Objects.toString(a.title(),"智能体评审"),
                     "申请认定金额（万元）" + Objects.toString(a.amount(),"—"),Objects.toString(a.province(),"—"),
                     a.applicant(),assignee(a.policy(),null,names),Status.valueOf(a.status()),a.submitted(),a.decided(),
-                    a.decider(),a.opinion(),view == View.inbox,view,"/capability/agent-reviews/" + a.id(),
+                    a.decider(),a.opinion(),view == View.inbox,
+                    UnifiedApproval.canWithdraw(actor,a.applicantId(),Status.valueOf(a.status())),view,"/capability/agent-reviews/" + a.id(),
                     List.of(new Field("合同编号",a.contract()),new Field("申请认定金额（万元）",a.amount())),null));
         }
     }
@@ -156,7 +159,8 @@ public class UnifiedApprovalService {
             };
             rows.add(new UnifiedApproval(a.id(),FORMAL_PROJECT,label,a.title(),a.summary(),a.province(),a.applicant(),
                     assignee(m.policy(),null,names),Status.valueOf(a.status()),a.submittedAt(),m.decided(),m.decider(),
-                    m.opinion(),view == View.inbox && a.canDecide(),view,null,List.of(),null));
+                    m.opinion(),view == View.inbox && a.canDecide(),
+                    UnifiedApproval.canWithdraw(actor,m.applicantId(),Status.valueOf(a.status())),view,null,List.of(),null));
         }
     }
 
@@ -167,7 +171,7 @@ public class UnifiedApprovalService {
         approval.batchItems().forEach(b -> fields.add(new Field(b.action(),b.ref() + " · " + b.name())));
         return new UnifiedApproval(row.id(),row.sourceType(),row.subTypeLabel(),row.title(),row.summary(),
                 row.provinceName(),row.applicantName(),row.assigneeSummary(),row.status(),row.submittedAt(),
-                row.decidedAt(),row.decidedByName(),row.opinion(),row.canDecide(),row.viewBucket(),row.detailRoute(),
+                row.decidedAt(),row.decidedByName(),row.opinion(),row.canDecide(),row.canWithdraw(),row.viewBucket(),row.detailRoute(),
                 fields,FormalPreview.from(approval));
     }
 
@@ -184,6 +188,17 @@ public class UnifiedApprovalService {
     }
 
     // Domain services own their transaction isolation, locks, version checks and callbacks.
+    public void withdraw(UUID actor, UUID id, WithdrawRequest request) {
+        require(actor);
+        switch (request.sourceType()) {
+            case PROJECT_STAGE, PROJECT_CITY_CHANGE, PROJECT_PROVINCE_CHANGE ->
+                    projects.withdrawWorkflow(actor, id, request.sourceType());
+            case REVENUE_RECOGNITION -> revenue.decideWorkflow(actor, id, "WITHDRAWN", null);
+            case FORMAL_PROJECT -> formal.withdraw(actor, id);
+            case AGENT_REVIEW -> agents.withdraw(actor, id);
+        }
+    }
+
     public void decide(UUID actor, UUID id, DecisionRequest request) {
         require(actor);
         var approved = request.decision() == Outcome.APPROVED;
