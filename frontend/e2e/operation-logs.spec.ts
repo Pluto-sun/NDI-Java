@@ -272,6 +272,13 @@ test('按编号和资源 UUID 查询创建事件，历史与两次修改后的�
 
   // 同一事件依次遇到请求失败、业务回查失败，最后恢复真实响应。
   const detailUrl = '**' + api + '/' + created.id;
+  // StrictMode 挂载时可能取消首个请求，按可见失败状态切换故障，避免取消请求消耗模拟次数。
+  await page.route(detailUrl, (route) =>
+    route.fulfill({ status: 503, json: { status: 503, code: 'UNAVAILABLE' } }),
+  );
+  await view.click();
+  await expect(control('drawer')).toContainText('操作日志详情加载失败');
+  await page.unroute(detailUrl);
   await page.route(
     detailUrl,
     async (route) => {
@@ -284,13 +291,6 @@ test('按编号和资源 UUID 查询创建事件，历史与两次修改后的�
     },
     { times: 1 },
   );
-  await page.route(
-    detailUrl,
-    (route) => route.fulfill({ status: 503, json: { status: 503, code: 'UNAVAILABLE' } }),
-    { times: 1 },
-  );
-  await view.click();
-  await expect(control('drawer')).toContainText('操作日志详情加载失败');
   await control('retry-btn').click();
   await expect(history).toContainText(projectCode);
   await expect(current).toContainText('当前业务详情加载失败');
