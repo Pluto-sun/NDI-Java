@@ -1,3 +1,4 @@
+import { transferImage } from './support/imageInput';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID, createHash } from 'node:crypto';
 import { chooseActor, ids, get } from './support/projects';
@@ -430,6 +431,14 @@ test.describe('gewu-devices-agent-reviews', () => {
       { name: '设备说明.png', mimeType: 'image/png', buffer: png },
     );
     await expect(modal.getByText('设备说明.png', { exact: true })).toBeVisible();
+    const zone = modal.getByTestId('device-photo-upload');
+    for (const action of ['paste', 'drop'] as const) {
+      await transferImage(zone, action, action + '.png');
+      await expect(modal.getByText(action + '.png', { exact: true })).toBeVisible();
+    }
+    await page.reload();
+    for (const file of ['paste.png', 'drop.png', '设备说明.png'])
+      await expect(modal.getByText(file, { exact: true })).toBeVisible();
     const row = modal.locator('li').filter({ hasText: '设备照片一.png' });
     await row.getByRole('button', { name: '预览' }).click();
     await expect(
@@ -1657,6 +1666,11 @@ test.describe('import-revenue-device-dec07', () => {
     const dialog = page.getByRole('dialog', { name: '新增月度记录', exact: true });
     await fillAntdDatePicker(page, dialog.getByLabel('统计月份', { exact: true }), '2026-10');
     await dialog.getByLabel('Token 量（万）', { exact: true }).fill('0');
+    for (const action of ['paste', 'drop'] as const) {
+      await transferImage(dialog.getByTestId('token-image-upload'), action, action + '.png');
+      await expect(dialog.getByRole('img', { name: action + '.png', exact: true })).toBeVisible();
+      await dialog.getByTestId('token-image-remove').click();
+    }
     await setAntdUploadFiles(dialog, {
       name: 'Token验收.png',
       mimeType: 'image/png',

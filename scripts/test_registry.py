@@ -67,6 +67,7 @@ UNIT = {
         ImportTemplateConfigurationServiceTest ScopedImportTemplateTest''',
 }
 FRONTEND = {
+    'admin capability': 'screenshot-upload',
     'opportunities': 'opportunities opportunity workbench-contract-alignment',
     'opportunities formal': 'benchmark-provinces',
     'workflow': 'workflow message-titles',

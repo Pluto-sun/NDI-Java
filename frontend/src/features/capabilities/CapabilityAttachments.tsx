@@ -1,3 +1,5 @@
+import { ImageInput } from '../../shared/ui/ImageInput';
+import { photoRule } from '../../shared/ui/imageBatch';
 import { useFeedback, confirmDanger } from '../../shared/ui/feedbackService';
 import { Button, Empty, Upload } from 'antd';
 import { useState } from 'react';
@@ -44,8 +46,6 @@ export function CapabilityAttachments({
     try {
       for (const file of Array.from(files)) {
         if (file.size > maxMB * 1024 * 1024) throw new Error(`单文件最多 ${maxMB} MB`);
-        if (images && !['image/png', 'image/jpeg'].includes(file.type))
-          throw new Error('照片仅支持 PNG 或 JPEG');
         const intent = await requestAt<{
           documentId: string;
           uploadUrl: string;
@@ -96,13 +96,24 @@ export function CapabilityAttachments({
     <section className="capability-files" aria-busy={busy}>
       <h3>{label}</h3>
       {error && <Feedback tone="error">{error}</Feedback>}
-      {editable && (
+      {editable && images && (
+        <ImageInput
+          prefix="device-photo"
+          label={'上传' + label}
+          hint={`PNG / JPEG，每张 ≤ ${maxMB} MB，可多选`}
+          disabled={busy}
+          count={files.length}
+          validate={photoRule(maxMB)}
+          onFiles={upload}
+        />
+      )}
+      {editable && !images && (
         <Upload
           multiple
           showUploadList={false}
           aria-label={'上传' + label}
           disabled={busy}
-          accept={images ? 'image/png,image/jpeg' : '.pdf,.docx,.pptx,.png,.jpg,.jpeg'}
+          accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg"
           beforeUpload={(file, files) => {
             if (file === files[0]) void upload(files);
             return Upload.LIST_IGNORE;

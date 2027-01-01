@@ -234,7 +234,7 @@ export function TokenPanel({
               </Form.Item>
             </div>
             <Form.Item layout="vertical" label="截图">
-              <ScreenshotUpload busy={busy} onChange={setImage} />
+              <ScreenshotUpload image={image} busy={busy} onChange={setImage} />
             </Form.Item>
             {error && <Feedback tone="error">{error}</Feedback>}
             <OverlayActions formId="token-panel" busy={busy} onCancel={close}>
@@ -277,7 +277,7 @@ export function TokenPanel({
             }}
           >
             <Form.Item layout="vertical" label="截图" required>
-              <ScreenshotUpload busy={busy} onChange={setImage} />
+              <ScreenshotUpload image={image} busy={busy} onChange={setImage} />
             </Form.Item>
             {error && <Feedback tone="error">{error}</Feedback>}
             <OverlayActions dirty={!!image} busy={busy} onCancel={close}>
