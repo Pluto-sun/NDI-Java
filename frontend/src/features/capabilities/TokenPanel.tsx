@@ -1,3 +1,4 @@
+import { DeleteTokenScreenshot } from './DeleteTokenScreenshot';
 import { useFeedback } from '../../shared/ui/feedbackService';
 import { OverlayActions, FormModalShell, EmptyState } from '../../shared/ui/OverlayShell';
 import { Input as AntInput, Form, Button, DatePicker, Table } from 'antd';
@@ -79,6 +80,7 @@ export function TokenPanel({
         <h2>月度 Token 记录</h2>
         {canEdit && (
           <Button
+            data-testid="token-month-create"
             onClick={() => {
               setError('');
               setEditor('new');
@@ -131,6 +133,7 @@ export function TokenPanel({
                 {canEdit && (
                   <Button
                     type="link"
+                    data-testid="token-image-open"
                     onClick={() => {
                       setError('');
                       setUploadTarget(item);
@@ -138,6 +141,19 @@ export function TokenPanel({
                   >
                     {item.screenshotId ? '替换截图' : '上传截图'}
                   </Button>
+                )}
+                {canEdit && (
+                  <DeleteTokenScreenshot
+                    key={agent}
+                    agent={agent}
+                    item={item}
+                    onOpen={() => setError('')}
+                    onDelete={refresh}
+                    onConflict={(message) => {
+                      setError(message);
+                      void result.refresh();
+                    }}
+                  />
                 )}
               </div>
             ),
@@ -234,10 +250,15 @@ export function TokenPanel({
               </Form.Item>
             </div>
             <Form.Item layout="vertical" label="截图">
-              <ScreenshotUpload busy={busy} onChange={setImage} />
+              <ScreenshotUpload image={image} busy={busy} onChange={setImage} />
             </Form.Item>
             {error && <Feedback tone="error">{error}</Feedback>}
-            <OverlayActions formId="token-panel" busy={busy} onCancel={close}>
+            <OverlayActions
+              dirty={image ? true : undefined}
+              formId="token-panel"
+              busy={busy}
+              onCancel={close}
+            >
               <Button form="token-panel" htmlType="submit" type="primary" disabled={busy}>
                 保存月度记录
               </Button>
@@ -277,7 +298,7 @@ export function TokenPanel({
             }}
           >
             <Form.Item layout="vertical" label="截图" required>
-              <ScreenshotUpload busy={busy} onChange={setImage} />
+              <ScreenshotUpload image={image} busy={busy} onChange={setImage} />
             </Form.Item>
             {error && <Feedback tone="error">{error}</Feedback>}
             <OverlayActions dirty={!!image} busy={busy} onCancel={close}>

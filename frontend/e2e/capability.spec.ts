@@ -1,3 +1,4 @@
+import { pasteWithShortcut, transferImage } from './support/imageInput';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID, createHash } from 'node:crypto';
 import { chooseActor, ids, get } from './support/projects';
@@ -430,6 +431,14 @@ test.describe('gewu-devices-agent-reviews', () => {
       { name: '设备说明.png', mimeType: 'image/png', buffer: png },
     );
     await expect(modal.getByText('设备说明.png', { exact: true })).toBeVisible();
+    const zone = modal.getByTestId('device-photo-upload');
+    for (const action of ['paste', 'drop'] as const) {
+      await transferImage(zone, action, action + '.png');
+      await expect(modal.getByText(action + '.png', { exact: true })).toBeVisible();
+    }
+    await page.reload();
+    for (const file of ['paste.png', 'drop.png', '设备说明.png'])
+      await expect(modal.getByText(file, { exact: true })).toBeVisible();
     const row = modal.locator('li').filter({ hasText: '设备照片一.png' });
     await row.getByRole('button', { name: '预览' }).click();
     await expect(
@@ -1671,7 +1680,9 @@ test.describe('import-revenue-device-dec07', () => {
   test('月度 Token 新增同时补截图，零用量、查看下载和更新时间正常', async ({
     page,
     request,
+    browserName,
   }, info) => {
+    test.slow();
     const agent = await post(request, '/capability/agents-live', {
       provinceId: ids.province,
       fields: {
@@ -1691,14 +1702,24 @@ test.describe('import-revenue-device-dec07', () => {
     const dialog = page.getByRole('dialog', { name: '新增月度记录', exact: true });
     await fillAntdDatePicker(page, dialog.getByLabel('统计月份', { exact: true }), '2026-10');
     await dialog.getByLabel('Token 量（万）', { exact: true }).fill('0');
-    await setAntdUploadFiles(dialog, {
+    for (const action of ['paste', 'drop'] as const) {
+      await transferImage(dialog.getByTestId('token-image-upload'), action, action + '.png');
+      await expect(dialog.getByRole('img', { name: action + '.png', exact: true })).toBeVisible();
+      await dialog.getByTestId('token-image-remove').click();
+    }
+    if (browserName === 'chromium') {
+      await pasteWithShortcut(dialog.getByTestId('token-image-upload'));
+      await dialog.getByTestId('token-image-remove').click();
+    }
+    const tokenFile = {
       name: 'Token验收.png',
       mimeType: 'image/png',
       buffer: Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         'base64',
       ),
-    });
+    };
+    await setAntdUploadFiles(dialog, tokenFile);
     await dialog.getByRole('button', { name: '保存月度记录' }).click();
     await expect(dialog).toHaveCount(0);
     const table = page.getByRole('table', { name: '月度 Token 记录' });
@@ -1723,6 +1744,148 @@ test.describe('import-revenue-device-dec07', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.screenshot({ path: info.outputPath('token-' + width + '.png') });
     }
+    const tokenPath = '/api/v1/capability/agents-live/' + agent.id + '/tokens';
+    const shot = tokenPath + '/' + tokens[0].id + '/screenshot';
+    const headers = { 'X-NDI-Actor-Id': ids.admin };
+    async function readTokens() {
+      const response = await request.get('http://127.0.0.1:18080' + tokenPath, { headers });
+      expect(response.ok()).toBeTruthy();
+      return (await response.json()).data;
+    }
+    const writes: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'DELETE' && r.url().includes(shot + '/')) {
+        expect(r.postData()).toBeNull();
+        writes.push(new URL(r.url()).pathname);
+      }
+    });
+    const targetRow = table.getByRole('row').filter({ hasText: '2026-10' });
+    const remove = targetRow.getByTestId('token-image-delete');
+    const confirm = page.getByTestId('token-delete-confirm');
+    await remove.click();
+    await expect(page.getByText(/仅删除该截图，月度用量保留/)).toBeVisible();
+    await page.getByTestId('token-delete-cancel').click();
+    await expect(confirm).toHaveCount(0);
+    expect(writes).toEqual([]);
+
+    // 模拟只读快照，随后恢复集团编辑账号的真实权限，完成并发替换。
+    const other = await page.context().newPage();
+    const account = '**/api/v1/projects/me';
+    await other.route(account, async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.data.permissions = json.data.permissions.filter(
+        (key: string) => key !== 'capability.agents_live:edit',
+      );
+      await route.fulfill({ response, json });
+    });
+    await other.goto('/capability/agents-live/' + agent.id);
+    await chooseActor(other, '77777777-7777-4777-8777-777777777777');
+    await expect(other.getByRole('button', { name: '查看截图' })).toBeVisible();
+    await expect(other.getByTestId('token-image-delete')).toHaveCount(0);
+    await expect(other.getByTestId('token-image-open')).toHaveCount(0);
+    await other.unroute(account);
+    await other.reload();
+    await remove.click();
+    await other.getByTestId('token-image-open').click();
+    const zone = other.getByTestId('token-image-upload');
+    await zone.locator('input[type=file]').setInputFiles({
+      ...tokenFile,
+      name: '撤销.png',
+    });
+    await other.getByTestId('token-image-remove').click();
+    await other
+      .getByRole('dialog', { name: '上传月度截图', exact: true })
+      .getByTestId('modal-cancel-btn')
+      .click();
+    await expect(zone).toHaveCount(0);
+    expect(await readTokens()).toEqual(tokens);
+    await other.getByTestId('token-image-open').click();
+    await transferImage(zone, 'drop', '失败.png');
+    await other.route(
+      '**' + shot,
+      (route) => route.fulfill({ status: 400, json: { code: 'INVALID', message: '截图上传失败' } }),
+      { times: 1 },
+    );
+    await other
+      .getByRole('dialog', { name: '上传月度截图', exact: true })
+      .getByTestId('modal-submit-btn')
+      .click();
+    await expect(other.getByText('截图上传失败')).toBeVisible();
+    expect(await readTokens()).toEqual(tokens);
+    await other.getByTestId('token-image-remove').click();
+    await transferImage(zone, 'paste', '新截图.png');
+    await other
+      .getByRole('dialog', { name: '上传月度截图', exact: true })
+      .getByTestId('modal-submit-btn')
+      .click();
+    await expect(zone).toHaveCount(0);
+    const [latest] = await readTokens();
+    expect(latest.screenshotId).toBeTruthy();
+    expect(latest.screenshotId).not.toBe(tokens[0].screenshotId);
+    const secondId = await post(request, '/capability/agents-live/' + agent.id + '/tokens', {
+      month: '2026-11',
+      amount: '123',
+    });
+    await other.reload();
+    const secondRow = other.getByRole('row').filter({ hasText: '2026-11' });
+    await secondRow.getByTestId('token-image-open').click();
+    await transferImage(zone, 'drop', '保留.png');
+    await other
+      .getByRole('dialog', { name: '上传月度截图', exact: true })
+      .getByTestId('modal-submit-btn')
+      .click();
+    await expect(zone).toHaveCount(0);
+    const remaining = (await readTokens()).find((row: { id: string }) => row.id === secondId);
+    expect(remaining.screenshotId).toBeTruthy();
+    await other.close();
+
+    const refresh = page.waitForResponse(
+      (r) => r.url().endsWith(tokenPath) && r.request().method() === 'GET',
+    );
+    await confirm.click();
+    await refresh;
+    await expect(page.getByText('截图已变化，请刷新后重试')).toBeVisible();
+    await expect(page.getByText('月度 Token 信息已更新')).toHaveCount(0);
+    expect(writes).toEqual([shot + '/' + tokens[0].screenshotId]);
+    expect(await readTokens()).toEqual(expect.arrayContaining([latest, remaining]));
+    await expect(table.getByText('2026-11')).toBeVisible();
+    await remove.click();
+    await page.route(
+      '**' + shot + '/' + latest.screenshotId,
+      (route) =>
+        route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '无权删除截图' } }),
+      { times: 1 },
+    );
+    await confirm.click();
+    await expect(page.getByText('无权删除截图')).toBeVisible();
+    await page.getByTestId('token-delete-cancel').click();
+    await expect(confirm).toHaveCount(0);
+    expect(await readTokens()).toEqual(expect.arrayContaining([latest, remaining]));
+    expect(writes.pop()).toBe(shot + '/' + latest.screenshotId);
+    await remove.click();
+    const deleted = page.waitForResponse(
+      (r) =>
+        r.url().endsWith(shot + '/' + latest.screenshotId) && r.request().method() === 'DELETE',
+    );
+    await confirm.evaluate((button) => {
+      if (button instanceof HTMLButtonElement) {
+        button.click();
+        button.click();
+      }
+    });
+    expect((await deleted).status()).toBe(200);
+    await expect(remove).toHaveCount(0);
+    expect(writes).toEqual([shot + '/' + tokens[0].screenshotId, shot + '/' + latest.screenshotId]);
+    await page.reload();
+    await expect(targetRow.getByTestId('token-image-open')).toHaveText('上传截图');
+    await expect(table.getByText('2026-10')).toBeVisible();
+    const finalRows = await readTokens();
+    expect(finalRows).toHaveLength(2);
+    expect(finalRows).toEqual(
+      expect.arrayContaining([{ ...tokens[0], screenshotId: null }, remaining]),
+    );
+    expect((await request.get('http://127.0.0.1:18080' + shot, { headers })).status()).toBe(404);
   });
 });
 

@@ -1,18 +1,5 @@
 import { CommentOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  App,
-  Button,
-  Flex,
-  Form,
-  Image,
-  Input,
-  Radio,
-  Space,
-  Tabs,
-  Tooltip,
-  Upload,
-} from 'antd';
+import { Alert, App, Button, Flex, Form, Image, Input, Radio, Space, Tabs, Tooltip } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { DetailDrawerShell, OverlayActions, useDirtyFormGuard } from '../../shared/ui/OverlayShell';
@@ -20,6 +7,7 @@ import { usePermissions } from '../../shared/auth/PermissionContext';
 import * as api from './api';
 import { categories, errorText, imageTypes, validateImage } from './rules';
 import type { Category, Screenshot } from './types';
+import { ImageInput } from '../../shared/ui/ImageInput';
 import { Mine } from './Mine';
 
 export function FeedbackBox() {
@@ -106,10 +94,6 @@ function BoxDrawer({ path, close }: { path: string; close: () => void }) {
   }
   function add(files: File[]) {
     void run(async () => {
-      for (const [index, file] of files.entries()) {
-        const reason = validateImage(file, images.length + index);
-        if (reason) throw new Error(reason);
-      }
       for (const file of files) {
         draft.current ??= (await api.reserve()).id;
         const image = await api.upload(draft.current, file);
@@ -184,21 +168,16 @@ function BoxDrawer({ path, close }: { path: string; close: () => void }) {
             />
           </Form.Item>
           <Form.Item label="截图">
-            <div data-testid="feedback-images-upload">
-              <Upload.Dragger
-                pastable={!busy && images.length < 5}
-                multiple
-                disabled={busy || images.length >= 5}
-                accept={imageTypes.join(',')}
-                showUploadList={false}
-                beforeUpload={(file, batch) => {
-                  if (file === batch[0]) add(batch);
-                  return Upload.LIST_IGNORE;
-                }}
-              >
-                点击、拖拽或粘贴图片（PNG / JPG / JPEG / WebP，最多 5 张，每张 ≤ 5 MB）
-              </Upload.Dragger>
-            </div>
+            <ImageInput
+              prefix="feedback-images"
+              label="选择文件"
+              hint="PNG / JPEG / WebP，最多 5 张，每张 ≤ 5 MB"
+              disabled={busy}
+              count={images.length}
+              types={imageTypes}
+              validate={validateImage}
+              onFiles={add}
+            />
             <Image.PreviewGroup>
               <Flex gap={8} wrap>
                 {images.map((image) => (

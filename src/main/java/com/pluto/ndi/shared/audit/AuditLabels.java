@@ -109,6 +109,7 @@ public final class AuditLabels {
             entry("IMAGE_UPLOADED", "上传图片"),
             entry("SCREENSHOT_UPLOAD_STARTED", "开始上传截图"),
             entry("SCREENSHOT_UPLOADED", "上传截图"),
+            entry("SCREENSHOT_DELETED", "删除截图"),
             entry("MATERIAL_UPLOAD_STARTED", "开始上传材料"),
             entry("MATERIAL_UPLOADED", "上传材料"),
             entry("DOWNLOADED", "下载"),

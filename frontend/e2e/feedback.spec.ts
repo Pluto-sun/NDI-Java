@@ -1,3 +1,4 @@
+import { transferImage } from './support/imageInput';
 import { test, expect } from '@playwright/test';
 import { selectAntdOption } from './antd-helpers';
 import { randomUUID } from 'node:crypto';
@@ -41,6 +42,21 @@ test('意见收集箱上传、隔离、行内处理、回复复查及删除后�
   await expect(page.getByTestId('feedback-image-remove')).toHaveCount(0);
   await input.setInputFiles(png);
   await expect(page.getByTestId('feedback-image-remove')).toBeVisible();
+  const zone = page.getByTestId('feedback-images-upload');
+  const contentInput = page.getByTestId('feedback-content-input');
+  await contentInput.focus();
+  expect(
+    await contentInput.evaluate((el) =>
+      el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true })),
+    ),
+  ).toBe(true);
+  await transferImage(zone, 'drop', 'mixed.png', true);
+  await expect(page.getByText(/仅支持 PNG、JPG/)).toBeVisible();
+  await expect(page.getByTestId('feedback-image-remove')).toHaveCount(1);
+  await transferImage(zone, 'paste', 'paste.png');
+  await expect(page.getByTestId('feedback-image-remove')).toHaveCount(2);
+  await transferImage(zone, 'drop', 'drop.png');
+  await expect(page.getByTestId('feedback-image-remove')).toHaveCount(3);
   const created = page.waitForResponse(
     (r) => r.url().endsWith('/api/v1/feedback') && r.request().method() === 'POST',
   );
@@ -50,10 +66,12 @@ test('意见收集箱上传、隔离、行内处理、回复复查及删除后�
 
   const mine = page.getByTestId('feedback-mine-item').filter({ hasText: content });
   try {
-    expect(data.images).toHaveLength(1);
+    expect(data.images).toHaveLength(3);
     const download = path + '/images/' + data.images[0].id + '/download';
     await expect(mine).toContainText('待处理');
     await expect(mine.getByRole('img', { name: png.name })).toBeVisible();
+    for (const name of ['paste.png', 'drop.png'])
+      await expect(mine.getByRole('img', { name, exact: true })).toBeVisible();
     for (const url of [path, download]) {
       expect((await request.get(root + url, { headers: owner })).ok()).toBeTruthy();
       expect([403, 404]).toContain((await request.get(root + url, { headers: admin })).status());

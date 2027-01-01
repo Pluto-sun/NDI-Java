@@ -192,4 +192,25 @@ class DocumentServiceTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
+
+    @Test
+    void tokenCleanupOnlyAfterCommit() {
+        var token = UUID.randomUUID();
+        var type = "AGENT_TOKEN_SCREENSHOT";
+        var image = DocumentEntity.pending(UUID.randomUUID(), type, token, type, "bucket",
+                "stage", "final", "a.png", "image/png", 8, "a".repeat(64), UUID.randomUUID(), clock.instant());
+        image.markAvailable("etag", clock.instant());
+        when(repository.findLockedById(image.id())).thenReturn(Optional.of(image));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.delete(type, token, image.id());
+            assertThat(image.status()).isEqualTo(DocumentStatus.DELETED);
+            org.mockito.Mockito.verifyNoInteractions(storage);
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+            verify(storage).remove("bucket", "stage");
+            verify(storage).remove("bucket", "final");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
 }

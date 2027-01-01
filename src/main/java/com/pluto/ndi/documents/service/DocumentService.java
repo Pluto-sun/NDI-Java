@@ -208,7 +208,9 @@ class DocumentService implements DocumentDirectory {
             throw new BusinessException(DocumentErrorCode.NOT_FOUND);
         }
         document.markDeleted();
-        if (scopeType.startsWith("GEWU_DEVICE_") || scopeType.equals("AGENT_REVIEW_MATERIAL") || scopeType.equals(ArchiveUploadPolicy.SCOPE)) cleanupAfterCommit(document);
+        if (scopeType.startsWith("GEWU_DEVICE_") || scopeType.equals("AGENT_REVIEW_MATERIAL")
+                || scopeType.equals("AGENT_TOKEN_SCREENSHOT") || scopeType.equals(ArchiveUploadPolicy.SCOPE))
+            cleanupAfterCommit(document);
     }
 
     @Override
