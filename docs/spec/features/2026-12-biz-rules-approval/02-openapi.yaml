@@ -1,0 +1,289 @@
+openapi: 3.0.3
+info:
+  title: 业务规则与统一撤回增量
+  version: '48'
+  description: 只列变化部分，原有请求字段、分页、权限、会话与 CSRF 约定继续有效。路径别名与主路径共用契约。
+servers: [{url: /api/v1}]
+paths:
+  /approvals/unified:
+    get:
+      operationId: listUnifiedApprovals
+      description: 列表行兼作详情抽屉数据源。各视图按真实发起人 ID 判断，保留原数据范围。
+      parameters:
+        - {in: query, name: view, schema: {type: string, enum: [submitted, inbox, processed], default: inbox}}
+      responses:
+        '200':
+          description: ApiResponse 的 data.items 增量，含合并预览装配后的行
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [canWithdraw]
+                          properties:
+                            canWithdraw: {type: boolean, description: 仅本人且统一状态为 PENDING 时为 true，不代替写权限校验}
+                            status: {type: string, enum: [PENDING, APPROVED, REJECTED, WITHDRAWN, CONFLICT]}
+  /approvals/unified/{id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: withdrawUnifiedApproval
+      description: 需要 approvals:view。按来源分派并核对真实类型，actor 取当前登录用户。保留原域撤回权限与范围校验。成功后待办消失，我发起的显示 WITHDRAWN。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceType]
+              properties:
+                sourceType:
+                  type: string
+                  enum: [PROJECT_STAGE, PROJECT_CITY_CHANGE, PROJECT_PROVINCE_CHANGE, REVENUE_RECOGNITION, FORMAL_PROJECT, AGENT_REVIEW]
+      responses:
+        '200': {description: ApiResponse<Void> 成功，data 为 null}
+        '400': {description: 缺失或非法来源、商机子类不符或 UUID 非法}
+        '401': {description: 未登录}
+        '403': {description: 非发起人、权限不足或 CSRF 失败}
+        '404': {description: 指定来源无此申请}
+        '409': {description: 本人申请已非待审、版本冲突或并发失利，无重复副作用}
+  /capability/agents-live:
+    get:
+      operationId: listLiveAgents
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+    post:
+      operationId: createLiveAgent
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-live/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getLiveAgent
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+    put:
+      operationId: updateLiveAgent
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-live/reference-data:
+    get:
+      operationId: liveAgentReference
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-live/export.csv:
+    get:
+      operationId: exportLiveAgents
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-development/{id}/promote-live:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: promoteLiveAgent
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-live/imports/template:
+    get:
+      operationId: downloadLiveTemplate
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-live/imports/task:
+    get:
+      operationId: readLiveTask
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+    post:
+      operationId: uploadLiveTask
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+    put:
+      operationId: saveLiveMapping
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-live/imports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: previewLiveImport
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-live/imports/{id}/rows/{row}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - {in: path, name: row, required: true, schema: {type: integer}}
+    put:
+      operationId: correctLiveRow
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agents-live/imports/{id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: confirmLiveImport
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /list-columns/AGENTS_LIVE:
+    get:
+      operationId: readLiveColumns
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /admin/list-columns:
+    get:
+      operationId: listAdminLiveColumns
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /admin/list-columns/AGENTS_LIVE:
+    put:
+      operationId: saveLiveColumns
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /admin/list-columns/AGENTS_LIVE/reset-default:
+    post:
+      operationId: resetLiveColumns
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /import-templates/AGENTS_LIVE:
+    get:
+      operationId: readLiveTemplate
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /admin/import-templates:
+    get:
+      operationId: listAdminLiveTemplate
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /admin/import-templates/AGENTS_LIVE:
+    get:
+      operationId: getAdminLiveTemplate
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+    put:
+      operationId: saveLiveTemplate
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /admin/import-templates/AGENTS_LIVE/reset-default:
+    post:
+      operationId: resetLiveTemplate
+      responses:
+        '200': {$ref: '#/components/responses/Live'}
+  /capability/agent-reviews:
+    get:
+      operationId: listAgentReviews
+      responses:
+        '200': {$ref: '#/components/responses/Review'}
+  /capability/agent-reviews/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getAgentReview
+      responses:
+        '200': {$ref: '#/components/responses/Review'}
+  /approvals/formal-projects:
+    get:
+      operationId: listFormalApprovals
+      responses:
+        '200': {$ref: '#/components/responses/Withdrawn'}
+  /approvals/formal-projects/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getFormalApproval
+      responses:
+        '200': {$ref: '#/components/responses/Withdrawn'}
+  /formal-projects:
+    get:
+      operationId: listFormalProjects
+      responses:
+        '200': {$ref: '#/components/responses/Revenue'}
+  /formal-projects/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getFormalProject
+      responses:
+        '200': {$ref: '#/components/responses/Revenue'}
+  /opportunities:
+    get:
+      operationId: listOpportunities
+      responses:
+        '200': {$ref: '#/components/responses/Product'}
+        '400': {description: 非法行业版产品}
+    post:
+      operationId: createOpportunity
+      responses:
+        '201': {$ref: '#/components/responses/Product'}
+        '400': {description: 非法行业版产品}
+  /opportunities/{projectId}/profile:
+    parameters:
+      - {in: path, name: projectId, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: updateOpportunityProfile
+      responses:
+        '200': {$ref: '#/components/responses/Product'}
+        '400': {description: 非法行业版产品}
+  /projects/drafts:
+    post:
+      operationId: createOpportunityDraft
+      responses:
+        '201': {$ref: '#/components/responses/Product'}
+        '400': {description: 非法行业版产品}
+  /projects/drafts/{draftId}:
+    parameters:
+      - {in: path, name: draftId, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: updateOpportunityDraft
+      responses:
+        '200': {$ref: '#/components/responses/Product'}
+        '400': {description: 非法行业版产品}
+  /opportunities/imports/template:
+    get:
+      operationId: downloadOpportunityTemplate
+      responses:
+        '200': {$ref: '#/components/responses/Choices'}
+  /opportunities/imports/preview:
+    post:
+      operationId: previewOpportunityImport
+      responses:
+        '201': {$ref: '#/components/responses/Choices'}
+  /projects/imports/{batchId}/rows/{rowNumber}:
+    parameters:
+      - {in: path, name: batchId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: rowNumber, required: true, schema: {type: integer}}
+    put:
+      operationId: correctOpportunityRow
+      responses:
+        '200': {$ref: '#/components/responses/Choices'}
+  /projects/imports/{batchId}/confirm:
+    parameters:
+      - {in: path, name: batchId, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: confirmOpportunityImport
+      responses:
+        '200': {$ref: '#/components/responses/Choices'}
+components:
+  parameters:
+    Id: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Live:
+      description: 仅 AGENTS_LIVE 的 fields、必填项、映射、排序、列及文件排除是否计收、是否在计收表中出现、是否在子辉的计收表出现、是否同步到计收表。旧输入及配置静默忽略，转上线仅影响目标 entry.fields。
+    Review:
+      description: status 增加 WITHDRAWN 终态，不可评审、退回或重提。
+    Withdrawn:
+      description: 正式项目申请增加 WITHDRAWN 终态，禁止决定。
+    Revenue:
+      description: revenueStatus 按 AC-05 重算，completionRate 不变。
+    Product:
+      description: industryProduct 选填，非空值限定下列八项。/projects 同名商机别名同步。
+      x-allowed-values: &products [能源版, 化工版, 电子版, 轻工版, 矿山版, 汽车版, 装备版, 其他]
+    Choices:
+      description: 行业版产品下拉及行校验共用八项，钢铁版报行错且禁止写入。行业 P08 不变，/projects 同名别名同步。
+      x-allowed-values: *products
