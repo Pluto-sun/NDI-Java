@@ -118,9 +118,14 @@ export function resolveColumnState({
   };
 }
 
-export function resizeColumn(current: Preferences, id: string, width: number): Preferences {
+export function resizeColumn(
+  current: Preferences,
+  id: string,
+  width: number,
+  limit = maxWidth,
+): Preferences {
   return {
     ...current,
-    widths: { ...current.widths, [id]: Math.min(maxWidth, Math.max(minWidth, Math.round(width))) },
+    widths: { ...current.widths, [id]: Math.min(limit, Math.max(minWidth, Math.round(width))) },
   };
 }

@@ -173,24 +173,24 @@ test('意见摘要双视口省略、聚焦全文、拖宽持久化与恢复默�
         await page.getByTestId('feedback-detail-cancel-btn').click();
         await expect(page.getByTestId('feedback-detail-drawer')).toBeHidden();
       }
+      const summary = page.getByTestId('feedback-summary-text').first();
+      const summaryWidth = () => summary.evaluate((el) => el.clientWidth);
+      const initial = await summaryWidth();
+      const grip = page.locator('[data-testid="table-column-resize"][data-field="content"]');
+      const box = await grip.boundingBox();
+      if (!box) throw new Error('缺少意见摘要调宽手柄');
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 5 });
+      await page.mouse.up();
+      await expect.poll(summaryWidth).toBeGreaterThan(initial);
+      const resized = await summaryWidth();
+      await page.reload();
+      await filter();
+      await expect.poll(summaryWidth).toBe(resized);
+      await page.getByTestId('table-width-reset').click();
+      await expect.poll(summaryWidth).toBe(initial);
     }
-    const summary = page.getByTestId('feedback-summary-text').first();
-    const width = () => summary.evaluate((el) => el.clientWidth);
-    const initial = await width();
-    const grip = page.locator('[data-testid="table-column-resize"][data-field="content"]');
-    const box = await grip.boundingBox();
-    if (!box) throw new Error('缺少意见摘要调宽手柄');
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 5 });
-    await page.mouse.up();
-    await expect.poll(width).toBeGreaterThan(initial);
-    const resized = await width();
-    await page.reload();
-    await filter();
-    await expect.poll(width).toBe(resized);
-    await page.getByTestId('table-width-reset').click();
-    await expect.poll(width).toBe(initial);
   } finally {
     for (const id of idsToDelete) {
       const url = root + '/admin/feedback/' + id;

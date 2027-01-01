@@ -205,6 +205,7 @@ export function FeedbackPage() {
     >
       <ManagementTable
         scope="FeedbackPage"
+        widthLimits={{ content: 2048 }}
         data-testid="feedback-admin-table"
         size="small"
         rowKey="id"
