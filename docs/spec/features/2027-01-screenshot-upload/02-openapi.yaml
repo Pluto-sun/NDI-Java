@@ -1,0 +1,30 @@
+openapi: 3.0.3
+info: {title: 已上线智能体月度截图增量, version: '1.0'}
+paths:
+  /api/v1/capability/agents-live/{id}/tokens/{token}/screenshot/{document}:
+    delete:
+      operationId: deleteLiveAgentTokenScreenshot
+      summary: 仅解绑当前月度截图，保留用量
+      description: 沿用登录会话和 CSRF，按 capability.agents_live:edit 实时校验组织范围。冲突时刷新列表，禁止替换预期 ID 自动重试。
+      parameters:
+        - {name: id, in: path, required: true, description: 已上线智能体 ID, schema: {type: string, format: uuid}}
+        - {name: token, in: path, required: true, description: 月度记录 ID, schema: {type: string, format: uuid}}
+        - {name: document, in: path, required: true, description: 确认时的 screenshotId, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 已删除，标准 ApiResponse
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: {type: string, enum: [OK]}
+                  message: {type: string}
+                  data: {type: object, nullable: true, example: null}
+                  requestId: {type: string}
+                  timestamp: {type: string, format: date-time}
+        '400': {description: 参数非法}
+        '401': {description: 未登录}
+        '403': {description: 无编辑权限或组织越界}
+        '404': {description: 智能体或所属月度记录不存在}
+        '409': {description: 截图已删除、已替换或归属不符}
