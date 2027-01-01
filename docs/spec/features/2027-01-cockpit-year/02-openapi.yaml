@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info: {title: 两舱年度查询增量, version: '1.0'}
+paths:
+  /api/v1/revenue/cockpit/annual-overview:
+    get:
+      operationId: revenueAnnual
+      description: 沿用 cockpit.revenue:view 和 projects:view。下钻重复传 month=YYYY-MM 至 currentMonth。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+        - {name: province, in: query, schema: {type: string}, description: 授权省分全称}
+      responses:
+        '200': {$ref: '#/components/responses/Annual'}
+        '400': {description: 非法或重复参数}
+        '403': {description: 未授权}
+  /api/v1/revenue/entries/annual-overview:
+    get:
+      operationId: revenueAnnualAlias
+      description: 同 revenueAnnual。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+        - {name: province, in: query, schema: {type: string}, description: 授权省分全称}
+      responses:
+        '200': {$ref: '#/components/responses/Annual'}
+        '400': {description: 非法或重复参数}
+        '403': {description: 未授权}
+  /api/v1/capability/wangwu-cockpit:
+    get:
+      operationId: wangwuAnnual
+      description: 沿用 cockpit.wangwu:view。agents 为新增上线与开发新增合计，statuses 已上线为新增上线，customerRanking 按新增上线，regions 按年度 Token 及新增和已部署省分并集，deployedProvinces 为已部署省数，deployments 为已部署记录数，均为当前存量。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+        - {name: province, in: query, schema: {type: string}, description: 授权省分全称}
+      responses:
+        '200': {$ref: '#/components/responses/Annual'}
+        '400': {description: 非法或重复参数}
+        '403': {description: 未授权}
+  /api/v1/capability/agents-live:
+    get:
+      operationId: liveList
+      description: 沿用台账查看或导出授权。省略 year 不限年度，部署台账不传年度。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+        - {name: yearBasis, in: query, schema: {type: string, enum: [live, token], default: live}, description: 仅随 year 传入。live 按上线月份，token 按存在该年用量记录，development 按开发开始月份}
+      responses:
+        '200': {description: 保持原响应格式}
+        '400': {description: 非法或重复参数}
+        '403': {description: 未授权}
+  /api/v1/capability/agents-live/export.csv:
+    get:
+      operationId: liveExport
+      description: 沿用台账查看或导出授权。省略 year 不限年度，部署台账不传年度。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+        - {name: yearBasis, in: query, schema: {type: string, enum: [live, token], default: live}, description: 仅随 year 传入。live 按上线月份，token 按存在该年用量记录，development 按开发开始月份}
+      responses:
+        '200': {description: 保持原响应格式}
+        '400': {description: 非法或重复参数}
+        '403': {description: 未授权}
+  /api/v1/capability/agents-development:
+    get:
+      operationId: developmentList
+      description: 沿用台账查看或导出授权。省略 year 不限年度，部署台账不传年度。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+        - {name: yearBasis, in: query, schema: {type: string, enum: [development], default: development}, description: 仅随 year 传入。live 按上线月份，token 按存在该年用量记录，development 按开发开始月份}
+      responses:
+        '200': {description: 保持原响应格式}
+        '400': {description: 非法或重复参数}
+        '403': {description: 未授权}
+  /api/v1/capability/agents-development/export.csv:
+    get:
+      operationId: developmentExport
+      description: 沿用台账查看或导出授权。省略 year 不限年度，部署台账不传年度。
+      parameters:
+        - {$ref: '#/components/parameters/Year'}
+        - {name: yearBasis, in: query, schema: {type: string, enum: [development], default: development}, description: 仅随 year 传入。live 按上线月份，token 按存在该年用量记录，development 按开发开始月份}
+      responses:
+        '200': {description: 保持原响应格式}
+        '400': {description: 非法或重复参数}
+        '403': {description: 未授权}
+components:
+  parameters:
+    Year:
+      name: year
+      in: query
+      description: 单值。驾驶舱默认上海当年，当年截至当月，其他年份全年。
+      schema: {type: string, pattern: '^[1-9][0-9]{3}$'}
+  responses:
+    Annual:
+      description: 原响应 data 补充年度信息，availableYears 为当前查询范围有效年份与上海当年去重降序
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                required: [year, currentMonth, availableYears]
+                properties:
+                  year: {type: integer}
+                  currentMonth: {type: integer, minimum: 1, maximum: 12}
+                  availableYears: {type: array, items: {type: integer}}
+                  deployments: {type: integer, description: 仅万悟}
+                  deployedProvinces: {type: integer, description: 仅万悟}
