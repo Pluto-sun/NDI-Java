@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.administration.dto.OperationLogFilter;
 import com.pluto.ndi.administration.dto.OperationLogRow;
 import com.pluto.ndi.shared.audit.AuditClassification;
+import com.pluto.ndi.shared.audit.AuditLabels;
 import com.pluto.ndi.shared.audit.AuditSanitizer;
 import com.pluto.ndi.shared.web.PageResponse;
 import java.sql.ResultSet;
@@ -39,7 +40,7 @@ public class OperationLogMapper {
             BIN_TO_UUID(e.id) log_id, UNIX_TIMESTAMP(e.occurred_at) epoch,
             COALESCE(e.actor_name_snapshot,u.display_name) actor_name,
             COALESCE(e.actor_login_snapshot,u.login_name) actor_login, e.actor_roles_snapshot,
-            e.resource_type, e.event_type, e.module, e.action_type, e.result,
+            BIN_TO_UUID(e.resource_id) resource_uuid, e.resource_type, e.event_type, e.module, e.action_type, e.result,
             COALESCE(e.target_label,BIN_TO_UUID(e.resource_id)) target, COALESCE(e.summary,e.event_type) summary,
             e.client_ip
             """;
@@ -59,15 +60,17 @@ public class OperationLogMapper {
               AND (:result IS NULL OR COALESCE(e.result,legacy.old_result)=:result)
               AND (:actor IS NULL OR LOCATE(:actor,COALESCE(e.actor_name_snapshot,u.display_name))>0
                    OR LOCATE(:actor,COALESCE(e.actor_login_snapshot,u.login_name))>0)
-              AND (:keyword IS NULL OR LOCATE(:keyword,COALESCE(e.target_label,BIN_TO_UUID(e.resource_id)))>0
-                   OR LOCATE(:keyword,COALESCE(e.summary,e.event_type))>0 OR LOCATE(:keyword,e.client_ip)>0)
+              AND (:keyword IS NULL OR LOCATE(:keyword,e.target_label)>0 OR LOCATE(:keyword,BIN_TO_UUID(e.resource_id))>0
+                   OR LOCATE(:keyword,e.summary)>0 OR LOCATE(:keyword,e.event_type)>0 OR LOCATE(:keyword,e.client_ip)>0
+                   OR LOCATE(:keyword,e.resource_type)>0 OR BINARY e.resource_type IN (:resources)
+                   OR BINARY e.event_type IN (:events))
             """;
     private static final String PAGE = "SELECT " + FIELDS + FILTERED + """
             ORDER BY e.occurred_at DESC,e.id DESC LIMIT :limit OFFSET :offset
             """;
     private static final String COUNT = "SELECT COUNT(*) " + FILTERED;
     private static final String DETAIL = "SELECT " + FIELDS + """
-            , BIN_TO_UUID(e.actor_id) actor_uuid, BIN_TO_UUID(e.resource_id) resource_uuid, e.request_id,
+            , BIN_TO_UUID(e.actor_id) actor_uuid, e.request_id,
               IF(JSON_STORAGE_SIZE(e.detail)<=65536,e.detail,JSON_OBJECT('truncated',TRUE)) payload
             """ + SOURCE + " WHERE e.id=UUID_TO_BIN(:id)";
     private static final String LEGACY = """
@@ -84,6 +87,10 @@ public class OperationLogMapper {
                 .addValue("end", filter.end() == null ? null : filter.end().getEpochSecond())
                 .addValue("module", filter.module()).addValue("action", filter.actionType())
                 .addValue("result", filter.result()).addValue("actor", filter.actor()).addValue("keyword", filter.keyword());
+        var resources = AuditLabels.resourcesMatching(filter.keyword());
+        var events = AuditLabels.eventsMatching(filter.keyword());
+        params.addValue("resources", resources.isEmpty() ? null : resources)
+                .addValue("events", events.isEmpty() ? null : events);
         var codes = json.createArrayNode();
         if (filter.module() != null || filter.actionType() != null || filter.result() != null) {
             jdbc.query(LEGACY, params, rs -> {
@@ -116,8 +123,7 @@ public class OperationLogMapper {
     public Optional<OperationLogRow.Detail> detail(UUID id) {
         return jdbc.query(DETAIL, new MapSqlParameterSource("id", id.toString()),
                 (rs, i) -> new OperationLogRow.Detail(row(rs), clean(rs, "request_id", 128),
-                        clean(rs, "event_type", 100), clean(rs, "resource_type", 100),
-                        uuid(rs, "resource_uuid"), uuid(rs, "actor_uuid"), payload(rs.getString("payload"))))
+                        uuid(rs, "actor_uuid"), payload(rs.getString("payload"))))
                 .stream().findFirst();
     }
 
@@ -138,7 +144,8 @@ public class OperationLogMapper {
                 clean(rs, "actor_login", 100), clean(rs, "actor_roles_snapshot", 1024),
                 fallback(rs, "module", legacy.module()), fallback(rs, "action_type", legacy.actionType()),
                 clean(rs, "target", 256), fallback(rs, "result", legacy.result()), clean(rs, "summary", 512),
-                clean(rs, "client_ip", 45));
+                clean(rs, "client_ip", 45), clean(rs, "resource_type", 100), uuid(rs, "resource_uuid"),
+                clean(rs, "event_type", 100));
     }
 
     private static String fallback(ResultSet rs, String column, String legacy) throws SQLException {

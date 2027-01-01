@@ -34,6 +34,7 @@ components:
       type: object
       properties:
         resourceType: {type: string}
+        eventType: {type: string}
         resourceId: {type: string, format: uuid, nullable: true, description: 资源标识，批次事件可能为批次 ID}
         resourceLabel: {type: string}
         displaySummary: {type: string, description: 中文展示，summary 保留脱敏原文}

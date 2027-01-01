@@ -13,6 +13,8 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 
 public interface ProjectRepository extends JpaRepository<ProjectEntity, UUID>, JpaSpecificationExecutor<ProjectEntity> {
+    List<ProjectEntity> findTop2ByProjectCode(String projectCode);
+
     @Query("select new com.pluto.ndi.projects.domain.ProjectExportDetails(p.id,p.provinceId,p.cityId,p.provinceLeaderUserId,p.signingSubjectCode,p.cityAccountManagerName,p.updatedAt) from ProjectEntity p where p.id in :ids")
     List<com.pluto.ndi.projects.domain.ProjectExportDetails> findExportDetails(@Param("ids") java.util.Collection<UUID> ids);
 
