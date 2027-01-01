@@ -7,6 +7,15 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 
 class OpportunityRulesTest {
+    @Test void productIsOptionalButRetiredSteelEditionIsRejected() {
+        assertThat(IndustryProduct.optional(null)).isNull();
+        assertThat(IndustryProduct.optional("  ")).isNull();
+        assertThat(IndustryProduct.optional(" 其他 ")).isEqualTo("其他");
+        assertThatThrownBy(() -> IndustryProduct.optional(" 钢铁版 "))
+                .isInstanceOfSatisfying(com.pluto.ndi.shared.web.BusinessException.class,
+                        error -> assertThat(error.errorCode()).isEqualTo(ProjectErrorCode.INVALID_INDUSTRY_PRODUCT));
+    }
+
     @Test void onlyBiddingCanBeReachedByOrdinaryAdvancement() {
         assertThat(ProjectStage.SOLUTION_EXCHANGE.nextStage()).isEqualTo(ProjectStage.BIDDING);
         assertThat(ProjectStage.BIDDING.nextStage()).isNull();

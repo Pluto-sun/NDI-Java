@@ -273,7 +273,10 @@ abstract class ProjectImportScenarios extends ApplicationMySqlIT {
                 contractWorkbook(fixture.name(), "方案交流", "", ""));
         var invalid = imports.reviseRow(fixture.actor(), preview.batchId(), 2, 0, Map.of("行业版产品", "未知"));
         assertThat(invalid.rows().getFirst().errorsJson()).contains("行业版产品未识别");
-        var fixed = imports.reviseRow(fixture.actor(), preview.batchId(), 2, 1, Map.of("行业版产品", "轻工版"));
+        var retired = imports.reviseRow(fixture.actor(), preview.batchId(), 2, 1, Map.of("行业版产品", "钢铁版"));
+        assertThat(retired.validRows()).isZero();
+        assertThat(retired.rows().getFirst().errorsJson()).contains("行业版产品未识别");
+        var fixed = imports.reviseRow(fixture.actor(), preview.batchId(), 2, 2, Map.of("行业版产品", "轻工版"));
         assertThat(fixed.validRows()).isOne();
         var done = imports.confirm(fixture.actor(), preview.batchId());
         assertThat(done.importedRows()).isOne();
