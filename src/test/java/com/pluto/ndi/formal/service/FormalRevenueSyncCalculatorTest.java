@@ -169,12 +169,25 @@ class FormalRevenueSyncCalculatorTest {
     class StatusMatrixAndSoftDelete {
 
         @Test
+        void roundsBothWanAmountsOnlyAfterApplyingTaxToTheContract() {
+            var hundred = new BigDecimal("100");
+            assertEquals(STATUS_PARTIAL, resolveRevenueStatus(new BigDecimal("93.994"), hundred));
+            assertEquals(STATUS_COMPLETED, resolveRevenueStatus(new BigDecimal("93.995"), hundred));
+            assertEquals(STATUS_COMPLETED, resolveRevenueStatus(new BigDecimal("94.005"), hundred));
+            assertEquals(STATUS_COMPLETED, resolveRevenueStatus(new BigDecimal("0.945"), new BigDecimal("1.01")));
+            assertEquals(STATUS_PARTIAL, resolveRevenueStatus(new BigDecimal("0.234"), new BigDecimal("0.25")));
+            assertEquals(STATUS_NO_CONTRACT, resolveRevenueStatus(BigDecimal.ONE, BigDecimal.ZERO));
+            assertEquals(STATUS_NO_CONTRACT, resolveRevenueStatus(BigDecimal.ONE, BigDecimal.ONE.negate()));
+            assertEquals(new BigDecimal("0.93995000"), calculateCompletionRate(new BigDecimal("93.995"), hundred));
+        }
+
+        @Test
         void evaluatesStatusMatrixForWithContractAndWithoutContract() {
             BigDecimal contractTotal = new BigDecimal("100.00");
 
             // 有签约额
             assertEquals(STATUS_UNRECOGNIZED, resolveRevenueStatus(BigDecimal.ZERO, contractTotal));
-            assertEquals(STATUS_PARTIAL, resolveRevenueStatus(new BigDecimal("99.9999999999999999999"), contractTotal));
+            assertEquals(STATUS_PARTIAL, resolveRevenueStatus(new BigDecimal("93.9949999999999999999"), contractTotal));
             assertEquals(STATUS_COMPLETED, resolveRevenueStatus(new BigDecimal("100.00"), contractTotal));
             assertEquals(STATUS_COMPLETED, resolveRevenueStatus(new BigDecimal("150.00"), contractTotal));
             assertEquals(STATUS_ABNORMAL, resolveRevenueStatus(new BigDecimal("-0.0000000000000000001"), contractTotal));

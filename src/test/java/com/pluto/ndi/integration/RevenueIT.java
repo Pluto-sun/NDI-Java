@@ -46,6 +46,48 @@ class RevenueIT extends SharedMySqlIT {
     }
 
     @Nested
+    class StatusMigration {
+        @Test
+        void decimalBoundariesMatchJavaAndReplayingLeavesAmountsIntact() throws Exception {
+            var db = isolatedDatabase("revenue_status_upgrade");
+            var ds = new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword());
+            Flyway.configure().outOfOrder(true).dataSource(ds).target("9").load().migrate();
+            var sql = new JdbcTemplate(ds);
+            record Boundary(String total, String contract) {}
+            var cases = List.of(new Boundary("93.9949999999999999999", "100"),
+                    new Boundary("93.995", "100"), new Boundary("94.005", "100"),
+                    new Boundary("0.945", "1.01"), new Boundary("0.234", "0.25"),
+                    new Boundary("-0.0000000000000000001", null), new Boundary("0", null),
+                    new Boundary("0.0000000000000000001", null));
+            for (var row : cases) {
+                var amount = row.contract() == null ? null : new BigDecimal(row.contract());
+                var zero = amount == null ? null : BigDecimal.ZERO;
+                sql.update("""
+                        INSERT INTO formal_project(id,ref_type,ref_no,source_org,source_province,province_id,
+                            unified_name,auto_created,contract_amount,net5g,gewu,big_data,wangwu,revenue_total,
+                            created_by,created_at,updated_by,updated_at)
+                        SELECT UUID_TO_BIN(UUID()),'CONTRACT',?,'广州','广东',id,'历史',?,?,?,?,?,?,?,
+                            UUID_TO_BIN(UUID()),NOW(),UUID_TO_BIN(UUID()),NOW()
+                        FROM organization_province WHERE province_code='110000'
+                        """, row.total(), amount == null, amount == null ? null : amount.add(BigDecimal.ONE),
+                        zero, amount, zero, zero, new BigDecimal(row.total()));
+            }
+            String amounts = "SELECT ref_no,revenue_total,completion_rate,version_no FROM formal_project ORDER BY id";
+            var before = sql.queryForList(amounts);
+            Flyway.configure().outOfOrder(true).dataSource(ds).load().migrate();
+            for (var row : cases) {
+                var expected = com.pluto.ndi.formal.service.FormalRevenueSyncCalculator.resolveRevenueStatus(
+                        new BigDecimal(row.total()), row.contract() == null ? null : new BigDecimal(row.contract()));
+                assertThat(sql.queryForObject("SELECT revenue_status FROM formal_project WHERE ref_no=?",
+                        String.class, row.total())).isEqualTo(expected);
+            }
+            var script = new org.springframework.core.io.ClassPathResource("db/migration/V202701011019__formal_revenue_status.sql");
+            assertThat(sql.update(script.getContentAsString(StandardCharsets.UTF_8))).isZero();
+            assertThat(sql.queryForList(amounts)).isEqualTo(before);
+        }
+    }
+
+    @Nested
     class BusinessKeyMigration {
         @Test
         void upgradePreservesHistoricalJsonAndHashesNamesLikeJava() throws Exception {

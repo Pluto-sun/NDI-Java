@@ -2233,6 +2233,26 @@ class FormalProjectIT extends ApplicationMySqlIT {
         }
 
         @Test
+        void syncCompletesAtRoundedTaxThresholdWithoutRescalingCompletionRate() throws Exception {
+            var admin = user("SYSTEM_ADMIN", null);
+            var province = service.reference(admin).provinces().getFirst();
+            var write = json.readValue("""
+                    {"action":"CREATE","refType":"CONTRACT","refNo":"ROUND-94",
+                     "unifiedName":"门槛项目","contractName":"门槛合同",
+                     "sourceOrg":"人工组织","sourceProvince":"%s","provinceId":"%s",
+                     "contractAmount":100,"products":{"gewu":100}}
+                    """.formatted(province.name(), province.id()), FormalWrite.class);
+            var id = service.save(admin, null, write).projectId();
+            insertEffectiveRevenue(admin, "2026-03", province.id(), false, "ROUND-94", "C1", "数字化", null,
+                    "格物平台", "门槛项目", province.name(), "人工组织", new BigDecimal("939950"),
+                    province.id(), Instant.parse("2026-03-01T08:00:00Z"));
+            revenueSync.syncByRef(admin, "CONTRACT", "ROUND-94");
+            var detail = service.detail(admin, id);
+            assertEquals("计收完成", detail.get("revenueStatus"));
+            assertEquals(0, new BigDecimal("0.93995").compareTo((BigDecimal) detail.get("completionRate")));
+        }
+
+        @Test
         void mergeAutoCreatedByManualImportAndOpportunityConversionWithNameLockAndConflict() throws Exception {
             var admin = user("SYSTEM_ADMIN", null);
             var provinces = service.reference(admin).provinces();
