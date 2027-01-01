@@ -17,6 +17,7 @@ export interface DashboardSummary {
   wangwu: DashboardValue;
 }
 export interface Dashboard {
+  authorizedProvinces: string[];
   from: string;
   to: string;
   current: DashboardSummary;
@@ -38,6 +39,7 @@ export interface DashboardRegion {
   cities: DashboardRegion[];
 }
 export interface DashboardFilter {
+  province?: string;
   from: string;
   to: string;
   stage: string;
@@ -63,9 +65,12 @@ export interface DashboardActivity {
 }
 export const dashboardApi = {
   view: (filter: DashboardFilter, signal?: AbortSignal) =>
-    request<Dashboard>(`/workbench/dashboard?${query(filter)}`, { signal }),
+    request<Dashboard>(`/workbench/dashboard?${query(filter)}`, { signal, cache: 'no-store' }),
   activities: (filter: DashboardFilter, signal?: AbortSignal) =>
-    request<DashboardActivity[]>(`/workbench/dashboard/activities?${query(filter)}`, { signal }),
+    request<DashboardActivity[]>(`/workbench/dashboard/activities?${query(filter)}`, {
+      signal,
+      cache: 'no-store',
+    }),
 };
 export const dashboardCategories = [
   { key: 'network', label: '网络化', product: '5G工业专网' },

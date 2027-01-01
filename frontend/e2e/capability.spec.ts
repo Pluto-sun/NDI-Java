@@ -1400,13 +1400,14 @@ test.describe('wangwu-cockpit', () => {
   test('加载失败重试、空态及权限失效清除旧数据', async ({ page }) => {
     await page.goto('/projects');
     await chooseActor(page, ids.admin);
-    await page.route('**/api/v1/capability/wangwu-cockpit', (route) =>
+    await page.route('**/api/v1/capability/wangwu-cockpit*', (route) =>
       route.fulfill({ status: 503, json: { detail: '暂时不可用' } }),
     );
     await page.goto('/workbench/wangwu');
     await expect(page.getByRole('alert')).toContainText('暂时不可用');
-    await page.unroute('**/api/v1/capability/wangwu-cockpit');
+    await page.unroute('**/api/v1/capability/wangwu-cockpit*');
     const empty: WangwuOverview = {
+      authorizedProvinces: ['广东省'],
       scope: 'CITY',
       generatedAt: new Date().toISOString(),
       agents: 0,
@@ -1427,13 +1428,13 @@ test.describe('wangwu-cockpit', () => {
         agentsWithoutTokens: 0,
       },
     };
-    await page.route('**/api/v1/capability/wangwu-cockpit', (route) =>
+    await page.route('**/api/v1/capability/wangwu-cockpit*', (route) =>
       route.fulfill({ json: { code: 'OK', data: empty } }),
     );
     await page.getByRole('button', { name: '重新加载' }).click();
     await expect(page.getByText('暂无可见的已上线智能体记录')).toBeVisible();
-    await page.unroute('**/api/v1/capability/wangwu-cockpit');
-    await page.route('**/api/v1/capability/wangwu-cockpit', (route) =>
+    await page.unroute('**/api/v1/capability/wangwu-cockpit*');
+    await page.route('**/api/v1/capability/wangwu-cockpit*', (route) =>
       route.fulfill({ status: 403, json: { detail: '无读取权限' } }),
     );
     await page.getByRole('button', { name: '刷新数据', exact: true }).click();
@@ -1460,6 +1461,7 @@ test.describe('wangwu-cockpit', () => {
       ],
     }));
     const fixture: WangwuOverview = {
+      authorizedProvinces: ['广东省', '海南省'],
       scope: 'NATIONAL',
       generatedAt: new Date().toISOString(),
       agents: 30,
@@ -1485,7 +1487,7 @@ test.describe('wangwu-cockpit', () => {
         agentsWithoutTokens: 0,
       },
     };
-    await page.route('**/api/v1/capability/wangwu-cockpit', (route) =>
+    await page.route('**/api/v1/capability/wangwu-cockpit*', (route) =>
       route.fulfill({ json: { code: 'OK', data: fixture } }),
     );
     await page.goto('/workbench/wangwu');

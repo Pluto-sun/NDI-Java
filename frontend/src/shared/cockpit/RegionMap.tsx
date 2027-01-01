@@ -1,6 +1,8 @@
 import { formatWan } from './moneyFormat';
 import { nationalLabels } from './mapLabels';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { SelectedProvince } from './useProvinceScope';
+import { provinceEnabled } from './provincePolicy';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Alert, Button, Spin } from 'antd';
 import { registerMap, type ECharts, type EChartsOption } from './echarts';
 import { projectsApi } from './api';
@@ -247,6 +249,7 @@ function MapView({
   const api = useRef<ECharts | null>(null);
   const [hover, setHover] = useState<string>();
   const isNational = code === '100000';
+  const selectedProvince = useContext(SelectedProvince);
   const mapKey = isNational ? '100000_mainland' : code;
 
   // 归一化省份匹配：优先按 adcode 精确匹配，其次按去除省/市/自治区/特别行政区后缀后的标准名匹配
@@ -263,11 +266,11 @@ function MapView({
       const p = feature.properties;
       const adcode = String(p.adcode ?? '').trim();
       const name = (p.name || '').trim();
-      const enabled = canDrill(adcode);
+      const enabled = canDrill(adcode) && (!isNational || provinceEnabled(selectedProvince, name));
       const row = enabled ? (byAdcode.get(adcode) ?? byCanonical.get(canonical(name))) : undefined;
       return { adcode, name, row, enabled, raw: p.name };
     });
-  }, [boundary, rows]);
+  }, [boundary, rows, isNational, selectedProvince]);
 
   const option = useMemo<EChartsOption>(() => {
     const positiveValues = regions

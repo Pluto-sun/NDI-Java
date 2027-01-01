@@ -1,5 +1,8 @@
-import { useMemo, useState } from 'react';
-import { MAINLAND_PROVINCES } from './provinces';
+import { createContext, useEffect, useState } from 'react';
+import { resolveProvince } from './provincePolicy';
+import { useCockpitRefresh } from '../api/useCockpitRefresh';
+
+export const SelectedProvince = createContext('');
 
 export interface CockpitProvinceOption {
   value: string;
@@ -23,68 +26,73 @@ export interface CockpitProvinceScopeProps {
   disabled?: boolean;
 }
 
-export interface UseCockpitProvinceScopeParams {
-  /** 后端返回的当前账号数据范围；未加载或未提供时默认按 national 展示占位选项 */
-  scope?: 'NATIONAL' | 'PROVINCE' | 'CITY';
-  /** 后端返回的授权可选省分名称列表（多省接口人/全国账号） */
-  authorizedProvinces?: readonly string[];
-  /** 单省/地市账号锁定的本省名称 */
-  lockedProvinceName?: string;
-  /** 是否在加载中禁用切换 */
-  disabled?: boolean;
-}
+type Loader<T> = (signal: AbortSignal, province: string) => Promise<T>;
 
-/**
- * 站内 4 个独立暗黑驾驶舱共用的「省分视角」交互状态。
- * TODO(DEV): 对接后端各驾驶舱接口返回的 authorizedProvinces 与当前账号省分归属，
- * 并将 selectedProvince 作为可选 province 查询参数透传至后端接口（刷新/30 分钟自动刷新保持当前省分不变）。
- */
-export function useCockpitProvinceScope({
-  scope,
-  authorizedProvinces,
-  lockedProvinceName,
-  disabled = false,
-}: UseCockpitProvinceScopeParams = {}) {
-  const [selectedProvince, setSelectedProvince] = useState('');
-
-  const provinceScope = useMemo<CockpitProvinceScopeProps>(() => {
-    const isSingleLocked =
-      scope === 'CITY' ||
-      (scope === 'PROVINCE' && (!authorizedProvinces || authorizedProvinces.length <= 1));
-
-    if (isSingleLocked) {
-      return {
-        value: lockedProvinceName ?? '',
-        options: [],
-        mode: 'locked',
-        lockedLabel: lockedProvinceName || '本省视角',
-        onChange: () => {},
-        disabled: true,
-      };
+// App 按账号和舱重挂载，load 的引用覆盖原筛选条件。只保留本实例同一请求的结果。
+export function useCockpitProvinceScope<T extends { authorizedProvinces: string[] }>(
+  load: Loader<T>,
+) {
+  const [selectedProvince, select] = useState('');
+  const [names, setNames] = useState<string[]>([]);
+  const [attempt, retry] = useState(0);
+  const [view, setView] = useState<{
+    load: Loader<T>;
+    province: string;
+    attempt: number;
+    data?: T;
+    error?: string;
+    updatedAt?: string;
+  }>();
+  const current = view?.load === load && view.province === selectedProvince ? view : undefined;
+  const busy = current?.attempt !== attempt;
+  const refresh = () => {
+    if (!busy) retry((n) => n + 1);
+  };
+  useCockpitRefresh(refresh);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const key = { load, province: selectedProvince, attempt };
+    async function run() {
+      try {
+        const data = await load(signal, selectedProvince);
+        if (signal.aborted) return;
+        const required = resolveProvince(data.authorizedProvinces, selectedProvince);
+        setNames(data.authorizedProvinces);
+        if (required !== selectedProvince) {
+          setView(undefined);
+          select(required);
+          return;
+        }
+        setView({ ...key, data, updatedAt: new Date().toISOString() });
+      } catch (cause) {
+        if (signal.aborted) return;
+        setNames([]);
+        setView({ ...key, error: cause instanceof Error ? cause.message : '驾驶舱加载失败' });
+      }
     }
-
-    const sourceList =
-      authorizedProvinces && authorizedProvinces.length > 0
-        ? authorizedProvinces
-        : MAINLAND_PROVINCES;
-
-    const mode: CockpitProvinceScopeMode =
-      scope === 'PROVINCE' && authorizedProvinces && authorizedProvinces.length > 1
-        ? 'multi'
-        : 'national';
-
-    return {
-      value: selectedProvince,
-      options: sourceList.map((name) => ({ value: name, label: name })),
-      mode,
-      onChange: setSelectedProvince,
-      disabled,
-    };
-  }, [scope, authorizedProvinces, lockedProvinceName, selectedProvince, disabled]);
-
+    void run();
+    return () => controller.abort();
+  }, [load, selectedProvince, attempt]);
+  const provinceScope: CockpitProvinceScopeProps = {
+    value: selectedProvince,
+    options: names.map((value) => ({ value, label: value })),
+    mode: names.length === 0 ? 'hidden' : names.length === 1 ? 'locked' : 'multi',
+    lockedLabel: names[0],
+    onChange(value) {
+      if (names.length > 1 && (!value || names.includes(value)) && value !== selectedProvince) {
+        setView(undefined);
+        select(value);
+      }
+    },
+  };
   return {
-    selectedProvince,
-    setSelectedProvince,
     provinceScope,
+    selectedProvince,
+    busy,
+    refresh,
+    data: current?.data,
+    error: current?.error,
+    updatedAt: current?.updatedAt,
   };
 }

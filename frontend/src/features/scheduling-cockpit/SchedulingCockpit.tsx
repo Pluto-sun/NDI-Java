@@ -1,5 +1,4 @@
-import { useCockpitRefresh } from '../../shared/api/useCockpitRefresh';
-import { useEffect, useState } from 'react';
+import { useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Empty } from 'antd';
 import {
@@ -282,46 +281,26 @@ export default function SchedulingCockpit() {
   const yearOptions = Array.from({ length: 6 }, (_, i) => String(currentYear + 1 - i));
   const from = `${year}-01`;
   const to = `${year}-12`;
-  const [view, setView] = useState<{ key: string; data?: Overview; error?: string }>({ key: '' });
-  const [attempt, setAttempt] = useState(0);
-  const key = year + ':' + attempt;
-  useCockpitRefresh(() => {
-    if (view.key === key) setAttempt((n) => n + 1);
-  });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchOverview(from, to, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setView({ key, data });
-      })
-      .catch((cause) => {
-        if (controller.signal.aborted) return;
-        const error =
-          cause instanceof ApiError && cause.status === 403
-            ? '当前账号没有查看排产驾驶舱的权限。'
-            : cause instanceof Error
-              ? cause.message
-              : '驾驶舱数据查询失败。';
-        setView({ key, error });
-      });
-    return () => controller.abort();
-  }, [from, to, key]);
-
-  const result = view.key === key ? view.data : undefined;
-  const error = view.key === key ? view.error : undefined;
-  // TODO(DEV): 后端排产驾驶舱接口支持 province 查询参数与 authorizedProvinces 返回后，
-  // 将 selectedProvince 纳入 key 与 fetchOverview 请求参数（刷新保持当前省分）。
-  const { provinceScope } = useCockpitProvinceScope({
-    scope: result
-      ? result.productionScope === 'NATIONAL' || result.revenueScope === 'NATIONAL'
-        ? 'NATIONAL'
-        : result.productionScope
-      : undefined,
-    lockedProvinceName: result?.provinces.find((p) => p.province)?.name,
-    disabled: view.key !== key,
-  });
-
+  const load = useCallback(
+    async (signal: AbortSignal, province: string) => {
+      try {
+        return await fetchOverview(from, to, signal, province);
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 403)
+          throw new Error('当前账号没有查看排产驾驶舱的权限。');
+        throw cause;
+      }
+    },
+    [from, to],
+  );
+  const {
+    data: result,
+    provinceScope,
+    selectedProvince,
+    busy,
+    refresh,
+    error,
+  } = useCockpitProvinceScope(load);
   return (
     <CockpitScreen
       id="scheduling-board"
@@ -336,8 +315,8 @@ export default function SchedulingCockpit() {
             className="ndi-ck-icon-btn"
             data-testid="scheduling-cockpit-refresh"
             aria-label="刷新数据"
-            disabled={view.key !== key}
-            onClick={() => setAttempt((n) => n + 1)}
+            disabled={busy}
+            onClick={refresh}
           >
             刷新
           </button>{' '}
@@ -358,7 +337,8 @@ export default function SchedulingCockpit() {
           <>
             <span>
               按 {year} 年度统计 · 排产按排产月份，计收按费用账期 · 排产范围：
-              {scopeNames[result.productionScope]} · 计收范围：{scopeNames[result.revenueScope]}
+              {selectedProvince || scopeNames[result.productionScope]} · 计收范围：
+              {selectedProvince || scopeNames[result.revenueScope]}
             </span>
             {result.empty && (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="所选年度内暂无数据" />
@@ -383,14 +363,20 @@ export default function SchedulingCockpit() {
                   categories={result.categories}
                   totalPlanned={result.total.planned}
                   totalRecognized={result.total.recognized}
-                  plannedScopeLabel={result.productionScope === 'NATIONAL' ? '全国' : '可见'}
-                  revenueScopeLabel={result.revenueScope === 'NATIONAL' ? '全国' : '可见'}
+                  plannedScopeLabel={
+                    !selectedProvince && result.productionScope === 'NATIONAL' ? '全国' : '可见'
+                  }
+                  revenueScopeLabel={
+                    !selectedProvince && result.revenueScope === 'NATIONAL' ? '全国' : '可见'
+                  }
                 />
               </TechPanel>
 
               <TechPanel
                 title={
-                  (result.productionScope === 'NATIONAL' && result.revenueScope === 'NATIONAL'
+                  (!selectedProvince &&
+                  result.productionScope === 'NATIONAL' &&
+                  result.revenueScope === 'NATIONAL'
                     ? '全国'
                     : '') + '三化排产计收区域分布'
                 }
@@ -399,7 +385,7 @@ export default function SchedulingCockpit() {
               >
                 <CockpitMap
                   provinces={result.provinces}
-                  nationwide={result.revenueScope === 'NATIONAL'}
+                  nationwide={!selectedProvince && result.revenueScope === 'NATIONAL'}
                 />
               </TechPanel>
 
@@ -415,15 +401,18 @@ export default function SchedulingCockpit() {
             <TechPanel
               title="各省排产与计收"
               icon={<BarChartOutlined />}
-              note={`${year} 年 · 按累计计收降序 · 全量 31 省`}
+              note={`${year} 年 · 按累计计收降序 · ${selectedProvince || '全量 31 省'}`}
               className="ndi-ck-grid-scheduling-bottom"
             >
-              <ProvinceComboChart provinces={result.provinces} />
+              <ProvinceComboChart
+                selectedProvince={selectedProvince}
+                provinces={result.provinces}
+              />
             </TechPanel>
           </div>
         </>
       ) : (
-        <Loading error={error} retry={() => setAttempt(attempt + 1)} />
+        <Loading error={error} retry={refresh} />
       )}
     </CockpitScreen>
   );

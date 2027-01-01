@@ -1,5 +1,6 @@
 import { requestAt } from '../../shared/api/http';
 export interface WangwuOverview {
+  authorizedProvinces: string[];
   scope: 'NATIONAL' | 'PROVINCE' | 'CITY';
   generatedAt: string;
   agents: number;
@@ -37,7 +38,11 @@ export interface WangwuOverview {
     agentsWithoutTokens: number;
   };
 }
-export const loadOverview = (signal: AbortSignal) =>
-  requestAt<WangwuOverview>('/api/v1/capability/wangwu-cockpit', '', { signal });
+export const loadOverview = (signal: AbortSignal, province: string) =>
+  requestAt<WangwuOverview>(
+    '/api/v1/capability/wangwu-cockpit',
+    province ? '?' + new URLSearchParams({ province }) : '',
+    { signal, cache: 'no-store' },
+  );
 export const number = (value: number | string) =>
   Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });

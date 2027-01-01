@@ -67,7 +67,7 @@ for (const [kind, board, label, target, parameter] of [
             const result = await overview.json();
             result.data.regions = [];
             result.data.nationalProvinces = [];
-            await page.route('**/revenue/entries/annual-overview', (route) =>
+            await page.route('**/revenue/cockpit/annual-overview', (route) =>
               route.fulfill({ json: result }),
             );
           }

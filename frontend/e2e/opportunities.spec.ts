@@ -110,8 +110,8 @@ test.describe('attribution-workbench', () => {
         : route.continue(),
     );
     await panel.getByRole('button', { name: '刷新驾驶舱', exact: true }).click();
-    await expect(panel.getByRole('alert')).toContainText('当前保留上次成功数据');
-    await expect(readings.first()).toHaveText('0个');
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await expect(readings).toHaveCount(0);
     await page.unroute('**/workbench/dashboard?*');
     await panel.getByRole('button', { name: '刷新驾驶舱', exact: true }).click();
     await expect(panel.getByRole('alert')).toHaveCount(0);
@@ -3320,7 +3320,8 @@ test.describe('recent-activities', () => {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toBeHidden();
     }
-    await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+    await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await page.goto('/projects');
     await accountAction(page, '切换测试账号');
     await chooseActor(page, ids.leader);
     await page.goto('/workbench');
@@ -3528,7 +3529,8 @@ test.describe('workbench-history', () => {
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBeTruthy();
     await page.screenshot({ path: testInfo.outputPath('monthly-dimensions.png'), fullPage: true });
-    await page.getByRole('link', { name: '返回工作台' }).click();
+    await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await page.goto('/projects');
     await accountAction(page, '切换测试账号');
     await chooseActor(page, ids.reporter);
     await mountAnalysis(page);
@@ -3573,7 +3575,7 @@ test.describe('workbench-history', () => {
 });
 
 test.describe('workbench-refresh', () => {
-  test('当前工作台定时刷新且失败保留旧值，隐藏及离开页面不请求下线的高级分析', async ({
+  test('当前工作台定时刷新且失败清除旧值，隐藏及离开页面不请求下线的高级分析', async ({
     page,
     request,
   }, testInfo) => {
@@ -3630,8 +3632,8 @@ test.describe('workbench-refresh', () => {
     await expect(refresh).toBeEnabled();
     fail = true;
     await page.clock.fastForward(1_800_000);
-    await expect(page.getByRole('alert')).toContainText('当前保留上次成功数据');
-    await expect(count).toHaveText((before + 1).toLocaleString('zh-CN') + '个');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(count).toHaveCount(0);
     fail = false;
     await refresh.click();
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -3674,7 +3676,8 @@ test.describe('workbench-refresh', () => {
     ).toHaveCount(0);
     await page.clock.fastForward(1_800_000);
     await expect(activities.getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
-    await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+    await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await page.goto('/projects');
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();
     const ended = overviewRequests;
@@ -3711,7 +3714,8 @@ test.describe('workbench-refresh', () => {
     await page.clock.fastForward(1_800_000);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     expect(calls).toBe(1);
-    await page.getByRole('link', { name: '返回工作台', exact: true }).click();
+    await expect(page.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await page.goto('/projects');
     release();
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByRole('heading', { name: '项目列表', exact: true })).toBeVisible();

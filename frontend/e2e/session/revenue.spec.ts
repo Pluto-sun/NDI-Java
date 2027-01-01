@@ -69,7 +69,7 @@ test.describe('revenue-cockpit', () => {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByTestId('revenue-board')).toHaveCount(0);
-    const api = '/api/v1/revenue/entries/annual-overview';
+    const api = '/api/v1/revenue/cockpit/annual-overview';
     expect((await page.request.get(api)).status()).toBe(401);
 
     await page.getByLabel('账号', { exact: true }).fill('e2e_admin');

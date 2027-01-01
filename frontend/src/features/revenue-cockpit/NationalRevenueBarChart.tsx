@@ -3,10 +3,11 @@ import { useLedgerDrill } from '../../shared/cockpit/useLedgerDrill';
 import { CategoryChart, provinceAxis } from '../../shared/cockpit/Chart';
 import { DARK_AXIS_COMMON, DARK_TOOLTIP_STYLE } from '../../shared/cockpit/CockpitShell';
 import { MAINLAND_PROVINCES, canonical } from '../../shared/cockpit/provinces';
-import type { AnnualOverview, Region } from './annualOverview';
+import type { AnnualOverview } from './annualOverview';
 import { revenueAmount } from './format';
 
-export type RevenueProductBucket = 'ALL' | 'NET5G' | 'GEWU' | 'BIG_DATA' | 'WANGWU';
+import { revenueRows, type RevenueProductBucket } from './revenueRows';
+export type { RevenueProductBucket } from './revenueRows';
 
 export const REVENUE_PRODUCT_OPTIONS: readonly {
   code: RevenueProductBucket;
@@ -19,39 +20,6 @@ export const REVENUE_PRODUCT_OPTIONS: readonly {
   { code: 'BIG_DATA', label: '工业大数据', testId: 'revenue-product-tab-big-data' },
   { code: 'WANGWU', label: '万悟', testId: 'revenue-product-tab-wangwu' },
 ];
-
-interface ProvinceRevenueRow {
-  name: string;
-  total: string;
-  net5g: string;
-  gewu: string;
-  bigData: string;
-  wangwu: string;
-  selected: string;
-}
-
-function resolveRow(name: string, region: Region | undefined, product: RevenueProductBucket) {
-  const total = region?.total.total ?? '0';
-  // TODO(DEV): 后端按 FormalRevenueSyncCalculator.resolveProductBucket 输出 region.products 后，
-  // 直接使用 products.net5g / gewu / bigData / wangwu；当前未返回时对网络化/智能化/格物做平滑兜底。
-  const net5g = region?.products?.net5g ?? region?.total.network ?? '0';
-  const gewu = region?.products?.gewu ?? region?.gewu?.recognizedAmount ?? '0';
-  const bigData = region?.products?.bigData ?? '0';
-  const wangwu = region?.products?.wangwu ?? region?.total.intelligent ?? '0';
-
-  const selected =
-    product === 'NET5G'
-      ? net5g
-      : product === 'GEWU'
-        ? gewu
-        : product === 'BIG_DATA'
-          ? bigData
-          : product === 'WANGWU'
-            ? wangwu
-            : total;
-
-  return { name, total, net5g, gewu, bigData, wangwu, selected };
-}
 
 function formatTooltipRow(label: string, value: string, active: boolean) {
   const color = active ? '#00E5FF' : '#CBD5E1';
@@ -70,23 +38,21 @@ export function NationalRevenueBarChart({
 }) {
   const drill = useLedgerDrill('revenue', data.year);
 
-  const rows = useMemo<ProvinceRevenueRow[]>(() => {
-    const byName = new Map(
-      data.nationalProvinces.filter((r) => r.geographic).map((r) => [canonical(r.name), r]),
-    );
-    const targetProvinces = selectedProvince
-      ? MAINLAND_PROVINCES.filter((name) => canonical(name) === canonical(selectedProvince))
-      : MAINLAND_PROVINCES;
-    const baseList = targetProvinces.length > 0 ? targetProvinces : [selectedProvince];
-
-    return baseList
-      .map((name) => resolveRow(name, byName.get(canonical(name)), product))
-      .sort(
-        (a, b) =>
-          Number(b.selected) - Number(a.selected) ||
-          Number(b.total) - Number(a.total) ||
-          canonical(a.name).localeCompare(canonical(b.name), 'zh-CN'),
-      );
+  const rows = useMemo(() => {
+    const byName = new Map(data.nationalProvinces.map((row) => [canonical(row.name), row]));
+    const names = selectedProvince ? [selectedProvince] : MAINLAND_PROVINCES;
+    // 完整响应按原区划码排序。旧空态或缺行按标准名单（区划码升序）补零。
+    if (byName.size === names.length && names.every((name) => byName.has(canonical(name))))
+      return revenueRows(data.nationalProvinces, product);
+    const regions = names.map((name, index) => ({
+      ...(byName.get(canonical(name)) ?? {
+        name,
+        total: { total: '0' },
+        products: { net5g: '0', gewu: '0', bigData: '0', wangwu: '0' },
+      }),
+      adcode: String(index).padStart(2, '0'),
+    }));
+    return revenueRows(regions, product);
   }, [data.nationalProvinces, product, selectedProvince]);
 
   const seriesLabel =

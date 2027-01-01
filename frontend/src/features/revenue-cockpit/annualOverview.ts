@@ -8,13 +8,12 @@ export interface Money {
 }
 /**
  * 4 大类产品计收明细（单位：万元）。
- * TODO(DEV): 后端按 FormalRevenueSyncCalculator.resolveProductBucket 输出该字段。
  */
 export interface ProductRevenueBreakdown {
-  net5g?: string;
-  gewu?: string;
-  bigData?: string;
-  wangwu?: string;
+  net5g: string;
+  gewu: string;
+  bigData: string;
+  wangwu: string;
 }
 export interface Month {
   month: number;
@@ -40,10 +39,11 @@ export interface Region {
   hasRevenue: boolean;
   months: Month[];
   total: Money;
-  products?: ProductRevenueBreakdown;
+
   gewu: Gewu | null;
 }
 export interface AnnualOverview {
+  authorizedProvinces: string[];
   year: number;
   currentMonth: number;
   nationalRevenue: boolean;
@@ -52,11 +52,15 @@ export interface AnnualOverview {
   total: Money;
   months: Month[];
   regions: Region[];
-  nationalProvinces: Region[];
+  nationalProvinces: (Region & { adcode: string; products: ProductRevenueBreakdown })[];
   gewu: Gewu;
   conflicts: { contract: string; regions: string[] }[];
 }
 
-export function loadAnnualOverview(signal: AbortSignal) {
-  return requestAt<AnnualOverview>('/api/v1/revenue/entries', '/annual-overview', { signal });
+export function loadAnnualOverview(signal: AbortSignal, province: string) {
+  return requestAt<AnnualOverview>(
+    '/api/v1/revenue/cockpit',
+    '/annual-overview' + (province ? '?' + new URLSearchParams({ province }) : ''),
+    { signal, cache: 'no-store' },
+  );
 }

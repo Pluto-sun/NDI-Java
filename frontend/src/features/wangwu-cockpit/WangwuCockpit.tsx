@@ -1,5 +1,3 @@
-import { useCockpitRefresh } from '../../shared/api/useCockpitRefresh';
-import { Alert } from 'antd';
 import {
   CompassOutlined,
   EnvironmentOutlined,
@@ -20,7 +18,7 @@ import {
   type KpiItem,
 } from '../../shared/cockpit/CockpitShell';
 import { States, CustomerTokens } from './WangwuPanels';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
+
 import { loadOverview, number } from './api';
 import { WangwuMap } from './WangwuMap';
 
@@ -35,18 +33,8 @@ export default function WangwuCockpit() {
     };
   }, []);
 
-  const { data, error, busy, refresh } = useLiveQuery(loadOverview, '万悟能力驾驶舱加载失败');
-  // TODO(DEV): 后端 /api/v1/capability/wangwu-cockpit 支持 province 查询参数与 authorizedProvinces 返回后，
-  // 将 selectedProvince 传入 loadOverview 并在切换省分时触发刷新（30 分钟自动刷新与手动刷新保持当前省分）。
-  const { provinceScope } = useCockpitProvinceScope({
-    scope: data?.scope,
-    lockedProvinceName: data?.regions[0]?.name,
-    disabled: busy,
-  });
-  useCockpitRefresh(() => {
-    if (!busy) void refresh();
-  });
-
+  const { data, error, busy, refresh, provinceScope, selectedProvince } =
+    useCockpitProvinceScope(loadOverview);
   const kpiItems: KpiItem[] = data
     ? [
         {
@@ -95,7 +83,7 @@ export default function WangwuCockpit() {
       controls={
         <>
           <span className="ndi-ck-panel-note">
-            {data ? `${scopeNames[data.scope]}可见范围` : '当前可见范围'}
+            {data ? `${selectedProvince || scopeNames[data.scope]}可见范围` : '当前可见范围'}
           </span>
           <button
             type="button"
@@ -114,17 +102,13 @@ export default function WangwuCockpit() {
         data && (
           <>
             <span>当前台账状态 · Token 为全部已登记月份累计 · 评审不参与统计</span>
-            {error ? (
-              <Alert type="warning" title={error + '（暂显示上次成功数据）'} />
-            ) : (
-              <span className="ndi-ck-num">
-                更新于{' '}
-                {new Date(data.generatedAt).toLocaleString('zh-CN', {
-                  timeZone: 'Asia/Shanghai',
-                  hour12: false,
-                })}
-              </span>
-            )}
+            <span className="ndi-ck-num">
+              更新于{' '}
+              {new Date(data.generatedAt).toLocaleString('zh-CN', {
+                timeZone: 'Asia/Shanghai',
+                hour12: false,
+              })}
+            </span>
           </>
         )
       }
@@ -141,7 +125,7 @@ export default function WangwuCockpit() {
               id="ww-map"
               title="省分累计 Token 分布"
               icon={<CompassOutlined />}
-              note={scopeNames[data.scope] + '可见范围'}
+              note={(selectedProvince || scopeNames[data.scope]) + '可见范围'}
               className="ndi-ck-wangwu-map"
             >
               <WangwuMap regions={data.regions} />

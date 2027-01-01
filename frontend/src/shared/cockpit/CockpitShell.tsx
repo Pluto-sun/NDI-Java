@@ -11,6 +11,7 @@ import {
 import { DarkMode } from './Cockpit';
 import { usePermissions } from '../auth/PermissionContext';
 import {
+  SelectedProvince,
   useCockpitProvinceScope,
   type CockpitProvinceOption,
   type CockpitProvinceScopeProps,
@@ -261,7 +262,12 @@ export function CockpitScreen({
                         onClick: ({ key }) => navigate(key),
                       }}
                     >
-                      <button type="button" className="ndi-ck-icon-btn" title="切换驾驶舱大屏">
+                      <button
+                        type="button"
+                        className="ndi-ck-icon-btn"
+                        data-testid="cockpit-screen-switch"
+                        title="切换驾驶舱大屏"
+                      >
                         <AppstoreOutlined aria-hidden="true" />
                         <span>切换大屏</span>
                         <DownOutlined aria-hidden="true" style={{ fontSize: 10 }} />
@@ -271,6 +277,7 @@ export function CockpitScreen({
                   <button
                     type="button"
                     className="ndi-ck-icon-btn"
+                    data-testid="cockpit-fullscreen-toggle"
                     onClick={toggleFullscreen}
                     title={isFullscreen ? '退出全屏' : '全屏演示'}
                     aria-label={isFullscreen ? '退出全屏' : '全屏'}
@@ -285,7 +292,9 @@ export function CockpitScreen({
               </header>
 
               <div className="ndi-ck-body" data-testid="cockpit">
-                {children}
+                <SelectedProvince.Provider value={provinceScope?.value ?? ''}>
+                  {children}
+                </SelectedProvince.Provider>
                 {footer && <footer className="ndi-ck-footer">{footer}</footer>}
               </div>
             </main>

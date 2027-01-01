@@ -1163,15 +1163,7 @@ test.describe('revenue-cockpit', () => {
     await entry.click({ clickCount: 2 });
     expect(context.pages()).toHaveLength(2);
     expect(await page.evaluate(() => window.name)).toBe('ndi-workbench-tab');
-    await page.evaluate(() => {
-      const focus = window.focus.bind(window);
-      window.focus = () => {
-        document.body.dataset.openerFocused = 'true';
-        focus();
-      };
-    });
-    await cockpit.getByRole('link', { name: '返回工作台' }).click();
-    await expect(page.locator('body')).toHaveAttribute('data-opener-focused', 'true');
+    await expect(cockpit.getByText('返回工作台', { exact: true })).toHaveCount(0);
     expect(page.url()).toBe(mainUrl);
     await expect(cockpit.getByTestId('revenue-board')).toBeVisible();
     for (const [label, path] of [
@@ -1218,8 +1210,8 @@ test.describe('revenue-cockpit', () => {
     await expect(manual.getByTestId('revenue-board')).toBeVisible();
     expect(page.url()).toBe(mainUrl);
     await page.close();
-    await manual.getByRole('link', { name: '返回工作台' }).click();
-    await expect(manual).toHaveURL('/projects');
+    await expect(manual.getByText('返回工作台', { exact: true })).toHaveCount(0);
+    await expect(manual).toHaveURL(path);
   });
 
   async function addRecognition(
@@ -1430,8 +1422,14 @@ test.describe('revenue-cockpit', () => {
         gewu: null,
       },
     ];
-    annual.nationalProvinces = annual.regions;
-    await page.route('**/revenue/entries/annual-overview', (route) =>
+    annual.nationalProvinces = [
+      {
+        ...annual.regions[0],
+        adcode: '440000',
+        products: { net5g: '-25', gewu: '0', bigData: '0', wangwu: '0' },
+      },
+    ];
+    await page.route('**/revenue/cockpit/annual-overview', (route) =>
       route.fulfill({ json: result }),
     );
     await page.goto(path);

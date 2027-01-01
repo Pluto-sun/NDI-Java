@@ -1,7 +1,6 @@
-import { useCockpitRefresh } from '../../shared/api/useCockpitRefresh';
 import { projectStageLabel, OPPORTUNITY_COCKPIT_TABS } from '../../shared/projects/stageMeta';
 import { MonthPicker } from '../../shared/ui/MonthPicker';
-import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, Popover } from 'antd';
 import {
@@ -17,7 +16,7 @@ import {
   TrophyOutlined,
 } from '@ant-design/icons';
 import type { ReferenceData } from '../../shared/types';
-import { useLiveQuery } from '../../shared/api/useLiveQuery';
+
 import { Feedback, Loading } from '../../shared/ui/Feedback';
 import { formatWan as amount } from '../../shared/cockpit/moneyFormat';
 import { businessDate, dateTime } from '../../shared/ui/format';
@@ -87,39 +86,36 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
     [range, stage, includeTerminated],
   );
   const load = useCallback(
-    (signal: AbortSignal) => dashboardApi.view({ ...filter, part: 'OVERVIEW' }, signal),
-    [filter],
+    async (signal: AbortSignal, province: string) => {
+      const scoped = { ...filter, province };
+      const [overview, regions, trend, activities] = await Promise.all([
+        dashboardApi.view({ ...scoped, part: 'OVERVIEW' }, signal),
+        dashboardApi.view({ ...scoped, ...regionFilter, part: 'REGIONS' }, signal),
+        dashboardApi.view({ ...scoped, product: trendProduct, part: 'TREND' }, signal),
+        dashboardApi.activities(scoped, signal),
+      ]);
+      const { authorizedProvinces } = overview;
+      if (
+        [regions, trend].some(
+          (part) =>
+            JSON.stringify(part.authorizedProvinces) !== JSON.stringify(authorizedProvinces),
+        )
+      )
+        throw new Error('授权省分发生变化，请刷新');
+      return { authorizedProvinces, overview, regions, trend, activities };
+    },
+    [filter, regionFilter, trendProduct],
   );
-  const loadRegions = useCallback(
-    (signal: AbortSignal) =>
-      dashboardApi.view({ ...filter, ...regionFilter, part: 'REGIONS' }, signal),
-    [filter, regionFilter],
-  );
-  const loadTrend = useCallback(
-    (signal: AbortSignal) =>
-      dashboardApi.view({ ...filter, product: trendProduct, part: 'TREND' }, signal),
-    [filter, trendProduct],
-  );
-
-  const main = useLiveQuery(load, '驾驶舱加载失败');
-  const regions = useLiveQuery(loadRegions, '区域分布加载失败');
-  const trend = useLiveQuery(loadTrend, '趋势分析加载失败');
-  // TODO(DEV): 后端 /api/v1/projects/workbench/* 支持 province 查询参数与 authorizedProvinces 返回后，
-  // 将 selectedProvince 纳入 DashboardFilter 透传至主览/区域/趋势/变动接口（刷新保持当前省分）。
-  const { provinceScope } = useCockpitProvinceScope({
-    disabled: main.busy || regions.busy || trend.busy,
-  });
-  const activitiesRefresh = useRef<(() => void) | null>(null);
-  const refreshAll = () => {
-    if (main.busy || regions.busy || trend.busy) return;
-    void main.refresh();
-    void regions.refresh();
-    void trend.refresh();
-    activitiesRefresh.current?.();
-  };
-  useCockpitRefresh(refreshAll);
-
-  const data = main.data;
+  const {
+    data: batch,
+    busy,
+    error,
+    updatedAt,
+    refresh: refreshAll,
+    provinceScope,
+    selectedProvince,
+  } = useCockpitProvinceScope(load);
+  const data = batch?.overview;
 
   const stageName = (code: string) => projectStageLabel(code, reference.stages);
 
@@ -131,10 +127,10 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   }
 
   const regionRows = useMemo(() => {
-    if (!regions.data) return [];
+    if (!batch?.regions) return [];
     const read = (row: DashboardRegion) =>
       regionMetric === 'amount' ? row.summary.totalAmount : row.summary.projectCount;
-    return regions.data.provinces
+    return batch.regions.provinces
       .filter(
         (r) =>
           !NON_INTERACTIVE_ADCODES.has(r.adcode ?? '') &&
@@ -142,7 +138,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
       )
       .map((r) => ({ ...r, value: read(r) }))
       .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
-  }, [regions.data, regionMetric]);
+  }, [batch?.regions, regionMetric]);
 
   const regionUnit = regionMetric === 'amount' ? '万元' : '个';
 
@@ -157,7 +153,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
   const kpiItems: KpiItem[] = data
     ? [
         {
-          label: '全国商机数及总金额',
+          label: (selectedProvince || '全国') + '商机数及总金额',
           value: data.current.projectCount.toLocaleString('zh-CN'),
           unit: '个',
           secondaryValue: amount(data.current.totalAmount),
@@ -192,7 +188,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
     : OPPORTUNITY_COCKPIT_TABS.filter((item) => item.code).map((item) => item.code);
 
   const monthSources = Object.fromEntries(
-    (trend.data?.trend ?? []).map((month) => [
+    (batch?.trend.trend ?? []).map((month) => [
       month.month,
       month.source === 'LIVE'
         ? '当月实时'
@@ -206,7 +202,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
     ]),
   );
 
-  const trendPoints = trend.data?.trend.flatMap((month) =>
+  const trendPoints = batch?.trend.trend.flatMap((month) =>
     trendStages.map((stageCode) => {
       const product = month.productStages?.find((item) => item.stageCode === stageCode);
       return {
@@ -259,7 +255,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
       >
         含已终止商机
       </Checkbox>
-      <Button htmlType="submit" type="primary" size="small" disabled={main.busy}>
+      <Button htmlType="submit" type="primary" size="small" disabled={busy}>
         应用月份范围
       </Button>
     </form>
@@ -299,13 +295,13 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
       <button
         type="button"
         className="ndi-ck-icon-btn"
-        disabled={main.busy || regions.busy || trend.busy}
+        disabled={busy}
         title="刷新驾驶舱"
         aria-label="刷新驾驶舱"
         onClick={refreshAll}
         data-testid="workbench-cockpit-refresh"
       >
-        <ReloadOutlined spin={main.busy || regions.busy || trend.busy} aria-hidden="true" />
+        <ReloadOutlined spin={busy} aria-hidden="true" />
       </button>
     </>
   );
@@ -322,26 +318,15 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
           <span>
             统计区间 {range.from} 至 {range.to} · 商机唯一所属月份不重复累计 · 每 30 分钟自动刷新
           </span>
-          <span>{main.updatedAt ? `更新于 ${dateTime(main.updatedAt)}` : ''}</span>
+          <span>{updatedAt ? `更新于 ${dateTime(updatedAt)}` : ''}</span>
         </>
       }
     >
-      {main.accessDenied || regions.accessDenied || trend.accessDenied ? (
-        <Feedback tone="error">{main.error || regions.error || trend.error}</Feedback>
+      {error ? (
+        <Feedback tone="error">{error}</Feedback>
       ) : (
         <>
-          {main.error && (
-            <Feedback tone="error">
-              {main.error}
-              {data && '，当前保留上次成功数据。'}
-            </Feedback>
-          )}
-
-          {data ? (
-            <KpiGrid items={kpiItems} ariaLabel="全国与三化商机核心指标" />
-          ) : (
-            !main.error && <Loading />
-          )}
+          {data ? <KpiGrid items={kpiItems} ariaLabel="全国与三化商机核心指标" /> : <Loading />}
 
           {/* 主体左 6 : 中 12 : 右 6 */}
           <div className="ndi-ck-grid-workbench">
@@ -362,8 +347,8 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
               </TechPanel>
 
               <DashboardActivities
-                refreshRef={activitiesRefresh}
-                filter={filter}
+                key={updatedAt}
+                data={batch?.activities}
                 stageLabel={stageLabel}
               />
             </div>
@@ -413,8 +398,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                   </>
                 }
               >
-                {regions.error && <Feedback tone="error">{regions.error}</Feedback>}
-                {regions.busy && !regions.data ? (
+                {busy && !batch?.regions ? (
                   <Loading />
                 ) : (
                   <RegionMap code="100000" rows={regionRows} unit={regionUnit} />
@@ -450,8 +434,7 @@ export function WorkbenchPage({ reference }: { reference: ReferenceData }) {
                   </>
                 }
               >
-                {trend.error && <Feedback tone="error">{trend.error}</Feedback>}
-                {trend.busy && !trendPoints ? (
+                {busy && !trendPoints ? (
                   <Loading />
                 ) : (
                   trendPoints && (

@@ -105,8 +105,8 @@ test('业务页和消息徽标停留及切窗不请求，重新进入刷新', as
 });
 
 for (const [kind, path] of [
-  ['revenue', '/api/v1/revenue/entries/annual-overview'],
-  ['scheduling', '/api/v1/production/cockpit/overview'],
+  ['revenue', '/api/v1/revenue/cockpit/annual-overview'],
+  ['scheduling', '/api/v1/production/plans/scheduling-overview'],
   ['wangwu', '/api/v1/capability/wangwu-cockpit'],
 ]) {
   test('驾驶舱半小时刷新、手动刷新与离开释放 ' + kind, async ({ page, context }) => {

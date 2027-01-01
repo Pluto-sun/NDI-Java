@@ -72,7 +72,7 @@ FRONTEND = {
     'workflow': 'workflow message-titles',
     'admin': 'admin agent-promotion-permissions account-import feedback',
     'formal': 'formal formal-projects merge-governance',
-    'cockpit': 'cockpit-drill cockpit provinces chart-export map-fixture cockpit-negative-amounts',
+    'cockpit': 'cockpit-scope cockpit-drill cockpit provinces chart-export map-fixture cockpit-negative-amounts',
     'import': 'import-templates import-header-mapping import-province',
     'sorting': 'list-columns list-column-catalog table-header-sort',
     'permission': 'permission-coverage session-destination-revoked',
@@ -87,7 +87,7 @@ LOCAL_ACTOR = {
     'admin': 'admin http-crypto import-templates account-import feedback',
     'admin formal': 'admin-permissions-columns-product-filter',
     'shared': """
-        antd-overlays batch-delete-and-topbar blocking-overlay cockpit-polish compact-ledgers
+        antd-overlays batch-delete-and-topbar blocking-overlay cockpit-scope cockpit-polish compact-ledgers
         design-consistency system-ux export-fields import-preview-pagination ledger-dec09 ledger-details-and-anchored-filters
         ledger-filters-layout list-column-pagination management-ledger-views module-navigation
         pack1-antd-health pack2-antd-health shared-ledger-filters sorting-reminder-configuration""",
