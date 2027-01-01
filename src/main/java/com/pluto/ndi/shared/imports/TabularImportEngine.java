@@ -443,7 +443,6 @@ public abstract class TabularImportEngine<C> {
     }
 
     protected final Batch complete(UUID actor, ImportTaskStore.Stored stored, Batch fresh, List<Row> result) {
-        var old = stored.task();
         var batch = fresh.batchId();
         int imported = (int) result.stream().filter(row -> "IMPORTED".equals(row.status())).count();
         var completed =
@@ -469,13 +468,12 @@ public abstract class TabularImportEngine<C> {
                         imported,
                         "discardedRows",
                         result.size() - imported,
-                        "sourceFile",
-                        old.fileName(),
-                        "sourceHash",
-                        stored.sha(),
+                        "batchId",
+                        batch,
                         "records",
                         result.stream()
                                 .filter(row -> "IMPORTED".equals(row.status()))
+                                .limit(10)
                                 .map(row -> Map.of("row", row.rowNumber(), "id", row.recordId()))
                                 .toList()));
         return completed;

@@ -1032,10 +1032,12 @@ abstract class IdentityAdministrationScenarios extends ApplicationMySqlIT {
                 AND province_id IS NULL AND city_id IS NULL AND password_hash<>?
                 """,Integer.class,user.id().toString(),password)).isOne();
         var detail = jdbc.queryForObject("""
-                SELECT detail FROM system_audit_event WHERE event_type='IDENTITY_ACCOUNT_CREATED'
+                SELECT detail FROM system_audit_event WHERE event_type='ACCOUNT_IMPORT_COMPLETED'
                 AND resource_id=UUID_TO_BIN(?)
-                """,String.class,user.id().toString());
-        assertThat(detail).contains(id.toString()).doesNotContain(password);
+                """,String.class,id.toString());
+        assertThat(detail).contains(id.toString(), user.id().toString()).doesNotContain(password);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?)"
+                + " AND event_type='IDENTITY_ACCOUNT_CREATED'", Integer.class, user.id().toString())).isZero();
         assertThat(imports.current(administrator)).isNull();
         assertThatThrownBy(() -> sources.read(source.get("bucket_name").toString(),
                 source.get("object_key").toString())).isInstanceOf(BusinessException.class);

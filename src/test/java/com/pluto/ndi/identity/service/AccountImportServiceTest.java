@@ -87,8 +87,27 @@ class AccountImportServiceTest {
             order.verify(tasks).lock(actor);
             order.verify(tasks).existingLogins(Set.of("13800000001"));
             verify(tasks).insert(argThat(u -> u.enabled() && "encoded".equals(u.passwordHash())),eq(List.of("DS_TECH")));
-            verify(audit).record(eq(actor),eq("IDENTITY_ACCOUNT"),any(),eq("IDENTITY_ACCOUNT_CREATED"),
-                    argThat(detail -> id.equals(detail.get("batchId")) && !detail.toString().contains(password)));
+            verify(audit,only()).record(eq(actor),eq("ACCOUNT_IMPORT"),eq(id),eq("ACCOUNT_IMPORT_COMPLETED"),
+                    argThat(detail -> id.equals(detail.get("batchId")) && Integer.valueOf(1).equals(detail.get("importedRows"))
+                            && !detail.toString().contains(password)));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test void multiRowAuditKeepsOnlyBatchCountsAndBoundedIdSamples() throws Exception {
+        var rows = new java.util.ArrayList<Row>();
+        for (int n = 3; n <= 14; n++) rows.add(row(n, "138000000%02d".formatted(n), "数科", ""));
+        task(rows.toArray(Row[]::new));
+        var password = UUID.randomUUID().toString();
+        when(encoder.encode(password)).thenReturn("encoded");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            imports.confirmAccounts(actor, id, new Confirm(rows.stream().map(Row::rowNumber).toList(), password));
+            verify(audit, only()).record(eq(actor), eq("ACCOUNT_IMPORT"), eq(id), eq("ACCOUNT_IMPORT_COMPLETED"),
+                    argThat(detail -> id.equals(detail.get("batchId")) && Integer.valueOf(12).equals(detail.get("importedRows"))
+                            && detail.get("records") instanceof List<?> records && records.size() == 10
+                            && !detail.toString().contains("138000000") && !detail.toString().contains(password)));
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }

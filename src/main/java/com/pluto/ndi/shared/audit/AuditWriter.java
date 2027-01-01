@@ -1,41 +1,53 @@
 package com.pluto.ndi.shared.audit;
 
-import java.math.BigDecimal;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pluto.ndi.shared.audit.mapper.AuditEventMapper;
+import com.pluto.ndi.shared.web.RequestCorrelationFilter;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 审计只接收业务摘要，调用方不得传入密码或原始会话令牌。 */
+/** 调用方只传业务摘要，不传原始请求、凭证或异常。 */
 @Service
 public class AuditWriter {
-    private final JdbcTemplate jdbc;
-    private final ObjectMapper json;
+    private final AuditEventMapper events;
+    private final AuditSanitizer sanitizer;
     private final Clock clock;
 
-    public AuditWriter(JdbcTemplate jdbc, ObjectMapper json, Clock clock) {
-        this.jdbc = jdbc; this.json = json; this.clock = clock;
+    public AuditWriter(AuditEventMapper events, ObjectMapper json, Clock clock) {
+        this.events = events;
+        this.sanitizer = new AuditSanitizer(json);
+        this.clock = clock;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(UUID actorId, String resourceType, UUID resourceId, String event, Map<String, ?> detail) {
-        var now = Instant.now(clock);
-        try {
-            jdbc.update("""
-                    INSERT INTO system_audit_event (id, actor_id, resource_type, resource_id, event_type, detail, occurred_at)
-                    VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, UUID_TO_BIN(?), ?, CAST(? AS JSON), FROM_UNIXTIME(?))
-                    """, UUID.randomUUID().toString(), actorId == null ? null : actorId.toString(), resourceType,
-                    resourceId == null ? null : resourceId.toString(), event, json.writeValueAsString(detail),
-                    BigDecimal.valueOf(now.getEpochSecond()).add(BigDecimal.valueOf(now.getNano(), 9)));
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("操作审计无法序列化", exception);
+        String target = resourceId == null ? null : resourceId.toString();
+        for (String key : new String[]{"targetLabel", "projectNo", "contractNo", "mergeNo", "loginName"}) {
+            if (detail.get(key) instanceof String value && !value.isBlank()) {
+                target = value;
+                break;
+            }
         }
+        String summary = event;
+        if (detail.get("summary") instanceof String value && !value.isBlank()) summary = value;
+        else if (detail.get("importedRows") instanceof Number count) summary = "批量导入 " + count + " 条";
+        events.insert(actorId, resourceType, resourceId, event, sanitizer.detail(detail), clock.instant(),
+                AuditClassification.of(resourceType, event), summary, target, AuditClientIp.current(),
+                RequestCorrelationFilter.currentRequestId().orElse(null));
+    }
+
+    public enum LoginFailure { INVALID_CREDENTIALS, ACCOUNT_DISABLED, PASSWORD_NOT_SET }
+
+    /** 身份服务经 Spring 代理调用，不关联账号表，也不继承请求标识。 */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void loginFailed(String attemptedLogin, LoginFailure reason) {
+        events.insert(null, "IDENTITY_ACCOUNT", null, "IDENTITY_LOGIN_FAILED",
+                sanitizer.detail(Map.of("reason", reason.name())), clock.instant(),
+                AuditClassification.of("IDENTITY_ACCOUNT", "IDENTITY_LOGIN_FAILED"), reason.name(),
+                AuditSanitizer.text(attemptedLogin, 100), AuditClientIp.current(), null);
     }
 }
