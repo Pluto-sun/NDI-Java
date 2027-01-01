@@ -38,10 +38,15 @@ public class IdentitySessionService implements ActorSessionDirectory {
 
     public LoginResult login(String loginName, String password) {
         requireSessionMode();
-        var user = accounts.lockByLoginName(loginName == null ? "" : loginName.strip()).orElse(null);
+        String attempt = loginName == null ? "" : loginName.strip();
+        var user = accounts.lockByLoginName(attempt).orElse(null);
         String hash = user == null || user.passwordHash() == null ? dummyHash : user.passwordHash();
         boolean matches = password != null && passwords.matches(password, hash);
         if (user == null || !user.enabled() || user.passwordHash() == null || !matches) {
+            var reason = AuditWriter.LoginFailure.INVALID_CREDENTIALS;
+            if (user != null && !user.enabled()) reason = AuditWriter.LoginFailure.ACCOUNT_DISABLED;
+            else if (user != null && user.passwordHash() == null) reason = AuditWriter.LoginFailure.PASSWORD_NOT_SET;
+            audit.loginFailed(attempt, reason);
             throw new BusinessException(IdentityErrorCode.INVALID_CREDENTIALS);
         }
         var now = Instant.now(clock);

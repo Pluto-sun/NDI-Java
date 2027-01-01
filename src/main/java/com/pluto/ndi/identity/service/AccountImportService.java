@@ -32,7 +32,6 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
     private final ImportTemplateProvider templates;
     private final AccountImportMapper mapper;
     private final PasswordEncoder passwords;
-    private final AuditWriter audit;
 
     public AccountImportService(IdentityAdministrationService admin, ImportTemplateProvider templates,
             AccountImportMapper mapper, PasswordEncoder passwords, ImportSourceStore files,
@@ -42,7 +41,6 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
         this.templates = templates;
         this.mapper = mapper;
         this.passwords = passwords;
-        this.audit = audit;
     }
 
     @Override protected void authorize(UUID actor) { admin.requireAdministrator(actor); }
@@ -255,14 +253,14 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
         var result = new ArrayList<Row>();
         for (var row : original.rows()) {
             var command = checked.commands().get(row.rowNumber());
-            UUID id = command == null ? null : insert(actor, batch, admin.validateImport(command), request.initialPassword());
+            UUID id = command == null ? null : insert(admin.validateImport(command), request.initialPassword());
             result.add(new Row(row.rowNumber(), id == null ? "SKIPPED" : "IMPORTED",
                     row.errorsJson(), id, row.sourceCellsJson(), row.revisionNo(), null, row.warnings()));
         }
         return complete(actor, stored, original, result);
     }
 
-    private UUID insert(UUID actor, UUID batch, AdminAccountCommand command, String password) {
+    private UUID insert(AdminAccountCommand command, String password) {
         var user = UserAccountEntity.create(command.loginName(), command.displayName(), passwords.encode(password));
         user.updateAdministration(command.loginName(), command.displayName(), command.email(),
                 command.provinceId(), command.cityId());
@@ -271,8 +269,6 @@ public class AccountImportService extends TabularImportEngine<AdminAccountComman
         } catch (DataIntegrityViolationException failure) {
             throw new BusinessException(IdentityErrorCode.ACCOUNT_CONFLICT);
         }
-        audit.record(actor, "IDENTITY_ACCOUNT", user.id(), "IDENTITY_ACCOUNT_CREATED",
-                Map.of("batchId", batch, "roles", command.roleCodes(), "enabled", true));
         return user.id();
     }
 

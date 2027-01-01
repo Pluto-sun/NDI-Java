@@ -34,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ProjectServiceTest {
+    private final com.pluto.ndi.shared.audit.AuditWriter audit = org.mockito.Mockito.mock(com.pluto.ndi.shared.audit.AuditWriter.class);
 
     private final UUID actorId = UUID.randomUUID();
     private final UUID provinceId = UUID.randomUUID();
@@ -63,7 +64,7 @@ class ProjectServiceTest {
         changeEventRepository = mock(ProjectChangeEventRepository.class);
         duplicateService = mock(ProjectDuplicateService.class);
         var clock = Clock.fixed(Instant.parse("2026-10-19T02:00:00Z"), ZoneOffset.UTC);
-        service = new ProjectService(
+        service = new ProjectService(audit,
                 identityDirectory,
                 organizationDirectory,
                 industryReferenceRepository,

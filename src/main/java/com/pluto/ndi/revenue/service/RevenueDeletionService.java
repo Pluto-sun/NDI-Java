@@ -137,9 +137,11 @@ public class RevenueDeletionService {
         var refs = rows.stream().map(Match::ref).distinct().map(RevenueService::syncKey).toList();
         int deleted = mapper.purgeMatches(rows);
         if (deleted != rows.size()) throw stale();
-        sync.syncByRefs(actor, refs);
-        audit.record(actor, "REVENUE_ENTRY", UUID.randomUUID(), "REVENUE_FILTERED_DELETED",
-                Map.of("filter", filter, "deleted", deleted));
+        var effects = AuditWriter.aggregate(() -> sync.syncByRefs(actor, refs));
+        var batch = UUID.randomUUID();
+        audit.record(actor, "REVENUE_ENTRY", batch, "REVENUE_FILTERED_DELETED",
+                Map.of("filter", filter, "deleted", deleted, "batchId", batch, "effects", effects,
+                        "records", rows.stream().limit(10).map(Match::id).toList()));
         return new Result(deleted);
     }
 }

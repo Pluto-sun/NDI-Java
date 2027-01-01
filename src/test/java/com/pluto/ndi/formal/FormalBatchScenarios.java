@@ -192,7 +192,7 @@ abstract class FormalBatchScenarios {
             var args = call.getArguments();
             if (args.length == 5 && id.equals(args[2]) && "WITHDRAWN".equals(args[3])) {
                 reservations(id,0);
-                args[3] = null;
+                args[3] = "X".repeat(101); // 超出事件码列宽，在数据库层触发回滚
             }
             return call.proceed();
         };
@@ -252,17 +252,23 @@ abstract class FormalBatchScenarios {
                 new FormalWrite.Target(items.getLast().id(),1L))));
         for (var item:items) assertEquals(false,service.detail(admin,item.id()).get("pendingApproval"));
         var second=batch.delete(reporter,items);
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Integer.class);
         assertEquals(2,service.decide(reviewer,second.approvalId(),approve).affected());
+        assertEquals(before + 1, jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?) AND event_type='APPROVED'
+              AND detail->>'$.count'='2' AND JSON_LENGTH(detail,'$.records')=2
+            """, Integer.class, second.approvalId().toString()));
         assertThrows(BusinessException.class,()->service.decide(reviewer,second.approvalId(),approve));
         assertEquals(2,batch.confirm(admin,preview(admin,10,"A","B").id(),accept).affected());
         var direct=target(preview(admin,10,"A").rows().getFirst());
         assertEquals(1,batch.delete(admin,List.of(direct)).affected());
-        assertEquals(1,jdbc.queryForObject("""
+        assertEquals(0,jdbc.queryForObject("""
             SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND resource_id=UUID_TO_BIN(?)
               AND event_type='DELETE'
             """,Integer.class,admin.toString(),direct.id().toString()));
         assertEquals(3,jdbc.queryForObject("""
-            SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND event_type='DIRECT'
+            SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND event_type IN ('BATCH_IMPORT','BATCH_DELETE')
             """,Integer.class,admin.toString()));
     }
 

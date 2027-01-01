@@ -118,8 +118,22 @@ abstract class IdentitySessionScenarios extends ApplicationMySqlIT {
         String hash = jdbc.queryForObject("SELECT token_hash FROM identity_user_session WHERE user_id = UUID_TO_BIN(?)", String.class, user.toString());
         assertThat(hash).hasSize(64).isNotEqualTo(session.getValue());
         var result = mvc.perform(withCsrf(post("/api/v1/auth/sessions")).contentType(MediaType.APPLICATION_JSON)
+                .header("X-Forwarded-For", "192.0.2.51, 10.0.0.1")
                 .content(credentials("wrong-password"))).andExpect(status().isUnauthorized()).andReturn();
         assertThat(result.getResponse().getContentAsString()).doesNotContain(password, hash, session.getValue());
+        var failure = jdbc.queryForObject("""
+                SELECT detail FROM system_audit_event
+                WHERE event_type='IDENTITY_LOGIN_FAILED' AND result='FAILURE' AND module='AUTH'
+                  AND action_type='LOGIN' AND target_label=? AND client_ip='192.0.2.51'
+                  AND actor_id IS NULL AND resource_id IS NULL AND request_id IS NULL
+                  AND actor_login_snapshot IS NULL AND actor_name_snapshot IS NULL AND actor_roles_snapshot IS NULL
+                """, String.class, login);
+        assertThat(json.readTree(failure)).isEqualTo(json.valueToTree(Map.of("reason", "INVALID_CREDENTIALS")));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM system_audit_event WHERE actor_id=UUID_TO_BIN(?) AND event_type='IDENTITY_LOGIN'
+                  AND actor_login_snapshot=? AND actor_name_snapshot IS NOT NULL AND actor_roles_snapshot IS NOT NULL
+                  AND request_id IS NOT NULL AND result='SUCCESS'
+                """, Integer.class, user.toString(), login)).isPositive();
     }
 
     @Test void permissionsStayInTheSessionSnapshotWhileRequestsUseTheCurrentGrant() throws Exception {

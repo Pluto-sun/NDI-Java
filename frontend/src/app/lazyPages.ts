@@ -1,5 +1,8 @@
 import { lazy } from 'react';
 
+export const OperationLogsPage = lazy(
+  () => import('../features/admin/operationLogs/OperationLogsPage'),
+);
 export const ListColumnAdministrationPage = lazy(
   () => import('../features/admin/ListColumnAdministrationPage'),
 );

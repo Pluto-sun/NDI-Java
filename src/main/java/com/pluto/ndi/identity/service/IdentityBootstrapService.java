@@ -44,7 +44,7 @@ public class IdentityBootstrapService {
             user.changePassword(passwords.encode(password));
         } else {
             user = accounts.saveAndFlush(UserAccountEntity.create(login, "系统管理员", passwords.encode(password)));
-            roles.save(UserRoleEntity.assign(user.id(), "SYSTEM_ADMIN"));
+            roles.saveAndFlush(UserRoleEntity.assign(user.id(), "SYSTEM_ADMIN"));
         }
         audit.record(user.id(), "IDENTITY_ACCOUNT", user.id(), "IDENTITY_ADMIN_BOOTSTRAPPED", Map.of());
     }

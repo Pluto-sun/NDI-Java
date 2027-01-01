@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.identity.service.*;
@@ -17,6 +18,7 @@ import java.util.*;
 /** 人员配置与项目普通资料共用版本号和项目行锁。 */
 @Service
 public class ProjectPeopleService {
+    private final AuditWriter operationAudit;
     private final ProjectAccessService access;
     private final ProjectResponsiblePersonStore people;
     private final ProjectRepository projects;
@@ -27,7 +29,7 @@ public class ProjectPeopleService {
     private final ObjectMapper json;
     private final Clock clock;
 
-    public ProjectPeopleService(
+    public ProjectPeopleService(AuditWriter operationAudit,
             ProjectAccessService access,
             ProjectResponsiblePersonStore people,
             ProjectRepository projects,
@@ -37,6 +39,7 @@ public class ProjectPeopleService {
             IdentityDirectory identity,
             ObjectMapper json,
             Clock clock) {
+        this.operationAudit = operationAudit;
         this.access = access;
         this.people = people;
         this.projects = projects;
@@ -91,6 +94,7 @@ public class ProjectPeopleService {
         } catch (JsonProcessingException error) {
             throw new IllegalStateException("项目人员审计序列化失败", error);
         }
+        operationAudit.record(actor, "PROJECT", id, "PROJECT_PEOPLE_UPDATED", Map.of("version", project.versionNo()));
         inactivity.resolveAfterActivity(project, actor, at);
         return service.findDetail(actor, id);
     }

@@ -258,6 +258,14 @@ export function ModuleNavigation({
         icon: <SettingOutlined />,
         children: [
           {
+            key: '/admin/operation-logs',
+            label: (
+              <NavLink to="/admin/operation-logs" data-testid="operation-logs-nav-link">
+                操作日志
+              </NavLink>
+            ),
+          },
+          {
             key: '/admin/feedback',
             label: (
               <NavLink to="/admin/feedback" data-testid="feedback-admin-link">

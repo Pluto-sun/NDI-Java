@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class MonthlyTokenImportTest {
+    private final com.pluto.ndi.shared.audit.AuditWriter audit = org.mockito.Mockito.mock(com.pluto.ndi.shared.audit.AuditWriter.class);
     @Test
     void exportsOneOriginalRowForAllFailedMonthsAndChecksPreviewVersion() throws Exception {
         var actor = UUID.randomUUID();
@@ -25,7 +26,7 @@ class MonthlyTokenImportTest {
                 new IntelligenceService.Entry(id, UUID.randomUUID(), null, 0, null, Map.of("省分", "广东省"))));
         when(service.importTokenHistory(actor, id)).thenReturn(List.of(
                 new IntelligenceService.Token(UUID.randomUUID(), "2026-11", "3", null)));
-        var imports = new MonthlyTokenImport(service, new ObjectMapper());
+        var imports = new MonthlyTokenImport(audit, service, new ObjectMapper());
         var file = workbook(id);
         var preview = imports.preview(actor, file, null, 2026);
         assertThat(preview.rows()).extracting(MonthlyTokenImport.Row::status)

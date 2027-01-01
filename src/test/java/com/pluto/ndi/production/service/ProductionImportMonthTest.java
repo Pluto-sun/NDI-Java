@@ -10,6 +10,7 @@ import com.pluto.ndi.organization.service.OrganizationDirectory;
 import com.pluto.ndi.organization.service.OrganizationLocation;
 import com.pluto.ndi.production.domain.ProductionImport;
 import com.pluto.ndi.production.mapper.ProductionImportMapper;
+import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.imports.ImportModels.*;
 import com.pluto.ndi.shared.imports.ImportTaskStore.Stored;
 import java.time.Clock;
@@ -31,7 +32,7 @@ class ProductionImportMonthTest {
         var tasks = mock(ProductionImportMapper.class);
         var json = new ObjectMapper();
         var service = new ProductionImportService(access, mock(ProductionPlanService.class), tasks,
-                null, organizations, json, Clock.systemUTC(), null);
+                null, organizations, json, Clock.systemUTC(), mock(AuditWriter.class));
         var cells = Map.of("省分", "广东", "地市", "", "项目名称", "项目甲", "接口人", "甲",
                 "排产月份", "2025-12", ProductionImport.AMOUNTS.getFirst(), "1");
         var data = json.writeValueAsString(cells);

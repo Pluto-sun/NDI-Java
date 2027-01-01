@@ -35,7 +35,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class HistoricalSnapshotOverwriteTest {
@@ -155,16 +154,12 @@ class HistoricalSnapshotOverwriteTest {
         verify(snapshots).deleteMonthSnapshots(m);
         verify(supplements).begin(eq(batchId), eq(m), eq(ADMIN), any(Instant.class));
 
-        service.afterConfirm(ADMIN, batchId, rows, Set.of(2), options, context);
+        var summary = service.afterConfirm(ADMIN, batchId, rows, Set.of(2), options, context);
+        org.mockito.Mockito.verifyNoInteractions(audit);
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(audit).record(
-                eq(ADMIN),
-                eq("PROJECT_TREND_IMPORT"),
-                eq(ProjectTrendImportMapper.datasetId(batchId, m)),
-                eq("HISTORICAL_TREND_MONTH_REPLACED"),
-                captor.capture());
-        assertThat(captor.getValue())
+        var months = (List<Map<String, Object>>) summary.get("months");
+        assertThat(months).hasSize(1);
+        assertThat(months.getFirst())
                 .containsEntry("overwriteRealSnapshot", true)
                 .containsEntry("month", "2025-10")
                 .containsEntry("beforeRecordCount", 2L)

@@ -164,9 +164,8 @@ public class GewuDeviceService {
       documents.deleteScope(scope, id);
     var now = clock.instant();
     mapper.delete(parent, id, version, actor, now);
-    audit.record(actor, "GEWU_DEVICE", id, "DELETED", Map.of("deploymentId", parent));
-    if (mapper.retireIfEmpty(parent, now))
-      audit.record(actor, "GEWU_DEPLOYMENT", parent, "GEWU_DEPLOYMENT_DELETED", Map.of("lastDeviceId", id));
+    boolean retired = mapper.retireIfEmpty(parent, now);
+    audit.record(actor, "GEWU_DEVICE", id, "DELETED", Map.of("deploymentId", parent, "parentRetired", retired));
   }
 
   private String scope(String kind) {
@@ -186,12 +185,14 @@ public class GewuDeviceService {
     if (kind.equals("PHOTO")
         && !Set.of("image/png", "image/jpeg").contains(Objects.toString(input.mediaType(), "")))
       throw invalid("照片仅支持 PNG 或 JPEG");
-    return documents.beginUpload(
+    var intent = documents.beginUpload(
         scope,
         id,
         actor,
         new UploadCommand(
             scope, input.originalName(), input.mediaType(), input.byteSize(), input.sha256Hex()));
+    audit.record(actor, "GEWU_DEVICE", id, "ATTACHMENT_UPLOAD_STARTED", Map.of("documentId", intent.documentId()));
+    return intent;
   }
 
   public DocumentSummary complete(UUID actor, UUID parent, UUID id, String kind, UUID doc) {

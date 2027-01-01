@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -21,14 +22,16 @@ import org.springframework.transaction.annotation.Transactional;
 /** 保存用户自己的未完成表单；草稿不进入项目主档及统计。 */
 @Service
 public class ProjectDraftService {
+    private final AuditWriter operationAudit;
     private static final int MAX_PAYLOAD_LENGTH = 65_536;
     private final IdentityDirectory identity;
     private final ProjectDraftRepository repository;
     private final ObjectMapper json;
     private final Clock clock;
 
-    public ProjectDraftService(IdentityDirectory identity, ProjectDraftRepository repository,
+    public ProjectDraftService(AuditWriter operationAudit, IdentityDirectory identity, ProjectDraftRepository repository,
             ObjectMapper json, Clock clock) {
+        this.operationAudit = operationAudit;
         this.identity = identity;
         this.repository = repository;
         this.json = json;
@@ -64,7 +67,9 @@ public class ProjectDraftService {
                 : repository.findByIdAndOwnerId(draftId, actorId)
                         .orElseThrow(() -> new BusinessException(ProjectErrorCode.DRAFT_NOT_FOUND));
         if (draftId != null) draft.update(safeTitle, payload, at);
-        return summary(repository.save(draft));
+        var saved = repository.save(draft);
+        operationAudit.record(actorId, "PROJECT_DRAFT", saved.id(), draftId == null ? "DRAFT_CREATED" : "DRAFT_UPDATED", java.util.Map.of());
+        return summary(saved);
     }
 
     @Transactional
@@ -73,6 +78,7 @@ public class ProjectDraftService {
         var draft = repository.findByIdAndOwnerId(draftId, actorId)
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.DRAFT_NOT_FOUND));
         repository.delete(draft);
+        operationAudit.record(actorId, "PROJECT_DRAFT", draftId, "DRAFT_DELETED", java.util.Map.of());
     }
 
     private void requireCreator(UUID actorId) {

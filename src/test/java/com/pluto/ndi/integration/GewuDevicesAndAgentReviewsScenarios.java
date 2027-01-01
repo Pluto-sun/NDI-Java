@@ -858,9 +858,9 @@ abstract class GewuDevicesAndAgentReviewsScenarios extends ApplicationMySqlIT {
                 List.of(new Selected(right.device().id(), right.device().version()))))))
         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
     assertThat(jdbc.queryForObject("""
-        SELECT COUNT(*) FROM system_audit_event WHERE resource_id=UUID_TO_BIN(?)
-        AND resource_type='GEWU_DEPLOYMENT' AND event_type='GEWU_DEPLOYMENT_DELETED'
-        """, Integer.class, id.toString())).isOne();
+        SELECT COUNT(*) FROM system_audit_event WHERE detail->>'$.records[0]'=?
+        AND resource_type='GEWU_DEVICE' AND event_type='BATCH_DELETED'
+        """, Integer.class, right.device().id().toString())).isOne();
     var rebuilt = ledger.view(admin, ledger.create(outside, corrected));
     assertThat(rebuilt.device().deploymentId()).isNotEqualTo(id);
     assertThat(rebuilt.parentFields()).containsEntry("客户名称", "更正客户");

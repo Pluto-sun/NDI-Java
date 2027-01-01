@@ -83,12 +83,14 @@ public class FormalDeletionService {
         var changes = lock(initial);
         // Lock waits can admit new matches outside the original IDs or change the actor's scope.
         tickets.verify(ticket, matches(authorize(actor), filter));
-        var result = formal.submitAll(actor, "DELETE", changes, 0);
+        var result = AuditWriter.aggregate(() -> formal.submitAll(actor, "DELETE", changes, 0));
         if (!"APPLIED".equals(result.status()) || result.affected() != initial.size()) {
             throw PREVIEW_EXPIRED.error();
         }
-        audit.record(actor, "FORMAL_PROJECT", UUID.randomUUID(), "FORMAL_FILTERED_DELETED",
-                Map.of("filter", filter, "deleted", result.affected()));
+        var batch = UUID.randomUUID();
+        audit.record(actor, "FORMAL_PROJECT", batch, "FORMAL_FILTERED_DELETED",
+                Map.of("filter", filter, "deleted", result.affected(), "batchId", batch,
+                        "records", initial.stream().limit(10).map(Match::id).toList()));
         return new Result(result.affected());
     }
 

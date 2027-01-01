@@ -129,7 +129,7 @@ public class FormalBatchService {
                 throw CONFLICT.error();
             changes.add(new Change(target,old==null?null:(Long)old.get("version"),formal.before(old),formal.proposal(w,old)));
         }
-        var result=formal.submitAll(actor,"IMPORT",changes,draft.rows().size()-selected.size());
+        var result=formal.submitAll(actor,"IMPORT",changes,draft.rows().size()-selected.size(),id);
         previews.complete(id,new Receipt(request,result));
         return result;
     }

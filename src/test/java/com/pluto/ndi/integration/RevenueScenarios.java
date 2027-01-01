@@ -1474,7 +1474,9 @@ abstract class RevenueScenarios extends ApplicationMySqlIT {
                         0,
                         Map.of("条款编号", "--", "条款金额", "100"));
         assertThat(fixed.validRows()).isEqualTo(2);
+        int priorAudit = jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Integer.class);
         var completed = imports.confirm(admin, preview.batch().batchId(), List.of(2, 4));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_audit_event", Integer.class)).isEqualTo(priorAudit + 1);
         assertThat(completed.importedRows()).isEqualTo(2);
         assertThat(
                         jdbc.queryForObject(

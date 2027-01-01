@@ -54,7 +54,7 @@ UNIT = {
         ArchiveUploadPolicyTest CapabilityImportDayTest CapabilityImportReferenceTest CapabilityTemplateTest
         DeviceProjectTest GewuArchiveServiceTest MonthlyTokenImportTest MonthlyTokenWorkbookTest WangwuCockpitServiceTest''',
     'admin': '''
-        FeedbackRulesTest AccountImportRulesTest AccountImportServiceTest BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
+        AuditWriterTest OperationLogTest FeedbackRulesTest AccountImportRulesTest AccountImportServiceTest BackupTaskWorkerTest IdentityAdministrationServiceTest IdentityProfileServiceTest OrganizationServiceTest OrganizationShortNamesTest
         ProvinceCityMatcherTest RecordDeletionTest RemovedDeletionRouteTest RestoreSafetyTest TestSchedulingConfigurationTest''',
     'admin opportunities capability': 'BrowserStorageEndpointResolverTest MinioObjectStorageSigningTest',
     'workflow opportunities revenue': 'ApprovalPolicyServiceTest ProjectApprovalInboxServiceTest UnifiedApprovalTest',
@@ -70,7 +70,7 @@ FRONTEND = {
     'opportunities': 'opportunities opportunity workbench-contract-alignment',
     'opportunities formal': 'benchmark-provinces',
     'workflow': 'workflow message-titles',
-    'admin': 'admin agent-promotion-permissions account-import feedback',
+    'admin': 'admin agent-promotion-permissions account-import feedback operation-logs',
     'formal': 'formal formal-projects merge-governance',
     'cockpit': 'cockpit-scope cockpit-drill cockpit provinces chart-export map-fixture cockpit-negative-amounts',
     'import': 'import-templates import-header-mapping import-province',
@@ -84,7 +84,7 @@ FRONTEND = {
 LOCAL_ACTOR = {
     **{domain: golden for domain, (_, golden) in DOMAINS.items() if domain not in ("opportunities", "admin")},
     'opportunities': 'opportunities overlay-history',
-    'admin': 'admin http-crypto import-templates account-import feedback',
+    'admin': 'admin http-crypto import-templates account-import feedback operation-logs',
     'admin formal': 'admin-permissions-columns-product-filter',
     'shared': """
         antd-overlays batch-delete-and-topbar blocking-overlay cockpit-scope cockpit-polish compact-ledgers
@@ -93,7 +93,7 @@ LOCAL_ACTOR = {
         pack1-antd-health pack2-antd-health shared-ledger-filters sorting-reminder-configuration""",
 }
 SESSION = {
-    'admin': 'administration insecure-http-auth provinces account-import',
+    'admin': 'administration insecure-http-auth provinces account-import operation-logs',
     'shared': 'column-order session',
     'opportunities formal': 'import-wizard',
     **{domain: domain for domain in ('opportunities', 'formal', 'workflow', 'revenue', 'scheduling', 'capability')},

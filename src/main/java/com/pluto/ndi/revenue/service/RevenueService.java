@@ -347,7 +347,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
             snapshot = approvalPolicies.resolvePolicySnapshot(actor, ApprovalOperationType.REVENUE_RECOGNITION);
             effectiveApprover = resolveApprover(actor, approver, snapshot, source);
         }
-        var entry = create(actor, source, direct ? value : null);
+        var entry = create(actor, source, direct ? value : null, value == null || direct);
         if (value != null && !direct) {
             if (!Revenue.REVIEWED_CATEGORIES.contains(source.fields().get(Revenue.CATEGORY_FIELD)))
                 throw RevenueAccessService.forbidden();
@@ -398,7 +398,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         return value.equals("--") ? "" : value;
     }
 
-    private Entry create(UUID actor, RevenueFields.Source source, Recognition recognition) {
+    private Entry create(UUID actor, RevenueFields.Source source, Recognition recognition, boolean standalone) {
         UUID id = UUID.randomUUID();
         sync.lockReferences(List.of(new FormalRevenueSyncService.SyncRefKey("CONTRACT",source.reference().candidate())));
         try {
@@ -406,15 +406,15 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         } catch (DataIntegrityViolationException e) {
             throw conflict();
         }
-        audit.record(
+        if (standalone) audit.record(
                 actor,
                 "REVENUE_ENTRY",
                 id,
                 "REVENUE_CREATED",
-                Map.of("month", Objects.toString(source.month(), ""), "source", source.fields()));
+                Map.of("month", Objects.toString(source.month(), ""), "source", source.fields(), "recognized", recognition != null));
         var entry = require(actor, id, false);
         if (recognition == null) return entry;
-        apply(actor, entry, recognition, null, Instant.now(clock));
+        AuditWriter.aggregate(() -> apply(actor, entry, recognition, null, Instant.now(clock)));
         mapper.bump(id, Instant.now(clock));
         return require(actor, id, false);
     }
@@ -514,7 +514,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
         change.put("before", e.recognition());
         change.put("after", value);
         change.put("entryId", e.id());
-        audit.record(actor, "REVENUE_ENTRY", e.id(), "REVENUE_RECOGNIZED", change);
+        if (request == null) audit.record(actor, "REVENUE_ENTRY", e.id(), "REVENUE_RECOGNIZED", change);
     }
 
     public void decideWorkflow(UUID actor, UUID id, String decision, String opinion) {
@@ -597,7 +597,7 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
                 "REVENUE_REQUEST",
                 r.id(),
                 "REVENUE_" + decision,
-                Map.of("entryId", e.id(), "opinion", text));
+                Map.of("entryId", e.id(), "kind", r.requestType(), "opinion", text));
         var view = access.optional(actor, "revenue:view").orElse(null);
         if (view != null && mapper.canWriteSource(view, sourceOf(e))) {
             return mapper.find(e.id(), view, access.optional(actor, EDIT_PERMISSION).orElse(null), false)
@@ -717,7 +717,8 @@ public class RevenueService implements RevenueRecordDeletion, FormalRevenueVisib
     }
 
     public void read(UUID actor, UUID notice) {
-        mapper.read(access.action(actor, "notifications:view"), notice, Instant.now(clock));
+        if (mapper.read(access.action(actor, "notifications:view"), notice, Instant.now(clock)) > 0)
+            audit.record(actor, "REVENUE_NOTIFICATION", notice, "MARK_READ", Map.of());
     }
 
     private static BusinessException invalid(String text) {

@@ -1,5 +1,7 @@
 package com.pluto.ndi.capabilities;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pluto.ndi.shared.excel.ExcelWorkbook;
@@ -18,10 +20,13 @@ import static com.pluto.ndi.capabilities.GewuDeploymentService.invalid;
 
 @Service
 class MonthlyTokenImport {
+    private final AuditWriter operationAudit;
+
     private final IntelligenceService agents;
     private final ObjectMapper json;
 
-    MonthlyTokenImport(IntelligenceService agents, ObjectMapper json) {
+    MonthlyTokenImport(AuditWriter operationAudit, IntelligenceService agents, ObjectMapper json) {
+        this.operationAudit = operationAudit;
         this.agents = agents;
         this.json = json;
     }
@@ -43,7 +48,7 @@ class MonthlyTokenImport {
                 fingerprint(actor, file, workbook.sheet(), year, rows));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public byte[] originalFailedRows(UUID actor, byte[] file, String sheet, int year,
             String expectedFingerprint) throws IOException {
         // 月度导入不持久化任务，重新校验并核对屏幕上的预检版本。
@@ -62,7 +67,9 @@ class MonthlyTokenImport {
             }
         }
         if (failures.isEmpty()) throw invalid("当前没有预检失败的数据");
-        return ExcelWorkbook.originalRows(file, workbook.sheet(), 1, failures);
+        var bytes = ExcelWorkbook.originalRows(file, workbook.sheet(), 1, failures);
+        operationAudit.record(actor, "MONTHLY_USAGE", null, "FAILED_ROWS_EXPORTED", Map.of("count", failures.size()));
+        return bytes;
     }
 
     private String fingerprint(UUID actor, byte[] file, String sheet, int year, List<Row> rows) {
@@ -95,7 +102,10 @@ class MonthlyTokenImport {
                     .add(new IntelligenceService.ImportedToken(item.row().month(), item.row().amount(),
                             item.existing(), image == null ? null : image.type(), image == null ? null : image.data()));
         }
-        byAgent.forEach((agent, updates) -> agents.importTokens(actor, agent, updates));
+        AuditWriter.aggregate(() -> byAgent.forEach((agent, updates) -> agents.importTokens(actor, agent, updates)));
+        var batch = UUID.randomUUID();
+        operationAudit.record(actor, "MONTHLY_USAGE", batch, "MONTHLY_IMPORT_COMPLETED", Map.of(
+                "batchId", batch, "importedRows", rows.size(), "records", byAgent.keySet().stream().limit(10).toList()));
         return rows.size();
     }
 

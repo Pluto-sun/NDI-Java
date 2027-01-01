@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -44,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 项目审批与正式数据生效边界。 */
 @Service
 public class ProjectApprovalService {
+    private final AuditWriter operationAudit;
 
     private final IdentityDirectory identityDirectory;
     private final ApprovalPolicyService approvalPolicies;
@@ -65,7 +67,7 @@ public class ProjectApprovalService {
     private final EntityManager entityManager;
     private final ProjectAccessService projectAccess;
 
-    public ProjectApprovalService(
+    public ProjectApprovalService(AuditWriter operationAudit,
             IdentityDirectory identityDirectory, ApprovalPolicyService approvalPolicies,
             ProjectRepository projectRepository,
             ProjectCategoryAmountRepository categoryAmountRepository,
@@ -79,6 +81,7 @@ public class ProjectApprovalService {
             ObjectMapper objectMapper, Clock clock, ProjectInactivityService inactivity,
             ProjectMajorChangeFields fieldChanges, EntityManager entityManager, ProjectAccessService projectAccess
     ) {
+        this.operationAudit = operationAudit;
         this.identityDirectory = identityDirectory;
         this.approvalPolicies = approvalPolicies;
         this.projectRepository = projectRepository;
@@ -145,6 +148,7 @@ public class ProjectApprovalService {
             inactivity.resolveAfterActivity(project, actorId, at);
             actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "SUBMITTED", actorId, at, null));
             actionRepository.save(ProjectApprovalActionEntity.create(request.id(), "APPROVED", actorId, at, null));
+            operationAudit.record(actorId, "PROJECT", projectId, "MAJOR_CHANGE_APPLIED", java.util.Map.of("requestId", request.id()));
             return ApprovalSummary.from(request);
         }
         var snapshot = approvalPolicies.resolvePolicySnapshot(actorId, opType);
@@ -158,6 +162,7 @@ public class ProjectApprovalService {
         } else {
             notificationService.submitted(request, at);
         }
+        operationAudit.record(actorId, "PROJECT_APPROVAL", request.id(), "MAJOR_CHANGE_SUBMITTED", java.util.Map.of("projectId", projectId));
         return ApprovalSummary.from(request);
     }
 
@@ -233,6 +238,7 @@ public class ProjectApprovalService {
         request.finish(ApprovalStatus.WITHDRAWN, null, at);
         actionRepository.save(ProjectApprovalActionEntity.create(requestId, "WITHDRAWN", actorId, at, null));
         notificationService.finished(request, ApprovalNotificationKind.WITHDRAWN, at);
+        decisionAudit(actorId, request, "WITHDRAWN");
         return ApprovalSummary.from(request);
     }
 
@@ -278,6 +284,7 @@ public class ProjectApprovalService {
             request.finish(ApprovalStatus.CONFLICT, null, at);
             actionRepository.save(ProjectApprovalActionEntity.create(requestId, "CONFLICT", actorId, at, null));
             notificationService.finished(request, ApprovalNotificationKind.CONFLICT, at);
+            decisionAudit(actorId, request, "APPROVAL_FAILED");
             return ApprovalSummary.from(request);
         }
         if (approved && request.proposedProjectName() != null) {
@@ -287,6 +294,7 @@ public class ProjectApprovalService {
                 request.finish(ApprovalStatus.CONFLICT, null, at);
                 actionRepository.save(ProjectApprovalActionEntity.create(requestId, "CONFLICT", actorId, at, null));
                 notificationService.finished(request, ApprovalNotificationKind.CONFLICT, at);
+                decisionAudit(actorId, request, "APPROVAL_FAILED");
                 return ApprovalSummary.from(request);
             }
         }
@@ -311,12 +319,18 @@ public class ProjectApprovalService {
             inactivity.resolveAfterActivity(project, actorId, at);
         }
         stageService.releaseConversion(request);
+        decisionAudit(actorId, request, approved ? "APPROVED" : "REJECTED");
         var status = approved ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED;
         request.finish(status, actorId, opinion == null ? null : opinion.trim(), at);
         actionRepository.save(ProjectApprovalActionEntity.create(requestId, status.name(), actorId, at, request.reviewOpinion()));
         notificationService.finished(request,
                 approved ? ApprovalNotificationKind.APPROVED : ApprovalNotificationKind.REJECTED, at);
         return ApprovalSummary.from(request);
+    }
+
+    private void decisionAudit(UUID actor, ProjectApprovalRequestEntity request, String action) {
+        operationAudit.record(actor, "PROJECT_APPROVAL", request.id(), action,
+                java.util.Map.of("projectId", request.projectId(), "kind", request.requestType(), "conversion", request.isConversion()));
     }
 
     private LockedApproval lockApproval(UUID requestId) {

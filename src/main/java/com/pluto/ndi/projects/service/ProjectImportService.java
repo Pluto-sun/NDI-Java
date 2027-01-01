@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -60,6 +61,7 @@ import java.util.UUID;
 /** Excel 导入预检及人工确认；失败行不阻断其他行写入。 */
 @Service
 public class ProjectImportService {
+    private final AuditWriter operationAudit;
     private static final Logger LOGGER = LoggerFactory.getLogger(ProjectImportService.class);
     private static final Map<String, String> STAGE_LABELS =
             Map.of(
@@ -90,7 +92,7 @@ public class ProjectImportService {
     private final ProjectImportTaskMapper tasks;
     private final ImportWorkbookDirectory workbooks;
 
-    public ProjectImportService(
+    public ProjectImportService(AuditWriter operationAudit,
             ProjectExcelReader reader,
             ProjectImportWorkbookWriter workbookWriter,
             IdentityDirectory identity,
@@ -109,6 +111,7 @@ public class ProjectImportService {
             ProjectContextService context,
             ProjectImportTaskMapper tasks,
             ImportWorkbookDirectory workbooks) {
+        this.operationAudit = operationAudit;
         this.context = context;
         this.tasks = tasks;
         this.workbooks = workbooks;
@@ -289,13 +292,15 @@ public class ProjectImportService {
         return workbookWriter.template(context.importReferenceData(actorId), config);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public byte[] failedRows(UUID actorId, UUID batchId) {
         requireImport(actorId);
         batches.findById(batchId)
                 .filter(item -> item.actorId().equals(actorId))
                 .orElseThrow(() -> new BusinessException(ProjectErrorCode.IMPORT_NOT_FOUND));
-        return workbookWriter.failedRows(rows.findByBatchIdOrderByRowNumber(batchId));
+        var bytes = workbookWriter.failedRows(rows.findByBatchIdOrderByRowNumber(batchId));
+        operationAudit.record(actorId, "PROJECT", batchId, "FAILED_ROWS_EXPORTED", Map.of());
+        return bytes;
     }
 
     @Transactional
@@ -327,7 +332,9 @@ public class ProjectImportService {
         if (!batch.fileSha256().equals(sha256(bytes))) {
             throw new BusinessException(ProjectErrorCode.IMPORT_INVALID_FILE);
         }
-        return workbookWriter.originalRows(bytes, batch.sheetName(), batch.headerRowNumber(), failures);
+        var exported = workbookWriter.originalRows(bytes, batch.sheetName(), batch.headerRowNumber(), failures);
+        operationAudit.record(actorId, "PROJECT", batchId, "FAILED_ROWS_EXPORTED", Map.of("count", failures.size()));
+        return exported;
     }
 
     private void recoverFailureReasons(UUID actorId, List<ProjectImportRowEntity> items,
@@ -380,6 +387,7 @@ public class ProjectImportService {
             throw new BusinessException(ProjectErrorCode.IMPORT_NOT_PREVIEWED);
         }
         batch.cancel();
+        operationAudit.record(actorId, "PROJECT", batchId, "IMPORT_CANCELLED", Map.of());
         return summary(batch, rows.findByBatchIdOrderByRowNumber(batchId));
     }
 
@@ -469,6 +477,7 @@ public class ProjectImportService {
         nameReviews.refresh(actorId, allRows);
         batch.refreshPreviewCounts(
                 (int) allRows.stream().filter(row -> "READY".equals(row.status())).count());
+        operationAudit.record(actorId, "PROJECT", batchId, "IMPORT_ROW_UPDATED", Map.of("row", item.rowNumber()));
         return summary(batch, allRows);
     }
 
@@ -528,6 +537,7 @@ public class ProjectImportService {
                 row.errors(),
                 "READY".equals(row.status()));
         row.nameReview(stringify(updated));
+        operationAudit.record(actorId, "PROJECT", batchId, "IMPORT_NAME_UPDATED", Map.of("row", row.rowNumber()));
         revisions.save(
                 com.pluto.ndi.projects.domain.entity.ProjectImportRowRevisionEntity.create(
                         row, actorId, before, Instant.now(clock)));
@@ -669,6 +679,10 @@ public class ProjectImportService {
                                             .filter(row -> "IMPORTED".equals(row.status()))
                                             .count();
                     batch.finish(imported, skipped);
+                    operationAudit.record(actorId, "PROJECT_IMPORT", batchId, "PROJECT_IMPORT_COMPLETED",
+                            Map.of("batchId", batchId, "importedRows", imported, "skipped", skipped,
+                                    "records", latest.stream().filter(row -> row.projectId() != null)
+                                            .limit(10).map(row -> row.projectId()).toList()));
                 });
         var result = find(actorId, batchId);
         if ("COMPLETED".equals(result.status())) taskCleanup.completed(batchId);

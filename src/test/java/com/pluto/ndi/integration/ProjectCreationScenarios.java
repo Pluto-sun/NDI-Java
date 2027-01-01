@@ -120,7 +120,7 @@ abstract class ProjectCreationScenarios extends ProjectFixture {
                 Integer.class, removable.toString())).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM system_audit_event
-                WHERE resource_id=UUID_TO_BIN(?) AND event_type='PROJECT_DELETED'
+                WHERE detail->>'$.records[0]'=? AND event_type='BATCH_DELETED'
                 """, Integer.class, removable.toString())).isEqualTo(1);
     }
 

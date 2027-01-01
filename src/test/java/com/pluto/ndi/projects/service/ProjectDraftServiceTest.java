@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 
 class ProjectDraftServiceTest {
+    private final com.pluto.ndi.shared.audit.AuditWriter audit = org.mockito.Mockito.mock(com.pluto.ndi.shared.audit.AuditWriter.class);
 
     @Test
     void nonCreatorCannotReadDrafts() {
@@ -31,7 +32,7 @@ class ProjectDraftServiceTest {
         var identity = mock(IdentityDirectory.class);
         var repository = mock(ProjectDraftRepository.class);
         when(identity.findProjectActor(actorId)).thenReturn(Optional.of(actor));
-        var service = new ProjectDraftService(identity, repository, new ObjectMapper(),
+        var service = new ProjectDraftService(audit, identity, repository, new ObjectMapper(),
                 Clock.fixed(Instant.parse("2026-10-20T00:00:00Z"), ZoneOffset.UTC));
 
         var failure = catchThrowable(() -> service.findMine(actorId, PageRequest.of(0, 20)));
@@ -50,7 +51,7 @@ class ProjectDraftServiceTest {
         when(identity.findProjectActor(actorId)).thenReturn(Optional.of(actor));
         when(identity.canSaveProjectDraft(actor)).thenReturn(true);
         when(repository.findByIdAndOwnerId(draftId, actorId)).thenReturn(Optional.empty());
-        var service = new ProjectDraftService(identity, repository, new ObjectMapper(), Clock.systemUTC());
+        var service = new ProjectDraftService(audit, identity, repository, new ObjectMapper(), Clock.systemUTC());
 
         var failure = catchThrowable(() -> service.save(actorId, draftId, "我的草稿",
                 new ObjectMapper().createObjectNode()));

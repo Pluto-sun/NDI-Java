@@ -1,5 +1,6 @@
 package com.pluto.ndi.projects.service;
 
+import com.pluto.ndi.shared.audit.AuditWriter;
 import com.pluto.ndi.shared.excel.ExportFormat;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 项目导出任务的授权、状态与操作审计。 */
 @Service
 public class ProjectExportService {
+    private final AuditWriter operationAudit;
 
     public static final int MAX_ROWS = 1000;
     private static final Duration RUN_TIMEOUT = Duration.ofMinutes(10);
@@ -50,10 +52,11 @@ public class ProjectExportService {
         this.hiddenProvider = hiddenProvider;
     }
 
-    public ProjectExportService(ProjectService projectService, IdentityDirectory identityDirectory,
+    public ProjectExportService(AuditWriter operationAudit, ProjectService projectService, IdentityDirectory identityDirectory,
                                 ProjectExportTaskRepository taskRepository,
                                 ProjectExportDownloadRepository downloadRepository,
                                 ExportFileDirectory files, ObjectMapper objectMapper, Clock clock) {
+        this.operationAudit = operationAudit;
         this.projectService = projectService;
         this.identityDirectory = identityDirectory;
         this.taskRepository = taskRepository;
@@ -129,7 +132,7 @@ public class ProjectExportService {
                         task.start(Instant.now(clock));
                         return new ExportWork(task.id(), task.requestedBy(), task.scope(), query, fields, snapshot.format());
                     } catch (RuntimeException exception) {
-                        task.fail("导出任务条件无效，请重新提交", Instant.now(clock));
+                        failed(task, "导出任务条件无效，请重新提交");
                         return null;
                     }
                 });
@@ -139,21 +142,31 @@ public class ProjectExportService {
     public void expireStale() {
         taskRepository.findFirstByStatusAndStartedAtBeforeOrderByStartedAtAsc(
                         ProjectExportStatus.RUNNING, Instant.now(clock).minus(RUN_TIMEOUT))
-                .ifPresent(task -> task.fail("导出处理超时，请重新提交", Instant.now(clock)));
+                .ifPresent(task -> failed(task, "导出处理超时，请重新提交"));
     }
 
     @Transactional
     public void complete(UUID exportId, int rowCount) {
-        taskRepository.findById(exportId)
+        taskRepository.findLockedById(exportId)
                 .filter(task -> task.status() == ProjectExportStatus.RUNNING)
-                .ifPresent(task -> task.complete(rowCount, Instant.now(clock)));
+                .ifPresent(task -> {
+                    task.complete(rowCount, Instant.now(clock));
+                    operationAudit.record(task.requestedBy(), "PROJECT_EXPORT", task.id(), "PROJECT_EXPORTED",
+                            java.util.Map.of("count", rowCount, "format", snapshot(task).format().extension()));
+                });
     }
 
     @Transactional
     public void fail(UUID exportId) {
-        taskRepository.findById(exportId)
+        taskRepository.findLockedById(exportId)
                 .filter(task -> task.status() == ProjectExportStatus.RUNNING)
-                .ifPresent(task -> task.fail("导出生成失败，请重新提交", Instant.now(clock)));
+                .ifPresent(task -> failed(task, "导出生成失败，请重新提交"));
+    }
+
+    private void failed(ProjectExportTaskEntity task, String reason) {
+        task.fail(reason, Instant.now(clock));
+        operationAudit.record(task.requestedBy(), "PROJECT_EXPORT", task.id(), "PROJECT_EXPORT_FAILED",
+                java.util.Map.of("reason", reason));
     }
 
     public void verifyScope(ExportWork work) {

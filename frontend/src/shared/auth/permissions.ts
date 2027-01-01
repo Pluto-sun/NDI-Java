@@ -331,6 +331,7 @@ export const LOCKED_ADMIN_PAGES: { label: string; route: string }[] = [
   { label: '接口人范围', route: '/admin/reviewer-provinces' },
   { label: '督办管理', route: '/admin/inactivity' },
   { label: '督办接收人配置', route: '/admin/reminder-recipients' },
+  { label: '操作日志', route: '/admin/operation-logs' },
   { label: '意见收集', route: '/admin/feedback' },
   { label: '备份管理', route: '/admin/backups' },
   { label: '历史快照导入', route: '/admin/historical-snapshots' },

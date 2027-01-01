@@ -49,7 +49,6 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
 
     public record Detail(YearMonth month, UUID province, UUID city, String stage,
                          BigDecimal total, Map<String, BigDecimal> products) {}
-    private final AuditWriter audit;
     private ImportTemplateProvider templates;
 
     @Autowired(required = false)
@@ -68,7 +67,6 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
         this.snapshots = snapshots;
         this.supplements = supplements;
         this.clock = clock;
-        this.audit = audit;
     }
 
     @Override
@@ -286,7 +284,7 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
     }
 
     @Override
-    protected void afterConfirm(
+    protected Map<String, ?> afterConfirm(
             UUID actor,
             UUID batch,
             List<Row> rows,
@@ -297,6 +295,7 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
         var overwritten = confirmContext instanceof Map<?, ?> map
                 ? (Map<YearMonth, ProjectMonthlySnapshotRepository.MonthSummary>) map
                 : Map.<YearMonth, ProjectMonthlySnapshotRepository.MonthSummary>of();
+        var months = new java.util.ArrayList<Map<String, ?>>();
         for (var month : selectedMonths(rows, selected)) {
             var payload = new LinkedHashMap<>(supplements.activate(batch, month));
             var before = overwritten.get(month);
@@ -307,9 +306,9 @@ public class HistoricalSnapshotImport extends TabularImportEngine<HistoricalSnap
             } else {
                 payload.put("overwriteRealSnapshot", false);
             }
-            audit.record(actor, "PROJECT_TREND_IMPORT", ProjectTrendImportMapper.datasetId(batch, month),
-                    "HISTORICAL_TREND_MONTH_REPLACED", payload);
+            if (months.size() < 10) months.add(payload);
         }
+        return Map.of("months", months, "overwrittenCount", overwritten.size());
     }
 
     public List<Map<String, Object>> importedMonths(UUID actor) {
